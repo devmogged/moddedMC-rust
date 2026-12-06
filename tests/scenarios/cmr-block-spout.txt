@@ -10,7 +10,9 @@ cmd fill 1020 97 1018 1034 108 1031 minecraft:air
 cmd fill 1020 97 1018 1034 97 1031 minecraft:stone
 cmd setblock 1027 100 1026 cmr:block_spout[signal=0]
 cmd setblock 1027 98 1026 minecraft:dirt
-await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/top"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/middle"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}]
 await-cmd 8 entity data: 100\.5d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
 cmd data merge block 1027 100 1026 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:499}},Custom:7}]}
 wait 6
@@ -19,11 +21,13 @@ await-cmd 5 block data: 499$ && data get block 1027 100 1026 Tanks[0].TankConten
 await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal=7]
 cmd data merge block 1027 100 1026 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}},Custom:7}]}
 await-cmd 4 entity data: 100(\.0)?d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
-await-cmd 12 Test passed && execute if block 1027 98 1026 minecraft:grass_block
-await-cmd 5 block data: 500$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 20 block data: 500$ && data get block 1027 100 1026 Tanks[0].TankContent.Fluid.amount
+await-cmd 5 Test passed && execute if block 1027 98 1026 minecraft:grass_block
 await-cmd 5 entity data: 100\.5d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
 await-cmd 5 block data: 7$ && data get block 1027 100 1026 Tanks[0].Custom
-await-cmd 5 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item_display]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/top"}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/middle"}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}]
 await-cmd 5 entity data: 100\.5d?$ && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/bottom"}}}] Pos[1]
 await-cmd 5 Test passed && execute if block 1027 100 1026 cmr:block_spout[signal=8]
 await-cmd 5 Test passed && execute if block 1027 99 1026 minecraft:air

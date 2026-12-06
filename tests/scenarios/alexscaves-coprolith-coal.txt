@@ -1,0 +1,61 @@
+# Mine Coprolith Coal Ore with ordinary and Silk Touch pickaxes and save its re-placed drop.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:coprolith_coal_ore
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1026 alexscaves:coprolith_coal_ore
+cmd setblock 1026 105 1026 alexscaves:coprolith_coal_ore
+cmd setblock 1026 105 1027 minecraft:stone
+await-cmd 5 Test passed && execute if block 1024 105 1026 #minecraft:coal_ores if block 1024 105 1026 #forge:ores/coal
+
+botstart miner
+await 30 \[bot\] joined as miner
+bot physics manual
+cmd tp miner 1025.5 105 1024.5
+await 15 \[bot\] teleported to .*1025\.5.*1024\.5
+cmd gamemode survival miner
+cmd item replace entity miner hotbar.0 with minecraft:wooden_pickaxe
+bot hotbar 0
+wait 1
+bot physics-tick 3
+bot dig start 1024 105 1026 north
+wait 4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1026 minecraft:air
+cmd tp miner 1024.5 105 1026.5
+await-cmd 12 Found 1 matching item && clear miner minecraft:coal 0
+wait 1
+await-cmd 5 miner has [0-2] experience points && experience query miner points
+
+cmd tp miner 1025.5 105 1024.5
+await 15 \[bot\] teleported to .*1025\.5.*1024\.5
+cmd experience set miner 0 points
+cmd enchant miner minecraft:silk_touch 1
+wait 1
+bot physics-tick 3
+bot dig start 1026 105 1026 north
+wait 4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1026 minecraft:air
+cmd tp miner 1026.5 105 1026.5
+await-cmd 12 Found 1 matching item && clear miner alexscaves:coprolith_coal_ore 0
+wait 1
+await-cmd 5 miner has 0 experience points && experience query miner points
+cmd tp miner 1025.5 105 1024.5
+await 15 \[bot\] teleported to .*1025\.5.*1024\.5
+bot hotbar 2
+wait 1
+bot physics-tick 3
+bot use 1026 105 1027 north
+await-cmd 10 Test passed && execute if block 1026 105 1026 alexscaves:coprolith_coal_ore
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1026 105 1026 alexscaves:coprolith_coal_ore
+reject (?i)panicked|failed to register|failed to load loot table
+stop

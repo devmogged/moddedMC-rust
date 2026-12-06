@@ -1,0 +1,50 @@
+# Source lamp models and native redstone, fence-gate rotation and audio.
+seed 12345
+area -4 145 -10 10 160 8
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -10 10 157 8 minecraft:air
+cmd fill -4 149 -10 10 149 8 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:red_crystal_lamp
+cmd setblock 2 150 0 quark:violet_crystal_lamp
+cmd setblock 4 150 0 quark:nether_brick_fence_gate[facing=north,in_wall=false,open=false,powered=false]
+cmd setblock 6 150 0 quark:ancient_fence_gate[facing=north,in_wall=false,open=false,powered=false]
+cmd setblock 0 150 1 minecraft:redstone_block
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-6.5],"yaw":0,"pitch":11}
+client wait_chunks
+tick 5
+client assert_model {"pos":[0,150,0],"expected":"quark:block/red_crystal_lamp_on"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/violet_crystal_lamp"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/nether_brick_fence_gate"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/ancient_fence_gate"}
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":9}
+client look_at {"pos":[4.5,150.55,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 4 150 0 quark:nether_brick_fence_gate[open=true]
+expect ^Test passed$
+client assert_model {"pos":[4,150,0],"expected":"quark:block/nether_brick_fence_gate_open"}
+# Redstone exercises the gate's sound independently of local click prediction.
+cmd setblock 4 150 0 quark:nether_brick_fence_gate[facing=north,in_wall=false,open=false,powered=false]
+cmd setblock 4 150 1 minecraft:redstone_block
+cmd execute if block 4 150 0 quark:nether_brick_fence_gate[open=true,powered=true]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.nether_wood_fence_gate.open","since_tick":0}
+client camera {"pos":[3.5,150,-6.5],"yaw":0,"pitch":11}
+client screenshot {"name":"quark-lamps-and-gates","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-6.5],"yaw":0,"pitch":11}
+client wait_chunks
+tick 5
+client assert_model {"pos":[0,150,0],"expected":"quark:block/red_crystal_lamp_on"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/nether_brick_fence_gate_open"}
+client assert_no_render_errors
+client disconnect
+stop

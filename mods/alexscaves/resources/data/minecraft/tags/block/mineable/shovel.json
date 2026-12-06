@@ -18,6 +18,15 @@
     "alexscaves:frosted_gingerbread_bricks",
     "alexscaves:frosted_gingerbread_brick_wall",
     "alexscaves:frosted_gingerbread_brick_stairs",
-    "alexscaves:frosted_gingerbread_brick_slab"
+    "alexscaves:frosted_gingerbread_brick_slab",
+    "alexscaves:unrefined_waste",
+    "alexscaves:muck",
+    "alexscaves:guano_block",
+    "alexscaves:guano_layer",
+    "alexscaves:block_of_chocolate",
+    "alexscaves:block_of_frosted_chocolate",
+    "alexscaves:vanilla_ice_cream",
+    "alexscaves:chocolate_ice_cream",
+    "alexscaves:sweetberry_ice_cream"
   ]
 }

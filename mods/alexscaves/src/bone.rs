@@ -151,13 +151,7 @@ pub(crate) fn register(
             MATERIAL,
         )?;
         content.set_block_entityless(registry, &id)?;
-        placement.set(
-            registry,
-            &id,
-            crate::native_place,
-            crate::cannot_replace,
-            true,
-        )?;
+        placement.set(registry, &id, crate::native_place, crate::can_replace, true)?;
         for (form, pair) in forms.iter().zip(variants.as_chunks::<2>().0) {
             for state in pair {
                 let selector = format!("{id}[{}]", state.properties);

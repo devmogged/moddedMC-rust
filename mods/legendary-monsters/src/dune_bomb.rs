@@ -17,7 +17,6 @@ use moddedmc_api::{
 use crate::{CONTENT, EFFECTS, ENTITIES, MOBS};
 
 const GRAVITY: f64 = 0.03_f32 as f64;
-const SIZE: f32 = 0.5;
 const DIRECT_DAMAGE: f32 = 8.0;
 const DISPERSION: f64 = 0.0172275;
 const PAYLOAD: [u8; 5] = *b"LMBM\x01";
@@ -117,6 +116,9 @@ pub fn shoot(
     ) else {
         return false;
     };
+    let Some([width, height]) = crate::entity_catalog::dimensions("legendary_monsters:bomb") else {
+        return false;
+    };
     let norm = direction.into_iter().map(|n| n * n).sum::<f64>().sqrt();
     if !norm.is_finite() || norm < 1e-5 {
         return false;
@@ -137,8 +139,8 @@ pub fn shoot(
         &Spawn {
             uuid: uuid(),
             position,
-            width: SIZE,
-            height: SIZE,
+            width,
+            height,
             physics: false,
             data: &data.encode(),
         },

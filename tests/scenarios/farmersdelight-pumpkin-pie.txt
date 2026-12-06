@@ -1,0 +1,50 @@
+# Place a vanilla pumpkin pie, cut a physical slice, and verify both survive a restart.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:pumpkin_pie
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd item replace entity tester hotbar.0 with minecraft:pumpkin_pie
+cmd item replace entity tester hotbar.1 with farmersdelight:iron_knife
+bot look 0 0
+wait 0.3
+bot use 1025 299 1027 up
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:pumpkin_pie[bites=0,facing=south]
+await-cmd 6 No items were found && clear tester minecraft:pumpkin_pie 0
+bot hotbar 1
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:pumpkin_pie[bites=1]
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:pumpkin_pie_slice 0
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 300 1027 farmersdelight:pumpkin_pie[bites=1,facing=south]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:pumpkin_pie_slice 0
+cmd setblock 1026 300 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.2 with farmersdelight:apple_pie_slice 4
+bot hotbar 0
+wait 0.5
+bot use 1026 300 1027
+wait 0.5
+bot inventory-click 39 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 5 left
+wait 0.5
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:apple_pie 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

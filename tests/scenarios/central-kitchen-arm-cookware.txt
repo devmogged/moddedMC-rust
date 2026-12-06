@@ -1,0 +1,107 @@
+# Deliver raw food and bowls by arm, then extract the cooked servings after restart.
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 farmersdelight:stove[facing=north,lit=false]
+cmd setblock 2051 100 2014 farmersdelight:skillet[facing=north,support=true,waterlogged=false]
+cmd setblock 2052 100 2014 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
+cmd kinetics 2049 99 2012 128
+
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2051 100 2013 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 5 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+cmd item replace entity tester hotbar.0 with minecraft:beef[minecraft:custom_data={Marker:72}] 2
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 45 block data: 72$ && data get block 2051 100 2013 Inventory.Items[1].components."minecraft:custom_data".Marker
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 Inventory.Items[0].count
+await-cmd 5 block data: 1$ && data get block 2051 100 2013 Inventory.Items[1].count
+
+cmd setblock 2050 100 2012 minecraft:air
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2051 100 2014 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 5 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+cmd item replace entity tester hotbar.0 with minecraft:salmon[minecraft:custom_data={Marker:73}] 3
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 15 block data: 3$ && data get block 2051 100 2014 Inventory.Items[0].count
+await-cmd 5 block data: 73$ && data get block 2051 100 2014 Inventory.Items[0].components."minecraft:custom_data".Marker
+
+cmd setblock 2050 100 2012 minecraft:air
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2052 100 2014 up
+await 5 Take items here
+bot use 2052 100 2014 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 5 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+cmd item replace entity tester hotbar.0 with minecraft:bowl 3
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 15 block data: 3$ && data get block 2052 100 2014 Inventory.Items[{Slot:7L}].count
+await-cmd 5 block data: "minecraft:bowl" && data get block 2052 100 2014 Inventory.Items[{Slot:7L}].id
+await-cmd 5 ^Found no elements matching HeldItem$ && data get block 2049 100 2013 HeldItem
+cmd item replace entity tester hotbar.0 with farmersdelight:rice 2
+wait 0.5
+bot use 2052 100 2014 up
+wait 0.5
+bot inventory-click 45 shift-left
+await-cmd 8 block data: 2$ && data get block 2052 100 2014 Inventory.Items[{Slot:0L}].count
+bot inventory-close
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 block data: 72$ && data get block 2051 100 2013 Inventory.Items[1].components."minecraft:custom_data".Marker
+await-cmd 5 block data: 73$ && data get block 2051 100 2014 Inventory.Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 block data: 3$ && data get block 2052 100 2014 Inventory.Items[{Slot:7L}].count
+cmd setblock 2052 99 2014 minecraft:campfire[lit=true]
+await-cmd 40 block data: 2$ && data get block 2052 100 2014 Inventory.Items[{Slot:8L}].count
+
+cmd setblock 2050 100 2012 minecraft:air
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2052 100 2014 up
+await 5 Take items here
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2049 100 2013 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 5 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+await-cmd 20 block data: 2$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 block data: "farmersdelight:cooked_rice" && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 5 ^Found no elements matching Inventory.Items\[\{Slot:8L\}\]$ && data get block 2052 100 2014 Inventory.Items[{Slot:8L}]
+await-cmd 5 block data: 1$ && data get block 2052 100 2014 Inventory.Items[{Slot:7L}].count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

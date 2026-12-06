@@ -1,0 +1,68 @@
+# Survival coverage for the release lamp and fence-gate families.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 150 128 137 154 137 minecraft:air
+cmd fill 128 149 128 137 149 137 minecraft:stone
+cmd setblock 129 150 131 minecraft:cobblestone_wall
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5 0 0
+wait 1
+cmd recipe give tester quark:building/crafting/lamps/red_corundum_lamp
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/lamps/red_crsytal_lamp
+await 5 Unknown recipe
+cmd recipe give tester quark:automation/crafting/nether_brick_fence_gate
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_fence_gate
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:red_crystal_lamp
+await 5 Replaced a slot on tester with .*Red Corundum Lamp
+bot place 132 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 131 quark:red_crystal_lamp[lit=false]
+cmd setblock 132 150 132 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 132 150 131 quark:red_crystal_lamp[lit=true]
+cmd setblock 132 150 132 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 150 131 quark:red_crystal_lamp[lit=false]
+cmd setblock 132 150 132 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 132 150 131 quark:red_crystal_lamp[lit=true]
+cmd item replace entity tester hotbar.0 with quark:nether_brick_fence_gate
+await 5 Replaced a slot on tester with .*Nether Brick Fence Gate
+bot place 130 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 130 150 131 quark:nether_brick_fence_gate[open=false,in_wall=true]
+cmd item replace entity tester hotbar.0 with quark:ancient_fence_gate
+await 5 Replaced a slot on tester with .*Ashen Fence Gate
+bot place 134 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 134 150 131 quark:ancient_fence_gate[open=false,in_wall=false]
+bot use 130 150 131 north
+await-cmd 8 ^Test passed$ && execute if block 130 150 131 quark:nether_brick_fence_gate[open=true,in_wall=true]
+cmd setblock 134 150 132 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 134 150 131 quark:ancient_fence_gate[open=true,powered=true]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 131 quark:red_crystal_lamp[lit=true] if block 130 150 131 quark:nether_brick_fence_gate[open=true,in_wall=true] if block 134 150 131 quark:ancient_fence_gate[open=true,powered=true]
+cmd setblock 134 150 132 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 134 150 131 quark:ancient_fence_gate[open=false,powered=false]
+botstart tester
+await 10 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+cmd tp tester 130.5 150 129.5 0 0
+wait 1
+bot dig start 130 150 131 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed$ && execute unless block 130 150 131 quark:nether_brick_fence_gate
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=130.5,y=150.5,z=131.5,distance=..1.5,nbt={Item:{id:"quark:nether_brick_fence_gate",count:1}}]
+bot dig start 132 150 131 north
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed$ && execute unless block 132 150 131 quark:red_crystal_lamp
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=131.5,distance=..1.5,nbt={Item:{id:"quark:red_crystal_lamp",count:1}}]
+bot quit
+stop

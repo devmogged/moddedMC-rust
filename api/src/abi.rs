@@ -865,7 +865,9 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_potted_plant), 184);
         assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
         assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
-        assert_eq!(size_of::<ContentV1>(), 208);
+        assert_eq!(offset_of!(ContentV1, set_sign_pair), 208);
+        assert_eq!(offset_of!(ContentV1, trigger_bred_entities), 216);
+        assert_eq!(size_of::<ContentV1>(), 224);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -877,7 +879,13 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
         assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 72);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_landing_bounce), 72);
+        assert_eq!(
+            offset_of!(BlockPhysicsV1, on_piston_block_entity_policy),
+            80
+        );
+        assert_eq!(offset_of!(BlockPhysicsV1, on_piston_connection_policy), 88);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 96);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -1725,6 +1733,8 @@ pub struct ContentV1 {
     pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
     /// Bind a native axe stripping target to a staged block.
     pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
+    /// Connect a staged vanilla-backed sign to its registered wall form.
+    pub set_sign_pair: unsafe extern "C" fn(reg: Reg, sign: Str, wall: Str) -> i32,
     /// Evaluate breeding criteria with live participants. A null child represents egg-laying.
     pub trigger_bred_entities: unsafe extern "C" fn(
         player: EntityRef,
@@ -2890,6 +2900,16 @@ pub const CARRIER_MARKER: u8 = 0;
 /// An empty `minecraft:item_display`: saved and invisible, with its passenger seat at its own
 /// position, so clients draw a rider sitting there.
 pub const CARRIER_SEAT: u8 = 1;
+
+pub const NATIVE_MINECARTS: &str = "moddedmc:native_minecarts";
+
+/// Native rail vehicles carrying a registered variant identifier and a displayed block.
+#[repr(C)]
+pub struct NativeMinecartsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+    pub place: unsafe extern "C" fn(WorldRef, EntityRef, Pos, Str, Str) -> bool,
+}
 
 /// Largest compound `EntitiesV1::set_data` accepts.
 pub const MAX_ENTITY_DATA_BYTES: usize = 64 << 10;
@@ -4425,6 +4445,10 @@ pub struct ResourcesV1 {
     pub read_stack: unsafe extern "C" fn(id: Str, generation: u64, out: Sink) -> bool,
     /// Exclude an item from this mod's packaged recipes, item tags and loot entries.
     pub disable_pack_item: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Exclude one namespaced file from this mod's packaged datapack.
+    pub disable_pack_resource: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Whether native mod discovery found a valid package manifest with this ID.
+    pub packaged_mod_present: unsafe extern "C" fn(Str) -> bool,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";
@@ -4634,6 +4658,14 @@ pub struct GroundContainerInsertV1 {
     pub size: usize,
     pub native: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, Str, u32) -> bool,
     pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
+}
+
+/// Atomic ground item debit and credit to one owned block entity.
+#[repr(C)]
+pub struct GroundContainerInsertV1BlockEntity {
+    pub base: GroundContainerInsertV1,
+    pub block_entity:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, *const ContentEntityEdit) -> bool,
 }
 
 /// Durable insertion of an exact offered stack from a registered archive.
@@ -4908,6 +4940,37 @@ pub struct MixedItemTransferV1 {
         insert: bool,
         entities: *const ContentEntityEdit,
         count: usize,
+    ) -> bool,
+}
+
+pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
+
+/// An exact debit from a loaded native container's logical slot.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NativeContainerDebit {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub count: u8,
+    pub expected: Str,
+}
+
+/// Withdraw a native container stack into an open player's menu or inventory.
+#[repr(C)]
+pub struct NativeContainerWithdrawV1 {
+    pub size: usize,
+    /// Debit one complete exact native slot preimage and deliver its items
+    /// to the exact open menu's cursor or the player's inventory with overflow.
+    pub withdraw: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        debit: *const NativeContainerDebit,
+        expected_cursor: Str,
+        into_inventory: bool,
     ) -> bool,
 }
 
@@ -5476,6 +5539,18 @@ pub struct BlockPlacementV2 {
     pub set_double_height: unsafe extern "C" fn(Reg, Str, SelectUpperPlacementFn) -> i32,
 }
 
+pub const BLOCK_TICKS: &str = "moddedmc:block_ticks";
+pub type ScheduledBlockTick = unsafe extern "C" fn(WorldRef, Pos, u32);
+
+/// Registration and scheduling for persistent native block ticks.
+#[repr(C)]
+pub struct BlockTicksV1 {
+    pub size: usize,
+    pub register:
+        unsafe extern "C" fn(Reg, Str, ScheduledBlockTick, Option<ScheduledBlockTick>) -> i32,
+    pub schedule: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
+}
+
 /// An entity resting on a native block. The world and entity are borrowed for the call.
 pub type BlockStepFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, bool);
 
@@ -5499,7 +5574,19 @@ pub struct BlockPhysicsV1 {
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
     /// Set the inclusive native mining experience range for a staged block.
     pub set_mining_experience: unsafe extern "C" fn(Reg, Str, u16, u16) -> i32,
+    /// Set landing restitution for living and nonliving entities.
+    pub set_landing_bounce: unsafe extern "C" fn(Reg, Str, f64, f64) -> i32,
+    /// Register an opt-in policy for piston movement of otherwise movable block entities.
+    pub on_piston_block_entity_policy: unsafe extern "C" fn(Reg, PistonBlockEntityPolicyFn) -> i32,
+    /// Override adhesion between adjacent states during piston movement.
+    pub on_piston_connection_policy: unsafe extern "C" fn(Reg, PistonConnectionPolicyFn) -> i32,
 }
+
+/// Return true to let pistons move this exact runtime state with its block entity.
+pub type PistonBlockEntityPolicyFn = unsafe extern "C" fn(u32) -> bool;
+
+/// Logical from/to states and a vanilla face, returning 0 (native), 1 (connect), or 2 (deny).
+pub type PistonConnectionPolicyFn = unsafe extern "C" fn(u32, u32, u8) -> u8;
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
 pub type ItemInputFn = unsafe extern "C" fn(
@@ -7530,9 +7617,9 @@ pub struct InventoryMenuV1JournalReplacement {
 
 pub const MENU_GHOST_PICKUP: u8 = 0;
 pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
-pub const MENU_GHOST_DRAG: u8 = 2;
 /// Catalogue-only single-item request, delivered as a pickup with this button.
 pub const MENU_CATALOGUE_SINGLE: i32 = 2;
+pub const MENU_GHOST_DRAG: u8 = 2;
 
 #[repr(C)]
 pub struct InventoryMenuGhostClick {
@@ -7585,6 +7672,21 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+/// Read-only sample actions on top of the published opener-aware menu table.
+#[repr(C)]
+pub struct InventoryMenuV1Catalogue {
+    pub base: InventoryMenuV1Openers,
+    /// Open read-only actionable samples without locking a held item.
+    pub open_catalogue: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        u64,
+        InventoryMenuGhostCallback,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7635,6 +7737,8 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
     assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
     assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
+    assert_eq!(offset_of!(InventoryMenuV1Catalogue, open_catalogue), 200);
+    assert_eq!(size_of::<InventoryMenuV1Catalogue>(), 208);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);

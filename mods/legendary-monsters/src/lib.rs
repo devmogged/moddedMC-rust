@@ -12,6 +12,7 @@ mod dune_bomb;
 mod dune_sentinel;
 mod eggs;
 mod encounters;
+mod entity_catalog;
 mod equipment;
 mod flameborn_guard;
 mod flameborn_warrior;
@@ -21,6 +22,7 @@ mod fractured_apostle;
 mod haunted_guard;
 mod haunted_knight;
 mod sand_cannon;
+mod skeletosaurus_egg;
 mod somber_trapdoor;
 mod wandering_eye;
 mod warped_fungussus;
@@ -202,6 +204,7 @@ impl Mod for LegendaryMonsters {
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
         content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
         content.require_extension(moddedmc_api::content::WorldExtension::MonsterSpawnDark)?;
+        content.require_extension(moddedmc_api::content::WorldExtension::Random)?;
         let _ = WORLDGEN.set(moddedmc_api::worldgen_lookup::require()?);
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
@@ -241,10 +244,12 @@ impl Mod for LegendaryMonsters {
         let effects = moddedmc_api::effects::require()?;
         effects.require_effect_flags()?;
         effects.require_custom_effects()?;
+        effects.require_game_events()?;
         let _ = EFFECTS.set(effects);
         dune_bomb::require()?;
         sand_cannon::require()?;
         companions::require()?;
+        skeletosaurus_egg::start()?;
         Ok(())
     }
 
@@ -326,8 +331,10 @@ impl Mod for LegendaryMonsters {
         interaction.on_use_block(registry, somber_trapdoor::use_block)?;
         interaction.on_item_use_control(registry, sand_cannon::use_control)?;
         dune_bomb::register(registry)?;
+        entity_catalog::register(registry)?;
         encounters::register(registry)?;
         companions::register(registry)?;
+        skeletosaurus_egg::register(registry)?;
         INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?

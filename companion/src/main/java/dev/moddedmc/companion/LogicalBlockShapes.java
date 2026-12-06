@@ -6,7 +6,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipFile;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
@@ -121,6 +123,21 @@ public final class LogicalBlockShapes {
         if (state == null) return null;
         var shape = Companion.logicalShape(state);
         return shape == null || shape.carrier != carrier ? null : collision ? shape.collision : shape.outline;
+    }
+
+    static Set<BlockState> largeCollisionCarriers(Map<Integer, Shape> shapes) {
+        var carriers = new HashSet<BlockState>();
+        for (var shape : shapes.values()) {
+            if (extendsBeyondCell(shape.collision)) carriers.add(shape.carrier);
+        }
+        return Set.copyOf(carriers);
+    }
+
+    static boolean extendsBeyondCell(VoxelShape shape) {
+        if (shape == null || shape.isEmpty()) return false;
+        var bounds = shape.bounds();
+        return bounds.minX < 0 || bounds.minY < 0 || bounds.minZ < 0
+                || bounds.maxX > 1 || bounds.maxY > 1 || bounds.maxZ > 1;
     }
 
     static Map<Integer, Shape> load(Path verifiedPack) {

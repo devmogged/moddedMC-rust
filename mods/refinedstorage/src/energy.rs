@@ -67,7 +67,7 @@ impl DisplayState {
 }
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 44] = [
+const COSTS: [(&str, &str, i64); 45] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -112,6 +112,7 @@ const COSTS: [(&str, &str, i64); 44] = [
     ("constructor", "energyUsage", 3),
     ("upgrade", "autocraftingUpgradeRange", 8),
     ("upgrade", "regulatorUpgradeEnergyUsage", 16),
+    ("autocrafterManager", "energyUsage", 16),
 ];
 
 struct Usage {
@@ -262,6 +263,13 @@ impl Usage {
                     .saturating_add(c[19].saturating_mul(i64::from(state.speed_upgrades())))
             }
             Role::Monitor => c[17],
+            Role::AutocrafterManager => {
+                let settings = crate::settings::load::<crate::manager::Settings>(world, pos)?;
+                if !settings.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[44]
+            }
             Role::StorageMonitor => {
                 if !crate::storage_monitor::load(world, pos)?
                     .redstone

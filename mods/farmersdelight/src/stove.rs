@@ -447,21 +447,10 @@ fn use_stove(event: &mut UseBlock<'_>, direction: usize, lit: bool) -> Option<Bl
     let recipe = campfire_recipe(host.resources, host.tags, &item.id)?;
     let before = event.world.entity_snapshot(event.position)?;
     let mut stove = Stove::read(&before.nbt)?;
-    let Some(slot) = (0..SLOTS).find(|slot| {
-        stove
-            .inventory
-            .items
-            .iter()
-            .all(|entry| &entry.slot != slot)
-    }) else {
+    let Some(slot) = empty_slot(&stove) else {
         return Some(BlockUseResult::Consume);
     };
-    stove.inventory.items.push(SavedItem {
-        slot,
-        stack: item.clone().with_count(1),
-    });
-    stove.progress[slot] = 0;
-    stove.total[slot] = i32::try_from(recipe.cook_time).ok()?;
+    set_ingredient(&mut stove, slot, item.clone(), recipe.cook_time)?;
     let bytes = fastnbt::to_bytes(&stove).ok()?;
     let committed = if event.creative {
         event.world.compare_entity(event.position, &before, &bytes)
@@ -488,6 +477,56 @@ fn use_stove(event: &mut UseBlock<'_>, direction: usize, lit: bool) -> Option<Bl
         1.0,
     );
     Some(BlockUseResult::Success)
+}
+
+fn empty_slot(stove: &Stove) -> Option<usize> {
+    (0..SLOTS).find(|slot| {
+        stove
+            .inventory
+            .items
+            .iter()
+            .all(|entry| &entry.slot != slot)
+    })
+}
+
+fn set_ingredient(stove: &mut Stove, slot: usize, item: Stack, cook_time: u32) -> Option<()> {
+    stove.inventory.items.push(SavedItem {
+        slot,
+        stack: item.with_count(1),
+    });
+    stove.progress[slot] = 0;
+    stove.total[slot] = i32::try_from(cook_time).ok()?;
+    Some(())
+}
+
+pub(super) fn offer_food(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    bytes: &[u8],
+    simulate: bool,
+) -> Option<u32> {
+    let (direction, _) = variant(state)?;
+    if covered(world, pos) {
+        return None;
+    }
+    let host = HOST.get()?;
+    let item = Stack::read(bytes)?;
+    let recipe = campfire_recipe(host.resources, host.tags, &item.id)?;
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.state != state {
+        return None;
+    }
+    let mut stove = Stove::read(&snapshot.nbt)?;
+    let slot = empty_slot(&stove)?;
+    if !simulate {
+        set_ingredient(&mut stove, slot, item, recipe.cook_time)?;
+        let bytes = fastnbt::to_bytes(&stove).ok()?;
+        world.compare_entity(pos, &snapshot, &bytes).then_some(())?;
+        update_active(world, pos, true);
+        display(world, pos, direction, Some(&stove));
+    }
+    Some(1)
 }
 
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
