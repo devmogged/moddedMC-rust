@@ -196,6 +196,7 @@ unsafe extern "C" fn add_pool_template(
         template: template.to_owned(),
         weight,
         prefer_once,
+        placement: None,
     });
     code::OK
 }
