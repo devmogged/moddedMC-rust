@@ -1,0 +1,44 @@
+# #47: occupancy comparator reacts to imports, direct inventory edits, topology and restart.
+mods target/mods/storagenetwork.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 101 1022.5
+cmd forceload add 1022 1022 1032 1030
+await-cmd 60 ^Test passed$ && execute if loaded 1022 100 1022 if loaded 1032 100 1030
+cmd fill 1022 100 1022 1032 105 1030 minecraft:air
+cmd fill 1022 99 1022 1032 99 1030 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:master
+cmd setblock 1026 100 1025 storagenetwork:storage_kabel
+cmd setblock 1027 100 1025 minecraft:barrel
+cmd setblock 1025 100 1026 storagenetwork:import_kabel
+cmd setblock 1025 100 1027 minecraft:barrel
+cmd setblock 1024 100 1025 minecraft:comparator[facing=east]
+cmd setblock 1023 100 1025 minecraft:redstone_lamp
+await-cmd 10 has the following block data: 0\b && data get block 1024 100 1025 OutputSignal
+cmd item replace block 1025 100 1027 container.0 with minecraft:gold_ingot 4
+await-cmd 30 has the following block data: 1\b && data get block 1024 100 1025 OutputSignal
+await-cmd 10 ^Test passed$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true]
+await-cmd 10 has the following block data: 4\b && data get block 1027 100 1025 Items[0].count
+cmd item replace block 1027 100 1025 container.1 with minecraft:diamond 1
+await-cmd 20 has the following block data: 2\b && data get block 1024 100 1025 OutputSignal
+cmd setblock 1025 100 1024 storagenetwork:storage_kabel
+cmd setblock 1025 100 1023 minecraft:barrel
+await-cmd 10 has the following block data: 1\b && data get block 1024 100 1025 OutputSignal
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 101 1022.5
+cmd forceload add 1022 1022 1032 1030
+await-cmd 60 ^Test passed$ && execute if loaded 1022 100 1022 if loaded 1032 100 1030
+await-cmd 10 has the following block data: 1\b && data get block 1024 100 1025 OutputSignal
+cmd setblock 1026 100 1025 minecraft:air
+await-cmd 10 has the following block data: 0\b && data get block 1024 100 1025 OutputSignal
+await-cmd 10 ^Test passed$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false]
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

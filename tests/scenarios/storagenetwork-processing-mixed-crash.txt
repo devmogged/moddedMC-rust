@@ -1,0 +1,84 @@
+# Kill the server after the native source debit and after the destination insert.
+# The mixed transaction must recover each physical slot together with the
+# process cable's escrow or stage checkpoint, without duplicating either item.
+mods target/mods/storagenetwork.mmc
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1026
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:iron_ore 3
+cmd setblock 1026 100 1026 storagenetwork:process_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:furnace[facing=east]
+cmd item replace block 1026 100 1027 container.1 with minecraft:coal 1
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd item replace entity tester hotbar.0 with minecraft:iron_ore 1
+bot hotbar 0
+bot use 1026 100 1026
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 1
+bot input sneak
+wait 0.5
+bot use 1026 100 1026
+wait 0.5
+bot input none
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 1026 100 1026
+wait 1
+bot inventory-click 41 left
+wait 1
+bot inventory-close
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+# Recovery publishes the exact escrowed ore into the furnace and checkpoints
+# stage progress in the same second mixed transaction. Crash that decision too.
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+# A cold start must see the source debit, furnace insertion and process cursor
+# exactly once. The furnace then smelts one ore; the cable returns its real
+# output to the linked barrel while preserving the other two ores.
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1026
+cmd data get block 1028 100 1025 Items[0].count
+await 5 2
+cmd data get block 1026 100 1027 Items[0].count
+await 5 1
+cmd data get block 1026 100 1027 Items[0].id
+await 5 minecraft:iron_ore
+cmd data get block 1026 100 1026 storagenetwork_filter.process.progress
+await 5 1
+# Repeat cold recovery before the furnace can finish the recipe. Neither the
+# committed destination insertion nor the source debit may be replayed.
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1026
+cmd data get block 1028 100 1025 Items[0].count
+await 5 2
+cmd data get block 1026 100 1027 Items[0].count
+await 5 1
+cmd data get block 1026 100 1027 Items[0].id
+await 5 minecraft:iron_ore
+cmd data get block 1026 100 1026 storagenetwork_filter.process.progress
+await 5 1
+wait 24
+cmd data get block 1028 100 1025 Items
+await 5 minecraft:iron_ore
+await 5 minecraft:iron_ingot
+cmd data get block 1028 100 1025 Items[0].count
+await 5 2
+reject (?i)panicked|failed to commit|malformed.*process|could not be restored
+stop

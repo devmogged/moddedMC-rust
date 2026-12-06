@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "iki",
+    "kek",
+    "iki"
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "e": "minecraft:ender_eye",
+    "i": "#c:ingots/copper"
+  },
+  "result": {
+    "id": "storagenetwork:receiver"
+  }
+}

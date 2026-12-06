@@ -1,0 +1,46 @@
+# #47: native base cable geometry state, one visual inventory arm, and persistence.
+mods target/mods/storagenetwork.mmc
+start
+expect registered content block storagenetwork:kabel \(512 states\)
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 1025.5 101 1022.5
+cmd forceload add 1022 1022 1032 1030
+await-cmd 60 ^Test passed$ && execute if loaded 1022 100 1022 if loaded 1032 100 1030
+cmd fill 1022 100 1022 1032 105 1030 minecraft:air
+cmd fill 1022 99 1022 1032 99 1030 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:kabel
+cmd setblock 1026 100 1025 storagenetwork:kabel
+cmd setblock 1025 100 1024 minecraft:barrel
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 storagenetwork:kabel[east=cable,north=inventory,waterlogged=false] if block 1026 100 1025 storagenetwork:kabel[west=cable]
+cmd setblock 1025 100 1026 minecraft:barrel
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 storagenetwork:kabel[north=inventory,south=none]
+cmd setblock 1025 100 1024 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 storagenetwork:kabel[north=none,south=inventory,east=cable]
+cmd setblock 1026 100 1025 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 storagenetwork:kabel[east=none,south=inventory]
+# Survival placement into a source, using the top of the block below.
+cmd setblock 1030 100 1025 minecraft:water[level=0]
+cmd tp tester 1030.5 100 1022.5 0 0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with storagenetwork:kabel 1
+wait 0.5
+bot place 1030 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1030 100 1025 storagenetwork:kabel[waterlogged=true]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 101 1022.5
+cmd forceload add 1022 1022 1032 1030
+await-cmd 60 ^Test passed$ && execute if loaded 1022 100 1022 if loaded 1032 100 1030
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 storagenetwork:kabel[east=none,south=inventory] if block 1030 100 1025 storagenetwork:kabel[waterlogged=true]
+cmd setblock 1025 100 1026 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 storagenetwork:kabel[south=none,east=none]
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
