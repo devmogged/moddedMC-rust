@@ -1,6 +1,11 @@
-# Seed 42. Stage the zero-frequency datapack (see compasses-fixtures.md).
+# Seed 42. Disable the staged override for the baseline search.
 # Check the existing item target, enable an override, and retry after restart.
 mods target\mods\compasses.mmc
+datapack tests/scenarios/compasses-fixtures/zero-frequency zero-frequency
+start
+cmd datapack disable "file/zero-frequency"
+await 5 Disabling data pack \[file/zero-frequency\]
+stop
 start
 botstart tester
 wait 3

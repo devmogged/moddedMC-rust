@@ -21,6 +21,7 @@ cmd setblock 1024 100 1025 minecraft:crafter[orientation=up_north]
 cmd setblock 1027 100 1025 minecraft:crafter[orientation=up_north]
 cmd item replace entity alice hotbar.0 with minecraft:stone
 cmd item replace entity bob hotbar.0 with minecraft:stone
+wait 1
 botselect alice
 bot use 1024 100 1025 north
 botselect bob
