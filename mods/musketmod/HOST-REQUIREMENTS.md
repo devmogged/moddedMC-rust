@@ -2,7 +2,7 @@
 
 The current host provides owned controlled projectile spawn, swept collision, direct/causing entity damage, item stack wear, fluid contact, collider raycast, block destruction, additive chest loot, native mob equipment and gun goals.
 
-Gun mob spawn rolls use the scoped vanilla spawn hook and native spawn RNG. Type-wide goals are retained so saved or subsequently equipped mobs can fire; per-spawn goals alone would not survive reload. Ordinary equipment drop chances are preserved. No additional ABI operations are required for these mechanics.
+Gun mob spawn rolls use the scoped vanilla spawn hook and native spawn RNG. Type-wide goals are retained so saved or subsequently equipped mobs can fire; per-spawn goals alone would not survive reload. Ordinary equipment drop chances are preserved. Native-reason spawns include scripted Recruits patrols, which now run the same equipment hook.
 
 Remaining generic operations:
 - Full-inventory cartridge debit is now implemented using the journaled item-use exchange and a persisted cumulative cartridge-consumption counter as its archive participant. No additional host operation is needed for reload.
@@ -13,9 +13,7 @@ Remaining generic operations:
 
 See PORT-STATUS.md for what is wired today.
 
-Enchantment admission for the bundled 1.5.4 tags is registered through the
-appended `moddedmc:enchantments` v1 operation from PR #1243. The host also
-resolves vanilla item tags. Remaining parity limits: runtime changes to the
-independent `musketmod:enchantable/*` tags do not update the registered
-additions, and vanilla supported-only datapack additions are not automatically
-promoted to primary admission as in the upstream gun mixin.
+The five guns use the live `musketmod:enchantable/*` item tags for vanilla
+enchantments. Both admission predicates follow the current datapack, and
+enchantments that support a gun also accept it at the enchanting table, as in
+the NeoForge 1.5.4 gun mixin.

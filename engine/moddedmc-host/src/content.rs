@@ -5154,6 +5154,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
+            experience: None,
             states,
         });
     }
@@ -6461,7 +6462,7 @@ impl BlockBehaviour for Behaviour {
         };
         let stack = (args.item_stack, Some(hand));
         let (result, hand_committed) =
-            interaction::use_block(callback, args.world, args.player, stack, &context);
+            interaction::use_block(callback, args.world, args.player, stack, &context, 0);
         if hand_committed {
             return BlockActionResult::ConsumeWithHandCommit;
         }
@@ -6500,7 +6501,7 @@ impl BlockBehaviour for Behaviour {
         );
         let mut empty = ItemStack::EMPTY.clone();
         let stack = (&mut empty, None);
-        match interaction::use_block(callback, args.world, args.player, stack, &context).0 {
+        match interaction::use_block(callback, args.world, args.player, stack, &context, 0).0 {
             abi::USE_SUCCESS => BlockActionResult::Success,
             abi::USE_CONSUME => BlockActionResult::Consume,
             abi::USE_FAIL => BlockActionResult::Fail,
@@ -8819,6 +8820,9 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     trace_motion,
     seat_occupant: crate::entities::seat_occupant,
     controlling_passenger: crate::entities::controlling_passenger,
+    is_animal: crate::entities::is_animal,
+    is_enemy: crate::entities::is_enemy,
+    is_crouching: crate::entities::is_crouching,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -9053,7 +9057,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
     true
 }
 
-fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
+pub fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
     let runtime = RUNTIME.get()?;
     let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
     runtime.use_block.get(&owner).copied()
@@ -9555,6 +9559,7 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
@@ -9757,6 +9762,7 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
@@ -10023,10 +10029,14 @@ mod tests {
         use pumpkin_config::world::LevelConfig;
         use pumpkin_core::{
             block::registry::default_registry,
-            entity::{Entity, EntityBase, living::LivingEntity},
+            entity::{Entity, EntityBase, living::LivingEntity, r#type::from_type},
             world::World,
         };
-        use pumpkin_data::{BlockStateId, dimension::Dimension, entity::EntityType};
+        use pumpkin_data::{
+            BlockStateId,
+            dimension::Dimension,
+            entity::{EntityPose, EntityType},
+        };
         use pumpkin_util::{
             Difficulty,
             math::{vector2::Vector2, vector3::Vector3},
@@ -10082,6 +10092,31 @@ mod tests {
             let arthropod =
                 unsafe { (super::ENTITIES.is_arthropod)(std::ptr::from_ref(&base).cast()) };
             assert_eq!(arthropod, expected);
+        }
+        for (kind, animal, enemy) in [
+            (&EntityType::COW, 1, 0),
+            (&EntityType::VILLAGER, 0, 0),
+            (&EntityType::ZOMBIE, 0, 1),
+            (&EntityType::GHAST, 0, 1),
+        ] {
+            let actor = from_type(
+                kind,
+                Vector3::new(8.5, 64.0, 8.5),
+                &world,
+                uuid::Uuid::new_v4(),
+            );
+            let base = actor.as_ref();
+            let raw = std::ptr::from_ref(&base).cast();
+            // SAFETY: raw borrows the actor and its trait-object slot for these calls.
+            unsafe {
+                assert_eq!((super::ENTITIES.is_animal)(raw), animal);
+                assert_eq!((super::ENTITIES.is_enemy)(raw), enemy);
+                base.get_entity().set_sneaking(true);
+                assert_eq!((super::ENTITIES.is_crouching)(raw), 0);
+                base.get_entity().set_sneaking(false);
+                base.get_entity().set_pose(EntityPose::Crouching);
+                assert_eq!((super::ENTITIES.is_crouching)(raw), 1);
+            }
         }
         // SAFETY: null denotes an unavailable handle.
         let unavailable = unsafe { (super::ENTITIES.is_arthropod)(std::ptr::null()) };

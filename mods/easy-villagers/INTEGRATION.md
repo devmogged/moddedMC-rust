@@ -194,8 +194,9 @@ persisted contents and their one-shot withdrawal after restart.
   or ride another entity before calling `MobStorage::save`, and capsule decode
   rejects any payload containing `Passengers`. The generic serializer still
   strips that field, so never remove the mod-side relationship check. A
-  world-wide persistent UUID ledger (including unloaded chunks) and durable
-  cross-dimensional capture policy remain host-level work.
+  save-wide UUID ledger rejects restores while the villager is loaded, saved
+  in a dormant chunk, or its identity is ambiguous. Crash-atomic capture and
+  release remain separate durability work.
 - **Hopper operations:** The existing `moddedmc:item_input` output extension
   now serves the source's output resource handlers. A read-only one-item peek
   is followed by a semantic stack match and block-entity CAS. The manual

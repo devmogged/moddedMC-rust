@@ -445,40 +445,16 @@ struct FlightVisuals {
     yaw: Option<f32>,
     bank_yaw: f64,
     bank: f64,
-    roll: BarrelRoll,
+    roll: crate::rider_flight::Roll,
 }
 
-#[derive(Default)]
-struct BarrelRoll {
-    accumulated: f64,
-    smoothed: f64,
-}
-
-impl BarrelRoll {
-    fn tick(&mut self, upright: bool, landing: bool, allowed: bool, ease: bool, input: [f64; 3]) {
-        if upright {
-            *self = Self::default();
-            return;
-        }
-        let strafe = input[0] * 0.45;
-        let forward = input[2] * 0.9;
-        let active = allowed && forward > 0.1 && strafe.abs() > 0.1;
-        if active {
-            self.accumulated += strafe * 0.275;
-        }
-        if landing {
-            self.accumulated = 0.0;
-        } else if !active && ease && strafe.abs() <= 0.05 {
-            let normalize = |v: f64| {
-                (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
-            };
-            self.accumulated = normalize(self.accumulated) * 0.88;
-            self.smoothed = normalize(self.smoothed);
-            if self.accumulated.abs() < 0.005 {
-                self.accumulated = 0.0;
-            }
-        }
-        self.smoothed += (self.accumulated - self.smoothed) * 0.04;
+fn barrel_roll_delta(allowed: bool, input: [f64; 3]) -> f64 {
+    // DragonRideInputHandler sends the raw strafe and forward axes; the
+    // ridden movement controller's 0.45/0.9 scaling is not used for rolls.
+    if allowed && input[2] > 0.1 && input[0].abs() > 0.1 {
+        input[0] * 0.275
+    } else {
+        0.0
     }
 }
 
@@ -656,16 +632,20 @@ pub(crate) fn visual_angles(
             .action
             .as_ref()
             .is_some_and(|a| a.kind == Attack::Burrow);
-        rt.flight_visuals.roll.tick(
+        let input = passenger.map_or([0.0; 3], |(_, input, _)| input);
+        rt.flight_visuals.roll.advance(
             passenger.is_none() || view.on_ground || wet,
             landing,
-            flying
-                && !locked
-                && !burrowing
-                && !rt.rider.dash_active(tick_count())
-                && crate::config::gameplay("barrelRollEnabled"),
-            flying && !locked && !wet,
-            passenger.map_or([0.0; 3], |(_, input, _)| input),
+            barrel_roll_delta(
+                flying
+                    && !locked
+                    && !burrowing
+                    && !rt.rider.dash_active(tick_count())
+                    && crate::config::gameplay("barrelRollEnabled"),
+                input,
+            ),
+            flying && !locked && !wet && input[0].abs() <= 0.05,
+            None, // Volitans uses isLanding for both flags; landing wins.
         );
         (
             rt.flight_visuals.pitch,
@@ -677,17 +657,19 @@ pub(crate) fn visual_angles(
 
 #[test]
 fn volitans_barrel_roll_respects_locks_and_landing() {
-    let mut roll = BarrelRoll::default();
+    let mut roll = crate::rider_flight::Roll::default();
     let input = [1.0, 0.0, 1.0];
-    roll.tick(false, false, false, false, input);
+    roll.advance(false, false, barrel_roll_delta(false, input), false, None);
     assert_eq!(roll.accumulated, 0.0);
-    roll.tick(false, false, true, true, input);
-    assert!((roll.accumulated - 0.45 * 0.275).abs() < 1e-9);
+    roll.advance(false, false, barrel_roll_delta(true, input), false, None);
+    assert!((roll.accumulated - 0.275).abs() < 1e-9);
+    assert_eq!(barrel_roll_delta(true, [-0.2, 0.0, 0.2]), -0.2 * 0.275);
+    assert_eq!(barrel_roll_delta(true, [0.1, 0.0, 1.0]), 0.0);
     let previous = roll.smoothed;
-    roll.tick(false, true, false, false, input);
+    roll.advance(false, true, 0.0, false, None);
     assert_eq!(roll.accumulated, 0.0);
     assert!((roll.smoothed - previous * 0.96).abs() < 1e-9);
-    roll.tick(true, false, true, true, input);
+    roll.advance(true, false, barrel_roll_delta(true, input), true, None);
     assert_eq!(roll.smoothed, 0.0);
 }
 
@@ -1130,7 +1112,7 @@ pub fn reactive_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> bool {
             if let Some(id) = attacker
                 && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
             {
-                ai.set_target(world, mob, Some(id));
+                crate::senses::set_combat_target(ai, world, mob, Some(id));
             }
             true
         } else {
@@ -1279,7 +1261,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     let valid = |id| {
@@ -1294,16 +1276,16 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }) && valid(hurt.0)
         && with_runtime(mob, |s| s.owner_hurt.replace(hurt) != Some(hurt))
     {
-        ai.set_target(world, mob, Some(hurt.0));
+        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
         return false;
     }
     if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
     if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            ai.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai, world, mob, Some(id));
         }
         return false;
     }
@@ -1311,13 +1293,13 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && valid(hurt.0)
         && with_runtime(mob, |s| s.last_hurt.replace(hurt) != Some(hurt))
     {
-        ai.set_target(world, mob, Some(hurt.0));
+        crate::senses::set_combat_target(ai, world, mob, Some(hurt.0));
         return false;
     }
     if ai.target(mob).is_some_and(valid) {
         return false;
     }
-    ai.set_target(world, mob, None);
+    crate::senses::set_combat_target(ai, world, mob, None);
     if !(tick_count() + mob.id() as u64).is_multiple_of(10) {
         return false;
     }
@@ -1352,7 +1334,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     if let Some((id, _)) = best {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     false
 }
@@ -1382,6 +1364,14 @@ fn sound_cue(event: &str) -> (&str, Option<u32>) {
         "roar" => ("roar", Some(100)),
         "roar_air_water" => ("roar_air_water", Some(60)),
         "slamming" => ("slamming", Some(90)),
+        "bite" | "horn_gore" => (event, Some(30)),
+        "claws" => (event, Some(26)),
+        "breath_start" => (event, Some(20)),
+        "breath_end" => (event, Some(50)),
+        "poison_ball_ready" => (event, Some(25)),
+        "poison_ball_shoot" => (event, Some(52)),
+        "enter_burrow" => (event, Some(60)),
+        "burrow_exit" => (event, Some(100)),
         _ => (event, None),
     }
 }
@@ -1395,42 +1385,34 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
             "minecraft:entity.ender_dragon.growl".into()
         };
         if cfg!(feature = "original-assets") {
+            if event == "breath_end" {
+                e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
+            }
             if let Some(duration) = tracked_duration {
+                let pitch = if matches!(
+                    event,
+                    "breath_start" | "breath_end" | "enter_burrow" | "burrow_exit" | "claws"
+                ) {
+                    0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08
+                } else {
+                    1.0
+                };
                 e.start_entity_audio(
                     world,
                     mob.id(),
                     &id,
                     SOUND_NEUTRAL,
                     volume,
-                    1.0,
+                    pitch,
                     duration,
                     false,
                 );
                 return;
             }
-            match event {
-                "breathing" => {
-                    // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
-                    e.start_entity_audio(world, mob.id(), &id, SOUND_NEUTRAL, 1.4, 1.0, 800, true);
-                    return;
-                }
-                "breath_end" => {
-                    e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
-                    // The same randomized moving cue as breath_start.
-                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
-                    crate::audio::moving(world, mob, &id, volume, pitch);
-                    return;
-                }
-                "breath_start" | "enter_burrow" | "burrow_exit" | "claws" => {
-                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
-                    crate::audio::moving(world, mob, &id, volume, pitch);
-                    return;
-                }
-                "bite" | "horn_gore" | "poison_ball_ready" | "poison_ball_shoot" => {
-                    crate::audio::moving(world, mob, &id, volume, 1.0);
-                    return;
-                }
-                _ => {}
+            if event == "breathing" {
+                // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
+                e.start_entity_audio(world, mob.id(), &id, SOUND_NEUTRAL, 1.4, 1.0, 800, true);
+                return;
             }
         }
         e.play_sound(world, v.position, &id, SOUND_NEUTRAL, volume, 1.0);
@@ -1503,6 +1485,9 @@ fn ground_at(
     ))
 }
 
+// VolitansBurrowAbility uses ordinary, non-forced server particle delivery.
+const BURROW_DUST_RANGE: f32 = 32.0;
+
 fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], delta: [f64; 3]) {
     let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else {
         return;
@@ -1532,19 +1517,17 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
             None,
         );
     }
-    // Custom dragon dust is represented by a vanilla cloud until its renderer is ported.
-    e.particles(
+    crate::particles::dragon_dust(
         world,
-        "minecraft:cloud",
         add(center, [0.0, 0.08, 0.0]),
         [2.1, 0.12, 2.1],
         0.03,
         8,
+        BURROW_DUST_RANGE,
     );
 }
 
 /// Released exit dust column, radial block debris/trails, and late dust ring.
-/// The custom dragon dust is represented by vanilla cloud, as for movement dust.
 fn burrow_exit_particles(
     late: bool,
     mut random: impl FnMut() -> f64,
@@ -1626,7 +1609,7 @@ fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) 
                     None,
                 );
             } else {
-                e.particles(world, "minecraft:cloud", at, velocity, 1.0, 0);
+                crate::particles::dragon_dust(world, at, velocity, 1.0, 0, BURROW_DUST_RANGE);
             }
         },
     );
@@ -3757,7 +3740,7 @@ pub fn ride(
         mobs.set_no_gravity(mob, rt.rider.movement.aerial() || ultimate);
     }
     if let Some(ai) = MOB_AI.get() {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     with_runtime(mob, |s| *s = rt);
 }
@@ -4828,6 +4811,23 @@ mod tests {
     }
 
     #[test]
+    fn attack_cues_keep_the_released_moving_audio_lifetimes() {
+        for (event, duration) in [
+            ("bite", 30),
+            ("horn_gore", 30),
+            ("claws", 26),
+            ("breath_start", 20),
+            ("breath_end", 50),
+            ("poison_ball_ready", 25),
+            ("poison_ball_shoot", 52),
+            ("enter_burrow", 60),
+            ("burrow_exit", 100),
+        ] {
+            assert_eq!(sound_cue(event), (event, Some(duration)), "{event}");
+        }
+    }
+
+    #[test]
     fn dash_spine_spread_rotates_with_yaw_and_scales_origin_by_width() {
         let muzzle = [1.0, 5.0, 3.0];
         let (center, direction) = dash_spine_geometry(0.0, 4.0, muzzle, 0.0);
@@ -5242,6 +5242,10 @@ mod tests {
         assert_eq!(debris.len(), 216);
         assert_eq!(dust.first().unwrap().0[1], 0.0);
         assert_eq!(dust.last().unwrap().0[1], 6.0);
+        assert!(
+            dust.iter()
+                .all(|(_, velocity)| (0.32..=0.5).contains(&velocity[1]))
+        );
         assert!(debris[..120].iter().all(|(p, _)| p[0].hypot(p[2]) <= 2.8));
         assert!(debris[120..].iter().all(|(p, _)| p[0].hypot(p[2]) > 2.8));
         dust.clear();
@@ -5255,6 +5259,10 @@ mod tests {
         );
         assert_eq!(dust.len(), 42);
         assert!(dust.iter().all(|(p, _)| p[0].hypot(p[2]) <= 4.2));
+        assert!(
+            dust.iter()
+                .all(|(_, velocity)| (0.04..=0.16).contains(&velocity[1]))
+        );
     }
     #[test]
     fn dual_key_thresholds_match_release() {

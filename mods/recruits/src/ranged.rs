@@ -29,7 +29,6 @@ struct Shot {
     owner: Option<[u8; 16]>,
     velocity: [f64; 3],
     base_damage: f64,
-    effects: Vec<ammo::Effect>,
     burning: bool,
     age: u8,
 }
@@ -353,9 +352,16 @@ fn fire_at(
     let Some(velocity) = velocity else {
         return;
     };
-    let Some(id) =
-        mobs.spawn_controlled_projectile(world, "minecraft:arrow", shooter.id(), from, velocity)
-    else {
+    let Some(id) = ammo::PROJECTILES.get().and_then(|projectiles| {
+        projectiles.spawn_controlled_arrow(
+            world,
+            Some(shooter.id()),
+            from,
+            velocity,
+            ammo::selected(state).1,
+            state.equipment[0].as_deref(),
+        )
+    }) else {
         return;
     };
     if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
@@ -395,7 +401,6 @@ fn fire_at(
             owner: state.owner,
             velocity,
             base_damage,
-            effects: ammo::effects(state),
             burning,
             age: 0,
         });
@@ -528,11 +533,13 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                     "minecraft:arrow",
                                     impact_damage(shot.base_damage, shot.velocity) * multiplier,
                                 ) == Some(true);
-                                if accepted
-                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                                {
-                                    ammo::apply(enemy, &shot.effects);
-                                    if shot.burning {
+                                if accepted {
+                                    if let Some(projectiles) = ammo::PROJECTILES.get() {
+                                        let _ = projectiles.arrow_post_hurt(arrow, enemy);
+                                    }
+                                    if shot.burning
+                                        && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                                    {
                                         let _ = mobs.set_on_fire(enemy, 100);
                                     }
                                 }

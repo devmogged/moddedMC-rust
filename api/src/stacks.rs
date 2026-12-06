@@ -16,10 +16,24 @@ pub use abi::{ItemDisplay, MAX_STACK_BYTES, StackInfo};
 pub use abi::{TextDisplay, TextDisplayHandle};
 
 #[derive(Clone, Copy)]
-pub struct GroundEntities(&'static abi::GroundEntitiesV1);
+pub struct GroundEntities(InterfacePrefix<abi::GroundEntitiesV1>);
 
 type GroundVoid = fn(World<'_>, Entity<'_>) -> bool;
 static GROUND_VOID: OnceLock<GroundVoid> = OnceLock::new();
+static GROUND_TICK_BELOW: OnceLock<GroundVoid> = OnceLock::new();
+
+unsafe extern "C" fn ground_tick_below(world: abi::WorldRef, item: abi::EntityRef) -> bool {
+    guard("ground item tick below", false, || {
+        let (Some(world), Some(item), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(item),
+            GROUND_TICK_BELOW.get(),
+        ) else {
+            return false;
+        };
+        callback(world, item)
+    })
+}
 
 unsafe extern "C" fn ground_void(world: abi::WorldRef, item: abi::EntityRef) -> bool {
     guard("ground item void", false, || {
@@ -35,8 +49,15 @@ unsafe extern "C" fn ground_void(world: abi::WorldRef, item: abi::EntityRef) -> 
 }
 
 pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
-    // SAFETY: this is the complete published version 1 table.
-    unsafe { require_interface(abi::GROUND_ENTITIES, 1) }.map(GroundEntities)
+    // SAFETY: the original v1 prefix includes on_void.
+    unsafe {
+        InterfacePrefix::require(
+            abi::GROUND_ENTITIES,
+            1,
+            offset_of!(abi::GroundEntitiesV1, on_tick_below),
+        )
+    }
+    .map(GroundEntities)
 }
 
 impl GroundEntities {
@@ -50,7 +71,46 @@ impl GroundEntities {
             .set(callback)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the registration is borrowed and the trampoline is static.
-        RegistrationError::from_code(unsafe { (self.0.on_void)(reg.reg, ground_void) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_void).read())(reg.reg, ground_void)
+        })
+    }
+
+    pub fn require_tick_below(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_tick_below))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:ground_entities.on_tick_below",
+                version: 1,
+            })
+    }
+
+    /// Run before the native tick of a dropped item of this ID strictly below `max_y`.
+    /// Return true after a successful action to consume the entire dropped stack.
+    pub fn on_tick_below(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        max_y: i32,
+        callback: GroundVoid,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_tick_below))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        GROUND_TICK_BELOW
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the field is size checked; the registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_tick_below).read())(
+                reg.reg,
+                crate::s(item),
+                max_y,
+                ground_tick_below,
+            )
+        })
     }
 
     /// IDs of live item entities (or XP orbs when `orbs` is true) intersecting the box.
@@ -59,7 +119,7 @@ impl GroundEntities {
         loop {
             // SAFETY: the world and writable array are borrowed for the call.
             let count = unsafe {
-                (self.0.query)(
+                ((&raw const (*self.0.ptr).query).read())(
                     world.raw(),
                     abi::Vec3(min),
                     abi::Vec3(max),
@@ -80,7 +140,8 @@ impl GroundEntities {
     pub fn pickup_delay(self, entity: Entity<'_>) -> Option<i32> {
         let mut delay = 0;
         // SAFETY: the entity and output are borrowed for the call.
-        unsafe { (self.0.pickup_delay)(entity.raw(), &raw mut delay) }.then_some(delay)
+        unsafe { ((&raw const (*self.0.ptr).pickup_delay).read())(entity.raw(), &raw mut delay) }
+            .then_some(delay)
     }
 
     /// Debit an exact count from an unchanged item stack. This is a live operation,
@@ -94,7 +155,7 @@ impl GroundEntities {
     ) -> bool {
         // SAFETY: the entity and bytes are borrowed for the call.
         unsafe {
-            (self.0.take_items)(
+            ((&raw const (*self.0.ptr).take_items).read())(
                 entity.raw(),
                 abi::Str::new(expected),
                 count,

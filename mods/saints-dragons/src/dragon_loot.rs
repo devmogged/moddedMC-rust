@@ -22,13 +22,13 @@ fn female_death_table(kind: &str, female: bool) -> Option<&'static str> {
         return None;
     }
     Some(match kind {
-        "saintsdragons:atroxiia" => "saintsdragons:entities/atroxiia_female",
-        "saintsdragons:cindervane" => "saintsdragons:entities/cindervane_female",
-        "saintsdragons:ignivorus" => "saintsdragons:entities/ignivorus_female",
-        "saintsdragons:raevyx" => "saintsdragons:entities/raevyx_female",
-        "saintsdragons:stegonaut" => "saintsdragons:entities/stegonaut_female",
-        "saintsdragons:varasuchus" => "saintsdragons:entities/varasuchus_female",
-        "saintsdragons:volitans" => "saintsdragons:entities/volitans_female",
+        "saintsdragons:atroxiia" => "saintsdragons:gameplay/dragon_drops/atroxiia_female_death",
+        "saintsdragons:cindervane" => "saintsdragons:gameplay/dragon_drops/cindervane_female_death",
+        "saintsdragons:ignivorus" => "saintsdragons:gameplay/dragon_drops/ignivorus_female_death",
+        "saintsdragons:raevyx" => "saintsdragons:gameplay/dragon_drops/raevyx_female_death",
+        "saintsdragons:stegonaut" => "saintsdragons:gameplay/dragon_drops/stegonaut_female_death",
+        "saintsdragons:varasuchus" => "saintsdragons:gameplay/dragon_drops/varasuchus_female_death",
+        "saintsdragons:volitans" => "saintsdragons:gameplay/dragon_drops/volitans_female_death",
         _ => return None,
     })
 }
@@ -38,7 +38,7 @@ pub(crate) fn select_death_loot(mob: moddedmc_api::entities::Entity<'_>) {
         && let Some(table) = female_death_table(kind, crate::appearance::Appearance::is_female(mob))
         && let Ok(loot) = moddedmc_api::mobs::require_loot()
     {
-        loot.select_default(mob, table);
+        loot.append_death(mob, table);
     }
 }
 
@@ -215,12 +215,7 @@ mod tests {
                 $(
                     let kind = concat!("saintsdragons:", $species);
                     assert_eq!(female_death_table(kind, false), None);
-                    assert_eq!(female_death_table(kind, true), Some(concat!("saintsdragons:entities/", $species, "_female")));
-                    let wrapper: Value = serde_json::from_str(include_str!(concat!(
-                        "../resources/data/saintsdragons/loot_table/entities/", $species, "_female.json"
-                    ))).unwrap();
-                    assert_eq!(wrapper["pools"][0]["entries"][0]["value"], concat!("saintsdragons:entities/", $species));
-                    assert_eq!(wrapper["pools"][1]["entries"][0]["value"], concat!("saintsdragons:gameplay/dragon_drops/", $species, "_female_death"));
+                    assert_eq!(female_death_table(kind, true), Some(concat!("saintsdragons:gameplay/dragon_drops/", $species, "_female_death")));
                     let source: Value = serde_json::from_str(include_str!(concat!(
                         "../resources/data/saintsdragons/loot_table/gameplay/dragon_drops/", $species, "_female_death.json"
                     ))).unwrap();

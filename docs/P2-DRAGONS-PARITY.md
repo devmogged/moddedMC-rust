@@ -1,5 +1,37 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Ivy's underwater breathing and owner-follow goals steer toward the live target
+and slow down near it. Breathing aims above the water column from Ivy's current
+height. Combat pursuit still uses a swim route. Java: `IvySwimGoal.java` and
+`AsyncSwimController.java`. Focused tests cover surface height, arrival and
+speed easing. In-game verification remains pending.
+
+Ivy's water clutch placement, cooldown and cleanup pause while she is downed.
+Tests cover the 22 active ticks before cleanup, the 80-tick reuse delay
+and resumption after revival. Java: `IvyTheDragonMerchant.java:1965-1966,2111-2191`.
+In-game verification remains pending.
+
+Volitans burrow movement and both exit dust bursts use the released Dragon
+Dust particle with the original asset pack. Asset-free packs retain vanilla
+clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the
+exit particle counts, placement and motion. In-game verification remains pending.
+
+Ignivorus magma pillars now send a burst of 64 directional embers on the first
+active tick, at the released height, spread and normal particle range. The port
+uses the shared small-flame substitute for the custom ember sprite.
+Java: `IgnivorusMagmaPillarEntity.java:146-177`. In-game verification remains pending.
+
+Volitans bite, gore, claw, breath, poison orb and burrow use the released
+moving-audio durations. Claw, breath and burrow retain their pitch variation,
+and breath release stops the loop before playing the end cue. Unit coverage
+checks the durations. In-game audio verification remains pending.
+
+Dragon combat retains a player source and redirects to its outermost living
+mount through the passenger chain, refreshing when the player changes mounts
+or dismounts. Both source and mount must be valid enemies
+(`DragonEntity.java:2458-2494`, `DragonTargetingHelper.java:20-30`).
+Regression coverage added; live verification pending.
+
 Shared dragon combat target selection now excludes village defenders as well as
 trusted allies, including captive retention and Raevyx beam checks, following
 DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.

@@ -311,10 +311,10 @@ Do not report any tests run until their actual output is inspected.
    enchantment effects without relinquishing mod-controlled flight. Add **mounted
    entity/rider movement** for horsemen and siege operation. Controlled arrows
    and friendly interception use the existing host interfaces.
-3. Expose **host-wide player damage and faction/party permissions** to
-   enforce treaties on player-to-player damage and declare war on player
-   victims. Recruit target acquisition, melee/controlled arrow damage and
-   incoming recruit damage now consult Recruits' persisted faction policy.
+3. The source-aware **player pre-damage hook** enforces treaties on player
+   victims and applies the release's projected-health war threshold.
+   Recruit target acquisition, melee/controlled arrow damage and incoming
+   recruit damage consult Recruits' persisted faction policy.
    Native scoreboard team names, colors, player rosters and loaded recruit
    UUID membership are reconciled using the appended scoreboard interface.
    Faction archive and native scoreboard writes are not a cross-file
@@ -428,12 +428,15 @@ Do not report any tests run until their actual output is inspected.
   worksite and noble-trade paths remain available.
 
 - The optional pillager spawner has its own timer and weighted group
-  composition. Spawn checks avoid nearby loaded villagers as a proxy for
-  village POIs and restrict spawning to the vanilla overworld. Native mobs
-  are persistent and receive an initial navigation request and leader name;
-  vanilla patrol metadata, repeated pathing and equipment/target goal
-  modifications are not exposed by the host. The raid horn and player
-  notification use the existing effects and message interfaces.
+  composition. Natural spawns require a candidate outside two sections of
+  occupied village POIs and are restricted to the vanilla overworld.
+  Natural and commanded groups use native patrol spawn initialization and
+  persist the target and raid eligibility on each member. The first pillager
+  gets the leader flag and name. The state call preserves each member's
+  spawn equipment, including loadouts supplied by the illager equipment hook.
+  A rejected member is discarded. A rejected leader stops the spawn before the
+  followers, horn, and player notification. Patrol movement and persistence
+  still need integrated gameplay verification.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -679,7 +682,8 @@ Do not report any tests run until their actual output is inspected.
   Committed spare replacements now play the equipped item's sound when present
   (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
   Equippable sound IDs may be strings or explicit sound-event compounds.
-  Native shield breakage also restores a compatible spare on the following tick.
+  Native shield breakage restores a compatible spare as soon as wear is reconciled.
+  The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
@@ -754,17 +758,17 @@ Do not report any tests run until their actual output is inspected.
   point of wear for an accepted block, in addition to the pre-hurt wear.
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
-  Forced orders and replacement from spare inventory remain recruit
-  inventory and orders work. Live verification is pending.
+  Forced orders use the recruit's saved command state. A broken shield draws
+  one compatible stack from the saved reserve. Live verification is pending.
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
   no separate bolt or firework projectile is fired. Bowmen/nomads can
   receive one special arrow in their persisted offhand slot. Controlled
-  shots snapshot the effects at launch; spectral arrows apply 200 ticks
-  of Glowing, and timed tipped effects apply at reduced arrow duration
-  after an accepted hostile hit. The controlled carrier remains a plain
-  arrow. Bowmen and nomads also read Power from the selected ammunition
+  shots now preserve the original ammunition and weapon stack in the native
+  arrow, including spectral entity selection and tipped-arrow color. After
+  an accepted hostile hit the host applies native ammunition effects.
+  Bowmen and nomads also read Power from the selected ammunition
   stack before consumption, adding 0.5 base damage per level as in
   `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
   no ammunition Power bonus. Native Flame and full weapon enchantment
@@ -780,15 +784,11 @@ Do not report any tests run until their actual output is inspected.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight does not model extinguishing the arrow in water or
   native pre-damage combustion and rollback.
-- Missing host operation: extend controlled arrow spawn to accept complete
-  ammunition stack NBT and weapon context, select the native arrow entity
-  type/appearance and retain the controlled lease; expose native arrow
-  post-hurt effects (including instantaneous effects, undead reversal,
-  source attribution, custom effect flags and duration rules) for the
-  original stack only after accepted damage. The host's existing
-  `potion_effects` inspection exposes only id, duration and amplifier;
-  instant effects are not emulated. Native projectile impacts must remain
-  suppressed until recruit friendly-fire filtering has accepted the hit.
+- The projectile-world v2 interface provides native stack context and
+  post-hurt effects, including instant effects, undead reversal, attribution
+  and custom potion flags. Native impacts remain suppressed; Recruits
+  applies effects only after its friendly-fire filter and damage acceptance.
+  Integrated gameplay and CI verification remain pending.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo
@@ -862,8 +862,11 @@ error outputs to prime rather than assuming absent gates are code failures.
   placement/destruction, including vanilla blocks, with creative-operator
   bypass. The global explosion callback filters protected positions.
   Right-click ray interception, vanilla block tags and known container IDs
-  identify interactive targets. Arbitrary container detection and non-player
-  placement remain limited; ray interception can also handle a hit resolved
+  identify interactive targets. The non-player placement policy checks the same
+  claim flag, with a living source's team where present. It covers detached
+  native block items, falling blocks, snow golems, turtle eggs, frogspawn,
+  enderman placement and villager planting.
+  Arbitrary container detection remains limited; ray interception can also handle a hit resolved
   from an air-use packet. Bucket hits require membership independently of
   interaction flags; native fluid-inclusive ray targets and operator bypass
   on the pre-use callback remain unavailable. See `claim_protection.rs`.

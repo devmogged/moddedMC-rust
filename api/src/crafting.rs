@@ -143,6 +143,62 @@ pub struct Finished {
 pub type OnFinish = fn(&Finish<'_>) -> Option<Finished>;
 static ON_FINISH: OnceLock<OnFinish> = OnceLock::new();
 
+pub struct NativeRecipe<'a> {
+    pub serializer: &'a str,
+    pub recipe: &'a str,
+    pub width: u8,
+    pub height: u8,
+    /// Row-major saved stacks, with empty slices for empty slots.
+    pub grid: Vec<&'a [u8]>,
+}
+
+/// Match and assemble without changing the inputs or other game state.
+pub type OnMatch = fn(&NativeRecipe<'_>) -> Option<Finished>;
+static ON_MATCH: OnceLock<OnMatch> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_match(
+    serializer: abi::Str,
+    recipe: abi::Str,
+    width: u8,
+    height: u8,
+    grid: *const abi::Str,
+    out: abi::Sink,
+) -> bool {
+    guard("native crafting match", false, || {
+        let Some(on_match) = ON_MATCH.get() else {
+            return false;
+        };
+        // SAFETY: the host borrows two IDs and width * height stack views for this call.
+        let input = unsafe {
+            NativeRecipe {
+                serializer: serializer.str(),
+                recipe: recipe.str(),
+                width,
+                height,
+                grid: std::slice::from_raw_parts(grid, usize::from(width) * usize::from(height))
+                    .iter()
+                    .map(|slot| slot.bytes())
+                    .collect(),
+            }
+        };
+        let Some(finished) = on_match(&input) else {
+            return false;
+        };
+        emit_finished(&finished, out);
+        true
+    })
+}
+
+fn emit_finished(finished: &Finished, out: abi::Sink) {
+    // SAFETY: the host copies each value before the sink returns.
+    unsafe {
+        (out.put)(out.ctx, 0, abi::Str::new(&finished.result));
+        for (slot, stack) in &finished.remainders {
+            (out.put)(out.ctx, *slot as u64 + 1, abi::Str::new(stack));
+        }
+    }
+}
+
 fn register_finishers(
     registry: &mut Registry<'_>,
     recipes: &[&str],
@@ -194,13 +250,7 @@ unsafe extern "C" fn dispatch_finish(
         let Some(finished) = on_finish(&finish) else {
             return false;
         };
-        // SAFETY: the host copies each value before the sink returns.
-        unsafe {
-            (out.put)(out.ctx, 0, abi::Str::new(&finished.result));
-            for (slot, stack) in &finished.remainders {
-                (out.put)(out.ctx, *slot as u64 + 1, abi::Str::new(stack));
-            }
-        }
+        emit_finished(&finished, out);
         true
     })
 }
@@ -521,6 +571,47 @@ impl Crafting {
         // SAFETY: the size check covers this field.
         let register = unsafe { (&raw const (*table).finish_packaged_recipe).read() };
         register_finishers(registry, recipes, on_finish, register)
+    }
+
+    pub fn require_native_serializers(self) -> Result<(), InterfaceUnavailable> {
+        self.native_serializers().map(|_| ())
+    }
+
+    fn native_serializers(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_native_serializer))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_native_serializer",
+                version: 1,
+            })
+    }
+
+    /// Register the serializers named by a datapack recipe's type. A required item
+    /// lets the host skip the callback when that item is absent from the grid.
+    pub fn register_native_serializers(
+        self,
+        registry: &mut Registry<'_>,
+        serializers: &[(&str, Option<&str>)],
+        on_match: OnMatch,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .native_serializers()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ON_MATCH
+            .set(on_match)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for &(serializer, required_item) in serializers {
+            // SAFETY: the field is size-checked and all registration inputs are borrowed.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*table).register_native_serializer).read())(
+                    registry.reg,
+                    serializer.into(),
+                    required_item.unwrap_or_default().into(),
+                    dispatch_match,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely

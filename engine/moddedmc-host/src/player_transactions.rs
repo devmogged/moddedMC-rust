@@ -98,6 +98,20 @@ pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTra
     compare_with_delay: compare_archive_with_delay,
 };
 
+pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTransferV5 {
+    base: abi::ArchiveItemTransferV4 {
+        base: abi::ArchiveItemTransferV3 {
+            base: abi::ArchiveItemTransferV2 {
+                size: size_of::<abi::ArchiveItemTransferV5>(),
+                ..ARCHIVE_TRANSFER_V2
+            },
+            foreign_player_clear,
+        },
+        compare_with_delay: compare_archive_with_delay,
+    },
+    compare_placement: compare_archive_placement,
+};
+
 pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
     abi::EquippedArchiveTransactionV1 {
         size: size_of::<abi::EquippedArchiveTransactionV1>(),
@@ -280,6 +294,7 @@ pub fn debit_record(
 }
 
 struct ArchiveCell {
+    placement: bool,
     position: BlockPos,
     before: BlockCellSnapshot,
     state: BlockStateId,
@@ -304,6 +319,7 @@ fn parse_archive_cell(cell: &abi::ArchiveCellEdit) -> Option<ArchiveCell> {
         }
     };
     Some(ArchiveCell {
+        placement: false,
         position: crate::content::block_pos(cell.position),
         before: BlockCellSnapshot {
             state: BlockStateId::from_runtime_id(cell.state)?,
@@ -699,24 +715,37 @@ fn commit_archive_items(
         let gate = gate.as_ref()?;
         let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
         let dimension = menu_checkpoint::dimension_key(world)?;
-        let ((), change) = world.with_block_checkpoint(gate, cell.position, |checkpoint| {
-            let (mut storage, edit) = LiveCellStorage::prepare(
-                &server,
-                checkpoint,
-                dimension,
-                pos,
-                cell.before,
+        let settle = || {
+            world.with_block_checkpoint(gate, cell.position, |checkpoint| {
+                let (mut storage, edit) = LiveCellStorage::prepare(
+                    &server,
+                    checkpoint,
+                    dimension,
+                    pos,
+                    cell.before,
+                    cell.state,
+                    cell.entity,
+                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+                )?;
+                if let Some(edit) = edit {
+                    transfer.edits.push(edit);
+                }
+                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                publish();
+                Some(())
+            })
+        };
+        let ((), change) = if cell.placement {
+            pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placement(
+                world,
+                gate,
+                cell.position,
                 cell.state,
-                cell.entity,
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-            )?;
-            if let Some(edit) = edit {
-                transfer.edits.push(edit);
-            }
-            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
-            publish();
-            Some(())
-        })?;
+                settle,
+            )
+        } else {
+            settle()
+        }?;
         change
     } else if let Some(source) = &source {
         let gate = gate.as_ref()?;
@@ -798,6 +827,56 @@ unsafe extern "C" fn compare_archive_cell(
         return false;
     };
     compare_archive_impl(raw, player, edit, Some(cell), false)
+}
+
+unsafe extern "C" fn compare_archive_placement(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+) -> bool {
+    // SAFETY: the cell descriptor is borrowed for the synchronous call.
+    let Some(mut cell) = (unsafe { cell.as_ref() }).and_then(parse_archive_cell) else {
+        return false;
+    };
+    if !archive_placement_cell(&cell) {
+        return false;
+    }
+    cell.placement = true;
+    compare_archive_impl(raw, player, edit, Some(cell), false)
+}
+
+fn archive_placement_cell(cell: &ArchiveCell) -> bool {
+    let before = cell.before.state.to_state();
+    cell.before.incarnation == 0
+        && !before.has_block_entity()
+        && before.replaceable()
+        && cell.state != cell.before.state
+        && !cell.state.to_state().replaceable()
+}
+
+#[test]
+fn archive_placement_requires_a_replaceable_cell_without_an_entity() {
+    use pumpkin_data::Block;
+    let mut cell = ArchiveCell {
+        placement: true,
+        position: crate::content::block_pos(abi::Pos { x: 0, y: 0, z: 0 }),
+        before: BlockCellSnapshot {
+            state: BlockStateId::AIR,
+            incarnation: 0,
+            entity: None,
+        },
+        state: Block::STONE.default_state.id,
+        entity: None,
+    };
+    assert!(archive_placement_cell(&cell));
+    cell.before.state = Block::WATER.default_state.id;
+    assert!(archive_placement_cell(&cell));
+    cell.before.incarnation = 1;
+    assert!(!archive_placement_cell(&cell));
+    cell.before.incarnation = 0;
+    cell.before.state = Block::DIRT.default_state.id;
+    assert!(!archive_placement_cell(&cell));
 }
 
 fn compare_archive_impl(
@@ -970,6 +1049,20 @@ fn compare_archive_with_hand(
         || (matches!(hand_mode, ArchiveHandMode::Reject)
             && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
+    {
+        return false;
+    }
+    if let Some(cell) = &cell
+        && cell.placement
+        && (!player.may_build()
+            || world.is_in_spawn_protection(player, &cell.position)
+            || !pumpkin_core::block::registry::player_block_allowed(
+                world,
+                player,
+                cell.position,
+                cell.state,
+                true,
+            ))
     {
         return false;
     }
@@ -1851,16 +1944,26 @@ pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
         return true;
     }
-    if a.item_count != b.item_count
-        || a.item != b.item
-        || a.patch.len() != b.patch.len()
-        || !a.patch.iter().any(|(id, data)| {
-            matches!(
-                id,
-                DataComponent::Enchantments | DataComponent::StoredEnchantments
-            ) && data.is_some()
-        })
+    if a.item_count != b.item_count || a.item != b.item || a.patch.len() != b.patch.len() {
+        return false;
+    }
+    // Container components deliberately do not implement native stack equality.
+    // Exact transaction preimages compare their full recursive saved image.
+    if a.patch
+        .iter()
+        .any(|(id, data)| *id == DataComponent::Container && data.is_some())
     {
+        return a.to_nbt().zip(b.to_nbt()).is_some_and(|(a, b)| {
+            pumpkin_nbt::Nbt::from(a).write_canonical()
+                == pumpkin_nbt::Nbt::from(b).write_canonical()
+        });
+    }
+    if !a.patch.iter().any(|(id, data)| {
+        matches!(
+            id,
+            DataComponent::Enchantments | DataComponent::StoredEnchantments
+        ) && data.is_some()
+    }) {
         return false;
     }
 
@@ -1871,6 +1974,25 @@ pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     sort_enchantments(&mut a);
     sort_enchantments(&mut b);
     a.are_equal(&b)
+}
+
+#[test]
+fn container_stack_comparison_preserves_nested_item_count_and_slot() {
+    use pumpkin_data::{data_component_impl::ContainerImpl, item::Item};
+    let mut stack = ItemStack::new(1, &Item::IRON_PICKAXE);
+    stack.set_data_component(ContainerImpl {
+        items: vec![(0, ItemStack::new(4, &Item::STONE))],
+    });
+    let mut changed = stack.clone();
+    assert!(same(&stack, &changed));
+    changed.set_data_component(ContainerImpl {
+        items: vec![(1, ItemStack::new(4, &Item::STONE))],
+    });
+    assert!(!same(&stack, &changed));
+    changed.set_data_component(ContainerImpl {
+        items: vec![(0, ItemStack::new(3, &Item::STONE))],
+    });
+    assert!(!same(&stack, &changed));
 }
 
 fn sort_enchantments(stack: &mut ItemStack) {
@@ -2069,7 +2191,7 @@ pub unsafe extern "C" fn spawn_player_journaled(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &edits, [output], None).is_some()
+    spawn_from_player(&world, player, &edits, || Some(vec![output]), None).is_some()
 }
 
 #[allow(clippy::too_many_lines)]
@@ -2113,7 +2235,7 @@ pub unsafe extern "C" fn spawn_journaled(
             return false;
         }
         return !crate::interaction::has_staged_hand_use(player)
-            && spawn_from_player(&world, player, &edits, [output], None).is_some();
+            && spawn_from_player(&world, player, &edits, || Some(vec![output]), None).is_some();
     }
     if !player.is_null() || count != 0 || !slots.is_null() || archive.is_null() == block.is_null() {
         return false;
@@ -2297,7 +2419,7 @@ unsafe extern "C" fn compare_staged_actor_spawn(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &[edit], [output], Some(hands)).is_some()
+    spawn_from_player(&world, player, &[edit], || Some(vec![output]), Some(hands)).is_some()
 }
 
 unsafe extern "C" fn compare_staged_actor_pair(
@@ -2336,24 +2458,31 @@ unsafe extern "C" fn compare_staged_actor_pair(
     {
         return false;
     }
-    spawn_from_player(&world, player, &[edit], [first, second], Some(hands)).is_some()
+    spawn_from_player(
+        &world,
+        player,
+        &[edit],
+        || Some(vec![first, second]),
+        Some(hands),
+    )
+    .is_some()
 }
 
 fn player_spawn_transfer(
     player: Uuid,
     before: Vec<u8>,
     after: Vec<u8>,
-    outputs: impl IntoIterator<Item = TransferEdit>,
+    outputs: Vec<TransferEdit>,
 ) -> Transfer {
+    let mut edits = vec![TransferEdit {
+        target: Target::Player(player),
+        before: Some(before),
+        after: Some(after),
+    }];
+    edits.extend(outputs);
     Transfer {
         id: Uuid::new_v4(),
-        edits: std::iter::once(TransferEdit {
-            target: Target::Player(player),
-            before: Some(before),
-            after: Some(after),
-        })
-        .chain(outputs)
-        .collect(),
+        edits,
     }
 }
 
@@ -2374,7 +2503,59 @@ pub fn fixture_staged_actor_spawn(
         image.player,
         before,
         after,
-        [publication(plan)?],
+        vec![publication(plan)?],
+    ))
+}
+
+pub fn launch_from_player_hand(
+    world: &World,
+    player: &Player,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
+) -> bool {
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(slot) = hands.active_slot(stack) else {
+        return false;
+    };
+    staged_projectile_edit(slot, expected, replacement, player.is_creative())
+        .is_some_and(|edit| spawn_from_player(world, player, &[edit], plan, Some(hands)).is_some())
+}
+
+fn staged_projectile_edit(
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    creative: bool,
+) -> Option<Edit> {
+    if replacement.len != 0 {
+        return staged_spawn_edit(slot, expected, replacement, creative, false);
+    }
+    let expected = crate::stacks::read_exact_stack(expected)?;
+    (!creative && !expected.is_empty() && expected.item_count == 1).then_some(Edit {
+        slot,
+        expected,
+        replacement: ItemStack::EMPTY.clone(),
+    })
+}
+
+#[cfg(test)]
+pub fn fixture_staged_projectile_launch(
+    mut image: Image,
+    replacement: Str,
+    expected: Str,
+    shots: &[DropPlan],
+) -> Option<Transfer> {
+    let edit = staged_projectile_edit(usize::from(image.selected), expected, replacement, false)?;
+    let (before, after) = player_slot_images(&mut image, &[edit])?;
+    Some(player_spawn_transfer(
+        image.player,
+        before,
+        after,
+        shots.iter().map(publication).collect::<Option<_>>()?,
     ))
 }
 
@@ -2382,7 +2563,7 @@ fn spawn_from_player(
     world: &World,
     player: &Player,
     edits: &[Edit],
-    outputs: impl IntoIterator<Item = TransferEdit>,
+    plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
     staged: Option<crate::interaction::ItemHands>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
@@ -2406,6 +2587,7 @@ fn spawn_from_player(
             }) {
                 return None;
             }
+            let outputs = plan()?;
             let prepared = prepare(player.inventory(), edits)?;
             let path = saved_data::world_save_path(world);
             let (checkpoint, metadata) =
@@ -2770,6 +2952,239 @@ unsafe fn durable_give_archive(
                 Some(edits)
             });
     sync_give(player, result)
+}
+
+/// Project hunger and saturation with the native eating rules.
+fn food_balance(level: u8, saturation: f32, nutrition: u8, saturation_added: f32) -> (u8, f32) {
+    let level = level.saturating_add(nutrition).min(20);
+    (
+        level,
+        (saturation + saturation_added).clamp(0.0, f32::from(level)),
+    )
+}
+
+unsafe extern "C" fn food_archive_record(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+    // SAFETY: the planner receives the pointer to this synchronous output.
+    let result = unsafe { &mut *ctx.cast::<Option<Vec<u8>>>() };
+    if key == 0 && (1..=abi::MAX_SAVED_DATA_BYTES).contains(&value.len) && !value.ptr.is_null() {
+        // SAFETY: the nonempty bounded bytes live for this call.
+        *result = Some(unsafe { value.bytes() }.to_vec());
+    }
+}
+
+pub unsafe extern "C" fn finish_food_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    food: Str,
+    key: u64,
+    expected: Str,
+    context: *mut std::ffi::c_void,
+    plan: abi::FoodArchivePlanFn,
+) -> i32 {
+    use pumpkin_core::entity::living::LivingEntity;
+    use pumpkin_data::data_component_impl::{
+        ConsumableImpl, FoodImpl, OminousBottleAmplifierImpl, PotionContentsImpl,
+        SuspiciousStewEffectsImpl,
+    };
+
+    // SAFETY: the world, player and food are borrowed for this call.
+    let (Some(world), Some(player), Some(stack)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        parse_stack(food),
+    ) else {
+        return 0;
+    };
+    let (Some(food), Some(consumable)) = (
+        stack.get_data_component::<FoodImpl>(),
+        stack.get_data_component::<ConsumableImpl>(),
+    ) else {
+        return 0;
+    };
+    let Ok(nutrition) = u8::try_from(food.nutrition) else {
+        return 0;
+    };
+    if stack.item_count != 1
+        || nutrition == 0
+        || !food.saturation.is_finite()
+        || food.saturation < 0.0
+        || player.is_spectator()
+        || !player.living_entity.is_alive()
+        || !player.can_eat(food.can_always_eat)
+    {
+        return 0;
+    }
+    let pending = (!consumable.effects.is_empty()
+        || stack.get_data_component::<PotionContentsImpl>().is_some()
+        || stack
+            .get_data_component::<OminousBottleAmplifierImpl>()
+            .is_some()
+        || stack
+            .get_data_component::<SuspiciousStewEffectsImpl>()
+            .is_some())
+    .then_some(&stack);
+    if pending.is_some()
+        && !player
+            .living_entity
+            .supports_checkpointed_food_effects(player, &stack)
+    {
+        return -1;
+    }
+    if crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+        || player.get_entity().is_removed()
+        || !std::ptr::eq(world, player.world().as_ref())
+        || expected.len == 0
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || expected.ptr.is_null()
+        || context.is_null()
+    {
+        return -2;
+    }
+    let remainder = LivingEntity::detached_use_remainder(&stack, player.is_creative());
+    let bytes = remainder
+        .to_nbt()
+        .map_or_default(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+    let mut replacement = None::<Vec<u8>>;
+    let sink = abi::Sink {
+        ctx: (&raw mut replacement).cast(),
+        put: food_archive_record,
+    };
+    // SAFETY: the planner context and remainder are valid until it returns.
+    let result = unsafe { plan(context, Str::new(&bytes), sink) };
+    let Some(replacement) = replacement.filter(|_| matches!(result, 1 | 2)) else {
+        return -2;
+    };
+    let Some(archive) = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
+        key,
+        expected_present: true,
+        expected,
+        replacement: Str::new(&replacement),
+    }) else {
+        return -2;
+    };
+    let Some(edits) = commit_food_archive(
+        world,
+        player,
+        archive,
+        (nutrition, food.saturation),
+        (result == 2 && !remainder.is_empty()).then_some(&remainder),
+        pending,
+        food.can_always_eat,
+    ) else {
+        return -2;
+    };
+    sync_give(player, Some(edits));
+    player.send_health();
+    player.complete_checkpointed_food_effects();
+    player
+        .living_entity
+        .publish_checkpointed_food(player, &stack);
+    1
+}
+
+fn commit_food_archive(
+    world: &World,
+    player: &Player,
+    archive: TransferEdit,
+    nutrition: (u8, f32),
+    remainder: Option<&ItemStack>,
+    pending: Option<&ItemStack>,
+    always_edible: bool,
+) -> Option<Vec<Edit>> {
+    use crate::menu_checkpoint::transfer::player::{PlayerStorage, food_image};
+    use pumpkin_core::data::player_server::PENDING_FOOD_EFFECTS;
+
+    let server = world.server.upgrade()?;
+    let storage = &server.player_data_storage;
+    if storage.save_root()? != world.level.level_folder.root_folder {
+        return None;
+    }
+    let id = player.gameprofile.id;
+    storage.with_transfer_save(player, |save| {
+        let mut image = Image::from_nbt(id, &save.nbt)?;
+        let (edits, publications) = match remainder {
+            Some(stack) => plan_give(world, player, &image, stack, true)?,
+            None => (Vec::new(), Vec::new()),
+        };
+        let _world = if publications.is_empty() {
+            None
+        } else {
+            Some(world.try_entity_checkpoint()?)
+        };
+        let mut effects_checkpoint = player.try_food_effects_checkpoint()?;
+        if effects_checkpoint.is_some() || save.nbt.get(PENDING_FOOD_EFFECTS).is_some() {
+            return None;
+        }
+        let _mutation = player.get_entity().try_checkpoint_mutation()?;
+        let prepared = prepare(player.inventory(), &edits)?;
+        if !prepared.matches_image(&image)
+            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            || !player.living_entity.is_alive()
+            || !player.can_eat(always_edible)
+            || pending.is_some_and(|item| {
+                !player
+                    .living_entity
+                    .supports_checkpointed_food_effects(player, item)
+            })
+            || player.get_entity().is_removed()
+            || !std::ptr::eq(world, player.world().as_ref())
+        {
+            return None;
+        }
+        let level = player.hunger_manager.level.load();
+        let saturation = player.hunger_manager.saturation.load();
+        if save.nbt.get_int("foodLevel")? != i32::from(level)
+            || save.nbt.get_float("foodSaturationLevel")?.to_bits() != saturation.to_bits()
+        {
+            return None;
+        }
+        let (next_level, next_saturation) =
+            food_balance(level, saturation, nutrition.0, nutrition.1);
+        let before = food_image(id, &save.nbt)?;
+        let mut nbt = save.nbt.clone();
+        apply_archive_slot_edits(&mut image, &edits)?;
+        image.revision = image.revision.checked_add(1)?;
+        image.write_nbt(&mut nbt)?;
+        nbt.put_int("foodLevel", i32::from(next_level));
+        nbt.put_float("foodSaturationLevel", next_saturation);
+        if let Some(stack) = pending {
+            nbt.put_compound(PENDING_FOOD_EFFECTS, stack.to_nbt()?);
+        }
+        let after = food_image(id, &nbt)?;
+        let metadata = menu_checkpoint::metadata(&nbt)?;
+        let persisted = storage
+            .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+            .ok()?;
+        if food_image(id, &persisted)? != before {
+            return None;
+        }
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                archive,
+                TransferEdit {
+                    target: Target::PlayerFood(id),
+                    before: Some(before),
+                    after: Some(after),
+                },
+            ],
+        };
+        transfer.edits.extend(publications);
+        complete_archive(commit_with_publications(
+            &saved_data::world_save_path(world),
+            &transfer,
+            world,
+            &server,
+            &mut PlayerStorage(storage),
+        ))?;
+        player.menu_checkpoint.store(metadata);
+        prepared.commit(&edits);
+        player.hunger_manager.set_level(next_level);
+        player.hunger_manager.set_saturation(next_saturation);
+        *effects_checkpoint = pending.cloned();
+        Some(edits)
+    })
 }
 
 unsafe extern "C" fn atomic_give_actor(

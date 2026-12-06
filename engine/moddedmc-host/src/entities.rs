@@ -69,6 +69,29 @@ pub unsafe extern "C" fn player_has_named_permission(raw: abi::PlayerRef, name: 
     i32::from(live.has_permission(&server, name))
 }
 
+pub unsafe extern "C" fn is_animal(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_mob().is_some_and(|mob| mob.as_animal().is_some()))
+    })
+}
+
+pub unsafe extern "C" fn is_enemy(raw: abi::EntityRef) -> i32 {
+    use pumpkin_core::entity::ai::target_match::TargetMatch;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(TargetMatch::Enemy.matches(base.get_entity().entity_type))
+    })
+}
+
+pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
+    use pumpkin_data::entity::EntityPose;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_entity().pose.load() == EntityPose::Crouching)
+    })
+}
+
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
@@ -638,6 +661,95 @@ pub unsafe extern "C" fn spawn_ownerless_controlled(
 ) -> i32 {
     // SAFETY: same borrowed inputs as the owned entry point.
     unsafe { spawn_projectile_inner(raw, kind, -1, -1, position, velocity, true) }
+}
+
+pub unsafe extern "C" fn spawn_controlled_arrow(
+    raw: WorldRef,
+    owner: i32,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+    ammunition: Str,
+    weapon: Str,
+) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup, custom_arrow_ammo};
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+
+    // SAFETY: the world and stack images are borrowed for the call.
+    let (Some(world), Some(position), Some(velocity)) = (
+        unsafe { world(raw) }.and_then(shared),
+        finite(position),
+        finite(velocity),
+    ) else {
+        return -1;
+    };
+    let owner_entity = world.get_entity_by_id(owner);
+    if (owner != -1 && owner_entity.is_none())
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    if (ammunition.len != 0 && ammunition.ptr.is_null())
+        || (weapon.len != 0 && weapon.ptr.is_null())
+    {
+        return -1;
+    }
+    let ammunition = if ammunition.len == 0 {
+        ItemStack::new(1, &Item::ARROW)
+    } else {
+        let Some(stack) = crate::stacks::read_stack(ammunition) else {
+            return -1;
+        };
+        if stack.is_empty()
+            || !([
+                Item::ARROW.id,
+                Item::SPECTRAL_ARROW.id,
+                Item::TIPPED_ARROW.id,
+            ]
+            .contains(&stack.item.id)
+                || custom_arrow_ammo(stack.item).is_some())
+        {
+            return -1;
+        }
+        stack.copy_with_count(1)
+    };
+    let weapon = if weapon.len == 0 {
+        None
+    } else {
+        let Some(stack) = crate::stacks::read_stack(weapon).filter(|stack| !stack.is_empty())
+        else {
+            return -1;
+        };
+        Some(stack.copy_with_count(1))
+    };
+    let arrow = ArrowEntity::new_with_item(
+        Entity::new(
+            world.clone(),
+            position,
+            ArrowEntity::entity_type_for_item(ammunition.item),
+        ),
+        owner_entity.as_deref().map(EntityBase::get_entity),
+        &ammunition,
+        ArrowPickup::Disallowed,
+    );
+    *arrow.weapon.write().unwrap_or_else(PoisonError::into_inner) = weapon;
+    arrow.entity.set_velocity(velocity);
+    arrow.entity.set_rotation(
+        velocity.x.atan2(velocity.z).to_degrees() as f32,
+        velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+    );
+    arrow
+        .entity
+        .controlled_projectile_lease
+        .store(3, Ordering::Relaxed);
+    arrow.entity.set_has_no_gravity(true);
+    let id = arrow.entity.entity_id;
+    if world.spawn_entity(Arc::new(arrow)) {
+        id
+    } else {
+        -1
+    }
 }
 
 #[allow(
@@ -2683,7 +2795,7 @@ fn riders(entity: &Entity) -> Vec<Arc<dyn EntityBase>> {
 }
 
 /// A mod data key: a vanilla `ResourceLocation` path, so it can't collide with odd NBT names.
-fn data_key<'a>(key: Str) -> Option<&'a str> {
+pub fn data_key<'a>(key: Str) -> Option<&'a str> {
     if key.len == 0 || key.len > abi::MAX_ENTITY_DATA_KEY {
         return None;
     }

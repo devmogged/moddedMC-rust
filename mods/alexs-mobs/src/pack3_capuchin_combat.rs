@@ -410,7 +410,11 @@ fn allowed(world: World<'_>, shooter: Entity<'_>, target: Entity<'_>) -> bool {
     !mobs.allied(shooter, target)
 }
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Shot::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shot {
     tossed_item_owner: [u8; 16],
     velocity: [f64; 3],
@@ -465,7 +469,7 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32, uuid: [u8; 16], dart: bo
         left_owner: false,
     };
     if let Ok(data) = serde_json::to_vec(&shot) {
-        super::gust::spawn_actor(world, from, 0.5, &data);
+        super::gust::spawn_projectile(world, "alexsmobs:tossed_item", from, &data);
         if let Ok(fx) = effects::require() {
             fx.play_sound(
                 world,

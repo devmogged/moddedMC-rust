@@ -250,6 +250,16 @@ impl MobLifecycle {
         unsafe { (api.no_ai)(entity.raw(), &mut value) }.then_some(value)
     }
 
+    pub fn require_monster_class(self) -> Result<(), InterfaceUnavailable> {
+        if self.0.size < size_of::<abi::MobLifecycleV1Classification>() {
+            return Err(InterfaceUnavailable {
+                name: "moddedmc:mob_lifecycle.monster_class",
+                version: 1,
+            });
+        }
+        Ok(())
+    }
+
     /// Native Monster classification; registered logical species may differ from their carrier.
     pub fn monster_class(self, entity: Entity<'_>) -> Option<bool> {
         let api: &abi::MobLifecycleV1Classification =
@@ -309,6 +319,53 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_deferred_death_drops(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.prepare_delayed_items",
+                version: 1,
+            })
+    }
+
+    /// Request native item drops and XP at the end of the death animation.
+    /// Call from the initial death callback before native loot is rolled.
+    pub fn defer_death_drops(
+        self,
+        mob: Entity<'_>,
+        flags: u8,
+        pickup_delay: u8,
+        experience: Option<u16>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, defer_death_drops))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed.
+        unsafe {
+            ((&raw const (*api).defer_death_drops).read())(
+                mob.raw(),
+                flags,
+                pickup_delay,
+                experience.unwrap_or(u16::MAX),
+            )
+        }
+    }
+
+    /// At the final death tick, find the pending items' replaceable publication cell.
+    pub fn prepare_delayed_items(self, mob: Entity<'_>) -> Option<abi::Pos> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))?;
+        let mut cell = abi::Pos { x: 0, y: 0, z: 0 };
+        // SAFETY: the field is size checked and the mob and cell are borrowed.
+        unsafe { ((&raw const (*api).prepare_delayed_items).read())(mob.raw(), &raw mut cell) }
+            .then_some(cell)
+    }
+
     /// Suppress the registered mob's death loot table. Saved with the mob.
     pub fn suppress(self, mob: Entity<'_>) -> bool {
         // SAFETY: the mob is borrowed for this callback.
@@ -333,6 +390,28 @@ impl MobLoot {
                 name: "moddedmc:mob_loot.killer_looting_bonus",
                 version: 1,
             })
+    }
+
+    pub fn require_append_death(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, append_death))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.append_death",
+                version: 1,
+            })
+    }
+
+    /// Queue a separate native loot roll in the mob's death callback.
+    pub fn append_death(self, mob: Entity<'_>, table: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, append_death))
+        else {
+            return false;
+        };
+        // SAFETY: field size checked; entity and table are borrowed.
+        unsafe { ((&raw const (*api).append_death).read())(mob.raw(), s(table)) }
     }
 
     /// Add to native Looting when a mob of this kind delivers the killing blow.
@@ -830,6 +909,21 @@ pub enum MobsExtension {
     CarrierBreeding,
     StableSeats,
     TameStatus,
+    SpawnContext,
+    RaiderPatrol,
+    VillageProximity,
+    VillagerBrain,
+    RaidEnvironment,
+    RaiderPatrolState,
+}
+
+/// A native villager's remembered point of interest.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VillagerPoi {
+    Home = abi::villager_poi_kind::HOME,
+    JobSite = abi::villager_poi_kind::JOB_SITE,
+    MeetingPoint = abi::villager_poi_kind::MEETING_POINT,
 }
 
 /// Vanilla base class whose tame flag should be read.
@@ -1121,6 +1215,69 @@ mod combat_history_tests {
     }
 
     #[test]
+    fn spawn_context_requires_both_openings() {
+        let end = std::mem::offset_of!(abi::MobsV1, spawn_with_reason) + size_of::<usize>();
+        for size in [end - 16, end - 8, end] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::SpawnContext).is_ok(),
+                size == end
+            );
+        }
+    }
+
+    #[test]
+    fn raid_and_village_extensions_require_their_complete_prefixes() {
+        let raid = std::mem::offset_of!(abi::MobsV1, raid_wave_leader) + size_of::<usize>();
+        let village = std::mem::offset_of!(abi::MobsV1, close_to_village) + size_of::<usize>();
+        let brain = std::mem::offset_of!(abi::MobsV1, set_villager_alarm) + size_of::<usize>();
+        let environment =
+            std::mem::offset_of!(abi::MobsV1, raid_environment_allows_start) + size_of::<usize>();
+        let patrol_state =
+            std::mem::offset_of!(abi::MobsV1, configure_raider_patrol_state) + size_of::<usize>();
+        for size in [
+            raid - size_of::<usize>(),
+            raid,
+            village,
+            brain - size_of::<usize>(),
+            brain,
+            environment,
+            patrol_state,
+        ] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RaiderPatrol).is_ok(),
+                size >= raid
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillageProximity)
+                    .is_ok(),
+                size >= village
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::VillagerBrain).is_ok(),
+                size >= brain
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RaidEnvironment)
+                    .is_ok(),
+                size >= environment
+            );
+            assert_eq!(
+                mobs.require_extension(MobsExtension::RaiderPatrolState)
+                    .is_ok(),
+                size >= patrol_state
+            );
+        }
+    }
+
+    #[test]
     fn stable_seats_requires_complete_prefix() {
         let end = std::mem::offset_of!(abi::MobsV1, mob_clicked_hit) + size_of::<usize>();
         for size in [end - 32, end - 24, end - 16, end - 8, end] {
@@ -1205,6 +1362,38 @@ static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 /// Successful natural spawn; return true to mark the group claimed.
 pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
 static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
+
+pub type SpawnContextHandler = fn(World<'_>, Entity<'_>, u32, crate::equipment::SpawnRandom<'_>);
+static SPAWN_CONTEXT: Mutex<BTreeMap<String, SpawnContextHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn spawn_context(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u32,
+    mut random: abi::SpawnRandom,
+) {
+    guard("logical mob spawn", (), || {
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return;
+        };
+        let Some(kind) = require().ok().and_then(|api| api.kind(mob)) else {
+            return;
+        };
+        let handler = SPAWN_CONTEXT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        if let Some(handler) = handler {
+            handler(
+                world,
+                mob,
+                reason,
+                crate::equipment::SpawnRandom(&mut random),
+            );
+        }
+    });
+}
 
 pub type BredHandler = fn(World<'_>, Entity<'_>, Entity<'_>, Entity<'_>);
 static BRED: Mutex<BTreeMap<String, BredHandler>> = Mutex::new(BTreeMap::new());
@@ -1569,6 +1758,30 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, tame_status),
                 "moddedmc:mobs.tame_status",
             ),
+            MobsExtension::SpawnContext => (
+                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
+                "moddedmc:mobs.spawn_context",
+            ),
+            MobsExtension::RaiderPatrol => (
+                std::mem::offset_of!(abi::MobsV1, raid_wave_leader),
+                "moddedmc:mobs.raider_patrol",
+            ),
+            MobsExtension::VillageProximity => (
+                std::mem::offset_of!(abi::MobsV1, close_to_village),
+                "moddedmc:mobs.village_proximity",
+            ),
+            MobsExtension::VillagerBrain => (
+                std::mem::offset_of!(abi::MobsV1, set_villager_alarm),
+                "moddedmc:mobs.villager_brain",
+            ),
+            MobsExtension::RaidEnvironment => (
+                std::mem::offset_of!(abi::MobsV1, raid_environment_allows_start),
+                "moddedmc:mobs.raid_environment",
+            ),
+            MobsExtension::RaiderPatrolState => (
+                std::mem::offset_of!(abi::MobsV1, configure_raider_patrol_state),
+                "moddedmc:mobs.raider_patrol_state",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -1876,6 +2089,126 @@ impl Mobs {
             .upto(std::mem::offset_of!(abi::MobsV1, raid_member))?;
         // SAFETY: field is size checked; both handles are borrowed.
         Some(unsafe { ((&raw const (*api).raid_member).read())(world.raw(), entity.raw()) })
+    }
+
+    /// Activate native patrol goals for a live raider outside an active raid.
+    /// A leader must be eligible and receives the native captain banner.
+    pub fn configure_raider_patrol(
+        self,
+        mob: Entity<'_>,
+        target: abi::Pos,
+        leader: bool,
+        can_join_raid: bool,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, configure_raider_patrol))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).configure_raider_patrol).read())(
+                mob.raw(),
+                target,
+                leader,
+                can_join_raid,
+            )
+        }
+    }
+
+    /// Configure a live raider's patrol target, leadership and raid eligibility while
+    /// preserving all equipment. Uses the same state validation as `configure_raider_patrol`.
+    /// Requires `MobsExtension::RaiderPatrolState`. Returns false if unavailable or rejected.
+    pub fn configure_raider_patrol_state(
+        self,
+        mob: Entity<'_>,
+        target: abi::Pos,
+        leader: bool,
+        can_join_raid: bool,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            configure_raider_patrol_state
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).configure_raider_patrol_state).read())(
+                mob.raw(),
+                target,
+                leader,
+                can_join_raid,
+            )
+        }
+    }
+
+    /// Whether a live raider is the recorded leader of its active native raid wave.
+    pub fn raid_wave_leader(self, mob: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, raid_wave_leader))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        Some(unsafe { ((&raw const (*api).raid_wave_leader).read())(mob.raw()) })
+    }
+
+    /// Native village proximity at a loaded position, in Chebyshev distance between
+    /// 16-block sections. Returns None for an unavailable cell or a distance above six.
+    pub fn close_to_village(self, world: World<'_>, pos: abi::Pos, sections: u32) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, close_to_village))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        match unsafe { ((&raw const (*api).close_to_village).read())(world.raw(), pos, sections) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Read a native villager's remembered POI in its current dimension.
+    /// Use a world query to check whether the remembered block is loaded.
+    pub fn villager_poi(self, villager: Entity<'_>, kind: VillagerPoi) -> Option<abi::Pos> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, villager_poi))?;
+        let mut position = abi::Pos { x: 0, y: 0, z: 0 };
+        // SAFETY: the field is size checked, the entity is borrowed and the output is writable.
+        unsafe {
+            ((&raw const (*api).villager_poi).read())(villager.raw(), kind as u8, &raw mut position)
+        }
+        .then_some(position)
+    }
+
+    /// Signal a village alarm to this villager or end it. The native brain
+    /// selects Hide or Meet and retains its usual scheduling and requirements.
+    pub fn set_villager_alarm(self, villager: Entity<'_>, alarm: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, set_villager_alarm))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).set_villager_alarm).read())(villager.raw(), alarm) }
+    }
+
+    /// Read the environment's raid permission at a loaded position. Gamerules
+    /// and player eligibility are independent of this query.
+    pub fn raid_environment_allows_start(self, world: World<'_>, pos: abi::Pos) -> Option<bool> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            raid_environment_allows_start
+        ))?;
+        // SAFETY: the field is size checked and the world is borrowed.
+        match unsafe {
+            ((&raw const (*api).raid_environment_allows_start).read())(world.raw(), pos)
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Spawn a leased carrier that never applies native projectile effects.
@@ -3161,6 +3494,54 @@ impl Mobs {
             ((&raw const (*self.0.ptr).spawn).read())(world.raw(), s(kind), abi::Vec3(position))
         };
         (id >= 0).then_some(id)
+    }
+
+    /// Initialize and spawn a vanilla or logical mob with a fresh native spawn reason.
+    /// This explicit spawn does not run natural spawn placement checks.
+    pub fn spawn_with_reason(
+        self,
+        world: World<'_>,
+        kind: &str,
+        position: [f64; 3],
+        reason: u32,
+    ) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, spawn_with_reason))?;
+        // SAFETY: the table is size checked and all arguments are live for this call.
+        let id = unsafe {
+            ((&raw const (*api).spawn_with_reason).read())(
+                world.raw(),
+                s(kind),
+                abi::Vec3(position),
+                reason,
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+
+    /// Observe fresh publication of a registered logical mob, borrowing its native RNG.
+    /// Chunk reloads and dimension transfers do not call the handler.
+    pub fn on_spawn_context(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: SpawnContextHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_spawn_context))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut handlers = SPAWN_CONTEXT.lock().unwrap_or_else(PoisonError::into_inner);
+        if handlers.contains_key(kind) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the table is size checked and registration borrows the kind.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_spawn_context).read())(reg.reg, s(kind), spawn_context)
+        })?;
+        handlers.insert(kind.to_owned(), handler);
+        Ok(())
     }
 
     /// Spawn a registered logical mob with the native conversion spawn reason.

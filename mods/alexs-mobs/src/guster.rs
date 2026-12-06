@@ -417,7 +417,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Shot::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shot {
     sand_shot_owner: [u8; 16],
     velocity: [f64; 3],
@@ -499,7 +503,7 @@ pub(super) fn spawn_shot(
         left_owner: false,
     };
     serde_json::to_vec(&shot)
-        .is_ok_and(|data| super::gust::spawn_sized_actor(world, from, 0.95, 0.65, false, &data))
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:sand_shot", from, &data))
 }
 fn drag(v: [f64; 3]) -> [f64; 3] {
     let mut v = v.map(|x| x * f64::from(0.99_f32));

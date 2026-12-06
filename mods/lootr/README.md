@@ -71,10 +71,10 @@ fence. It supports proposals for untouched brushable blocks. Lootr leaves
 them vanilla until it has a private brush interaction.
 Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
-type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
-structure identity and bounding-box queries (#974).
-Full lock predicates, richer text components and client-specific visuals
-remain pending. Structure/table restrictions and
+type ID using the current merged datapack tags (#977). Structure policies
+resolve the active tag members and check their loaded start and piece bounds
+through the structure query from #974.
+Full lock predicates, richer text components and client-specific visuals remain pending. Structure/table restrictions and
 player-break rules are implemented within the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
@@ -610,9 +610,10 @@ new claim, the server logs its name, dimension and position; the player
 receives a plain system message unless notifications are disabled. Unlike
 the release's empty-table fallback, the native port deliberately fails closed
 without claiming an empty inventory, so a repaired datapack can still supply
-the intended loot. The host does not distinguish unresolved tables from other
-generation/encoding errors, and the message therefore avoids claiming that a
-table is definitely missing. The gated debug package (571710 bytes, SHA-256
+the intended loot. The host checks the active table registry without rolling
+before making a new claim and logs a specific resolution failure for a missing
+table. On older hosts or if the roll fails, the log retains the general
+resolution or generation error. The gated debug package (571710 bytes, SHA-256
 `C8C8D7901632BDEBB3E6364FB20097EA5BCCEA8200A84320E3E0C21BDB725965`)
 passed both v2 scenarios on `3c624f9697de`: enabled chat, disabled chat with
 server warning, successful repair, single sword withdrawal and persistence of
@@ -714,7 +715,7 @@ and relative command-source position are not supported by the command ABI.
   and copper chests, barrels and supported shulker states under the same
   saved-record/inventory-access fence. Unopened decorated pots now convert
   with their loot table, seed and decorations preserved. The engine can also
-  propose untouched brushable sources, but Lootr does not yet register those
+  propose untouched brushable sources, and Lootr registers sand and gravel
   destinations. The public conversion interface
   registers a proposal callback; it cannot schedule forced chunk, radius
   or global conversion. Custom-area conversion additionally requires a
@@ -722,22 +723,28 @@ and relative command-source position are not supported by the command ABI.
 - Decorated pots now register a private single-slot claim on player attack
   and use, with one guarded archive decision for the loot and four
   decoration drops (including an empty loot roll). Repeat opens do not
-  publish again; pot claims cannot refresh or decay. The static stock-client
+  publish again; pot claims cannot refresh or decay. Player-owned projectile
+  impacts can claim a pot from beyond direct interaction range. The claim
+  reads the release's `LootrDecorations` stacks or the converted vanilla
+  `sherds`, preserving stack components. The static stock-client
   model does not reproduce decoration patterns, per-viewer collision,
-  wobble or break effects. Projectile-hit attribution is not yet supported.
+  wobble or break effects.
   The new path has unit coverage; server and client verification is pending.
-- Suspicious sand and gravel require private brush progress and loot,
-  support/falling behavior and per-viewer dust/brush effects. The native
-  brush path downcasts the block entity to its own brushable type, and
-  cannot drive a Lootr custom entity. These blocks are not registered.
-- Lootr minecarts and item frames require native moving-entity conversion,
-  private cart menus or private frame contents, and owner-sensitive
-  tracking/interaction. The saved-root entity discard transaction does not
-  replace a native cart or frame while preserving its state, and the
-  native frame item is shared tracked data. Entity conversion, protection,
-  creation commands and associated advancement triggers remain blocked.
-- Fake-player break overrides, source client-local settings and visual
-  markers, configurable world-border bypass,
+- Suspicious sand and gravel start native held-brush use and count ten
+  strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
+  a claim. Progress is tracked by player and block incarnation and begins
+  to decay after 40 idle ticks. Loot is published through a guarded archive
+  transaction. Each stroke sends block dust at the brush hit to the brushing
+  player only. Particle direction assumes the default right main arm.
+  Support and falling behavior remain unsupported.
+- Native loot chest carts reserve their loot table and expose private menus
+  bound to the entity UUID and loaded identity. Structure item frames
+  reserve the reference item, hide it for owners who already claimed it,
+  and checkpoint the source before committing private drops and the claim.
+  Native creation commands, refresh/decay of moving entities and client
+  verification remain outstanding.
+- Fake-player break overrides, source
+  client-local settings/visual markers, configurable world-border bypass,
   and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
 - The host provides native named statistics, advancement-completion

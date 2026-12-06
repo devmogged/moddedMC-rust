@@ -551,7 +551,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let Some(view) = mob.view() else { return };
-    crate::particles::flight_dust(world, mob, view);
+    crate::particles::flight_effects(world, mob, view, None);
     let now = display_tick(world);
     crate::audio::tick(world, mob, view, tick_count());
     let attack = crate::combat::active_attack(mob);
@@ -664,7 +664,7 @@ pub(crate) fn tick_species_layered(
         return;
     }
     if matches!(species, "raevyx" | "ignivorus" | "volitans") {
-        crate::particles::flight_dust(world, mob, view);
+        crate::particles::flight_effects(world, mob, view, Some(clip));
     }
     if matches!(species, "ignivorus" | "baby_ignivorus") {
         crate::multipart::tick(

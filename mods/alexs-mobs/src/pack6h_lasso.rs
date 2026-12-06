@@ -15,12 +15,14 @@ use std::sync::Mutex;
 
 pub(super) const ITEM: &str = "alexsmobs:vine_lasso";
 const MARKER: &str = "alexsmobs:vine_lasso";
-const WIDTH: f32 = 0.85;
-const HEIGHT: f32 = 0.2;
 // A click and a projectile tick may both edit a target's marker.
 static BINDINGS: Mutex<()> = Mutex::new(());
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Lasso::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Lasso {
     lasso_owner: [u8; 16],
     motion: [f64; 3],
@@ -205,7 +207,7 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -
     };
     if ctx.stack.count() > 0
         && serde_json::to_vec(&shot).is_ok_and(|data| {
-            super::gust::spawn_sized_actor(ctx.world, at, WIDTH, HEIGHT, false, &data)
+            super::gust::spawn_projectile(ctx.world, "alexsmobs:vine_lasso", at, &data)
         })
     {
         ctx.stack.shrink(1);

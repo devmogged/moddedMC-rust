@@ -26,12 +26,33 @@ pub struct Record {
     pub container: String,
     #[serde(default)]
     pub site: Option<Site>,
+    /// A moving native container has no block site. Its immutable UUID is
+    /// part of the identity, independently of the menu's runtime entity id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<NativeSite>,
     owner: String,
     size: i32,
     items: Vec<Slot>,
     // Older records were claimed via an open. Keep their visual marker.
     #[serde(default = "opened_default")]
     visual_opened: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NativeSite {
+    pub uuid: String,
+    pub family: String,
+}
+
+impl NativeSite {
+    pub fn container(&self) -> String {
+        // Separate native and block key domains while retaining the existing
+        // hexadecimal shard addressing format.
+        format!(
+            "{:x}",
+            md5::compute(format!("lootr:native:{}:{}", self.family, self.uuid))
+        )
+    }
 }
 
 /// Exact cause for refusing a native menu's pre-click image. This intentionally
@@ -219,6 +240,14 @@ impl Archive {
                     && valid_id(&r.container)
                     && valid_id(&r.owner)
                     && owners.insert((&r.container, &r.owner))
+                    && r.native.as_ref().is_none_or(|native| {
+                        r.site.is_none()
+                            && !self.bindings.contains_key(&r.container)
+                            && valid_id(&native.uuid)
+                            && matches!(native.family.as_str(), "cart" | "frame")
+                            && native.container() == r.container
+                            && r.size == if native.family == "cart" { 27 } else { 1 }
+                    })
                     && r.site.as_ref().is_none_or(|site| {
                         !site.dimension.is_empty()
                             && *sites.entry(&r.container).or_insert(site) == site
@@ -241,7 +270,9 @@ impl Archive {
                 .records
                 .iter()
                 .filter(|r| r.container == container)
-                .all(|r| r.site.as_ref().is_none_or(|existing| existing == site))
+                .all(|r| {
+                    r.native.is_none() && r.site.as_ref().is_none_or(|existing| existing == site)
+                })
     }
 
     pub(crate) fn bind_site(&mut self, container: &str, site: &Site) -> bool {
@@ -301,6 +332,7 @@ impl Archive {
             id,
             container: container.into(),
             site: None,
+            native: None,
             owner,
             size: size as i32,
             items: Vec::new(),
@@ -309,6 +341,34 @@ impl Archive {
         record.replace(slots.iter().map(|s| s.as_deref()))?;
         self.next_id = id;
         self.records.push(record);
+        Some(id)
+    }
+
+    pub(crate) fn open_native(
+        &mut self,
+        native: &NativeSite,
+        owner: [u8; 16],
+        max_id: i64,
+        generate: impl FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    ) -> Option<i64> {
+        let container = native.container();
+        let size = match native.family.as_str() {
+            "cart" => 27,
+            "frame" => 1,
+            _ => return None,
+        };
+        if !valid_id(&native.uuid)
+            || self.bindings.contains_key(&container)
+            || self
+                .records
+                .iter()
+                .filter(|record| record.container == container)
+                .any(|record| record.native.as_ref() != Some(native))
+        {
+            return None;
+        }
+        let id = self.open_bounded(&container, owner, size, max_id, generate)?;
+        self.get_mut(id, owner)?.native = Some(native.clone());
         Some(id)
     }
 

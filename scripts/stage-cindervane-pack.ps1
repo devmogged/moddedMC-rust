@@ -63,6 +63,13 @@ if ($AllDragons) {
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
     $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
+    $copies["$assets/particles/dragon_dust.json"] = "$assets/particles/dragon_dust.json"
+    $copies["$assets/particles/mossback_poison_fume.json"] = "$assets/particles/mossback_poison_fume.json"
+    foreach ($i in 1..3) {
+        $path = "volitans/poison/poison_fume/poison_fume$i"
+        $copies["$assets/textures/particle/$path.png"] = "$assets/textures/particle/$path.png"
+        $vfxTextures["particle_$($vfxTextures.Count)"] = "saintsdragons:particle/$path"
+    }
     $copies["$assets/particles/draconian_nucleus_particle.json"] = "$assets/particles/draconian_nucleus_particle.json"
     $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png"
     $copies["$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"] = "$assets/textures/particle/draconian_swarm/draconian_nucleus_particle.png.mcmeta"
@@ -81,6 +88,8 @@ if ($AllDragons) {
         @{ path = 'shared/ice/ice_burst/ice_burst'; frames = 14 },
         @{ path = 'shared/rings/impact_ring/impact_ring'; frames = 4 },
         @{ path = 'shared/rings/sonic_ring'; frames = 1 },
+        @{ path = 'shared/water/watersplash/watersplash'; frames = 4 },
+        @{ path = 'shared/ground/dust_particle/dust_particle'; frames = 8 },
         @{ path = 'shared/lightning/slash_line/slash_line'; frames = 14 },
         @{ path = 'shared/explosions/fire_ground_impact/fire_ground_impact'; frames = 6 },
         @{ path = 'shared/explosions/sharp_impact/sharp_impact'; frames = 8 },

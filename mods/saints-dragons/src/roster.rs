@@ -27,6 +27,8 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
             8
         } else if name == "nulljaw" {
             6
+        } else if name == crate::ivy::SPECIES {
+            7
         } else {
             3
         },
@@ -39,7 +41,13 @@ fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64,
         } else {
             ai::GROUND_WANDER
         },
-        if is_swarm { 7 } else { 4 },
+        if is_swarm {
+            7
+        } else if name == crate::ivy::SPECIES {
+            6
+        } else {
+            4
+        },
         goal_control::MOVE,
     )))
 }
@@ -475,6 +483,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 ),
             ]
             .into_iter()
+            .filter(|_| species.name != crate::ivy::SPECIES)
             .chain(crate::breed::breeds(species.name).then_some((
                 crate::breed::GOAL,
                 if species.name == "nulljaw" { 3 } else { 1 },
@@ -778,6 +787,43 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             }
         }
         if species.name == crate::ivy::SPECIES {
+            for (native, priority, speed) in [
+                (moddedmc_api::mob_ai::native_goal_kind::OPEN_DOOR, 2, 1.0),
+                (
+                    moddedmc_api::mob_ai::native_goal_kind::MOVE_TOWARDS_RESTRICTION,
+                    6,
+                    0.8,
+                ),
+            ] {
+                ai.add_navigation_goal(registry, &kind, native, priority, speed)?;
+            }
+            for (key, priority) in [
+                (crate::ivy::SWIM_BREATHE, 1),
+                (crate::ivy::BOARD_OWNER, 2),
+                (crate::ivy::SWIM_TARGET, 3),
+                (crate::ivy::SWIM_FOLLOW, 4),
+                (crate::ivy::LADDER, 4),
+                (crate::ivy::FOLLOW, 5),
+            ] {
+                ai.add_goal(
+                    registry,
+                    &Goal {
+                        kind: &kind,
+                        key,
+                        priority,
+                        controls: goal_control::MOVE | goal_control::LOOK,
+                    },
+                )?;
+            }
+            ai.add_goal(
+                registry,
+                &Goal {
+                    kind: &kind,
+                    key: crate::ivy::STAY,
+                    priority: 3,
+                    controls: goal_control::MOVE,
+                },
+            )?;
             ai.add_goal(
                 registry,
                 &Goal {
@@ -792,7 +838,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 &Goal {
                     kind: &kind,
                     key: crate::ivy::COMBAT,
-                    priority: 1,
+                    priority: 2,
                     controls: goal_control::MOVE | goal_control::LOOK,
                 },
             )?;
@@ -1332,9 +1378,11 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if name == "varasuchus" {
             crate::combat_varasuchus::clip(mob).or_else(|| crate::baby::eating_clip(mob.id()))
         } else if name == crate::ivy::SPECIES {
-            crate::ivy::downed_clip(mob).or_else(|| {
-                crate::ivy::combat_clip(mob.id(), view.motion[0].hypot(view.motion[2]) > 0.035)
-            })
+            crate::ivy::downed_clip(mob)
+                .or_else(|| {
+                    crate::ivy::combat_clip(mob.id(), view.motion[0].hypot(view.motion[2]) > 0.035)
+                })
+                .or_else(|| crate::ivy::ladder_clip(mob.id(), view.motion))
         } else {
             None
         }

@@ -213,6 +213,7 @@ pub enum MobAiExtension {
     VanillaGoals,
     MountedMobControl,
     NavigationQueries,
+    ImmediateTargetGoal,
 }
 
 #[derive(Clone, Copy)]
@@ -383,6 +384,10 @@ impl MobAi {
                 std::mem::offset_of!(abi::MobAiV1, navigation_reaches),
                 "moddedmc:mob_ai.navigation_queries",
             ),
+            MobAiExtension::ImmediateTargetGoal => (
+                std::mem::offset_of!(abi::MobAiV1, start_target_goal),
+                "moddedmc:mob_ai.start_target_goal",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -532,7 +537,7 @@ impl MobAi {
         })
     }
 
-    /// Stage a native panic or random-stroll goal on every mob of a registered mod type.
+    /// Stage a native movement or door-interaction goal on every mob of a registered mod type.
     pub fn add_navigation_goal(
         self,
         reg: &mut Registry<'_>,
@@ -819,6 +824,20 @@ impl MobAi {
         unsafe {
             ((&raw const (*api).prepare_horse).read())(horse.raw(), &owner.unwrap_or_default())
         }
+    }
+
+    /// Ask a registered TARGET-only goal to run CAN_START and START immediately.
+    /// The selector still arbitrates priority, interruption and control ownership.
+    /// False means the goal did not start, including if the selector is already executing.
+    pub fn start_target_goal(self, mob: Entity<'_>, key: u64) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, start_target_goal))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed for this call.
+        unsafe { ((&raw const (*api).start_target_goal).read())(mob.raw(), key) }
     }
 
     /// Target the loaded entity `target`, or clear with `None`.

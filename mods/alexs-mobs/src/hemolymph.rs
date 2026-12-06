@@ -12,7 +12,15 @@ use serde::{Deserialize, Serialize};
 const SIZE: f32 = 0.5;
 const DAMAGE: f32 = 7.;
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload(blood: bool) -> Option<Vec<u8>> {
+    serde_json::to_vec(&Hemolymph {
+        blood,
+        ..Default::default()
+    })
+    .ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Hemolymph {
     hemolymph_owner: [u8; 16],
     left_owner: bool,
@@ -41,7 +49,8 @@ pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f6
         motion,
         blood: false,
     };
-    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
+    serde_json::to_vec(&shot)
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:hemolymph", at, &data))
 }
 
 pub(super) fn spawn_blood(
@@ -56,7 +65,9 @@ pub(super) fn spawn_blood(
         motion,
         blood: true,
     };
-    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, SIZE, &data))
+    serde_json::to_vec(&shot).is_ok_and(|data| {
+        super::gust::spawn_projectile(world, "alexsmobs:mosquito_spit", at, &data)
+    })
 }
 
 fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
