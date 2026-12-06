@@ -1,8 +1,10 @@
 mod automation;
 mod blocks;
 mod inventory;
+mod packing;
 mod pages;
 mod shulkers;
+mod tape_visual;
 
 use std::sync::OnceLock;
 
@@ -50,6 +52,8 @@ impl Mod for SophisticatedStorage {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         shulkers::require(content, interaction)?;
+        packing::require(interaction)?;
+        moddedmc_api::block_displays::require()?;
         let stacks = stacks::require()?;
         stacks.require_portable_block_entity()?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
@@ -69,11 +73,12 @@ impl Mod for SophisticatedStorage {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
+        packing::register(registry)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
         api.content
             .on_comparator_output(registry, &blocks, comparator)?;
         api.content.on_replaced(registry, drop_contents)?;
-        api.content.on_tick(registry, pages::tick)?;
+        api.content.on_tick(registry, tick)?;
         automation::register(registry, &blocks)?;
         api.interaction.on_use_block(registry, use_storage)?;
         let menu = api.menus.register(
@@ -86,6 +91,11 @@ impl Mod for SophisticatedStorage {
         )?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
+}
+
+fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    pages::tick(world, time, events);
+    tape_visual::tick(world, events);
 }
 
 #[derive(Clone, Copy)]
@@ -141,6 +151,19 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     if !event.main_hand {
         return BlockUseResult::Pass;
     }
+    let Some(snapshot) = event.world.entity_snapshot(event.position) else {
+        return BlockUseResult::Fail;
+    };
+    if packing::is_packed_bytes(&snapshot.nbt) {
+        return if event.with_item {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::Pass
+        };
+    }
+    if let Some(result) = packing::pack(event, storage, &snapshot) {
+        return result;
+    }
     if storage.family == Family::Shulker
         && shulkers::can_open(event.world, event.position, event.state) != Some(true)
     {
@@ -157,10 +180,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     if storage.family == Family::Chest && event.world.chest_blocked(event.position) != Some(false) {
         return BlockUseResult::Pass;
     }
-    let (Some(player), Some(snapshot)) = (
-        event.player.and_then(|player| player.as_player()),
-        event.world.entity_snapshot(event.position),
-    ) else {
+    let Some(player) = event.player.and_then(|player| player.as_player()) else {
         return BlockUseResult::Fail;
     };
     let view = View {
@@ -191,7 +211,8 @@ fn open_view(
         return false;
     };
     let controls = page.controls(view.position);
-    view.reachable(player)
+    !packing::is_packed_bytes(&snapshot.nbt)
+        && view.reachable(player)
         && api.menus.open(
             player,
             menu,
@@ -217,6 +238,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
             .entity_snapshot(view.position)
             .is_some_and(|snapshot| {
                 snapshot.incarnation == view.incarnation
+                    && !packing::is_packed_bytes(&snapshot.nbt)
                     && storage(snapshot.state)
                         .is_some_and(|storage| pages::Page::new(storage.slots, view.page).is_some())
             })
@@ -230,7 +252,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(snapshot) = world.entity_snapshot(view.position) else {
         return;
     };
-    if snapshot.incarnation != view.incarnation {
+    if snapshot.incarnation != view.incarnation || packing::is_packed_bytes(&snapshot.nbt) {
         return;
     }
     let Some(storage) = storage(snapshot.state) else {
@@ -288,7 +310,9 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     let Some(saved) = world.block_entity(event.position) else {
         return;
     };
-    if before.family == Family::Shulker && shulkers::portable(before, &saved).is_some() {
+    if shulkers::has_portable_contents(before, &saved)
+        && shulkers::portable(before, &saved).is_some()
+    {
         return;
     }
     let Some(stacks) =

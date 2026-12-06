@@ -8,6 +8,7 @@ use crate::{
     API, MENU, View,
     blocks::{Family, STORAGE, storage},
     inventory::Inventory,
+    packing,
     pages::Page,
     shulkers,
 };
@@ -37,7 +38,7 @@ pub(crate) fn register(
 fn snapshot(world: World<'_>, pos: Pos, state: u32) -> Option<(EntitySnapshot, Inventory)> {
     let storage = storage(state)?;
     let snapshot = world.entity_snapshot(pos)?;
-    if snapshot.state != state {
+    if snapshot.state != state || packing::is_packed_bytes(&snapshot.nbt) {
         return None;
     }
     let inventory = Inventory::read(&snapshot.nbt, storage.slots)?;

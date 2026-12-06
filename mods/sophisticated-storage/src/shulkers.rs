@@ -10,6 +10,7 @@ use crate::{
     API, View,
     blocks::{FACES, Family, STORAGE, Storage, storage},
     inventory::{Compound, Inventory},
+    packing,
 };
 
 pub(crate) fn require(
@@ -107,24 +108,30 @@ pub(crate) fn can_open(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
 }
 
 fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
-    let Some(storage) = storage(drop.state).filter(|storage| storage.family == Family::Shulker)
-    else {
+    let Some(saved) = drop.block_entity else {
         return NativeBlockLootResult::Keep;
     };
-    let Some(saved) = drop
-        .block_entity
-        .filter(|saved| has_contents(saved, storage))
-    else {
+    let Some(storage) = storage(drop.state) else {
         return NativeBlockLootResult::Keep;
     };
-    API.get()
-        .and_then(|api| api.stacks.portable_block_entity(drop.stack, saved))
+    if !has_portable_contents(storage, saved) {
+        return NativeBlockLootResult::Keep;
+    }
+    attach(storage, drop.stack, saved)
         .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
 }
 
 fn has_contents(saved: &[u8], storage: &Storage) -> bool {
     Inventory::read(saved, storage.slots)
         .is_some_and(|inventory| inventory.occupied().next().is_some())
+}
+
+pub(crate) fn has_portable_contents(storage: &Storage, saved: &[u8]) -> bool {
+    if storage.family == Family::Shulker {
+        has_contents(saved, storage)
+    } else {
+        packing::is_packed_bytes(saved)
+    }
 }
 
 fn box_item(storage: &Storage) -> Option<Vec<u8>> {
@@ -136,13 +143,20 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn portable(storage: &Storage, saved: &[u8]) -> Option<Vec<u8>> {
-    API.get()?
-        .stacks
-        .portable_block_entity(&box_item(storage)?, saved)
+    attach(storage, &box_item(storage)?, saved)
+}
+
+fn attach(storage: &Storage, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+    let stacks = API.get()?.stacks;
+    if storage.family == Family::Shulker {
+        stacks.portable_block_entity(item, saved)
+    } else {
+        stacks.portable_block_entity(&packing::wrap_item(item)?, &packing::unpack(saved)?)
+    }
 }
 
 fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneItemResult {
-    let Some(storage) = storage(state).filter(|storage| storage.family == Family::Shulker) else {
+    let Some(storage) = storage(state) else {
         return CloneItemResult::Default;
     };
     if !with_data {
@@ -150,6 +164,7 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
     }
     world
         .block_entity(pos)
+        .filter(|saved| storage.family == Family::Shulker || packing::is_packed_bytes(saved))
         .and_then(|saved| portable(storage, &saved))
         .map_or(CloneItemResult::Default, CloneItemResult::Stack)
 }
@@ -158,14 +173,13 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
     if !event.creative {
         return;
     }
-    let Some(storage) = storage(event.state).filter(|storage| storage.family == Family::Shulker)
-    else {
+    let Some(storage) = storage(event.state) else {
         return;
     };
     let Some(saved) = event
         .world
         .block_entity(event.position)
-        .filter(|saved| has_contents(saved, storage))
+        .filter(|saved| has_portable_contents(storage, saved) && has_contents(saved, storage))
     else {
         return;
     };
@@ -184,6 +198,6 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
         .and_then(|api| api.stacks.spawn(event.world, center, [0.0; 3], &stack))
         .is_none()
     {
-        moddedmc_api::error("sophisticated-storage: failed to drop filled shulker box");
+        moddedmc_api::error("sophisticated-storage: failed to drop packed storage");
     }
 }
