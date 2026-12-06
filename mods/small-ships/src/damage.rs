@@ -1395,6 +1395,7 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
 #[expect(clippy::unwrap_used, reason = "fixture assertions")]
 mod tests {
     use super::*;
+    use crate::ship::profile;
 
     #[test]
     fn lava_applies_one_contact_hit_each_tick_and_leaves_residual_fire() {

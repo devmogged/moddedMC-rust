@@ -323,8 +323,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    Use and Jump rebindings in the companion.
 4. Verify native mast and hull hit routing, wreck discard and shield return
    in a live world.
-5. Verify recipe unlocks and the published item and entity tags in the merged
-   datapack. Paid add-on hull construction has the earlier evidence below.
+5. Five item tag definitions match the pinned JAR after JSON decoding, and
+   both recipe unlocks match its triggers, requirements and rewards. The live
+   merged-datapack assertions are in `tests/scenarios/w1-small-ships-datapack.txt`.
+   Paid add-on hull construction has the earlier evidence below.
 6. Verify cabin and canvas presentation, stock boat slowdown, private wind
    particles and fitting anchors. Exact release meshes and textures require
    licensed assets. The staff flag and reefed sail panels use segmented cloth.
@@ -333,6 +335,33 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 7. Rebuild the integrated pack, record artifact hashes, and run the relevant
    bot and Java scenarios against that pack. Earlier results below belong to
    their recorded artifacts.
+
+## Round 3 verification
+
+- The merged SDK passed 168 Rust unit tests and the lifetime compile-fail
+  doctest. Small Ships passed 186 unit tests with both optional asset features
+  enabled, including the 108-stack wreck recovery fixture. Both crates passed
+  strict Clippy on their test targets using the pinned compiler and cached
+  dependencies in separate output directories.
+- The companion suite passed 131 tests. Both new patterned cloth tests also
+  passed in a focused Gradle run. The synthetic rig converter's three tests,
+  the ABI index, the root formatting check and the scenario runner's
+  acknowledgement self-test passed.
+- The SHA-512 of the local JAR matched Modrinth EVC4lV4p. The optional asset
+  importer reads model source only from the corresponding release commit.
+  The exact art requires authorized inputs. The tests used synthetic model
+  data and stock banner textures.
+- A fresh integrated server and the new live wreck and datapack scenarios
+  remain unverified. The recorded prior runtime results apply to their own
+  artifacts. Recruits' mob-hand transaction has its own owner.
+
+In a Java 26.3 client, fit a multicolor staff banner and sail banner on each
+hull. Watch the staff flag in calm weather and rain, and reef the sail through
+all four stages. Check that the patterns stay linked across the strip seams
+and that each back face reads correctly. Aim a cannon from the helm and check
+that the cannon status replaces the wind HUD until aim ends. With an authorized
+rig pack, check hull and sail appearance for all seven hulls and compare the
+canvas, banner and shield positions with the source release.
 
 ## Follow-up build verification
 
