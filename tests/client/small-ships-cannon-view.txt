@@ -27,9 +27,11 @@ client screenshot {"name":"ground-cannon-aim"}
 client-step 12 key_press {"mapping":"Aim ship cannon","phase":"release"}
 client assert_private_mesh {"key":"smallships:trajectory/10","count":0}
 client bind_key {"mapping":"Fire ship cannon","key":"key.keyboard.g","expected":"key.keyboard.space"}
-client-step 12 key_press {"mapping":"Fire ship cannon","phase":"hold"}
-client-step 4 key_press {"mapping":"Fire ship cannon","phase":"release"}
-client-step 24 wait_ticks {"ticks":24}
+live 5000
+client key_press {"mapping":"Fire ship cannon","phase":"hold","ticks":12}
+client key_press {"mapping":"Fire ship cannon","phase":"release"}
+client wait_ticks {"ticks":24}
+freeze
 cmd clear TestClient smallships:cannon_ball 0
 expect Found 1 matching item
 stop

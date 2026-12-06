@@ -106,7 +106,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   journal. An unchanged passenger tree is now preserved during both live apply
   and recovery. The crash fixture checks that a saved pig stays aboard across
   rollback and replay, and that the component-bearing stack is conserved.
-  Runtime evidence is pending.
+  The forced-crash scenario passed with the pig mounted and all seven
+  component-bearing diamonds conserved through rollback, replay, retirement
+  and collection back into the player's inventory.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. The companion's existing
@@ -205,7 +207,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   uses the full hull and mast volume for terrain clearance. Collision, boarding,
   ram mass, mast damage and dockyard reach use the saved geometry. The
   chosen base hull still supplies movement, cargo, seats and gun mounts.
-  Live geometry and native factory integration checks remain pending.
+  The datapack and native factory both passed paid construction and restart
+  checks with independent geometry.
   Dockyard block loot is already registered.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed
@@ -254,19 +257,32 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 
 ## December 6 verification
 
-- Small Ships implementation `e36cd5d66` passed strict Clippy and 184 unit
+- Small Ships implementation `b856eb0dd` passed strict Clippy and 184 unit
   tests using the cached dependencies. The SDK passed strict Clippy and 158
   unit tests. The host suite passed 304 tests with 19 ignored, including the
   actor record check with a preserved pig passenger and the native vehicle
   launch check. Pumpkin is pinned at `b03dd02ad`.
-- The companion compiled and `MountedViewTest` passed. The Java client fixture
-  `tests/client/small-ships-cannon-view.txt` checks that the viewer-only arc
-  appears while aiming, expires on release and precedes a single ammunition
-  debit. Source compilation and the companion unit test do not establish
-  real-client appearance.
-- The Windows `.mmc` from `e36cd5d66` has SHA-256
-  `1AB4DD23E39ACA416F353BF14038A831377223FCFDC011A2BD307F146E4A7C2B`.
-  Its embedded DLL matches the optimized Cargo artifact.
+- The companion compiled and `MountedViewTest` passed. The Java 26.3 fixture
+  confirmed the trajectory mesh while aiming and its removal on release.
+  The capture showed the stock barrel and crosshair. Its firing assertion
+  failed during normal ticking. A diagnostic run confirmed the action reached
+  the driver's ignition path with ammunition available and both rounds
+  remained in inventory. Report under `target/client-runs/416b248c07dfbb64017dbb52652f92e0/run-000001a24c396bef-c4a42f492b364f44a60eae20c565e5fb`.
+- The live datapack hull, native factory, ground cannon and cargo crash runs
+  passed with Small Ships `35e615a58`, package SHA-256
+  `B006470C0EB5B385A02E85F92E227E9060927C905174AF629886D71987E27F0E`.
+  The native factory fixture uses a separate locally built add-on DLL.
+  Logs are in `run/m-ships-addon-03`, `run/m-ships-factory-04`,
+  `run/m-ships-ground-cannon-04` and `run/m-ships-cargo-crash-05`.
+  The integrated server binary SHA-256 is
+  `1753783482BC0B9E63E4BADA051E13328F3E0E2A4D940704190DD95D4D82F851`.
+- The immersion scenario passed with `b856eb0dd`. The galley settled below
+  the still-water surface and then rested on the dry floor after draining.
+  Log `run/m-ships-immersion-02/scenario.log`, package SHA-256
+  `6D9E1D0AED811AE03B504F5FE72405CE959644C5B1307B8431A1AA8004E9ED5C`.
+  With the same package, `run/m-ships-cargo-crash-07/scenario.log` passed all
+  three crash boundaries, mount and conservation assertions. Its initial
+  bot hotbar stand-in observation raced the inventory packet.
 
 Hand repairs follow `Ship.java:1263-1335` and `SailDamage.java:143-183`.
 Hull repair stops at 66% health and sail patching stops at 33% canvas.

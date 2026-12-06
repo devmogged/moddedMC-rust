@@ -30,7 +30,8 @@ cmd gamemode survival captain
 await 15 Set captain's game mode to Survival Mode
 cmd item replace entity captain hotbar.0 with smallships:oak_galley 1
 await 15 Replaced a slot on captain with \[oak galley\]
-wait 1
+await-cmd 15 Found 1 matching item && clear captain smallships:oak_galley 0
+wait 3
 bot hotbar 0
 bot expect slot 36 minecraft:oak_boat 1
 await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
@@ -38,7 +39,7 @@ bot look 0 35
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
 wait 1
-bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+bot expect entity minecraft:interaction near 1025.5 299.4 1024.3 within 1 count 1
 await 15 \[bot\] expect entity ok
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
