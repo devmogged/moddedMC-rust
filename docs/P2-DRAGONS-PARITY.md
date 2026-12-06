@@ -162,7 +162,7 @@ six subscriptions.
 
 The companion now renders release-textured Ignivorus fire breath, Volitans water/poison breath, red/gold Raevyx beam layers, ice and impact/dash sprites, and released Cindervane fireball and Volitans orb/spine geometry on short-lived displays. Nulljaw cloak hides the body rig while preserving rider seat sampling. Display leases and hurt overlays use the world game clock, so frozen game ticks do not consume their lifetimes. The [ribbon scenario](../tests/scenarios/p2-vfx-ribbons.txt) exercises breath display creation, frozen lifetime preservation and cleanup after stepping the game (pending validation). Exact original particle emission, camera-facing and scrolling beam layers, projectile texture animation and native carrier visibility/collision remain incomplete and require live client verification.
 
-Volitans and Mossback reject poison before effects are applied, including external applications, matching their released canBeAffected overrides. Other effects retain vanilla admission rules. [Effect veto scenario](../tests/scenarios/p2-effect-veto.txt) (pending coordinator run).
+Volitans and Mossback reject poison before effects are applied, including external applications, matching their released canBeAffected overrides. Other effects retain vanilla admission rules. The [splash-potion scenario](../tests/scenarios/p2-effect-veto.txt) verified that both creatures received Slowness and rejected Poison. The control villager received both effects.
 
 Successful feeding, breeding and autonomous hunting consumption emit the food's item particles with the released hunt-and-eat burst geometry (12 particles, bounding-box-relative spread, speed 0.08). The [feeding scenario](../tests/scenarios/p2-saints-dragons-eating-particles.txt) exercises the stock-client path; visual verification remains pending.
 
@@ -1323,7 +1323,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    [care-state restart scenario](../tests/scenarios/p2-care-state-restart.txt) confirmed the breeding
    window and stun-state health persisted across restart. Ivy now keeps checking the record while
    another action suppresses her dance, as in `IvyTheDragonMerchant.tickDancing` (0.9.88).
-   Verify dance resumption, inspect sleep clips and measure indexed jukebox searches in a representative world.
+   The [jukebox scenario](../tests/scenarios/p2-ivy-dance.txt) confirmed that Ivy stopped dancing
+   when submerged and resumed on dry ground. Inspect sleep clips and measure indexed jukebox searches
+   in a representative world.
 9. **Camera, effects and animations** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
    Volitans burrow rumble, Raevyx authoritative beam perspective and dive-exit hold, Cindervane banking,
    equipment echoes, and the beam fast-line emitter are implemented. Remaining work includes exact camera
@@ -1426,6 +1428,8 @@ in client run `run-000001a24cd98a6c-190916d5d0084378b6969411336d70be`.
 | Nulljaw, Volitans and Stegonaut damage handling on Pumpkin `33a16b989` | `c55f1a88cbcaa12f79b626f4a50e51fb4732efc269c7e93245a433b18c39b469` | `dragons-2-species-damage-fixed` |
 | Species damage handling and mounted Nulljaw hunger decay on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-rider-hunger` |
 | Volitans egg and Nulljaw live birth with advancement context on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-breeding-final-pin` |
+| Volitans and Mossback splash-potion immunity on Pumpkin `33a16b989` | `187fdc86dd838879762c3cd44da3e00d07efaa38922de7d940f513d75646e554` | `dragons-2-effect-veto` |
+| Ivy jukebox dance, water interruption and resumption on Pumpkin `33a16b989` | `08deedc33fb04547eb5daf93a431e4bbbe68ffa4f8062630146b2e939ec01f1f` | `dragons-2-ivy-dance` |
 | Varasuchus scent assessment and Ignivorus multipart hits with the collision rig bundled | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `m-dragons-scent-confirmed`, `m-dragons-final-native-rig` |
 
 Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,
