@@ -8049,6 +8049,8 @@ pub struct ContainerLootV1 {
     pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
     /// Copy the active loot table IDs in lexicographic order.
     pub table_ids: unsafe extern "C" fn(WorldRef, Sink) -> bool,
+    /// Test saved container lock data against the live player's main-hand stack.
+    pub unlocks: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);

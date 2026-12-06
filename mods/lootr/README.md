@@ -24,8 +24,9 @@ The separate 26.2 build is not the engine target.
   private claims; chest obstruction uses the host's chest-blocked query,
   whereas a barrel can open beneath a solid block.
 - Source reference inventory NBT can clone slots independently for each
-  owner. Plain custom names are preserved in the menu title. Unsupported
-  lock predicates are denied rather than bypassed.
+  owner. Plain custom names appear in the menu title. The main-hand key can
+  satisfy native item, count and component checks or a legacy custom name.
+  Unknown lock subpredicates deny access.
 - Source default comparator strength 1 for all states. Trapped chests emit
   weak power in all directions and direct power below using the live menu
   viewer count, capped at 15. Closing or replacing the view releases it.
@@ -73,7 +74,7 @@ Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
-Full lock predicates, richer text components and client-specific visuals
+Additional lock subpredicates, richer text components and client-specific visuals
 remain pending. Structure/table restrictions and
 player-break rules are implemented within the host boundaries described below.
 

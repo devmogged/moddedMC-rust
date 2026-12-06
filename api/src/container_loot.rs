@@ -201,6 +201,19 @@ impl ContainerLoot {
         unsafe { ((&raw const (*api).table_ids).read())(world.raw(), sink) }.then_some(ids)
     }
 
+    /// Check native container locks encoded in a named-root NBT compound.
+    /// The compound may contain lowercase lock and legacy Lock.
+    pub fn unlocks(self, player: crate::entities::Entity<'_>, locks: &[u8]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, unlocks))
+        else {
+            return false;
+        };
+        // SAFETY: checked field and borrowed entity and lock NBT.
+        unsafe { ((&raw const (*api).unlocks).read())(player.raw(), abi::Str::new(locks)) }
+    }
+
     pub fn require_weighted_entries(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -475,6 +488,7 @@ fn pools_are_appended() {
         72
     );
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 80);
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 88);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, unlocks), 88);
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 96);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

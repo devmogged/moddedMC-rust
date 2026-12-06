@@ -1079,8 +1079,6 @@ impl ChestData {
     }
 
     fn locked(&self) -> bool {
-        // Vanilla 26.3's lowercase lock is an ItemPredicate. Until the host
-        // exposes predicate evaluation, never grant access to a locked block.
         fn present(lock: &fastnbt::Value) -> bool {
             match lock {
                 fastnbt::Value::Compound(fields) => !fields.is_empty(),
@@ -1089,6 +1087,17 @@ impl ChestData {
             }
         }
         self.lock.as_ref().is_some_and(present) || self.legacy_lock.as_ref().is_some_and(present)
+    }
+
+    fn unlocks(&self, loot: ContainerLoot, actor: Entity<'_>) -> bool {
+        if !self.locked() {
+            return true;
+        }
+        let locks: HashMap<_, _> = [("lock", &self.lock), ("Lock", &self.legacy_lock)]
+            .into_iter()
+            .filter_map(|(name, lock)| lock.as_ref().map(|value| (name, value)))
+            .collect();
+        fastnbt::to_bytes(&locks).is_ok_and(|nbt| loot.unlocks(actor, &nbt))
     }
 
     fn title(&self, kind: variants::Variant) -> String {
@@ -1584,7 +1593,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let Some((chest, incarnation)) = chest_data(world, pos) else {
             return failed("chest_data failed");
         };
-        if chest.locked() {
+        if !chest.unlocks(runtime.api.loot, entity) {
             return BlockUseResult::Success;
         }
         let title = chest.title(kind);
@@ -1625,7 +1634,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             if snapshot.incarnation != incarnation
                 || variants::kind(runtime.api.content, snapshot.state) != Some(kind)
                 || !fastnbt::from_bytes::<ChestData>(&snapshot.nbt)
-                    .is_ok_and(|data| data.id == chest.id && !data.locked())
+                    .is_ok_and(|data| data.id == chest.id && data.unlocks(runtime.api.loot, entity))
             {
                 return failed("decay snapshot identity changed");
             }

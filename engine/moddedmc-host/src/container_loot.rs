@@ -23,7 +23,67 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     register_tables,
     register_weighted_entry,
     table_ids,
+    unlocks,
 };
+
+unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool {
+    use pumpkin_nbt::deserializer::NbtReadHelperJava;
+    if !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&locks.len) || locks.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the entity and NBT bytes are supplied for this call.
+    let (Some(player), mut bytes) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            locks.bytes(),
+        )
+    }) else {
+        return false;
+    };
+    let Ok(locks) = Nbt::read(&mut NbtReadHelperJava::new(&mut bytes)) else {
+        return false;
+    };
+    if !bytes.is_empty() {
+        return false;
+    }
+    let held = player.inventory().held_item();
+    ["lock", "Lock"].into_iter().all(|key| {
+        locks
+            .root_tag
+            .get(key)
+            .is_none_or(|lock| lock_matches(lock, &held))
+    })
+}
+
+fn lock_matches(lock: &pumpkin_nbt::tag::NbtTag, held: &ItemStack) -> bool {
+    use pumpkin_data::data_component_impl::LockImpl;
+    use pumpkin_nbt::tag::NbtTag;
+    if matches!(lock, NbtTag::String(key) if key.is_empty()) {
+        return true;
+    }
+    LockImpl::read_data(lock).is_some_and(|lock| {
+        // The native evaluator supports exact components and count bounds.
+        // Reject unimplemented subpredicates, including malformed components.
+        lock.predicate
+            .child_tags
+            .iter()
+            .all(|(name, value)| match name.as_ref() {
+                "items" => true,
+                "components" => value.extract_compound().is_some(),
+                "count" => {
+                    matches!(value, NbtTag::Int(_))
+                        || value.extract_compound().is_some_and(|bounds| {
+                            bounds.child_tags.iter().all(|(key, value)| {
+                                matches!(key.as_ref(), "min" | "max")
+                                    && matches!(value, NbtTag::Int(_))
+                            })
+                        })
+                }
+                _ => false,
+            })
+            && lock.unlocks_with(held)
+    })
+}
 
 unsafe extern "C" fn table_ids(raw: WorldRef, out: Sink) -> bool {
     // SAFETY: the world is borrowed for this call.
