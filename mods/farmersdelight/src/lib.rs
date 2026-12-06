@@ -16,6 +16,7 @@ mod knives;
 mod pot;
 mod prepared_foods;
 mod skillet;
+mod soil;
 mod stove;
 mod trades;
 
@@ -45,8 +46,12 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
         id if cabinet::IDS.contains(&id) => cabinet::place(context),
-        _ => None,
+        _ => soil::place(context),
     }
+}
+
+fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
+    soil::can_survive(world, pos, state).unwrap_or_else(|| board::can_survive(world, pos, state))
 }
 
 fn replaced(world: World<'_>, event: &ContentEvent) {
@@ -60,6 +65,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 fn comparator(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> u8 {
     pot::comparator(world, pos, state)
         .or_else(|| cabinet::comparator(world, pos, state))
+        .or_else(|| soil::comparator(state))
         .unwrap_or_else(|| board::comparator(world, pos, state))
 }
 
@@ -256,6 +262,7 @@ impl Mod for FarmersDelight {
         comfort::start()?;
         pot::start()?;
         skillet::start()?;
+        soil::start(content)?;
         stove::start(content)?;
         decor::start()?;
         drinks::start()?;
@@ -378,15 +385,18 @@ impl Mod for FarmersDelight {
         comfort::register(registry)?;
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;
+        soil::register(*content, registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
+        content.on_can_survive(registry, can_survive)?;
         let automation = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        let inputs: Vec<_> = [board::ID, pot::ID]
+        let mut inputs: Vec<_> = [board::ID, pot::ID]
             .into_iter()
             .chain(cabinet::IDS)
             .collect();
-        content.on_comparator_output(registry, &inputs, comparator)?;
         automation.register(registry, &inputs, receive)?;
+        inputs.push(soil::COMPOST);
+        content.on_comparator_output(registry, &inputs, comparator)?;
         let outputs = [(board::ID, 1), (pot::ID, 9)]
             .into_iter()
             .chain(cabinet::IDS.map(|id| (id, 27)));
