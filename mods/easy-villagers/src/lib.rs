@@ -99,6 +99,7 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::BedSleep)?;
         mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
         let input = item_input::require()?;
         input.require_output()?;

@@ -69,6 +69,7 @@ mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod world_lifecycle;
 mod world_points;
 mod worldgen_biomes;
 mod worldgen_configured_features;
@@ -199,6 +200,7 @@ pub struct Staging<'a> {
     content_hooks: content::Hooks,
     mobs: Vec<mobs::Registration>,
     villager_work: Option<abi::VillagerWorkFn>,
+    world_lifecycle: Option<abi::WorldLifecycleCallbacks>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     criterion_triggers: Vec<String>,
     custom_statistics: Vec<String>,
@@ -708,6 +710,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         content_hooks,
         mobs,
         villager_work,
+        world_lifecycle,
         ai,
         criterion_triggers,
         custom_statistics,
@@ -768,6 +771,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content_hooks: content::Hooks::default(),
             mobs: Vec::new(),
             villager_work: None,
+            world_lifecycle: None,
             mob_ai: std::collections::BTreeMap::new(),
             criterion_triggers: Vec::new(),
             custom_statistics: Vec::new(),
@@ -826,6 +830,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.content_hooks,
             staging.mobs,
             staging.villager_work,
+            staging.world_lifecycle,
             staging.mob_ai,
             staging.criterion_triggers,
             staging.custom_statistics,
@@ -910,6 +915,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
     mobs::register_villager_work(villager_work);
+    world_lifecycle::commit(world_lifecycle);
     mob_ai::register(ai);
     for id in criterion_triggers {
         let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);

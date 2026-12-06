@@ -900,6 +900,7 @@ mod registration_tests {
             on_config_reload: None,
             on_first_strike: None,
             villager_work: None,
+            world_lifecycle: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),

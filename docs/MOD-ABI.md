@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-112 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+113 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -228,6 +228,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension` |
+| [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
@@ -1726,6 +1727,32 @@ by the native entity; transient modifiers are not. Repeating the same call does 
 attributes. `remove(entity, attribute, id)` is idempotent. Invalid ids, unknown attributes,
 and nonliving entities return false. Both calls update native client attributes on a change.
 Require this table using `mobs::require_attribute_modifiers()` during startup.
+
+## World lifecycle (`moddedmc:world_lifecycle` v1)
+
+Request the interface at startup with `world_lifecycle::require()`, then
+subscribe once during registration. Each callback is optional. Entities and
+worlds are borrowed for the duration of the callback.
+
+- `sleep` receives the player or mob, the bed's head position and the new
+  sleeping state after a successful native transition. A failed bed claim
+  emits no event. Sleep callbacks run synchronously on the transition path.
+  Keep them nonblocking and avoid reentering bed or AI operations on the sleeper.
+- `veto_night_skip` runs when the native sleep quorum would advance a night
+  to dawn. Each subscriber sees the source and proposed destination day
+  times. If any callback returns true, the engine leaves the time, sleepers
+  and weather as they were after ordinary tick processing. It can propose
+  the skip again on the next tick. SDK callback panics do not veto the skip.
+- `night_skipped` runs after the clock advances, players wake and any weather
+  reset is applied. Commands that set time do not emit a skip event.
+- `raid` receives the world-local raid ID, center, number of waves spawned
+  and phase. Creation emits `Started`, a new wave emits `Wave` with a
+  one-based count, and completion emits `Victory`, `Loss` or `Stopped`.
+  The current native raid engine produces victory or stop. Loss is available
+  for native defeat handling. Celebration cleanup emits no additional end event.
+  Events are delivered in order on the world tick after the native raid
+  manager is restored and unlocked. Extending or loading a raid does not
+  replay creation or previously spawned waves.
 
 ## Mob lifecycle (`moddedmc:mob_lifecycle` v1)
 
