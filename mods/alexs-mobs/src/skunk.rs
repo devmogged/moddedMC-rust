@@ -13,6 +13,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:skunk";
+const SPRAYED: &str = "alexsmobs:skunk_spray";
 pub const SPRAY: u64 = 0x534b_5501;
 pub const PANIC: u64 = 0x534b_5502;
 pub const TEMPT: u64 = 0x534b_5503;
@@ -221,6 +222,9 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
                 return;
             }
             target.add_effect("minecraft:nausea", 300, 0, false, true);
+            if m.game_mode(target).is_some() {
+                m.fire_criterion_trigger(target, SPRAYED, "{}");
+            }
             for (_, effect) in &active {
                 if let Some(i) = fx.effect_instance(mob, effect) {
                     fx.add_effect_with_flags(
@@ -477,6 +481,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, SPRAYED)?;
     m.add_mob(
         reg,
         &Mob {

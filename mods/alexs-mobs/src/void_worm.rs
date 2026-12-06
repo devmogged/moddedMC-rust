@@ -46,7 +46,6 @@ struct State {
     portal_cooldown: u16,
     idle_portal: Option<u16>,
     still_ticks: u16,
-    previous: Option<[f64; 3]>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -602,15 +601,15 @@ fn portal_entry(hit: abi::OutlineHit) -> Option<[f64; 3]> {
 
 fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
     s.portal_cooldown = s.portal_cooldown.saturating_sub(1);
-    s.still_ticks = if s
-        .previous
-        .is_some_and(|p| p.into_iter().zip(at).all(|(a, b)| (a - b).abs() < 0.01))
-    {
+    s.still_ticks = if mob.previous_position().is_some_and(|p| {
+        p.into_iter()
+            .zip(at)
+            .all(|(a, b)| (a - b).abs() < f64::from(0.01_f32))
+    }) {
         s.still_ticks.saturating_add(1)
     } else {
         0
     };
-    s.previous = Some(at);
     let idle = s
         .idle_portal
         .get_or_insert_with(|| 200 + random(800) as u16);
@@ -1010,6 +1009,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let es = entities::require()?;
     es.require_extension(entities::EntitiesExtension::GlobalLookup)?;
     es.require_extension(entities::EntitiesExtension::Carriers)?;
+    es.require_extension(entities::EntitiesExtension::PreviousPosition)?;
     entities::require_portal_travel()?;
     let content = moddedmc_api::content::require()?;
     content.require_extension(moddedmc_api::content::WorldExtension::Surface)?;

@@ -318,11 +318,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if parent.flags() & entities::ENTITY_ALIVE == 0 {
                 return None;
             }
-            parent.view()
+            parent.view().zip(parent.previous_position())
         })
         .flatten()
     });
-    let Some(parent) = parent else {
+    let Some((parent, previous)) = parent else {
         part.missing_ticks = part.missing_ticks.saturating_add(1);
         if part.missing_ticks > 20 {
             mob.discard();
@@ -354,8 +354,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         r
     };
-    // shortcut: the carrier does not expose the parent's previous pose.
-    let previous = std::array::from_fn(|i| parent.position[i] - parent.motion[i]);
     let at = if void {
         let mut at = parent.position;
         if parent.motion[1].abs() <= 1.2 * (part.scale + 0.5) {

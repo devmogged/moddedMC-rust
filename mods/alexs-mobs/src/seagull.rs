@@ -14,6 +14,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:seagull";
+const STOLEN_FROM: &str = "alexsmobs:seagull_steal";
 pub const TEMPT: u64 = 64701;
 pub const WANDER: u64 = 64702;
 pub const ITEMS: u64 = 64703;
@@ -388,6 +389,9 @@ fn steal(world: World<'_>, mob: Entity<'_>, player: Entity<'_>, s: &mut State) -
         s.held.clear();
         return false;
     }
+    if let Ok(mobs) = mobs::require() {
+        mobs.fire_criterion_trigger(player, STOLEN_FROM, "{}");
+    }
     true
 }
 fn flee_position(
@@ -669,6 +673,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, STOLEN_FROM)?;
     m.add_mob(
         reg,
         &Mob {

@@ -90,5 +90,13 @@
   "advancements.alexsmobs.emu.title": "It's an Emu!!!",
   "advancements.alexsmobs.emu.desc": "Encounter an Emu. Exercise caution.",
   "advancements.alexsmobs.emu_dodge.title": "Begun, The Emu War Has",
-  "advancements.alexsmobs.emu_dodge.desc": "See an emu dodge a launched projectile."
+  "advancements.alexsmobs.emu_dodge.desc": "See an emu dodge a launched projectile.",
+  "advancements.alexsmobs.seagull_steal.title": "Snack Thief",
+  "advancements.alexsmobs.seagull_steal.desc": "Have a seagull steal food from your hotbar.",
+  "advancements.alexsmobs.skunk.title": "Caught in the Spray",
+  "advancements.alexsmobs.skunk.desc": "Get sprayed by a skunk.",
+  "advancements.alexsmobs.crimson_mosquito.title": "Crimson Mosquito",
+  "advancements.alexsmobs.crimson_mosquito.desc": "Encounter a crimson mosquito.",
+  "advancements.alexsmobs.crimson_mosquito_sick.title": "A Sick Mosquito",
+  "advancements.alexsmobs.crimson_mosquito_sick.desc": "Witness a crimson mosquito start becoming a Warped Mosco."
 }
