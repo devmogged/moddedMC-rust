@@ -2,7 +2,7 @@
 use std::{
     collections::HashMap,
     panic::catch_unwind,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
 use fastnbt::Value;
@@ -12,7 +12,10 @@ use moddedmc_api::{
     services::{self, create_contraption::*},
 };
 
-use crate::contraption::{PaletteEntry, StructureTransform};
+use crate::{
+    collider::Frame,
+    contraption::{Blocks, PaletteEntry, StructureTransform},
+};
 
 type Tag = HashMap<String, Value>;
 type Hooks = (TransformCallback, SettledCallback);
@@ -20,9 +23,13 @@ type Hooks = (TransformCallback, SettledCallback);
 const MAX_NATIVE_NBT: usize = 64 << 10;
 static DECLARED: Mutex<Option<HashMap<String, Hooks>>> = Mutex::new(None);
 static HOOKS: OnceLock<HashMap<String, Hooks>> = OnceLock::new();
+static MOVEMENT_DECLARED: LazyLock<Mutex<HashMap<String, MovementCallback>>> =
+    LazyLock::new(Mutex::default);
+static MOVEMENT: OnceLock<HashMap<String, MovementCallback>> = OnceLock::new();
 static TABLE: Table = Table {
     size: size_of::<Table>(),
     declare,
+    declare_movement,
 };
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -42,20 +49,7 @@ unsafe extern "C" fn declare(
         }
         // SAFETY: registration lends the block ID synchronously.
         let id = unsafe { id.str() };
-        let Some((namespace, path)) = id.split_once(':') else {
-            return false;
-        };
-        if namespace.is_empty()
-            || path.is_empty()
-            || namespace == "minecraft"
-            || namespace == "create"
-            || !namespace
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
-            || !path
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
-        {
+        if !block_id(id) {
             return false;
         }
         let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -171,5 +165,121 @@ pub(crate) fn settled(world: World<'_>, id: &str, position: Pos, positions: &[Po
                 positions.len(),
             )
         };
+    }
+}
+
+fn block_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    !namespace.is_empty()
+        && !path.is_empty()
+        && !matches!(namespace, "minecraft" | "create")
+        && namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b))
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-/".contains(&b))
+}
+
+unsafe extern "C" fn declare_movement(id: abi::Str, callback: MovementCallback) -> bool {
+    catch_unwind(|| {
+        if id.len > 256 {
+            return false;
+        }
+        // SAFETY: the provider lends the block ID for this call.
+        let id = unsafe { id.str() };
+        let mut declared = MOVEMENT_DECLARED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !block_id(id) || MOVEMENT.get().is_some() {
+            return false;
+        }
+        if let Some(&old) = declared.get(id) {
+            return std::ptr::fn_addr_eq(old, callback);
+        }
+        declared.insert(id.to_owned(), callback);
+        true
+    })
+    .unwrap_or(false)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MovingBlock {
+    index: usize,
+    state: u32,
+    nbt: Vec<u8>,
+    callback: MovementCallback,
+}
+
+pub(crate) fn has_movement(blocks: &mut Blocks) -> bool {
+    !blocks
+        .movement_effects
+        .get_or_insert_with(|| {
+            let effects = MOVEMENT.get_or_init(|| {
+                std::mem::take(
+                    &mut *MOVEMENT_DECLARED
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner),
+                )
+            });
+            if effects.is_empty() {
+                return Vec::new();
+            }
+            blocks
+                .block_list
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| {
+                    let entry = blocks.palette.get(block.palette_index())?;
+                    let callback = *effects.get(&entry.name)?;
+                    let nbt = block
+                        .nbt
+                        .as_ref()
+                        .map(fastnbt::to_bytes)
+                        .transpose()
+                        .ok()?
+                        .unwrap_or_default();
+                    let state = entry.state()?;
+                    Some(MovingBlock {
+                        index,
+                        state,
+                        nbt,
+                        callback,
+                    })
+                })
+                .collect()
+        })
+        .is_empty()
+}
+
+pub(crate) fn movement_effects(blocks: &mut Blocks, world: World<'_>, before: Frame, after: Frame) {
+    if !has_movement(blocks) {
+        return;
+    }
+    for actor in blocks.movement_effects.iter().flatten() {
+        let Some(block) = blocks.block_list.get(actor.index) else {
+            continue;
+        };
+        let Some(entry) = blocks.palette.get(block.palette_index()) else {
+            continue;
+        };
+        if blocks.disabled_actors.disables(&entry.name) {
+            continue;
+        }
+        let [x, y, z] = block.local_pos().map(|axis| f64::from(axis) + 0.5);
+        let old = before.to_world([x, y, z]);
+        let center = after.to_world([x, y, z]);
+        let above = after.to_world([x, y + 1.0, z]);
+        let input = MovementInput {
+            state: actor.state,
+            center,
+            up: std::array::from_fn(|axis| above[axis] - center[axis]),
+            displacement: std::array::from_fn(|axis| center[axis] - old[axis]),
+            nbt: abi::Str::new(&actor.nbt),
+        };
+        // SAFETY: the input, NBT and world are borrowed for this call.
+        unsafe { (actor.callback)(world.as_raw(), &raw const input) };
     }
 }

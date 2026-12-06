@@ -12,6 +12,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas::Participant,
     player_transactions::SlotEdit,
+    services::create_contraption::{self, Movement, Offer, Replacement},
 };
 
 use super::hardware::{property, state_at};
@@ -51,6 +52,7 @@ type Tag = HashMap<String, Value>;
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     block_ticks::require()?;
+    create_contraption::require()?;
     moddedmc_api::effects::require()?.require_custom_particles()
 }
 
@@ -59,7 +61,109 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     for id in STATIONARY {
         ticks.register::<SmokeTick>(registry, id)?;
     }
+    let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for block in super::release_hardware::BLOCKS {
+        let id = block.id;
+        if entity_type(id).is_empty() {
+            continue;
+        }
+        if !hooks.declare(id, transform, |_world, _position, _positions| {}) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        if id != "railways:smokestack_diesel" && !hooks.declare_movement(id, moving_smoke) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     Ok(())
+}
+
+fn transform(offer: Offer<'_>) -> Option<Replacement> {
+    let content = content::require().ok()?;
+    let selector = content.describe_state(offer.state)?;
+    let (id, properties) = split(&selector)?;
+    let mut state = offer.state;
+    if offer.axis == 1 && offer.turns != 0 {
+        let rotated = if let Some(facing) = property(properties, "facing") {
+            let directions = ["north", "east", "south", "west"];
+            directions
+                .iter()
+                .position(|&direction| direction == facing)
+                .map(|at| {
+                    with_property(
+                        properties,
+                        "facing",
+                        directions[(at + usize::from(offer.turns)) % 4],
+                    )
+                })
+        } else if offer.turns % 2 == 1 {
+            property(properties, "axis")
+                .map(|axis| with_property(properties, "axis", if axis == "x" { "z" } else { "x" }))
+        } else {
+            None
+        };
+        if let Some(rotated) = rotated {
+            state = content.state(&format!("{id}[{rotated}]"))?;
+        }
+    }
+    Some(Replacement {
+        state,
+        nbt: offer.nbt.to_vec(),
+    })
+}
+
+fn moving_smoke(world: World<'_>, motion: Movement<'_>) {
+    let Some(time) = world.game_time() else {
+        return;
+    };
+    let pulse = RNG.hash_one((motion.center.map(f64::to_bits), time));
+    let speed = motion
+        .displacement
+        .iter()
+        .map(|axis| axis * axis)
+        .sum::<f64>()
+        .sqrt();
+    let chance = (100.0 + speed * 1000.0).powi(2) / 640_000.0;
+    if f64::from(pulse as u16) > chance * f64::from(u16::MAX) {
+        return;
+    }
+    let Ok(content) = content::require() else {
+        return;
+    };
+    let Some(selector) = content.describe_state(motion.state) else {
+        return;
+    };
+    let Some((id, props)) = split(&selector) else {
+        return;
+    };
+    if property(props, "enabled") != Some("true") {
+        return;
+    }
+    let y = match id {
+        "railways:smokestack_coalburner" => 1.0,
+        "railways:smokestack_oilburner" => 0.4,
+        "railways:smokestack_streamlined" => 0.2,
+        "railways:smokestack_woodburner" => 0.25,
+        _ => 0.625,
+    };
+    let data = fastnbt::from_bytes::<Tag>(motion.nbt).unwrap_or_default();
+    let height = match data.get("height") {
+        Some(Value::Int(height)) => f64::from(*height) * 0.5,
+        _ => 0.0,
+    };
+    let size = if pulse >> 62 == 0 { "small" } else { "medium" };
+    let position =
+        std::array::from_fn(|axis| motion.center[axis] + motion.up[axis] * (y + height - 0.5));
+    if let Ok(effects) = moddedmc_api::effects::require() {
+        effects.custom_particles(
+            world,
+            &format!("railways:stack_puff/{size}/{}", smoke_color(&data)),
+            position,
+            motion.up.map(|axis| axis * 0.023),
+            1.0,
+            0,
+            64.0,
+        );
+    }
 }
 
 struct SmokeTick;
@@ -113,18 +217,7 @@ fn stationary_smoke(
         _ => return,
     };
     let offset = height_offset(world, content, pos, id, props);
-    let dye = match data.get("color") {
-        Some(Value::Int(dye)) => usize::try_from(*dye)
-            .ok()
-            .and_then(|index| DYES.get(index))
-            .copied(),
-        _ => None,
-    };
-    let color = dye.unwrap_or(if data.get("isSoul") == Some(&Value::Byte(1)) {
-        "soul"
-    } else {
-        "default"
-    });
+    let color = smoke_color(&data);
     let count = 2 + ((pulse >> 8) & 1);
     for index in 0..count {
         let sample = RNG.hash_one((pulse, index));
@@ -148,6 +241,52 @@ fn stationary_smoke(
             0,
             64.0,
         );
+    }
+}
+
+fn smoke_color(data: &Tag) -> &'static str {
+    let dye = match data.get("color") {
+        Some(Value::Int(dye)) => usize::try_from(*dye)
+            .ok()
+            .and_then(|index| DYES.get(index))
+            .copied(),
+        _ => None,
+    };
+    dye.unwrap_or(if data.get("isSoul") == Some(&Value::Byte(1)) {
+        "soul"
+    } else {
+        "default"
+    })
+}
+
+fn update_height(world: World<'_>, content: Content, position: Pos, id: &str, props: &str) {
+    let height = (height_offset(world, content, position, id, props) * 2.0) as i32;
+    let Some(before) = world.entity_snapshot(position) else {
+        return;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<Tag>(&before.nbt) else {
+        return;
+    };
+    let previous = data
+        .get("height")
+        .and_then(|value| {
+            if let Value::Int(height) = value {
+                Some(*height)
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
+    if height == previous {
+        return;
+    }
+    if height == 0 {
+        data.remove("height");
+    } else {
+        data.insert("height".to_owned(), Value::Int(height));
+    }
+    if let Ok(bytes) = fastnbt::to_bytes(&data) {
+        world.compare_entity(position, &before, &bytes);
     }
 }
 
@@ -275,8 +414,20 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
         let Some((id, properties)) = split(&selector) else {
             continue;
         };
-        if !is_stack(id) || is_extension(id) {
+        if !is_stack(id) {
             continue;
+        }
+        if is_extension(id) {
+            if let Some((root, state)) = root(world, content, event.position, id)
+                && let Some(selector) = content.describe_state(state)
+                && let Some((id, props)) = split(&selector)
+            {
+                update_height(world, content, root, id, props);
+            }
+            continue;
+        }
+        if property(properties, "part").is_some() {
+            update_height(world, content, event.position, id, properties);
         }
         if STATIONARY.contains(&id) && property(properties, "enabled") == Some("true") {
             schedule_smoke(world, event.position);

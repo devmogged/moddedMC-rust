@@ -583,7 +583,9 @@ fn wheel_pair(
 
 impl Carriage {
     pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {
-        if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty) {
+        if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty)
+            && !crate::addon_contraption::has_movement(&mut self.blocks)
+        {
             return false;
         }
         let (transform, translation) = self.transform();

@@ -184,6 +184,7 @@ fn tick_docks_inner(
     after: Frame,
     carriage: bool,
 ) -> (bool, bool) {
+    crate::addon_contraption::movement_effects(blocks, world, before, after);
     if blocks.dock_actors.is_none() {
         blocks.dock_actors = Some(
             blocks

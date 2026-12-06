@@ -372,6 +372,8 @@ pub struct Blocks {
     #[serde(skip)]
     pub(crate) dock_actors: Option<Vec<usize>>,
     #[serde(skip)]
+    pub(crate) movement_effects: Option<Vec<crate::addon_contraption::MovingBlock>>,
+    #[serde(skip)]
     pub(crate) docks: HashMap<usize, crate::addon_mounted_energy::Dock>,
     #[serde(default, rename = "Superglue", skip_serializing_if = "Vec::is_empty")]
     superglue: Vec<GlueBox>,

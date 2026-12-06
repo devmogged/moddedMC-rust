@@ -3166,6 +3166,11 @@ in-process placement contract, not a crash-atomic transaction. Add-ons must
 ignore moved-removal destruction callbacks and rebuild caches from authoritative
 NBT on load.
 
+The appended movement callback reports the current cell center, local up vector
+and displacement since the previous tick. It receives the captured state and
+coordinate-free NBT. Use it for effects while the block is on a contraption and
+keep Create state untouched during the callback.
+
 ### Create transported processing v1
 
 `moddedmc_api::services::create_transport` registers exact processor states
