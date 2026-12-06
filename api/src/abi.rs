@@ -3324,6 +3324,33 @@ pub struct PlacementPresentationV1 {
     pub show: unsafe extern "C" fn(WorldRef, i32, Str, Vec3, u8, bool, u8, Str, f32, bool) -> bool,
 }
 
+/// Private mesh v2 flags (independent of the v1 boolean ABI).
+pub const PRIVATE_MESH_FIRST_PERSON: u8 = 1;
+pub const PRIVATE_MESH_WORLD_LIGHT: u8 = 2;
+pub const PRIVATE_MESH_INTERPOLATE: u8 = 4;
+/// Sample each strip endpoint at the midpoint of vertices 0/1 and 2/3.
+/// Crossed strips with the same centerline receive identical endpoint light.
+pub const PRIVATE_MESH_STRIP_LIGHT: u8 = 8;
+
+/// Per-viewer private meshes with world lighting and continuous interpolation.
+#[repr(C)]
+pub struct PrivateMeshV2 {
+    pub size: usize,
+    /// Same bounded lease as v1, with explicit rendering flags. TTL zero clears.
+    pub show: unsafe extern "C" fn(
+        WorldRef,
+        i32,
+        Str,
+        Str,
+        Vec3,
+        u32,
+        u8,
+        u8,
+        *const PrivateMeshQuad,
+        usize,
+    ) -> bool,
+}
+
 #[cfg(test)]
 #[test]
 fn private_mesh_v1_layout() {
@@ -3333,6 +3360,11 @@ fn private_mesh_v1_layout() {
         size_of::<usize>()
     );
     assert_eq!(size_of::<PrivateMeshV1>(), 2 * size_of::<usize>());
+    assert_eq!(size_of::<PrivateMeshV2>(), 2 * size_of::<usize>());
+    assert_eq!(
+        std::mem::offset_of!(PrivateMeshV2, show),
+        size_of::<usize>()
+    );
 }
 
 pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);

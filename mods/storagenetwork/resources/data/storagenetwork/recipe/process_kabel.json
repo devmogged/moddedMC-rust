@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " k ",
+    "kpk",
+    " k "
+  ],
+  "key": {
+    "k": "storagenetwork:export_kabel",
+    "p": "minecraft:observer"
+  },
+  "result": {
+    "id": "storagenetwork:process_kabel",
+    "count": 4
+  }
+}

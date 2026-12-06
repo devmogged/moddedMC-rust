@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "dkd",
+    "kck",
+    "dkd"
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "d": "#c:nuggets/iron",
+    "c": "minecraft:dropper"
+  },
+  "result": {
+    "id": "storagenetwork:inventory"
+  }
+}
