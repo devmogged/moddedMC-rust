@@ -400,7 +400,12 @@ pub unsafe extern "C" fn with_entity_uuid(
     };
     let uuid = Uuid::from_bytes(*uuid);
     for level in server.worlds.load().iter() {
-        if let Some(found) = level.get_entity_by_uuid(uuid)
+        // Players live in a separate index from tracked world entities.
+        let found = level
+            .get_player_by_uuid(uuid)
+            .map(|player| -> Arc<dyn EntityBase> { player })
+            .or_else(|| level.get_entity_by_uuid(uuid));
+        if let Some(found) = found
             && !found.get_entity().removed.load(Ordering::Acquire)
         {
             let base: &dyn EntityBase = found.as_ref();
