@@ -2,15 +2,17 @@
 use std::{cell::Cell, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     block_physics::{self, BlockPhysics},
-    content::{Block, BlockMaterial, BlockUpdate, Content, Placement, State, UPDATE_ALL},
+    content::{Block, BlockMaterial, BlockUpdate, Content, State, UPDATE_ALL},
     effects::SOUND_BLOCKS,
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult, dispatch_block_use},
+    services::{self, create_ladders},
 };
 
 use crate::{
-    CONTENT, EFFECTS, StateIds, belt_tunnel::read, kinetics::offset, processing_recipes::item_id,
+    CONTENT, EFFECTS, STATES, StateIds, TAGS, belt_tunnel::read, kinetics::offset,
+    processing_recipes::item_id,
 };
 
 const BLOCKS: [(&str, &str, &str); 3] = [
@@ -33,6 +35,49 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 
 pub fn is_metal_ladder(id: &str) -> bool {
     BLOCKS.iter().any(|(block, ..)| *block == id)
+        || TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("block", "create:metal_ladders", id))
+}
+
+static SERVICE: create_ladders::Table = create_ladders::Table {
+    size: std::mem::size_of::<create_ladders::Table>(),
+    use_block: use_addon_ladder,
+    assisted_state: addon_placement_state,
+};
+
+pub fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the table stays live and immutable for the process lifetime.
+    unsafe {
+        services.publish(
+            registry,
+            create_ladders::NAME,
+            create_ladders::VERSION,
+            (&raw const SERVICE).cast(),
+        )
+    }
+}
+
+unsafe extern "C" fn use_addon_ladder(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    args: *const abi::UseBlock,
+) -> i32 {
+    // SAFETY: this service borrows the caller's live block-use context for this call.
+    unsafe {
+        dispatch_block_use(world, player, stack, args, |context| {
+            STATES
+                .get()
+                .and_then(|states| use_block(context, states))
+                .unwrap_or(BlockUseResult::Pass)
+        })
+    }
+}
+
+extern "C" fn addon_placement_state(position: Pos) -> u32 {
+    assisted_state(position).unwrap_or(abi::UNLOADED_STATE)
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -93,10 +138,10 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     Ok(())
 }
 
-pub fn assisted_state(context: &Placement<'_>) -> Option<u32> {
+pub fn assisted_state(target: Pos) -> Option<u32> {
     PLACEMENT
         .get()
-        .filter(|&(position, _)| position == context.position)
+        .filter(|&(position, _)| position == target)
         .map(|(_, state)| state)
 }
 

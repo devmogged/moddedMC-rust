@@ -1,0 +1,70 @@
+# Place Cave Paintings by the player's look axis, mine their two release drops, and restart.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:cave_painting_mystery_9
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1027 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:stone
+
+botstart painter
+await 30 \[bot\] joined as painter
+bot physics manual
+cmd tp painter 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival painter
+cmd item replace entity painter hotbar.0 with alexscaves:cave_painting_ambersol
+cmd item replace entity painter hotbar.1 with alexscaves:cave_painting_tremorsaurus_friend
+cmd item replace entity painter hotbar.2 with minecraft:stone_pickaxe
+
+bot hotbar 0
+bot look 0 0
+bot physics-tick 3
+bot use 1024 105 1027 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:cave_painting_ambersol[facing=north] if block 1024 105 1026 #alexscaves:cave_paintings if block 1024 105 1026 #minecraft:mineable/pickaxe
+bot hotbar 1
+bot look 0 85
+bot physics-tick 3
+bot use 1025 104 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:cave_painting_tremorsaurus_friend[facing=up]
+
+bot hotbar 2
+bot look 0 0
+wait 1
+bot physics-tick 3
+bot dig start 1024 105 1026 north
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1026 minecraft:air
+cmd tp painter 1024.5 105 1026.5
+await-cmd 12 Found 1 matching item && clear painter alexscaves:smooth_limestone 0
+cmd clear painter alexscaves:smooth_limestone
+cmd tp painter 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+
+cmd enchant painter minecraft:silk_touch 1
+wait 1
+bot physics-tick 3
+bot dig start 1025 105 1026 north
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1026 minecraft:air
+cmd tp painter 1025.5 105 1026.5
+await-cmd 12 Found 1 matching item && clear painter alexscaves:cave_painting_tremorsaurus_friend 0
+cmd tp painter 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+bot hotbar 0
+bot look 0 0
+bot physics-tick 3
+bot use 1025 105 1027 north
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:cave_painting_tremorsaurus_friend[facing=north]
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1025 105 1026 alexscaves:cave_painting_tremorsaurus_friend[facing=north]
+reject (?i)panicked|\[bot\] error:|failed to load loot table
+stop
