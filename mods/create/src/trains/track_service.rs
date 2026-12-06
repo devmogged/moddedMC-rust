@@ -102,6 +102,7 @@ unsafe extern "C" fn add_bogey(id: abi::Str, gauge: u8, spacing: f64) -> bool {
             0 => Gauge::Standard,
             1 => Gauge::Narrow,
             2 => Gauge::Wide,
+            3 => Gauge::Monorail,
             _ => return false,
         };
         if id.ptr.is_null() || !(1..=256).contains(&id.len) || !(0.5..=8.0).contains(&spacing) {
@@ -118,16 +119,19 @@ unsafe extern "C" fn add_bogey_sizes(gauge: u8, small: abi::Str, large: abi::Str
         let gauge = match gauge {
             1 => Gauge::Narrow,
             2 => Gauge::Wide,
+            3 => Gauge::Monorail,
             _ => return false,
         };
-        if [small, large]
-            .iter()
-            .any(|id| id.ptr.is_null() || !(1..=256).contains(&id.len))
+        if small.ptr.is_null()
+            || !(1..=256).contains(&small.len)
+            || (gauge == Gauge::Monorail) != (large.len == 0)
+            || (large.len > 0 && (large.ptr.is_null() || large.len > 256))
         {
             return false;
         }
         // SAFETY: the caller lends each valid name through this synchronous call.
-        super::bogey::add_sizes(gauge, unsafe { [small.str(), large.str()] })
+        let (small, large) = unsafe { (small.str(), (large.len > 0).then(|| large.str())) };
+        super::bogey::add_sizes(gauge, small, large)
     })
     .unwrap_or(false)
 }
@@ -206,6 +210,7 @@ unsafe extern "C" fn register_gauged(
     let gauge = match gauge {
         1 => Gauge::Narrow,
         2 => Gauge::Wide,
+        3 => Gauge::Monorail,
         _ => return abi::code::INVALID_DEFINITION,
     };
     // SAFETY: forward the caller's registration and string borrows unchanged.

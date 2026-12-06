@@ -41,6 +41,7 @@ pub struct Table {
     pub bind_operator: unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], *const [u8; 16]) -> i32,
     pub dispatch_train: unsafe extern "C" fn(abi::WorldRef, *const TrainDispatch) -> bool,
     /// Set the default small bogey and its matching large bogey for one gauge.
+    /// The large ID is empty for a fixed-size monorail bogey.
     pub add_bogey_sizes: unsafe extern "C" fn(u8, abi::Str, abi::Str) -> bool,
 }
 
@@ -83,6 +84,7 @@ pub enum Gauge {
     Standard = 0,
     Narrow = 1,
     Wide = 2,
+    Monorail = 3,
 }
 
 impl Tracks {

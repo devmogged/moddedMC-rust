@@ -549,7 +549,8 @@ fn wheel_pair(
     bogey: Pos,
     step: [i32; 3],
 ) -> Option<[TravellingPoint; 2]> {
-    let rail = offset(bogey, [0, -1, 0]);
+    let state = state_at(world, bogey)?;
+    let rail = super::bogey::rail_for(content, state, bogey)?;
     let selection = Selection {
         target: coords(rail),
         ..station.clone()
@@ -564,8 +565,7 @@ fn wheel_pair(
         TravellingPoint::new(edge, distance),
         TravellingPoint::new(edge, distance),
     ];
-    let half_spacing =
-        super::bogey::wheel_spacing(content, super::targeting::state_at(world, bogey)?)? / 2.0;
+    let half_spacing = super::bogey::wheel_spacing(content, state)? / 2.0;
     for (point, travel) in points.iter_mut().zip([half_spacing, -half_spacing]) {
         let location = Vec3 {
             x: f64::from(rail.x) + 0.5 - f64::from(step[0]) * travel,
