@@ -1,0 +1,57 @@
+# Place, extend and wrench Locometal boilers, then check their saved shape and drops.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:locometal_boiler \(12 states\) && registered content block railways:red_brass_wrapped_locometal_boiler \(12 states\) && registered content block railways:blue_copper_wrapped_locometal_boiler \(12 states\) && registered content block railways:white_iron_wrapped_locometal_boiler \(12 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2371.5 100 2373.5 180 30
+await 10 \[bot\] teleported to .*2371\.5.*2373\.5
+await-cmd 20 ^Test passed && execute if loaded 2367 99 2367 if loaded 2377 105 2377
+cmd fill 2367 99 2367 2377 99 2377 minecraft:stone
+cmd fill 2367 100 2367 2377 105 2377 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with railways:red_brass_wrapped_locometal_boiler 2
+await 8 Replaced a slot on tester
+bot place 2370 99 2370 up
+await-cmd 10 ^Test passed && execute if block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=flat]
+bot place 2370 100 2370 south
+await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=flat]
+await-cmd 8 No items were found && clear tester railways:red_brass_wrapped_locometal_boiler 0
+cmd item replace entity tester hotbar.0 with railways:blue_copper_wrapped_locometal_boiler
+await 8 Replaced a slot on tester
+bot input sneak
+wait 0.5
+bot place 2373 99 2370 up
+await-cmd 10 ^Test passed && execute if block 2373 100 2370 railways:blue_copper_wrapped_locometal_boiler[axis=z,raised=true,style=flat]
+bot input none
+wait 0.5
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester
+bot place 2370 100 2371 south
+await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=gullet]
+bot place 2370 100 2371 south
+await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=smokebox]
+bot place 2370 100 2371 up
+await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=x,raised=false,style=smokebox]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=x,raised=false,style=smokebox] if block 2373 100 2370 railways:blue_copper_wrapped_locometal_boiler[axis=z,raised=true,style=flat]
+cmd summon minecraft:armor_stand 2373.5 103 2370.5 {Tags:["boiler_probe"]}
+await-cmd 8 entity data: 102(\.0)?d$ && data get entity @e[type=minecraft:armor_stand,tag=boiler_probe,limit=1] Pos[1]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 2370 100 2371 south
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2370 100 2371 minecraft:air
+cmd tp tester 2370.5 100 2371.5 180 30
+await-cmd 8 Found 1 matching item && clear tester railways:red_brass_wrapped_locometal_boiler 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
