@@ -308,6 +308,7 @@ public final class BlockEntityPresentation {
         var dust = new PresentationCrop(level,
                 block.defaultBlockState().setValue(BlockStateProperties.DUSTED, stage), 1.002f);
         add(dust, pos, -0.001, -0.001, -0.001);
+        dust.tick();
         var displays = new ArrayList<Entity>(2);
         displays.add(dust);
         var item = brushItem(view.brush().item());
@@ -318,6 +319,7 @@ public final class BlockEntityPresentation {
             double extension = 0.46 + stage * 0.09;
             add(display, pos, 0.5 + face.getStepX() * extension,
                     0.5 + face.getStepY() * extension, 0.5 + face.getStepZ() * extension);
+            display.tick();
             displays.add(display);
         }
         return new BrushView(view.kind(), view.source(), view.brush(), view.received(), hits, displays);

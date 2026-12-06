@@ -5,7 +5,8 @@ await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
 cmd tp alice 1025.5 104 1023.5
-wait 2
+cmd forceload add 1020 1020 1034 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 104 1020 if loaded 1034 104 1031
 cmd fill 1021 104 1021 1030 108 1030 minecraft:air
 cmd fill 1021 103 1021 1030 103 1030 minecraft:stone
 cmd setblock 1024 104 1026 minecraft:stone
