@@ -334,6 +334,24 @@ public final class Testkit implements FabricClientGameTest {
         try { waitTicks(r, duration); }
         finally { ctx.getInput().releaseKey(key); }
     }
+
+    private void holdWhileSneaking(Wire.Request r, KeyMapping key, int duration) {
+        KeyMapping sneak = ctx.computeOnClient(mc -> mc.options.keyShift);
+        if (heldKeys.contains(sneak) || ctx.computeOnClient(mc -> sneak.saveString().equals(key.saveString()))) {
+            throw new IllegalArgumentException("Sneak mapping already held or shared with the action");
+        }
+        ctx.getInput().holdKey(sneak);
+        try {
+            waitTicks(r, 2);
+            if (!ctx.computeOnClient(mc -> mc.player != null && mc.player.isShiftKeyDown())) {
+                throw fail("ASSERTION", "Player did not start sneaking");
+            }
+            check(r);
+            hold(r, key, duration);
+        } finally {
+            ctx.getInput().releaseKey(sneak);
+        }
+    }
     private JsonObject fixedCamera(Wire.Request r) {
         requireConnected();
         Vec3 feet = position(r.args());
@@ -1248,10 +1266,15 @@ public final class Testkit implements FabricClientGameTest {
                 });
                 int duration = integer(a, "ticks", 1, 100000, 1);
                 String phase = a.has("phase") ? Wire.string(a, "phase") : "tap";
+                boolean sneaking = bool(a, "sneaking", false);
+                if (sneaking && (!phase.equals("tap") || !(r.command().equals("use") || r.command().equals("attack")))) {
+                    throw new IllegalArgumentException("Sneaking requires a use or attack tap");
+                }
                 switch (phase) {
                     case "tap" -> {
                         if (heldKeys.contains(key)) throw new IllegalArgumentException("Mapping already held");
-                        hold(r, key, duration);
+                        if (sneaking) holdWhileSneaking(r, key, duration);
+                        else hold(r, key, duration);
                     }
                     case "hold" -> {
                         if (!heldKeys.add(key)) throw new IllegalArgumentException("Mapping already held");
