@@ -5,6 +5,7 @@ mod packing;
 mod pages;
 mod shulkers;
 mod tape_visual;
+mod wood;
 
 use std::sync::OnceLock;
 
@@ -53,6 +54,7 @@ impl Mod for SophisticatedStorage {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
         let stacks = stacks::require()?;
         stacks.require_portable_block_entity()?;
@@ -74,6 +76,8 @@ impl Mod for SophisticatedStorage {
         blocks::register(api.content, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
+        api.interaction
+            .on_block_item_placed(registry, wood::placed)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
         api.content
             .on_comparator_output(registry, &blocks, comparator)?;
@@ -316,7 +320,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         return;
     };
     if shulkers::has_portable_contents(before, &saved)
-        && shulkers::portable(before, &saved).is_some()
+        && shulkers::portable(before, &saved, event.previous).is_some()
     {
         return;
     }
