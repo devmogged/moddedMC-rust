@@ -73,8 +73,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   riders receive the ship's yaw delta; native yaw clamping applies.
   The helm lookup reads the native occupant of seat zero and checks the
   saved captain and driver policy. Other riders cannot take control when
-  their passenger list order changes. The native floor policy checks alternate
-  rider poses. Runtime verification remains outstanding.
+  their passenger list order changes. The live seat scenario verified this
+  after the captain dismounted. The native floor policy checks alternate
+  rider poses, which still need a dedicated live check.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -298,6 +299,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - The sail-banner scenario passed on the same artifact. After paid fitting
   and restart, the ship returned exactly one banner with its custom data,
   leaving the fittings slot empty. Log `run/m-ships-sail-banner-01/scenario.log`.
+- The two-player seat scenario passed on the same artifact. The passenger
+  could not fire before or after the captain dismounted. Explicit reboarding
+  assigned the vacant helm and one shot consumed exactly one round. Log
+  `run/m-ships-seats-02/scenario.log`.
   With the same package, `run/m-ships-cargo-crash-07/scenario.log` passed all
   three crash boundaries, mount and conservation assertions. Its initial
   bot hotbar stand-in observation raced the inventory packet.
