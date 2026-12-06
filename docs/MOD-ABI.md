@@ -167,7 +167,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule` |
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
-| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player` |
+| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player`, `launch_from_vehicle` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
@@ -215,7 +215,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place` |
 | [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
-| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
+| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
@@ -874,7 +874,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `item_stack_particles(world, stack, position, spread, speed, count, viewer)` | Appended at offset 384; table size 392 on 64-bit hosts. Emit `minecraft:item` from canonical named-root saved stack NBT (same format as `moddedmc:item_stacks`, bounded by `MAX_STACK_BYTES`). The host resolves the registered item and projects its complete stack into the Java 26.3 template codec, including native model identity and components. Empty, malformed or unknown stacks, non-finite inputs and invalid viewers return false. Viewer -1 broadcasts in the world; otherwise only the specified live player receives the packet. Ordinary client particle distance limits and count-zero directional semantics apply. SDK: `Effects::require_item_stack_particles()`, `Effects::item_stack_particles()`. Existing particle options are unchanged. |
 | | `block_explosion(world, position, power, fire, damage_type)` | Appended at offset 392, table size 400 on 64-bit hosts. Request a source-less native block explosion at a loaded center. Uses block explosion drop decay, exposure, damage, knockback and native cancellation. Requires finite power in (0,64] and a registered damage type. SDK: `Effects::require_block_explosion()`, `Effects::block_explosion()`. |
 | | `boat_acceleration(player, factor)` | Appended at offset 400, table size 408 on 64-bit hosts. Send a 16-client-tick version 1 acceleration lease to the live controller of a vanilla boat. Valid factors are 0.05 through 1. Registered mod actors, passengers, invalid factors and missing boats are rejected. Renew while a policy is active. The companion applies the factor in its local motion simulation. SDK: `Effects::require_boat_acceleration()` and `Effects::boat_acceleration()`. |
-| | `mounted_view(player, action, pose)` | Appended at offset 408, table size 416 on 64-bit hosts. Send a viewer-only version 1 camera lease for the player's current mount while a server-advertised action is held. Mount-local offsets and clipped view direction are presentation only. See [the wire contract](COMPANION.md#held-mounted-view-version-1). Older hosts return false through the SDK. |
+| | `mounted_view(player, action, pose)` | Appended at offset 408, table size 416 on 64-bit hosts. Send a viewer-only camera lease for the player's current mount while a server-advertised action is held. Mount-local offsets and clipped view direction are presentation only. See [the wire contract](COMPANION.md#held-mounted-view-version-1). Older hosts return false through the SDK. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `disable_pack_item(reg, id)` | Appended at byte 48, size 56 on 64-bit hosts, after the published resource-stack extension. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
@@ -2727,8 +2727,10 @@ NBT guards as `player_item_transaction`. A stale block, actor or player
 preimage rejects the entire transaction. The v1 signature remains available.
 Actor, player and optional custom block participants flush exact preimages
 and journal the decision before publishing changes, including the
-player/cursor image of a managed-menu actor commit. The block journal
-identifies a cell by dimension and coordinates, and stores the stable block
+player/cursor image of a managed-menu actor commit. An actor that is itself
+a passenger is rejected. A checkpoint of a root actor carries its serialized
+passenger tree through live apply and replay without changing the tree.
+The block journal identifies a cell by dimension and coordinates, and stores the stable block
 name/properties and complete entity NBT. Unavailable saves, ambiguous
 identities, unloaded block entities, external plugin block data and
 contended checkpoints reject the operation. A committed incomplete
@@ -2741,8 +2743,8 @@ Compare a native interaction actor's exact UUID and opaque payload and one
 registered archive preimage, then replace both and queue 1–64 native actor
 outputs in the same durable journal decision. All outputs have fresh distinct
 UUIDs, nonempty payloads, registered kinds and loaded positions in the same
-world. Source admission retains the root-entity restrictions above (no
-vehicle or serialized passengers). This covers custom projectile actors and
+world. Source admission requires a root entity and rejects serialized
+passengers for this publication operation. This covers custom projectile actors and
 their machine index, not arbitrary vanilla projectile types. Output records
 are deferred until retirement and published exactly once by UUID; callers
 must not separately spawn outputs or write either source.
@@ -3109,6 +3111,40 @@ using the entity identity and guarded NBT update; consumers must preserve that
 compound when saving their own fields. No host ABI table changes are needed.
 Providers needed by an addon register eagerly before worlds load.
 
+### Mounted pointer input
+
+`PlayerActionsV1::add_mounted_pointer` appends at offset 32 (40-byte table on
+64-bit hosts). It registers an ordinary rebindable action plus a synchronous
+mouse and wheel callback. The server only dispatches pointer frames for a
+negotiated client that is still riding the exact UUID and entity ID of a
+recent `Effects::mounted_view` lease for the action. The mod must still
+enforce seat authority. Older hosts and companion builds retain ordinary
+action and camera events. SDK `PlayerActions::add_mounted_pointer`.
+See the [companion wire format](COMPANION.md#held-mounted-view-version-1).
+
+### Small Ships dockyard factories
+
+A Small Ships add-on with ID `example:longship` can publish
+`example:smallships_factory/longship` v1 during registration with
+`services::small_ships_factory::publish`. The static, size-prefixed table
+has one callback. It receives the selected bare wood ID and emits one JSON
+object at sink key zero. The callback is synchronous and side-effect-free.
+Returning false or supplying a missing, repeated or oversized result
+rejects the preview or build before any material is charged.
+
+Set `"factory": true` in the add-on's
+`data/example/smallships_hulls/longship.json` to use this service.
+Alternatively put the same object in the definition's `geometry` field.
+The object contains `carrier_width` and two arrays, `hull_parts` and
+`mast_parts`. Each part is `[fore, vertical, lateral, width, height]` in
+blocks. Its bottom is at the vertical offset and its square footprint is
+centered at the fore and lateral offsets. One or more hull parts and up to
+32 combined parts are allowed. The carrier width must be between 0.25 and
+4 blocks. The yard validates dimensions and keeps its existing base-hull
+fallback for definitions without a geometry or factory. Paid jobs and
+finished hulls save the geometry, so completing or reloading an admitted
+job does not depend on calling the factory again.
+
 Only explicit dependencies on native `.mmc`/other discovered mod IDs are supported;
 this is not a Java classloader, Java `ServiceLoader` or a binary interface for Rust
 trait objects. The table is synchronous and its callbacks must not unwind across C.
@@ -3178,6 +3214,13 @@ at startup when the corresponding group is mandatory.
   miss, 1 with block position and face (down, up, north, south, west, east), 2
   with entity ID, or -1 for invalid input. SDK `Entity::trace_motion` returns
   `Option<MotionHit>`; require `EntitiesExtension::MotionTrace` for this feature.
+- `launch_from_vehicle(rider, vehicle, position, velocity, spin_ticks)` is appended
+  at byte 792. It requires the exact live vehicle, a loaded launch cell within
+  eight blocks, and a finite velocity up to sixteen blocks per tick. Native
+  dismount cancellation is respected. On success the rider starts at the supplied
+  position with synchronized motion; no ordinary landing offset is applied.
+  Nonzero spin ticks request the native player riptide pose with zero base damage.
+  Require `EntitiesExtension::VehicleLaunch` and call `Entity::launch_from_vehicle`.
 - `EntitiesExtension::OnGroundSpawnPosition` requires
   `on_ground_spawn_position(WorldRef, Str, Pos) -> bool` (appended at byte 688).
   SDK `Entities::on_ground_spawn_position(world, kind, pos)` evaluates vanilla

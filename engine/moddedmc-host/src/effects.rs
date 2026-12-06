@@ -1358,10 +1358,19 @@ unsafe extern "C" fn mounted_view(
         return false;
     };
     let entity = mount.get_entity();
-    let Some(payload) = mounted_view_payload(entity.entity_id, entity.entity_uuid, action, pose)
+    let Some(mut payload) =
+        mounted_view_payload(entity.entity_id, entity.entity_uuid, action, pose)
     else {
         return false;
     };
+    if crate::player_actions::mounted_pointer_lease(
+        player,
+        entity.entity_id,
+        entity.entity_uuid,
+        action,
+    ) {
+        payload[0] = 2;
+    }
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
     true
 }

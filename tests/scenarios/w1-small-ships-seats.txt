@@ -17,9 +17,9 @@ cmd forceload add 1024 1008
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1016 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
 cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
-await 30 Successfully filled 400 block
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1035 298 1035 minecraft:stone
 cmd fill 1016 299 1016 1035 299 1035 minecraft:water
 await 30 Successfully filled 400 block
 cmd setblock 1025 300 1020 minecraft:stone
@@ -55,7 +55,8 @@ await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
 bot click-label Mount cannon 1
 await 15 \[bot\] chat: .*Ship service started\.
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
-wait 12
+cmd tick sprint 210t
+await 90 \[bot\].*commands.tick.sprint.report
 bot use 1024 300 1020
 await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
 bot click-label Close
@@ -92,7 +93,7 @@ wait 1
 bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
 bot look 90 0
-bot use-item main
+bot action smallships:fire_cannon pressed
 wait 1
 bot expect slot 36 minecraft:iron_nugget 2
 await 15 \[bot\] expect inventory ok slot 36 iron_nugget 2
@@ -100,6 +101,7 @@ cmd clear crew smallships:cannon_ball 0
 await 15 Found 2 matching item\(s\) on player crew
 # A captain's departure does not silently move the guest to the driver seat.
 botselect captain
+cmd ride captain dismount
 cmd tp captain 1025.5 301 1020.5
 await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
 wait 1
@@ -108,13 +110,14 @@ await 15 \[bot\] expect riding ok none
 botselect crew
 bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
-bot use-item main
+bot action smallships:fire_cannon pressed
 wait 1
 bot expect slot 36 minecraft:iron_nugget 2
 await 15 \[bot\] expect inventory ok slot 36 iron_nugget 2
 cmd clear crew smallships:cannon_ball 0
 await 15 Found 2 matching item\(s\) on player crew
 # Explicit reboarding claims the now-vacant helm.
+cmd ride crew dismount
 cmd tp crew 1026.5 300.1 1023.5
 await 15 \[bot\] teleported to .*1026\.5.*300\.1.*1023\.5
 wait 1
@@ -124,12 +127,11 @@ bot use-entity interaction 1025.5 299.99 1024.3 main
 wait 1
 bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
-bot use-item main
-wait 1
+bot look 90 0
+bot action smallships:fire_cannon pressed
+await-cmd 15 Found 1 matching item && clear crew smallships:cannon_ball 0
 bot expect slot 36 minecraft:iron_nugget 1
 await 15 \[bot\] expect inventory ok slot 36 iron_nugget 1
-cmd clear crew smallships:cannon_ball 0
-await 15 Found 1 matching item\(s\) on player crew
 bot quit
 botselect captain
 bot quit

@@ -494,6 +494,7 @@ pub enum EntitiesExtension {
     EquineControl,
     ArrowHitFeedback,
     SimulatedPlayer,
+    VehicleLaunch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1182,6 +1183,10 @@ impl Entities {
             EntitiesExtension::SimulatedPlayer => (
                 std::mem::offset_of!(abi::EntitiesV1, is_simulated_player),
                 "moddedmc:entities.is_simulated_player",
+            ),
+            EntitiesExtension::VehicleLaunch => (
+                std::mem::offset_of!(abi::EntitiesV1, launch_from_vehicle),
+                "moddedmc:entities.launch_from_vehicle",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2153,6 +2158,33 @@ impl Entity<'_> {
         // SAFETY: the field is size checked and the entity is borrowed.
         let id = unsafe { ((&raw const (*api).controlling_passenger).read())(self.raw) };
         (id >= 0).then_some(id)
+    }
+
+    /// Dismount without the ordinary landing offset and apply a launch velocity.
+    /// Nonzero spin ticks enable the native player riptide pose with zero base damage.
+    pub fn launch_from_vehicle(
+        self,
+        vehicle: Entity<'_>,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        spin_ticks: u8,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, launch_from_vehicle))
+        else {
+            return false;
+        };
+        // SAFETY: the extension is present and both entity references stay live for this call.
+        unsafe {
+            ((&raw const (*api).launch_from_vehicle).read())(
+                self.raw,
+                vehicle.raw,
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+                spin_ticks,
+            )
+        }
     }
 
     /// The id of the entity this one rides.

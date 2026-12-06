@@ -10162,6 +10162,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     equine_control: crate::entities::equine_control,
     notify_arrow_hit: crate::entities::notify_arrow_hit,
     is_simulated_player: crate::entities::is_simulated_player,
+    launch_from_vehicle: crate::entities::launch_from_vehicle,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -11053,6 +11054,7 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
@@ -11256,6 +11258,7 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],

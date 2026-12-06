@@ -48,6 +48,9 @@ const TARGET_FLAG: u8 = 128;
 const TARGET_CATALOG: u8 = 9;
 const TARGET_INPUT: u8 = 10;
 const PRE_USE_GESTURE: u8 = 11;
+const POINTER_HANDSHAKE: u8 = 12;
+const POINTER_INPUT: u8 = 13;
+const POINTER_MAX_AGE: Duration = Duration::from_millis(500);
 const BUILTIN_KEY: &str = "moddedmc:mounted";
 const QUERY_RATE_KEY: &str = "\0mount";
 const BONE_RATE_KEY: &str = "\0bone";
@@ -294,6 +297,7 @@ pub struct Registration {
 enum Callback {
     Plain(abi::PlayerActionCallback),
     Target(abi::TargetActionCallback),
+    Pointer(abi::PlayerActionCallback, abi::MountedPointerCallback),
 }
 
 static ACTIONS: LazyLock<Mutex<BTreeMap<String, Vec<Registration>>>> =
@@ -301,8 +305,17 @@ static ACTIONS: LazyLock<Mutex<BTreeMap<String, Vec<Registration>>>> =
 static CLIENTS: LazyLock<Mutex<HashMap<i32, Client>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+struct PointerLease {
+    mount: i32,
+    uuid: uuid::Uuid,
+    action: String,
+    sent: Instant,
+}
+
 struct Client {
     targets: bool,
+    pointer: bool,
+    pointer_lease: Option<PointerLease>,
     window: Instant,
     count: u32,
     last: HashMap<String, [Option<Instant>; 3]>,
@@ -312,6 +325,8 @@ impl Client {
     fn new() -> Self {
         Self {
             targets: false,
+            pointer: false,
+            pointer_lease: None,
             window: Instant::now(),
             count: 0,
             last: HashMap::new(),
@@ -348,6 +363,7 @@ pub static PLAYER_ACTIONS: abi::PlayerActionsV1 = abi::PlayerActionsV1 {
     add,
     subscribe,
     add_target,
+    add_mounted_pointer,
 };
 
 unsafe extern "C" fn add(
@@ -376,6 +392,25 @@ unsafe extern "C" fn add_target(
         key,
         phases,
         Callback::Target(callback),
+    )
+}
+
+unsafe extern "C" fn add_mounted_pointer(
+    reg: Reg,
+    id: Str,
+    translation: Str,
+    key: Str,
+    phases: u8,
+    action: abi::PlayerActionCallback,
+    pointer: abi::MountedPointerCallback,
+) -> i32 {
+    register(
+        reg,
+        id,
+        translation,
+        key,
+        phases,
+        Callback::Pointer(action, pointer),
     )
 }
 
@@ -502,7 +537,7 @@ fn list(targets: bool) -> Vec<u8> {
 fn encode_catalog(actions: &BTreeMap<String, Vec<Registration>>, targets: bool) -> Vec<u8> {
     let visible = actions
         .values()
-        .filter(|entries| targets || matches!(entries[0].callback, Callback::Plain(_)));
+        .filter(|entries| targets || !matches!(entries[0].callback, Callback::Target(_)));
     let mut data = vec![VERSION, 1];
     data.extend_from_slice(&(visible.clone().count() as u16).to_be_bytes());
     for entries in visible {
@@ -685,6 +720,114 @@ fn handle_multipart(server: &Server, player: &Player, data: &[u8]) -> bool {
     true
 }
 
+/// A pointer-capable action still receives ordinary key events on older clients.
+pub fn mounted_pointer_lease(player: &Player, mount: i32, uuid: uuid::Uuid, action: &str) -> bool {
+    if !lock(&ACTIONS).get(action).is_some_and(|entries| {
+        entries
+            .iter()
+            .any(|entry| matches!(entry.callback, Callback::Pointer(_, _)))
+    }) {
+        return false;
+    }
+    let mut clients = lock(&CLIENTS);
+    let Some(client) = clients
+        .get_mut(&player.entity_id())
+        .filter(|client| client.pointer)
+    else {
+        return false;
+    };
+    client.pointer_lease = Some(PointerLease {
+        mount,
+        uuid,
+        action: action.to_owned(),
+        sent: Instant::now(),
+    });
+    true
+}
+
+fn parse_pointer(data: &[u8]) -> Option<(i32, uuid::Uuid, [f32; 2], i8)> {
+    let [VERSION, POINTER_INPUT, rest @ ..] = data else {
+        return None;
+    };
+    let [mount, uuid, x, y, wheel] = [
+        rest.get(..4)?,
+        rest.get(4..20)?,
+        rest.get(20..24)?,
+        rest.get(24..28)?,
+        rest.get(28..29)?,
+    ];
+    if rest.len() != 29 {
+        return None;
+    }
+    let dx = f32::from_be_bytes(x.try_into().ok()?);
+    let dy = f32::from_be_bytes(y.try_into().ok()?);
+    let wheel = wheel[0] as i8;
+    ((-1024.0..=1024.0).contains(&dx)
+        && (-1024.0..=1024.0).contains(&dy)
+        && (-1..=1).contains(&wheel)
+        && (dx != 0.0 || dy != 0.0 || wheel != 0))
+        .then_some((
+            i32::from_be_bytes(mount.try_into().ok()?),
+            uuid::Uuid::from_slice(uuid).ok()?,
+            [dx, dy],
+            wheel,
+        ))
+}
+
+fn dispatch_pointer(player: &Player, bytes: &[u8]) {
+    let Some((mount, uuid, [x, y], wheel)) = parse_pointer(bytes) else {
+        return;
+    };
+    let entity: &dyn EntityBase = player;
+    let Some(vehicle) = player.get_entity().get_vehicle() else {
+        return;
+    };
+    if vehicle.get_entity().entity_id != mount || vehicle.get_entity().entity_uuid != uuid {
+        return;
+    }
+    let now = Instant::now();
+    let action = {
+        let mut clients = lock(&CLIENTS);
+        let Some(client) = clients.get_mut(&player.entity_id()) else {
+            return;
+        };
+        let Some(lease) = &client.pointer_lease else {
+            return;
+        };
+        if lease.mount != mount
+            || lease.uuid != uuid
+            || now.duration_since(lease.sent) > POINTER_MAX_AGE
+        {
+            return;
+        }
+        let action = lease.action.clone();
+        if !client.permit("\0pointer", abi::ACTION_PRESSED, now) {
+            return;
+        }
+        action
+    };
+    let callback = lock(&ACTIONS).get(&action).and_then(|entries| {
+        entries.iter().find_map(|entry| match entry.callback {
+            Callback::Pointer(_, pointer) => Some(pointer),
+            _ => None,
+        })
+    });
+    if let Some(callback) = callback {
+        let world = player.world();
+        // SAFETY: world, player and the declared action are borrowed for this callback.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                (&raw const entity).cast(),
+                Str::from(action.as_str()),
+                x,
+                y,
+                wheel,
+            )
+        };
+    }
+}
+
 struct Payload;
 fn dispatch_plain(player: &Player, id: &str, phase: u8) {
     let entity: &dyn EntityBase = player;
@@ -700,7 +843,11 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
         entries
             .iter()
             .filter_map(|a| match a.callback {
-                Callback::Plain(callback) if a.phases & phase != 0 => Some(callback),
+                Callback::Plain(callback) | Callback::Pointer(callback, _)
+                    if a.phases & phase != 0 =>
+                {
+                    Some(callback)
+                }
                 _ => None,
             })
             .collect()
@@ -780,7 +927,17 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 }
                 return;
             }
+            if event.data.as_ref() == [VERSION, POINTER_HANDSHAKE] {
+                if let Some(client) = lock(&CLIENTS).get_mut(&player_id) {
+                    client.pointer = true;
+                }
+                return;
+            }
             if !player.living_entity.is_alive() {
+                return;
+            }
+            if event.data.get(1) == Some(&POINTER_INPUT) {
+                dispatch_pointer(player, &event.data);
                 return;
             }
             if event.data.get(1) == Some(&TARGET_INPUT) {
@@ -840,6 +997,23 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pointer_frames_bind_mount_identity_and_check_input_ranges() {
+        let mut frame = vec![VERSION, POINTER_INPUT];
+        frame.extend_from_slice(&42i32.to_be_bytes());
+        frame.extend_from_slice(&[7; 16]);
+        frame.extend_from_slice(&4.5f32.to_be_bytes());
+        frame.extend_from_slice(&(-6.0f32).to_be_bytes());
+        frame.push((-1i8) as u8);
+        assert_eq!(
+            parse_pointer(&frame),
+            Some((42, uuid::Uuid::from_bytes([7; 16]), [4.5, -6.0], -1))
+        );
+        frame[22..26].copy_from_slice(&f32::NAN.to_be_bytes());
+        assert!(parse_pointer(&frame).is_none());
+        assert!(parse_pointer(&frame[..30]).is_none());
+    }
 
     #[test]
     fn bone_wire_and_range() {

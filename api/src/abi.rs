@@ -1256,7 +1256,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, equine_control), 864);
         assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
         assert_eq!(offset_of!(EntitiesV1, is_simulated_player), 880);
-        assert_eq!(size_of::<EntitiesV1>(), 888);
+        assert_eq!(offset_of!(EntitiesV1, launch_from_vehicle), 888);
+        assert_eq!(size_of::<EntitiesV1>(), 896);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3157,6 +3158,9 @@ pub struct EntitiesV1 {
     pub notify_arrow_hit: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
     /// Whether the server owns the player's simulated client.
     pub is_simulated_player: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Detach from this exact vehicle, place at a nearby launch point and impart motion.
+    pub launch_from_vehicle:
+        unsafe extern "C" fn(rider: EntityRef, vehicle: EntityRef, Vec3, Vec3, u8) -> bool,
 }
 
 #[repr(C)]
@@ -9645,6 +9649,7 @@ pub const ACTION_HELD: u8 = 2;
 pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
 pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
+pub type MountedPointerCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, i8);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -9654,6 +9659,16 @@ pub struct PlayerActionsV1 {
     pub subscribe: unsafe extern "C" fn(Reg, Str, u8, PlayerActionCallback) -> i32,
     /// Register a key action requiring a server-validated entity target.
     pub add_target: unsafe extern "C" fn(Reg, Str, Str, Str, u8, TargetActionCallback) -> i32,
+    /// Register a regular binding with an optional pointer-capable mounted-view lease.
+    pub add_mounted_pointer: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u8,
+        PlayerActionCallback,
+        MountedPointerCallback,
+    ) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -9663,7 +9678,11 @@ fn player_actions_layout() {
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add), 8);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, subscribe), 16);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add_target), 24);
-    assert_eq!(size_of::<PlayerActionsV1>(), 32);
+    assert_eq!(
+        std::mem::offset_of!(PlayerActionsV1, add_mounted_pointer),
+        32
+    );
+    assert_eq!(size_of::<PlayerActionsV1>(), 40);
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
