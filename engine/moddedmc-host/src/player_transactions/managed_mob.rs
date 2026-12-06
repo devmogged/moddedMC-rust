@@ -4,7 +4,7 @@ use crate::{content, mobs, saved_data::Transaction};
 use moddedmc_api::abi::{self, EntityRef};
 use pumpkin_core::entity::{Entity, living::LivingEntity};
 use pumpkin_data::{data_component_impl::EquipmentSlot, item_stack::ItemStack};
-use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::math::vector3::Vector3;
 use std::ffi::c_void;
 
@@ -118,7 +118,7 @@ impl HandEdit {
         if let Some(replacement) = self.replacement.to_nbt() {
             equipment.put_compound(name, replacement);
         } else {
-            equipment.child_tags.remove(name);
+            equipment.child_tags.remove(name.as_ref());
         }
         if equipment.child_tags.is_empty() {
             record.child_tags.remove("equipment");

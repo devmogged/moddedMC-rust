@@ -534,29 +534,6 @@ fn change_native(
     ) else {
         return false;
     };
-    let block = Block::from_state_id(state);
-    let mut exact = exact;
-    if ChestLikeProperties::handles_block_id(block.id)
-        && ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
-    {
-        // An exact slot changes one physical half, so a single block
-        // checkpoint can journal it without a multi-block transaction.
-        let Some((slot, _)) = exact.as_mut() else {
-            return false;
-        };
-        let Some(positions) = super::chest_positions(world, pos) else {
-            return false;
-        };
-        if positions.len() != 2 || *slot >= 54 {
-            return false;
-        }
-        pos = positions[(*slot / 27) as usize];
-        *slot %= 27;
-        let Some(physical_state) = world.get_block_state_id_if_loaded(&pos) else {
-            return false;
-        };
-        state = physical_state;
-    }
     let Some(entity) = world.get_block_entity(&pos) else {
         return false;
     };
