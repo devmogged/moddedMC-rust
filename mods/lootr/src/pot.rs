@@ -303,6 +303,9 @@ pub(super) fn claim(
     if !committed {
         return None;
     }
+    if !brush_start {
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
+    }
     if let Some(award) = award {
         award.committed();
         drop(guard);

@@ -69,6 +69,28 @@ class BlockEntityPresentationTest {
     }
 
     @Test
+    void decodesPrivateBrushProgressWithoutOverwritingClaimMarkers() {
+        var status = """
+                {"version":1,"x":1,"y":2,"z":3,"kind":"lootr:suspicious_sand",
+                 "snapshot":{"claim_marker":"claimed","refresh":true}}
+                """;
+        assertTrue(decode(status).marker().claimed());
+        assertTrue(decode(status).marker().refresh());
+        assertNull(decode(status).brush());
+
+        var preview = """
+                {"version":1,"x":1,"y":2,"z":3,"kind":"lootr:suspicious_sand","transient":true,
+                 "snapshot":{"brush_hits":6,"brush_face":3,"brush_item":"0a000000"}}
+                """;
+        var brush = decode(preview).brush();
+        assertEquals(6, brush.hits());
+        assertEquals(net.minecraft.core.Direction.SOUTH, brush.face());
+        assertNull(decode(preview).marker());
+        assertNull(decode(preview.replace("suspicious_sand", "chest")));
+        assertNull(decode(preview.replace("brush_hits\":6", "brush_hits\":10")));
+    }
+
+    @Test
     void rejectsMalformedEnvelopes() {
         assertNull(decode(VALID.replace("\"version\":1", "\"version\":2")));
         assertNull(decode(VALID.replace("\"x\":-17", "\"x\":-17.5")));

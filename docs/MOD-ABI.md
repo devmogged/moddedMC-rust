@@ -3648,6 +3648,17 @@ identical publishes do not resend it. A null snapshot clears presentation for
 previous viewers still tracking the chunk when they leave range, the block
 entity is removed or the mod clears it. Clients discard state on chunk or world
 unload. Snapshots are transient; mods republish when their block entities load.
+`require_variants()` requires the two appended calls. `publish_variants`
+(offset 16) copies default and alternate JSON objects and a bounded audience
+of up to 65,536 identity values. The synchronous, read-only resolver receives
+a live tracking player and the mod's mode byte. The host sends one snapshot
+per viewer, reselects after identity changes such as team membership, and
+keeps the audience IDs on the server. `send_viewer` (offset 24, table size
+32) sends transient JSON with the `transient` envelope flag to a single
+same-world Java player within 16 blocks of the live block entity. Transient
+packets have no replay or automatic clear. The persistent snapshot rules for
+ordinary public callers are unchanged.
+
 Client rendering is independent of this interface. The companion recognizes
 the optional snapshot field `item_model`, a resource-pack item model ID
 (for example `"example:station/tool"`). It displays that model centered

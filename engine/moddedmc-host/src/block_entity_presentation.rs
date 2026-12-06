@@ -5,7 +5,9 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, Pos, Str, WorldRef};
-use pumpkin_core::{block::entities::BlockEntity, server::Server, world::World};
+use pumpkin_core::{
+    block::entities::BlockEntity, entity::EntityBase, server::Server, world::World,
+};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use pumpkin_util::math::position::BlockPos;
 use serde_json::{Value, json};
@@ -21,15 +23,42 @@ struct Snapshot {
     data: Option<Value>,
     distance: u16,
     dirty: bool,
-    viewers: HashSet<Uuid>,
+    viewers: HashMap<Uuid, bool>,
+    alternate: Option<Alternate>,
+}
+
+struct Alternate {
+    data: Value,
+    audience: HashSet<[u8; 16]>,
+    mode: u8,
+    resolve: abi::PresentationViewer,
+}
+
+impl Alternate {
+    fn applies(&self, player: &dyn EntityBase) -> bool {
+        let mut viewer = [0; 16];
+        // SAFETY: both the entity reference and output are live through this synchronous call.
+        let resolved = unsafe {
+            (self.resolve)(
+                std::ptr::from_ref(&player).cast(),
+                self.mode,
+                &raw mut viewer,
+            )
+        };
+        resolved && self.audience.contains(&viewer)
+    }
 }
 
 type Snapshots = HashMap<(Uuid, BlockPos), Snapshot>;
 static ACTIVE: LazyLock<Mutex<Snapshots>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub static TABLE: abi::BlockEntityPresentationV1 = abi::BlockEntityPresentationV1 {
-    size: size_of::<abi::BlockEntityPresentationV1>(),
-    publish,
+pub static TABLE: abi::BlockEntityPresentationV1Variants = abi::BlockEntityPresentationV1Variants {
+    base: abi::BlockEntityPresentationV1 {
+        size: size_of::<abi::BlockEntityPresentationV1Variants>(),
+        publish,
+    },
+    publish_variants,
+    send_viewer,
 };
 
 fn live_entity(world: &World, pos: BlockPos) -> Option<Arc<dyn BlockEntity>> {
@@ -55,27 +84,126 @@ fn kind(world: &World, pos: BlockPos) -> Option<String> {
 }
 
 unsafe extern "C" fn publish(raw: WorldRef, pos: Pos, max_distance: u16, snapshot: Str) -> bool {
-    if !(1..=MAX_DISTANCE).contains(&max_distance) || snapshot.len > MAX_BYTES {
+    // SAFETY: the host lends the world and snapshot for this call.
+    let (Some(world), Some(data)) = (unsafe { (crate::content::world(raw), read_data(snapshot)) })
+    else {
+        return false;
+    };
+    store(world, pos, max_distance, data, None)
+}
+
+unsafe extern "C" fn publish_variants(
+    raw: WorldRef,
+    pos: Pos,
+    distance: u16,
+    default: Str,
+    alternate: Str,
+    audience: *const [u8; 16],
+    count: usize,
+    mode: u8,
+    resolve: abi::PresentationViewer,
+) -> bool {
+    if count > 65_536 || (count != 0 && audience.is_null()) {
         return false;
     }
-    // SAFETY: the world and snapshot are borrowed for this call.
-    let (Some(world), bytes) = (unsafe { (crate::content::world(raw), snapshot.bytes()) }) else {
+    // SAFETY: the caller lends the world and bounded JSON and UUID slices for this call.
+    let (Some(world), Some(Some(default)), Some(Some(alternate))) = (unsafe {
+        (
+            crate::content::world(raw),
+            read_data(default),
+            read_data(alternate),
+        )
+    }) else {
+        return false;
+    };
+    let audience = if count == 0 {
+        HashSet::new()
+    } else {
+        // SAFETY: the caller provides exactly count initialized identities.
+        unsafe { std::slice::from_raw_parts(audience, count) }
+            .iter()
+            .copied()
+            .collect()
+    };
+    let selected = (!audience.is_empty()).then_some(Alternate {
+        data: alternate,
+        audience,
+        mode,
+        resolve,
+    });
+    store(world, pos, distance, Some(default), selected)
+}
+
+unsafe extern "C" fn send_viewer(
+    raw: WorldRef,
+    pos: Pos,
+    player: abi::EntityRef,
+    snapshot: Str,
+) -> bool {
+    // SAFETY: the world, entity and snapshot are borrowed for the duration of the call.
+    let (Some(world), Some(player), Some(Some(data))) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(player).and_then(EntityBase::get_player),
+            read_data(snapshot),
+        )
+    }) else {
         return false;
     };
     let pos = crate::content::block_pos(pos);
-    let Some(entity) = live_entity(world, pos) else {
+    if !std::ptr::eq(player.world().as_ref(), world)
+        || player.as_java().is_none()
+        || live_entity(world, pos).is_none()
+    {
         return false;
-    };
+    }
+    let at = player.position();
+    let delta = [
+        at.x - (f64::from(pos.0.x) + 0.5),
+        at.y - (f64::from(pos.0.y) + 0.5),
+        at.z - (f64::from(pos.0.z) + 0.5),
+    ];
+    if delta.iter().map(|d| d * d).sum::<f64>() > 16.0 * 16.0 {
+        return false;
+    }
     let Some(kind) = kind(world, pos) else {
         return false;
     };
-    let data = if bytes.is_empty() {
-        None
-    } else {
-        let Ok(value @ Value::Object(_)) = serde_json::from_slice(bytes) else {
-            return false;
-        };
-        Some(value)
+    let bytes = json!({
+        "version": 1, "x": pos.0.x, "y": pos.0.y, "z": pos.0.z,
+        "kind": kind, "transient": true, "snapshot": data,
+    })
+    .to_string()
+    .into_bytes();
+    player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+    true
+}
+
+unsafe fn read_data(data: Str) -> Option<Option<Value>> {
+    if data.len == 0 {
+        return Some(None);
+    }
+    if data.len > MAX_BYTES || data.ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the validated descriptor refers to borrowed bytes.
+    let value: Value = serde_json::from_slice(unsafe { data.bytes() }).ok()?;
+    value.is_object().then_some(Some(value))
+}
+
+fn store(
+    world: &World,
+    pos: Pos,
+    max_distance: u16,
+    data: Option<Value>,
+    alternate: Option<Alternate>,
+) -> bool {
+    if !(1..=MAX_DISTANCE).contains(&max_distance) {
+        return false;
+    }
+    let pos = crate::content::block_pos(pos);
+    let (Some(entity), Some(kind)) = (live_entity(world, pos), kind(world, pos)) else {
+        return false;
     };
     let entity = Arc::downgrade(&entity);
     let mut active = crate::lock(&ACTIVE);
@@ -85,9 +213,24 @@ unsafe extern "C" fn publish(raw: WorldRef, pos: Pos, max_distance: u16, snapsho
         data: None,
         distance: max_distance,
         dirty: false,
-        viewers: HashSet::new(),
+        viewers: HashMap::new(),
+        alternate: None,
     });
     entry.update(entity, kind, data, max_distance);
+    let same_alternate = match (&entry.alternate, &alternate) {
+        (None, None) => true,
+        (Some(before), Some(after)) => {
+            before.data == after.data
+                && before.audience == after.audience
+                && before.mode == after.mode
+                && std::ptr::fn_addr_eq(before.resolve, after.resolve)
+        }
+        _ => false,
+    };
+    if !same_alternate {
+        entry.alternate = alternate;
+        entry.dirty = true;
+    }
     true
 }
 
@@ -117,25 +260,41 @@ impl Snapshot {
         distance_sq <= distance * distance
     }
 
-    fn delivery(&self, id: Uuid, tracked: bool, distance_sq: f64, live: bool) -> Option<bool> {
+    fn delivery(
+        &self,
+        id: Uuid,
+        tracked: bool,
+        distance_sq: f64,
+        live: bool,
+        selected: bool,
+    ) -> Option<bool> {
         if !tracked {
             return None;
         }
-        let previous = self.viewers.contains(&id);
+        let previous = self.viewers.get(&id).copied();
         if live && self.in_range(distance_sq) {
-            return (!previous || self.dirty).then_some(true);
+            return (previous != Some(selected) || self.dirty).then_some(true);
         }
-        previous.then_some(false)
+        previous.is_some().then_some(false)
     }
 
-    fn packet(&self, pos: BlockPos, show: bool) -> Vec<u8> {
+    fn packet(&self, pos: BlockPos, show: bool, selected: bool) -> Vec<u8> {
+        let data = show
+            .then(|| {
+                if selected {
+                    self.alternate.as_ref().map(|variant| &variant.data)
+                } else {
+                    self.data.as_ref()
+                }
+            })
+            .flatten();
         json!({
             "version": 1,
             "x": pos.0.x,
             "y": pos.0.y,
             "z": pos.0.z,
             "kind": self.kind,
-            "snapshot": if show { self.data.as_ref() } else { None },
+            "snapshot": data,
         })
         .to_string()
         .into_bytes()
@@ -157,8 +316,9 @@ pub fn tick(server: &Server) {
                 .is_some_and(|entity| Weak::ptr_eq(&entry.entity, &Arc::downgrade(&entity)));
         let chunk = pos.chunk_position();
         let players = world.players.load();
-        let mut current = HashSet::new();
+        let mut current = HashMap::new();
         let mut update = None;
+        let mut alternate = None;
         let mut clear = None;
         for player in players.iter() {
             let id = player.gameprofile.id;
@@ -173,12 +333,24 @@ pub fn tick(server: &Server) {
             let dy = at.y - (f64::from(pos.0.y) + 0.5);
             let dz = at.z - (f64::from(pos.0.z) + 0.5);
             let distance_sq = dx.mul_add(dx, dy.mul_add(dy, dz * dz));
-            if live && tracked && entry.in_range(distance_sq) {
-                current.insert(id);
+            let visible = live && tracked && entry.in_range(distance_sq);
+            let selected = visible
+                && entry
+                    .alternate
+                    .as_ref()
+                    .is_some_and(|alternate| alternate.applies(player.as_ref()));
+            if visible {
+                current.insert(id, selected);
             }
-            if let Some(show) = entry.delivery(id, tracked, distance_sq, live) {
-                let bytes = (if show { &mut update } else { &mut clear })
-                    .get_or_insert_with(|| entry.packet(*pos, show));
+            if let Some(show) = entry.delivery(id, tracked, distance_sq, live, selected) {
+                let bytes = (if !show {
+                    &mut clear
+                } else if selected {
+                    &mut alternate
+                } else {
+                    &mut update
+                })
+                .get_or_insert_with(|| entry.packet(*pos, show, selected));
                 player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
         }
@@ -206,30 +378,32 @@ mod tests {
             data: Some(json!({"crop": 1})),
             distance: 16,
             dirty: true,
-            viewers: HashSet::new(),
+            viewers: HashMap::new(),
+            alternate: None,
         };
-        assert_eq!(entry.delivery(near, true, 25.0, true), Some(true));
-        assert_eq!(entry.delivery(far, true, 289.0, true), None);
-        assert_eq!(entry.delivery(loading, false, 25.0, true), None);
-        entry.viewers.insert(near);
+        assert_eq!(entry.delivery(near, true, 25.0, true, false), Some(true));
+        assert_eq!(entry.delivery(far, true, 289.0, true, false), None);
+        assert_eq!(entry.delivery(loading, false, 25.0, true, false), None);
+        entry.viewers.insert(near, false);
         entry.dirty = false;
-        assert_eq!(entry.delivery(near, true, 25.0, true), None);
-        assert_eq!(entry.delivery(loading, true, 25.0, true), Some(true));
+        assert_eq!(entry.delivery(near, true, 25.0, true, true), Some(true));
+        assert_eq!(entry.delivery(near, true, 25.0, true, false), None);
+        assert_eq!(entry.delivery(loading, true, 25.0, true, false), Some(true));
         entry.update(
             entry.entity.clone(),
             entry.kind.clone(),
             Some(json!({"crop": 1})),
             16,
         );
-        assert_eq!(entry.delivery(near, true, 25.0, true), None);
+        assert_eq!(entry.delivery(near, true, 25.0, true, false), None);
         entry.update(
             entry.entity.clone(),
             entry.kind.clone(),
             Some(json!({"crop": 2})),
             16,
         );
-        assert_eq!(entry.delivery(near, true, 25.0, true), Some(true));
-        assert_eq!(entry.delivery(far, true, 289.0, true), None);
-        assert_eq!(entry.delivery(near, true, 289.0, true), Some(false));
+        assert_eq!(entry.delivery(near, true, 25.0, true, false), Some(true));
+        assert_eq!(entry.delivery(far, true, 289.0, true, false), None);
+        assert_eq!(entry.delivery(near, true, 289.0, true, false), Some(false));
     }
 }

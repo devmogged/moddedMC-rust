@@ -31,4 +31,3 @@ await 5 expect inventory ok slot 0 wooden_sword 1
 bot inventory-close
 bot quit
 stop
-

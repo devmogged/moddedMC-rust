@@ -13,6 +13,7 @@ mod shards;
 pub mod state;
 mod structures;
 mod variants;
+mod visual;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, RegistrationError, Registry,
@@ -49,6 +50,7 @@ struct Interfaces {
     interaction: Interaction,
     menus: Validated,
     component_titles: inventory_menu::ComponentTitles,
+    presentation: Option<moddedmc_api::block_entity_presentation::Variants>,
     openers: Openers,
     admin_menus: inventory_menu::Managed,
     entities: entities::Entities,
@@ -153,6 +155,9 @@ impl Mod for Lootr {
         block_outputs.require_break_drops()?;
         let loot = container_loot::require()?;
         loot.require_first_stack()?;
+        let presentation = moddedmc_api::block_entity_presentation::require_variants()
+            .ok()
+            .filter(|presentation| presentation.set_viewer(visual::viewer));
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
             private_containers: moddedmc_api::private_container::require()?,
@@ -165,6 +170,7 @@ impl Mod for Lootr {
             interaction,
             menus: inventory_menu::require_validity()?,
             component_titles: inventory_menu::require_component_titles()?,
+            presentation,
             openers: inventory_menu::require_openers()?,
             admin_menus: inventory_menu::require_managed()?,
             entities,
@@ -1069,9 +1075,13 @@ fn probe_loaded(
             }
         }
         shard
+    } else if let Some(shard) = archive(runtime, world, index) {
+        shard
     } else {
-        archive(runtime, world, index)?
+        visual::publish(runtime, world, pos, &chest, None);
+        return None;
     };
+    visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
     if kind.single_slot()
         || !shard.archive.site_available(&chest.id, &site)
         || !shard.archive.has_claims(&chest.id)
@@ -1120,6 +1130,7 @@ fn probe_loaded(
         if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
             return now.checked_add(20).map(LoadedProbe::Deadline);
         }
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
         if action == lifecycle::Action::Refresh {
             let _ = with_queue(dimension, |q| q.invalidate(position));
         }
@@ -1651,8 +1662,10 @@ fn mark_unopened(
     {
         return;
     }
-    if let Some(bytes) = shard.encode() {
-        runtime.api.saved.write(&world, runtime.keys[index], &bytes);
+    if let Some(bytes) = shard.encode()
+        && runtime.api.saved.write(&world, runtime.keys[index], &bytes)
+    {
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
     }
 }
 
@@ -1825,6 +1838,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             if !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
                 return failed("refresh save failed");
             }
+            visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
             notifications::send(runtime.api.status, player, policy, &statuses);
             statuses.clear();
             if with_queue(dimension, |q| q.invalidate(site.position)).is_none() {
@@ -1892,7 +1906,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         };
         let Ok(validity_context) = fastnbt::to_bytes(&ViewContext {
             site: site.clone(),
-            container: chest.id,
+            container: chest.id.clone(),
             incarnation: incarnation as i64,
             epoch,
             expires_at,
@@ -1932,6 +1946,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         if !saved {
             return failed("shard save failed");
         }
+        visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
         if let Some(award) = award {
             award.committed();
         }

@@ -10020,6 +10020,35 @@ const _: () = {
     assert!(size_of::<BlockEntityPresentationV1>() == 16);
 };
 
+/// Resolve a borrowed viewer to the identity used by a mod's presentation.
+pub type PresentationViewer = unsafe extern "C" fn(EntityRef, u8, *mut [u8; 16]) -> bool;
+
+#[repr(C)]
+pub struct BlockEntityPresentationV1Variants {
+    pub base: BlockEntityPresentationV1,
+    /// Select alternate JSON for the resolved audience. The identity list stays on the host.
+    pub publish_variants: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u16,
+        Str,
+        Str,
+        *const [u8; 16],
+        usize,
+        u8,
+        PresentationViewer,
+    ) -> bool,
+    /// Send transient visual JSON for this live block entity to one viewer in the same world.
+    pub send_viewer: unsafe extern "C" fn(WorldRef, Pos, EntityRef, Str) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(std::mem::offset_of!(BlockEntityPresentationV1Variants, publish_variants) == 16);
+    assert!(std::mem::offset_of!(BlockEntityPresentationV1Variants, send_viewer) == 24);
+    assert!(size_of::<BlockEntityPresentationV1Variants>() == 32);
+};
+
 pub const TEXT_LOCALIZATION: &str = "moddedmc:text_localization";
 pub const MAX_COMPONENT_JSON: usize = 16 * 1024;
 pub const MAX_LOCALIZED_TEXT: usize = 64 * 1024;
