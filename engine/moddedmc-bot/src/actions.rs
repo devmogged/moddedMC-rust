@@ -69,7 +69,15 @@ impl State {
         self.inventory.check(args, self.window)
     }
 
-    fn click(&self, slot: i16, button: &str) -> Result<SClickSlot, String> {
+    fn click(&self, target: &str, button: &str) -> Result<SClickSlot, String> {
+        let slot = if let Ok(slot) = target.parse::<i16>() {
+            slot
+        } else {
+            if let Some(error) = &self.inventory_error {
+                return Err(format!("could not decode inventory: {error}"));
+            }
+            self.inventory.find_player_item(target, self.window)?
+        };
         if slot < 0 && (slot != -999 || !matches!(button, "left" | "right")) {
             return Err("invalid inventory slot".into());
         }
@@ -196,7 +204,6 @@ pub async fn perform(
         }
         ("use-display", coords) => use_display(player, writer, coords).await,
         ("inventory-click", [slot, button]) => {
-            let slot = slot.parse::<i16>().map_err(|_| "invalid inventory slot")?;
             let mut writer = writer.lock().await;
             let packet = {
                 let mut state = state.lock().await;
@@ -328,17 +335,17 @@ mod tests {
     fn click_uses_latest_active_window_revision() -> Result<(), String> {
         let mut state = State::default();
         state.observe(p::OPEN_SCREEN.0, &[7])?;
-        assert!(state.click(2, "left").is_err());
+        assert!(state.click("2", "left").is_err());
         state.observe(p::CONTAINER_SET_CONTENT.0, &[7, 4, 3, 0, 0, 0, 0])?;
         state.observe(p::CONTAINER_SET_SLOT.0, &[7, 5, 0, 2, 0])?;
-        let click = state.click(2, "shift-right")?;
+        let click = state.click("2", "shift-right")?;
         assert_eq!(
             (click.sync_id.0, click.revision.0, click.slot, click.button),
             (7, 5, 2, 1)
         );
         assert_eq!(click.mode, SlotActionType::QuickMove);
         state.observe(p::CONTAINER_CLOSE.0, &[7])?;
-        assert_eq!(state.click(2, "left")?.sync_id.0, 0);
+        assert_eq!(state.click("2", "left")?.sync_id.0, 0);
         Ok(())
     }
 
@@ -346,12 +353,12 @@ mod tests {
     fn outside_click_uses_protocol_pickup_sentinel() -> Result<(), String> {
         let state = State::default();
         for (button, expected) in [("left", 0), ("right", 1)] {
-            let click = state.click(-999, button)?;
+            let click = state.click("-999", button)?;
             assert_eq!((click.slot, click.button), (-999, expected));
             assert_eq!(click.mode, SlotActionType::Pickup);
         }
-        assert!(state.click(-999, "drop").is_err());
-        assert!(state.click(-1, "left").is_err());
+        assert!(state.click("-999", "drop").is_err());
+        assert!(state.click("-1", "left").is_err());
         Ok(())
     }
 }
