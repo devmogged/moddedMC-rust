@@ -378,6 +378,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::COMMANDS, 1) => ptr::from_ref(&COMMANDS).cast(),
         (abi::LIFECYCLE, 1) => ptr::from_ref(&LIFECYCLE).cast(),
+        (abi::DIMENSION_DESTINATIONS, 1) => {
+            ptr::from_ref(&crate::dimension_destinations::TABLE).cast()
+        }
         (name, version) => crate::services::lookup(name, version),
     }
 }
