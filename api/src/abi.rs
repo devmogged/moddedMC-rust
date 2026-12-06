@@ -1108,7 +1108,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
         assert_eq!(offset_of!(EntitiesV1, seat_occupant), 776);
         assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
-        assert_eq!(size_of::<EntitiesV1>(), 792);
+        assert_eq!(offset_of!(EntitiesV1, item_frame), 792);
+        assert_eq!(size_of::<EntitiesV1>(), 800);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2857,6 +2858,8 @@ pub struct EntitiesV1 {
     pub seat_occupant: unsafe extern "C" fn(EntityRef, usize) -> i32,
     /// The vehicle's native controlling passenger, or -1 when absent.
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
+    /// A loaded item frame's supporting block, outward face and displayed stack.
+    pub item_frame: unsafe extern "C" fn(EntityRef, *mut Pos, *mut u8, Sink) -> bool,
 }
 
 #[repr(C)]
@@ -4741,6 +4744,13 @@ const _: () = {
     assert!(std::mem::offset_of!(ContainerMobExtractV1, extract) == size_of::<usize>());
     assert!(size_of::<ContainerMobExtractV1>() == 2 * size_of::<usize>());
 };
+
+/// Complete v1 prefix with the optional reverse transfer.
+#[repr(C)]
+pub struct ContainerMobExtractV1Insert {
+    pub base: ContainerMobExtractV1,
+    pub insert: unsafe extern "C" fn(EntityRef, Pos, u8, u32, Str, Str, Str, Str) -> bool,
+}
 
 pub const ENTITY_CONTAINER_MOB_EXTRACT: &str = "moddedmc:entity_container_mob_extract";
 

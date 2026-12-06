@@ -339,7 +339,7 @@ unsafe fn insert_native(
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 #[allow(clippy::needless_pass_by_value)]
-pub(super) fn insert_from(
+pub fn insert_from(
     world: &pumpkin_core::world::World,
     server: &Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
@@ -415,11 +415,8 @@ fn change_native(
     if ChestLikeProperties::handles_block_id(block.id)
         && ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
     {
-        // A debit changes one physical half, so the existing single-block
+        // An exact slot changes one physical half, so a single block
         // checkpoint can journal it without a multi-block transaction.
-        if extraction.is_none() {
-            return false;
-        }
         let Some((slot, _)) = exact.as_mut() else {
             return false;
         };

@@ -5,9 +5,9 @@ use super::{
     pack2_items::{self as items, Held, sync_hand},
     random,
 };
-use fastnbt::Value;
+use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Pos, RegistrationError, Registry, containers,
     content::{self, World},
     entities::{self, Entity, EntityChange, EntityView},
     interaction::{UseMob, UseResult},
@@ -76,7 +76,8 @@ fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Hel
             return false;
         }
         let [mut phase, radius, clockwise, mut circling, limit] = saved
-            .and_then(|bytes| <[u8; 5]>::try_from(bytes).ok())
+            .as_deref()
+            .and_then(follow_progress)
             .unwrap_or_else(|| {
                 [
                     0,
@@ -141,13 +142,24 @@ fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Hel
         m.set_no_gravity(mob, true);
         fly_toward(mob, mob.view().unwrap_or(view), target, speed);
         phase = phase.wrapping_add(1) % 90;
-        mob.set_data(
-            FOLLOW,
-            &[phase, radius, clockwise, circling.saturating_add(1), limit],
-        );
+        let progress = [phase, radius, clockwise, circling.saturating_add(1), limit];
+        let progress = ByteArray::new(progress.into_iter().map(|byte| byte as i8).collect());
+        let image = MobNbt::from([("progress".into(), Value::ByteArray(progress))]);
+        if let Ok(bytes) = fastnbt::to_bytes(&image) {
+            mob.set_data(FOLLOW, &bytes);
+        }
         true
     })
     .unwrap_or(false)
+}
+
+fn follow_progress(bytes: &[u8]) -> Option<[u8; 5]> {
+    let image: MobNbt = fastnbt::from_bytes(bytes).ok()?;
+    let Value::ByteArray(progress) = image.get("progress")? else {
+        return None;
+    };
+    let values: &[i8; 5] = (&**progress).try_into().ok()?;
+    Some(values.map(|byte| byte as u8))
 }
 
 fn ride_owner(world: World<'_>, mob: Entity<'_>, state: &Held) -> bool {
@@ -259,12 +271,119 @@ fn home(world: World<'_>, pos: Pos) -> bool {
 fn perch_position(p: Pos) -> [f64; 3] {
     [p.x as f64 + 0.5, p.y as f64 + 1., p.z as f64 + 0.5]
 }
+fn deposit(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &mut Held) -> bool {
+    if state.anim_tick > 0 || state.stack.is_empty() {
+        return false;
+    }
+    let scan = state.animation == 1
+        || world.game_time().is_some_and(|now| now % 10 == 0)
+        || random(8) == 0;
+    if !scan {
+        return false;
+    }
+    let (Ok(entities), Ok(mobs), Ok(ai), Ok(containers), Ok(insertion), Some(item)) = (
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+        containers::require(),
+        containers::require_mob_insert(),
+        state.item(),
+    ) else {
+        return false;
+    };
+    let mut nearest = None;
+    for id in entities.entities_in(
+        world,
+        view.position.map(|axis| axis - 16.),
+        view.position.map(|axis| axis + 16.),
+        mob.id(),
+    ) {
+        let Some((support, face, position, distance)) = entities
+            .with_entity(world, id, |frame| {
+                let (support, face, display) = frame.item_frame()?;
+                let position = frame.view()?.position;
+                (items::item(&display).as_deref() == Some(item.as_str())
+                    && containers.at(world, support, face ^ 1).is_some())
+                .then(|| {
+                    (
+                        support,
+                        face,
+                        position,
+                        items::distance(view.position, position),
+                    )
+                })
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        if nearest
+            .as_ref()
+            .is_none_or(|(_, _, _, before)| distance < *before)
+        {
+            nearest = Some((support, face, position, distance));
+        }
+    }
+    let Some((support, face, position, distance)) = nearest else {
+        state.animation = 0;
+        return false;
+    };
+    if distance >= 2. {
+        state.animation = 1;
+        ai.stop(mob);
+        mobs.set_no_gravity(mob, true);
+        let mut destination = position;
+        if mobs.movement_collided(mob) == Some(true) {
+            destination[1] = view.position[1] + 1.;
+        }
+        fly_toward(mob, view, destination, 1.);
+        return true;
+    }
+    state.animation = 0;
+    let Some(container) = containers.at(world, support, face) else {
+        return false;
+    };
+    let mut after = state.clone();
+    after.clear();
+    after.anim_tick = 15;
+    let (Some(bytes), Some(before), Some(slots)) =
+        (after.encode(), mobs.state(mob), container.slots())
+    else {
+        return false;
+    };
+    for slot in 0..slots {
+        let expected = container.stack(slot);
+        if container
+            .insert(slot, &state.stack, true)
+            .is_some_and(|remainder| remainder.is_empty())
+            && insertion.insert(
+                mob,
+                support,
+                face,
+                slot,
+                expected.as_deref(),
+                &state.stack,
+                &before,
+                &bytes,
+            )
+        {
+            *state = after;
+            sync_hand(mob, &[]);
+            ai.stop(mob);
+            return false;
+        }
+    }
+    state.anim_tick = 20;
+    false
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
     let mut s = Held::load(mob);
     let previous_stack = s.stack.clone();
+    s.anim_tick = s.anim_tick.saturating_sub(1).max(0);
     if !s.stack.is_empty() {
         s.ticks = s.ticks.saturating_add(1);
         if eat_due(
@@ -312,15 +431,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     {
     } else if s.rest == 1 && follow_owner(world, mob, view, &s) {
         flying = true;
-    } else if s.rest == 3
+    } else if s.rest == 3 && deposit(world, mob, view, &mut s) {
+        flying = true;
+    } else if s.rest == 0
         && let Some(p) = s.perch
+        && random(120) == 0
     {
-        let dest = perch_position(p);
-        if items::distance(view.position, dest) > 1. {
-            ai.walk_to(mob, dest, 1.);
-        } else {
-            ai.stop(mob);
-        }
+        ai.walk_to(mob, perch_position(p), 1.);
     } else if random(120) == 0 {
         ai.walk_to(
             mob,
@@ -332,8 +449,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             1.,
         );
     }
-    if !flying && mob.data(FOLLOW).is_some_and(|saved| !saved.is_empty()) {
+    if (s.rest != 1 || !flying) && mob.data(FOLLOW).is_some() {
         mob.set_data(FOLLOW, &[]);
+    }
+    if !flying {
         mobs.set_no_gravity(mob, false);
     }
     if let Ok(p) = mobs::require_presentation() {
@@ -341,6 +460,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             "sitting"
         } else if flying {
             "flying"
+        } else if s.anim_tick > 0 && s.stack.is_empty() {
+            "pecking"
         } else {
             ""
         };
@@ -439,6 +560,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    containers::require_mob_insert().map_err(|_| RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, CROW)
 }
 #[cfg(test)]

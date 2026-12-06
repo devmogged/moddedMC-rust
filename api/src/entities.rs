@@ -1592,6 +1592,27 @@ impl Entity<'_> {
         (flags >= 0).then_some((flags & 1 != 0, flags & 2 != 0, flags & 4 != 0))
     }
 
+    /// Snapshot the support, outward direction and named-root saved stack of a
+    /// native item frame. Empty frames return an empty stack.
+    pub fn item_frame(self) -> Option<(crate::Pos, u8, Vec<u8>)> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, item_frame))?;
+        let mut position = crate::Pos::default();
+        let mut face = 0;
+        let mut stack = Vec::new();
+        // SAFETY: the table field, entity, and owned outputs are live for the call.
+        unsafe {
+            ((&raw const (*table).item_frame).read())(
+                self.raw,
+                &raw mut position,
+                &raw mut face,
+                crate::content::sink(&mut stack),
+            )
+        }
+        .then_some((position, face, stack))
+    }
+
     /// Checks a vanilla scoreboard tag. Returns false on hosts missing this extension.
     pub fn has_scoreboard_tag(self, tag: &str) -> bool {
         // SAFETY: the table size covers the field and the tag and entity are live for the call.

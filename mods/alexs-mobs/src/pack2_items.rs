@@ -49,6 +49,12 @@ fn int(nbt: &MobNbt, key: &str) -> i32 {
 }
 impl Held {
     pub fn load(mob: Entity<'_>) -> Self {
+        if let Ok(mobs) = mobs::require()
+            && mobs.kind(mob) == Some(super::pack2::CROW)
+            && let Some(saved) = mobs.state(mob).filter(|saved| !saved.is_empty())
+        {
+            return Self::decode(&saved);
+        }
         mob.data("alexsmobs:pack2_held")
             .as_deref()
             .map_or_else(Self::default, Self::decode)
@@ -75,8 +81,15 @@ impl Held {
         }
     }
     pub fn save(&self, mob: Entity<'_>) -> bool {
-        self.encode()
-            .is_some_and(|bytes| mob.set_data("alexsmobs:pack2_held", &bytes))
+        self.encode().is_some_and(|bytes| {
+            if let Ok(mobs) = mobs::require()
+                && mobs.kind(mob) == Some(super::pack2::CROW)
+            {
+                mobs.set_state(mob, &bytes)
+            } else {
+                mob.set_data("alexsmobs:pack2_held", &bytes)
+            }
+        })
     }
     pub fn encode(&self) -> Option<Vec<u8>> {
         let mut nbt = MobNbt::from([

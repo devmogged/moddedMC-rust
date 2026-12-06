@@ -231,6 +231,45 @@ impl MobExtract {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobInsert(&'static abi::ContainerMobExtractV1Insert);
+
+pub fn require_mob_insert() -> Result<MobInsert, InterfaceUnavailable> {
+    // SAFETY: the checked table includes the complete optional extension.
+    unsafe { crate::require_interface(abi::CONTAINER_MOB_EXTRACT, 1) }.map(MobInsert)
+}
+
+impl MobInsert {
+    /// Journal a native container slot insertion with the exact mod mob state change.
+    /// The caller accounts for the complete offered stack in the replacement mob state.
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert(
+        self,
+        mob: crate::entities::Entity<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_stack: Option<&[u8]>,
+        offered: &[u8],
+        before: &[u8],
+        after: &[u8],
+    ) -> bool {
+        // SAFETY: the entity and byte slices are borrowed for the synchronous call.
+        unsafe {
+            (self.0.insert)(
+                mob.raw(),
+                position,
+                face,
+                slot,
+                abi::Str::new(expected_stack.unwrap_or_default()),
+                abi::Str::new(offered),
+                abi::Str::new(before),
+                abi::Str::new(after),
+            )
+        }
+    }
+}
+
 /// Opt-in durable extraction into a registered saved-data stack key.
 #[derive(Clone, Copy)]
 pub struct JournaledExtract(&'static abi::JournaledContainerExtractV1);

@@ -3222,10 +3222,14 @@ unsafe extern "C" fn compare_state_archive(
     .is_some()
 }
 
-pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1 = abi::ContainerMobExtractV1 {
-    size: size_of::<abi::ContainerMobExtractV1>(),
-    extract: compare_state_container,
-};
+pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1Insert =
+    abi::ContainerMobExtractV1Insert {
+        base: abi::ContainerMobExtractV1 {
+            size: size_of::<abi::ContainerMobExtractV1Insert>(),
+            extract: compare_state_container,
+        },
+        insert: compare_state_container_insert,
+    };
 
 mod entity_container;
 pub use entity_container::ENTITY_CONTAINER_MOB_EXTRACT;
@@ -3242,6 +3246,13 @@ enum StateDebit<'a> {
         slot: u32,
         stack: pumpkin_data::item_stack::ItemStack,
         amount: u8,
+    },
+    Insert {
+        position: abi::Pos,
+        face: u8,
+        slot: u32,
+        expected: pumpkin_data::item_stack::ItemStack,
+        offered: pumpkin_data::item_stack::ItemStack,
     },
     Entity {
         source: &'a dyn EntityBase,
@@ -3305,6 +3316,65 @@ unsafe extern "C" fn compare_state_container(
         },
     )
     .is_some()
+}
+
+unsafe extern "C" fn compare_state_container_insert(
+    raw: EntityRef,
+    position: abi::Pos,
+    face: u8,
+    slot: u32,
+    expected_stack: Str,
+    offered: Str,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    use pumpkin_data::item_stack::ItemStack;
+    // SAFETY: entity and byte slices are borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    if (expected_stack.len != 0 && expected_stack.ptr.is_null())
+        || offered.len == 0
+        || offered.ptr.is_null()
+        || expected.len > MAX_STATE_BYTES
+        || replacement.len > MAX_STATE_BYTES
+        || replacement.ptr.is_null()
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    let Some(offered) = crate::stacks::read_stack(offered).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    let expected_stack = if expected_stack.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = crate::stacks::read_stack(expected_stack) {
+        stack
+    } else {
+        return false;
+    };
+    // SAFETY: each nonempty buffer was checked and is borrowed for the ABI call.
+    let expected = if expected.len == 0 {
+        &[]
+    } else {
+        unsafe { expected.bytes() }
+    };
+    let replacement = unsafe { replacement.bytes() };
+    expected != replacement
+        && journal_state(
+            base.get_entity(),
+            expected,
+            replacement,
+            StateDebit::Insert {
+                position,
+                face,
+                slot,
+                expected: expected_stack,
+                offered,
+            },
+        )
+        .is_some()
 }
 
 #[allow(clippy::too_many_lines)]
@@ -3456,6 +3526,27 @@ fn journal_state(
                 slot,
                 stack,
                 amount,
+                edit,
+                &mut storage,
+            ) {
+                return None;
+            }
+        }
+        StateDebit::Insert {
+            position,
+            face,
+            slot,
+            expected,
+            offered,
+        } => {
+            if !crate::containers::insert_from(
+                &world,
+                &server,
+                &gate,
+                position,
+                face,
+                Some((slot, expected)),
+                &offered,
                 edit,
                 &mut storage,
             ) {

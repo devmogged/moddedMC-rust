@@ -1551,6 +1551,54 @@ pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32
         .map_or(-1, |rider| rider.entity_id)
 }
 
+pub unsafe extern "C" fn item_frame(
+    raw: abi::EntityRef,
+    support: *mut abi::Pos,
+    face: *mut u8,
+    out: abi::Sink,
+) -> bool {
+    use pumpkin_core::entity::decoration::item_frame::ItemFrameEntity;
+    // SAFETY: entity and writable outputs are borrowed during the call.
+    let (Some(frame), Some(support), Some(face)) = (
+        unsafe { entity(raw) }.and_then(|base| base.cast_any().downcast_ref::<ItemFrameEntity>()),
+        unsafe { support.as_mut() },
+        unsafe { face.as_mut() },
+    ) else {
+        return false;
+    };
+    let base = frame.get_entity();
+    if base.is_removed() {
+        return false;
+    }
+    let outward = frame.get_facing();
+    let block = base.block_pos.load().offset(outward.opposite().to_offset());
+    let bytes = frame
+        .get_item()
+        .to_nbt()
+        .map(|stack| Nbt::from(stack).write_canonical());
+    if bytes
+        .as_ref()
+        .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+    {
+        return false;
+    }
+    *support = abi::Pos {
+        x: block.0.x,
+        y: block.0.y,
+        z: block.0.z,
+    };
+    *face = outward.to_index();
+    // SAFETY: the output bytes are valid until the synchronous callback returns.
+    unsafe {
+        (out.put)(
+            out.ctx,
+            0,
+            abi::Str::new(bytes.as_deref().unwrap_or_default()),
+        )
+    };
+    true
+}
+
 pub unsafe extern "C" fn controlling_passenger(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is live for the callback.
     (unsafe { entity(raw) })
