@@ -20,6 +20,7 @@ mod cave_supplies;
 mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
+mod cave_wood_doors;
 mod discovery;
 mod discs;
 mod face_decor;
@@ -32,6 +33,7 @@ mod magnetic_nodes;
 mod neodymium;
 mod ores;
 mod paintings;
+mod pewen_branch;
 mod plants;
 mod primordial_flora;
 mod primordial_materials;
@@ -99,6 +101,7 @@ impl Mod for AlexsCaves {
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::SupportFaces)?;
+        content.require_extension(WorldExtension::CollisionShape)?;
         moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
         fluid_world::require_native()?;
@@ -134,6 +137,7 @@ impl Mod for AlexsCaves {
         formations::register(content, physics, light, registry)?;
         toxic_materials::register(content, physics, light, registry)?;
         wood_fixtures::register(content, physics, registry)?;
+        cave_wood_doors::register(content, physics, registry)?;
         paintings::register(content, physics, registry)?;
         attached_plants::register(content, physics, registry)?;
         bone::register(content, physics, registry)?;
@@ -141,6 +145,7 @@ impl Mod for AlexsCaves {
         cave_vines::register(content, physics, light, registry)?;
         cave_tubes::register(content, physics, registry)?;
         primordial_plants::register(content, physics, registry)?;
+        pewen_branch::register(content, physics, registry)?;
         primordial_flora::register(content, physics, registry)?;
         discs::register(registry)?;
         static_materials::register(items, registry)?;
@@ -224,6 +229,7 @@ fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
         .or_else(|| formations::select(&placement))
         .or_else(|| attached_plants::select(&placement))
         .or_else(|| primordial_flora::select(&placement))
+        .or_else(|| pewen_branch::select(&placement))
         .or_else(|| bone::select(&placement))
         .or_else(|| cave_devices::select(&placement))
         .or_else(|| cave_connections::select(&placement))
@@ -245,6 +251,7 @@ fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
         .or_else(|| face_decor::survives(world, pos, state))
         .or_else(|| primordial_plants::survives(world, pos, state))
         .or_else(|| primordial_flora::survives(world, pos, state))
+        .or_else(|| pewen_branch::survives(world, pos, state))
         .or_else(|| cave_clusters::survives(world, pos, state))
         .or_else(|| cave_vines::survives(world, pos, state))
         .or_else(|| cave_tubes::survives(world, pos, state))
@@ -270,6 +277,7 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| plants::update_shape(&update))
         .or_else(|| primordial_plants::update_shape(&update))
         .or_else(|| primordial_flora::update_shape(&update))
+        .or_else(|| pewen_branch::update_shape(&update))
         .or_else(|| attached_plants::update_shape(&update))
         .or_else(|| cave_devices::update_shape(&update))
         .or_else(|| cave_connections::update_shape(&update))
