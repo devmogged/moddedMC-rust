@@ -136,6 +136,7 @@ struct Session {
     roll_landing: bool,
     idle: bool,
     roll: Roll,
+    raevyx_pitch: RiderPitch,
 }
 
 impl Session {
@@ -148,6 +149,60 @@ impl Session {
             ..Self::default()
         }
     }
+}
+
+#[derive(Default)]
+struct RiderPitch {
+    input: f64,
+    angle: f64,
+    vertical_smoothing: bool,
+}
+
+impl RiderPitch {
+    fn tick(&mut self, input: &Input, landing: bool) {
+        let vertical = input.up != input.down;
+        let releasing = self.vertical_smoothing && !vertical && !input.key_pitch;
+        let active = input.raw_forward.abs() > 0.01 || input.raw_strafe.abs() > 0.01;
+        let raw = if input.key_pitch || active || vertical {
+            -rider_pitch(input, input.key_pitch).to_radians()
+        } else {
+            0.0
+        };
+        let (memory, blend) = if vertical || releasing {
+            (0.72, 0.24)
+        } else {
+            (0.20, 0.62)
+        };
+        if input.key_pitch || active || vertical || releasing {
+            self.input = self.input * memory + raw * (1.0 - memory);
+        } else {
+            self.input = 0.0;
+        }
+        let target = if landing {
+            -35.0_f64.to_radians()
+        } else {
+            self.input
+        };
+        self.angle += (target - self.angle) * blend;
+        if self.angle.abs() < 0.001 {
+            self.angle = 0.0;
+        }
+        self.vertical_smoothing = vertical
+            || self.vertical_smoothing
+                && !input.up
+                && !input.down
+                && (self.angle - target).abs() > 0.01;
+    }
+}
+
+pub(crate) fn raevyx_pitch(id: i32, now: u64) -> Option<f64> {
+    SESSIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(&id)
+        .filter(|s| s.airborne && now.saturating_sub(s.tick) <= 1)
+        .map(|s| s.raevyx_pitch.angle)
 }
 
 #[derive(Default)]
@@ -396,6 +451,7 @@ fn steer(current: [f64; 3], to: [f64; 3], yaw: f64, speed: f64, turn: f64) -> [f
     .map(|x| x * speed)
 }
 
+#[derive(Default)]
 pub(crate) struct Input {
     pub strafe: f64,
     pub forward: f64,
@@ -457,6 +513,9 @@ pub(crate) fn motion(
     }
     session.tick = now;
     session.diving = false;
+    if input.grounded || input.wet || now < session.takeoff_until {
+        session.raevyx_pitch = RiderPitch::default();
+    }
     if input.grounded {
         session.roll = Roll::default();
         session.roll_landing = false;
@@ -638,6 +697,10 @@ pub(crate) fn motion(
     let key_pitch = input.key_pitch;
     let flying = !input.grounded;
     session.diving = rider_diving(&input);
+    let raevyx_landing = now < session.landing_blend_until;
+    if raevyx && flying && !input.wet && now >= session.takeoff_until {
+        session.raevyx_pitch.tick(&input, raevyx_landing);
+    }
     let mut velocity =
         velocity_with_pitch_mode(p, &mut session.throttle, current, input, takeoff, key_pitch);
     if recovering {
@@ -645,8 +708,8 @@ pub(crate) fn motion(
         // standard ground-takeoff boost.
         velocity[1] = velocity[1].max(0.11);
     }
-    if kind == "saintsdragons:raevyx" {
-        velocity = raevyx_flight_physics(velocity, flying, now < session.landing_blend_until);
+    if raevyx {
+        velocity = raevyx_flight_physics(velocity, flying, raevyx_landing);
     }
     session.water_flight = WaterFlight {
         previous: velocity,
@@ -661,6 +724,24 @@ fn raevyx_flight_physics(mut velocity: [f64; 3], flying: bool, landing: bool) ->
         velocity[1] *= 0.6;
     }
     velocity
+}
+
+#[test]
+fn raevyx_key_pitch_follows_vertical_keys_and_ignores_mouse_pitch() {
+    let input = Input {
+        key_pitch: true,
+        pitch: 80.0,
+        up: true,
+        ..Input::default()
+    };
+    let mut pitch = RiderPitch::default();
+    pitch.tick(&input, false);
+    assert!((pitch.angle - 25_f64.to_radians() * 0.28 * 0.24).abs() < 1e-10);
+    pitch.tick(&Input { up: false, ..input }, false);
+    assert!(pitch.angle > 0.0 && pitch.angle < 25_f64.to_radians());
+    let mut idle = RiderPitch::default();
+    idle.tick(&Input { up: false, ..input }, false);
+    assert_eq!(idle.angle, 0.0);
 }
 
 #[test]
@@ -786,15 +867,8 @@ pub(crate) fn volitans_velocity(
     velocity_with_pitch_mode(p, throttle, current, input, None, key_pitch)
 }
 
-fn velocity_with_pitch_mode(
-    p: Settings,
-    throttle: &mut Throttle,
-    current: [f64; 3],
-    i: Input,
-    takeoff: Option<(f64, f64)>,
-    key_pitch: bool,
-) -> [f64; 3] {
-    let pitch_degrees = if key_pitch {
+fn rider_pitch(i: &Input, key_pitch: bool) -> f64 {
+    if key_pitch {
         if i.up {
             -25.0
         } else if i.down {
@@ -804,7 +878,18 @@ fn velocity_with_pitch_mode(
         }
     } else {
         biased_pitch(i.pitch, i.forward, i.up, i.down)
-    };
+    }
+}
+
+fn velocity_with_pitch_mode(
+    p: Settings,
+    throttle: &mut Throttle,
+    current: [f64; 3],
+    i: Input,
+    takeoff: Option<(f64, f64)>,
+    key_pitch: bool,
+) -> [f64; 3] {
+    let pitch_degrees = rider_pitch(&i, key_pitch);
     let pitch = pitch_degrees.to_radians();
     let yaw = i.yaw.to_radians();
     let active = i.forward.abs() > 0.01 || i.strafe.abs() > 0.01;

@@ -156,7 +156,8 @@ pub(crate) fn raevyx_visual_angles(
 ) -> (f64, f64) {
     let now = moddedmc_api::tick_count();
     let rider_clip = crate::rider_flight::visual_clip(mob.id(), now);
-    let rider_flying = crate::rider_flight::airborne(mob.id(), now);
+    let rider_pitch = crate::rider_flight::raevyx_pitch(mob.id(), now);
+    let rider_flying = rider_pitch.is_some();
     let flight = crate::combat_raevyx::visual_combat_landing(mob, now)
         .or_else(|| crate::flight::landing(mob.id()));
     let flying = rider_flying || flight.is_some();
@@ -175,13 +176,11 @@ pub(crate) fn raevyx_visual_angles(
         );
         if view.on_ground || !flying || rider_clip == Some("takeoff") {
             c.raevyx_pitch = 0.0;
+        } else if let Some(pitch) = rider_pitch {
+            c.raevyx_pitch = pitch;
         } else {
-            let (target, blend) = if rider_flying {
-                (if landing { -35_f64.to_radians() } else { 0.0 }, 0.62)
-            } else {
-                (raevyx_ai_pitch_target(view.motion, landing), 0.34)
-            };
-            c.raevyx_pitch += (target - c.raevyx_pitch) * blend;
+            let target = raevyx_ai_pitch_target(view.motion, landing);
+            c.raevyx_pitch += (target - c.raevyx_pitch) * 0.34;
             if c.raevyx_pitch.abs() < 0.001 {
                 c.raevyx_pitch = 0.0;
             }

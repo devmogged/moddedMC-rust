@@ -1293,8 +1293,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
    released burrow dust and controller locks, and UUID-based projectile observations. Remaining fidelity includes
-   Ignivorus airborne selection and animated melee targeting, exact Raevyx beam alignment and key-pitch behavior,
+   Ignivorus airborne selection and animated melee targeting, exact Raevyx beam alignment,
    Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
+   Mounted Raevyx now samples visual pitch from the flight controller, including key-pitch mode,
+   vertical-input smoothing, and landing. Verify the resulting pose on a client.
 8. **Family, sleep and roosts** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Maternal landing priority, native roost containment and defense, saved sleep pressure and command recovery
    are implemented. The [family scenario](../tests/scenarios/p2-family-spawn.txt) confirmed
