@@ -220,7 +220,9 @@ fn open_gate(
     let sound = match gate.block {
         "minecraft:bamboo_fence_gate" => "bamboo_wood_fence_gate",
         "minecraft:cherry_fence_gate" => "cherry_wood_fence_gate",
-        "minecraft:crimson_fence_gate" | "minecraft:warped_fence_gate" => "nether_wood_fence_gate",
+        "minecraft:crimson_fence_gate"
+        | "minecraft:warped_fence_gate"
+        | "quark:nether_brick_fence_gate" => "nether_wood_fence_gate",
         _ => "fence_gate",
     };
     effects.play_sound(
