@@ -74,7 +74,8 @@ impl Decoder {
             p::SET_ENTITY_LINK => {
                 entities.push(self.entity(body.get_i32_be().map_err(|e| e.to_string())?));
                 let holder = body.get_i32_be().map_err(|e| e.to_string())?;
-                entities.push(if holder == 0 {
+                // Pumpkin sends -1 when removing a leash.
+                entities.push(if matches!(holder, -1 | 0) {
                     Entity::Absent
                 } else {
                     self.entity(holder)
@@ -373,7 +374,7 @@ pub fn compare(check: &mut Check<'_>, bot: &str, reference: &[Packet], subject: 
 
 #[cfg(test)]
 mod tests {
-    use pumpkin_protocol::{ClientPacket as _, VarInt};
+    use pumpkin_protocol::{ClientPacket as _, VarInt, java::client::play::CSetEntityLink};
     use pumpkin_util::math::vector3::Vector3;
 
     use super::*;
@@ -395,6 +396,44 @@ mod tests {
             .write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
             .map_err(|e| e.to_string())?;
         Ok(bytes)
+    }
+
+    #[test]
+    fn normalizes_entity_link_detach_sentinels_only() -> Result<(), String> {
+        let mut decoder = Decoder::default();
+        decoder.packet(p::ADD_ENTITY.0, &entity(11, 1., 1)?)?;
+        decoder.packet(p::ADD_ENTITY.0, &entity(22, 2., 2)?)?;
+        let attached = Entity::Spawn {
+            kind: 1,
+            pos: [1., 151., 1.].map(f64::to_bits),
+            index: 1,
+        };
+        let holder = Entity::Spawn {
+            kind: 1,
+            pos: [2., 151., 1.].map(f64::to_bits),
+            index: 1,
+        };
+        for (raw_holder, expected_holder) in [
+            (0, Entity::Absent),
+            (-1, Entity::Absent),
+            (22, holder),
+            (-2, Entity::Unseen(-2)),
+        ] {
+            let mut bytes = Vec::new();
+            CSetEntityLink::new(11, raw_holder, true)
+                .write_packet_data(&mut bytes, &CURRENT_MC_VERSION)
+                .map_err(|e| e.to_string())?;
+            assert_eq!(
+                decoder.packet(p::SET_ENTITY_LINK.0, &bytes)?,
+                Some(Packet {
+                    kind: p::SET_ENTITY_LINK.0,
+                    entities: vec![attached.clone(), expected_holder],
+                    data: Vec::new(),
+                }),
+                "holder {raw_holder}",
+            );
+        }
+        Ok(())
     }
 
     #[test]
