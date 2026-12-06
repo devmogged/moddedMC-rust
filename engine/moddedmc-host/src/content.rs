@@ -134,6 +134,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_content_block_loot,
     on_active_entity_tick_end,
     set_multipart_model,
+    set_collision_envelope,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2040,6 +2041,7 @@ pub struct RegisteredState {
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
     outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
     collision_callback: Option<abi::ContentCollisionShape>,
+    collision_envelope: Option<pumpkin_util::math::boundingbox::BoundingBox>,
     pub(crate) visual: content_pack::StateAssets,
 }
 
@@ -2544,6 +2546,37 @@ unsafe extern "C" fn set_state_shapes(
     code::OK
 }
 
+unsafe extern "C" fn set_collision_envelope(
+    reg: Reg,
+    selector: Str,
+    envelope: *const abi::CollisionBox,
+) -> i32 {
+    // SAFETY: the registry, selector and envelope are borrowed for registration.
+    let (staging, selector, Some(envelope)) = (
+        unsafe { native::staging(reg) },
+        unsafe { selector.str() },
+        unsafe { envelope.as_ref() },
+    ) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staged_exact_state(&mut staging.content, selector) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.collision_callback.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if state.collision_envelope.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let Some(envelope) =
+        fractional_shape(std::slice::from_ref(envelope)).and_then(|mut bounds| bounds.pop())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    state.collision_envelope = Some(envelope);
+    code::OK
+}
+
 fn entity_collision_shape(
     world: &World,
     position: BlockPos,
@@ -2647,6 +2680,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             shape,
             outline_shape: None,
             collision_callback: None,
+            collision_envelope: None,
             visual: content_pack::StateAssets {
                 model: model.into(),
                 rotating_model: rotating.into(),
@@ -6161,6 +6195,9 @@ fn open_registry(
             }
             if let Some(outline) = &definition.outline_shape {
                 registry.set_outline_shape(state.id, outline.clone())?;
+            }
+            if let Some(envelope) = &definition.collision_envelope {
+                registry.include_collision_envelope(envelope);
             }
         }
         if let Some(ids) = &block.copper_ids {
@@ -12967,6 +13004,7 @@ mod tests {
                     shape: Vec::new(),
                     outline_shape: None,
                     collision_callback: None,
+                    collision_envelope: None,
                     face_support: None,
                     connections: None,
                     predicates: None,
@@ -13325,6 +13363,7 @@ mod tests {
             shape: Vec::new(),
             outline_shape: None,
             collision_callback: None,
+            collision_envelope: None,
             visual: crate::content_pack::StateAssets {
                 model: format!("test:block/cube_{index}"),
                 rotating_model: if index.is_multiple_of(2) {

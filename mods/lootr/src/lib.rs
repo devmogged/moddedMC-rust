@@ -122,6 +122,7 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::StructureBounds)?;
         content.require_block_material()?;
         content.require_state_shapes()?;
+        content.require_collision_envelope()?;
         content.require_comparator_output()?;
         content.require_sneak_use()?;
         content.require_external_nbt_events()?;

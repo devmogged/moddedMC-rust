@@ -88,7 +88,8 @@ abstract class CarrierShapeMixin {
 
     @Inject(method = "hasLargeCollisionShape", at = @At("HEAD"), cancellable = true)
     private void moddedmc$largeCollision(CallbackInfoReturnable<Boolean> result) {
-        if (Companion.carrierMayHaveLargeCollision((BlockState)(Object)this)) {
+        var state = (BlockState)(Object)this;
+        if (NativeContainerPresentation.shulkerMayExtend(state) || Companion.carrierMayHaveLargeCollision(state)) {
             result.setReturnValue(true);
         }
     }

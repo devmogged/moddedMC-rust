@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -36,12 +37,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Native vanilla geometry for companion-rendered containers. */
 public final class NativeContainerPresentation {
     private static final Map<BlockPos, View> VIEWS = new HashMap<>();
     private static final Map<BlockPos, BlockState> HIDDEN = new ConcurrentHashMap<>();
+    private static final Set<BlockState> SHULKER_CARRIERS = ConcurrentHashMap.newKeySet();
     private static final VoxelShape BROKEN_POT = Block.box(1, 0, 1, 15, 8, 15);
 
     private static final class View {
@@ -107,6 +110,7 @@ public final class NativeContainerPresentation {
                     view = new View(source, new ShulkerBoxBlockEntity(pos, state), tick);
                 }
                 setOpen(view, data.get("shulker_open").getAsBoolean(), tick);
+                SHULKER_CARRIERS.add(source);
             } else if (data.has("chest_open") && direction.getAxis().isHorizontal()) {
                 var block = switch (kind.getPath()) {
                     case "chest" -> Blocks.CHEST;
@@ -138,6 +142,17 @@ public final class NativeContainerPresentation {
     }
 
     public static VoxelShape contextualShape(BlockPos pos, BlockState state, CollisionContext context) {
+        if (shulkerMayExtend(state)) {
+            var view = VIEWS.get(pos);
+            if (view != null && view.source == state && view.entity instanceof ShulkerBoxBlockEntity shulker) {
+                var facing = shulker.getBlockState().getValue(BlockStateProperties.FACING);
+                float extent = view.progress(shulker.getLevel().getGameTime(), 0) / 2;
+                return Shapes.box(Math.min(0, facing.getStepX() * extent),
+                        Math.min(0, facing.getStepY() * extent), Math.min(0, facing.getStepZ() * extent),
+                        1 + Math.max(0, facing.getStepX() * extent), 1 + Math.max(0, facing.getStepY() * extent),
+                        1 + Math.max(0, facing.getStepZ() * extent));
+            }
+        }
         if (!(context instanceof EntityCollisionContext collision)) return null;
         var entity = collision.getEntity();
         if (entity == null) return null;
@@ -146,6 +161,10 @@ public final class NativeContainerPresentation {
                 || entity.level() != view.entity.getLevel()) return null;
         return entity instanceof ItemEntity || (view.claimed && entity == Minecraft.getInstance().player)
                 ? BROKEN_POT : null;
+    }
+
+    public static boolean shulkerMayExtend(BlockState state) {
+        return SHULKER_CARRIERS.contains(state);
     }
 
     public static boolean claimedPot(DecoratedPotRenderState state) {
@@ -203,6 +222,7 @@ public final class NativeContainerPresentation {
     static void clear() {
         VIEWS.clear();
         HIDDEN.clear();
+        SHULKER_CARRIERS.clear();
     }
 
     public static boolean hideBaked(BlockPos pos, BlockState state) {

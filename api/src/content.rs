@@ -1845,6 +1845,34 @@ impl Content {
         })
     }
 
+    pub fn require_collision_envelope(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_collision_envelope))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_collision_envelope",
+                version: 1,
+            })
+    }
+
+    /// Declare the outer bounds of all boxes the state's movement callback can return.
+    /// Register the callback with `set_state_shapes` first.
+    pub fn set_collision_envelope(
+        self,
+        reg: &mut Registry<'_>,
+        selector: &str,
+        envelope: &CollisionBox,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_collision_envelope))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field is size checked and the envelope is borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_collision_envelope).read())(reg.reg, s(selector), envelope)
+        })
+    }
+
     /// Require itemless block registration before staging blocks.
     pub fn require_block_itemless(self) -> Result<(), InterfaceUnavailable> {
         self.0
