@@ -183,15 +183,20 @@ fn save_color(mob: Entity<'_>, color: i8) -> bool {
     mobs.set_state(mob, &state)
 }
 
+pub(super) fn color(mob: Entity<'_>) -> i8 {
+    mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.state(mob))
+        .and_then(|bytes| fastnbt::from_bytes::<State>(&bytes).ok())
+        .unwrap_or_default()
+        .color
+}
+
 fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(mobs), Ok(presentation)) = (mobs::require(), mobs::require_presentation()) else {
+    let Ok(presentation) = mobs::require_presentation() else {
         return;
     };
-    let state = mobs
-        .state(mob)
-        .and_then(|bytes| fastnbt::from_bytes::<State>(&bytes).ok())
-        .unwrap_or_default();
-    let variant = usize::try_from(state.color)
+    let variant = usize::try_from(color(mob))
         .ok()
         .and_then(|index| super::caps::COLORS.get(index))
         .map_or("blue", |&(id, _)| id);
