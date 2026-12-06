@@ -1,0 +1,43 @@
+package dev.moddedmc.companion.mixin;
+
+import dev.moddedmc.companion.PlayerActions;
+import java.util.List;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.screens.Screen;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Screen.class)
+abstract class InventoryWidgetMixin {
+    @Shadow protected abstract <T extends GuiEventListener & Renderable & NarratableEntry> T addRenderableWidget(T widget);
+
+    @Unique private List<PlayerActions.InventoryWidget> moddedmc$inventoryWidgets;
+
+    @Inject(method = {"init(II)V", "rebuildWidgets"}, at = @At("TAIL"))
+    private void moddedmc$addInventoryWidgets(CallbackInfo ci) {
+        if (moddedmc$inventoryWidgets == null) {
+            moddedmc$inventoryWidgets = PlayerActions.inventoryWidgets((Screen) (Object) this);
+            moddedmc$inventoryWidgets.forEach(this::addRenderableWidget);
+        }
+    }
+
+    @Inject(method = "clearWidgets", at = @At("TAIL"))
+    private void moddedmc$clearInventoryWidgets(CallbackInfo ci) {
+        moddedmc$inventoryWidgets = null;
+    }
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void moddedmc$positionInventoryWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+                                                   float delta, CallbackInfo ci) {
+        if (moddedmc$inventoryWidgets != null) {
+            moddedmc$inventoryWidgets.forEach(PlayerActions.InventoryWidget::updatePosition);
+        }
+    }
+}
