@@ -376,7 +376,7 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
     if v.kind & entities::ENTITY_LIVING == 0
         || v.kind & entities::ENTITY_PLAYER != 0
         || b.max[1] - b.min[1] > 1.
-        || tagged("entity_type", IGNORE_TAG, e.type_id())
+        || tagged("entity_type", IGNORE_TAG, e.registry_id())
     {
         return false;
     }
@@ -385,7 +385,7 @@ fn food_kind(s: &State, e: Entity<'_>) -> bool {
     mobs::require()
         .ok()
         .and_then(|m| m.kind(e))
-        .map_or(e.type_id() == "minecraft:villager", |kind| {
+        .map_or(e.registry_id() == "minecraft:villager", |kind| {
             kind != KIND && !tagged("entity_type", IGNORE_TAG, kind)
         })
 }
@@ -460,11 +460,9 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
     }
     let mut next = s.clone();
     if s.size == 2 {
-        let Some(kind) = mobs::require()
-            .ok()
-            .and_then(|m| m.kind(prey))
-            .or_else(|| (prey.type_id() == "minecraft:villager").then_some("minecraft:villager"))
-        else {
+        let Some(kind) = mobs::require().ok().and_then(|m| m.kind(prey)).or_else(|| {
+            (prey.registry_id() == "minecraft:villager").then_some("minecraft:villager")
+        }) else {
             return;
         };
         let Some(nbt) = mobs::require_storage().ok().and_then(|st| st.save(prey)) else {

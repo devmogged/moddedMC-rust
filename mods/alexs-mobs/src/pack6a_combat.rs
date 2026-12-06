@@ -217,7 +217,7 @@ fn shark_avoid(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let guardian = super::pack2_items::nearest(world, mob, 8., |e| {
-        e.type_id() == "minecraft:guardian" && e.flags() & entities::ENTITY_ALIVE != 0
+        e.registry_id() == "minecraft:guardian" && e.flags() & entities::ENTITY_ALIVE != 0
     });
     match phase {
         goal_phase::CAN_START | goal_phase::CONTINUE => guardian.is_some(),
@@ -338,7 +338,7 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                             tags.contains(
                                 "entity_type",
                                 "alexsmobs:orca_targets",
-                                kind.unwrap_or_else(|| target.type_id()),
+                                kind.unwrap_or_else(|| target.registry_id()),
                             )
                         });
                     let age = if whale_roll && kind == Some(super::cachalot_whale::KIND) {
@@ -382,7 +382,7 @@ fn select_target(world: World<'_>, hunter: Entity<'_>, state: &mut State) {
                 let Some(Some((uuid, pos, priority))) = entities.with_entity(world, id, |target| {
                     let (uuid, pos) = candidate(mobs, hunter, target)?;
                     let kind = mobs.kind(target);
-                    let carrier = target.type_id();
+                    let carrier = target.registry_id();
                     let priority = if rolls[0]
                         && mobs.health(target).is_some_and(|(hp, max)| hp <= max / 2.0)
                     {
@@ -917,7 +917,10 @@ fn orca_melee(world: World<'_>, orca: Entity<'_>, state: &mut State) {
                 .attribute_value("minecraft:attack_damage")
                 .unwrap_or(10.0)
                 .trunc() as f32;
-            if matches!(target.type_id(), "minecraft:drowned" | "minecraft:guardian") {
+            if matches!(
+                target.registry_id(),
+                "minecraft:drowned" | "minecraft:guardian"
+            ) {
                 damage *= 2.0;
             }
             if ai.attack(world, orca, state.target, damage)
@@ -992,7 +995,7 @@ fn orca_swim(phase: u32, world: World<'_>, orca: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        orca.set_data(ORCA_SWIM_PLAYER, &[]);
+        orca.set_opaque_data(ORCA_SWIM_PLAYER, &[]);
         ai.stop(orca);
         return false;
     }
@@ -1028,9 +1031,9 @@ fn orca_swim(phase: u32, world: World<'_>, orca: Entity<'_>) -> bool {
         let mut bytes = [0; 20];
         bytes[..4].copy_from_slice(&id.to_le_bytes());
         bytes[4..].copy_from_slice(&uuid);
-        return orca.set_data(ORCA_SWIM_PLAYER, &bytes);
+        return orca.set_opaque_data(ORCA_SWIM_PLAYER, &bytes);
     }
-    let Some(bytes) = orca.data(ORCA_SWIM_PLAYER).filter(|b| b.len() == 20) else {
+    let Some(bytes) = orca.opaque_data(ORCA_SWIM_PLAYER).filter(|b| b.len() == 20) else {
         return false;
     };
     let id = i32::from_le_bytes(bytes[..4].try_into().unwrap());

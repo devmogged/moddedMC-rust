@@ -22,7 +22,7 @@ struct Link {
 
 impl Link {
     fn load(mob: Entity<'_>) -> Option<Self> {
-        let bytes: [u8; 18] = mob.data(HEAD)?.try_into().ok()?;
+        let bytes: [u8; 18] = mob.opaque_data(HEAD)?.try_into().ok()?;
         Some(Self {
             head: bytes[..16].try_into().ok()?,
             speed_step: bytes[16],
@@ -35,7 +35,7 @@ impl Link {
         bytes[..16].copy_from_slice(&self.head);
         bytes[16] = self.speed_step;
         bytes[17] = self.grace;
-        mob.set_data(HEAD, &bytes)
+        mob.set_opaque_data(HEAD, &bytes)
     }
 
     fn speed(self) -> f64 {
@@ -85,7 +85,9 @@ fn snapshot(mob: Entity<'_>) -> Option<Gorilla> {
         position: mob.view()?.position,
         silverback: super::pack3::silverback(mob),
         head: Link::load(mob).map(|link| link.head),
-        trail: mob.data(TRAIL).and_then(|bytes| bytes.try_into().ok()),
+        trail: mob
+            .opaque_data(TRAIL)
+            .and_then(|bytes| bytes.try_into().ok()),
     })
 }
 
@@ -138,11 +140,11 @@ fn follow_position(origin: [f64; 3], head: [f64; 3]) -> [f64; 3] {
 fn leave(world: World<'_>, mob: Entity<'_>, uuid: Uuid) {
     if let Some(link) = Link::load(mob) {
         with_gorilla(world, link.head, |head| {
-            if head.data(TRAIL).as_deref() == Some(uuid.as_slice()) {
-                head.set_data(TRAIL, &[]);
+            if head.opaque_data(TRAIL).as_deref() == Some(uuid.as_slice()) {
+                head.set_opaque_data(TRAIL, &[]);
             }
         });
-        mob.set_data(HEAD, &[]);
+        mob.set_opaque_data(HEAD, &[]);
     }
 }
 
@@ -167,7 +169,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::STOP {
         leave(world, mob, own.uuid);
-        mob.set_data(RESET_SPEED, &[1]);
+        mob.set_opaque_data(RESET_SPEED, &[1]);
         ai.stop(mob);
         return false;
     }
@@ -205,7 +207,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         let link = Link {
             head: head.uuid,
-            speed_step: if mob.data(RESET_SPEED).as_deref() == Some(&[1]) {
+            speed_step: if mob.opaque_data(RESET_SPEED).as_deref() == Some(&[1]) {
                 5
             } else {
                 0
@@ -215,10 +217,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if !link.save(mob) {
             return false;
         }
-        let joined = with_gorilla(world, head.uuid, |entity| entity.set_data(TRAIL, &own.uuid))
-            == Some(true);
+        let joined = with_gorilla(world, head.uuid, |entity| {
+            entity.set_opaque_data(TRAIL, &own.uuid)
+        }) == Some(true);
         if !joined {
-            mob.set_data(HEAD, &[]);
+            mob.set_opaque_data(HEAD, &[]);
         }
         return joined;
     }

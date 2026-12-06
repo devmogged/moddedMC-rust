@@ -367,7 +367,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
                     && tagged(
                         "entity_type",
                         "alexsmobs:caiman_targets",
-                        m.kind(o).unwrap_or(o.type_id()),
+                        m.kind(o).unwrap_or(o.registry_id()),
                     )
             })
             .map(|p| p.0);
@@ -385,7 +385,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
         es.with_entity(w, id, |o| {
             // WaterAnimal's common fish carriers; custom fish use the same native carriers.
             if matches!(
-                o.type_id(),
+                o.registry_id(),
                 "minecraft:cod"
                     | "minecraft:salmon"
                     | "minecraft:tropical_fish"
@@ -550,7 +550,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         (in_water && s.leave(land_target)) || (!in_water && v.on_ground && s.enter(land_target));
     let tempting = || {
         nearest(w, e, 10., |o| {
-            o.type_id() == "minecraft:player"
+            o.registry_id() == "minecraft:player"
                 && m.game_mode(o) != Some(3)
                 && [o.player_selected_slot(), Some(40)]
                     .into_iter()
@@ -778,7 +778,7 @@ pub(super) fn step_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>
 
 pub(super) fn land_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: f64) {
     if !matches!(
-        trampler.type_id(),
+        trampler.registry_id(),
         "minecraft:zombie" | "minecraft:husk" | "minecraft:drowned" | "minecraft:zombie_villager"
     ) {
         trample_egg(w, p, state, trampler, 3);
@@ -813,7 +813,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
         super::terrapin::EGG => super::terrapin::KIND,
         _ => return,
     };
-    let kind = m.kind(trampler).unwrap_or_else(|| trampler.type_id());
+    let kind = m.kind(trampler).unwrap_or_else(|| trampler.registry_id());
     let immune = if species == super::terrapin::KIND {
         kind == super::terrapin::KIND
     } else {

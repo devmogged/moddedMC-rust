@@ -468,7 +468,7 @@ pub fn roach_food_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        mob.set_data(ROACH_TARGET, &[]);
+        mob.set_opaque_data(ROACH_TARGET, &[]);
         ai.stop(mob);
         return false;
     }
@@ -502,10 +502,10 @@ pub fn roach_food_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 .flatten()
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
-        return target.is_some_and(|(uuid, _)| mob.set_data(ROACH_TARGET, &uuid));
+        return target.is_some_and(|(uuid, _)| mob.set_opaque_data(ROACH_TARGET, &uuid));
     }
     let Some(id) = mob
-        .data(ROACH_TARGET)
+        .opaque_data(ROACH_TARGET)
         .and_then(|b| <[u8; 16]>::try_from(b).ok())
         .and_then(|uuid| m.by_uuid(world, &uuid))
     else {
@@ -547,7 +547,7 @@ pub fn roach_food_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     save_roach(mob, &state);
                     m.make_persistent(mob);
                 }
-                mob.set_data(ROACH_TARGET, &[]);
+                mob.set_opaque_data(ROACH_TARGET, &[]);
                 ai.stop(mob);
             }
         } else if phase == goal_phase::START || phase == goal_phase::TICK {

@@ -36,7 +36,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             "alexsmobs:owner_assist_active",
         )
     };
-    let read = |name| mob.data(name).and_then(|b| <[u8; 28]>::try_from(b).ok());
+    let read = |name| {
+        mob.opaque_data(name)
+            .and_then(|b| <[u8; 28]>::try_from(b).ok())
+    };
     let sitting = super::pack3::ordered_sit(mob);
     let acceptable = |target: Entity<'_>| {
         target.id() != mob.id()
@@ -84,7 +87,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             };
             let seen = mob
-                .data(consumed)
+                .opaque_data(consumed)
                 .and_then(|b| <[u8; 8]>::try_from(b).ok())
                 .map(i64::from_le_bytes)
                 .unwrap_or(i64::MIN);
@@ -103,17 +106,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             data[..4].copy_from_slice(&target.to_le_bytes());
             data[4..20].copy_from_slice(&uuid);
             data[20..].copy_from_slice(&time.to_le_bytes());
-            mob.set_data(pending, &data)
+            mob.set_opaque_data(pending, &data)
         }
         goal_phase::START if !sitting => {
             if let Some(data) = read(pending) {
                 let (id, uuid, time) = unpack(data);
                 if matches_target(id, uuid) && ai.set_target(world, mob, Some(id)) {
-                    mob.set_data(consumed, &time.to_le_bytes());
-                    mob.set_data(active, &data);
+                    mob.set_opaque_data(consumed, &time.to_le_bytes());
+                    mob.set_opaque_data(active, &data);
                 }
             }
-            mob.set_data(pending, &[]);
+            mob.set_opaque_data(pending, &[]);
             false
         }
         goal_phase::CONTINUE if !sitting => {
@@ -146,7 +149,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             {
                 ai.set_target(world, mob, None);
             }
-            mob.set_data(active, &[]);
+            mob.set_opaque_data(active, &[]);
             false
         }
         _ => false,

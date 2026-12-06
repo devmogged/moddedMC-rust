@@ -50,7 +50,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
     }
     let golem_nearby = || {
         items::nearest(world, mob, 25., |golem| {
-            golem.type_id() == "minecraft:iron_golem" && golem.is_attackable() == Some(true)
+            golem.registry_id() == "minecraft:iron_golem" && golem.is_attackable() == Some(true)
         })
         .is_some()
     };
@@ -62,7 +62,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
         if !golem_nearby() {
             raid.target = items::nearest(world, mob, 20., |merchant| {
                 matches!(
-                    merchant.type_id(),
+                    merchant.registry_id(),
                     "minecraft:villager" | "minecraft:wandering_trader"
                 ) && merchant.is_attackable() == Some(true)
                     && mobs.health(merchant).is_some_and(|(health, _)| health > 2.)
@@ -460,7 +460,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             s.rest = 200 + random(200) as i32;
             s.perch = find_chest(world, at);
         } else if let Some((_, p)) = items::nearest(world, mob, 32., |e| {
-            e.type_id() == "minecraft:player"
+            e.registry_id() == "minecraft:player"
                 && !matches!(mobs.game_mode(e), Some(3))
                 && [e.player_selected_slot().unwrap_or(0), 40]
                     .into_iter()

@@ -91,7 +91,7 @@ fn beg_food(id: &str, tagged: impl Fn(&str, &str) -> bool) -> bool {
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let goals = mob_ai::require_goal_control().ok()?;
     let (id, pos) = super::pack2_items::nearest(world, mob, 32., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && e.flags() & entities::ENTITY_ALIVE != 0
             && goals.target_predicates(mob, e.id()) & mob_ai::native_target_predicate::LINE_OF_SIGHT
@@ -211,7 +211,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let threat = super::pack2_items::nearest(world, mob, range, |e| {
-        m.kind(e).unwrap_or(e.type_id()) == kind
+        m.kind(e).unwrap_or(e.registry_id()) == kind
             && e.flags() & entities::ENTITY_ALIVE != 0
             && (kind != "minecraft:player"
                 || m.game_mode(e) == Some(0)

@@ -118,7 +118,7 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
     };
     if m.kind(rabbit).is_some()
         || rabbit_spore_use(
-            rabbit.type_id(),
+            rabbit.registry_id(),
             &item,
             super::config::bunfungus_transformation(),
             0,
@@ -127,8 +127,13 @@ fn feed_rabbit(click: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let convert = rabbit_spore_use(rabbit.type_id(), &item, true, super::random(FLOAT_ROLLS))
-        .unwrap_or(false);
+    let convert = rabbit_spore_use(
+        rabbit.registry_id(),
+        &item,
+        true,
+        super::random(FLOAT_ROLLS),
+    )
+    .unwrap_or(false);
     let (Some(view), Ok(es)) = (rabbit.view(), entities::require()) else {
         return UseResult::Fail;
     };
@@ -206,7 +211,7 @@ fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
     };
     let Some(cure) = chorus_cure(
         view.kind & entities::ENTITY_PLAYER != 0,
-        m.kind(target).unwrap_or_else(|| target.type_id()),
+        m.kind(target).unwrap_or_else(|| target.registry_id()),
         &item,
         fx.effect_instance(target, ENDER_FLU).is_some(),
         || super::random(FLOAT_ROLLS),

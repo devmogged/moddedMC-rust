@@ -155,7 +155,7 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
         && let Ok(entities) = entities::require()
     {
         entities.with_entity(hit.world, owner, |shooter| {
-            if shooter.type_id() == "minecraft:player" {
+            if shooter.registry_id() == "minecraft:player" {
                 mobs.fire_criterion_trigger(shooter, DODGE, "{}");
             }
         });

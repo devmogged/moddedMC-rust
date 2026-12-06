@@ -130,11 +130,11 @@ fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
         ) {
             es.with_entity(world, id, |e| {
                 // Independent equal-priority Java goals run in registration order.
-                let priority = if hunt_players && e.type_id() == "minecraft:player" {
+                let priority = if hunt_players && e.registry_id() == "minecraft:player" {
                     0
                 } else if hunt_villagers
                     && matches!(
-                        e.type_id(),
+                        e.registry_id(),
                         "minecraft:villager" | "minecraft:wandering_trader"
                     )
                 {

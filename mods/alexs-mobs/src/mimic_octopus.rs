@@ -613,9 +613,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else if s.owner.is_none() {
         let fear = items::nearest(world, mob, if s.flee { 20. } else { 10. }, |e| {
             e.flags() & entities::ENTITY_ALIVE != 0
-                && (e.type_id() == "minecraft:player" && !matches!(mobs.game_mode(e), Some(1 | 3))
+                && (e.registry_id() == "minecraft:player"
+                    && !matches!(mobs.game_mode(e), Some(1 | 3))
                     || tags::require().is_ok_and(|t| {
-                        t.contains("entity_type", "alexsmobs:mimic_octopus_fears", e.type_id())
+                        t.contains(
+                            "entity_type",
+                            "alexsmobs:mimic_octopus_fears",
+                            e.registry_id(),
+                        )
                     }))
         });
         if let Some((_, p)) = fear {
@@ -638,7 +643,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 && !s.locked
                 && s.mimic == 0
                 && let Some((id, p)) = items::nearest(world, mob, 10., |e| {
-                    Form::from_mob(e.type_id()).is_some() && e.flags() & entities::ENTITY_ALIVE != 0
+                    Form::from_mob(e.registry_id()).is_some()
+                        && e.flags() & entities::ENTITY_ALIVE != 0
                 })
             {
                 if items::distance(v.position, p) < 5.
@@ -648,7 +654,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 {
                     if let Ok(api) = entities::require() {
                         api.with_entity(world, id, |e| {
-                            if let Some(form) = Form::from_mob(e.type_id()) {
+                            if let Some(form) = Form::from_mob(e.registry_id()) {
                                 s.change(form, 1200, 40);
                                 s.camo = 1240;
                             }

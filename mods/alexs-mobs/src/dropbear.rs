@@ -270,7 +270,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 0,
             ) {
                 let Some(Some((class, d, uuid))) = es.with_entity(world, id, |e| {
-                    let class = target_class(e.type_id())?;
+                    let class = target_class(e.registry_id())?;
                     if !rolls[class] || !valid(e) || !visible(world, mob, e) {
                         return None;
                     }

@@ -153,7 +153,7 @@ fn identity(mob: Entity<'_>) -> Option<Identity> {
     Some((mob.id(), mobs::require().ok()?.uuid(mob)?))
 }
 fn predator(e: Entity<'_>) -> bool {
-    e.type_id() == "minecraft:wolf"
+    e.registry_id() == "minecraft:wolf"
         || mobs::require().is_ok_and(|m| m.kind(e) == Some(super::pack6a::ORCA))
 }
 fn attack_damage(base: f32, antlered: bool, predator: bool) -> f32 {
@@ -396,7 +396,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         };
         let Some((_, at)) = pack2_items::nearest(world, mob, 10., |e| {
-            e.type_id() == "minecraft:player"
+            e.registry_id() == "minecraft:player"
                 && e.flags() & entities::ENTITY_ALIVE != 0
                 && m.game_mode(e) != Some(3)
                 && [e.player_selected_slot(), Some(40)]

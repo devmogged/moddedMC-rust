@@ -144,7 +144,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && e.flags() & entities::ENTITY_ALIVE != 0
             && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && [e.player_selected_slot(), Some(40)]
@@ -162,7 +162,7 @@ fn feared(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
         return None;
     };
     items::nearest(world, mob, 10., |e| {
-        let id = m.kind(e).unwrap_or_else(|| e.type_id());
+        let id = m.kind(e).unwrap_or_else(|| e.registry_id());
         e.flags() & entities::ENTITY_ALIVE != 0
             && !matches!(m.game_mode(e), Some(1 | 3))
             && t.contains("entity_type", FEARS, id)

@@ -25,7 +25,7 @@ fn balloon_kind(kind: &str, tagged: bool) -> bool {
 }
 
 pub(super) fn balloon_candidate(m: mobs::Mobs, entity: Entity<'_>) -> bool {
-    let kind = m.kind(entity).unwrap_or_else(|| entity.type_id());
+    let kind = m.kind(entity).unwrap_or_else(|| entity.registry_id());
     balloon_kind(
         kind,
         moddedmc_api::tags::require()
@@ -41,11 +41,11 @@ struct DartTarget {
 
 impl DartTarget {
     fn read(mob: Entity<'_>, key: &str) -> Option<Self> {
-        serde_json::from_slice(&mob.data(key)?).ok()
+        serde_json::from_slice(&mob.opaque_data(key)?).ok()
     }
 
     fn save(self, mob: Entity<'_>, key: &str) -> bool {
-        serde_json::to_vec(&self).is_ok_and(|bytes| mob.set_data(key, &bytes))
+        serde_json::to_vec(&self).is_ok_and(|bytes| mob.set_opaque_data(key, &bytes))
     }
 
     fn observe(&mut self, visible: bool) -> bool {
@@ -154,7 +154,7 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
                     state.save(mob, DART_TARGET);
                 });
             }
-            mob.set_data(DART_PENDING, &[]);
+            mob.set_opaque_data(DART_PENDING, &[]);
             false
         }
         goal_phase::CONTINUE => {
@@ -192,8 +192,8 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
             {
                 ai.set_target(world, mob, None);
             }
-            mob.set_data(DART_TARGET, &[]);
-            mob.set_data(DART_PENDING, &[]);
+            mob.set_opaque_data(DART_TARGET, &[]);
+            mob.set_opaque_data(DART_PENDING, &[]);
             false
         }
         _ => false,
@@ -238,19 +238,19 @@ fn next_ranged_decision(previous: bool, dart: bool, monster: bool) -> bool {
 }
 
 fn ranged_decision(mob: Entity<'_>) -> bool {
-    mob.data(DECISION).is_some_and(|bytes| bytes == [1])
+    mob.opaque_data(DECISION).is_some_and(|bytes| bytes == [1])
 }
 
 pub(super) fn set_ranged_decision(mob: Entity<'_>, ranged: bool) {
     if ranged_decision(mob) != ranged {
-        mob.set_data(DECISION, &[u8::from(ranged)]);
+        mob.set_opaque_data(DECISION, &[u8::from(ranged)]);
     }
 }
 
 pub(super) fn reset_transient(mob: Entity<'_>) {
     for key in [ATTACK, DECISION, STRAFE, DART_TARGET, DART_PENDING] {
-        if mob.data(key).is_some_and(|bytes| !bytes.is_empty()) {
-            mob.set_data(key, &[]);
+        if mob.opaque_data(key).is_some_and(|bytes| !bytes.is_empty()) {
+            mob.set_opaque_data(key, &[]);
         }
     }
 }
@@ -307,7 +307,7 @@ fn strafe_direction(backwards: bool, distance: f64, max: f64) -> bool {
 fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, visible: bool) {
     let Ok(ai) = mob_ai::require() else { return };
     let mut state: Strafe = mob
-        .data(STRAFE)
+        .opaque_data(STRAFE)
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     if state.advance(distance, max, visible) {
@@ -327,7 +327,7 @@ fn ranged_move(mob: Entity<'_>, position: [f64; 3], distance: f64, max: f64, vis
         ai.walk_to(mob, position, 1.);
     }
     if let Ok(data) = serde_json::to_vec(&state) {
-        mob.set_data(STRAFE, &data);
+        mob.set_opaque_data(STRAFE, &data);
     }
 }
 
@@ -341,7 +341,7 @@ struct Attack {
 
 impl Attack {
     fn load(mob: Entity<'_>) -> Option<Self> {
-        let data = mob.data(ATTACK)?;
+        let data = mob.opaque_data(ATTACK)?;
         let [0..=1, 0..=1, ..] = data.as_slice() else {
             return None;
         };
@@ -361,7 +361,7 @@ impl Attack {
         data[1] = self.spent.into();
         data[2..10].copy_from_slice(&self.start.to_le_bytes());
         data[10..].copy_from_slice(&self.target);
-        mob.set_data(ATTACK, &data)
+        mob.set_opaque_data(ATTACK, &data)
     }
 }
 
@@ -612,8 +612,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        mob.set_data(ATTACK, &[]);
-        mob.set_data(STRAFE, &[]);
+        mob.set_opaque_data(ATTACK, &[]);
+        mob.set_opaque_data(STRAFE, &[]);
         ai.stop(mob);
         return false;
     }
@@ -733,8 +733,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         if ranged {
             ranged_move(mob, position, distance, ranged_stats(dart).2, visible);
         } else {
-            if mob.data(STRAFE).is_some_and(|b| !b.is_empty()) {
-                mob.set_data(STRAFE, &[]);
+            if mob.opaque_data(STRAFE).is_some_and(|b| !b.is_empty()) {
+                mob.set_opaque_data(STRAFE, &[]);
             }
             if predicates & predicate::IN_MELEE_RANGE != 0 {
                 ai.stop(mob);

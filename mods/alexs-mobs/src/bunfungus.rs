@@ -96,7 +96,7 @@ impl State {
     }
 }
 pub fn defends(mob: Entity<'_>, attacker: Entity<'_>) -> bool {
-    State::load(mob).defends(attacker.type_id() == "minecraft:player")
+    State::load(mob).defends(attacker.registry_id() == "minecraft:player")
 }
 pub fn owns(key: u64) -> bool {
     matches!(key, TARGET | MELEE | BEG | WANDER | LEAP)
@@ -203,7 +203,7 @@ fn tagged(tag: &str, id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains("entity_type", tag, id))
 }
 fn hostile(mob: Entity<'_>) -> bool {
-    super::tasmanian_devil::monster(mob.type_id())
+    super::tasmanian_devil::monster(mob.registry_id())
 }
 fn valid(mob: Entity<'_>, target: Entity<'_>) -> bool {
     target.id() != mob.id()
@@ -216,7 +216,7 @@ fn enemy(target: Entity<'_>) -> bool {
     let id = mobs::require()
         .ok()
         .and_then(|m| m.kind(target))
-        .unwrap_or_else(|| target.type_id());
+        .unwrap_or_else(|| target.registry_id());
     hostile(target)
         && id != "minecraft:creeper"
         && !(matches!(id, "minecraft:guardian" | "minecraft:elder_guardian") && wet(target))
@@ -377,8 +377,8 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: i32, animation: Animation, 
             let kind = mobs::require()
                 .ok()
                 .and_then(|m| m.kind(t))
-                .unwrap_or_else(|| t.type_id());
-            if !aoe_eligible(id == target, t.type_id(), tagged(IGNORE_AOE, kind)) {
+                .unwrap_or_else(|| t.registry_id());
+            if !aoe_eligible(id == target, t.registry_id(), tagged(IGNORE_AOE, kind)) {
                 return;
             }
             let Some(tv) = t.view() else {
@@ -467,7 +467,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             } else if !s.food && s.beg_delay == 0 {
                 // Java selects the nearest player first, then tests their hands.
                 if let Some((id, p, d)) = nearest(world, mob, |t| {
-                    t.type_id() == "minecraft:player" && t.flags() & entities::ENTITY_ALIVE != 0
+                    t.registry_id() == "minecraft:player" && t.flags() & entities::ENTITY_ALIVE != 0
                 }) {
                     if es.with_entity(world, id, carrot).unwrap_or(false) {
                         if phase == goal_phase::TICK {

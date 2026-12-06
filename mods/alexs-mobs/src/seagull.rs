@@ -305,7 +305,7 @@ fn food_index(count: usize, roll: u64) -> usize {
     (roll as usize) % count.saturating_sub(1).max(1)
 }
 fn valid_player(m: mobs::Mobs, e: Entity<'_>) -> bool {
-    e.type_id() == "minecraft:player"
+    e.registry_id() == "minecraft:player"
         && e.flags() & entities::ENTITY_ALIVE != 0
         && !matches!(m.game_mode(e), Some(1 | 3))
 }
@@ -548,7 +548,7 @@ fn steal_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> b
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()

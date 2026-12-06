@@ -857,13 +857,13 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return ai.navigating(mob);
     }
     if phase == goal_phase::START {
-        if let Some(saved) = mob.data(PANIC_DESTINATION)
+        if let Some(saved) = mob.opaque_data(PANIC_DESTINATION)
             && let Ok(bytes) = <[u8; 24]>::try_from(saved)
         {
             let target = std::array::from_fn(|axis| {
                 f64::from_le_bytes(std::array::from_fn(|index| bytes[axis * 8 + index]))
             });
-            mob.set_data(PANIC_DESTINATION, &[]);
+            mob.set_opaque_data(PANIC_DESTINATION, &[]);
             ai.walk_to(mob, target, 1.1);
         }
         return false;
@@ -903,7 +903,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     target.is_some_and(|target| {
         let bytes = target.map(f64::to_le_bytes);
-        mob.set_data(PANIC_DESTINATION, bytes.as_flattened())
+        mob.set_opaque_data(PANIC_DESTINATION, bytes.as_flattened())
     })
 }
 
@@ -1316,6 +1316,9 @@ impl Mod for AlexsMobs {
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let missing = |_| RegistrationError::InvalidDefinition;
+        let entities = entities::require().map_err(missing)?;
+        entities.require_registry_id().map_err(missing)?;
+        entities.require_opaque_data().map_err(missing)?;
         items::require().map_err(missing)?.add_item(
             reg,
             &Item {

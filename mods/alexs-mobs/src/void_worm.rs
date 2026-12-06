@@ -375,7 +375,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     };
     let valid = |e: Entity<'_>| {
-        target_priority(e.type_id()).is_some()
+        target_priority(e.registry_id()).is_some()
             && e.flags() & entities::ENTITY_ALIVE != 0
             && !matches!(m.game_mode(e), Some(1 | 3))
             && !m.allied(mob, e)
@@ -405,7 +405,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             0,
         ) {
             let Some(Some((priority, d, uuid))) = es.with_entity(world, id, |e| {
-                let priority = target_priority(e.type_id())?;
+                let priority = target_priority(e.registry_id())?;
                 if !rolls[priority as usize] || !valid(e) {
                     return None;
                 }
@@ -479,7 +479,7 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
                     e.hurt_by(
                         mob.id(),
                         "minecraft:mob_attack",
-                        if e.type_id() == "minecraft:ender_dragon" {
+                        if e.registry_id() == "minecraft:ender_dragon" {
                             damage * 0.5
                         } else {
                             damage

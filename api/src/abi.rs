@@ -1110,7 +1110,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
         assert_eq!(offset_of!(EntitiesV1, item_frame), 792);
         assert_eq!(offset_of!(EntitiesV1, damage_blocking_item), 800);
-        assert_eq!(size_of::<EntitiesV1>(), 808);
+        assert_eq!(offset_of!(EntitiesV1, registry_id), 808);
+        assert_eq!(offset_of!(EntitiesV1, opaque_data), 816);
+        assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 824);
+        assert_eq!(size_of::<EntitiesV1>(), 832);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2863,6 +2866,12 @@ pub struct EntitiesV1 {
     pub item_frame: unsafe extern "C" fn(EntityRef, *mut Pos, *mut u8, Sink) -> bool,
     /// Record use and apply durability damage to the player's active blocking stack.
     pub damage_blocking_item: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Fully qualified entity carrier registry key.
+    pub registry_id: unsafe extern "C" fn(EntityRef) -> Str,
+    /// Read mod-owned bytes stored as a native NBT byte array.
+    pub opaque_data: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+    /// Write mod-owned bytes as a native NBT byte array. Empty removes the key.
+    pub set_opaque_data: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
 }
 
 #[repr(C)]

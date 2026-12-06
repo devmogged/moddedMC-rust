@@ -25,7 +25,7 @@ fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32
     let kind = mobs::require()
         .ok()
         .and_then(|m| m.kind(mob))
-        .unwrap_or_else(|| mob.type_id());
+        .unwrap_or_else(|| mob.registry_id());
     // Custom mobs may use a carrier outside the native arthropod tag.
     let arthropod = if kind.starts_with("alexsmobs:") {
         matches!(
@@ -279,7 +279,7 @@ fn choose_target(world: World<'_>, e: Entity<'_>, linked: Option<i32>) {
                 return None;
             }
             es.with_entity(world, id, |other| {
-                let priority = match other.type_id() {
+                let priority = match other.registry_id() {
                     "minecraft:player" if player => 0,
                     "minecraft:villager" | "minecraft:wandering_trader" if villager => 1,
                     _ => return None,

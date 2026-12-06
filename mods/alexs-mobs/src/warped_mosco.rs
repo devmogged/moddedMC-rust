@@ -247,7 +247,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 fn targetable(m: mobs::Mobs, e: Entity<'_>) -> bool {
-    let kind = m.kind(e).unwrap_or_else(|| e.type_id());
+    let kind = m.kind(e).unwrap_or_else(|| e.registry_id());
     tags::require()
         .is_ok_and(|t| t.contains("entity_type", "alexsmobs:crimson_mosquito_targets", kind))
 }
@@ -354,7 +354,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .into_iter()
             .filter_map(|id| {
                 es.with_entity(world, id, |e| {
-                    let player = e.type_id() == "minecraft:player";
+                    let player = e.registry_id() == "minecraft:player";
                     let flags = g.target_predicates(mob, id);
                     (e.flags() & entities::ENTITY_ALIVE != 0
                         && ((player
@@ -1287,7 +1287,7 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
         {
             return None;
         }
-        let kind = m.kind(e).unwrap_or_else(|| e.type_id());
+        let kind = m.kind(e).unwrap_or_else(|| e.registry_id());
         let mungus = enabled && kind == super::mungus::KIND && super::mungus::mosco_ready(e);
         transformation_hit(mungus, &triggers, kind)
     };

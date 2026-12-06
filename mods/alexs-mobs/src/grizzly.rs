@@ -111,7 +111,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .map(|p| p.0);
         if target.is_none() && s.owner.is_none() && s.timer == 0 && random(3) == 0 {
             target = items::nearest(world, mob, 5., |e| {
-                e.type_id() == "minecraft:player"
+                e.registry_id() == "minecraft:player"
                     && !matches!(mobs.game_mode(e), Some(1 | 3))
                     && e.is_attackable() == Some(true)
             })
@@ -121,7 +121,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.timer > 0
         && target.is_some_and(|id| {
             entities
-                .with_entity(world, id, |e| e.type_id() == "minecraft:player")
+                .with_entity(world, id, |e| e.registry_id() == "minecraft:player")
                 .unwrap_or(false)
         })
     {

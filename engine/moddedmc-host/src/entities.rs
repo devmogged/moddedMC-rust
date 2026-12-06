@@ -2806,6 +2806,54 @@ pub unsafe extern "C" fn may_build(raw: abi::EntityRef) -> bool {
         })
 }
 
+pub unsafe extern "C" fn opaque_data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> bool {
+    // SAFETY: the entity is borrowed during this synchronous read.
+    let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
+        return false;
+    };
+    let saved = crate::lock(&base.get_entity().custom_data)
+        .get(key)
+        .cloned();
+    let Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes)) = saved else {
+        return false;
+    };
+    let bytes: Vec<u8> = bytes.iter().map(|&byte| byte as u8).collect();
+    // SAFETY: bytes remain live until the sink returns.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub unsafe extern "C" fn set_opaque_data(raw: abi::EntityRef, key: Str, bytes: Str) -> bool {
+    use pumpkin_nbt::tag::NbtTag;
+    // SAFETY: the entity is borrowed during this synchronous mutation.
+    let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
+        return false;
+    };
+    if bytes.len > abi::MAX_ENTITY_DATA_BYTES || (bytes.len != 0 && bytes.ptr.is_null()) {
+        return false;
+    }
+    let value = if bytes.len == 0 {
+        None
+    } else {
+        // SAFETY: the checked nonempty buffer is borrowed for this call.
+        Some(NbtTag::ByteArray(
+            unsafe { bytes.bytes() }
+                .iter()
+                .map(|&byte| byte as i8)
+                .collect(),
+        ))
+    };
+    let base = base.get_entity();
+    let _mutation = base.checkpoint_mutation();
+    let mut saved = crate::lock(&base.custom_data);
+    if let Some(value) = value {
+        saved.child_tags.insert(key.into(), value);
+    } else {
+        saved.child_tags.remove(key);
+    }
+    true
+}
+
 pub unsafe extern "C" fn data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> bool {
     // SAFETY: the entity is live for the callback.
     let (Some(entity), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {

@@ -560,7 +560,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         let at = items::nearest(world, mob, 25., |e| {
-            e.type_id() == "minecraft:player"
+            e.registry_id() == "minecraft:player"
                 && m.game_mode(e) != Some(3)
                 && [e.player_selected_slot(), Some(40)]
                     .into_iter()

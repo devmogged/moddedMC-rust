@@ -446,7 +446,7 @@ fn acquire(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && let Some((id, _)) = items::nearest(world, mob, 32., |e| {
             eligible(e, s)
                 && tags::require().is_ok_and(|t| {
-                    t.contains("entity_type", TARGETS, m.kind(e).unwrap_or(e.type_id()))
+                    t.contains("entity_type", TARGETS, m.kind(e).unwrap_or(e.registry_id()))
                 })
         })
     {
@@ -507,18 +507,18 @@ fn punch(world: World<'_>, mob: Entity<'_>, s: &State) {
             m.set_on_fire(e, 40);
         }
         let fish = matches!(
-            e.type_id(),
+            e.registry_id(),
             "minecraft:cod"
                 | "minecraft:salmon"
                 | "minecraft:tropical_fish"
                 | "minecraft:pufferfish"
         );
-        if (fish && s.owner.is_none() || e.type_id() == "minecraft:shulker")
+        if (fish && s.owner.is_none() || e.registry_id() == "minecraft:shulker")
             && let Ok(loot) = mobs::require_loot()
         {
             loot.suppress(e);
         }
-        let shulker = e.type_id() == "minecraft:shulker";
+        let shulker = e.registry_id() == "minecraft:shulker";
         let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(3.) as f32;
         if ai.attack(world, mob, id, damage)
             && shulker
@@ -1029,7 +1029,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             let near = items::nearest(world, mob, 10., |p| {
-                p.type_id() == "minecraft:player"
+                p.registry_id() == "minecraft:player"
                     && m.game_mode(p) != Some(3)
                     && [p.player_selected_slot(), Some(40)]
                         .into_iter()
@@ -1115,7 +1115,7 @@ pub(super) fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amou
         && [source, direct].into_iter().any(|id| {
             es.with_entity(world, id, |e| {
                 matches!(
-                    e.type_id(),
+                    e.registry_id(),
                     "minecraft:shulker" | "minecraft:shulker_bullet"
                 )
             })

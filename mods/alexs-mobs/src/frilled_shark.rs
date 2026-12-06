@@ -214,7 +214,7 @@ fn prey(kind: &str) -> Option<(u8, u64)> {
     }
 }
 fn kind(m: mobs::Mobs, e: Entity<'_>) -> &'static str {
-    m.kind(e).unwrap_or_else(|| e.type_id())
+    m.kind(e).unwrap_or_else(|| e.registry_id())
 }
 fn target(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let id = mob_ai::require().ok()?.target(mob)?;
@@ -589,7 +589,7 @@ fn hurt_final(world: World<'_>, _: Entity<'_>, _: &str, amount: f32, _: bool, _:
         .and_then(|(id, _)| {
             entities::require()
                 .ok()?
-                .with_entity(world, id, |e| e.type_id() == "minecraft:drowned")
+                .with_entity(world, id, |e| e.registry_id() == "minecraft:drowned")
         })
         .unwrap_or(false);
     if drowned { amount * 0.5 } else { amount }

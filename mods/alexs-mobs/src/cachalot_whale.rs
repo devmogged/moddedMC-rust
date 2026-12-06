@@ -415,7 +415,7 @@ fn attack_target(world: World<'_>, e: Entity<'_>, id: i32) -> Option<([f64; 3], 
         if !valid_target(m, target) || distance(e.view()?.position, v.position) > 32. * 32. {
             return None;
         }
-        Some((v.position, target.type_id() == "minecraft:player"))
+        Some((v.position, target.registry_id() == "minecraft:player"))
     })
     .flatten()
 }
@@ -543,7 +543,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         s.despawn_delay = 47999;
         if !s.rewarded
             && let Some((id, _)) = nearest(world, e, 50., |other| {
-                other.type_id() == "minecraft:player"
+                other.registry_id() == "minecraft:player"
                     && m.game_mode(other) != Some(3)
                     && !m.health(other).is_some_and(|(h, _)| h <= 0.)
             })
@@ -607,7 +607,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         && ai.target(e).is_none()
         && random(30) == 0
         && let Some((id, _)) = nearest(world, e, 32., |other| {
-            prey(m.kind(other).unwrap_or_else(|| other.type_id())) && valid_target(m, other)
+            prey(m.kind(other).unwrap_or_else(|| other.registry_id())) && valid_target(m, other)
         })
     {
         ai.set_target(world, e, Some(id));
@@ -618,7 +618,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         entities::require()
             .ok()?
             .with_entity(world, id, |p| {
-                (p.type_id() == "minecraft:player" && m.game_mode(p) != Some(3))
+                (p.registry_id() == "minecraft:player" && m.game_mode(p) != Some(3))
                     .then(|| p.view().map(|v| v.position))
                     .flatten()
             })

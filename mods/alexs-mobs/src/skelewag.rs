@@ -209,7 +209,7 @@ fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
         return;
     };
     let range = e.attribute_value("minecraft:follow_range").unwrap_or(16.);
-    let kind = |other: Entity<'_>| m.kind(other).unwrap_or_else(|| other.type_id());
+    let kind = |other: Entity<'_>| m.kind(other).unwrap_or_else(|| other.registry_id());
     let valid = |other: Entity<'_>| {
         other.flags() & entities::ENTITY_ALIVE != 0
             && other.vehicle() != Some(e.id())

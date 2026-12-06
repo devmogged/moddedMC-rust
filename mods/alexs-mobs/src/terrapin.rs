@@ -364,7 +364,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                             if let Some(launcher) = s.launcher
                                 && es
                                     .with_entity(world, launcher, |p| {
-                                        p.type_id() == "minecraft:player"
+                                        p.registry_id() == "minecraft:player"
                                     })
                                     .unwrap_or(false)
                             {
@@ -389,7 +389,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             if let Some(yaw) = es
                 .with_entity(world, id, |other| {
                     let o = other.view()?;
-                    (other.type_id() == "minecraft:player"
+                    (other.registry_id() == "minecraft:player"
                         && !o.on_ground
                         && o.position[1] > v.position[1] + e.eye_height().unwrap_or(0.38))
                     .then_some(o.head_yaw)
@@ -489,7 +489,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     if key == TEMPT || key == MATE {
         let target = if key == TEMPT {
             nearest(world, e, 10., |o| {
-                o.type_id() == "minecraft:player"
+                o.registry_id() == "minecraft:player"
                     && o.flags() & entities::ENTITY_ALIVE != 0
                     && m.game_mode(o) != Some(3)
                     && moddedmc_api::equipment::require().is_ok_and(|eq| {

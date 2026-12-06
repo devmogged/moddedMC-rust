@@ -680,6 +680,26 @@ unsafe extern "C" fn inside(world: abi::WorldRef, pos: Pos, state: u32, entity: 
 }
 
 impl Entities {
+    pub fn require_opaque_data(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_opaque_data))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:entities.opaque_data",
+                version: 1,
+            })
+    }
+
+    pub fn require_registry_id(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, registry_id))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:entities.registry_id",
+                version: 1,
+            })
+    }
+
     /// Register a global hurt cooldown policy. Returning true clears the cooldown
     /// for a living entity (including a player) before native damage mitigation.
     pub fn on_hurt_cooldown(
@@ -1628,6 +1648,19 @@ impl Entity<'_> {
         unsafe { ((&raw const (*self.api.ptr).type_id).read())(self.raw).str() }
     }
 
+    /// The fully qualified carrier ID, for example "minecraft:villager".
+    /// On older hosts this falls back to the resource name from type_id.
+    pub fn registry_id(self) -> &'static str {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, registry_id))
+        else {
+            return self.type_id();
+        };
+        // SAFETY: the size-checked table returns static registry text.
+        unsafe { ((&raw const (*table).registry_id).read())(self.raw).str() }
+    }
+
     /// Plain display text in the server's English locale, copied during this call.
     /// Returns None on hosts without the extension or if the query fails.
     pub fn display_name(self) -> Option<String> {
@@ -1803,6 +1836,41 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).has_indirect_passenger).read())(self.raw, other) }
+    }
+
+    /// Read a mod-owned byte array saved on this entity.
+    pub fn opaque_data(self, key: &str) -> Option<Vec<u8>> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, opaque_data))?;
+        let mut bytes = Vec::new();
+        // SAFETY: the field, entity, key and sink are valid through this call.
+        unsafe {
+            ((&raw const (*table).opaque_data).read())(
+                self.raw,
+                crate::s(key),
+                crate::content::sink(&mut bytes),
+            )
+        }
+        .then_some(bytes)
+    }
+
+    /// Save opaque bytes on a live entity. Empty removes the key.
+    pub fn set_opaque_data(self, key: &str, bytes: &[u8]) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_opaque_data))
+        else {
+            return false;
+        };
+        // SAFETY: the field, entity and byte slices are valid through this call.
+        unsafe {
+            ((&raw const (*table).set_opaque_data).read())(
+                self.raw,
+                crate::s(key),
+                abi::Str::new(bytes),
+            )
+        }
     }
 
     /// The compound saved on this entity under `key`, as Java named-root NBT. Needs

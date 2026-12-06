@@ -241,7 +241,7 @@ fn target(
             w,
             h,
             wet(e),
-            small_prey(m.kind(e).unwrap_or(e.type_id()), w, h),
+            small_prey(m.kind(e).unwrap_or(e.registry_id()), w, h),
         ))
     })
     .flatten()
@@ -301,7 +301,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         && let Some((id, _)) = items::nearest(world, mob, 32., |e| {
             valid(m, mob, e, s)
                 && tags::require().is_ok_and(|t| {
-                    t.contains("entity_type", PREY, m.kind(e).unwrap_or(e.type_id()))
+                    t.contains("entity_type", PREY, m.kind(e).unwrap_or(e.registry_id()))
                 })
                 && e.view().is_some_and(|v| visible(world, mob, v.position))
         })
@@ -521,7 +521,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         for id in passengers {
             es.with_entity(world, id, |e| {
                 let (_, height) = body_size(e);
-                let extra = if fish(m.kind(e).unwrap_or(e.type_id())) && !wet(e) {
+                let extra = if fish(m.kind(e).unwrap_or(e.registry_id())) && !wet(e) {
                     0.1
                 } else {
                     0.
@@ -540,7 +540,7 @@ pub fn owns(key: u64) -> bool {
     matches!(key, SIT | FOLLOW | TACKLE | TEMPT | WANDER)
 }
 fn tempting(e: Entity<'_>) -> bool {
-    e.type_id() == "minecraft:player"
+    e.registry_id() == "minecraft:player"
         && [
             e.player_selected_slot()
                 .and_then(|slot| e.player_inventory_item(slot)),

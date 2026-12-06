@@ -302,7 +302,7 @@ fn drop_chest(world: World<'_>, mob: Entity<'_>) {
 
 fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
     let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let previous = mob.data(CARPET).unwrap_or_default();
+    let previous = mob.opaque_data(CARPET).unwrap_or_default();
     if previous == item.as_bytes() {
         return false;
     }
@@ -324,7 +324,7 @@ fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
         };
         Some((stacks, view.position, stack))
     };
-    if !mob.set_data(CARPET, item.as_bytes()) {
+    if !mob.set_opaque_data(CARPET, item.as_bytes()) {
         return false;
     }
     if let Some((stacks, position, stack)) = old_drop
@@ -332,7 +332,7 @@ fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
             .spawn(world, position, [0., 0.1, 0.], &stack)
             .is_none()
     {
-        mob.set_data(CARPET, &previous);
+        mob.set_opaque_data(CARPET, &previous);
         return false;
     }
     true
@@ -385,7 +385,7 @@ pub(super) fn elephant_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
     }
     let carpet =
         item.starts_with("minecraft:") && tags.contains("item", "minecraft:wool_carpets", item);
-    let worn_carpet = mob.data(CARPET).is_some_and(|b| !b.is_empty());
+    let worn_carpet = mob.opaque_data(CARPET).is_some_and(|b| !b.is_empty());
     let remove_carpet =
         worn_carpet && (item == "minecraft:shears" || tags.contains("item", "c:tools/shear", item));
     if carpet || remove_carpet {

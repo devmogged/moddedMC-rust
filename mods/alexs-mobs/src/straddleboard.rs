@@ -343,7 +343,7 @@ fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -> bool {
 }
 
 pub(super) fn serpentfriend_board(actors: native_entity::Actors, entity: Entity<'_>) -> bool {
-    matches!(entity.type_id(), "interaction" | "minecraft:interaction")
+    entity.registry_id() == "minecraft:interaction"
         && actors
             .data(entity)
             .and_then(|data| serde_json::from_slice::<Board>(&data).ok())

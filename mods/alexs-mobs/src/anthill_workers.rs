@@ -23,13 +23,13 @@ struct Work {
 }
 
 fn load(mob: Entity<'_>) -> Work {
-    mob.data(WORK)
+    mob.opaque_data(WORK)
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
 
 fn save(mob: Entity<'_>, work: &Work) -> bool {
-    serde_json::to_vec(work).is_ok_and(|bytes| mob.set_data(WORK, &bytes))
+    serde_json::to_vec(work).is_ok_and(|bytes| mob.set_opaque_data(WORK, &bytes))
 }
 
 pub fn set_home(mob: Entity<'_>, home: Pos, stay_out: bool, world: World<'_>) -> bool {

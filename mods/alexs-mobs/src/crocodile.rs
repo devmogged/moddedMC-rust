@@ -321,7 +321,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let eligible = |entity: Entity<'_>| {
         (owner.is_none() || mobs.uuid(entity) != owner)
             && valid(mobs, mob, entity)
-            && difficulty_allows_target(difficulty, entity.type_id() == "minecraft:player")
+            && difficulty_allows_target(difficulty, entity.registry_id() == "minecraft:player")
     };
     let mut target = ai
         .target(mob)
@@ -340,7 +340,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             && owner.is_none()
         {
             target = nearest(world, mob, 15., |e| {
-                e.type_id() == "minecraft:player" && eligible(e)
+                e.registry_id() == "minecraft:player" && eligible(e)
             })
             .map(|p| p.0);
         }
@@ -354,7 +354,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     && tags.contains(
                         "entity_type",
                         "alexsmobs:crocodile_targets",
-                        mobs.kind(e).unwrap_or(e.type_id()),
+                        mobs.kind(e).unwrap_or(e.registry_id()),
                     )
             })
             .map(|p| p.0);

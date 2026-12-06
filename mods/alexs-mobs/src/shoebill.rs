@@ -182,7 +182,7 @@ fn fish_type(id: &str) -> bool {
 }
 fn prey(mob: Entity<'_>) -> bool {
     let Ok(m) = mobs::require() else { return false };
-    match m.kind(mob).unwrap_or_else(|| mob.type_id()) {
+    match m.kind(mob).unwrap_or_else(|| mob.registry_id()) {
         "alexsmobs:terrapin" => true,
         "minecraft:turtle"
         | "alexsmobs:alligator_snapping_turtle"
@@ -231,7 +231,7 @@ fn select_prey(world: World<'_>, mob: Entity<'_>) {
             let id = mobs::require()
                 .ok()
                 .and_then(|m| m.kind(e))
-                .unwrap_or_else(|| e.type_id());
+                .unwrap_or_else(|| e.registry_id());
             // All six released prey goals disable the sight requirement.
             // The animation's actual strike still requires line of sight.
             match kind {
@@ -269,7 +269,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) 
         return;
     }
     if !api
-        .with_entity(world, attacker, |e| !fish_type(e.type_id()))
+        .with_entity(world, attacker, |e| !fish_type(e.registry_id()))
         .unwrap_or(false)
     {
         return;
@@ -295,7 +295,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) 
     // HurtByTargetGoal excludes players. Other attackers may be fought before flight.
     if api
         .with_entity(world, attacker, |e| {
-            e.type_id() != "minecraft:player" && e.is_attackable() == Some(true)
+            e.registry_id() != "minecraft:player" && e.is_attackable() == Some(true)
         })
         .unwrap_or(false)
     {
@@ -555,7 +555,7 @@ pub fn owns(key: u64) -> bool {
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()
@@ -611,7 +611,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         (LOOK, goal_phase::CAN_START | goal_phase::CONTINUE) => return !s.flying,
         (LOOK, goal_phase::TICK) => {
             if let Some((_, at)) =
-                items::nearest(world, mob, 6., |e| e.type_id() == "minecraft:player")
+                items::nearest(world, mob, 6., |e| e.registry_id() == "minecraft:player")
             {
                 ai.look_at(mob, at);
             } else if random(40) == 0 {

@@ -308,7 +308,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         let nearest = items::nearest(world, mob, 10., |player| {
-            player.type_id() == "minecraft:player"
+            player.registry_id() == "minecraft:player"
                 && m.game_mode(player) != Some(3)
                 && [player.player_selected_slot(), Some(40)]
                     .into_iter()
@@ -636,7 +636,7 @@ fn controlling_player(world: World<'_>, mob: Entity<'_>, passengers: &[i32]) -> 
             .iter()
             .copied()
             .filter(|&id| {
-                es.with_entity(world, id, |e| e.type_id() == "minecraft:player") == Some(true)
+                es.with_entity(world, id, |e| e.registry_id() == "minecraft:player") == Some(true)
             })
             .map(|id| (id, m.stable_passenger_seat(mob, id))),
     )
@@ -691,7 +691,7 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let height = mob.body().map_or(HEIGHT, |b| b.max[1] - b.min[1]);
     let rider = controlling_player(world, mob, &m.passengers(mob))?;
     es.with_entity(world, rider, |player| {
-        if player.type_id() != "minecraft:player" {
+        if player.registry_id() != "minecraft:player" {
             return None;
         }
         let pv = player.view()?;
@@ -872,7 +872,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     {
         for &id in &passengers {
             es.with_entity(world, id, |rider| {
-                if rider.type_id() == "minecraft:player" {
+                if rider.registry_id() == "minecraft:player" {
                     m.fire_criterion_trigger(rider, MASS_TRANSIT, "{}");
                 }
             });

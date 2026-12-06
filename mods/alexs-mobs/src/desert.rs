@@ -543,7 +543,7 @@ fn retaliation_candidate(
             {
                 return None;
             }
-            let carrier = target.type_id();
+            let carrier = target.registry_id();
             let universal_anger = carrier == "minecraft:player"
                 && mobs.boolean_gamerule(world, "minecraft:universal_anger") == Some(true);
             Some((
@@ -589,7 +589,8 @@ fn choose_target(
                 if target.is_attackable() != Some(true) || mobs.allied(mob, target) {
                     return None;
                 }
-                let priority = search.priority(kind, other_kind, target.type_id(), player, dist)?;
+                let priority =
+                    search.priority(kind, other_kind, target.registry_id(), player, dist)?;
                 if priority == 4 && baby(mob) {
                     return None;
                 }

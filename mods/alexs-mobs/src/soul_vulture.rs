@@ -393,7 +393,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
                 0,
             ) {
                 let Some(Some((p, d, uuid))) = e.with_entity(world, id, |target| {
-                    let p = priority(target.type_id())?;
+                    let p = priority(target.registry_id())?;
                     if !rolls[p] || !valid(m, mob, target) || !visible(world, mob, eye(target)?) {
                         return None;
                     }
@@ -620,7 +620,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             0,
         ) {
             if let Some(Some(p)) = e.with_entity(world, id, |t| {
-                (t.type_id() == "minecraft:player")
+                (t.registry_id() == "minecraft:player")
                     .then(|| eye(t))
                     .flatten()
             }) && dist2(view.position, p) < nearest.map_or(400., |n| dist2(view.position, n))

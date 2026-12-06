@@ -329,7 +329,7 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<[u8; 16]> {
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let m = mobs::require().ok()?;
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && living(e)
             && m.game_mode(e) != Some(3)
             && [e.player_selected_slot(), Some(40)]
@@ -438,7 +438,7 @@ fn highlight(world: World<'_>, mob: Entity<'_>) {
     ) {
         es.with_entity(world, id, |e| {
             // shortcut: SDK has no Enemy classification, use shared vanilla monster list.
-            if super::tasmanian_devil::monster(e.type_id()) {
+            if super::tasmanian_devil::monster(e.registry_id()) {
                 fx.add_effect_with_flags(e, "minecraft:glowing", 1200, 0, true, false, true);
             }
         });
@@ -785,12 +785,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
                 s.scare = items::nearest(world, mob, 4., |e| {
                     living(e)
-                        && ((e.type_id() == "minecraft:player" && m.game_mode(e) != Some(1))
+                        && ((e.registry_id() == "minecraft:player" && m.game_mode(e) != Some(1))
                             || tags::require().is_ok_and(|t| {
                                 t.contains(
                                     "entity_type",
                                     "alexsmobs:scatters_crows",
-                                    m.kind(e).unwrap_or(e.type_id()),
+                                    m.kind(e).unwrap_or(e.registry_id()),
                                 )
                             }))
                 })

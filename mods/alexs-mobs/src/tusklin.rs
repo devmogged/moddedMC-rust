@@ -330,7 +330,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     || !e
                         .view()
                         .is_some_and(|t| distance2(v.position, t.position) <= range * range)
-                    || (e.type_id() == "minecraft:player"
+                    || (e.registry_id() == "minecraft:player"
                         && !player_hostile(s.passive, mushroom(e), s.retaliation))
                 {
                     return false;
@@ -360,7 +360,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 0,
             ) {
                 if let Some(Some((d, uuid))) = es.with_entity(world, id, |e| {
-                    if e.type_id() != "minecraft:player"
+                    if e.registry_id() != "minecraft:player"
                         || !valid(e)
                         || mushroom(e)
                         || !visible(world, mob, e)
@@ -634,11 +634,11 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
         mob_ai::require().ok()?,
     );
     let rider = controlling_player(State::load(mob).saddled, &m.passengers(mob), |id| {
-        es.with_entity(world, id, |e| e.type_id() == "minecraft:player")
+        es.with_entity(world, id, |e| e.registry_id() == "minecraft:player")
             .unwrap_or(false)
     })?;
     es.with_entity(world, rider, |player| {
-        if player.type_id() != "minecraft:player" {
+        if player.registry_id() != "minecraft:player" {
             return None;
         }
         let view = player.view()?;
@@ -684,7 +684,7 @@ fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if s.animation == Animation::Buck
         && s.tick >= 6
         && let Some(rider) = controlling_player(s.saddled, &passengers, |id| {
-            es.with_entity(world, id, |e| e.type_id() == "minecraft:player")
+            es.with_entity(world, id, |e| e.registry_id() == "minecraft:player")
                 .unwrap_or(false)
         })
     {

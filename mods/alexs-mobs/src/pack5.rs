@@ -677,7 +677,7 @@ fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
         && !matches!(mobs.game_mode(target), Some(1 | 3))
         && !mobs.allied(mob, target)
         && (mobs.kind(mob) != Some(ANACONDA)
-            || target.type_id() != "minecraft:player"
+            || target.registry_id() != "minecraft:player"
             || counter(mob, PASSIVE) == 0
             || mob_ai::require()
                 .ok()
@@ -1515,12 +1515,12 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
                 0,
             ) {
                 entities.with_entity(world, id, |target| {
-                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.registry_id());
                     let prey = if key == HAWK_PREY {
                         matches!(kind, "minecraft:spider" | "minecraft:cave_spider")
                             && ai.can_see(mob, target)
                     } else if key == ANACONDA_PLAYER {
-                        target.type_id() == "minecraft:player"
+                        target.registry_id() == "minecraft:player"
                     } else {
                         tags.contains("entity_type", prey_tag, kind)
                     };

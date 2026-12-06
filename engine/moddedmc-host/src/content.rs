@@ -9611,6 +9611,9 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     controlling_passenger: crate::entities::controlling_passenger,
     item_frame: crate::entities::item_frame,
     damage_blocking_item: crate::entities::damage_blocking_item,
+    registry_id: entity_registry_id,
+    opaque_data: crate::entities::opaque_data,
+    set_opaque_data: crate::entities::set_opaque_data,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -9797,6 +9800,38 @@ unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
     // SAFETY: the entity is live for the callback.
     let name =
         unsafe { entity(raw) }.map_or("", |base| base.get_entity().entity_type.resource_name);
+    Str::new(name.as_bytes())
+}
+
+unsafe extern "C" fn entity_registry_id(raw: abi::EntityRef) -> Str {
+    use pumpkin_data::entity::EntityType;
+    use std::sync::LazyLock;
+    static VANILLA_IDS: LazyLock<Vec<String>> = LazyLock::new(|| {
+        let slots = EntityType::ALL
+            .iter()
+            .map(|kind| usize::from(kind.id))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let mut ids = vec![String::new(); slots];
+        for kind in EntityType::ALL {
+            ids[usize::from(kind.id)] = format!("minecraft:{}", kind.resource_name);
+        }
+        ids
+    });
+    // SAFETY: the entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return Str::EMPTY;
+    };
+    let kind = base.get_entity().entity_type;
+    let name = if kind.resource_name.contains(':') {
+        kind.resource_name
+    } else {
+        VANILLA_IDS
+            .get(usize::from(kind.id))
+            .filter(|key| !key.is_empty())
+            .map_or(kind.resource_name, String::as_str)
+    };
     Str::new(name.as_bytes())
 }
 

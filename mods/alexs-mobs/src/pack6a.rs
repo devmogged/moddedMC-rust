@@ -453,7 +453,7 @@ fn shark_tooth_post_hit(
     let kind = mobs::require()
         .ok()
         .and_then(|m| m.kind(target))
-        .unwrap_or_else(|| target.type_id());
+        .unwrap_or_else(|| target.registry_id());
     let (aquatic, undead) = tags::require().ok().map_or((false, false), |tags| {
         (
             tags.contains("entity_type", "minecraft:aquatic", kind),
@@ -621,8 +621,11 @@ fn endergrade_forage(world: World<'_>, grade: Entity<'_>) -> bool {
         return false;
     };
     if equipment.living_held_item(grade, true).is_some() {
-        if grade.data(TARGET).is_some_and(|bytes| !bytes.is_empty()) {
-            grade.set_data(TARGET, &[]);
+        if grade
+            .opaque_data(TARGET)
+            .is_some_and(|bytes| !bytes.is_empty())
+        {
+            grade.set_opaque_data(TARGET, &[]);
         }
         return false;
     }
@@ -632,7 +635,7 @@ fn endergrade_forage(world: World<'_>, grade: Entity<'_>) -> bool {
         })
     };
     let current = grade
-        .data(TARGET)
+        .opaque_data(TARGET)
         .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok());
     let target = current
         .as_ref()
@@ -665,7 +668,7 @@ fn endergrade_forage(world: World<'_>, grade: Entity<'_>) -> bool {
         });
     let Some(target) = target else {
         if current.is_some() {
-            grade.set_data(TARGET, &[]);
+            grade.set_opaque_data(TARGET, &[]);
         }
         return false;
     };
@@ -699,13 +702,13 @@ fn endergrade_forage(world: World<'_>, grade: Entity<'_>) -> bool {
             if let Some(uuid) = mobs.uuid(food)
                 && current != Some(uuid)
             {
-                grade.set_data(TARGET, &uuid);
+                grade.set_opaque_data(TARGET, &uuid);
             }
             true
         })
         .unwrap_or(false);
     if !active && current.is_some() {
-        grade.set_data(TARGET, &[]);
+        grade.set_opaque_data(TARGET, &[]);
     }
     active
 }
@@ -970,13 +973,13 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
                     && tags.contains(
                         "entity_type",
                         "alexsmobs:sunbird_scorch_targets",
-                        mobs.kind(entity).unwrap_or_else(|| entity.type_id()),
+                        mobs.kind(entity).unwrap_or_else(|| entity.registry_id()),
                     )
                 {
                     target = true;
                     if pulse {
                         mobs.set_on_fire(entity, 80);
-                        if entity.type_id() == "minecraft:phantom" {
+                        if entity.registry_id() == "minecraft:phantom" {
                             entity.add_effect(CURSE, 200, 0, false, true);
                         }
                     }
