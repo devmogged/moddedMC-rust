@@ -2771,6 +2771,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         logistics_chain::tick(world, kinetics);
         water_wheel::tick(world, time, events, states, kinetics, &mut level);
         if let Some(&content) = CONTENT.get() {
+            trains::track_service::fixture_events(world, time, events);
             let rails_changed = kinetics.rail_updates.tick(world, content, time, events);
             kinetics
                 .signal_updates
@@ -3392,6 +3393,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             return result;
         }
         if let Some(result) = trains::station::use_station(context, content) {
+            return result;
+        }
+        if let Some(result) = trains::track_service::use_fixture(context) {
             return result;
         }
         if let Some(result) = trains::station::use_assembly_track(context, content) {

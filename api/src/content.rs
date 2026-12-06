@@ -2014,6 +2014,19 @@ pub(crate) unsafe extern "C" fn bytes(ctx: *mut c_void, _key: u64, value: abi::S
 }
 
 impl World<'_> {
+    /// Forward the current event batch to a compatible service synchronously.
+    ///
+    /// # Safety
+    /// The callback must honor the borrowed content tick ABI.
+    pub unsafe fn forward_events(
+        self,
+        tick: u64,
+        events: &[ContentEvent],
+        callback: abi::ContentTick,
+    ) {
+        // SAFETY: the world and the slice remain live until the callback returns.
+        unsafe { callback(self.raw, tick, events.as_ptr(), events.len()) }
+    }
     /// Dispatch a vanilla game event, optionally attributed to a loaded entity in this world.
     /// Require `effects::require()?.require_game_events()` at startup when needed.
     /// False means the host lacks support or rejected the input.

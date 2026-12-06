@@ -148,7 +148,11 @@ pub(super) fn register(
                 &Block {
                     id: block.id,
                     display_name: block.name,
-                    entity: "",
+                    entity: if block.id == super::copycat::ID || block.kind == Kind::Bogey {
+                        block.id
+                    } else {
+                        ""
+                    },
                     item_model: &format!("railways:item/hardware/{path}"),
                     states: &states,
                 },
@@ -163,6 +167,31 @@ pub(super) fn register(
                 block.id,
                 block.item.filter(|&id| id != block.id),
             )?;
+        }
+        if block.id == super::copycat::ID || block.kind == Kind::Bogey {
+            content.allow_sneak_use(registry, block.id)?;
+        }
+        let tracks = *super::TRACKS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        match block.kind {
+            Kind::TrackBuffer if !tracks.add_buffer(block.id) => {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+            Kind::Bogey if !block.id.contains("mono_bogey") => {
+                use moddedmc_api::services::create_tracks::Gauge;
+                let gauge = if block.id.contains("narrow") {
+                    Gauge::Narrow
+                } else if block.id.contains("wide") {
+                    Gauge::Wide
+                } else {
+                    Gauge::Standard
+                };
+                if !tracks.add_bogey(block.id, gauge, 2.0) {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
+            }
+            _ => {}
         }
         let (hardness, resistance, needs_tool, sound) = match block.kind {
             Kind::CasingCollision | Kind::WhistleFlag => (0.0, 0.0, false, "minecraft:oak_planks"),
@@ -220,6 +249,62 @@ fn facing(face: u8, yaw: f32) -> Option<&'static str> {
         }
         _ => FACES.get(usize::from(face)).copied(),
     }
+}
+
+pub(super) fn cycle_bogey(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !context.sneaking
+        || !context.with_item
+        || !context.player.is_some_and(|player| player.may_build())
+    {
+        return None;
+    }
+    let content = content::require().ok()?;
+    let selector = content.describe_state(context.state)?;
+    let (id, properties) = selector.strip_suffix(']')?.split_once('[')?;
+    if block_definition(id)?.kind != Kind::Bogey
+        || fastnbt::from_bytes::<HeldItem>(&context.stack.read()?)
+            .ok()?
+            .id
+            != "create:wrench"
+    {
+        return None;
+    }
+    let gauge = |id: &str| {
+        if id.contains("mono_bogey") {
+            3
+        } else if id.contains("narrow") {
+            1
+        } else if id.contains("wide") {
+            2
+        } else {
+            0
+        }
+    };
+    let styles = || {
+        catalog::BLOCKS.iter().filter(|block| {
+            block.kind == Kind::Bogey
+                && gauge(block.id) == gauge(id)
+                && block
+                    .states
+                    .iter()
+                    .any(|state| state.properties == properties)
+        })
+    };
+    let next = styles()
+        .skip_while(|block| block.id != id)
+        .nth(1)
+        .or_else(|| styles().next())?;
+    let state = content.state(&format!("{}[{properties}]", next.id))?;
+    Some(
+        if context
+            .world
+            .compare_state(context.position, context.state, state)
+        {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        },
+    )
 }
 
 fn block_definition(id: &str) -> Option<&'static BlockDef> {
@@ -392,8 +477,8 @@ fn track_buffer(context: &mut UseOnBlock<'_>) -> Option<UseResult> {
 }
 
 pub(super) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    if context.item == "railways:conductor_whistle" {
-        return UseResult::Fail;
+    if context.item == super::whistle::ID {
+        return super::whistle::use_on_block(context);
     }
     if context.item == BUFFER {
         return track_buffer(context).unwrap_or(UseResult::Fail);
