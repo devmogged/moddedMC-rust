@@ -22,6 +22,7 @@ use moddedmc_api::{
         PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
+    block_output::{self, ArchiveDiscard},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
@@ -35,6 +36,7 @@ use moddedmc_api::{
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
+    player_transactions::{self, ArchiveTransfers},
     projectile_world::{self, NamedProjectiles, ProjectileFactory},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
@@ -82,7 +84,8 @@ struct Apis {
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
-    archive_spawn: stacks::ArchiveSpawn,
+    archive_discard: ArchiveDiscard,
+    cart_archives: ArchiveTransfers,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
     bolt_pickup: moddedmc_api::player_transactions::DurableGive,
@@ -212,6 +215,7 @@ impl Mod for SiegeWeapons {
         actors.require_journaled_spawn()?;
         actors.require_damage_details()?;
         actors.require_seat_policies()?;
+        actors.require_persistent_dismount()?;
         let displays = block_displays::require()?;
         let saved = saved_data::require()?;
         let effects = effects::require()?;
@@ -235,7 +239,8 @@ impl Mod for SiegeWeapons {
             displays,
             saved,
             stacks: stacks::require()?,
-            archive_spawn: stacks::require_archive_spawn()?,
+            archive_discard: block_output::require_archive_discard()?,
+            cart_archives: player_transactions::require_archive_transfers()?,
             cart_menus: inventory_menu::require_managed()?,
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
@@ -377,7 +382,7 @@ impl Mod for SiegeWeapons {
         }
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
-        apis.content.on_tick(registry, siege_table::tick)?;
+        apis.content.on_tick(registry, tick_content)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         let _ = RUNTIME.set(Runtime {
@@ -389,6 +394,11 @@ impl Mod for SiegeWeapons {
         });
         Ok(())
     }
+}
+
+fn tick_content(world: World<'_>, tick: u64, events: &[content::ContentEvent]) {
+    cart_inventory::discard_pending(world);
+    siege_table::tick(world, tick, events);
 }
 
 fn on_actor(event: Event<'_>) -> bool {
@@ -767,15 +777,15 @@ fn on_actor(event: Event<'_>) -> bool {
                         event.actor.entity.discard();
                         return true;
                     }
-                    if cart.health <= 0.0 {
-                        vehicle_interactions::destroy_cart(
-                            runtime,
-                            event.world,
-                            event.actor.entity,
-                            event.actor.uuid,
-                            cart.kind,
-                            true,
-                        );
+                    if cart.health == 0.0 {
+                        if cart.kind == CartKind::SmallHorse {
+                            if event.phase == Phase::Loaded {
+                                vehicle_interactions::configure_cart_seats(event.actor, &cart);
+                            }
+                            cart_inventory::queue_discard(event.world, event.actor.uuid, bytes);
+                        } else {
+                            event.actor.entity.discard();
+                        }
                         return true;
                     }
                     if event.phase == Phase::Loaded {
@@ -890,7 +900,7 @@ fn on_actor(event: Event<'_>) -> bool {
         }
         Phase::Removed => {
             vehicle_interactions::cancel_pending(event.actor.uuid);
-            // Damage handles cart contents before removal. Other removal paths
+            // The cart's journal handles its contents. Other removal paths
             // must not silently erase an authoritative archive.
             cart_inventory::unloaded(event.world, event.actor.uuid);
             clear_visuals(runtime, event.world, event.actor.uuid);

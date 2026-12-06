@@ -35,6 +35,8 @@ pub struct Cart {
     pub revision: u64,
     #[serde(default)]
     pub custom_name: Option<String>,
+    #[serde(default)]
+    pub discard_without_drops: bool,
 }
 
 impl Cart {
@@ -53,6 +55,7 @@ impl Cart {
             horse_attached: false,
             revision: 0,
             custom_name: None,
+            discard_without_drops: false,
         };
         (owner != [0; 16] && yaw.is_finite()).then_some(cart)
     }
@@ -69,6 +72,7 @@ impl Cart {
             && self.steering.is_finite()
             && (-30.0..=30.0).contains(&self.steering)
             && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+            && (!self.discard_without_drops || self.health == 0.0)
             && valid_custom_name(self.custom_name.as_deref())
     }
 
@@ -173,6 +177,15 @@ impl Cart {
         self.health = (self.health - amount).max(0.0);
         self.revision = self.revision.saturating_add(1);
         self.health == 0.0
+    }
+
+    /// Keep creative removal pending across a rejected archive transaction or restart.
+    pub fn mark_creative_discard(&mut self) {
+        if self.health > 0.0 {
+            self.health = 0.0;
+            self.discard_without_drops = true;
+            self.revision = self.revision.saturating_add(1);
+        }
     }
 }
 
