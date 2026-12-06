@@ -6,7 +6,7 @@ use crate::{
         self,
         transfer::{
             Edit, Target, Transfer,
-            block::{LiveCellStorage, wait},
+            block::{LiveCellStorage, decode_participant, wait},
             entity as records,
         },
     },
@@ -14,16 +14,24 @@ use crate::{
     stacks::read_stack,
 };
 use moddedmc_api::abi::{self, EntityRef, Pos, Sink, Str, WorldRef};
-use pumpkin_core::entity::EntityBase;
+use pumpkin_core::{
+    entity::EntityBase,
+    world::{BlockCellChange, BlockCellSnapshot},
+};
 use pumpkin_data::{Block, item_stack::ItemStack};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
-pub static GROUND_INSERT: abi::GroundContainerInsertV1 = abi::GroundContainerInsertV1 {
-    size: size_of::<abi::GroundContainerInsertV1>(),
-    native,
-    custom,
-};
+pub static GROUND_INSERT: abi::GroundContainerInsertV1BlockEntity =
+    abi::GroundContainerInsertV1BlockEntity {
+        base: abi::GroundContainerInsertV1 {
+            size: size_of::<abi::GroundContainerInsertV1BlockEntity>(),
+            native,
+            custom,
+        },
+        block_entity,
+    };
 
 fn image(stack: &ItemStack) -> Option<Vec<u8>> {
     Some(Nbt::from(stack.to_nbt()?).write_canonical().to_vec())
@@ -193,13 +201,13 @@ fn custom_plan(
     storage: records::LiveEntityStorage<'_, '_>,
     debit: Edit,
     offered: &ItemStack,
-) -> Option<Option<pumpkin_core::world::BlockCellChange>> {
+) -> Option<Option<BlockCellChange>> {
     let handler = content_handler(raw, position, face)?;
     if !handler.input || (slot != u32::MAX && slot != handler.outputs) {
         return None;
     }
     let callback = crate::content::item_insert_plan(Block::from_state_id(handler.state))?;
-    let (server, world, gate) = (storage.server, storage.world, storage.gate);
+    let (world, gate) = (storage.world, storage.gate);
     let (before, _) =
         world.with_block_checkpoint(gate, handler.position, |checkpoint| checkpoint.snapshot())?;
     if before.state != handler.state || before.incarnation == 0 {
@@ -240,8 +248,22 @@ fn custom_plan(
         current = next;
     }
     let after = crate::content::read_nbt(&current)?;
-    let pos = [position.x, position.y, position.z];
-    let ((), change) = world.with_block_checkpoint(gate, handler.position, |checkpoint| {
+    credit_block(storage, debit, handler.position, before, after)
+}
+
+// Outer None rejects the insert; inner None means no block state change.
+#[allow(clippy::option_option)]
+fn credit_block(
+    storage: records::LiveEntityStorage<'_, '_>,
+    debit: Edit,
+    position: BlockPos,
+    before: BlockCellSnapshot,
+    after: NbtCompound,
+) -> Option<Option<BlockCellChange>> {
+    let (server, world, gate) = (storage.server, storage.world, storage.gate);
+    let pos = [position.0.x, position.0.y, position.0.z];
+    let state = before.state;
+    let ((), change) = world.with_block_checkpoint(gate, position, |checkpoint| {
         let dimension = storage.dimension.clone();
         let (mut storage, edit) = LiveCellStorage::prepare(
             server,
@@ -249,7 +271,7 @@ fn custom_plan(
             dimension,
             pos,
             before,
-            handler.state,
+            state,
             Some(after),
             storage,
         )?;
@@ -272,6 +294,32 @@ fn custom_plan(
     Some(change)
 }
 
+unsafe extern "C" fn block_entity(
+    raw: WorldRef,
+    source: EntityRef,
+    expected: Str,
+    amount: u32,
+    edit: *const abi::ContentEntityEdit,
+) -> bool {
+    // SAFETY: the ABI borrows the descriptor and its slices for this call.
+    let Some(edit) = unsafe { edit.as_ref() }.and_then(decode_participant) else {
+        return false;
+    };
+    if !crate::content::owns_block_in_tick(raw, edit.expected.state) {
+        return false;
+    }
+    let result = with_ground(raw, source, expected, amount, |storage, debit, _| {
+        credit_block(
+            storage,
+            debit,
+            edit.position,
+            edit.expected,
+            edit.replacement,
+        )
+    });
+    publish_credit(raw, result)
+}
+
 unsafe extern "C" fn custom(
     raw: WorldRef,
     pos: Pos,
@@ -281,9 +329,15 @@ unsafe extern "C" fn custom(
     expected: Str,
     amount: u32,
 ) -> bool {
-    let Some(change) = with_ground(raw, source, expected, amount, |storage, edit, offered| {
-        custom_plan(raw, pos, face, slot, storage, edit, offered)
-    }) else {
+    let result = with_ground(raw, source, expected, amount, |storage, debit, offered| {
+        custom_plan(raw, pos, face, slot, storage, debit, offered)
+    });
+    publish_credit(raw, result)
+}
+
+#[allow(clippy::option_option)]
+fn publish_credit(raw: WorldRef, result: Option<Option<BlockCellChange>>) -> bool {
+    let Some(change) = result else {
         return false;
     };
     if let Some(change) = change {

@@ -284,6 +284,47 @@ unsafe extern "C" fn plan_extract(
 #[derive(Clone, Copy)]
 pub struct GroundInsert(&'static abi::GroundContainerInsertV1);
 
+#[derive(Clone, Copy)]
+pub struct GroundBlockEntityInsert(&'static abi::GroundContainerInsertV1BlockEntity);
+
+pub fn require_ground_block_entity_insert() -> Result<GroundBlockEntityInsert, InterfaceUnavailable>
+{
+    // SAFETY: require the complete table including the appended block-entity callback.
+    unsafe { crate::require_interface(abi::GROUND_CONTAINER_INSERT, 1) }
+        .map(GroundBlockEntityInsert)
+}
+
+impl GroundBlockEntityInsert {
+    /// Settle the exact ground debit and replacement of an owned custom block entity.
+    /// Call from its mod's world tick. The caller must account for the credited items.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        source: crate::entities::Entity<'_>,
+        expected_stack: &[u8],
+        amount: u32,
+        block: crate::player_transactions::BlockEntityEdit<'_>,
+    ) -> bool {
+        let edit = abi::ContentEntityEdit {
+            position: block.position,
+            state: block.expected.state,
+            incarnation: block.expected.incarnation,
+            expected: abi::Str::new(&block.expected.nbt),
+            replacement: abi::Str::new(block.replacement),
+        };
+        // SAFETY: handles, descriptor and byte slices are borrowed for this call.
+        unsafe {
+            (self.0.block_entity)(
+                world.raw(),
+                source.raw(),
+                abi::Str::new(expected_stack),
+                amount,
+                &raw const edit,
+            )
+        }
+    }
+}
+
 pub fn require_ground_insert() -> Result<GroundInsert, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { crate::require_interface(abi::GROUND_CONTAINER_INSERT, 1) }.map(GroundInsert)
