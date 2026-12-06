@@ -93,6 +93,7 @@ fn placed_page_supported(page: u8) -> bool {
 // tick the same archive through independent native menus.
 fn linked_live_page(page: u8) -> bool {
     xp::index(page).is_some()
+        || pump::index(page).is_some()
         || tank::index(page).is_some()
         || battery::index(page).is_some()
         || jukebox_slot(page).is_some()
@@ -3078,7 +3079,7 @@ fn open(
             return false;
         }
     }
-    if link.is_some() && (parent.is_some() || pump_slot.is_some()) {
+    if link.is_some() && parent.is_some() {
         return false;
     }
     let canonical = store.canonical(bag_id);
@@ -3677,9 +3678,7 @@ fn open(
                         XP_OPEN + slot as u64,
                         "minecraft:experience_bottle",
                     );
-                } else if link.is_none()
-                    && parent.is_none()
-                    && raw.as_deref().and_then(pump::Pump::decode).is_some()
+                } else if parent.is_none() && raw.as_deref().and_then(pump::Pump::decode).is_some()
                 {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -4550,17 +4549,13 @@ fn action(event: Action<'_>) {
         if !store.live_context(event.world, ctx) {
             return;
         }
-        let Some(raw) = store
-            .bags
-            .get_mut(&ctx.bag)
-            .and_then(|bag| bag.upgrades.get_mut(slot))
-        else {
+        let Some(raw) = store.recipe_upgrade_mut(ctx, slot) else {
             return;
         };
-        if !same_stack(raw, &expected) {
+        if !same_stack(&Some(raw.clone()), &expected) {
             return;
         }
-        let Some(bytes) = raw.as_deref() else { return };
+        let bytes = raw.as_slice();
         let Some(mut pump) = pump::Pump::decode(bytes) else {
             return;
         };
@@ -4570,7 +4565,7 @@ fn action(event: Action<'_>) {
         let Some(next) = pump.encode(bytes) else {
             return;
         };
-        *raw = Some(next);
+        *raw = next;
         if write(event.world, &store) {
             queue(
                 event.world,
