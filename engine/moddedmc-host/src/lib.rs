@@ -236,6 +236,7 @@ pub struct Staging<'a> {
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
+    native_crafting: Vec<crafting::NativeRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
     enchantment_support: Vec<enchantments::Support>,
@@ -737,6 +738,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_tables,
         loot_weighted_entries,
         crafting_finishers,
+        native_crafting,
         custom_effects,
         trade_compost,
         enchantment_support,
@@ -796,6 +798,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
+            native_crafting: Vec::new(),
             custom_effects: Vec::new(),
             trade_compost: trade_compost::Registration::default(),
             enchantment_support: Vec::new(),
@@ -853,6 +856,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_tables,
             staging.loot_weighted_entries,
             staging.crafting_finishers,
+            staging.native_crafting,
             staging.custom_effects,
             staging.trade_compost,
             staging.enchantment_support,
@@ -936,6 +940,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::commit_tables(loot_tables);
     container_loot::commit_weighted_entries(loot_weighted_entries);
     crafting::register_finishers(module.id, crafting_finishers);
+    crafting::register_native_serializers(native_crafting);
     custom_effects::commit(custom_effects);
     trade_compost::commit(trade_compost);
     enchantments::commit(enchantment_support);
