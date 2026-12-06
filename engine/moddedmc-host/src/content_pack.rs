@@ -1319,11 +1319,35 @@ impl Pack {
     fn wall_item(&mut self, namespace: &str, path: &str, post: &str) -> io::Result<String> {
         let post = self.model(post);
         let arm_prefix = format!("{namespace}:moddedmc/wall/{path}");
-        for (index, side) in content_walls::SIDES.into_iter().enumerate() {
-            for (shape, top) in [("low", 14), ("tall", 16)] {
+        for (shape, top, suffix) in [("low", 14, "_side"), ("tall", 16, "_side_tall")] {
+            // Models with explicit geometry can define separate textures for each wall face.
+            let source = post.strip_suffix("_post").and_then(|stem| {
+                let id = format!("{stem}{suffix}");
+                let (source_namespace, source_path) = id.split_once(':')?;
+                let key = format!("assets/{source_namespace}/models/{source_path}.json");
+                let bytes = self
+                    .files
+                    .get(&key)
+                    .cloned()
+                    .or_else(|| self.read_asset(source_namespace, &key))?;
+                let mut model: Value = serde_json::from_slice(&bytes).ok()?;
+                let Value::Array(elements) = model.get_mut("elements")?.take() else {
+                    return None;
+                };
+                Some((self.model(&id).to_owned(), elements))
+            });
+            for (index, side) in content_walls::SIDES.into_iter().enumerate() {
+                let model = source
+                    .as_ref()
+                    .and_then(|(parent, elements)| {
+                        let degrees = [0, 90, 180, 270][index];
+                        let oriented = content_panes::orient_elements(elements, degrees)?;
+                        Some(json!({"parent": parent, "elements": oriented}))
+                    })
+                    .unwrap_or_else(|| content_walls::arm_model(post, index, top));
                 self.json(
                     &format!("assets/{namespace}/models/moddedmc/wall/{path}_{side}_{shape}.json"),
-                    &content_walls::arm_model(post, index, top),
+                    &model,
                 )?;
             }
         }
@@ -3731,6 +3755,49 @@ mod sound_volume_tests {
         );
         assert!(pack.files.contains_key(&sprite));
         assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
+
+    #[test]
+    fn wall_arms_retain_the_source_models_directional_textures() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        let stem = "assets/test/models/block/directional_wall";
+        let post_path = format!("{stem}_post.json");
+        let post = "test:block/directional_wall_post";
+        pack.visited.insert(post_path.clone());
+        pack.json(
+            &post_path,
+            &super::json!({"textures": {"north": "minecraft:block/bricks"}}),
+        )?;
+        for (suffix, height) in [("_side", 14), ("_side_tall", 16)] {
+            let path = format!("{stem}{suffix}.json");
+            pack.visited.insert(path.clone());
+            pack.json(&path, &super::json!({
+                "textures": {"outer": "minecraft:block/bricks", "edge": "minecraft:block/smooth_stone"},
+                "elements": [{
+                    "from": [5, 0, 0], "to": [11, height, 8],
+                    "faces": {
+                        "north": {"texture": "#outer", "cullface": "north"},
+                        "west": {"texture": "#edge"}
+                    }
+                }]
+            }))?;
+        }
+
+        pack.wall_item("test", "directional_wall", post)?;
+        let model: super::Value = serde_json::from_slice(
+            &pack.files["assets/test/models/moddedmc/wall/directional_wall_east_low.json"],
+        )?;
+        assert_eq!(model["parent"], "test:block/directional_wall_side");
+        assert_eq!(
+            model["elements"][0]["faces"]["east"],
+            super::json!({"texture": "#outer"})
+        );
+        assert_eq!(
+            model["elements"][0]["faces"]["north"],
+            super::json!({"texture": "#edge"})
+        );
+        assert!(!pack.missing);
         Ok(())
     }
 
