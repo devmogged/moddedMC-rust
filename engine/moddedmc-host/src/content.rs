@@ -10982,6 +10982,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -11185,6 +11186,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
