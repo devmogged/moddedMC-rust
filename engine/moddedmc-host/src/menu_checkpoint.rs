@@ -478,6 +478,11 @@ impl DropPlan {
             return false;
         }
         if self.record.get_string("id") == Some("minecraft:interaction") {
+            if pumpkin_core::entity::interaction::InteractionEntity::is_queued_consumption_record(
+                &self.record,
+            ) {
+                return expected.is_none();
+            }
             let Some(actor) = self
                 .record
                 .get_compound("data")

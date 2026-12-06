@@ -16,13 +16,17 @@ use crate::{
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::{
     entity::{
-        EntityBase, living::LivingEntity, projectile::splash_potion::SplashPotionEntity,
-        r#type::load_entity_from_nbt,
+        EntityBase, interaction::InteractionEntity, living::LivingEntity,
+        mob::zombie::zombie_villager::ZombieVillagerEntity,
+        projectile::splash_potion::SplashPotionEntity, r#type::load_entity_from_nbt,
     },
+    item::potion::PotionContents,
     world::{DURABLE_ENTITY_MARKER, World},
 };
-use pumpkin_data::{data_component_impl::FoodImpl, item::Item, item_stack::ItemStack};
-use pumpkin_nbt::Nbt;
+use pumpkin_data::{
+    data_component_impl::FoodImpl, effect::StatusEffect, item::Item, item_stack::ItemStack,
+};
+use pumpkin_nbt::{Nbt, compound::NbtCompound};
 use uuid::Uuid;
 
 pub unsafe extern "C" fn finish(
@@ -124,7 +128,41 @@ unsafe fn finish_inner(
         Some(edit)
     };
     if !potion_only && stack.item == &Item::SPLASH_POTION {
-        return commit_splash(world, base, stack, creative, archive).is_some();
+        return commit_native_use(
+            world,
+            base,
+            stack,
+            creative,
+            archive,
+            SplashPotionEntity::fixed_impact_record,
+        )
+        .is_some();
+    }
+    if !potion_only
+        && stack.item == &Item::GOLDEN_APPLE
+        && let Some(villager) = base.cast_any().downcast_ref::<ZombieVillagerEntity>()
+    {
+        return villager.can_cure()
+            && commit_native_use(
+                world,
+                base,
+                stack,
+                creative,
+                archive,
+                InteractionEntity::queued_consumption_record,
+            )
+            .is_some();
+    }
+    if !potion_only && needs_native_damage(base, &stack) {
+        return commit_native_use(
+            world,
+            base,
+            stack,
+            creative,
+            archive,
+            InteractionEntity::queued_consumption_record,
+        )
+        .is_some();
     }
     if commit_potion(world, base, &stack, creative, archive, potion_only).is_none() {
         return false;
@@ -135,12 +173,30 @@ unsafe fn finish_inner(
     true
 }
 
-fn commit_splash(
+fn needs_native_damage(base: &dyn EntityBase, item: &ItemStack) -> bool {
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let inverted = living.is_inverted_heal_and_harm();
+    PotionContents::read_potion_effects(item)
+        .iter()
+        .any(|(effect, ..)| {
+            *effect
+                == if inverted {
+                    &StatusEffect::INSTANT_HEALTH
+                } else {
+                    &StatusEffect::INSTANT_DAMAGE
+                }
+        })
+}
+
+fn commit_native_use(
     world: &World,
     base: &dyn EntityBase,
     stack: ItemStack,
     creative: bool,
     archive: Option<Edit>,
+    prepare: impl FnOnce(&std::sync::Arc<World>, &dyn EntityBase, ItemStack) -> Option<NbtCompound>,
 ) -> Option<()> {
     if creative
         != base
@@ -150,7 +206,7 @@ fn commit_splash(
         return None;
     }
     let world = content::shared(world)?;
-    let mut record = SplashPotionEntity::fixed_impact_record(&world, base, stack)?;
+    let mut record = prepare(&world, base, stack)?;
     if creative {
         let splash = load_entity_from_nbt(&record, Default::default(), &world)?;
         return world.spawn_entity(splash).then_some(());

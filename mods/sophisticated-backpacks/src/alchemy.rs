@@ -382,6 +382,7 @@ struct Drink {
     original: Vec<u8>,
     upgrade: Vec<u8>,
     ticks: u32,
+    link: Option<linked::View>,
 }
 
 enum Schedule {
@@ -688,7 +689,12 @@ fn select_route(
             .find_map(|(template, rule)| {
                 let template = template.as_deref()?;
                 let kind = Kind::of(template)?;
-                if !rule.matches(state) || matches!(kind, Kind::Milk | Kind::Effects) && !player {
+                let cures = kind == Kind::Effects
+                    && item_id(template).as_deref() == Some("minecraft:golden_apple")
+                    && entity.type_id() == "minecraft:zombie_villager";
+                if !rule.matches(state)
+                    || matches!(kind, Kind::Milk | Kind::Effects) && !player && !cures
+                {
                     return None;
                 }
                 let wanted = match kind {
@@ -707,6 +713,12 @@ fn select_route(
                         .all(|(_, effect)| effect != "minecraft:bad_omen")
                         .then(Vec::new)?,
                     Kind::Milk => Vec::new(),
+                    Kind::Effects if cures => host
+                        .effects
+                        .active_effects(entity)?
+                        .iter()
+                        .any(|(_, id)| id == "minecraft:weakness")
+                        .then(Vec::new)?,
                     Kind::Effects => consumable_filter(host, template)?
                         .applies(host, entity, settings.matching)?
                         .then(Vec::new)?,
@@ -747,6 +759,7 @@ fn select_route(
         original: raw.to_vec(),
         upgrade: upgrade.to_vec(),
         ticks,
+        link: store.group_view(root.0, root.1),
     })
 }
 
@@ -770,11 +783,8 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
-        return;
-    }
     let Some(store) = read(world) else { return };
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+    if store.root_lockout(id, tier).is_some() || !store.idle_upgrade_root(id) {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
@@ -842,15 +852,13 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
     };
     let Some(store) = read(world) else { return };
     for (&id, placement) in &store.placed {
-        if placement.dimension != dimension
-            || ACTIVE.lock().map_or(true, |views| views.contains_key(&id))
-        {
+        if placement.dimension != dimension || !store.idle_upgrade_root(id) {
             continue;
         }
         let Some((_, tier)) = single_bag(&placement.stack) else {
             continue;
         };
-        if store.group_view(id, tier).is_some() || !loaded(world, placement.position) {
+        if !loaded(world, placement.position) {
             continue;
         }
         let members = inception::members(&store, id);
@@ -946,12 +954,6 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         let Ok(_lock) = STORE_LOCK.try_lock() else {
             return;
         };
-        if ACTIVE
-            .lock()
-            .map_or(true, |views| views.contains_key(&drink.root))
-        {
-            return;
-        }
         let Some(&key) = KEY.get() else { return };
         let Some(Some(before)) = host.transfers.read(world, key) else {
             return;
@@ -959,7 +961,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         let Some(mut store) = Store::decode(&before) else {
             return;
         };
-        if store.group_view(drink.root, drink.tier).is_some() {
+        if !store.idle_upgrade_root(drink.root)
+            || store.group_view(drink.root, drink.tier) != drink.link
+        {
             return;
         }
         let members = match drink.carrier {
@@ -978,14 +982,16 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 inception::held_members(&store, drink.root, &snapshot)
             }
             Carrier::Placed(position) => {
-                if !store.placed.get(&drink.root).is_some_and(|p| {
-                    p.position == position
-                        && world.dimension_id() == Some(p.dimension.as_str())
-                        && single_bag(&p.stack) == Some((drink.root, drink.tier))
-                }) || placed_transfer::live_carrier_snapshot(
-                    world, &store, drink.root, drink.tier, position,
-                )
-                .is_none()
+                if !no_foreign_carrier(world, None, drink.root)
+                    || !store.placed.get(&drink.root).is_some_and(|p| {
+                        p.position == position
+                            && world.dimension_id() == Some(p.dimension.as_str())
+                            && single_bag(&p.stack) == Some((drink.root, drink.tier))
+                    })
+                    || placed_transfer::live_carrier_snapshot(
+                        world, &store, drink.root, drink.tier, position,
+                    )
+                    .is_none()
                 {
                     return;
                 }

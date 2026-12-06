@@ -97,14 +97,11 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    if ACTIVE
-        .lock()
-        .map_or(true, |active| active.contains_key(&id))
-    {
-        return;
-    }
     let Some(mut store) = read(world) else { return };
-    if store.root_lockout(id, tier).is_some() || store.group_view(id, tier).is_some() {
+    if store.root_lockout(id, tier).is_some()
+        || !store.idle_upgrade_root(id)
+        || !no_foreign_carrier(world, Some(entity.id()), id)
+    {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
@@ -311,22 +308,21 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         .iter()
         .filter_map(|(&id, placement)| {
             let (_, tier) = single_bag(&placement.stack)?;
-            (placement.dimension == dimension && store.group_view(id, tier).is_none())
-                .then_some((id, placement.position))
+            (placement.dimension == dimension && store.canonical(id) == id).then_some((
+                id,
+                tier,
+                placement.position,
+            ))
         })
         .collect();
     if candidates.is_empty() {
         return;
     }
     let players = host.entities.players(world);
-    for (id, position) in candidates {
-        if ACTIVE.lock().map_or(true, |views| views.contains_key(&id)) {
-            continue;
-        }
-        let [x, y, z] = position;
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
-            || state[0] == content::UNLOADED_STATE
+    for (id, tier, position) in candidates {
+        if !store.idle_upgrade_root(id)
+            || !no_foreign_carrier(world, None, id)
+            || placed_transfer::live_carrier_snapshot(world, &store, id, tier, position).is_none()
         {
             continue;
         }

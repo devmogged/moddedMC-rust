@@ -785,6 +785,12 @@ impl Store {
         self.nested(id)
             .then_some("Backpack storage is referenced by another stored carrier.")
     }
+    fn idle_upgrade_root(&self, id: u64) -> bool {
+        self.canonical(id) == id
+            && ACTIVE
+                .try_lock()
+                .is_ok_and(|views| views.keys().all(|endpoint| self.canonical(*endpoint) != id))
+    }
     fn lockout(&self, id: u64, tier: u8, parent: Option<Parent>) -> Option<&'static str> {
         parent.map_or_else(
             || self.root_lockout(id, tier),
@@ -1307,7 +1313,6 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
         Destination::SmithTake => processing::smith_index(page).is_some(),
         Destination::AnvilTake => processing::anvil_index(page).is_some(),
         Destination::Jukebox(_) => jukebox_slot(page).is_some(),
-        _ => false,
     }
 }
 enum OpenRequest {
@@ -7478,6 +7483,7 @@ mod tests {
             FILTER_PAGE,
             MEMORY_PAGE,
             NOSORT_PAGE,
+            JUKEBOX_PAGE,
             processing::CRAFT_FIRST_PAGE,
             processing::STONE_FIRST_PAGE,
             processing::SMITH_FIRST_PAGE,
@@ -7497,7 +7503,7 @@ mod tests {
         assert!(!placed_destination_supported(0, Destination::Child(0)));
         assert!(placed_destination_supported(0, Destination::Parent));
         assert!(!restored.valid_context(Context {
-            page: JUKEBOX_PAGE,
+            page: u8::MAX,
             ..placed_ctx
         }));
         for (page, action) in [
@@ -7509,6 +7515,7 @@ mod tests {
             (processing::STONE_FIRST_PAGE, Destination::StoneRefill),
             (processing::SMITH_FIRST_PAGE, Destination::SmithTake),
             (processing::ANVIL_FIRST_PAGE, Destination::AnvilTake),
+            (JUKEBOX_PAGE, Destination::Jukebox(jukebox::Control::Play)),
         ] {
             assert!(placed_destination_supported(page, action));
             assert!(!placed_destination_supported(0, action));

@@ -4084,12 +4084,23 @@ pub struct ItemInspectionV1Mending {
     pub mending_repair: unsafe extern "C" fn(Str, i32, Sink) -> i32,
 }
 
+#[repr(C)]
+pub struct ItemInspectionV1Mining {
+    pub base: ItemInspectionV1Mending,
+    /// Destroy progress for the exact loaded block and stack, in live or neutral player context.
+    pub mining_progress: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str, bool) -> f32,
+}
+
 #[test]
 fn item_inspection_mending_preserves_v1_prefix() {
     assert_eq!(std::mem::offset_of!(ItemInspectionV1Mending, base), 0);
     assert_eq!(
         std::mem::offset_of!(ItemInspectionV1Mending, mending_repair),
         std::mem::size_of::<ItemInspectionV1>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(ItemInspectionV1Mining, mining_progress),
+        std::mem::size_of::<ItemInspectionV1Mending>()
     );
 }
 

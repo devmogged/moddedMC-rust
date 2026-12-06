@@ -441,6 +441,40 @@ impl Mending {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MiningInspection(&'static abi::ItemInspectionV1Mining);
+
+pub fn require_mining_inspection() -> Result<MiningInspection, InterfaceUnavailable> {
+    // SAFETY: require the complete size-checked v1 extension.
+    unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(MiningInspection)
+}
+
+impl MiningInspection {
+    /// Check the live held stack, or evaluate the candidate with default player state.
+    pub fn progress(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        pos: crate::Pos,
+        state: u32,
+        stack: &[u8],
+        neutral: bool,
+    ) -> Option<f32> {
+        // SAFETY: the handles and canonical stack bytes are borrowed for the call.
+        let progress = unsafe {
+            (self.0.mining_progress)(
+                world.raw(),
+                player.raw(),
+                pos,
+                state,
+                abi::Str::new(stack),
+                neutral,
+            )
+        };
+        progress.is_finite().then_some(progress)
+    }
+}
+
 pub fn require_inspection() -> Result<ItemInspection, InterfaceUnavailable> {
     // SAFETY: this is the complete published inspection table.
     unsafe { require_interface(abi::ITEM_INSPECTION, 1) }.map(ItemInspection)
