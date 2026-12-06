@@ -1,0 +1,94 @@
+# Place all four full-cube Locometal families in Survival, save, and reclaim them.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:riveted_locometal \(1 states\) && registered content block railways:granite_locometal_pillar \(3 states\) && registered content block railways:red_wrapped_locometal_smokebox \(6 states\) && registered content block railways:vermilion_hazard_stripes_chevron_on_white \(4 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2271.5 100 2273.3 0 35
+await 10 \[bot\] teleported to .*2271\.5.*2273\.3
+await-cmd 25 ^Test passed && execute if loaded 2267 99 2267 if loaded 2275 105 2275
+cmd fill 2267 100 2267 2275 105 2275 minecraft:air
+cmd fill 2267 99 2267 2275 99 2275 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester railways:stonecutting/riveted_locometal
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:stonecutting/palettes/cycling/granite_locometal_pillar
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/palettes/wrapping/red_brass_wrapped_locometal
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:stonecutting/palettes/cycling/vermilion_hazard_stripes_chevron_on_white
+await 8 Unlocked 1 recipe
+
+# Run the released iron block recipe through an upward Mechanical Saw.
+cmd setblock 2268 100 2273 create:creative_motor[facing=east]
+cmd setblock 2269 100 2273 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2269 100 2272 create:depot
+await-cmd 15 ^create:mechanical_saw.*Speed= && kinetics 2269 100 2273
+cmd kinetics 2268 100 2273 192
+await-cmd 15 ^create:mechanical_saw.*Speed=192 && kinetics 2269 100 2273
+cmd summon minecraft:item 2269.5 101.25 2273.5 {Item:{id:"minecraft:iron_block",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "railways:riveted_locometal"$ && data get block 2269 100 2272 HeldItem.Item.id
+await-cmd 8 block data: 8$ && data get block 2269 100 2272 HeldItem.Item.count
+bot use 2269 100 2272 up
+await-cmd 8 Found 8 matching item && clear tester railways:riveted_locometal 0
+bot place 2270 99 2270 up
+await-cmd 8 ^Test passed && execute if block 2270 100 2270 railways:riveted_locometal
+await-cmd 8 Found 7 matching item && clear tester railways:riveted_locometal 0
+cmd clear tester railways:riveted_locometal
+
+cmd item replace entity tester hotbar.0 with railways:granite_locometal_pillar
+await 8 Replaced a slot on tester
+bot place 2270 100 2270 east
+await-cmd 8 ^Test passed && execute if block 2271 100 2270 railways:granite_locometal_pillar[axis=x]
+await-cmd 8 No items were found && clear tester railways:granite_locometal_pillar 0
+
+cmd item replace entity tester hotbar.0 with railways:red_wrapped_locometal_smokebox
+await 8 Replaced a slot on tester
+bot place 2271 100 2270 east
+await-cmd 8 ^Test passed && execute if block 2272 100 2270 railways:red_wrapped_locometal_smokebox[facing=east]
+await-cmd 8 No items were found && clear tester railways:red_wrapped_locometal_smokebox 0
+
+cmd item replace entity tester hotbar.0 with railways:vermilion_hazard_stripes_chevron_on_white
+await 8 Replaced a slot on tester
+bot place 2273 99 2270 up
+await-cmd 8 ^Test passed && execute if block 2273 100 2270 railways:vermilion_hazard_stripes_chevron_on_white[facing=north]
+await-cmd 8 No items were found && clear tester railways:vermilion_hazard_stripes_chevron_on_white 0
+await-cmd 8 ^Test passed && execute if block 2271 100 2270 #railways:locometal if block 2272 100 2270 #create:wrench_pickup if block 2273 100 2270 #minecraft:mineable/pickaxe
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute if block 2270 100 2270 railways:riveted_locometal if block 2271 100 2270 railways:granite_locometal_pillar[axis=x] if block 2272 100 2270 railways:red_wrapped_locometal_smokebox[facing=east] if block 2273 100 2270 railways:vermilion_hazard_stripes_chevron_on_white[facing=north]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 2270 100 2270 south
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2270 100 2270 minecraft:air
+bot dig start 2271 100 2270 south
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2271 100 2270 minecraft:air
+bot dig start 2272 100 2270 south
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2272 100 2270 minecraft:air
+bot dig start 2273 100 2270 south
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2273 100 2270 minecraft:air
+cmd tp tester 2271.5 100 2270.5 0 0
+await-cmd 10 Found 1 matching item && clear tester railways:granite_locometal_pillar 0
+await-cmd 10 Found 1 matching item && clear tester railways:red_wrapped_locometal_smokebox 0
+cmd tp tester 2270.5 100 2270.5 0 0
+await-cmd 10 Found 1 matching item && clear tester railways:riveted_locometal 0
+cmd tp tester 2273.5 100 2270.5 0 0
+await-cmd 10 Found 1 matching item && clear tester railways:vermilion_hazard_stripes_chevron_on_white 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
