@@ -7,6 +7,7 @@ pub static TABLE: abi::ClientPresentationV1 = abi::ClientPresentationV1 {
     set_fov,
     set_mob_overlay: crate::mob_presentation::set_overlay,
     update_moving_audio: crate::effects::update_entity_audio,
+    set_mount_hint,
 };
 
 fn fov_payload(entity: i32, scale: f32, ticks: u16) -> Option<[u8; 11]> {
@@ -35,9 +36,55 @@ unsafe extern "C" fn set_fov(player: PlayerRef, scale: f32, ticks: u16) -> bool 
     true
 }
 
+fn mount_hint_payload(mount: i32, ticks: u16, text: &str) -> Option<Vec<u8>> {
+    if mount < 0 || ticks > 300 || text.len() > 128 || text.chars().any(char::is_control) {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(7 + text.len());
+    bytes.push(1);
+    bytes.extend_from_slice(&mount.to_be_bytes());
+    bytes.extend_from_slice(&ticks.to_be_bytes());
+    bytes.extend_from_slice(text.as_bytes());
+    Some(bytes)
+}
+
+unsafe extern "C" fn set_mount_hint(
+    player: PlayerRef,
+    mount: i32,
+    ticks: u16,
+    text: abi::Str,
+) -> bool {
+    // SAFETY: the caller borrows the player and text during this call.
+    let (Some(player), Ok(text)) = (
+        unsafe { player.0.cast::<Player>().as_ref() },
+        std::str::from_utf8(unsafe { text.bytes() }),
+    ) else {
+        return false;
+    };
+    let Some(bytes) = mount_hint_payload(mount, ticks, text) else {
+        return false;
+    };
+    if player.as_java().is_none() {
+        return false;
+    }
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mount_hint", &bytes));
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mount_hint_is_bounded_plain_utf8() {
+        assert_eq!(
+            mount_hint_payload(12, 8, "Ready"),
+            Some(b"\x01\x00\x00\x00\x0c\x00\x08Ready".to_vec())
+        );
+        assert!(mount_hint_payload(12, 301, "").is_none());
+        assert!(mount_hint_payload(12, 8, "Control\nReady").is_none());
+        assert!(mount_hint_payload(12, 8, &"x".repeat(129)).is_none());
+    }
 
     #[test]
     fn fov_lease_matches_wire_contract() {

@@ -78,6 +78,36 @@ impl State<'_> {
 }
 
 impl Screens {
+    /// Copy the opening context and capture a status-update handle for this exact view.
+    pub fn context(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+    ) -> Option<(View, Vec<u8>)> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::NativeScreenV1, context))?;
+        let mut context = Vec::new();
+        // SAFETY: the checked extension writes to this borrowed sink synchronously.
+        let token = unsafe {
+            ((&raw const (*api).context).read())(
+                player.raw,
+                kind.0,
+                inventory,
+                crate::content::sink(&mut context),
+            )
+        };
+        Some((
+            View {
+                kind,
+                inventory,
+                token: NonZeroU64::new(token)?,
+            },
+            context,
+        ))
+    }
+
     /// False for clients that only support the native container fallback.
     pub fn available(self, player: &Player<'_>) -> bool {
         let Some(api) = self

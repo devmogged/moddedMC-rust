@@ -405,3 +405,7 @@ stack, and `interaction.on_player_will_destroy` only observes player breaks.
 Exact portable item behavior requires a coordinator-owned generic
 block-entity-aware drop and placement transfer that handles player breaks,
 explosions and non-dropping replacements without duplicate drops.
+
+### Managed station screens
+
+With the companion, empty-hand use opens the station's input and output banks for the Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The Trader has previous, next and trade controls. Output slots are take-only, and each accepted player transfer journals the exact station and inventory images. Check a timed station while its screen stays open, then switch between offers and collect a Trader result. Resident, seed and workstation installation still use the station's block interactions.

@@ -160,6 +160,13 @@ foreach ($name in $species) {
         author = 'Leon Saint'
     }
     if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
+    if ($name -in @('cindervane','atroxiia','ignivorus','nulljaw','raevyx','stegonaut')) {
+        $baseTransition = if ($name -eq 'nulljaw') { 2 } else { 3 }
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = $baseTransition }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
     if ($name -eq 'varasuchus') {
         $rig.controllers = @(
             @{ name = 'movement'; transition_ticks = 2 }

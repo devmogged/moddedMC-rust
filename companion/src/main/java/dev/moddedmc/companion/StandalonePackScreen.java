@@ -388,7 +388,8 @@ final class StandalonePackScreen extends Screen {
         if (waiting || action.isEmpty() || (layout.dialogue() == null && !freeText
                 ? !value.matches("[A-Za-z0-9_. -]{0,64}")
                 : value.length() > 128 || value.codePoints().anyMatch(Character::isISOControl)
-                    || value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
+                    || layout.dialogue() != null
+                        && value.codePoints().filter(cp -> !Character.isWhitespace(cp)).count() > 50)) return;
         waiting = true;
         PackScreens.click(token, value.isEmpty() ? action : typedAction, value);
         if (input != null) input.setValue("");
@@ -860,12 +861,15 @@ final class StandalonePackScreen extends Screen {
             if (x > p.navX() + 10) page = Math.min(totalPages(pageLines()) - 1, page + 1);
             return true;
         }
-        for (var list : layout.lists()) if ((list.select() || list.actionField() != null) && visible(list.tab()) && hit(x, y, list.x(), list.y(), list.width(), list.count() * list.spacing())) {
+        for (var list : layout.lists()) if ((list.select() || list.actionField() != null || list.copyField() != null) && visible(list.tab()) && hit(x, y, list.x(), list.y(), list.width(), list.count() * list.spacing())) {
             var rows = rows(list.source());
             int index = offset(list) + (int)(y - list.y()) / list.spacing();
             if (index < rows.size()) {
                 var row = rows.get(index);
-                if (list.actionField() != null) {
+                if (list.copyField() != null) {
+                    String value = string(row, list.copyField());
+                    if (!value.isEmpty() && value.length() <= 128) minecraft.keyboardHandler.setClipboard(value);
+                } else if (list.actionField() != null) {
                     sendRow(list, row);
                 } else { selected = string(row, "id"); page = 0; }
                 return true;

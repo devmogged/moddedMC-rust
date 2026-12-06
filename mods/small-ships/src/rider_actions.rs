@@ -15,6 +15,7 @@ const TOGGLE: &str = "smallships:ship_sail";
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = ACTIONS.set(player_actions::require()?);
+    let _ = cannon_controls::PRESENTATION.set(moddedmc_api::client_presentation::require()?);
     Ok(())
 }
 

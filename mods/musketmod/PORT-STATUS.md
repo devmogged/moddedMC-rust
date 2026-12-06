@@ -47,3 +47,7 @@ Remaining parity:
 - Native enchantment admission covers the bundled source tags; runtime changes to the independent gun enchantment tags and promotion of vanilla supported-only datapack additions to primary admission remain incomplete (see HOST-REQUIREMENTS.md).
 
 Runtime validation: tests/scenarios/musketmod-reload-fire.txt plus moved regression scenarios are supplied for the coordinator. tests/scenarios/musketmod-mob-guns.txt exercises native reload and fire on a manually equipped pillager and skeleton, including no ammo and no wear. Mob regression tests cover spawn chances/reasons, goal timing and spread, held-stack state, interrupted use and sound routing. No server, pack or scenario run in this worker.
+
+### Scoped camera
+
+Hold the rebindable Aim through scope key (default Z) with a loaded scoped musket in the main hand to apply the configured zoom. Releasing the key clears the lease. The companion applies the lease only in first person. This port uses a separate aim key and still needs the release's combined use/attack gesture, recoil and item posing. Check the lease by switching weapons, opening a screen and changing perspectives.

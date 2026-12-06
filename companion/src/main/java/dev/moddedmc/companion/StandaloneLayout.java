@@ -29,7 +29,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
     record Tab(String key, String active, String inactive, int x, int y, int width, int height) {}
     record Rows(String source, String tab, int x, int y, int width, int count, int spacing,
                 String field, boolean select, String empty, String actionField,
-                String inputActionField, String closeField) {}
+                String inputActionField, String closeField, String copyField) {}
     record Label(String tab, String field, boolean selected, int x, int y, int width, int lines, boolean center) {}
     record Layer(String tab, String atlas, int x, int y, boolean selected, String field, String equals,
                  List<String> frames, int frameTicks) {}
@@ -115,6 +115,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
                 || !fits(tab.x, tab.y, tab.width, tab.height) || !atlasFits(tab.active, tab.x, tab.y) || !atlasFits(tab.inactive, tab.x, tab.y)) return false;
         for (var rows : lists) if (!key(rows.source) || !optionalKey(rows.field) || !tab(rows.tab)
                 || !optionalKey(rows.actionField) || !optionalKey(rows.inputActionField) || !optionalKey(rows.closeField)
+                || !optionalKey(rows.copyField) || rows.copyField != null && (rows.actionField != null || rows.select)
                 || rows.actionField != null && rows.select || rows.inputActionField != null && (input == null || rows.actionField == null)
                 || rows.count < 1 || rows.count > 64 || rows.spacing < 1 || rows.spacing > 64 || !fits(rows.x, rows.y, rows.width, rows.count * rows.spacing)) return false;
         for (var label : labels) if (!key(label.field) || !tab(label.tab) || label.lines < 1 || label.lines > 32 || !fits(label.x, label.y, label.width, label.lines * 9)) return false;
@@ -132,7 +133,7 @@ record StandaloneLayout(int version, String title, int width, int height, String
         }
         for (var control : controls) if (!tab(control.tab) || !atlasFits(control.atlas, control.x, control.y) || !key(control.action)
                 || control.label == null || control.input && input == null) return false;
-        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
+        if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null && plot == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
         if (form != null) {
             if (dialogue != null || input != null || !tabs.isEmpty() || !key(form.action) || form.fields == null
                     || form.fields.isEmpty() || form.fields.size() > 4 || form.choice == null

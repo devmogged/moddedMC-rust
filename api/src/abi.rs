@@ -8574,6 +8574,8 @@ pub struct NativeScreenV1 {
     pub update: unsafe extern "C" fn(PlayerRef, u64, u64, u64, *const NativeScreenState) -> bool,
     /// Whether this connection advertised the managed screen channel.
     pub available: unsafe extern "C" fn(PlayerRef) -> bool,
+    /// Copy the active managed view's opening context and return its token.
+    pub context: unsafe extern "C" fn(PlayerRef, u64, u64, Sink) -> u64,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -8582,7 +8584,8 @@ const _: () = {
     assert!(size_of::<NativeScreenLayout>() == 32);
     assert!(size_of::<NativeScreenState>() == 32);
     assert!(std::mem::offset_of!(NativeScreenV1, available) == 24);
-    assert!(size_of::<NativeScreenV1>() == 32);
+    assert!(std::mem::offset_of!(NativeScreenV1, context) == 32);
+    assert!(size_of::<NativeScreenV1>() == 40);
 };
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
@@ -8594,9 +8597,12 @@ pub struct ClientPresentationV1 {
     pub set_fov: unsafe extern "C" fn(PlayerRef, f32, u16) -> bool,
     pub set_mob_overlay: unsafe extern "C" fn(WorldRef, EntityRef, Str) -> bool,
     pub update_moving_audio: unsafe extern "C" fn(WorldRef, i32, Str, f32, f32, u32) -> bool,
+    /// Publish a short private HUD hint while the player rides this mount.
+    pub set_mount_hint: unsafe extern "C" fn(PlayerRef, i32, u16, Str) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
 const _: () = {
-    assert!(size_of::<ClientPresentationV1>() == 32);
+    assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_hint) == 32);
+    assert!(size_of::<ClientPresentationV1>() == 40);
 };
