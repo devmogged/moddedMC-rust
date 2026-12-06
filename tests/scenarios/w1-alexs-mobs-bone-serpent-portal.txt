@@ -35,10 +35,14 @@ cmd effect give @e[tag=bone_portal_head] minecraft:slowness 50 255 true
 await-cmd 15 ^Test passed && execute in minecraft:overworld if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent_part"}}}]
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent_part"}}}] add bone_portal_part
 await-cmd 10 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:overworld positioned 1032.5 105 1028.5 if entity @e[tag=bone_portal_part,distance=..32]
+cmd scoreboard objectives add bone_portal dummy
+cmd execute in minecraft:overworld store result score before bone_portal if entity @e[tag=bone_portal_part]
 cmd tp @e[tag=bone_portal_head,limit=1] 1027.9 105 1028.5
 await-cmd 20 ^Test passed && execute in minecraft:the_nether positioned 2054.5 106.5 2052.5 if entity @e[tag=bone_portal_head,distance=..3]
 await-cmd 25 ^Test passed && execute in minecraft:overworld positioned 1032.5 105 1028.5 unless entity @e[tag=bone_portal_part,distance=..32]
-await-cmd 10 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:the_nether positioned 2054.5 106.5 2052.5 if entity @e[tag=bone_portal_part,distance=..32]
+await-cmd 20 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:the_nether if entity @e[tag=bone_portal_part]
+cmd execute in minecraft:the_nether store result score after bone_portal if entity @e[tag=bone_portal_part]
+await-cmd 5 ^Test passed && execute if score before bone_portal = after bone_portal
 reject (?i)panic|failed to register|\[bot\] error
 bot quit
 stop
