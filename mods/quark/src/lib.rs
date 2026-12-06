@@ -25,6 +25,7 @@ mod leaf_carpets;
 mod map_washing;
 mod paper_decor;
 mod renewable_spore_blossoms;
+mod simple_harvest;
 mod stone_palette;
 mod thatch_landing;
 mod utility_items;
@@ -375,6 +376,9 @@ impl Mod for Quark {
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
+        moddedmc_api::interaction::require()?
+            .require_extension(moddedmc_api::interaction::InteractionExtension::PreUseRay)?;
+        simple_harvest::require(content)?;
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
@@ -448,7 +452,11 @@ impl Mod for Quark {
         abacus::register(registry)?;
         back_key::register(registry)?;
         auto_walk::register(registry)?;
-        double_doors::register(registry)?;
+        moddedmc_api::interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_pre_use_ray(registry, |ray| {
+                double_doors::click(ray) || simple_harvest::click(ray)
+            })?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

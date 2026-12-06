@@ -1217,3 +1217,17 @@ bypass pairing.
 
 `config/quark/double-door-opening.json` accepts `enableDoors` and
 `enableFenceGates`. Both default to true.
+
+## Simple Harvest
+
+Right-click mature wheat, carrots, potatoes, beetroot, nether wart or cocoa to
+harvest and replant in place. Cocoa keeps its facing. The server rolls native
+loot with the held tool and reserves one matching seed or crop item. Direct
+harvest honors the `quark:simple_harvest_blacklisted` block tag.
+
+The released regular hoe harvests up to one block away in X/Z; a diamond or
+netherite hoe reaches two blocks away. The optional
+`config/quark/simple-harvest.json` accepts `emptyHandHarvest` (default true),
+`regularHoeRadius` (default 2) and `highTierHoeRadius` (default 3).
+The radius is the width from center through edge and accepts 1 through 5.
+Right-click harvesting uses the released default of no durability cost.

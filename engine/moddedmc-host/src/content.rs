@@ -266,6 +266,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     support_face_shape,
     center_support,
     can_support_center,
+    harvest_replant,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -7904,6 +7905,118 @@ unsafe extern "C" fn apply_block_transformer(
         world.get_block(&pos),
     )
     .is_some()
+}
+
+unsafe extern "C" fn harvest_replant(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    pos: Pos,
+    mature: u32,
+    replanted: u32,
+    main_hand: bool,
+) -> bool {
+    use pumpkin_core::{
+        plugin::api::events::player::player_harvest_block::PlayerHarvestBlockEvent,
+        world::game_event::GameEventContext,
+    };
+    use pumpkin_data::{game_event::GameEvent, world::WorldEvent};
+
+    // SAFETY: the world and actor are borrowed through this call.
+    let (Some(world), Some(player)) = (
+        unsafe { world(raw) }.and_then(shared),
+        unsafe { entity(source) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let (Some(mature), Some(replanted)) = (
+        BlockStateId::from_runtime_id(mature),
+        BlockStateId::from_runtime_id(replanted),
+    ) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let crop = mature.to_block();
+    if mature == replanted
+        || crop != replanted.to_block()
+        || crop.is_air()
+        || mature.to_state().block_entity_type != u16::MAX
+        || replanted.to_state().block_entity_type != u16::MAX
+        || pumpkin_core::world::is_protected_cell(mature)
+        || !Arc::ptr_eq(&world, &player.world())
+        || player.is_spectator()
+        || !player.living_entity.is_alive()
+        || world.get_block_state_id_if_loaded(&pos) != Some(mature)
+        || world.is_in_spawn_protection(player, &pos)
+    {
+        return false;
+    }
+    if !world.worldborder.lock().is_ok_and(|border| {
+        let center = pos.to_centered_f64();
+        border.is_within_bounds(center.x, center.z, 0.0)
+    }) || !interaction::dispatch_global_block_permission(&world, player, pos, mature, false)
+        || !player_block_permission(&world, player, pos, mature, false)
+    {
+        return false;
+    }
+    let hand = if main_hand { Hand::Right } else { Hand::Left };
+    let tool = player.inventory().get_stack_in_hand(hand);
+    let params = LootContextParameters {
+        world: Some(world.as_ref()),
+        tool: Some(tool),
+        block_state: Some(mature.to_state()),
+        position: Some(pos.to_centered_f64()),
+        this_entity: Some(player),
+        ..Default::default()
+    };
+    let mut drops = pumpkin_core::block::collect_loot(&world, crop, &pos, &params);
+    if let Some(seed) = drops.iter_mut().find(|stack| stack.item.id == crop.item_id) {
+        seed.decrement(1);
+    }
+    let (Some(player_arc), Some(server)) = (
+        world.get_player_by_uuid(player.gameprofile.id),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    drops.retain(|stack| !stack.is_empty());
+    let event = server.plugin_manager.fire_blocking(
+        &server,
+        PlayerHarvestBlockEvent {
+            player: player_arc,
+            block_pos: pos,
+            harvested_items: drops,
+            cancelled: false,
+        },
+    );
+    if event.cancelled {
+        return false;
+    }
+    if world
+        .set_block_state_if(&pos, replanted, BlockFlags::NOTIFY_ALL, |current| {
+            current == mature
+        })
+        .is_none()
+    {
+        return false;
+    }
+    if world.level_info.load().game_rules.block_drops {
+        for stack in event.harvested_items {
+            world.drop_stack(&pos, stack);
+        }
+    }
+    world.sync_world_event(
+        WorldEvent::ParticlesDestroyBlock,
+        pos,
+        i32::from(replanted.vanilla_view().as_u16()),
+    );
+    world.emit_game_event_with_context(
+        GameEvent::BlockDestroy.name(),
+        pos.to_centered_f64(),
+        &GameEventContext {
+            source_entity: Some(player),
+        },
+    );
+    true
 }
 
 unsafe extern "C" fn block_drops(raw: WorldRef, pos: Pos, tool: Str, out: Sink) -> bool {
