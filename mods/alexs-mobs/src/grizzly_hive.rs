@@ -162,7 +162,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Optio
             return Some(true);
         }
         wait += 1;
-    } else if !ai.navigating(mob) || now.is_multiple_of(20) {
+    } else if !ai.navigating(mob) || now % 20 == 0 {
         ai.walk_to(mob, destination, 1.);
     }
     saved.insert(
