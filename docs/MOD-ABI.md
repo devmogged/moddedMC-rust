@@ -2360,6 +2360,12 @@ including available signed skin properties, visible skin layers, and the
 main arm. The visual also accepts
 saved item stacks for both hands and the four armor slots.
 
+`Actors::require_horizontal_visual` checks the appended
+`Actor::show_horizontal` operation. Use it for an unsaved mannequin or
+skeleton that lies face up or face down. The companion applies the rotation
+to the tracked visual model, including equipment. The owning actor retains
+the original physics and interaction behavior.
+
 `Actors::require_seats` checks the appended native actor seating extension.
 `Actor::configure_seats` takes 1–512 yaw-relative seat offsets and up to 512
 ordered dismount candidates, all finite and within 64 blocks per axis.
