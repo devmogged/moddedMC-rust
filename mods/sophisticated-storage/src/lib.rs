@@ -113,8 +113,15 @@ impl Mod for SophisticatedStorage {
         api.content.on_tick(registry, tick)?;
         automation::register(registry, &blocks)?;
         api.interaction.on_use_block(registry, use_storage)?;
+        api.interaction.on_block_attack_start(registry, |event| {
+            if limited::attack(event) {
+                return true;
+            }
+            packing::warn_on_attack(event);
+            false
+        })?;
         api.interaction
-            .on_block_attack_start(registry, limited::attack)?;
+            .on_player_block_permission(registry, packing::allow_break)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
