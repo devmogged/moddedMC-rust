@@ -48,8 +48,12 @@ wait 1
 await-cmd 5 ^Test passed && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block
 bot use 1025 100 1026 south
 wait 1
+bot expect slot 0 minecraft:diamond 4
+await 8 expect inventory ok slot 0 diamond 4
 cmd summon minecraft:item 1027.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:2000s,NoGravity:1b}
-await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:4}}]
+await 8 ^Summoned new Item
+await-cmd 20 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:4}}]
+wait 1
 bot expect slot 0 minecraft:diamond 6
 await 5 expect inventory ok slot 0 diamond 6
 bot quit

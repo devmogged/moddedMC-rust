@@ -305,7 +305,7 @@ Placed Inception children now use their parent cell and exact child slot for adm
 ## Outstanding acceptance
 
 1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Server scenarios reject a carrier in a chest, on the ground, or in a dormant Overworld chest while the player is in the Nether. Removing the ground carrier allows reissue with contents intact after restart. Forced recovery and custody inside opaque foreign storage remain open.
-2. Carried and placed magnets collected finite-delay drops and preserved the never-pickup control. The saved archive held all six diamonds, but the placed menu did not show them. Contact pickup, Java NeoForge prevention markers, simultaneous linked views and oversized fractional orbs remain open.
+2. Open carried and placed magnet views collected finite-delay drops and preserved the never-pickup control. The placed view reopened with the same six diamonds after restart. Contact pickup, Java NeoForge prevention markers, simultaneous linked views and oversized fractional orbs remain open.
 3. Survival repair rejects the level shortfall, settles a cursor take, consumes one material and one level, and keeps the repaired item after restart. The Fabric client renamed an item and shift-clicked it to the player. Verify the backpack-first route, blocked destination, creative levels and crash replay.
 4. Exercise carried item, fluid and energy through an actual external consumer, including linked and Inception order and stale carriers. Active-menu capability access, general item containers and component-aware ghost filters remain open.
 5. Carried and placed pumps journal their archive and an opted-in external fluid provider cell together, guarding the carried inventory or placed carrier. A forced stop immediately after the carried transfer commit recovered an empty Sophisticated Storage tank and one water bucket from the backpack. The placed pump also drained the tank and delivered one bucket after restart. Forced crashes on the placed-provider path, non-checkpointed deposit/restock and other provider types remain open.
@@ -338,8 +338,8 @@ server and bot built in isolated targets.
 
 Server scenarios passed for live and dormant chest and ground custody, cooking
 XP and a carried pump exchanging with Sophisticated Storage after forced
-crashes, a placed pump exchanging with Storage across restart, first key-open
-and offhand priority, the feeding remainder, villager
+crashes, a placed pump exchanging with Storage across restart, carried and
+placed magnet custody, first key-open and offhand priority, the feeding remainder, villager
 capture and release, survival anvil settlement, the copper tier upgrade and
 advanced filter crafting. In the isolated
 Minecraft 26.3 Fabric client, the native anvil
