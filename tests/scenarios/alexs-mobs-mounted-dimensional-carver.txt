@@ -1,0 +1,85 @@
+# Charge the final use against a real outline in the Nether, then travel as
+# the passenger of a known boat. The portal admits the root vehicle, not its rider.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+cmd execute in minecraft:overworld run forceload add 1025 1025
+await 30 Marked chunk|already marked
+await-cmd 30 ^Test passed$ && execute in minecraft:overworld if loaded 1034 105 1028
+cmd execute in minecraft:overworld run fill 1024 105 1024 1039 110 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:overworld run fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:overworld run spawnpoint tester 1034 104 1028
+await 15 Set spawn point
+cmd execute in minecraft:the_nether run forceload add 512 512
+await 30 Marked chunk|already marked
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether if loaded 515 111 515
+cmd execute in minecraft:the_nether run fill 512 111 512 527 117 527 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run fill 512 110 512 527 110 527 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run setblock 516 112 515 minecraft:stone
+await 10 Changed the block
+cmd execute in minecraft:the_nether run tp tester 514.75 111 515.5 -90 0
+wait 3
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver[minecraft:damage=19]
+cmd item replace entity tester weapon.offhand with alexsmobs:dimensional_carver[minecraft:damage=18]
+bot hotbar 0
+bot look -90 0
+await 5 ^\[bot\] did: look -90 0$
+cmd data get entity tester Inventory[{Slot:0b}].id
+await 5 following entity data: "alexsmobs:dimensional_carver"$
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await 5 following entity data: 19$
+cmd data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await 5 following entity data: 18$
+bot use-item main
+await 5 ^\[bot\] did: use-item main$
+# Exactly one actor at the personal respawn and one at the traced outline.
+await-cmd 25 ^Test passed\. Count: 1$ && execute in minecraft:overworld if entity @e[type=minecraft:interaction,x=1034.5,y=106.5,z=1028.5,distance=..0.25,nbt={data:{moddedmc:{native_actor:"alexs-mobs"}}}]
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:interaction,x=515.9,y=112.62,z=515.5,distance=..0.3,nbt={data:{moddedmc:{native_actor:"alexs-mobs"}}},limit=1] Pos[0]
+await 5 following entity data: 515\.9d?$
+cmd execute in minecraft:the_nether if entity @e[type=minecraft:interaction,x=515.9,y=112.62,z=515.5,distance=..0.3,nbt={data:{moddedmc:{native_actor:"alexs-mobs"}}}]
+await 5 ^Test passed\. Count: 1$
+bot release-item
+await 5 ^\[bot\] did: release-item$
+bot expect slot 36 minecraft:air 0
+await 5 ^\[bot\] expect inventory ok slot 36
+cmd data get entity tester Inventory[{Slot:-106b}].id
+await 5 following entity data: "alexsmobs:dimensional_carver"$
+cmd data get entity tester Inventory[{Slot:-106b}].count
+await 5 following entity data: 1$
+cmd data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await 5 following entity data: 18$
+# Remove the charge's wall so the boat can touch the portal without collision.
+cmd execute in minecraft:the_nether run setblock 516 112 515 minecraft:air
+await 10 Changed the block
+cmd execute in minecraft:the_nether run summon minecraft:oak_boat 513.5 111 515.5 {UUID:[I;91,92,93,94]}
+await 10 Summoned
+cmd execute in minecraft:the_nether run ride tester mount @e[type=minecraft:oak_boat,nbt={UUID:[I;91,92,93,94]},distance=0..,limit=1]
+wait 1
+cmd execute in minecraft:the_nether as @e[type=minecraft:oak_boat,x=513.5,y=111,z=515.5,distance=..0.5,nbt={UUID:[I;91,92,93,94]},limit=1] on controller if entity @s[name=tester]
+await 5 ^Test passed\. Count: 1$
+bot expect riding minecraft:oak_boat
+await 5 ^\[bot\] expect riding ok minecraft:oak_boat$
+# Move only the mounted root into contact. Successful travel proves the
+# generated peer points back to the source, as required by void_portal::transport.
+cmd execute in minecraft:the_nether run tp @e[type=minecraft:oak_boat,nbt={UUID:[I;91,92,93,94]},distance=0..,limit=1] 515.9 111 515.5
+await-cmd 15 following entity data: \[I; 91, 92, 93, 94\]$ && execute in minecraft:overworld as @a[name=tester,x=1036.5,y=105,z=1028.5,distance=..3] on vehicle if entity @s[type=minecraft:oak_boat,x=1036.5,y=105,z=1028.5,distance=..2] run data get entity @s UUID
+wait 3
+# The original UUID and controlling passenger remain together at the exit.
+# Distance constraints make the absence probes dimension-local.
+cmd execute in minecraft:the_nether unless entity @e[type=minecraft:oak_boat,nbt={UUID:[I;91,92,93,94]},distance=0..] unless entity @a[name=tester,distance=0..] in minecraft:overworld as @e[type=minecraft:oak_boat,x=1036.5,y=105,z=1028.5,distance=..2,nbt={UUID:[I;91,92,93,94]}] on controller if entity @s[name=tester,x=1036.5,y=105,z=1028.5,distance=..3]
+await 5 ^Test passed\. Count: 1$
+bot expect riding minecraft:oak_boat
+await 5 ^\[bot\] expect riding ok minecraft:oak_boat$
+reject (?i)panic|failed to register|\[bot\] error
+bot quit
+stop
