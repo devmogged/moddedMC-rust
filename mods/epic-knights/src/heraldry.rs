@@ -604,9 +604,10 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
         // ArmorDecorationRecipe checks the effective stack component. The
         // decoration's slot compatibility still uses the item's default slot.
         let is_armor = stack_is_armor(&stack, item)?;
-        let target = if wearable_decoration(path) && is_armor {
+        let is_decoration = decoration_slot(path).is_some();
+        let target = if is_decoration && is_armor {
             &mut wearable
-        } else if decoration_slot(path).is_some() {
+        } else if is_decoration {
             &mut decoration
         } else if is_armor {
             &mut armor
@@ -1187,6 +1188,21 @@ mod tests {
                 ])
             );
         }
+    }
+
+    #[test]
+    fn a_decoration_with_an_armored_stack_override_counts_as_wearable() {
+        let armor = stack("minecraft:iron_helmet", Tag::new());
+        let crown = stack("magistuarmory:crown_decoration", Tag::new());
+        let duck = stack(
+            "magistuarmory:duck_decoration",
+            Tag::from([(
+                EQUIPPABLE.into(),
+                crate::map([("slot", crate::text("head"))]),
+            )]),
+        );
+        assert!(apply_decoration(&[&armor, &duck]).is_some());
+        assert!(apply_decoration(&[&crown, &duck]).is_none());
     }
 
     #[test]
