@@ -1,0 +1,139 @@
+# Paid, refund-bearing service loses its exact target while the dockyard is unloaded.
+# Run with a fresh isolated directory and unused game/resource-pack port pair, e.g.
+# scripts\scenario.ps1 -Scenario tests\scenarios\w1-small-ships-dockyard-unloaded-removal.txt -RunDir run\ss-yard-unloaded-2144 -Fresh -Port 25948 -Keep
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await 30 Successfully filled 400 block
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+
+# Prepare a second, independently force-loaded water site before paying. Its
+# ticket (chunk 128,128) cannot retain the yard's chunk (64,63).
+cmd forceload add 2048 2048
+await 15 Marked chunk \[128, 128\]
+await-cmd 30 ^Test passed$ && execute if loaded 2055 299 2055
+cmd fill 2049 298 2049 2061 298 2061 minecraft:stone
+await 30 Successfully filled 169 block
+cmd fill 2049 299 2049 2061 299 2061 minecraft:water
+await 30 Successfully filled 169 block
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+await 15 Replaced a slot on captain with \[oak cog\]
+wait 1
+bot hotbar 0
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
+# Only one ship was launched. Keep its identity across the move and removal.
+cmd tag @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..2] add ss_reserved_cog
+await 15 Added tag
+await-cmd 15 ^Test passed, count: 1$ && execute if entity @e[type=minecraft:interaction,tag=ss_reserved_cog]
+cmd item replace entity captain hotbar.1 with smallships:cannon 1
+await 15 Replaced a slot on captain with
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
+bot click-label Mount cannon 1
+await 15 \[bot\] chat: .*Ship service started
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+wait 12
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
+bot click-label Close
+
+# A paid 1100-tick batch installs iron scantlings and removes the existing
+# cannon. A surviving target would earn a cannon refund, but a lost target
+# must neither receive the upgrade nor produce that refund.
+cmd item replace entity captain hotbar.1 with smallships:iron_scantlings 4
+await 15 Replaced a slot on captain with
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
+bot click-label Plan several modifications
+await 15 \[bot\] dialog: .*0 selected
+bot click-label [ ] Install iron_scantlings
+await 15 \[bot\] dialog: .*1 selected
+bot click-label [ ] Remove cannon 1
+await 15 \[bot\] dialog: .*2 selected
+bot click-label Start selected modifications
+await 15 \[bot\] chat: .*Ship modification batch started
+await-cmd 15 No items were found on player captain && clear captain smallships:iron_scantlings 0
+bot use 1024 300 1020
+await 15 \[bot\] chat: .*Ship service: [1-9][0-9]* ticks remaining
+
+# Admin teleport preserves the tagged actor and its claim while separating
+# the two chunks. The loaded predicate reads resident terrain without loading it.
+cmd tp @e[type=minecraft:interaction,tag=ss_reserved_cog] 2055.5 299.99 2055.5
+await 15 Teleported
+cmd gamemode spectator captain
+await 15 Set captain's game mode to Spectator Mode
+cmd tp captain 2055.5 303 2055.5
+await 15 \[bot\] teleported to .*2055\.5.*303\.0.*2055\.5
+cmd forceload remove 1008 1008 1024 1024
+# Require the unloaded yard, loaded ship chunk, and the original claim together.
+await-cmd 45 following entity data: \[(?:I;\s*)?1024,\s*300,\s*1020\] && execute unless loaded 1024 300 1020 if loaded 2055 299 2055 run data get entity @e[type=minecraft:interaction,tag=ss_reserved_cog,x=2055.5,y=299.99,z=2055.5,distance=..2,limit=1] data."smallships:service".yard
+# Guard the actual destructive command as well: do not kill if either residency
+# condition changes or the tagged reserved actor is no longer present.
+cmd execute unless loaded 1024 300 1020 if loaded 2055 299 2055 if data entity @e[type=minecraft:interaction,tag=ss_reserved_cog,x=2055.5,y=299.99,z=2055.5,distance=..2,limit=1] data."smallships:service" run kill @e[type=minecraft:interaction,tag=ss_reserved_cog,x=2055.5,y=299.99,z=2055.5,distance=..2]
+await 15 Killed
+await-cmd 15 ^Test passed$ && execute unless loaded 1024 300 1020 if loaded 2055 299 2055 unless entity @e[tag=ss_reserved_cog]
+# Stop before bringing the yard back. This is a graceful restart, not a crash.
+bot quit
+stop
+
+start
+cmd forceload add 2048 2048
+await 15 Marked chunk \[128, 128\]
+await-cmd 30 ^Test passed$ && execute if loaded 2055 299 2055 unless entity @e[tag=ss_reserved_cog]
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+await-cmd 30 ^Test passed$ && execute if loaded 1024 300 1020 if block 1024 300 1020 smallships:dockyard[facing=north]
+# Check that the unfinished paid record survived the restart before allowing it
+# to settle; then require its exact key to disappear, not just the ship to vanish.
+await-cmd 15 block data: .*remaining && data get block 1024 300 1020 "smallships:yard_service"
+botstart captain
+await 15 \[bot\] joined as captain
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+await-cmd 100 Found no elements matching .*smallships:yard_service && data get block 1024 300 1020 "smallships:yard_service"
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: no serviceable ship
+bot click-label Construction quotes
+await 15 \[bot\] dialog: .*Default construction quotes
+bot click-label Close
+# A refund could be a loose item or already collected by the captain.
+await-cmd 15 ^Test passed$ && execute if loaded 1024 300 1020 if loaded 2055 299 2055 unless entity @e[type=minecraft:item,nbt={Item:{id:"smallships:cannon"}}]
+cmd clear captain smallships:cannon 0
+await 15 No items were found on player captain
+cmd clear captain smallships:iron_scantlings 0
+await 15 No items were found on player captain
+bot quit
+reject (?i)\[bot\] error:
+stop
