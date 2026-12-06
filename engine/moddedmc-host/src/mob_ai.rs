@@ -2569,7 +2569,7 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
 }
 
 fn native_navigator(profile: abi::MobNavigator) -> Navigator {
-    use abi::MobNavigator::*;
+    use abi::MobNavigator::{Amphibious, BreachingSwimmer, Flying, Ground, Swimming};
     match profile {
         Ground => Navigator::ground(),
         Flying => Navigator::flying(),
@@ -2580,7 +2580,7 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
 }
 
 unsafe extern "C" fn configure_navigator(reg: Reg, kind: Str, profile: u8) -> i32 {
-    use abi::MobNavigator::*;
+    use abi::MobNavigator::{Amphibious, BreachingSwimmer, Flying, Ground, Swimming};
     let navigator = match profile {
         0 => Ground,
         1 => Flying,
@@ -2638,7 +2638,8 @@ fn describe_bounded_path(path: &Path, width: f32, cap: u16) -> Option<abi::Navig
 }
 
 #[test]
-fn route_cap_counts_the_start_and_reports_the_actual_partial_endpoint() {
+fn route_cap_counts_the_start_and_reports_the_actual_partial_endpoint() -> Result<(), &'static str>
+{
     use pumpkin_core::entity::ai::pathfinder::node::Node;
 
     let target = BlockPos::new(100, 64, 0);
@@ -2653,9 +2654,10 @@ fn route_cap_counts_the_start_and_reports_the_actual_partial_endpoint() {
     };
     assert!(describe_bounded_path(&path(0), 2.0, 64).is_none());
     assert!(describe_bounded_path(&path(65), 2.0, 64).is_none());
-    let route = describe_bounded_path(&path(64), 2.0, 64).unwrap();
+    let route = describe_bounded_path(&path(64), 2.0, 64).ok_or("expected a bounded route")?;
     assert_eq!(route.nodes, 64);
     assert_eq!(route.endpoint.0, [64.5, 64.0, 1.5]);
+    Ok(())
 }
 
 unsafe extern "C" fn navigation_route(

@@ -3878,8 +3878,10 @@ before using the extension.
 | `moddedmc:block_physics` v1, byte 48 (size 56) | `set_falling(reg, block)` | Enable vanilla falling behavior on a staged custom block. Placement and neighbor updates schedule the normal persistent block tick, and the engine moves the exact state using a native falling block entity. SDK: `BlockPhysics::require_falling()` and `set_falling`. |
 
 | `moddedmc:block_physics` v1, byte 56 (size 64) | `on_step(reg, block, callback)` | Attach to a staged custom block. Receives a borrowed world, exact state, position, and entity along with the engine's careful-step check. Runs from the native supporting-block step event. SDK: `BlockPhysics::require_step()` and `on_step`. |
+| `moddedmc:block_physics` v1, byte 64 (size 72) | `set_mining_experience(reg, block, min, max)` | Stage an inclusive experience range once on a registered block. Both bounds are nonnegative 16-bit values and the minimum must not exceed the maximum. The native block drop path applies its normal eligibility, Silk Touch and block experience event rules. SDK: `BlockPhysics::require_mining_experience()` and `set_mining_experience`. |
+| `moddedmc:block_physics` v1, byte 80 (size 88) | `on_piston_block_entity_policy(reg, callback)` | Register one synchronous callback per mod. The callback receives the exact logical state ID. Return true to permit the block entity to move after native piston checks. Any registered policy may opt in. The engine carries server-side data through animation and save/reload. SDK: `block_physics::require()?.require_piston_block_entity_policy()?` and `on_piston_block_entity_policy`. |
+| `moddedmc:block_physics` v1, byte 88 (size 96) | `on_piston_connection_policy(reg, callback)` | Register one synchronous policy per mod. The callback receives exact logical state IDs for a moving block and its neighbor plus the face from the first to the second (down/up/north/south/west/east = 0-5). Return 0 for native behavior, 1 to connect or 2 to deny the connection. Denial takes precedence when multiple mods register. All resulting blocks use native piston movement checks and the push limit. SDK: `BlockPhysics::require_piston_connection_policy()` and `on_piston_connection_policy`. |
 | `moddedmc:block_physics` v1, byte 96 (size 104) | `set_falling_with_entity(reg, block, enabled, callback)` | Register one landing decision for a staged content block with a block entity. Enabled blocks schedule native support checks. Takeoff journals removal of the exact loaded cell and publication of a native falling actor carrying the complete entity NBT. `Landing::commit` consumes that actor and places the exact block state and relocated NBT into an unchanged destination cell. An optional caller-owned, already-persisted saved-data preimage is compared and replaced in the same decision. A rejected commit leaves the actor available to retry. A fall that cannot place its block produces no item. Disabling takeoff still lets existing actors land. SDK: `BlockPhysics::require_falling_with_entity()` and `set_falling_with_entity`. |
-| `moddedmc:block_physics` v1, byte 64 | `set_mining_experience(reg, block, min, max)` | Stage an inclusive experience range once on a registered block. Both bounds are nonnegative 16-bit values and the minimum must not exceed the maximum. The native block drop path applies its normal eligibility, Silk Touch and block experience event rules. SDK: `BlockPhysics::require_mining_experience()` and `set_mining_experience`. |
 
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
@@ -4685,7 +4687,16 @@ Replacing the entity starts at zero. The host queues neighbor updates for the
 anchor and the block beneath when the viewer count changes. The SDK exposes
 `inventory_menu::require_openers`, `Openers::open` and `Openers::count`.
 
-The managed view lifetime extension appends `managed_view_open` at byte 200.
+The catalogue extension appends `open_catalogue` at byte 200 (208 bytes total).
+Require `inventory_menu::require_catalogue()` to open a private read-only sample
+view without binding to the held item. Its deferred callbacks have the same
+saved stack and cursor snapshots as ghost clicks. Mark actionable container
+slots with the sample mask. Left and right pickup and shift quick-move carry
+their original click kind and button. The ordinary drop key over a sample
+delivers the single-item pickup button `CATALOGUE_SINGLE`. Player inventory
+clicks retain normal behavior. The view itself owns no sample items.
+
+The managed view lifetime extension appends `managed_view_open` at byte 208 (216 bytes total).
 `Managed::require_open_view` checks the host supports it. `Managed::is_open`
 reports whether the world, kind and inventory ID still have a live managed
 view, without opening a menu or changing slots. Use a unique ID per open to

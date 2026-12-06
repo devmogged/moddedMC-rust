@@ -1441,6 +1441,7 @@ unsafe extern "C" fn outline_with_fluids(
     unsafe { outline_impl(raw, from, to, None, OutlineFluids::Any, out) }
 }
 
+#[derive(Clone, Copy)]
 enum OutlineFluids {
     None,
     Source,
@@ -10857,11 +10858,11 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -11060,12 +11061,12 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
-            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
