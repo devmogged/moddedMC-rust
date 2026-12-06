@@ -6,7 +6,7 @@ await 5 Selected world minecraft:overworld
 cmd worldborder center 128 -64
 cmd worldborder set 256
 cmd chunky worldborder minecraft:overworld
-await 5 center 128, -64, radius 128, square
+await 5 center 128.5, -63.5, radius 128, square
 cmd setworldspawn 10 90 -30
 cmd chunky spawn
 await 5 center 10, -30, radius 128, square

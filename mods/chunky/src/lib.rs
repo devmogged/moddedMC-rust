@@ -1306,13 +1306,13 @@ struct Interfaces {
     lifecycle: Lifecycle,
 }
 
-static BOSS_BARS: OnceLock<(Effects, Entities)> = OnceLock::new();
+static BOSS_BARS: OnceLock<(content::Content, Effects, Entities)> = OnceLock::new();
 
 fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEvent]) {
     if !tick.is_multiple_of(20) || config::get().silent {
         return;
     }
-    let Some(&(effects, entities)) = BOSS_BARS.get() else {
+    let Some(&(_, effects, entities)) = BOSS_BARS.get() else {
         return;
     };
     let tasks: Vec<_> = lock(&TASKS)
@@ -1372,6 +1372,12 @@ impl Mod for Chunky {
         interfaces.chunks.require_region_status()?;
         interfaces.commands.require_tree()?;
         config::reload();
+        // Request the tick interface while the loader is choosing the registration phase.
+        if let (Ok(content), Ok(effects), Ok(entities)) =
+            (content::require(), effects::require(), entities::require())
+        {
+            let _ = BOSS_BARS.set((content, effects, entities));
+        }
         let _ = self.0.set(interfaces);
         Ok(())
     }
@@ -1381,10 +1387,7 @@ impl Mod for Chunky {
         api.lifecycle.on_stopping(registry, stopping)?;
         api.lifecycle.on_started(registry, started)?;
         api.lifecycle.on_config_reload(registry, config::reload)?;
-        if let (Ok(content), Ok(effects), Ok(entities)) =
-            (content::require(), effects::require(), entities::require())
-        {
-            let _ = BOSS_BARS.set((effects, entities));
+        if let Some(&(content, _, _)) = BOSS_BARS.get() {
             content.on_tick(registry, show_progress)?;
         }
         let mut nodes = vec![
