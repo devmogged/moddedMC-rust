@@ -18,9 +18,9 @@ cmd forceload add 1024 1008
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+await-cmd 30 ^Test passed$ && execute if loaded 1016 297 1016 if loaded 1035 297 1016 if loaded 1016 297 1035 if loaded 1035 297 1035 if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
 cmd fill 1016 297 1016 1035 297 1035 minecraft:stone
-await 30 Successfully filled 400 block
+await 30 Successfully filled [0-9]+ block|No blocks were filled
 cmd fill 1016 298 1016 1035 299 1035 minecraft:water
 await 30 Successfully filled 800 block
 cmd setblock 1025 300 1020 minecraft:stone

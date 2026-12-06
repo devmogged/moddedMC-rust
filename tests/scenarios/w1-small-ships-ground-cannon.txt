@@ -11,7 +11,7 @@ cmd forceload add 1024 1008
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1023
+await-cmd 30 ^Test passed$ && execute if loaded 1025 299 1023 if loaded 1025 299 1028
 cmd fill 1024 299 1019 1031 299 1029 minecraft:stone
 await 20 Successfully filled
 cmd tp captain 1025.5 300 1020.5 0 0
@@ -32,6 +32,8 @@ bot input none
 bot expect slot 36 minecraft:diamond 3
 await 15 \[bot\] expect inventory ok slot 36 diamond 3
 bot inventory-click 36 shift-left
+await-cmd 15 No items were found on player captain && clear captain minecraft:diamond 0
+wait 1
 bot expect slot 0 minecraft:diamond 3
 await 15 \[bot\] expect inventory ok slot 0 diamond 3
 bot inventory-close
