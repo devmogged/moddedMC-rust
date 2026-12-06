@@ -1021,7 +1021,7 @@ pub unsafe extern "C" fn controlled_projectile_block_callback(
         return false;
     };
     let carrier = projectile.get_entity();
-    if carrier.is_removed() || carrier.controlled_projectile_lease.load(Ordering::Relaxed) <= 0 {
+    if !live_controlled_projectile(carrier) {
         return false;
     }
     let world = carrier.world.load_full();
@@ -1043,6 +1043,28 @@ pub unsafe extern "C" fn controlled_projectile_block_callback(
         &server,
     );
     true
+}
+
+pub unsafe extern "C" fn controlled_projectile_may_interact(
+    raw: abi::EntityRef,
+    position: abi::Pos,
+) -> bool {
+    // SAFETY: the carrier is borrowed for the synchronous call.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let carrier = projectile.get_entity();
+    if !live_controlled_projectile(carrier) {
+        return false;
+    }
+    let world = carrier.world.load();
+    let position = crate::content::block_pos(position);
+    world.is_loaded(&position)
+        && pumpkin_core::entity::projectile::may_interact(projectile, &world, &position)
+}
+
+fn live_controlled_projectile(carrier: &pumpkin_core::entity::Entity) -> bool {
+    !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
 }
 
 static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());

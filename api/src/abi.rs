@@ -5813,6 +5813,8 @@ pub struct MobsV1 {
     ) -> i32,
     /// Dispatch native block behavior for a confirmed impact at the carrier's current position.
     pub controlled_projectile_block_callback: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Query native owner and world permission for a leased projectile to change a loaded block.
+    pub controlled_projectile_may_interact: unsafe extern "C" fn(EntityRef, Pos) -> bool,
 }
 
 #[repr(C)]
@@ -6393,8 +6395,12 @@ mod mobs_layout {
             offset_of!(MobsV1, step_controlled_projectile_with_margin) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, controlled_projectile_may_interact),
             offset_of!(MobsV1, controlled_projectile_block_callback) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, controlled_projectile_may_interact) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

@@ -814,6 +814,7 @@ pub enum MobsExtension {
     ControlledProjectileContact,
     ControlledProjectileMargin,
     ControlledProjectileBlockCallback,
+    ControlledProjectileBlockPermission,
     EffectProjectileContact,
     ProjectileImpactActions,
     DeathTicks,
@@ -1510,6 +1511,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, controlled_projectile_block_callback),
                 "moddedmc:mobs.controlled_projectile_block_callback",
             ),
+            MobsExtension::ControlledProjectileBlockPermission => (
+                std::mem::offset_of!(abi::MobsV1, controlled_projectile_may_interact),
+                "moddedmc:mobs.controlled_projectile_may_interact",
+            ),
             MobsExtension::DeathTicks => (
                 std::mem::offset_of!(abi::MobsV1, on_death_tick),
                 "moddedmc:mobs.death_ticks",
@@ -2106,6 +2111,25 @@ impl Mobs {
                 projectile.raw(),
                 block,
             )
+        }
+    }
+
+    /// Check the leased carrier's native permission before applying a custom
+    /// block effect. A missing interface, live carrier or loaded cell denies it.
+    pub fn controlled_projectile_may_interact(
+        self,
+        projectile: Entity<'_>,
+        block: abi::Pos,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            controlled_projectile_may_interact
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is present and the carrier is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).controlled_projectile_may_interact).read())(projectile.raw(), block)
         }
     }
 

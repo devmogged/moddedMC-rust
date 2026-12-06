@@ -114,6 +114,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         MobsExtension::ControlledProjectiles,
         MobsExtension::ControlledProjectileMargin,
         MobsExtension::ControlledProjectileBlockCallback,
+        MobsExtension::ControlledProjectileBlockPermission,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -656,7 +657,7 @@ fn step(
                     position,
                     Some(carrier.id()),
                 );
-                impact_block(host, world, b, segment, block);
+                impact_block(host, world, b, carrier, segment, block);
             }
             false
         }
@@ -1045,7 +1046,14 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     }
 }
 
-fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, pos: Pos) {
+fn impact_block(
+    host: &Host,
+    world: World<'_>,
+    bullet: &Bullet,
+    carrier: Entity<'_>,
+    segment: Segment,
+    pos: Pos,
+) {
     // Use the exact cell from the native sweep, never re-raycast the boundary.
     let movement = segment.to.plus(segment.from.scale(-1.0));
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
@@ -1058,7 +1066,7 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
     let id = selector.split('[').next().unwrap_or(&selector);
     let mut impact = bullet.flight;
     impact.velocity = movement;
-    match hit_logic::block_effect(
+    let effect = hit_logic::block_effect(
         id == "minecraft:tnt",
         host.tags
             .contains("block", "musketmod:destroyed_by_bullets", id),
@@ -1067,7 +1075,11 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
         impact.energy_fraction(),
         impact.pellets,
         bullet.impact_roll,
-    ) {
+    );
+    if effect == BlockEffect::None || !host.mobs.controlled_projectile_may_interact(carrier, pos) {
+        return;
+    }
+    match effect {
         BlockEffect::Destroy => {
             world.destroy(pos, false);
         }

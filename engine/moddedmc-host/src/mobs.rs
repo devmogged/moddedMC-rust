@@ -138,6 +138,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     spawn_falling_block,
     ready_for_shearing,
     controlled_projectile_block_callback: crate::entities::controlled_projectile_block_callback,
+    controlled_projectile_may_interact: crate::entities::controlled_projectile_may_interact,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
