@@ -795,7 +795,10 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
 
 fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
     match target {
-        Target::Player(id) | Target::PlayerExperience(id) | Target::PlayerArrival(id) => {
+        Target::Player(id)
+        | Target::PlayerExperience(id)
+        | Target::PlayerArrival(id)
+        | Target::PlayerLiving(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
         Target::Entity(id) | Target::Publication(id) => {
@@ -3228,6 +3231,85 @@ mod tests {
             assert_eq!(adapter.read(&target), Ok(transfer.edits[1].after.clone()));
             let values = decode(&std::fs::read(&path)?).unwrap();
             assert_eq!(values.get("fixture:xp"), transfer.edits[0].after.as_ref());
+            assert!(!values.contains_key(&super::transfer_key(transfer.id)));
+            saves().remove(&path);
+        }
+        assert_eq!(
+            storage
+                .load_persisted_data(&player)
+                .unwrap()
+                .unwrap()
+                .get_int("Unrelated"),
+            Some(42)
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn potion_archive_recovers_player_health_and_effects_with_the_bottle() -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::potion_image;
+        let root = std::env::temp_dir().join(format!("mmc-potion-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let players = root.join("players");
+        let player = Uuid::new_v4();
+        let storage = ServerPlayerData::new(players.clone(), Duration::from_secs(60), true);
+        let key = "fixture:potion";
+        persist(
+            &path,
+            &HashMap::from([(key.to_owned(), b"potion".to_vec())]),
+        )?;
+        let mut before = NbtCompound::new();
+        before.put_float("Health", 11.0);
+        before.put_int("Unrelated", 42);
+        storage
+            .save_menu_snapshot(&player, None, before.clone())
+            .unwrap();
+        let mut after = before.clone();
+        after.put_float("Health", 15.0);
+        let mut effect = NbtCompound::new();
+        effect.put_string("id", "minecraft:speed".to_owned());
+        effect.put_int("duration", 600);
+        after.put_list("active_effects", vec![NbtTag::Compound(effect)]);
+        let image = |nbt| Nbt::from(potion_image(nbt)).write_canonical().to_vec();
+        let target = Target::PlayerLiving(player);
+        let mut disk = DiskImages {
+            values: HashMap::from([(target.clone(), image(&before))]),
+            fail_after: Some(0),
+            ..DiskImages::default()
+        };
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive(key.into()),
+                    before: Some(b"potion".to_vec()),
+                    after: Some(b"bottle".to_vec()),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: Some(image(&before)),
+                    after: Some(image(&after)),
+                },
+            ],
+        };
+        assert_eq!(
+            super::commit_persisted_archive_transfer(&path, &transfer, &mut disk),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        saves().remove(&path);
+        drop(storage);
+        let storage = ServerPlayerData::new(players, Duration::from_secs(60), true);
+        for _ in 0..2 {
+            let mut adapter = PlayerStorage(&storage);
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(adapter.read(&target), Ok(Some(image(&after))));
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                values.get(key).map(Vec::as_slice),
+                Some(b"bottle".as_slice())
+            );
             assert!(!values.contains_key(&super::transfer_key(transfer.id)));
             saves().remove(&path);
         }

@@ -59,6 +59,43 @@ impl ConsumableFinish {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DurablePotion(&'static abi::PlayerFoodV3);
+
+pub fn require_durable_potion() -> Result<DurablePotion, InterfaceUnavailable> {
+    // SAFETY: this is the published player food v3 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 3) }.map(DurablePotion)
+}
+
+impl DurablePotion {
+    /// Commit a vanilla potion's health and effect state with the caller's inventory replacement.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        potion: &[u8],
+        creative: bool,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the handles, stack and archive are borrowed for the call.
+        unsafe {
+            (self.0.finish_potion_archive)(
+                world.raw(),
+                entity.raw(),
+                abi::Str::new(potion),
+                creative,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.

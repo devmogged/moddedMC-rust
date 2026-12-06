@@ -194,7 +194,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
-| [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
+| [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1-and-v2) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
@@ -206,7 +206,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
-| `moddedmc:player_food` | v1, v2 | `finish_consumable` |
+| `moddedmc:player_food` | v1, v2, v3 | `finish_potion_archive` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
@@ -1178,6 +1178,13 @@ the local release jar. Audio and event references can use a different namespace.
 ## Native food and stuck movement
 
 - `moddedmc:player_food` v1 appends `finish_consumable(EntityRef, Str, Sink) -> bool` at offset 16. It completes a detached single consumable on a live player or mob and emits the actual remainder at sink key zero. The caller owns the item debit and remainder. Invalid stacks and players who cannot eat the supplied food return false before effects. Require `interaction::require_consumable_finish()`.
+- `interaction::require_durable_potion()` negotiates `moddedmc:player_food` v3.
+  `finish_potion_archive` commits duration effects and non-damaging instant potion
+  effects with one exact saved archive edit on the serial world tick. The
+  caller supplies the potion-to-bottle archive replacement or the unchanged
+  creative archive. Damage, nonstandard consumables, plugin-intercepted effects
+  and non-checkpointable targets are rejected before a debit. Client sound,
+  statistics, advancements and game-event notifications run after settlement.
 - `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
   SDK: `interaction::require_player_food()?.eat(player, nutrition,
   saturation_modifier, always_edible, custom_stat)`. Requires a borrowed
@@ -1423,7 +1430,7 @@ spawn placement questions: whether the loaded biome is a biome id or `#tag`
 (`i32::MIN` when unloaded or unknown), and vanilla `Level.canSeeSky`. Require
 `WorldExtension::Surface` before using them.
 
-## Mob storage (`moddedmc:mob_storage` v1)
+## Mob storage (`moddedmc:mob_storage` v1 and v2)
 
 `save(entity, out)` writes a live registered mob's or vanilla villager's named-root NBT with its
 UUID and mod data, excluding passengers. Vanilla villagers that are sleeping,
@@ -1447,7 +1454,17 @@ The appended `clone_snapshot(kind, nbt, original_uuid, out_uuid, out)` is
 available through `mobs::require_clone()`. It validates the saved carrier
 and UUID and copies the snapshot with a fresh UUID, leaving the original
 unchanged. It never spawns or reserves an entity. Callers must keep the new
-UUID distinct from their own archived entities.
+UUID distinct from their own archived entities. Native living kind IDs can also
+be cloned from snapshots held by a v2 consumer.
+
+`mobs::require_durable_storage()` negotiates v2. `storable_hostile` reports
+whether a living root can be stored and whether it is hostile. Mods apply their
+ownership, type and capture policy. `restore_archive` compares a persisted
+archive and queues the saved UUID at the supplied loaded, clear position and
+yaw in the same journal decision. A pending publication owns the entity after
+commit and recovers before it can become visible again. Failure before the
+decision leaves the archive unchanged. Native spawn event handlers that could
+veto publication make the operation unavailable.
 
 `moddedmc:interaction` v1 appends `on_use_item(reg, callback)`
 (`InteractionExtension::ItemUse`). One callback per mod receives the held
