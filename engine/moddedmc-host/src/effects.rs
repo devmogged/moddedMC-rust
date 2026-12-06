@@ -1875,14 +1875,17 @@ unsafe extern "C" fn mob_explosion(
 
 unsafe extern "C" fn queue_mob_explosion(
     raw: WorldRef,
-    id: [u8; 16],
+    id: *const [u8; 16],
     position: abi::Vec3,
     power: f32,
     fire: bool,
-    owner: [u8; 16],
+    owner: *const [u8; 16],
 ) -> bool {
-    // SAFETY: the world is borrowed for this call.
-    let (Some(world), Some(position)) = (unsafe { world(raw) }, finite(position)) else {
+    // SAFETY: the world and both UUID arrays are borrowed for this call.
+    let (world, id, owner) = unsafe { (world(raw), id.as_ref(), owner.as_ref()) };
+    let (Some(world), Some(&id), Some(&owner), Some(position)) =
+        (world, id, owner, finite(position))
+    else {
         return false;
     };
     if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {

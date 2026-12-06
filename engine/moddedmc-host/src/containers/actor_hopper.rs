@@ -14,9 +14,7 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block, FacingExt,
-    block_properties::{BlockProperties, DispenserLikeProperties},
-    item_stack::ItemStack,
+    Block, FacingExt, block_properties::DispenserLikeProperties, item_stack::ItemStack,
 };
 use pumpkin_inventory::inventory::Inventory;
 use pumpkin_nbt::{Nbt, tag::NbtTag};

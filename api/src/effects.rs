@@ -601,11 +601,11 @@ impl Effects {
         unsafe {
             ((&raw const (*api).queue_mob_explosion).read())(
                 world.raw(),
-                id,
+                &raw const id,
                 abi::Vec3(position),
                 power,
                 fire,
-                owner,
+                &raw const owner,
             )
         }
     }
