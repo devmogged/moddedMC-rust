@@ -1258,7 +1258,11 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
         assert_eq!(offset_of!(EntitiesV1, is_simulated_player), 880);
         assert_eq!(offset_of!(EntitiesV1, launch_from_vehicle), 888);
-        assert_eq!(size_of::<EntitiesV1>(), 896);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_int), 896);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_float), 904);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 912);
+        assert_eq!(offset_of!(EntitiesV1, dominant_arm), 920);
+        assert_eq!(size_of::<EntitiesV1>(), 928);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3158,14 +3162,6 @@ pub struct EntitiesV1 {
     pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
     /// Draw from the entity's current world's gameplay stream. Returns -1 for invalid inputs.
     pub world_random_int: unsafe extern "C" fn(entity: EntityRef, bound: i32) -> i32,
-    /// Draw from the entity's native combat stream. -1 for an invalid bound/handle.
-    pub combat_random_int: unsafe extern "C" fn(EntityRef, i32) -> i32,
-    /// Native [0, 1) draw. NaN for an invalid handle.
-    pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
-    /// Native standard normal draw, with cached pair. NaN for an invalid handle.
-    pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
-    /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
-    pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
     /// Whether the loaded entity implements the native abstract horse class.
     pub is_equine: unsafe extern "C" fn(EntityRef) -> bool,
     /// Change equine AI and, when speed is nonnegative, clear standing/eating and set gait.
@@ -3177,6 +3173,14 @@ pub struct EntitiesV1 {
     /// Detach from this exact vehicle, place at a nearby launch point and impart motion.
     pub launch_from_vehicle:
         unsafe extern "C" fn(rider: EntityRef, vehicle: EntityRef, Vec3, Vec3, u8) -> bool,
+    /// Draw from the entity's native combat stream. -1 for an invalid bound/handle.
+    pub combat_random_int: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Native [0, 1) draw. NaN for an invalid handle.
+    pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
+    /// Native standard normal draw, with cached pair. NaN for an invalid handle.
+    pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
+    pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]

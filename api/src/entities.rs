@@ -495,6 +495,8 @@ pub enum EntitiesExtension {
     ArrowHitFeedback,
     SimulatedPlayer,
     VehicleLaunch,
+    CombatRandom,
+    DominantArm,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
