@@ -74,8 +74,8 @@ fn prune_capture_claims(claims: &mut HashMap<[i32; 4], Instant>, now: Instant) {
 /// therefore be a root entity with no direct passengers before its snapshot
 /// is allowed to enter an item or machine. `vehicle` separately detects a
 /// villager that is itself riding another entity.
-fn safe_capture_relationships(vehicle: Option<i32>, passengers: &[i32]) -> bool {
-    vehicle.is_none() && passengers.is_empty()
+fn safe_capture_state(sleeping: Option<bool>, vehicle: Option<i32>, passengers: &[i32]) -> bool {
+    sleeping == Some(false) && vehicle.is_none() && passengers.is_empty()
 }
 
 /// NBT UUID int arrays and the mobs API's UUID bytes use the same big-endian
@@ -114,6 +114,7 @@ impl Mod for EasyVillagers {
         entities.require_extension(EntitiesExtension::PlayerFlight)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::BedSleep)?;
         mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
         let input = item_input::require()?;
         input.require_output()?;
@@ -372,10 +373,8 @@ fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Fail;
     };
     let passengers = mobs.passengers(mob);
-    if !safe_capture_relationships(mob.vehicle(), &passengers) {
-        // The generic snapshot intentionally excludes passenger NBT. Reject
-        // before saving or writing the held item; never silently split a
-        // mounted entity tree into a villager-only capsule.
+    if !safe_capture_state(mobs.mob_sleeping(mob), mob.vehicle(), &passengers) {
+        // Capture requires an awake villager without a mount or passengers.
         return UseResult::Fail;
     }
     let Some(saved) = runtime.storage.save(mob) else {
@@ -559,11 +558,12 @@ mod tests {
     }
 
     #[test]
-    fn capture_rejects_a_rider_or_any_direct_passenger() {
-        assert!(safe_capture_relationships(None, &[]));
-        assert!(!safe_capture_relationships(Some(17), &[]));
-        assert!(!safe_capture_relationships(None, &[23]));
-        assert!(!safe_capture_relationships(Some(17), &[23, 29]));
+    fn capture_requires_an_awake_villager_with_no_vehicle_or_passengers() {
+        assert!(safe_capture_state(Some(false), None, &[]));
+        assert!(!safe_capture_state(Some(true), None, &[]));
+        assert!(!safe_capture_state(None, None, &[]));
+        assert!(!safe_capture_state(Some(false), Some(17), &[]));
+        assert!(!safe_capture_state(Some(false), None, &[23]));
     }
 
     #[test]

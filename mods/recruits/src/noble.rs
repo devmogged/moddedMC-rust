@@ -418,11 +418,31 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     }
     if let Some(trader) = state.noble.as_mut() {
         trader.advance();
-        if try_sleep(world, mob) == Some(true) {
-            trader.sleep_restock(tick_count());
-        }
     }
-    if let Some(mobs) = MOBS.get() {
+    // Publish the timer before starting sleep, which can synchronously restock.
+    if MOBS
+        .get()
+        .is_some_and(|mobs| mobs.set_state(mob, &state.encode()))
+    {
+        let _ = try_sleep(world, mob);
+    }
+}
+
+pub(crate) fn sleep_changed(_: World<'_>, mob: Entity<'_>, _: Pos, sleeping: bool) {
+    let Some(mobs) = MOBS.get() else {
+        return;
+    };
+    if !sleeping || mobs.kind(mob) != Some(Class::Noble.profile().id) {
+        return;
+    }
+    let Some(mut state) = crate::ai::state(mob) else {
+        return;
+    };
+    if state.owner.is_none()
+        && initialize(mob, &mut state)
+        && let Some(trader) = state.noble.as_mut()
+    {
+        trader.sleep_restock(tick_count());
         let _ = mobs.set_state(mob, &state.encode());
     }
 }

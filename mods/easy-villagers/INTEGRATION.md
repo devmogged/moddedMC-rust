@@ -181,6 +181,10 @@ persisted contents and their one-shot withdrawal after restart.
 
 ## Generic host gaps for prime
 
+- **Sleep and capture:** the pickup handler queries native mob sleep state
+  before serializing the villager or writing the capsule. Captured merchants
+  continue to restock on their station schedule.
+
 - **Entity capture journal:** Saving the villager into the player inventory,
   discarding its live entity and flushing the independently saved player/chunk
   are not one durable operation. A crash at the transfer boundary can still

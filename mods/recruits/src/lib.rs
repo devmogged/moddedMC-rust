@@ -49,6 +49,7 @@ use moddedmc_api::{
 use model::CLASSES;
 
 pub static MOBS: OnceLock<Mobs> = OnceLock::new();
+static WORLD_LIFECYCLE: OnceLock<moddedmc_api::world_lifecycle::WorldLifecycle> = OnceLock::new();
 pub static ENTITIES: OnceLock<Entities> = OnceLock::new();
 pub static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 pub static CONTENT: OnceLock<Content> = OnceLock::new();
@@ -119,6 +120,7 @@ impl Mod for Recruits {
             mobs.require_extension(MobsExtension::PetsSeats)?;
         }
         mobs.require_extension(MobsExtension::BedSleep)?;
+        let _ = WORLD_LIFECYCLE.set(moddedmc_api::world_lifecycle::require()?);
         let entities = entities::require()?;
         if config::arrow_cleaning() {
             entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
@@ -198,6 +200,16 @@ impl Mod for Recruits {
         else {
             return Err(RegistrationError::InvalidDefinition);
         };
+        WORLD_LIFECYCLE
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .subscribe(
+                reg,
+                moddedmc_api::world_lifecycle::Hooks {
+                    sleep: Some(noble::sleep_changed),
+                    ..Default::default()
+                },
+            )?;
         ai.on_goal(ai::goal)?;
         eggs::register(reg, interaction)?;
         pillagers::register(ai, reg)?;
