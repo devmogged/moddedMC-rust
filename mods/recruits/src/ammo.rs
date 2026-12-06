@@ -1,18 +1,17 @@
-//! Held ammunition selection and controlled-arrow hit effects.
+//! Held ammunition selection and native controlled-arrow context.
 use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable,
-    entities::Entity,
-    stacks::{self, ItemInspection},
+    projectile_world::{self, ProjectileContext},
 };
 
 use crate::model::{Class, Recruit, item_id};
 
-static INSPECTION: OnceLock<ItemInspection> = OnceLock::new();
+pub(crate) static PROJECTILES: OnceLock<ProjectileContext> = OnceLock::new();
 
 pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
-    let _ = INSPECTION.set(stacks::require_inspection()?);
+    let _ = PROJECTILES.set(projectile_world::require_context()?);
     Ok(())
 }
 
@@ -83,58 +82,6 @@ pub(crate) fn debit(state: &mut Recruit, required: bool, infinity: bool) -> Opti
     state.debit_arrow(required, infinity)
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Effect {
-    id: String,
-    duration: i32,
-    amplifier: u8,
-}
-
-/// Vanilla spectral arrows glow for 200 ticks. Ordinary timed potion effects
-/// on tipped arrows last one eighth of their potion duration (minimum one).
-/// Instant effects require the native attributed potion application operation.
-fn timed_effect(id: String, duration: i32, amplifier: u8) -> Option<Effect> {
-    if matches!(
-        id.as_str(),
-        "minecraft:instant_health" | "minecraft:instant_damage"
-    ) {
-        return None;
-    }
-    Some(Effect {
-        id,
-        duration: if duration == -1 {
-            -1
-        } else {
-            (duration / 8).max(1)
-        },
-        amplifier,
-    })
-}
-
-pub(crate) fn effects(state: &Recruit) -> Vec<Effect> {
-    match selected(state) {
-        (ArrowKind::Spectral, _) => vec![Effect {
-            id: "minecraft:glowing".into(),
-            duration: 200,
-            amplifier: 0,
-        }],
-        (ArrowKind::Tipped, Some(stack)) => INSPECTION
-            .get()
-            .and_then(|inspection| inspection.potion_effects(stack))
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|effect| timed_effect(effect.id, effect.duration, effect.amplifier))
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-pub(crate) fn apply(enemy: Entity<'_>, effects: &[Effect]) {
-    for effect in effects {
-        let _ = enemy.add_effect(&effect.id, effect.duration, effect.amplifier, false, true);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,35 +147,16 @@ mod tests {
                     accepts_special_arrow(class, id),
                     class != Class::Crossbowman && kind != ArrowKind::Plain
                 );
-                if kind == ArrowKind::Spectral && class != Class::Crossbowman {
-                    assert_eq!(
-                        effects(&recruit),
-                        vec![Effect {
-                            id: "minecraft:glowing".into(),
-                            duration: 200,
-                            amplifier: 0
-                        }]
-                    );
-                }
+                assert_eq!(
+                    selected(&recruit).1,
+                    if class != Class::Crossbowman && id != "minecraft:firework_rocket" {
+                        recruit.equipment[1].as_deref()
+                    } else {
+                        None
+                    }
+                );
             }
         }
-    }
-
-    #[test]
-    fn timed_potion_duration_is_scaled_and_instant_effects_are_not_faked() {
-        let poison = |duration| timed_effect("minecraft:poison".into(), duration, 2);
-        assert_eq!(
-            poison(900),
-            Some(Effect {
-                id: "minecraft:poison".into(),
-                duration: 112,
-                amplifier: 2
-            })
-        );
-        assert_eq!(poison(2).map(|e| e.duration), Some(1));
-        assert_eq!(poison(-1).map(|e| e.duration), Some(-1));
-        assert!(timed_effect("minecraft:instant_damage".into(), 1, 0).is_none());
-        assert!(timed_effect("minecraft:instant_health".into(), 1, 0).is_none());
     }
 
     #[test]
