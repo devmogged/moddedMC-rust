@@ -2,6 +2,7 @@
 mods target\mods\sophisticated-storage.mmc
 start
 await 10 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
 botstart alice
 await 10 \[bot\] joined as alice
 cmd tp alice 1025.5 100 1023.5
@@ -24,10 +25,11 @@ cmd setblock 1025 100 1026 minecraft:comparator[facing=north]
 cmd item replace entity alice hotbar.1 with minecraft:diamond 7
 wait 1
 bot use 1025 100 1025
-wait 0.5
-bot expect slot 55 minecraft:diamond 7
-await 5 expect inventory ok slot 55 diamond 7
-bot inventory-click 55 shift-left
+wait 3
+bot expect slot 64 minecraft:diamond 7
+await 5 expect inventory ok slot 64 diamond 7
+bot inventory-click 64 shift-left
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:7}]}
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
@@ -38,6 +40,7 @@ bot quit
 stop
 start
 await 10 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
 botstart bob
 await 10 \[bot\] joined as bob
 cmd tp bob 1025.5 100 1023.5
@@ -59,18 +62,19 @@ await 5 has the following block data: 0$
 
 # A survival break releases the barrel and the tagged stack inside it exactly once.
 cmd item replace entity bob hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={storage_break:9}] 5
-cmd item replace entity bob hotbar.1 with minecraft:iron_axe
+cmd item replace entity bob hotbar.1 with minecraft:netherite_axe
 wait 1
 bot use 1025 100 1025 north
 wait 0.5
-bot inventory-click 54 shift-left
+bot inventory-click 63 shift-left
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{storage_break:9}}}]}
 wait 0.5
 bot expect slot 0 minecraft:gold_ingot 5
 await 5 expect inventory ok slot 0 gold_ingot 5
 bot inventory-close
 bot hotbar 1
 bot dig start 1025 100 1025 north
-wait 1.5
+wait 4
 bot dig finish
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:barrel",count:1}}]
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{storage_break:9}}}}]

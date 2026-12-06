@@ -54,13 +54,14 @@ await 5 expect inventory ok slot 36 diamond 5
 cmd setblock 1025 101 1025 minecraft:air
 bot use 1025 100 1025 north
 wait 1
-bot expect slot 55 minecraft:red_shulker_box 1
-await 5 expect inventory ok slot 55 red_shulker_box 1
-bot inventory-click 55 shift-left
+bot expect slot 64 minecraft:red_shulker_box 1
+await 5 expect inventory ok slot 64 red_shulker_box 1
+bot inventory-click 64 shift-left
 wait 1
-bot expect slot 55 minecraft:red_shulker_box 1
-await 5 expect inventory ok slot 55 red_shulker_box 1
-bot inventory-click 54 shift-left
+bot expect slot 64 minecraft:red_shulker_box 1
+await 5 expect inventory ok slot 64 red_shulker_box 1
+bot inventory-click 63 shift-left
+await-cmd 15 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{portable_test:7}}}]}
 wait 1
 bot expect slot 0 minecraft:diamond 5
 await 5 expect inventory ok slot 0 diamond 5
