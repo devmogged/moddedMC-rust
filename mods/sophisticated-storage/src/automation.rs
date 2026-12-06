@@ -91,7 +91,10 @@ fn receive(offer: Offer<'_>) -> u32 {
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
         let slot = inventory.insert(offer.stack, limit)?;
-        Some(offer.simulate || persist(offer.world, &container, inventory, slot)?)
+        Some(
+            offer.simulate
+                || persist_insert(offer.world, &container, inventory, slot, offer.stack)?,
+        )
     };
     u32::from(accept().unwrap_or(false))
 }
@@ -108,9 +111,22 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     if !filters::allows(&inventory, &resource, Transfer::Output) {
         return None;
     }
+    let retries = if take.expected.is_some() {
+        crate::compacting::retries(
+            take.world,
+            &container,
+            &inventory,
+            crate::compacting::extracted_id(&resource, None),
+        )
+    } else {
+        Vec::new()
+    };
     let item = inventory.take_one(slot, take.expected)?;
-    if take.expected.is_some() && !persist(take.world, &container, inventory, slot)? {
-        return None;
+    if take.expected.is_some() {
+        if !persist(take.world, &container, inventory, slot)? {
+            return None;
+        }
+        crate::compacting::schedule(take.world, retries);
     }
     Some(item)
 }
@@ -296,9 +312,25 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             }
         }
         let (_, container, inventory, slot) = best?;
-        persist(offer.world, &container, inventory, slot)?.then_some(())
+        persist_insert(offer.world, &container, inventory, slot, offer.stack)?.then_some(())
     };
     u32::from(insert().is_some())
+}
+
+fn persist_insert(
+    world: World<'_>,
+    container: &Container,
+    mut inventory: Inventory,
+    slot: usize,
+    incoming: &[u8],
+) -> Option<bool> {
+    let compacted =
+        crate::compacting::on_insert(world, container.storage, &mut inventory, incoming, false);
+    let saved = persist(world, container, inventory, slot)?;
+    if saved && compacted {
+        crate::pages::schedule_refresh(world, container.position);
+    }
+    Some(saved)
 }
 
 fn persist(

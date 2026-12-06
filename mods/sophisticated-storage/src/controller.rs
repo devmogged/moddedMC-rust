@@ -216,9 +216,16 @@ fn deposit(
     let tx = multi_entity_cas::require_player().ok()?;
     for existing_only in [true, false] {
         for &position in network {
-            while let Some((container, inventory, target, replacement)) =
+            while let Some((container, mut inventory, target, replacement)) =
                 plan(world, position, stacks, item, &stack, existing_only)
             {
+                let compacted = crate::compacting::on_insert(
+                    world,
+                    container.storage,
+                    &mut inventory,
+                    &stack,
+                    false,
+                );
                 let edit = SlotEdit {
                     slot,
                     expected: &stack,
@@ -242,6 +249,9 @@ fn deposit(
                     },
                 )? {
                     return None;
+                }
+                if compacted {
+                    crate::pages::schedule_refresh(world, container.position);
                 }
                 if replacement.is_empty() {
                     return Some(());
