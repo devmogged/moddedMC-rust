@@ -1533,6 +1533,7 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             world: ctx.world,
             inventory: ctx.inventory,
             tag,
+            quick_move: ctx.kind == GhostClickKind::QuickMove,
         },
         Some((ctx.kind, ctx.button, ctx.cursor.unwrap_or_default())),
     );
