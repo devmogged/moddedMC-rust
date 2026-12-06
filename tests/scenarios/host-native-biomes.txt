@@ -1,0 +1,24 @@
+# Build tests/fixtures/host-native-biomes, run with -Seed 12345 and a fresh run directory.
+mods target/fixtures/host_native_biomes_fixture.dll
+datapack tests/fixtures/host-native-biomes/datapack native-biomes
+start
+cmd datapack enable "file/native-biomes" last
+await 20 Loaded datapack 'native-biomes'
+stop
+start
+cmd execute in abi_biomes:control run forceload add 0 0 63 15
+cmd execute in abi_biomes:target run forceload add 48 0 63 15
+await-cmd 45 Test passed && execute in abi_biomes:target if biome 56 -59 8 abi_biomes:marker
+cmd execute in abi_biomes:target run forceload add 0 0 47 15
+await-cmd 45 Test passed && execute in abi_biomes:target if biome 24 -59 8 abi_biomes:marker if biome 40 -59 8 abi_biomes:marker unless biome 8 -59 8 abi_biomes:marker unless biome 24 64 8 abi_biomes:marker
+await-cmd 45 Test passed && execute in abi_biomes:target if block 24 -59 8 minecraft:gold_block if block 24 -64 8 minecraft:bedrock
+await-cmd 45 Test passed && execute in abi_biomes:control unless biome 24 -59 8 abi_biomes:marker unless block 24 -59 8 minecraft:gold_block
+cmd execute in abi_biomes:target positioned 24 -59 8 run locate biome abi_biomes:marker
+await 20 abi_biomes:marker.* is at
+cmd execute in abi_biomes:target run setblock 24 -59 8 minecraft:glass
+await-cmd 15 Test passed && execute in abi_biomes:target if block 24 -59 8 minecraft:glass
+stop
+start
+await-cmd 45 Test passed && execute in abi_biomes:target if biome 24 -59 8 abi_biomes:marker if block 24 -59 8 minecraft:glass if block 24 -64 8 minecraft:bedrock
+reject (?i)panicked|failed to register|could not install native
+stop

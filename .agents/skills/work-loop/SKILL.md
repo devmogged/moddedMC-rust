@@ -50,7 +50,11 @@ judging a subjective visual comparison that the real-client harness cannot decid
 - Port from the exact release source (the "Latest" column of docs/BUJA.md). Read the Java class
   and every override it inherits before implementing a behavior, and match it. When a scenario
   and the source disagree, the scenario is wrong.
-- Make small, coherent commits on an owned feature branch. Fetch and rebase onto the current target before opening/updating a PR; never force-push `main` or the engine's `moddedmc`. Engine PRs go to `devmogged/mmc-engine` (base `moddedmc`), never the retired `devmogged/Pumpkin` fork. Locally run only `scripts\check.ps1 -Changed` through `.wt\build.ps1` (`-Fix` applies formatting); CI checks the full workspace. Merge your own PR (`gh pr merge --squash --delete-branch`) only after its required `Check` passes on the branch rebased onto current `origin/main`, plus your engine checks and scenario when the change touches them. Keep a PR to one mechanic or one coherent stage, so it can be reverted alone; split anything that grows past about 2,000 lines of code (data files excepted). A PR that doesn't compile on `main` stays a draft. Commit as the person you work for, with conventional commits that have a scope and no agent or tool attribution. Keep at most three open PRs of your own. Every agent pushes as the same GitHub account, so count your own branches, not the account's PRs.
+- One mechanic per PR, about 2,000 code lines at most. Rebase on the target and never force-push
+  main or moddedmc. Use devmogged/mmc-engine for engine PRs. Run the changed-crate gate through
+  the build wrapper. Merge after required Check, engine checks and applicable scenarios pass.
+  Keep non-compiling changes in draft. Use scoped conventional commits under the owner's name.
+  Limit open PRs to three per worker. The GitHub account is shared.
 - Changes to shared code (`host/`, `api/`, `engine/pumpkin`, workspace `Cargo.toml`) stay
   generic, small and additive, and go in early so others build on them. The ABI is append-only.
   An engine pointer conflict means rebasing your engine commits onto the latest `moddedmc` and
@@ -66,15 +70,11 @@ judging a subjective visual comparison that the real-client harness cannot decid
   [docs/CLIENT-HARNESS.md](../../../docs/CLIENT-HARNESS.md). Use its single machine-wide graphical
   slot, offline isolated game directory and in-client input; never use the owner's launcher,
   account, saves or desktop focus. Inspect assertions and relevant framebuffer screenshots.
-  Start client runs with `MMC_CLIENT_WAIT=block` in the background so they queue for the slot
-  while you keep working. Batch a mod's pending client checks into one run per milestone rather
-  than one run per slice; a server-only mechanic may merge on its bot scenario, with its client
-  check in the next batch. Missing capabilities are BLOCKED, not PASS.
-- Never wait on approval or on another worker. Generic, append-only host/API/ABI additions are
-  pre-approved by the owner: open or comment on the issue so others see it, then build it.
-  Only breaking ABI changes, new external dependencies, licensing and spending need the owner.
-  If your next item depends on someone else's unmerged branch, build on their branch or take your
-  next item. A turn that only re-checks status and changes nothing is wasted.
+  Queue in the background with `MMC_CLIENT_WAIT=block`. Batch client checks per mod milestone.
+  Server-only slices may land on bot evidence. Missing capabilities are BLOCKED.
+- Generic append-only host/API/ABI work is pre-approved. Post the issue for coordination and
+  proceed. Breaking ABI, new dependencies, licensing and spending need approval. If a branch
+  dependency is pending, build on it or take the next item.
 - Spend your time on the port: no process docs about agents, no extra chats or workers, no
   repo re-audit every turn.
 - Append each benchmark run to `docs/perf.json` (same `id`); the progress page reads it.
