@@ -2,47 +2,49 @@
 mods target/mods/lootr.mmc
 start
 await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 botstart alice
 await 10 \[bot\] joined as alice
-cmd tp alice 1025.5 105 1024.5 0 30
+cmd tp alice 1025.5 300 1024.5 0 30
 cmd forceload add 1020 1020 1031 1031
-await-cmd 30 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1031
-cmd fill 1023 102 1023 1028 109 1029 minecraft:air
-cmd fill 1023 101 1023 1028 101 1029 minecraft:stone
-cmd fill 1023 104 1023 1028 104 1029 minecraft:stone
-cmd setblock 1025 105 1026 lootr:suspicious_gravel[dusted=0]
-cmd data merge block 1025 105 1026 {LootrId:"01000000000000000000000000000003",LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1023 297 1023 1028 304 1029 minecraft:air
+cmd fill 1023 296 1023 1028 296 1029 minecraft:stone
+cmd fill 1023 299 1023 1028 299 1029 minecraft:stone
+cmd setblock 1025 300 1026 lootr:suspicious_gravel[dusted=0]
+cmd data merge block 1025 300 1026 {LootrId:"01000000000000000000000000000003",LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
 cmd gamemode survival alice
 cmd item replace entity alice weapon.mainhand with minecraft:brush
 wait 0.5
-bot use 1025 105 1026 north main
-await-cmd 12 following entity data: 1$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:damage"
+bot use 1025 300 1026 north main
+await-cmd 25 following entity data: 1$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:damage"
 bot release-item
-cmd setblock 1025 104 1026 minecraft:air
-await-cmd 12 has the following block data: "01000000000000000000000000000003" && data get block 1025 102 1026 LootrId
-await-cmd 5 ^Test passed$ && execute if block 1025 105 1026 minecraft:air
+cmd setblock 1025 299 1026 minecraft:air
+await-cmd 12 has the following block data: "01000000000000000000000000000003" && data get block 1025 297 1026 LootrId
+await-cmd 5 ^Test passed$ && execute if block 1025 300 1026 minecraft:air
 bot quit
 stop
 start
 await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
-cmd setblock 1025 104 1024 minecraft:air
-cmd tp alice 1025.5 102 1024.5 0 30
+cmd setblock 1025 299 1024 minecraft:air
+cmd tp alice 1025.5 297 1024.5 0 30
 wait 1
-bot use 1025 102 1026 north main
+bot use 1025 297 1026 north main
 wait 6
 bot release-item
 await-cmd 5 following entity data: 1$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:damage"
 bot quit
 botstart bob
 await 10 \[bot\] joined as bob
-cmd tp bob 1025.5 102 1024.5 0 30
+cmd tp bob 1025.5 297 1024.5 0 30
 cmd gamemode survival bob
 cmd item replace entity bob weapon.mainhand with minecraft:brush
 wait 1
-bot use 1025 102 1026 north main
-await-cmd 12 following entity data: 1$ && data get entity bob Inventory[{Slot:0b}].components."minecraft:damage"
+bot use 1025 297 1026 north main
+await-cmd 25 following entity data: 1$ && data get entity bob Inventory[{Slot:0b}].components."minecraft:damage"
 bot release-item
 bot quit
 stop

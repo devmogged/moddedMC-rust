@@ -3,29 +3,33 @@
 mods target/mods/lootr.mmc
 start
 await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 botstart alice
 await 10 \[bot\] joined as alice
 botstart bob
 await 10 \[bot\] joined as bob
-cmd tp alice 1025.5 105 1024.5 0 0
-cmd tp bob 1024.5 105 1024.5 -20 0
+cmd tp alice 1025.5 300 1024.5 0 0
+cmd tp bob 1024.5 300 1024.5 -20 0
 cmd forceload add 1020 1020 1031 1031
-await-cmd 30 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1031
-cmd fill 1022 105 1022 1029 108 1029 minecraft:air
-cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1022 300 1022 1029 303 1029 minecraft:air
+cmd fill 1022 299 1022 1029 299 1029 minecraft:stone
 cmd gamemode survival alice
 cmd gamemode survival bob
 cmd team add delvers
 cmd team join delvers alice
 cmd team join delvers bob
-cmd setblock 1025 105 1026 lootr:chest[facing=north]
-cmd data merge block 1025 105 1026 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+cmd setblock 1025 300 1026 lootr:chest[facing=north]
+cmd data merge block 1025 300 1026 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
 botselect alice
-bot use 1025 105 1026 north
+bot use 1025 300 1026 north
+wait 1
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 botselect bob
-bot use 1025 105 1026 north
+bot use 1025 300 1026 north
+wait 1
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 botselect alice
@@ -40,7 +44,7 @@ await 5 expect inventory ok slot 0 air 0
 cmd team leave bob
 await 10 Removed bob from any team
 wait 1
-bot use 1025 105 1026 north
+bot use 1025 300 1026 north
 wait 1
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
