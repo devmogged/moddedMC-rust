@@ -811,6 +811,16 @@ table prefixes.
    brushing. Reproduce the release's visuals with redistributable assets.
 
 Strict Clippy, 93 Lootr unit tests, 156 SDK unit tests and the SDK doctest
-passed on `51bf98a51` with Pumpkin `8eaf1067b`. The ABI index, repository
-rules and scenario harness self-test passed. The pack gameplay and Java
-client checks are pending.
+passed on `381da0248`. Strict host Clippy and a development pack build
+passed on `ac0bb5a0c` with Pumpkin `8eaf1067b`. The ABI index, repository
+rules and scenario harness self-test passed.
+
+The development pack loaded and registered Lootr. The held-brush,
+private-brush-dust, brush-fall-restart, brush-claim-crash,
+deferred-conversion and native-frame-admission scenarios passed. The
+crash scenario recovered exactly one drop and one point of wear, and
+another brush sequence produced neither. Cart creation and reopening
+worked with a quoted table identifier on that pack. A team menu or cart
+inventory click exposed a UUID lookup that omitted players; the host
+fix and unquoted resource identifier parser require a fresh integration
+build. Java client checks remain pending.
