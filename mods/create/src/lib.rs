@@ -91,6 +91,7 @@ mod encased_cogwheel;
 mod experience_materials;
 mod fan;
 mod filtering;
+mod food;
 mod funnel;
 mod item_hatch;
 mod item_vault;
@@ -276,6 +277,7 @@ impl Mod for Create {
         content.require_comparator_output()?;
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
+        food::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -447,6 +449,7 @@ impl Mod for Create {
         zinc::register(*content, registry)?;
         experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
+        food::register(registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
             ("sturdy_sheet", "Sturdy Sheet"),
