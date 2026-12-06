@@ -227,6 +227,48 @@ start
 botstart tester
 await 15 \[bot\] joined as tester
 await-cmd 5 Found 9 matching item && clear tester create_enchantment_industry:super_experience_nugget 0
+# Experience Rotor from the 1.4.1 release.
+cmd clear tester
+cmd item replace entity tester hotbar.0 with create:zinc_ingot 1
+cmd item replace entity tester hotbar.1 with create:zinc_ingot 1
+cmd item replace entity tester hotbar.2 with create:experience_nugget 1
+cmd item replace entity tester hotbar.3 with create:zinc_ingot 1
+cmd item replace entity tester hotbar.4 with create:zinc_ingot 1
+wait 0.5
+bot use 2319 100 2319 north
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 2 left
+wait 0.2
+bot inventory-click 38 left
+wait 0.2
+bot inventory-click 4 left
+wait 0.2
+bot inventory-click 39 left
+wait 0.2
+bot inventory-click 5 left
+wait 0.2
+bot inventory-click 40 left
+wait 0.2
+bot inventory-click 6 left
+wait 0.2
+bot inventory-click 41 left
+wait 0.2
+bot inventory-click 8 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_rotor 0
+await-cmd 5 No items were found && clear tester create:zinc_ingot 0
+await-cmd 5 No items were found && clear tester create:experience_nugget 0
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester create_enchantment_industry:experience_rotor 0
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

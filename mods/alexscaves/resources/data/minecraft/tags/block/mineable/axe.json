@@ -20,6 +20,12 @@
     "alexscaves:pewen_wood",
     "alexscaves:thornwood_log",
     "alexscaves:thornwood_wood",
-    "alexscaves:thornwood_branch"
+    "alexscaves:thornwood_branch",
+    "alexscaves:cycad",
+    "alexscaves:pewen_trapdoor",
+    "alexscaves:pewen_fence_gate",
+    "alexscaves:thornwood_trapdoor",
+    "alexscaves:thornwood_fence_gate",
+    "alexscaves:licoroot"
   ]
 }

@@ -102,6 +102,13 @@ pub(crate) struct Food(pub(crate) i32, pub(crate) f32);
 
 impl Food {
     pub(crate) fn defaults(&self) -> Result<Vec<u8>, RegistrationError> {
+        self.defaults_with_effects(Vec::new())
+    }
+
+    pub(crate) fn defaults_with_effects(
+        &self,
+        effects: Vec<fastnbt::Value>,
+    ) -> Result<Vec<u8>, RegistrationError> {
         let nutrition = self.0;
         let saturation = nutrition as f32 * self.1 * 2.0;
         fastnbt::to_bytes(&fastnbt::nbt!({
@@ -109,7 +116,12 @@ impl Food {
             "count": 1i32,
             "components": {
                 "minecraft:food": { "nutrition": nutrition, "saturation": saturation },
-                "minecraft:consumable": { "consume_seconds": 1.6f32, "animation": "eat", "has_consume_particles": 1i8 },
+                "minecraft:consumable": {
+                    "consume_seconds": 1.6f32,
+                    "animation": "eat",
+                    "has_consume_particles": 1i8,
+                    "on_consume_effects": effects,
+                },
             },
         }))
         .map_err(|_| RegistrationError::InvalidDefinition)
@@ -752,7 +764,7 @@ pub(crate) fn register(
     )
 }
 
-fn axis_variants(path: &str, horizontal: &str) -> [Variant; 3] {
+pub(crate) fn axis_variants(path: &str, horizontal: &str) -> [Variant; 3] {
     [
         ("y", 0, 0, path),
         ("x", 90, 90, horizontal),

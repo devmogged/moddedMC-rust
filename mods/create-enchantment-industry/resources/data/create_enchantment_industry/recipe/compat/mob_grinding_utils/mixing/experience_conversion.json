@@ -1,0 +1,22 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "item": "create_enchantment_industry:experience_rotor"
+    },
+    {
+      "type": "neoforge:single",
+      "fluid": "mob_grinding_utils:fluid_xp",
+      "amount": 200
+    }
+  ],
+  "results": [
+    {
+      "id": "create_enchantment_industry:experience_rotor"
+    },
+    {
+      "id": "create_enchantment_industry:experience",
+      "amount": 10
+    }
+  ]
+}

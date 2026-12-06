@@ -17,6 +17,13 @@ enum Ground {
     Sturdy,
     GrassOrMoss,
     Sapling,
+    CaveSapling,
+}
+
+impl Ground {
+    fn has_stage(&self) -> bool {
+        matches!(self, Self::Sapling | Self::CaveSapling)
+    }
 }
 
 struct Plant {
@@ -29,7 +36,7 @@ struct Plant {
     ground: Ground,
 }
 
-const PLANTS: [Plant; 4] = [
+const PLANTS: [Plant; 5] = [
     Plant {
         path: "pewen_pines",
         label: "Pewen Pines",
@@ -66,6 +73,15 @@ const PLANTS: [Plant; 4] = [
         shape: [2, 12, 14],
         ground: Ground::Sapling,
     },
+    Plant {
+        path: "thornwood_sapling",
+        label: "Thornwood Sapling",
+        physical: "minecraft:oak_sapling",
+        map_color: "grass",
+        sound: "minecraft:grass_block",
+        shape: [2, 12, 14],
+        ground: Ground::CaveSapling,
+    },
 ];
 
 static STATES: OnceLock<[[Option<u32>; 2]; PLANTS.len()]> = OnceLock::new();
@@ -75,10 +91,9 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    const POT: &str = "minecraft:potted_poppy";
     for plant in &PLANTS {
         let id = format!("alexscaves:{}", plant.path);
-        let variants = if matches!(plant.ground, Ground::Sapling) {
+        let variants = if plant.ground.has_stage() {
             Vec::from([0, 1].map(|stage| {
                 let properties = format!("stage={stage}");
                 whole_block(plant.path, &format!("{}[{properties}]", plant.physical))
@@ -126,35 +141,51 @@ pub(crate) fn register(
             )?;
         }
 
-        let potted = format!("potted_{}", plant.path);
-        let pot = format!("alexscaves:{potted}");
-        register_block(
-            content,
-            physics,
-            registry,
-            (&potted, &format!("Potted {}", plant.label)),
-            &[whole_block(&potted, POT)],
-            None,
-            Material {
-                template: POT,
-                hardness: 0.0,
-                blast_resistance: 0.0,
-                map_color: None,
-                sound_from: POT,
-                tool_required: false,
-            },
-        )?;
-        content.set_potted_plant(registry, &pot, &id)?;
-        physics.set_state_predicates(
-            registry,
-            &pot,
-            StatePredicates {
-                piston: Some(PistonReaction::Destroy),
-                ..StatePredicates::default()
-            },
-        )?;
+        register_pot(content, physics, registry, plant.path, plant.label)?;
     }
     Ok(())
+}
+
+pub(crate) fn register_pot(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+    path: &str,
+    label: &str,
+) -> Result<(), RegistrationError> {
+    const TEMPLATE: &str = "minecraft:potted_poppy";
+    let potted = format!("potted_{path}");
+    let pot = format!("alexscaves:{potted}");
+    register_block(
+        content,
+        physics,
+        registry,
+        (&potted, &format!("Potted {label}")),
+        &[whole_block(&potted, TEMPLATE)],
+        None,
+        Material {
+            template: TEMPLATE,
+            hardness: 0.0,
+            blast_resistance: 0.0,
+            map_color: None,
+            sound_from: TEMPLATE,
+            tool_required: false,
+        },
+    )?;
+    content.set_potted_plant(registry, &pot, &format!("alexscaves:{path}"))?;
+    physics.set_state_predicates(
+        registry,
+        &pot,
+        StatePredicates {
+            piston: Some(PistonReaction::Destroy),
+            ..StatePredicates::default()
+        },
+    )
+}
+
+pub(crate) fn bush_soil(id: &str) -> bool {
+    id == "minecraft:farmland"
+        || tags::require().is_ok_and(|tags| tags.contains("block", "minecraft:dirt", id))
 }
 
 pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
@@ -162,7 +193,7 @@ pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let states = STATES.get_or_init(|| {
         PLANTS.each_ref().map(|plant| {
             let id = format!("alexscaves:{}", plant.path);
-            if matches!(plant.ground, Ground::Sapling) {
+            if plant.ground.has_stage() {
                 [0, 1].map(|stage| content.state(&format!("{id}[stage={stage}]")))
             } else {
                 [content.state(&id), None]
@@ -174,7 +205,7 @@ pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
         y: pos.y - 1,
         ..pos
     };
-    if matches!(ground, Ground::Sturdy) {
+    if matches!(ground, Ground::Sturdy | Ground::CaveSapling) {
         return Some(world.face_sturdy(below, 1));
     }
     let mut backing = [UNLOADED_STATE];
@@ -183,12 +214,8 @@ pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
         let id = state.split('[').next().unwrap_or(&state);
         match ground {
             Ground::GrassOrMoss => matches!(id, "minecraft:grass_block" | "minecraft:moss_block"),
-            Ground::Sapling => {
-                id == "minecraft:farmland"
-                    || tags::require()
-                        .is_ok_and(|tags| tags.contains("block", "minecraft:dirt", id))
-            }
-            Ground::Sturdy => false,
+            Ground::Sapling => bush_soil(id),
+            Ground::Sturdy | Ground::CaveSapling => false,
         }
     }))
 }
