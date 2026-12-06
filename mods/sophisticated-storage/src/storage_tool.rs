@@ -82,7 +82,11 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
         }
         let data = crate::links::tool_data(&mut stack)?;
         let snapshot = event.world.entity_snapshot(event.position)?;
-        crate::blocks::storage(snapshot.state)?;
+        if crate::blocks::storage(snapshot.state).is_none()
+            && !crate::tanks::is_state(snapshot.state)
+        {
+            return None;
+        }
         match mode(data) {
             Mode::Lock => crate::locking::apply(event.world, event.position, &snapshot, Mode::Lock),
             Mode::Link => crate::links::link_placed(event.world, event.position, data),

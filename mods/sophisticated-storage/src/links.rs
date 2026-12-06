@@ -164,8 +164,8 @@ pub(crate) fn seeds(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<(Pos, bo
             if let Some(face) = link_facing(snapshot.state) {
                 Some((controller::relative(pos, face ^ 1), true))
             } else {
-                storage(snapshot.state)?;
-                Some((pos, false))
+                (storage(snapshot.state).is_some() || crate::tanks::is_state(snapshot.state))
+                    .then_some((pos, false))
             }
         })
         .collect()
@@ -249,6 +249,8 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
         }
         let (position, snapshot) = if link_facing(snapshot.state).is_some()
             || crate::storage_io::is_port(snapshot.state)
+            || crate::tanks::is_state(snapshot.state)
+                && !crate::packing::is_packed_bytes(&snapshot.nbt)
         {
             (event.position, snapshot)
         } else {
@@ -266,13 +268,13 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 pub(crate) fn link_placed(world: World<'_>, pos: Pos, data: &Compound) -> Option<bool> {
-    let container = Container::load(world, pos)?;
-    change_link(
-        world,
-        container.position,
-        container.snapshot,
-        data.get(ROOT).and_then(read_pos),
-    )
+    let snapshot = world.entity_snapshot(pos)?;
+    let next = data.get(ROOT).and_then(read_pos);
+    if crate::tanks::is_state(snapshot.state) && !crate::packing::is_packed_bytes(&snapshot.nbt) {
+        return change_link(world, pos, snapshot, next);
+    }
+    let container = Container::from_snapshot(world, pos, snapshot)?;
+    change_link(world, container.position, container.snapshot, next)
 }
 
 fn change_link(
