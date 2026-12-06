@@ -238,6 +238,7 @@ cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
 cmd item replace entity tester hotbar.1 with saintsdragons:arrow_of_venom 2
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
 cmd item replace entity tester hotbar.3 with minecraft:cooked_chicken
+cmd item replace entity tester hotbar.4 with minecraft:iron_sword[minecraft:damage=12,minecraft:enchantments={"minecraft:mending":1}]
 wait 0.5
 bot click-match saintsdragons:ivy/ /0
 wait 1
@@ -263,17 +264,56 @@ bot inventory-click 66 left
 wait 0.5
 bot inventory-click 12 left
 wait 0.5
+bot expect slot 12 minecraft:cooked_chicken 1
+await 15 expect inventory ok slot 12 cooked_chicken 1
+bot inventory-click 67 left
+wait 0.5
+bot inventory-click 13 left
+wait 1
+bot expect slot 13 minecraft:iron_sword 1
+await 15 expect inventory ok slot 13 iron_sword 1
 bot inventory-close
-cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:0b,Health:30f}
+cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:0b,Health:20f}
 await 10 Modified entity data of Villager
 # Milk removes harmful effects, not beneficial effects.
 cmd data merge entity @e[tag=ivy_probe,limit=1] {active_effects:[{id:"minecraft:poison",amplifier:0,duration:600,ambient:0b,show_particles:1b,show_icon:1b},{id:"minecraft:night_vision",amplifier:0,duration:1200,ambient:0b,show_particles:0b,show_icon:1b}]}
 await-cmd 30 following entity data: (?!.*minecraft:poison)(?=.*minecraft:night_vision) && data get entity @e[tag=ivy_probe,limit=1] active_effects
+# An XP orb repairs eight durability on the stored sword while the owner is outside pickup range.
+cmd tp tester 1026.5 224 1034.5 0 0
+cmd execute at @e[tag=ivy_probe,limit=1] run summon minecraft:experience_orb ~ ~ ~ {Value:4s,Count:1,Tags:["ivy_mending_probe"]}
+await 15 Summoned new Experience Orb
+await-cmd 20 ^Test passed && execute unless entity @e[tag=ivy_mending_probe,limit=1]
+cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:1b}
+await 10 Modified entity data of Villager
+cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
+await 15 Teleported .* to 1027\.5, 224(?:\.0)?, 1026\.5
+cmd tp tester 1026.5 224 1027.5 0 0
+await 15 \[bot\] teleported to Vector3 \{ x: 1026\.5, y: 224\.0, z: 1027\.5
+bot use-entity villager 1027.5 224 1026.5 main
+await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
+bot click-match saintsdragons:ivy/ /0
+await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*Can I check your inventory)
+bot click-label Can I check your inventory?
+await 15 \[bot\] dialog: (?=.*Ivy the Merchant)(?=.*saintsdragons:ivy/[0-9]+/0)
+bot click-match saintsdragons:ivy/ /0
+wait 1
+bot expect slot 13 minecraft:iron_sword 1
+await 15 expect inventory ok slot 13 iron_sword 1
+bot inventory-click 13 left
+wait 0.5
+bot inventory-click 67 left
+wait 1
+bot inventory-close
+await-cmd 15 following entity data: 4$ && data get entity tester Inventory[{id:"minecraft:iron_sword"}].components."minecraft:damage"
+# After the passive cooldown, a stored cooked chicken restores eight health.
+cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:0b,Health:11f}
+await 10 Modified entity data of Villager
+await-cmd 30 following entity data: 19(?:\.0)?f$ && data get entity @e[tag=ivy_probe,limit=1] Health
 # Owner damage must not start retaliation; renamed tag must not be consumed.
 cmd damage @e[tag=ivy_probe,limit=1] 1 minecraft:player_attack by tester
 wait 2
 cmd data get entity tester Health
-await 5 following entity data: 20(?:\.0)?f
+await 5 tester has the following entity data: 20(?:\.0)?f$
 cmd item replace entity tester hotbar.0 with minecraft:name_tag[minecraft:custom_name="NotIvy"]
 cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
 wait 0.2
