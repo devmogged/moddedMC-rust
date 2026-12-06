@@ -743,6 +743,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == insects::ROACH_TICK {
         return insects::roach_goal(phase, world, mob);
     }
+    if key == insects::FLY_ANNOY {
+        return insects::fly_annoy_goal(phase, world, mob);
+    }
     if key == insects::ROACH_FOOD {
         return insects::roach_food_goal(phase, world, mob);
     }
@@ -1734,6 +1737,7 @@ mod tests {
             desert::PLAYER_TARGET,
             insects::ROACH_TICK,
             insects::ROACH_FOOD,
+            insects::FLY_ANNOY,
             feeder::SIP,
             feeder::COOLDOWNS,
             pack3::EAT,
