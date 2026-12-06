@@ -55,6 +55,7 @@ struct Interfaces {
     content: Content,
     entities: Entities,
     mobs: Mobs,
+    tags: moddedmc_api::tags::Tags,
     mob_ai: MobAi,
     interaction: Interaction,
     items: Items,
@@ -179,6 +180,7 @@ impl Mod for SmallShips {
             EntitiesExtension::Damage,
             EntitiesExtension::EntityEvents,
             EntitiesExtension::Pickable,
+            EntitiesExtension::ProjectileIdentity,
         ] {
             entities.require_extension(extension)?;
         }
@@ -207,6 +209,7 @@ impl Mod for SmallShips {
             content,
             entities,
             mobs,
+            tags: moddedmc_api::tags::require()?,
             mob_ai: mob_ai::require()?,
             interaction,
             items: items::require()?,

@@ -102,11 +102,18 @@ pub(crate) fn aimed(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
         .entities_matching(world, min, max, player.id(), 0)
     {
         let blocks = api.entities.with_entity(world, id, |entity| {
-            if !entity.is_pickable()? {
+            let pickable = entity.is_pickable()?;
+            let projectile = entity.is_projectile()?;
+            let id = entity.type_id();
+            let radius = pick_radius(pickable, projectile, id, || {
+                api.tags
+                    .contains("entity_type", "minecraft:redirectable_projectile", id)
+            });
+            let Some(radius) = radius else {
                 return Some(false);
-            }
+            };
             let bounds = entity.body()?;
-            Some(contains_eye(from, bounds.min, bounds.max))
+            Some(contains_eye(from, bounds.min, bounds.max, radius))
         })??;
         if blocks {
             return None;
@@ -115,8 +122,33 @@ pub(crate) fn aimed(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     Some(hit)
 }
 
-fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3]) -> bool {
-    (0..3).all(|i| eye[i] >= min[i] && eye[i] < max[i])
+// Projectile.getPickRadius returns one for pickable projectiles, while
+// ordinary entities use zero. Shulker bullets override tag-based pickability.
+fn pick_radius(
+    native_pickable: bool,
+    projectile: bool,
+    id: &str,
+    redirectable: impl FnOnce() -> bool,
+) -> Option<f64> {
+    if !projectile {
+        return native_pickable.then_some(0.);
+    }
+    if id == "minecraft:shulker_bullet" {
+        return native_pickable.then_some(1.);
+    }
+    // AbstractArrow also excludes embedded arrows. Pumpkin does not expose
+    // their exact in-ground state to placement yet.
+    if matches!(
+        id,
+        "minecraft:arrow" | "minecraft:spectral_arrow" | "minecraft:trident"
+    ) {
+        return (native_pickable && redirectable()).then_some(1.);
+    }
+    redirectable().then_some(1.)
+}
+
+fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3], radius: f64) -> bool {
+    (0..3).all(|i| eye[i] >= min[i] - radius && eye[i] < max[i] + radius)
 }
 
 fn body(ship: &Ship, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
@@ -467,9 +499,32 @@ mod tests {
     fn placement_veto_only_contains_the_eye() {
         let min = [0., 0., 0.];
         let max = [1., 2., 1.];
-        assert!(contains_eye([0.5, 1.6, 0.5], min, max));
-        assert!(!contains_eye([0.5, 1.6, 1.], min, max));
-        assert!(!contains_eye([0.5, 1.6, -1.], min, max));
+        assert!(contains_eye([0.5, 1.6, 0.5], min, max, 0.));
+        assert!(!contains_eye([0.5, 1.6, 1.], min, max, 0.));
+        assert!(!contains_eye([0.5, 1.6, -1.], min, max, 0.));
+    }
+
+    #[test]
+    fn only_pickable_projectiles_inflate_placement_bounds() {
+        assert_eq!(pick_radius(true, false, "minecraft:pig", || true), Some(0.));
+        assert_eq!(
+            pick_radius(false, true, "minecraft:wind_charge", || true),
+            Some(1.)
+        );
+        assert_eq!(
+            pick_radius(true, true, "minecraft:shulker_bullet", || false),
+            Some(1.)
+        );
+        assert_eq!(
+            pick_radius(true, true, "minecraft:dragon_fireball", || false),
+            None
+        );
+        assert_eq!(pick_radius(false, true, "minecraft:arrow", || true), None);
+        let min = [0., 0., 0.];
+        let max = [1., 1., 1.];
+        assert!(!contains_eye([1.75, 0.5, 0.5], min, max, 0.));
+        assert!(contains_eye([1.75, 0.5, 0.5], min, max, 1.));
+        assert!(!contains_eye([2., 0.5, 0.5], min, max, 1.));
     }
 
     #[test]

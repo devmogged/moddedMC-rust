@@ -30,8 +30,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   fluid shapes and solid colliders, including dry sites, and rejects
   overlapping native entity bodies. The eye-ray veto now follows the
   upstream eye-containment test using native pickable, non-spectator entities,
-  including nonliving entities. Special pick-radius inflation is still absent
-  from the native engine. Hull translation uses a rotated solid
+  including nonliving entities. Placement inflates pickable projectile
+  bodies by one block, using the merged redirectable projectile tag and
+  the shulker bullet override. Datapack-tagged arrows still depend on the
+  native pickability predicate for the embedded-arrow exception.
+  Hull translation uses a rotated solid
   volume rather than nine water-only samples. The actor settles toward
   the observed water surface or a solid floor with bounded vertical steps.
   Terrain sweeps and partial turn clipping now use the released square hull
