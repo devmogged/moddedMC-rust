@@ -54,7 +54,6 @@ fn defaults(tag: &str) -> Result<Vec<u8>, RegistrationError> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     for &(id, display_name, tag) in PATTERNS {
-        // shortcut: custom banner registry and loom tag lookup are not yet dynamic.
         items.add_item(
             reg,
             &Item {
