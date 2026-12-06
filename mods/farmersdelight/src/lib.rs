@@ -15,6 +15,7 @@ mod knives;
 mod pies;
 mod pot;
 mod prepared_foods;
+mod rope_fence;
 mod skillet;
 mod soil;
 mod stove;
@@ -45,6 +46,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         skillet::ID => skillet::place(context),
         stove::ID => stove::place(context),
         crops::ropes::ID => crops::ropes::place(context),
+        rope_fence::FENCE | rope_fence::GATE => rope_fence::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
         wild::RICE => wild::place_rice(context),
@@ -272,6 +274,7 @@ impl Mod for FarmersDelight {
         board::start(content)?;
         cabinet::start()?;
         feasts::start()?;
+        rope_fence::start(content)?;
         pies::start(content)?;
         pot::start()?;
         skillet::start()?;
@@ -397,6 +400,7 @@ impl Mod for FarmersDelight {
         board::register(*content, registry)?;
         cabinet::register(*content, registry)?;
         feasts::register(*content, registry)?;
+        rope_fence::register(*content, registry)?;
         pies::register(*content, registry)?;
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;

@@ -84,5 +84,23 @@
       }
     ],
     "subtitle": "subtitles.farmersdelight.block.cabinet.open"
+  },
+  "block.rope_fence_gate.close": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "entity.leash_knot.place"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.rope_fence_gate.close"
+  },
+  "block.rope_fence_gate.open": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "entity.leash_knot.break"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.rope_fence_gate.open"
   }
 }
