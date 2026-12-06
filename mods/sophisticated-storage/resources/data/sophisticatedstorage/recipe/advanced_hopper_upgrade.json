@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " D ",
+    "GHG",
+    "ROR"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "G": "#c:ingots/gold",
+    "H": "sophisticatedstorage:hopper_upgrade",
+    "O": "minecraft:dropper",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "sophisticatedstorage:advanced_hopper_upgrade",
+    "count": 1
+  }
+}

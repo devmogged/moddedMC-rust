@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "SLS",
+    " S "
+  ],
+  "key": {
+    "L": "minecraft:lever",
+    "S": "#c:rods/wooden"
+  },
+  "result": {
+    "id": "sophisticatedstorage:basic_tier_upgrade",
+    "count": 1
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " D ",
+    "GJG",
+    "RRR"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "G": "#c:ingots/gold",
+    "J": "sophisticatedstorage:jukebox_upgrade",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "sophisticatedstorage:advanced_jukebox_upgrade",
+    "count": 1
+  }
+}

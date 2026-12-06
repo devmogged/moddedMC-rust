@@ -5,6 +5,7 @@ mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod hopper_upgrades;
 mod inventory;
 mod limited;
 mod limited_visual;
@@ -14,6 +15,7 @@ mod locking;
 mod names;
 mod packing;
 mod pages;
+mod release_catalog;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
@@ -89,6 +91,7 @@ impl Mod for SophisticatedStorage {
         menus.require_conversion()?;
         automation::require()?;
         limited::require(content, interaction)?;
+        hopper_upgrades::require(content)?;
         limited_visual::require()?;
         pages::require()?;
         controller::require(content)?;
@@ -114,6 +117,7 @@ impl Mod for SophisticatedStorage {
         links::register(api.content, api.interaction, registry)?;
         storage_tool::register(registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
+        release_catalog::register(api.content, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
@@ -131,7 +135,7 @@ impl Mod for SophisticatedStorage {
         api.content
             .on_comparator_output(registry, &comparator_blocks, comparator)?;
         api.content.on_replaced(registry, drop_contents)?;
-        api.content.on_tick(registry, tick)?;
+        api.content.on_tick_with_external_nbt(registry, tick)?;
         automation::register(registry, &blocks)?;
         api.interaction.on_use_block(registry, use_storage)?;
         api.interaction.on_block_attack_start(registry, |event| {
@@ -156,6 +160,7 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    hopper_upgrades::tick(world, time, events);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -445,6 +450,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         }
     }
     if event.commit_external(|| container.commit(world, inventory)) {
+        hopper_upgrades::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);

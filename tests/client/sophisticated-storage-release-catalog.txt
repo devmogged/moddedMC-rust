@@ -1,0 +1,27 @@
+# Load the released upgrade families and verify the Decoration Table model.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:decoration_table[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[2.5,149,-3.5],"yaw":35,"pitch":25}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/decoration_table"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:paintbrush
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client assert_item_context {"slot":"hand","item":"sophisticatedstorage:paintbrush","context":"gui","expected":"minecraft:brush","different":"minecraft:stick"}
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_hopper_upgrade
+client hotbar_select {"slot":1}
+client-step 16 wait_ticks {"ticks":8}
+client assert_item_context {"slot":"hand","item":"sophisticatedstorage:advanced_hopper_upgrade","context":"gui","expected":"minecraft:hopper","different":"minecraft:brick"}
+client screenshot {"name":"storage-release-decoration-table"}
+client assert_no_render_errors
+stop

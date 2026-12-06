@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " D ",
+    "GVG",
+    "RRR"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "G": "#c:ingots/gold",
+    "R": "#c:dusts/redstone",
+    "V": "sophisticatedstorage:void_upgrade"
+  },
+  "result": {
+    "id": "sophisticatedstorage:advanced_void_upgrade",
+    "count": 1
+  }
+}

@@ -6,6 +6,7 @@ use crate::locking;
 
 pub(crate) type Compound = HashMap<String, Value>;
 
+#[derive(Clone)]
 pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " T ",
+    "IBI",
+    " C "
+  ],
+  "key": {
+    "B": "sophisticatedstorage:upgrade_base",
+    "C": "#c:chests",
+    "I": "#c:ingots/iron",
+    "T": "minecraft:crafting_table"
+  },
+  "result": {
+    "id": "sophisticatedstorage:crafting_upgrade",
+    "count": 1
+  }
+}

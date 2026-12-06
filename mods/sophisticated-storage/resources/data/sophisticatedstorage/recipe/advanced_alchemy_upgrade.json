@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " D ",
+    "GAG",
+    "RRR"
+  ],
+  "key": {
+    "A": "sophisticatedstorage:alchemy_upgrade",
+    "D": "#c:gems/diamond",
+    "G": "#c:ingots/gold",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "sophisticatedstorage:advanced_alchemy_upgrade",
+    "count": 1
+  }
+}

@@ -77,6 +77,14 @@ impl Direction {
         })
     }
 
+    pub(crate) fn bottom_top(self) -> (u8, u8) {
+        match self.front {
+            0 => (self.horizontal ^ 1, self.horizontal),
+            1 => (self.horizontal, self.horizontal ^ 1),
+            _ => (0, 1),
+        }
+    }
+
     pub(crate) fn display(
         self,
         position: Pos,
