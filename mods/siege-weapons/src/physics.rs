@@ -35,6 +35,8 @@ pub struct Cart {
     pub revision: u64,
     #[serde(default)]
     pub custom_name: Option<String>,
+    #[serde(default)]
+    pub discard_without_drops: bool,
 }
 
 impl Cart {
@@ -53,6 +55,7 @@ impl Cart {
             horse_attached: false,
             revision: 0,
             custom_name: None,
+            discard_without_drops: false,
         };
         (owner != [0; 16] && yaw.is_finite()).then_some(cart)
     }
@@ -69,6 +72,7 @@ impl Cart {
             && self.steering.is_finite()
             && (-30.0..=30.0).contains(&self.steering)
             && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+            && (!self.discard_without_drops || self.health == 0.0)
             && valid_custom_name(self.custom_name.as_deref())
     }
 
@@ -173,6 +177,16 @@ impl Cart {
         self.health = (self.health - amount).max(0.0);
         self.revision = self.revision.saturating_add(1);
         self.health == 0.0
+    }
+
+    /// Keep creative removal pending across a rejected archive transaction or
+    /// restart, without converting it into a lethal inventory drop.
+    pub fn mark_creative_discard(&mut self) {
+        if self.health > 0.0 {
+            self.health = 0.0;
+            self.discard_without_drops = true;
+            self.revision = self.revision.saturating_add(1);
+        }
     }
 }
 
@@ -2375,6 +2389,31 @@ mod tests {
         assert_eq!(cart.health, 0.0);
         assert!(!cart.damage(1.0));
         assert_eq!(cart.revision, revision + 2);
+    }
+
+    #[test]
+    fn cart_creative_discard_preserves_no_drop_disposition_after_reload() {
+        let mut cart = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert!(!cart.damage(1.0));
+        cart.mark_creative_discard();
+        let restored: Cart = serde_json::from_slice(&serde_json::to_vec(&cart).unwrap()).unwrap();
+        assert!(restored.validate());
+        assert_eq!(restored.health, 0.0);
+        assert!(restored.discard_without_drops);
+        assert!(!cart.repair(1));
+
+        let mut lethal = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert!(lethal.damage(250.0));
+        lethal.mark_creative_discard();
+        assert!(!lethal.discard_without_drops);
+        let mut legacy = serde_json::to_value(&lethal).unwrap();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("discard_without_drops");
+        let legacy: Cart = serde_json::from_value(legacy).unwrap();
+        assert!(legacy.validate());
+        assert!(!legacy.discard_without_drops);
     }
 
     #[test]

@@ -7356,6 +7356,32 @@ const _: () = {
     );
 };
 
+/// Native actor operations with journaled passenger dismount.
+#[repr(C)]
+pub struct NativeEntitiesV1PersistentDismount {
+    pub base: NativeEntitiesV1HorizontalVisual,
+    /// Checkpoint a persistent passenger dismount using the exact actor payload.
+    pub dismount_persistent: unsafe extern "C" fn(WorldRef, EntityRef, i32, Str) -> bool,
+}
+
+const _: () = {
+    use std::mem::{offset_of, size_of};
+
+    assert!(offset_of!(NativeEntitiesV1PersistentDismount, base) == 0);
+    assert!(
+        offset_of!(NativeEntitiesV1PersistentDismount, dismount_persistent)
+            == size_of::<NativeEntitiesV1HorizontalVisual>()
+    );
+
+    #[cfg(target_pointer_width = "64")]
+    {
+        assert!(offset_of!(NativeEntitiesV1PlayerSpawn, spawn_player_journaled) == 160);
+        assert!(offset_of!(NativeEntitiesV1HorizontalVisual, show_horizontal) == 168);
+        assert!(offset_of!(NativeEntitiesV1PersistentDismount, dismount_persistent) == 176);
+        assert!(size_of::<NativeEntitiesV1PersistentDismount>() == 184);
+    }
+};
+
 #[test]
 fn native_entities_journaled_spawn_layout() {
     assert_eq!(
