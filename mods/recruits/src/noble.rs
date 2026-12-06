@@ -490,9 +490,8 @@ fn tick_sleep(mob: Entity<'_>, state: &Recruit) {
         return;
     };
     // RestGoal.java heals 0.0025 HP and restores 0.0025 morale per sleeping tick.
-    if crate::MOB_HEALTH
-        .get()
-        .and_then(|health| health.health(mob))
+    if mobs
+        .health(mob)
         .is_some_and(|(current, maximum)| current < maximum)
     {
         let _ = mobs.heal(mob, 0.0025);
