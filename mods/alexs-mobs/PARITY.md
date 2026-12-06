@@ -493,7 +493,7 @@ The entries below describe outstanding behavior across the port. Historical impl
 2. Dimensional Carvers and portal actors: exact unloaded origin-height fallback, use and portal feedback, and integrated tests of reciprocal portal recovery and cross-dimension travel.
 3. Gazelle: source LandRandomPos scoring, herd last-hurt writes and immediate retaliation arbitration, sprint state, and exact physical dimensions.
 4. Roadrunner and rattlesnake: native ambient, hurt and step sound selection, snake-specific hopping, full release dynamic food membership, camera-visible curl and warning behavior, and remaining seasonal/configuration rules.
-5. Mimic octopus: native owner synchronization, exact local rain and block-colour presentation, combat scare behavior, beam rendering and exact blast damage attribution. Upgraded retaliation and owner defense use the released pufferfish poison, guardian beam and terrain-preserving creeper blast.
+5. Mimic octopus: native owner synchronization, block-colour presentation, combat scare behavior, beam rendering and exact blast damage attribution. Native local rain hydrates at the feet or top of the body. Upgraded retaliation and owner defense use the released pufferfish poison, guardian beam and terrain-preserving creeper blast.
 6. Crow: source flight and orbit navigation, shoulder attachment, chest deposit and held-item synchronization.
 7. Raccoon: villager trade-offer theft, native chest animation, and the release's exact food and washing navigation.
 8. Grizzly bear: beehive raiding and occupant release, exact knockback, and native pet and held-item synchronization.

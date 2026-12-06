@@ -495,20 +495,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if out_of_air {
         mob.hurt("minecraft:dry_out", 2.);
     }
-    let rain = !immersed
-        && world.weather_state().is_some_and(|weather| weather.raining)
-        && world.can_see_sky(Pos {
+    if !no_ai {
+        let feet = Pos {
             x: v.position[0].floor() as i32,
             y: v.position[1].floor() as i32,
             z: v.position[2].floor() as i32,
-        });
-    let hydrated = immersed
-        || rain
-        || equipment::require().is_ok_and(|equipment| {
-            equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
-        });
-    if !no_ai && s.lose_moisture(hydrated) && random(2) == 0 {
-        mob.hurt("minecraft:dry_out", 1.);
+        };
+        let hydrated = immersed
+            || world.raining_at(feet) == Some(true)
+            || mob.body().is_some_and(|body| {
+                world.raining_at(Pos {
+                    y: body.max[1].floor() as i32,
+                    ..feet
+                }) == Some(true)
+            })
+            || equipment::require().is_ok_and(|equipment| {
+                equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
+            });
+        if s.lose_moisture(hydrated) && random(2) == 0 {
+            mob.hurt("minecraft:dry_out", 1.);
+        }
     }
     if mob.age().is_some_and(|age| age % 40 == 0) {
         mobs.heal(mob, 2.);

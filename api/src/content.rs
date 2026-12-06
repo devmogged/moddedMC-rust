@@ -658,6 +658,7 @@ pub enum WorldExtension {
     SupportFaces,
     HarvestReplant,
     ClipColliders,
+    LocalRain,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -871,6 +872,10 @@ impl WorldExtension {
             Self::ClipColliders => (
                 std::mem::offset_of!(abi::BlockWorldV1, clip_colliders),
                 "moddedmc:block_world.clip_colliders",
+            ),
+            Self::LocalRain => (
+                std::mem::offset_of!(abi::BlockWorldV1, raining_at),
+                "moddedmc:block_world.raining_at",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -3530,6 +3535,16 @@ impl World<'_> {
         // SAFETY: the optional field is size-checked and the world is borrowed.
         WorldExtension::Surface.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).can_see_sky).read())(self.raw, pos) }
+    }
+
+    /// True for rain at this loaded position; snow and sheltered positions return false.
+    pub fn raining_at(self, pos: Pos) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, raining_at))?;
+        // SAFETY: the field is present and the world is borrowed for this call.
+        let result = unsafe { ((&raw const (*api).raining_at).read())(self.raw, pos) };
+        (result >= 0).then_some(result == 1)
     }
 
     pub fn id(self) -> usize {

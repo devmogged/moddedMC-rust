@@ -210,6 +210,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::stacks::require_inspection()?;
     moddedmc_api::equipment::require()?.require_living_hands()?;
     content::require()?.require_block_material()?;
+    content::require()?.require_extension(content::WorldExtension::LocalRain)?;
     Ok(())
 }
 

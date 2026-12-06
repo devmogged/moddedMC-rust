@@ -2114,6 +2114,8 @@ pub struct BlockWorldV1 {
     /// Uses the player's live hand, reserves one crop item and enforces block permissions.
     pub harvest_replant: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
     pub clip_colliders: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
+    /// Local biome and exposure-aware rain. -1 when the position is unavailable.
+    pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2251,7 +2253,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, clip_colliders) + size_of::<usize>()
+            offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2297,6 +2299,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, can_support_center), 728);
         assert_eq!(offset_of!(BlockWorldV1, harvest_replant), 736);
         assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 744);
+        assert_eq!(offset_of!(BlockWorldV1, raining_at), 752);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
