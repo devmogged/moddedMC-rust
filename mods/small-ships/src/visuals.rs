@@ -16,7 +16,7 @@ use std::{collections::HashMap, sync::OnceLock};
 
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
-static AVAILABLE: OnceLock<bool> = OnceLock::new();
+static ASSETS: OnceLock<Option<bool>> = OnceLock::new();
 const MANIFEST: &str = "smallships:client_rigs/manifest.0.bin";
 const CAMERA_ANCHOR: &str = "smallships:camera_anchor";
 
@@ -163,24 +163,29 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
     Ok(())
 }
 
-fn complete_manifest(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|manifest| {
-        manifest["release"] == "2.0.2"
-            && manifest["hulls"].as_array().is_some_and(|hulls| {
-                hulls.len() == TYPES.len() && hulls.iter().zip(TYPES).all(|(a, b)| a == b)
-            })
+fn release_manifest(bytes: &[u8]) -> Option<bool> {
+    let manifest: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let hulls = manifest["hulls"].as_array()?;
+    if manifest["release"] != "2.0.2"
+        || hulls.len() != TYPES.len()
+        || !hulls.iter().zip(TYPES).all(|(a, b)| a == b)
+    {
+        return None;
+    }
+    Some(manifest["cloth"] == 1)
+}
+
+fn release_assets() -> Option<bool> {
+    let resources = RESOURCES.get().filter(|r| r.generation() != 0)?;
+    *ASSETS.get_or_init(|| {
+        resources
+            .read(MANIFEST)
+            .and_then(|bytes| release_manifest(&bytes))
     })
 }
 
-fn available() -> bool {
-    let Some(resources) = RESOURCES.get().filter(|r| r.generation() != 0) else {
-        return false;
-    };
-    *AVAILABLE.get_or_init(|| {
-        resources
-            .read(MANIFEST)
-            .is_some_and(|bytes| complete_manifest(&bytes))
-    })
+pub(crate) fn release_cloth() -> bool {
+    release_assets() == Some(true)
 }
 
 // ShipRenderer.java:374-383 rotates about the model origin in Y, X, -Z order.
@@ -263,7 +268,7 @@ impl LiveRig {
         position: [f64; 3],
         fills: &[f64],
     ) -> bool {
-        let Some(displays) = DISPLAYS.get().filter(|_| available()) else {
+        let Some(displays) = DISPLAYS.get().filter(|_| release_assets().is_some()) else {
             return false;
         };
         self.remove_camera(world);
@@ -406,11 +411,19 @@ mod tests {
 
     #[test]
     fn manifest_requires_all_seven_release_hulls() {
-        assert!(complete_manifest(
-            &serde_json::to_vec(&serde_json::json!({"release":"2.0.2","hulls":TYPES})).unwrap()
-        ));
-        assert!(!complete_manifest(
-            br#"{"release":"2.0.2","hulls":["cog"]}"#
-        ));
+        for cloth in [None, Some(1)] {
+            let mut manifest = serde_json::json!({"release":"2.0.2","hulls":TYPES});
+            if let Some(version) = cloth {
+                manifest["cloth"] = version.into();
+            }
+            assert_eq!(
+                release_manifest(&serde_json::to_vec(&manifest).unwrap()),
+                Some(cloth.is_some())
+            );
+        }
+        assert_eq!(
+            release_manifest(br#"{"release":"2.0.2","hulls":["cog"]}"#),
+            None
+        );
     }
 }

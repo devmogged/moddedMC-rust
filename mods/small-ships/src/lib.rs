@@ -1328,21 +1328,32 @@ fn actor_event(event: Event<'_>) -> bool {
         }
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
-            live.banner
-                .draw(api.item_displays, event.world, &ship, view.position);
-            live.sail_banner
-                .draw_sail(api.item_displays, event.world, &ship, view.position);
-            live.shield_visuals
-                .draw(api, event.world, actor.entity, &ship, view.position);
             let mount = visuals::Mount {
                 id,
                 uuid: actor.uuid,
                 helm,
             };
-            if live
+            let rig = live
                 .rig
-                .draw(event.world, mount, &ship, view.position, &live.cargo_fills)
-            {
+                .draw(event.world, mount, &ship, view.position, &live.cargo_fills);
+            let release = rig && visuals::release_cloth();
+            live.banner.draw(
+                api.item_displays,
+                event.world,
+                &ship,
+                view.position,
+                release,
+            );
+            live.sail_banner.draw_sail(
+                api.item_displays,
+                event.world,
+                &ship,
+                view.position,
+                release,
+            );
+            live.shield_visuals
+                .draw(api, event.world, actor.entity, &ship, view.position);
+            if rig {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);
                 }

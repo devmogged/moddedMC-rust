@@ -156,7 +156,13 @@ enum Cloth {
     Sail(u8),
 }
 
-fn display_stack(bytes: &[u8], cloth: Cloth) -> Option<Vec<u8>> {
+#[derive(Clone, Copy, PartialEq)]
+struct ClothFrame {
+    cloth: Cloth,
+    model: Option<(&'static str, f32)>,
+}
+
+fn display_stack(bytes: &[u8], frame: ClothFrame) -> Option<Vec<u8>> {
     let mut stack: Banner = fastnbt::from_bytes(bytes).ok()?;
     let Value::Compound(components) = stack
         .entry("components".into())
@@ -170,13 +176,24 @@ fn display_stack(bytes: &[u8], cloth: Cloth) -> Option<Vec<u8>> {
     else {
         return None;
     };
-    let fields = match cloth {
+    let mut fields = match frame.cloth {
         Cloth::Staff { wind, rain } => HashMap::from([
             ("wind".into(), Value::Int(i32::from(wind))),
             ("rain".into(), Value::Byte(i8::from(rain))),
         ]),
         Cloth::Sail(stage) => HashMap::from([("stage".into(), Value::Int(i32::from(stage)))]),
     };
+    if let Some((hull, yaw)) = frame.model {
+        let part = match frame.cloth {
+            Cloth::Staff { .. } => "mast",
+            Cloth::Sail(_) => "sail",
+        };
+        fields.insert(
+            "model".into(),
+            Value::String(format!("smallships:{hull}_{part}")),
+        );
+        fields.insert("wind_yaw".into(), Value::Float(yaw));
+    }
     custom.insert("moddedmc:patterned_cloth".into(), Value::Compound(fields));
     fastnbt::to_bytes(&stack).ok()
 }
@@ -186,7 +203,7 @@ pub(crate) struct LiveBanner {
     id: Option<i32>,
     stack: Option<Vec<u8>>,
     frame: Option<ItemDisplay>,
-    cloth: Option<Cloth>,
+    cloth: Option<ClothFrame>,
 }
 
 impl LiveBanner {
@@ -205,6 +222,7 @@ impl LiveBanner {
         world: World<'_>,
         ship: &Ship,
         position: [f64; 3],
+        release: bool,
     ) {
         let Some(stack) = ship.staff_banner.as_ref() else {
             self.remove(displays, world);
@@ -229,8 +247,15 @@ impl LiveBanner {
             displays,
             world,
             Some(stack),
-            fitting_frame(ship, position, [0., 3.5, 0.], local_yaw, 1.),
-            Some(cloth),
+            if release {
+                fitting_frame(ship, position, [0.; 3], 0., 1.)
+            } else {
+                fitting_frame(ship, position, [0., 3.5, 0.], local_yaw, 1.)
+            },
+            Some(ClothFrame {
+                cloth,
+                model: release.then_some((crate::ship::TYPES[ship.kind], -local_yaw)),
+            }),
         );
     }
 
@@ -240,23 +265,31 @@ impl LiveBanner {
         world: World<'_>,
         ship: &Ship,
         position: [f64; 3],
+        release: bool,
     ) {
         let visible = ship.sail != 0
             && crate::damage::sail_condition(ship) != crate::damage::SailCondition::Destroyed;
         let stage = f32::from(ship.sail);
-        let frame = fitting_frame(
-            ship,
-            position,
-            [0., 1.35 + stage * 0.225, -0.17],
-            0.,
-            0.28 + stage * 0.12,
-        );
+        let frame = if release {
+            fitting_frame(ship, position, [0.; 3], 0., 1.)
+        } else {
+            fitting_frame(
+                ship,
+                position,
+                [0., 1.35 + stage * 0.225, -0.17],
+                0.,
+                0.28 + stage * 0.12,
+            )
+        };
         self.show_fitting(
             displays,
             world,
             ship.sail_banner.as_deref().filter(|_| visible),
             frame,
-            Some(Cloth::Sail(ship.sail)),
+            Some(ClothFrame {
+                cloth: Cloth::Sail(ship.sail),
+                model: release.then_some((crate::ship::TYPES[ship.kind], 0.)),
+            }),
         );
     }
 
@@ -276,7 +309,7 @@ impl LiveBanner {
         world: World<'_>,
         stack: Option<&[u8]>,
         frame: ItemDisplay,
-        cloth: Option<Cloth>,
+        cloth: Option<ClothFrame>,
     ) {
         let Some(stack) = stack else {
             self.remove(displays, world);

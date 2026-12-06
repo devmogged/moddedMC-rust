@@ -766,3 +766,15 @@ and `rain` is a boolean. The companion bends the flag along connected strips
 and the display transform controls its heading. `stage` from 1 to 4 exposes
 that many rows of a curved sail banner. Both faces retain their pattern UVs.
 Without the metadata, the display uses the usual banner item renderer.
+
+A rig descriptor can also supply a `cloth` object. Set `model` in the banner
+display's metadata to its namespaced ID. The definition has `version: 1`,
+an `id` relative to the descriptor's namespace, a `y_offset` in blocks, and
+ordered `parts`. Part `parent` is an earlier array index or `-1` for the root.
+An `offset` uses model pixels and a `rotation` uses radians in Z-Y-X order.
+A part can add a `strip` with its plane axis, rectangle in model pixels,
+normalized banner UV origin and first visible reefing stage. Staff parts can
+set `wind_pivot` to apply `wind_yaw` from the display metadata in degrees, and
+`bend_weight` to apply a share of the flag wave. The display uses the ship
+rig's heading and position. An unavailable cloth model uses the ordinary
+banner item renderer.

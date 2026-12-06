@@ -4,8 +4,8 @@ Issue: https://github.com/devmogged/moddedMC-rust/issues/198
 
 Behavior reference: Modrinth release EVC4lV4p; upstream 1.20.1 branch
 commit 628cb82ee0273a902409b80054d02392529272b1 (version 2.0.2).
-The release is ARR. This implementation contains independent Rust logic and
-uses stock Minecraft item models and block displays, not upstream code or assets.
+The release is ARR. The Rust port can use stock Minecraft displays or load the
+authorized release artwork at pack time from local inputs.
 
 ## Current parity checklist
 
@@ -328,8 +328,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    merged-datapack assertions are in `tests/scenarios/w1-small-ships-datapack.txt`.
    Paid add-on hull construction has the earlier evidence below.
 6. Verify cabin and canvas presentation, stock boat slowdown, private wind
-   particles and fitting anchors. Exact release meshes and textures require
-   licensed assets. The staff flag and reefed sail panels use segmented cloth.
+   particles and fitting anchors. The release pack uses the original hull and
+   sail textures and source geometry, including hull-specific patterned cloth.
    The stock pack sends the same ship camera profile as the optional release rig, including the 5–20
    zoom range and helm-only perspective change. This needs a live client check.
 7. Rebuild the integrated pack, record artifact hashes, and run the relevant
@@ -349,8 +349,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   acknowledgement self-test passed.
 - The SHA-512 of the local JAR matched Modrinth EVC4lV4p. The optional asset
   importer reads model source only from the corresponding release commit.
-  The exact art requires authorized inputs. The tests used synthetic model
-  data and stock banner textures.
+  Round 3 used synthetic model data and stock banner textures. See the
+  release asset pack below for validation with the authorized original files.
 - A fresh integrated server and the new live wreck and datapack scenarios
   remain unverified. The recorded prior runtime results apply to their own
   artifacts. Recruits' mob-hand transaction has its own owner.
@@ -855,34 +855,36 @@ referenced textures. The default build continues to register vanilla models;
 the feature requires the staged artwork (missing files otherwise use the host's
 placeholder).
 
-### Optional deployed ship rigs
+### Release asset pack
 
-With permission for the release geometry as well as textures, pass
-`--rigs-source cache/smallships-2.0.2-src` to the importer (source reference
-628cb82e). It converts the fourteen release Java hull/sail model builders to
-the existing companion GeckoLib format, including their nested pivots, rotations,
-mirroring, cube UV origins, render scale and per-hull render height. The five
-release cargo stages and five sail stages are generated from the source visibility
-conditions. The local generated pack also contains the eleven hull wood textures
-and all sixteen sail colors with their torn variants. None are committed.
-
-Enable the independent `original-rigs` feature and add the generated manifest
-to the server asset copies when packing:
+Run this using the authorized Fabric 1.20.1 JAR and source checkout in the
+repository's ignored cache. An isolated worktree finds the shared cache through
+Git. Use `-ReleaseJar` and `-ReleaseSource` for other local paths.
 
 ```powershell
-python scripts/stage-small-ships-assets.py cache/smallships-2.0.2-fabric-1.20.1.jar target/small-ships-client.zip --authorized --item-art --rigs-source cache/smallships-2.0.2-src
-scripts/pack-mod.ps1 -Crate small-ships -AssetPack target/small-ships-client.zip -Features original-assets,original-rigs -ServerAssetCopies @{'assets/smallships/sounds.json'='data/smallships/client_audio/sounds'; 'assets/smallships/moddedmc/small_ships_rigs.json'='data/smallships/client_rigs/manifest'}
+scripts/pack-small-ships-release.ps1
 ```
 
-The server drives two transient item displays from the loaded actor's position,
-yaw, wood, cargo fill and sail stage. Unload/removal deletes the displays; a
-failed spawn restores the stock hull path. Without the feature or manifest,
-the normal stock block displays remain active. The enabled rig pack requires
-the companion and GeckoLib for faithful rendering; without them the displays
-show their stock item models. The coordinator must inspect all hull families
-and stages in a real client, including UV orientation, hull alignment, stage
-switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
-animation, heraldry and HUD remain outstanding.
+The wrapper stages the pinned Modrinth JAR (EVC4lV4p) and the model builders
+from source commit `628cb82e`, then calls the normal packer with both asset
+features. The output is `target/mods/small-ships.mmc`. The importer uses the JAR
+bytes for 85 item models and their textures, 11 hull textures, 32 sail textures
+and 22 sounds. The release defines entity meshes in Java model builders. The
+importer converts the 14 hull and sail meshes to the companion's GeckoLib
+format and preserves their nested part poses, texture mapping, and cargo and
+sail stages. It also generates 14 cloth definitions for the staff and sail
+banners. The companion applies the patterns from the fitted banner item to the
+release's UV windows and picks the visible strips for the current reefing stage.
+
+The server drives transient displays from position, yaw, wood, cargo fill and
+sail state. Stock displays still work with the ordinary pack command. The release
+path requires the matching companion and GeckoLib. The staging check compared
+236 entries byte for byte to the release JAR and validated the references in all
+14 rigs and 14 cloth definitions. The [real-client smoke scenario](../../tests/client/small-ships-release-art.txt)
+covers the hull and fitted staff banner and awaits execution. Compare all
+seven hulls and sail stages in a stock
+26.3 client before recording visual parity. Rudder, cannon, paddle and wave
+animation remain open.
 
 The rig metadata publishes the mounted actor UUID and actual helm entity ID
 through the generic version 1 mounted-camera profile. The companion validates

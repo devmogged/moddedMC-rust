@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
@@ -25,8 +26,13 @@ public final class PatternedCloth {
 
     private PatternedCloth() {}
 
-    private record Point(float x, float y, float z, float u, float v) {}
-    private record Strip(Point topLeft, Point bottomLeft, Point bottomRight, Point topRight) {}
+    record Point(float x, float y, float z, float u, float v) {}
+    record Strip(Point topLeft, Point bottomLeft, Point bottomRight, Point topRight,
+                 float nx, float ny, float nz, boolean reverse, float depth) {
+        Strip(Point topLeft, Point bottomLeft, Point bottomRight, Point topRight) {
+            this(topLeft, bottomLeft, bottomRight, topRight, 0, 0, 1, false, 0.001f);
+        }
+    }
     private record Layer(TextureAtlasSprite sprite, int rgb) {}
 
     public static RigFrame extract(ItemDisplay display, int light, float delta) {
@@ -41,7 +47,19 @@ public final class PatternedCloth {
         int wind = settings.getIntOr("wind", 0);
         if (stage < 0 || stage > SAIL_SEGMENTS || wind < 0 || wind > 20) return null;
         boolean rain = settings.getBooleanOr("rain", false);
-        List<Strip> strips = stage == 0 ? staff(display.tickCount, delta, wind, rain) : sail(stage);
+        String modelPath = settings.getStringOr("model", "");
+        List<Strip> strips;
+        if (modelPath.isEmpty()) {
+            strips = stage == 0 ? staff(display.tickCount, delta, wind, rain) : sail(stage);
+        } else {
+            Identifier model = Identifier.tryParse(modelPath);
+            if (model == null) return null;
+            float yaw = settings.getFloatOr("wind_yaw", 0);
+            if (!Float.isFinite(yaw) || Math.abs(yaw) > 360) return null;
+            strips = ClothModels.strips(model, stage, (float) Math.toRadians(yaw),
+                    staffBend(display.tickCount, delta, wind, rain));
+            if (strips == null) return null;
+        }
 
         var atlas = Minecraft.getInstance().getAtlasManager();
         var layers = new ArrayList<Layer>();
@@ -58,11 +76,11 @@ public final class PatternedCloth {
                 var layer = layers.get(i);
                 var texture = i == 0 ? RenderTypes.entityCutoutCull(layer.sprite().atlasLocation())
                         : RenderTypes.entityTranslucentCull(layer.sprite().atlasLocation());
-                float depth = 0.001f + i * 0.00015f;
+                float layerOffset = i * 0.00015f;
                 collector.order(i).submitCustomGeometry(pose, texture, (matrix, out) -> {
                     for (var strip : strips) {
-                        face(matrix, out, strip, layer, depth, light, false);
-                        face(matrix, out, strip, layer, depth, light, true);
+                        face(matrix, out, strip, layer, layerOffset, light, false);
+                        face(matrix, out, strip, layer, layerOffset, light, true);
                     }
                 });
             }
@@ -114,19 +132,23 @@ public final class PatternedCloth {
         var c = strip.bottomRight();
         var d = strip.topRight();
         float sign = back ? -1 : 1;
-        vertex(pose, vertices, a, layer, depth, light, sign);
-        vertex(pose, vertices, back ? d : b, layer, depth, light, sign);
-        vertex(pose, vertices, c, layer, depth, light, sign);
-        vertex(pose, vertices, back ? b : d, layer, depth, light, sign);
+        boolean reverse = back != strip.reverse();
+        vertex(pose, vertices, a, layer, strip, depth, light, sign);
+        vertex(pose, vertices, reverse ? d : b, layer, strip, depth, light, sign);
+        vertex(pose, vertices, c, layer, strip, depth, light, sign);
+        vertex(pose, vertices, reverse ? b : d, layer, strip, depth, light, sign);
     }
 
     private static void vertex(PoseStack.Pose pose, VertexConsumer vertices, Point p,
-            Layer layer, float depth, int light, float sign) {
+            Layer layer, Strip strip, float layerOffset, int light, float sign) {
         float u = sign > 0 ? 1 + p.u() * FLAG_WIDTH : 22 + (1 - p.u()) * FLAG_WIDTH;
         float v = 1 + p.v() * FLAG_HEIGHT;
-        vertices.addVertex(pose, p.x(), p.y(), p.z() + depth * sign)
+        float depth = (strip.depth() + layerOffset) * sign;
+        vertices.addVertex(pose, p.x() + strip.nx() * depth,
+                        p.y() + strip.ny() * depth, p.z() + strip.nz() * depth)
                 .setColor(layer.rgb() | 0xff000000)
                 .setUv(layer.sprite().getU(u / SHEET), layer.sprite().getV(v / SHEET))
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose, 0, 0, sign);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(pose, strip.nx() * sign, strip.ny() * sign, strip.nz() * sign);
     }
 }
