@@ -1,3 +1,4 @@
+mod discovery;
 mod galena;
 mod heart;
 mod magnet;
@@ -10,7 +11,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_light::{self, BlockLight},
     block_physics::{self, BlockPhysics},
-    content::{self, Content, NeighborShape, Placement, WorldExtension},
+    content::{self, Content, ContentEvent, NeighborShape, Placement, World, WorldExtension},
     fluid_world::{self, FluidWorld},
     interaction::{self, InteractionExtension},
     items::{self, Items},
@@ -37,6 +38,7 @@ impl Mod for AlexsCaves {
         content.require_can_survive()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
+        discovery::require(content)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::FluidId)?;
         let _ = FLUIDS.set(fluid_world::require()?);
@@ -60,6 +62,8 @@ impl Mod for AlexsCaves {
         magnet::register(content, physics, light, registry)?;
         heart::register(content, physics, registry)?;
         spire::register(content, physics, registry)?;
+        discovery::register(items, registry)?;
+        content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_redstone(
@@ -71,6 +75,11 @@ impl Mod for AlexsCaves {
         let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
         worldgen::register(content, biomes, registry)
     }
+}
+
+fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    magnet::tick(world, tick, events);
+    discovery::tick(world);
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {

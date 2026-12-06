@@ -1,0 +1,76 @@
+# Craft, fill and frame an actual Cave Map in survival. Supply the 2.0.2 asset JAR.
+seed 12345
+area 7024 -23 -2304 7120 -13 -2273
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 7032 -21 -2288 7040 -21 -2281 minecraft:stone
+cmd fill 7032 -20 -2288 7040 -16 -2281 minecraft:air
+cmd fill 7092 -21 -2288 7100 -21 -2281 minecraft:stone
+cmd fill 7092 -20 -2288 7100 -16 -2281 minecraft:air
+cmd setblock 7037 -18 -2284 minecraft:light[level=15]
+cmd setblock 7097 -18 -2284 minecraft:light[level=15]
+cmd setblock 7036 -20 -2286 minecraft:crafting_table
+cmd setblock 7036 -19 -2282 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[7036.5,-20,-2284.5],"yaw":180,"pitch":30}
+client-step 20 wait_ticks {"ticks":20}
+client wait_chunks
+client look_at {"pos":[7036.5,-19.5,-2285.5]}
+cmd item replace entity TestClient hotbar.0 with minecraft:paper 8
+cmd item replace entity TestClient hotbar.1 with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves"}]
+cmd item replace entity TestClient hotbar.2 with minecraft:item_frame
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 4 slot_click {"slot":37,"button":0}
+client-step 4 slot_click {"slot":1,"button":1}
+client-step 4 slot_click {"slot":2,"button":1}
+client-step 4 slot_click {"slot":3,"button":1}
+client-step 4 slot_click {"slot":4,"button":1}
+client-step 4 slot_click {"slot":6,"button":1}
+client-step 4 slot_click {"slot":7,"button":1}
+client-step 4 slot_click {"slot":8,"button":1}
+client-step 4 slot_click {"slot":9,"button":1}
+client-step 4 slot_click {"slot":38,"button":0}
+client-step 4 slot_click {"slot":5,"button":0}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":37,"button":0}
+client close_screen
+cmd clear TestClient alexscaves:cave_map 0
+expect Found 1 matching item
+client hotbar_select {"slot":0}
+client camera {"pos":[7036.5,-20,-2284.5],"yaw":0,"pitch":3}
+client-step 20 use {"ticks":1}
+client-step 900 wait_ticks {"ticks":900,"timeout_ms":60000}
+cmd data get entity TestClient Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".Filled
+expect 1b
+client camera {"pos":[7036.5,-20,-2284.5],"yaw":0,"pitch":35}
+client screenshot {"name":"cave-map-held"}
+client camera {"pos":[7096.5,-20,-2284.5],"yaw":90,"pitch":35}
+client wait_chunks
+client screenshot {"name":"cave-map-marker-moved"}
+client camera {"pos":[7036.5,-20,-2284.5],"yaw":0,"pitch":3}
+client hotbar_select {"slot":2}
+client-step 15 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:item_frame,limit=1]
+expect Test passed
+client hotbar_select {"slot":0}
+client-step 15 use {"ticks":1}
+cmd data get entity @e[type=minecraft:item_frame,limit=1] Item.id
+expect alexscaves:cave_map
+client hotbar_select {"slot":1}
+client screenshot {"name":"cave-map-framed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client camera {"pos":[7036.5,-20,-2284.5],"yaw":0,"pitch":3}
+client wait_chunks
+cmd data get entity @e[type=minecraft:item_frame,limit=1] Item.components."minecraft:custom_data".Filled
+expect 1b
+client screenshot {"name":"cave-map-framed-restart","hide_hud":true}
+client assert_no_render_errors
+stop
