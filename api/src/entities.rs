@@ -441,6 +441,7 @@ pub enum EntitiesExtension {
     Pickable,
     VerticalCollision,
     MotionTrace,
+    RidingQueries,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1040,6 +1041,10 @@ impl Entities {
             EntitiesExtension::MotionTrace => (
                 std::mem::offset_of!(abi::EntitiesV1, trace_motion),
                 "moddedmc:entities.trace_motion",
+            ),
+            EntitiesExtension::RidingQueries => (
+                std::mem::offset_of!(abi::EntitiesV1, controlling_passenger),
+                "moddedmc:entities.riding_queries",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1903,6 +1908,27 @@ impl Entity<'_> {
         };
         // SAFETY: the entity is live for this callback.
         unsafe { ((&raw const (*api).stop_riding).read())(self.raw) }
+    }
+
+    /// A direct rider in the requested stable seat. None for a vacant seat or a
+    /// vehicle without stable seating.
+    pub fn seat_occupant(self, index: usize) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, seat_occupant))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        let id = unsafe { ((&raw const (*api).seat_occupant).read())(self.raw, index) };
+        (id >= 0).then_some(id)
+    }
+
+    /// The native vehicle's controller. Use seat_occupant for a mod-owned helm.
+    pub fn controlling_passenger(self) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, controlling_passenger))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        let id = unsafe { ((&raw const (*api).controlling_passenger).read())(self.raw) };
+        (id >= 0).then_some(id)
     }
 
     /// The id of the entity this one rides.
