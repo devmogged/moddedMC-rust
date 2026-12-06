@@ -288,6 +288,31 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
 
+## Follow-up acceptance
+
+1. Verify contextual terrain collision on slabs and in an existing overlap.
+   Verify vessel ramming, alternate dismount poses, locked or towed water
+   drift, lava sinking and rain extinguishing. The latter needs a native
+   precipitation query at the carrier.
+2. Run the paid dockyard install crash fixture, and exercise construction and
+   multi-step fitting refunds across restart. A crash between native hull
+   destruction and its durable yard marker still needs an atomic removal seam.
+3. Exercise Recruits captain route orders and broadside fire with both mods.
+   Verify the hold debit, fuse owner and aim, gunner priority, barrel entry,
+   and the ground carriage's return to neutral. Test wheel selection and
+   Use and Jump rebindings in the companion.
+4. Verify native mast and hull hit routing, wreck discard and shield return
+   in a live world.
+5. Verify recipe unlocks and the published item and entity tags in the merged
+   datapack. Paid add-on hull construction has the earlier evidence below.
+6. Verify cabin and canvas presentation, stock boat slowdown, private wind
+   particles and fitting anchors. Exact release meshes and textures require
+   licensed assets. Segmented cloth, the released ship camera zoom, and exact
+   native pre-mount team policy still require implementation.
+7. Rebuild the integrated pack, record artifact hashes, and run the relevant
+   bot and Java scenarios against that pack. Earlier results below belong to
+   their recorded artifacts.
+
 ## December 6 verification
 
 - Small Ships implementation `b856eb0dd` passed strict Clippy and 184 unit
