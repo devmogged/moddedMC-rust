@@ -115,6 +115,12 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+The remaining [audit #106](https://github.com/devmogged/moddedMC-rust/issues/106)
+cases are covered by [PackCacheTest](../companion/src/test/java/dev/moddedmc/companion/PackCacheTest.java)
+and [ActionKeyMappingsTest](../companion/src/test/java/dev/moddedmc/companion/ActionKeyMappingsTest.java).
+They check eviction with active packs, abandoned-download cleanup, removal
+of old server bindings, and preference restoration on reconnect.
+
 ## Vanilla boat acceleration (version 1)
 
 The play channel `moddedmc:boat_acceleration` sends 25 bytes. It carries the
