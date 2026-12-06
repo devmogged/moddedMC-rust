@@ -4,12 +4,18 @@
 //! and persist an exact preimage before it may submit the decision.
 
 use std::collections::HashSet;
+use std::io::Cursor;
 
 use moddedmc_api::abi::{MAX_BLOCK_BREAK_DROPS, MAX_SAVED_DATA_BYTES};
-use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
+use pumpkin_nbt::{
+    BYTE_ARRAY_ID, COMPOUND_ID, END_ID, Error, INT_ARRAY_ID, INT_ID, LIST_ID, Nbt, STRING_ID,
+    compound::NbtCompound,
+    deserializer::{NbtReadHelper, NbtReadHelperJava},
+    tag::NbtTag,
+};
 use uuid::Uuid;
 
-use super::{bytes, digest, put_bytes};
+use super::{digest, put_bytes};
 
 pub mod block;
 pub mod entity;
@@ -21,6 +27,25 @@ pub mod player;
 const MAX_SOURCE_PARTICIPANTS: usize = 16;
 const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_BLOCK_BREAK_DROPS;
 const VERSION: i32 = 1;
+// One archive may contribute two full SavedData images, in addition to the original record budget.
+pub const MAX_TRANSFER_BYTES: usize = 3 * MAX_SAVED_DATA_BYTES;
+
+// The generic NBT tag reader caps byte arrays well below the SavedData limit.
+pub fn read_bounded_byte_array<'a>(
+    reader: &mut impl NbtReadHelper<'a>,
+    limit: usize,
+) -> Result<Vec<u8>, Error> {
+    let length = reader.get_i32()?;
+    let len = usize::try_from(length).map_err(|_| Error::NegativeLength(length))?;
+    if len > limit {
+        return Err(Error::LargeLength(len));
+    }
+    Ok(reader
+        .get_byte_array(len)?
+        .iter()
+        .map(|&b| b as u8)
+        .collect())
+}
 
 /// Persistent identities only: never journal a runtime entity ID, block-state
 /// number or process-local block incarnation.
@@ -153,6 +178,32 @@ impl Target {
         };
         (target.encode()?.eq(tag)).then_some(target)
     }
+
+    fn read<'a>(reader: &mut impl NbtReadHelper<'a>) -> Option<Self> {
+        let mut tag = NbtCompound::new();
+        loop {
+            let kind = reader.get_u8().ok()?;
+            if kind == END_ID {
+                break;
+            }
+            if tag.child_tags.len() == 5 {
+                return None;
+            }
+            let name = reader.get_string().ok()?;
+            let value = match kind {
+                STRING_ID => NbtTag::String(reader.get_string().ok()?.into_owned().into()),
+                INT_ID => NbtTag::Int(reader.get_i32().ok()?),
+                INT_ARRAY_ID if reader.get_i32().ok()? == 4 => {
+                    NbtTag::IntArray(reader.get_i32_array(4).ok()?)
+                }
+                _ => return None,
+            };
+            if tag.child_tags.insert(name.into(), value).is_some() {
+                return None;
+            }
+        }
+        Self::decode(&tag)
+    }
 }
 
 fn valid_dimension(dimension: &str) -> bool {
@@ -210,9 +261,29 @@ impl Transfer {
         }
         let mut seen = HashSet::new();
         let mut list = Vec::with_capacity(self.edits.len());
-        let mut image_bytes = 0usize;
+        let single_archive = self
+            .edits
+            .iter()
+            .filter(|edit| matches!(edit.target, Target::Archive(_)))
+            .count()
+            == 1;
+        let mut archive_bytes = 0;
+        let mut other_bytes = 0;
         let mut publications = 0;
         for edit in &self.edits {
+            for image in [&edit.before, &edit.after].into_iter().flatten() {
+                if image.len() > MAX_SAVED_DATA_BYTES {
+                    return None;
+                }
+                if single_archive && matches!(edit.target, Target::Archive(_)) {
+                    archive_bytes += image.len();
+                } else {
+                    other_bytes += image.len();
+                    if other_bytes > MAX_SAVED_DATA_BYTES {
+                        return None;
+                    }
+                }
+            }
             if let Target::Publication(id) = &edit.target {
                 publications += 1;
                 if publications > MAX_BLOCK_BREAK_DROPS
@@ -240,10 +311,6 @@ impl Transfer {
             tag.put_compound("target", edit.target.encode()?);
             for (name, value) in [("before", &edit.before), ("after", &edit.after)] {
                 if let Some(value) = value {
-                    image_bytes = image_bytes.checked_add(value.len())?;
-                    if image_bytes > MAX_SAVED_DATA_BYTES {
-                        return None;
-                    }
                     put_bytes(&mut tag, name, value);
                 }
             }
@@ -258,62 +325,62 @@ impl Transfer {
         tag.put("edits", NbtTag::List(list));
         let mut encoded = Nbt::from(tag).write_canonical().to_vec();
         encoded.extend_from_slice(&digest(&encoded));
-        (encoded.len() <= MAX_SAVED_DATA_BYTES).then_some(encoded)
+        (encoded.len() - archive_bytes <= MAX_SAVED_DATA_BYTES).then_some(encoded)
     }
 
     pub fn decode(id: Uuid, encoded: &[u8]) -> Option<Self> {
-        if encoded.len() > MAX_SAVED_DATA_BYTES {
+        if encoded.len() > MAX_TRANSFER_BYTES {
             return None;
         }
         let (payload, checksum) = encoded.split_at_checked(encoded.len().checked_sub(32)?)?;
         if digest(payload).as_slice() != checksum {
             return None;
         }
-        let mut cursor = std::io::Cursor::new(payload);
-        let tag = Nbt::read(&mut pumpkin_nbt::deserializer::NbtReadHelperJava::new(
-            &mut cursor,
-        ))
-        .ok()?
-        .root_tag;
-        if cursor.position() != payload.len() as u64
-            || tag.child_tags.len() != 3
-            || tag.get_int("version") != Some(VERSION)
-            || tag.get_uuid("id") != Some(id)
+        // Read the canonical v1 layout directly so image sizes and counts are
+        // checked before allocating, while keeping the existing byte-array tags.
+        let mut reader = NbtReadHelperJava::new(Cursor::new(payload));
+        if reader.get_u8().ok()? != COMPOUND_ID
+            || !reader.get_string().ok()?.is_empty()
+            || reader.get_u8().ok()? != LIST_ID
+            || reader.get_string().ok()? != "edits"
+            || reader.get_u8().ok()? != COMPOUND_ID
         {
             return None;
         }
-        let list = tag.get_list("edits")?;
-        if !(1..=MAX_PARTICIPANTS).contains(&list.len()) {
+        let count = usize::try_from(reader.get_i32().ok()?).ok()?;
+        if !(1..=MAX_PARTICIPANTS).contains(&count) {
             return None;
         }
-        let edits = list
-            .iter()
-            .map(|tag| {
-                let tag = tag.extract_compound()?;
-                let before = if tag.get("before").is_some() {
-                    Some(bytes(tag, "before")?)
-                } else {
-                    None
-                };
-                let after = if tag.get("after").is_some() {
-                    Some(bytes(tag, "after")?)
-                } else {
-                    None
-                };
-                if tag.child_tags.len()
-                    != 1 + usize::from(before.is_some()) + usize::from(after.is_some())
-                {
-                    return None;
+        let mut edits = Vec::with_capacity(count);
+        for _ in 0..count {
+            let mut before = None;
+            let mut after = None;
+            let target = loop {
+                let kind = reader.get_u8().ok()?;
+                match (kind, reader.get_string().ok()?.as_ref()) {
+                    (BYTE_ARRAY_ID, "after") if after.is_none() && before.is_none() => {
+                        after =
+                            Some(read_bounded_byte_array(&mut reader, MAX_SAVED_DATA_BYTES).ok()?);
+                    }
+                    (BYTE_ARRAY_ID, "before") if before.is_none() => {
+                        before =
+                            Some(read_bounded_byte_array(&mut reader, MAX_SAVED_DATA_BYTES).ok()?);
+                    }
+                    (COMPOUND_ID, "target") => break Target::read(&mut reader)?,
+                    _ => return None,
                 }
-                Some(Edit {
-                    target: Target::decode(tag.get_compound("target")?)?,
-                    before,
-                    after,
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
+            };
+            if reader.get_u8().ok()? != END_ID {
+                return None;
+            }
+            edits.push(Edit {
+                target,
+                before,
+                after,
+            });
+        }
         let transfer = Self { id, edits };
-        // Enforce unique identities, exact encoding, and bounded images.
+        // Also verifies the canonical target order, UUID and version in the record tail.
         (transfer.encode()?.as_slice() == encoded).then_some(transfer)
     }
 
@@ -353,6 +420,60 @@ impl Transfer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn large_archive_journal_rejects_oversized_images_and_unrelated_records() {
+        let id = Uuid::new_v4();
+        let target = Target::Archive("fixture:claims".into());
+        let oversized = vec![0; MAX_SAVED_DATA_BYTES + 1];
+        let mut edit = NbtCompound::new();
+        edit.put_compound("target", target.encode().unwrap());
+        put_bytes(&mut edit, "before", &oversized);
+        let mut root = NbtCompound::new();
+        root.put_list("edits", vec![NbtTag::Compound(edit)]);
+        root.put_uuid("id", id);
+        root.put_int("version", VERSION);
+        let mut encoded = Nbt::from(root).write_canonical().to_vec();
+        encoded.extend_from_slice(&digest(&encoded));
+        assert!(Transfer::decode(id, &encoded).is_none());
+        assert!(
+            Transfer {
+                id,
+                edits: vec![Edit {
+                    target,
+                    before: Some(oversized),
+                    after: None,
+                }],
+            }
+            .encode()
+            .is_none()
+        );
+
+        let before = Some(vec![1; MAX_SAVED_DATA_BYTES / 2]);
+        let after = Some(vec![2; MAX_SAVED_DATA_BYTES / 2]);
+        let mut transfer = Transfer {
+            id,
+            edits: vec![Edit {
+                target: Target::Entity(Uuid::new_v4()),
+                before,
+                after,
+            }],
+        };
+        assert!(
+            transfer.encode().is_none(),
+            "framing counts against the old limit"
+        );
+        transfer.edits.push(Edit {
+            target: Target::Archive("fixture:claims".into()),
+            before: None,
+            after: Some(vec![3]),
+        });
+        assert!(
+            transfer.encode().is_none(),
+            "the archive allowance excludes other images"
+        );
+    }
 
     #[test]
     fn legacy_block_and_cell_cannot_share_one_decision() {

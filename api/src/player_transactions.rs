@@ -864,6 +864,59 @@ impl Transactions {
         Self::compare_with(compare, world, player, slots, entity, 37)
     }
 
+    pub fn require_block_drop(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::PlayerItemTransactionV1,
+                compare_block_drop
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::PLAYER_ITEM_TRANSACTION,
+                version: 1,
+            })
+    }
+
+    /// Journal an exact player slot change, block entity change and drop at the player.
+    /// The caller accounts for the entire output and must neither insert nor spawn it separately.
+    pub fn compare_block_drop(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        slot: SlotEdit<'_>,
+        entity: BlockEntityEdit<'_>,
+        drop: &[u8],
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::PlayerItemTransactionV1,
+            compare_block_drop
+        )) else {
+            return false;
+        };
+        let slot = abi::PlayerSlotEdit {
+            slot: slot.slot,
+            expected: abi::Str::new(slot.expected),
+            replacement: abi::Str::new(slot.replacement),
+        };
+        let cell = abi::ContentEntityEdit {
+            position: entity.position,
+            state: entity.expected.state,
+            incarnation: entity.expected.incarnation,
+            expected: abi::Str::new(&entity.expected.nbt),
+            replacement: abi::Str::new(entity.replacement),
+        };
+        // SAFETY: the appended field and all borrowed descriptors are live for this call.
+        unsafe {
+            ((&raw const (*table).compare_block_drop).read())(
+                world.raw(),
+                player.raw(),
+                &slot,
+                &cell,
+                abi::Str::new(drop),
+            )
+        }
+    }
+
     pub fn require_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
