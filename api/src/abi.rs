@@ -7307,6 +7307,12 @@ pub struct InventoryMenuAction {
 pub type InventoryMenuActionCallback = unsafe extern "C" fn(*const InventoryMenuAction);
 
 #[repr(C)]
+pub struct InventoryMenuActionClick {
+    pub base: InventoryMenuAction,
+    pub quick_move: bool,
+}
+
+#[repr(C)]
 pub struct InventoryMenuV1Actions {
     pub base: InventoryMenuV1,
     pub on_action: unsafe extern "C" fn(Reg, InventoryMenuActionCallback) -> i32,
@@ -7567,6 +7573,15 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1ResultActions {
+    pub base: InventoryMenuV1Openers,
+    /// Enable both left and quick-move clicks with any cursor on the listed controls.
+    pub allow_result_actions: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    /// Read the click kind from an action argument borrowed from this host.
+    pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7617,6 +7632,15 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
     assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
     assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
+    assert_eq!(
+        offset_of!(InventoryMenuV1ResultActions, allow_result_actions),
+        200
+    );
+    assert_eq!(
+        offset_of!(InventoryMenuV1ResultActions, action_quick_move),
+        208
+    );
+    assert_eq!(size_of::<InventoryMenuV1ResultActions>(), 216);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);

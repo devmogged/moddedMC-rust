@@ -16,7 +16,7 @@ use pumpkin_inventory::{
         GhostAction, GhostClickKind, MenuInventory, MenuTransfer, NativeMenu, SlotAccess,
         ValidateMenu,
     },
-    screen_handler::{InventoryPlayer, MenuAction, ScreenHandler},
+    screen_handler::{InventoryPlayer, ScreenHandler},
 };
 use pumpkin_nbt::Nbt;
 use pumpkin_util::text::TextComponent;
@@ -45,6 +45,7 @@ pub struct Registration {
 }
 
 type InventoryId = (Uuid, u64, u64);
+type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, bool) + Send + Sync>;
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
 struct LiveInventory {
@@ -79,7 +80,8 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1Openers>(),
+                                                size: size_of::<abi::InventoryMenuV1ResultActions>(
+                                                ),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -115,10 +117,14 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Openers = abi::InventoryMenuV1Openers {
-    base: GHOST_MENU,
-    open_tracked,
-    opener_count: openers::count,
+pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1ResultActions {
+    base: abi::InventoryMenuV1Openers {
+        base: GHOST_MENU,
+        open_tracked,
+        opener_count: openers::count,
+    },
+    allow_result_actions,
+    action_quick_move,
 };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
@@ -474,7 +480,7 @@ fn open_menu(
         menu.set_validity(validity);
     }
     for (index, action) in actions {
-        if !menu.set_slot_action(index, action) {
+        if !menu.set_slot_action(index, Arc::new(move |player| action(player, false))) {
             return false;
         }
     }
@@ -538,7 +544,7 @@ fn menu_actions(
     id: InventoryId,
     access: &[SlotAccess],
     controls: &[abi::InventoryMenuControl],
-) -> Option<Vec<(usize, MenuAction)>> {
+) -> Option<Vec<(usize, ControlAction)>> {
     let mut seen = [false; 54];
     controls
         .iter()
@@ -550,7 +556,7 @@ fn menu_actions(
             }
             let callback = kind.action?;
             let tag = control.tag;
-            let action: MenuAction = Arc::new(move |player| {
+            let action: ControlAction = Arc::new(move |player, quick_move| {
                 let Some(player) = player.as_any().downcast_ref::<Player>() else {
                     return;
                 };
@@ -558,18 +564,27 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let action = abi::InventoryMenuAction {
-                    player: abi::PlayerRef(ptr::from_ref(player).cast()),
-                    world: ptr::from_ref(world.as_ref()).cast(),
-                    inventory: id.2,
-                    tag,
+                let action = abi::InventoryMenuActionClick {
+                    base: abi::InventoryMenuAction {
+                        player: abi::PlayerRef(ptr::from_ref(player).cast()),
+                        world: ptr::from_ref(world.as_ref()).cast(),
+                        inventory: id.2,
+                        tag,
+                    },
+                    quick_move,
                 };
                 // SAFETY: player, world and action context live through this synchronous callback.
-                unsafe { callback(&raw const action) };
+                unsafe { callback(&raw const action.base) };
             });
             Some((index, action))
         })
         .collect()
+}
+
+unsafe extern "C" fn action_quick_move(raw: *const abi::InventoryMenuAction) -> bool {
+    // SAFETY: every action this host hands to the SDK has the extended context.
+    unsafe { raw.cast::<abi::InventoryMenuActionClick>().as_ref() }
+        .is_some_and(|action| action.quick_move)
 }
 
 fn ghost_action(
@@ -723,6 +738,20 @@ unsafe extern "C" fn accept_cursor(
             menu.accept_cursor_clicks(slots)
         })
     })
+}
+
+unsafe extern "C" fn allow_result_actions(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    managed::allow_result_actions(&mut *lock(&handler), id, slots)
 }
 
 unsafe extern "C" fn cursor(

@@ -304,8 +304,9 @@ pub(super) struct ManagedScreen {
     trial_inventory: Arc<SimpleInventory>,
     trial_player: Arc<PlayerInventory>,
     validity: Arc<ValidateMenu>,
-    actions: Vec<(usize, MenuAction)>,
+    actions: Vec<(usize, super::super::ControlAction)>,
     cursor_actions: u64,
+    result_actions: u64,
     pending_action: Option<MenuAction>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
@@ -337,7 +338,7 @@ impl ManagedScreen {
         player: &dyn InventoryPlayer,
         view: View,
         validity: Arc<ValidateMenu>,
-        actions: Vec<(usize, MenuAction)>,
+        actions: Vec<(usize, super::super::ControlAction)>,
         accepts: &Arc<Rule>,
         route: Arc<Route>,
         limits: &[u8],
@@ -399,6 +400,7 @@ impl ManagedScreen {
             validity,
             actions,
             cursor_actions: 0,
+            result_actions: 0,
             pending_action: None,
             persist,
             seen_wide: Mutex::new(None),
@@ -411,15 +413,27 @@ impl ManagedScreen {
     }
 
     pub(super) fn accept_cursor_clicks(&mut self, slots: u64) -> bool {
-        let known = self
-            .actions
-            .iter()
-            .fold(0, |mask, (slot, _)| mask | (1u64 << slot));
-        if slots & !known != 0 {
+        if !self.has_controls(slots) {
             return false;
         }
         self.cursor_actions = slots;
         true
+    }
+
+    pub(super) fn allow_result_actions(&mut self, slots: u64) -> bool {
+        if !self.has_controls(slots) {
+            return false;
+        }
+        self.result_actions = slots;
+        true
+    }
+
+    fn has_controls(&self, slots: u64) -> bool {
+        let known = self
+            .actions
+            .iter()
+            .fold(0, |mask, (slot, _)| mask | (1u64 << slot));
+        slots & !known == 0
     }
 
     fn project(&self, state: &State) {
@@ -581,12 +595,16 @@ impl ScreenHandler for ManagedScreen {
         if let Ok(index) = usize::try_from(slot)
             && let Some((_, callback)) = self.actions.iter().find(|(slot, _)| *slot == index)
         {
-            if matches!(action, SlotActionType::Pickup)
-                && button == 0
-                && (self.cursor_actions & (1 << index) != 0
+            let quick_move = matches!(action, SlotActionType::QuickMove);
+            let result = self.result_actions & (1 << index) != 0;
+            if button == 0
+                && (matches!(action, SlotActionType::Pickup) || result && quick_move)
+                && (result
+                    || self.cursor_actions & (1 << index) != 0
                     || lock(&self.inner.behaviour.cursor_stack).is_empty())
             {
-                self.pending_action = Some(Arc::clone(callback));
+                let callback = Arc::clone(callback);
+                self.pending_action = Some(Arc::new(move |player| callback(player, quick_move)));
             }
             return;
         }

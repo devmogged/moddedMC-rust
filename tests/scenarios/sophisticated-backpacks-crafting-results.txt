@@ -1,0 +1,45 @@
+# A normal crafting result click goes to the cursor. Shift-click goes to inventory.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:crafting_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:oak_log 2
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 8 expect inventory ok slot 0 paper 1
+bot inventory-click 10 left
+wait 1
+bot inventory-click 83 left
+bot inventory-click 0 left
+wait 1
+bot expect slot 13 minecraft:oak_planks 4
+await 8 expect inventory ok slot 13 oak_planks 4
+bot inventory-click 13 left
+wait 1
+bot inventory-click 84 left
+await-cmd 8 ^Test passed && execute if items entity tester hotbar.3 minecraft:oak_planks[count=4]
+bot inventory-click 13 shift-left
+wait 1
+await-cmd 8 Found 8 matching item && clear tester minecraft:oak_planks 0
+bot expect slot 0 minecraft:air 0
+await 8 expect inventory ok slot 0 air 0
+bot inventory-close
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 8 matching item && clear tester minecraft:oak_planks 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

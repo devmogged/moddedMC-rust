@@ -268,6 +268,7 @@ impl CraftGrid {
         })
     }
 
+    #[cfg(test)]
     fn apply_with_refill(
         &self,
         choice: &Choice,
@@ -277,9 +278,22 @@ impl CraftGrid {
         storage: impl Into<RecipeStorage>,
         mut refill: impl FnMut(&mut [Stack], &[u8]) -> Option<bool>,
     ) -> Option<(Self, Vec<Stack>)> {
+        let storage = storage.into();
+        let (next, mut items) = self.apply_inputs(items, remainder, &max, storage, &mut refill)?;
+        storage.insert(&mut items, &choice.result, same_item, &max)?;
+        Some((next, items))
+    }
+
+    fn apply_inputs(
+        &self,
+        items: &[Stack],
+        remainder: impl Fn(&[u8]) -> Option<Vec<u8>>,
+        max: &impl Fn(&[u8]) -> Option<u32>,
+        storage: RecipeStorage,
+        mut refill: impl FnMut(&mut [Stack], &[u8]) -> Option<bool>,
+    ) -> Option<(Self, Vec<Stack>)> {
         let mut next = self.clone();
         let mut items = items.to_vec();
-        let storage = storage.into();
         if self.slots.iter().all(Option::is_none) {
             return None;
         }
@@ -298,14 +312,13 @@ impl CraftGrid {
                     if total <= max(raw)? {
                         *slot = Some(with_amount(raw, total)?);
                     } else {
-                        storage.insert(&mut items, &rest, same_item, &max)?;
+                        storage.insert(&mut items, &rest, same_item, max)?;
                     }
                 } else {
-                    storage.insert(&mut items, &rest, same_item, &max)?;
+                    storage.insert(&mut items, &rest, same_item, max)?;
                 }
             }
         }
-        storage.insert(&mut items, &choice.result, same_item, &max)?;
         Some((next, items))
     }
 }
@@ -315,6 +328,40 @@ struct RecipeStorage {
     base: u32,
     infinity: u8,
     admin: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum OutputTarget {
+    Backpack,
+    Cursor,
+    Inventory,
+}
+
+pub(super) struct RecipeOutput<'a> {
+    pub target: OutputTarget,
+    pub inventory: &'a mut [Stack],
+    pub cursor: &'a mut Stack,
+}
+
+impl RecipeOutput<'_> {
+    fn insert(
+        &mut self,
+        storage: RecipeStorage,
+        items: &mut [Stack],
+        result: &[u8],
+        stacks: stacks::ItemStacks,
+    ) -> Option<()> {
+        let matches =
+            |a: &[u8], b: &[u8]| stacks.matches_components(a, b, true, true) == Some(true);
+        let max = |raw: &[u8]| stacks.info(raw).map(|info| info.max_count);
+        match self.target {
+            OutputTarget::Backpack => storage.insert(items, result, matches, &max),
+            OutputTarget::Cursor => {
+                insert_matching(std::slice::from_mut(self.cursor), result, matches, max)
+            }
+            OutputTarget::Inventory => insert_matching(self.inventory, result, matches, max),
+        }
+    }
 }
 
 impl From<u32> for RecipeStorage {
@@ -483,7 +530,7 @@ fn refill_grid_from_storage(
 pub fn execute_grid(
     world: World<'_>,
     bag: &mut Bag,
-    player_items: &mut [Stack],
+    output: &mut RecipeOutput<'_>,
     sources: &mut RefillSources,
     index: usize,
     expected: &Stack,
@@ -533,23 +580,25 @@ pub fn execute_grid(
     let storage = RecipeStorage::for_bag(bag, admin);
     let craft = crafting::require().map_err(|_| "Native recipe service unavailable.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
-    let (next, items) = state
-        .apply_with_refill(
-            current,
+    let (next, mut items) = state
+        .apply_inputs(
             &bag.items,
             |raw| craft.remainder(raw),
-            |raw| stacks.info(raw).map(|i| i.max_count),
+            &|raw| stacks.info(raw).map(|i| i.max_count),
             storage,
             |items, raw| {
                 if sources.take(items, raw, storage, &stacks)? {
                     return Some(true);
                 }
-                take_grid_ingredient(player_items, raw, &|a, b| {
+                take_grid_ingredient(output.inventory, raw, &|a, b| {
                     stacks.matches_components(a, b, true, true) == Some(true)
                 })
             },
         )
         .ok_or("Crafting output or remainder does not fit.")?;
+    output
+        .insert(storage, &mut items, &current.result, stacks)
+        .ok_or("Crafting output does not fit.")?;
     let replacement = next
         .encode(raw)
         .ok_or("Crafting upgrade could not be saved.")?;
@@ -686,21 +735,20 @@ impl Stonecutter {
         storage: impl Into<RecipeStorage>,
     ) -> Option<(Self, Vec<Stack>)> {
         let storage = storage.into();
-        self.take_using_refill(choices, items, &matches, max, storage, |items, raw| {
+        let (next, mut items) = self.take_inputs(choices, items, |items, raw| {
             storage.take(items, raw, &matches)
-        })
+        })?;
+        storage.insert(&mut items, &self.preview(choices)?.result, matches, &max)?;
+        Some((next, items))
     }
 
-    fn take_using_refill(
+    fn take_inputs(
         &self,
         choices: &[Choice],
         items: &[Stack],
-        matches: impl Fn(&[u8], &[u8]) -> bool,
-        max: impl Fn(&[u8]) -> Option<u32>,
-        storage: RecipeStorage,
         refill: impl FnOnce(&mut [Stack], &[u8]) -> Option<bool>,
     ) -> Option<(Self, Vec<Stack>)> {
-        let result = self.preview(choices)?;
+        self.preview(choices)?;
         let mut next = self.clone();
         let mut items = items.to_vec();
         debit(&mut next.input, 1)?;
@@ -712,7 +760,6 @@ impl Stonecutter {
                 next.input = self.input.clone();
             }
         }
-        storage.insert(&mut items, &result.result, matches, &max)?;
         Some((next, items))
     }
 }
@@ -722,6 +769,7 @@ pub fn execute_stone(
     world: World<'_>,
     bag: &mut Bag,
     sources: &mut RefillSources,
+    output: &mut RecipeOutput<'_>,
     index: usize,
     expected: &Stack,
     choice: Option<&Choice>,
@@ -746,18 +794,16 @@ pub fn execute_stone(
         }
         let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
         let storage = RecipeStorage::for_bag(bag, admin);
-        let (next, output) = state
-            .take_using_refill(
-                &choices,
-                &bag.items,
-                |a, b| stacks.matches_components(a, b, true, true) == Some(true),
-                |raw| stacks.info(raw).map(|i| i.max_count),
-                storage,
-                |items, raw| sources.take(items, raw, storage, &stacks),
-            )
+        let (next, mut after) = state
+            .take_inputs(&choices, &bag.items, |items, raw| {
+                sources.take(items, raw, storage, &stacks)
+            })
+            .ok_or("Stonecutting output does not fit.")?;
+        output
+            .insert(storage, &mut after, &choice.result, stacks)
             .ok_or("Stonecutting output does not fit.")?;
         state = next;
-        items = Some(output);
+        items = Some(after);
     } else if let Some(choice) = choice {
         state
             .select(choice, &choices)
@@ -898,6 +944,7 @@ impl Smithing {
         })
     }
 
+    #[cfg(test)]
     fn take(
         &self,
         preview: &Choice,
@@ -905,11 +952,8 @@ impl Smithing {
         max: impl Fn(&[u8]) -> Option<u32>,
         base: u32,
     ) -> Option<(Self, Vec<Stack>)> {
-        let mut next = self.clone();
+        let next = self.take_inputs()?;
         let mut items = items.to_vec();
-        for slot in &mut next.slots {
-            debit(slot, 1)?;
-        }
         if !storage_allows(&preview.result) {
             return None;
         }
@@ -918,11 +962,20 @@ impl Smithing {
         })?;
         Some((next, items))
     }
+
+    fn take_inputs(&self) -> Option<Self> {
+        let mut next = self.clone();
+        for slot in &mut next.slots {
+            debit(slot, 1)?;
+        }
+        Some(next)
+    }
 }
 
 pub fn execute_smith(
     world: World<'_>,
     bag: &mut Bag,
+    output: &mut RecipeOutput<'_>,
     index: usize,
     expected: &Stack,
     preview: &Choice,
@@ -939,12 +992,14 @@ pub fn execute_smith(
         return Err("Smithing result changed. Reopen the backpack.");
     }
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
-    let (next, items) = state
-        .take(
-            &current,
-            &bag.items,
-            |raw| stacks.info(raw).map(|i| i.max_count),
-            stack_effects::base_limit(&bag.upgrades),
+    let next = state.take_inputs().ok_or("Smithing inputs changed.")?;
+    let mut items = bag.items.clone();
+    output
+        .insert(
+            RecipeStorage::for_bag(bag, false),
+            &mut items,
+            &current.result,
+            stacks,
         )
         .ok_or("Smithing output does not fit.")?;
     bag.upgrades[index] = Some(

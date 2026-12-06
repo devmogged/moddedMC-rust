@@ -21,6 +21,7 @@ mod placed_transfer;
 pub mod player_upgrades;
 mod processing;
 mod pump;
+mod recipe_output;
 mod restock;
 mod settings;
 mod stack_effects;
@@ -1298,12 +1299,12 @@ enum Destination {
     Process(processing::Operation),
     RecipeChoice(usize),
     AnvilTake,
-    CraftTake,
+    CraftTake(processing::OutputTarget),
     CraftRefill,
     CraftNext,
-    SmithTake,
+    SmithTake(processing::OutputTarget),
     StoneSelect(usize),
-    StoneTake,
+    StoneTake(processing::OutputTarget),
     StoneRefill,
 }
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
@@ -1314,13 +1315,13 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
         Destination::Link | Destination::Unlink | Destination::ClearLinker => page == 0,
         Destination::Process(_) => page == processing::PAGE,
         Destination::RecipeChoice(_) => processing::is_choice_page(page),
-        Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
+        Destination::CraftTake(_) | Destination::CraftRefill | Destination::CraftNext => {
             processing::craft_index(page).is_some()
         }
-        Destination::StoneSelect(_) | Destination::StoneTake | Destination::StoneRefill => {
+        Destination::StoneSelect(_) | Destination::StoneTake(_) | Destination::StoneRefill => {
             processing::stone_index(page).is_some()
         }
-        Destination::SmithTake => processing::smith_index(page).is_some(),
+        Destination::SmithTake(_) => processing::smith_index(page).is_some(),
         Destination::AnvilTake => processing::anvil_index(page).is_some(),
         Destination::Jukebox(_) => jukebox_slot(page).is_some(),
     }
@@ -2700,7 +2701,9 @@ fn open(
                         .remove(&root_id);
                     Ok((context.bag, context.tier, processing::PAGE, None, true))
                 }
-                Destination::StoneSelect(_) | Destination::StoneTake | Destination::StoneRefill => {
+                Destination::StoneSelect(_)
+                | Destination::StoneTake(_)
+                | Destination::StoneRefill => {
                     let index = processing::stone_index(context.page)
                         .ok_or("Stonecutter menu is no longer active.")?;
                     let (expected, choice) = ACTIVE
@@ -2713,7 +2716,7 @@ fn open(
                             let choices = view.choices.as_ref()?;
                             let choice = match destination {
                                 Destination::StoneSelect(i) => Some(choices.get(i)?.clone()),
-                                Destination::StoneTake => Some(
+                                Destination::StoneTake(_) => Some(
                                     processing::Stonecutter::decode(expected.as_deref()?)?
                                         .preview(choices)?
                                         .clone(),
@@ -2724,6 +2727,13 @@ fn open(
                             Some((expected, choice))
                         })
                         .ok_or("Stonecutting recipe is no longer available.")?;
+                    let target = match destination {
+                        Destination::StoneTake(target) => target,
+                        _ => processing::OutputTarget::Backpack,
+                    };
+                    let mut delivery = recipe_output::Delivery::prepare(
+                        world, entity, context, &mut store, target, false,
+                    )?;
                     let mut sources = processing::RefillSources::for_menu(world, &store, context);
                     let bag = store
                         .recipe_bag_mut(context)
@@ -2732,13 +2742,15 @@ fn open(
                         world,
                         bag,
                         &mut sources,
+                        &mut delivery.output(),
                         index,
                         &expected,
                         choice.as_ref(),
-                        matches!(destination, Destination::StoneTake),
+                        matches!(destination, Destination::StoneTake(_)),
                         host.menus.gamemaster(&player),
                     )?;
                     sources.apply(&mut store);
+                    let needs_save = delivery.commit(world, entity, &store)?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -2748,10 +2760,10 @@ fn open(
                         context.carrier_tier(),
                         context.page,
                         context.parent,
-                        true,
+                        needs_save,
                     ))
                 }
-                Destination::SmithTake => {
+                Destination::SmithTake(target) => {
                     let index = processing::smith_index(context.page)
                         .ok_or("Smithing menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
@@ -2766,10 +2778,21 @@ fn open(
                             ))
                         })
                         .ok_or("Smithing result is no longer available.")?;
+                    let mut delivery = recipe_output::Delivery::prepare(
+                        world, entity, context, &mut store, target, false,
+                    )?;
                     let bag = store
                         .recipe_bag_mut(context)
                         .ok_or("Backpack is missing.")?;
-                    processing::execute_smith(world, bag, index, &expected, &preview)?;
+                    processing::execute_smith(
+                        world,
+                        bag,
+                        &mut delivery.output(),
+                        index,
+                        &expected,
+                        &preview,
+                    )?;
+                    let needs_save = delivery.commit(world, entity, &store)?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -2779,10 +2802,10 @@ fn open(
                         context.carrier_tier(),
                         context.page,
                         context.parent,
-                        true,
+                        needs_save,
                     ))
                 }
-                Destination::CraftTake | Destination::CraftRefill | Destination::CraftNext => {
+                Destination::CraftTake(_) | Destination::CraftRefill | Destination::CraftNext => {
                     let index = processing::craft_index(context.page)
                         .ok_or("Crafting menu is no longer active.")?;
                     let (expected, preview) = ACTIVE
@@ -2794,7 +2817,7 @@ fn open(
                             let expected = view.selector.as_ref()?.first()?.clone();
                             let preview = if matches!(
                                 destination,
-                                Destination::CraftTake | Destination::CraftNext
+                                Destination::CraftTake(_) | Destination::CraftNext
                             ) {
                                 Some(view.choices.as_ref()?.first()?.clone())
                             } else {
@@ -2803,63 +2826,23 @@ fn open(
                             Some((expected, preview))
                         })
                         .ok_or("Crafting result is no longer available.")?;
-                    let transaction = if matches!(destination, Destination::CraftTake)
+                    let target = match destination {
+                        Destination::CraftTake(target) => target,
+                        _ => processing::OutputTarget::Backpack,
+                    };
+                    let player_refill = matches!(destination, Destination::CraftTake(_))
                         && expected
                             .as_deref()
                             .and_then(processing::CraftGrid::decode)
-                            .is_some_and(|grid| grid.refill)
-                    {
-                        let key = *KEY.get().ok_or("Backpack storage is unavailable.")?;
-                        let before = host
-                            .transfers
-                            .read(world, key)
-                            .flatten()
-                            .ok_or("Backpack storage is unavailable.")?;
-                        store = Store::decode(&before).ok_or("Backpack storage is unavailable.")?;
-                        if let Some(message) = store.context_lockout(context) {
-                            return Err(message);
-                        }
-                        let snapshot = host
-                            .transfers
-                            .snapshot(entity)
-                            .ok_or("Player inventory is unavailable.")?;
-                        let root_present = if let Some(cell) = placed {
-                            placed_transfer::live_session(world, &store, root_id, root_tier, cell)
-                                && !snapshot
-                                    .slots
-                                    .iter()
-                                    .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root_id))
-                        } else {
-                            unique_carrier(snapshot.slots.iter().cloned(), root_id, root_tier)
-                        };
-                        if !root_present
-                            || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == root_id)
-                            || (context.parent.is_some()
-                                && snapshot
-                                    .slots
-                                    .iter()
-                                    .chain(std::iter::once(&snapshot.cursor))
-                                    .any(|raw| {
-                                        stack_bag(raw).is_some_and(|(id, _)| id == context.bag)
-                                    }))
-                        {
-                            return Err("Backpack carrier changed, is missing, or is duplicated.");
-                        }
-                        Some((key, before, snapshot))
-                    } else {
-                        None
-                    };
-                    let mut player_items: Vec<Stack> = transaction
-                        .as_ref()
-                        .map(|(_, _, snapshot)| {
-                            snapshot
-                                .slots
-                                .iter()
-                                .take(36)
-                                .map(|raw| (!raw.is_empty()).then(|| raw.clone()))
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                            .is_some_and(|grid| grid.refill);
+                    let mut delivery = recipe_output::Delivery::prepare(
+                        world,
+                        entity,
+                        context,
+                        &mut store,
+                        target,
+                        player_refill,
+                    )?;
                     let mut sources = processing::RefillSources::for_menu(world, &store, context);
                     let bag = store
                         .recipe_bag_mut(context)
@@ -2867,7 +2850,7 @@ fn open(
                     processing::execute_grid(
                         world,
                         bag,
-                        &mut player_items,
+                        &mut delivery.output(),
                         &mut sources,
                         index,
                         &expected,
@@ -2876,28 +2859,7 @@ fn open(
                         host.menus.gamemaster(&player),
                     )?;
                     sources.apply(&mut store);
-                    let needs_save = transaction.is_none();
-                    if let Some((key, before, snapshot)) = transaction {
-                        let mut replacement = snapshot.slots.clone();
-                        for (slot, item) in replacement.iter_mut().zip(player_items) {
-                            *slot = item.unwrap_or_default();
-                        }
-                        if transfers::commit(
-                            world,
-                            entity,
-                            host,
-                            key,
-                            Some(&before),
-                            &store,
-                            &snapshot,
-                            &replacement,
-                            None,
-                            None,
-                        ) != Some(true)
-                        {
-                            return Err("Crafting refill failed: inventory or storage changed.");
-                        }
-                    }
+                    let needs_save = delivery.commit(world, entity, &store)?;
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -3963,8 +3925,6 @@ fn open(
         for (slot, label) in [(9, "Template"), (10, "Base"), (11, "Addition")] {
             stacks[slot] = processing::icon("minecraft:paper", label);
         }
-        // shortcut: needs host result-control shift-click and transactional
-        // cursor/player pickup; a left click deposits into backpack storage.
         if let Some(preview) = &smith_preview {
             stacks[4] = Some(preview.result.clone());
             controls.push(Control {
@@ -4358,6 +4318,20 @@ fn open(
             .fold(0u64, |mask, c| mask | (1u64 << c.slot));
         host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
     }
+    if result && let Ok(result_actions) = inventory_menu::require_result_actions() {
+        let mask = controls
+            .iter()
+            .filter(|c| {
+                matches!(
+                    c.tag,
+                    processing::CRAFT_TAKE | processing::STONE_TAKE | processing::SMITH_TAKE
+                )
+            })
+            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
+        if mask != 0 {
+            result_actions.allow(&player, kind, ctx.menu, mask);
+        }
+    }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
         queue(
             world,
@@ -4683,7 +4657,9 @@ fn action(event: Action<'_>) {
         }
     } else if processing::stone_index(ctx.page).is_some() {
         match event.tag {
-            processing::STONE_TAKE => Destination::StoneTake,
+            processing::STONE_TAKE => {
+                Destination::StoneTake(recipe_output::target(event.quick_move))
+            }
             processing::STONE_REFILL => Destination::StoneRefill,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             tag if (processing::STONE_SELECT..processing::STONE_SELECT + 45).contains(&tag) => {
@@ -4693,13 +4669,17 @@ fn action(event: Action<'_>) {
         }
     } else if processing::smith_index(ctx.page).is_some() {
         match event.tag {
-            processing::SMITH_TAKE => Destination::SmithTake,
+            processing::SMITH_TAKE => {
+                Destination::SmithTake(recipe_output::target(event.quick_move))
+            }
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             _ => return,
         }
     } else if processing::craft_index(ctx.page).is_some() {
         match event.tag {
-            processing::CRAFT_TAKE => Destination::CraftTake,
+            processing::CRAFT_TAKE => {
+                Destination::CraftTake(recipe_output::target(event.quick_move))
+            }
             processing::CRAFT_REFILL => Destination::CraftRefill,
             processing::CRAFT_NEXT => Destination::CraftNext,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
@@ -7526,13 +7506,22 @@ mod tests {
             ..placed_ctx
         }));
         for (page, action) in [
-            (processing::CRAFT_FIRST_PAGE, Destination::CraftTake),
+            (
+                processing::CRAFT_FIRST_PAGE,
+                Destination::CraftTake(processing::OutputTarget::Backpack),
+            ),
             (processing::CRAFT_FIRST_PAGE, Destination::CraftRefill),
             (processing::CRAFT_FIRST_PAGE, Destination::CraftNext),
             (processing::STONE_FIRST_PAGE, Destination::StoneSelect(0)),
-            (processing::STONE_FIRST_PAGE, Destination::StoneTake),
+            (
+                processing::STONE_FIRST_PAGE,
+                Destination::StoneTake(processing::OutputTarget::Backpack),
+            ),
             (processing::STONE_FIRST_PAGE, Destination::StoneRefill),
-            (processing::SMITH_FIRST_PAGE, Destination::SmithTake),
+            (
+                processing::SMITH_FIRST_PAGE,
+                Destination::SmithTake(processing::OutputTarget::Backpack),
+            ),
             (processing::ANVIL_FIRST_PAGE, Destination::AnvilTake),
             (JUKEBOX_PAGE, Destination::Jukebox(jukebox::Control::Play)),
         ] {

@@ -1925,6 +1925,13 @@ same request as `open_managed` plus one borrowed byte per container slot:
 zero keeps the native stack limit, otherwise the smaller of the native
 limit and the supplied maximum applies to all native slot operations.
 
+The result-action suffix adds `allow_result_actions(player, kind, inventory, slots)`
+at offset 200 and `action_quick_move(action)` at offset 208. A managed view opts
+individual controls into left-click and shift-click, including when the cursor
+has a stack. The action ABI prefix is unchanged. The SDK reads the click kind
+only during the host callback. Commit ingredients and the delivered result
+through the inventory journal.
+
 The table then appends `accept_cursor` (88), `cursor` (96) and
 `replace_cursor` (104), for 112 bytes. `inventory_menu::require_cursor()`
 checks them. They act on the player's open view of a registered kind and
