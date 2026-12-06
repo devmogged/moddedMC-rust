@@ -1,4 +1,9 @@
 //! Persistent linked living parts for the Void Worm and Bone Serpent.
+use std::{
+    collections::HashSet,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
@@ -12,6 +17,7 @@ pub const VOID: &str = "alexsmobs:void_worm_part";
 pub const BONE: &str = "alexsmobs:bone_serpent_part";
 
 type Uuid = [u8; 16];
+static BONE_TRANSFERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -100,6 +106,56 @@ fn write_part(mob: Entity<'_>, part: &Part) -> bool {
         (Ok(m), Ok(data)) => m.set_state(mob, &data),
         _ => false,
     }
+}
+
+fn follow_bone_parent(
+    world: World<'_>,
+    mob: Entity<'_>,
+    parent: Uuid,
+    m: mobs::Mobs,
+    entities: entities::Entities,
+) -> bool {
+    let (Some(here), Some(uuid), Ok(travel)) = (
+        world.dimension_id(),
+        m.uuid(mob),
+        entities::require_dimension_travel(),
+    ) else {
+        return false;
+    };
+    let Some((dimension, view)) = entities
+        .with_entity_uuid(world, parent, |other, parent| {
+            let dimension = other.dimension_id()?;
+            (dimension != here && parent.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| parent.view().map(|view| (dimension, view)))
+                .flatten()
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    let clear = move |_| {
+        BONE_TRANSFERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
+    };
+    let admitted = BONE_TRANSFERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(uuid);
+    if admitted
+        && !travel.teleport(
+            mob,
+            dimension,
+            behind(view.position, view.yaw, 0.9, 0.),
+            view.yaw,
+            view.pitch,
+            clear,
+        )
+    {
+        clear(false);
+    }
+    true
 }
 
 fn refresh_void_dimensions(mob: Entity<'_>, part: &Part) {
@@ -338,6 +394,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         .flatten()
     });
     let Some((parent, previous)) = parent else {
+        if !void && follow_bone_parent(world, mob, part.parent, m, es) {
+            return;
+        }
         part.missing_ticks = part.missing_ticks.saturating_add(1);
         if part.missing_ticks > 20 {
             mob.discard();
@@ -469,6 +528,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
     let es = entities::require().map_err(missing)?;
+    entities::require_dimension_travel().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for (kind, carrier, geometry, health) in [
