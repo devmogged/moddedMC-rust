@@ -9,6 +9,8 @@ Build with `scripts\pack-mod.ps1 -Crate railways -Dependencies create` and
 install alongside `create.mmc`. Supply the released JAR locally through
 `MODDEDMC_ASSET_JARS` for the oak track models.
 
-Oak track starts with an oak slab. Apply an iron or zinc nugget twice with a
-Deployer and finish the assembly with a Mechanical Press. The oak material
-can share a standard-gauge route with Create andesite track.
+Ordinary standard-gauge tracks can share a route with Create andesite track.
+Apply two nuggets with a Deployer, then finish the selected sleeper with a
+Mechanical Press. Crimson, warped and blackstone tracks use gold nuggets.
+The other ordinary materials use iron or zinc. Bamboo track starts with a
+piece of bamboo, and stripped bamboo track starts with a bamboo slab.
