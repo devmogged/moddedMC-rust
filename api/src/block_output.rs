@@ -449,7 +449,7 @@ impl BlockOutputs {
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: the full appended field and registration are valid.
         RegistrationError::from_code(unsafe {
-            ((&raw const (*table).base.base.protect).read())(reg.reg, protected_break)
+            ((&raw const (*table).base.base.base.protect).read())(reg.reg, protected_break)
         })
     }
     /// Move ownership to one persistent item entity at the cell. On success,
@@ -485,7 +485,7 @@ impl BlockOutputs {
         });
         // SAFETY: world, descriptors and every borrowed byte live for the call.
         unsafe {
-            ((&raw const (*self.0.ptr).base.base.base.item).read())(
+            ((&raw const (*self.0.ptr).base.base.base.base.item).read())(
                 world.raw(),
                 &cell,
                 archive
@@ -539,7 +539,7 @@ impl BlockOutputs {
         let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
         // SAFETY: the checked callback borrows the world, cell and stack slices.
         unsafe {
-            ((&raw const (*table).base.break_drops).read())(
+            ((&raw const (*table).base.base.break_drops).read())(
                 world.raw(),
                 &cell,
                 stacks.as_ptr(),

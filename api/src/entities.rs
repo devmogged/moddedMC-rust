@@ -493,6 +493,7 @@ pub enum EntitiesExtension {
     DominantArm,
     EquineControl,
     ArrowHitFeedback,
+    SimulatedPlayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

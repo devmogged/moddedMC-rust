@@ -122,6 +122,17 @@ fn settle(
     if !event.allowed {
         shard.archive.mark_visual(&chest.id, owner, true);
     }
+    let award = if first && !event.allowed {
+        Some(progression::book(
+            runtime,
+            world,
+            event.player,
+            progression::container_trigger(kind),
+            &mut shard,
+        )?)
+    } else {
+        None
+    };
     let replacement = shard.encode()?;
     if replacement == before {
         return Some(BreakDecision::Pass);
@@ -165,9 +176,12 @@ fn settle(
             Some((pos, &snapshot)),
         )
         .then_some(())?;
+    if let Some(award) = award {
+        award.committed();
+    }
     drop(guard);
-    if first {
-        progression::opened(runtime, world, event.player, kind);
+    if let Some(award) = award {
+        award.project(runtime, event.player);
     }
     Some(BreakDecision::Denied)
 }
