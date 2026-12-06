@@ -33,6 +33,7 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 ## Vanilla Survival and the End
 
 - **[auto]** [Survival crafting](../tests/client/survival-crafting.txt) uses the stock crafting screen, takes four planks from one oak log, restarts the server and checks the same four planks after reconnecting.
+- **[auto]** [Survival enchanting](../tests/client/survival-enchanting.txt) buys the first sword enchantment for one level and one lapis. It checks the remaining lapis after closing the menu and the enchanted sword and XP after reconnecting.
 - **[auto]** [End entry](../tests/client/survival-end-entry.txt) enters the End in Survival, checks that the dragon has moved away from its spawn, hits one crystal through the client, and reconnects after restart. It verifies that the original dragon and nine crystals remain and captures the crystal before the hit, after the hit and after reconnecting. The headless entry scenario exercises simulation distance 3.
 - **[manual]** Once the dragon hitbox fixes are integrated, use a full pack world to destroy the crystals, hit the dragon with a bow and in melee, and finish the fight. Record the hits, death animation, exit portal and gateway opening in one clip. Check that the dragon and crystals stay gone after a restart. This still needs a continuous player route and review of the fight and its visual transitions.
 

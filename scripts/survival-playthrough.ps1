@@ -7,13 +7,13 @@ param(
     [string]$Mods,
     [ValidateSet('mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'villager-job', 'villager-trade', 'villager-breeding', 'raid',
         'redstone', 'respawn',
-        'pack-smoke', 'nether-entry', 'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
-        'smithing', 'grindstone', 'anvil',
+        'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
+        'smithing', 'grindstone', 'anvil', 'enchanting',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
     [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
         'villager-job', 'villager-trade', 'villager-breeding', 'raid',
-        'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'nether-entry',
-        'structures', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
+        'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry',
+        'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
     [switch]$Client,
     [ValidateRange(1024, 65534)] [int]$ClientPort = 27460,
@@ -71,11 +71,13 @@ $scenarios = @{
 $clientScenarios = @{
     'first-night' = 'survival-crafting.txt'
     'end-arena' = 'survival-end-entry.txt'
+    'enchanting' = 'survival-enchanting.txt'
 }
 $restartScenarios = @{
     'pack-smoke' = 'survival-pack-smoke.txt'
     'villager-trade' = 'survival-villager-trade.txt'
     'raid' = 'survival-raid.txt'
+    'bastion-treasure' = 'survival-bastion-treasure.txt'
     'nether-barter' = 'survival-nether-barter.txt'
     'fortress-spawner' = 'survival-fortress-spawner.txt'
     'nether-eyes' = 'survival-nether-eyes.txt'
