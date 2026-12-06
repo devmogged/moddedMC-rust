@@ -422,6 +422,20 @@ impl Cursor {
 }
 
 impl Managed {
+    /// True while a screen holds the shared inventory projection.
+    pub fn is_active(self, world: World<'_>, kind: MenuKind, inventory: u64) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::InventoryMenuV1ManagedActivity,
+                managed_active
+            ))
+            .is_some_and(|table| {
+                let table = table.cast::<abi::InventoryMenuV1ManagedActivity>();
+                // SAFETY: the size-gated function borrows this live world.
+                unsafe { ((*table).managed_active)(world.raw(), kind.0, inventory) }
+            })
+    }
+
     pub fn require_conversion(self) -> Result<(), InterfaceUnavailable> {
         (self.0.size >= size_of::<abi::InventoryMenuV1Conversion>())
             .then_some(())

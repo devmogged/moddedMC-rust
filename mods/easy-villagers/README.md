@@ -53,7 +53,7 @@ its contents separately.
 | Station | Native behavior |
 | --- | --- |
 | Auto Trader | Install a villager and any valid jobsite in either order; a novice adopts its profession while an experienced villager keeps its career. Insert trade costs, select offer with a held clock; trades every 20 loaded ticks while output has space; tracks uses, villager XP, vanilla career-level thresholds and universal positive-gossip discounts. A matching jobsite triggers an immediate initial restock and later 1,200–3,599-tick restocks; demand updates before uses reset. |
-| Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A stock-client click workflow replaces the source's custom screen. |
+| Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A held book opens the native merchant screen. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot, and receive a new baby capsule at roughly 1,200 loaded ticks. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
 | Incubator | Insert a villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. Adult age continues advancing while output is full. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot (or items with a villager-food component), and receive a new baby capsule at roughly 1,200 loaded ticks. Items with an explicitly removed villager-food component cannot fund breeding. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
@@ -148,10 +148,9 @@ manual Trader's offers when both item banks are empty and its adult resident
 has zero trade XP. Set `trade_cycling: false` to disable this control.
 
 Right-click an Auto Trader, Breeder, Incubator, Converter, Farmer or Iron Farm
-with a book to open its input and output inventory. The station keeps the
-book. Inputs follow machine-specific restrictions. Output slots allow
-withdrawal. Reopen the view to refresh it after a hopper or machine cycle
-changes the contents.
+with a book to open its input and output inventory. The book stays in your hand. Inputs follow machine-specific restrictions.
+Output slots allow withdrawal. The view refreshes when automation or a
+machine cycle changes the contents.
 
 ## Remaining parity and safety boundaries
 
@@ -178,7 +177,8 @@ deliberate safety and stock-client compatibility deviations from the Java
 mod. Exact GUI and rendering remain pending.
 UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
-transfers, player and dispenser capsule release, and native hopper moves use
+transfers, player and dispenser capsule release, and native hopper and
+dropper moves use
 the host's durable transaction journal. Their integrated forced-crash
 scenarios still need to run.
 

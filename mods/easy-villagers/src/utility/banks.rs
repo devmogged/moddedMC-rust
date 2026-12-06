@@ -198,6 +198,39 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
     })
 }
 
+pub(crate) fn refresh(world: World<'_>, position: Pos, state: u32, incarnation: u64) {
+    let (Some(runtime), Some(&menu), Some(kind)) =
+        (RUNTIME.get(), VIEWER_MENU.get(), StationKind::read(state))
+    else {
+        return;
+    };
+    if !runtime.menus.is_active(world, menu, incarnation) {
+        return;
+    }
+    let view = View {
+        position,
+        state,
+        incarnation,
+    };
+    let Some(snapshot) = view.snapshot(world) else {
+        return;
+    };
+    let Some(station) = Station::read(kind, &snapshot.nbt) else {
+        return;
+    };
+    let _ = runtime.menus.mutate(
+        world,
+        menu,
+        incarnation,
+        &kind.access(),
+        &station.slots(),
+        || {
+            view.snapshot(world)
+                .is_some_and(|current| current.nbt == snapshot.nbt)
+        },
+    );
+}
+
 pub(super) fn valid(event: Validity<'_>) -> bool {
     let Some(view) = View::decode(event.context) else {
         return false;
@@ -231,22 +264,23 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     let current = station.slots();
-    let (Some(before), mut next) = (event.change.before_slots(), event.change.slots()) else {
-        return;
+    let mut next: Slots = {
+        let (Some(before), mut proposed) = (event.change.before_slots(), event.change.slots())
+        else {
+            return;
+        };
+        if event.change.inventory != view.incarnation
+            || event.change.overflow().len() != 0
+            || before.len() != SLOTS
+            || proposed.len() != SLOTS
+            || !before
+                .zip(&current)
+                .all(|(a, b)| same_viewer_stack(a, b.as_deref()))
+        {
+            return;
+        }
+        std::array::from_fn(|_| proposed.next().flatten().map(<[u8]>::to_vec))
     };
-    if event.change.inventory != view.incarnation
-        || event.change.overflow().len() != 0
-        || before.len() != SLOTS
-        || next.len() != SLOTS
-        || !before
-            .zip(&current)
-            .all(|(a, b)| same_viewer_stack(a, b.as_deref()))
-    {
-        return;
-    }
-    let slots: Slots = std::array::from_fn(|_| next.next().flatten().map(<[u8]>::to_vec));
-    drop(next);
-    let mut next = slots;
     if !next
         .iter()
         .enumerate()

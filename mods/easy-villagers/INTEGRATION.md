@@ -26,9 +26,9 @@
 4. **Other machine interaction.** A book opens managed inventory slots for
    the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
    slots enforce machine input predicates and take-only output. Changes use
-   exact bank preimages and the host's managed block checkpoint. Reopen an
-   inventory to refresh it after automation changes the contents. Source
-   screen selection, progress and resident UI remain open.
+   exact bank preimages and the host's managed block checkpoint. Open
+   inventories refresh after successful automation and station updates.
+   Source screen selection, progress and resident UI remain open.
 5. **Companion controls and presentation.** The rebindable V pickup action
    uses the same journal as sneak-click and validates the target on the server.
    The companion renders up to two resident appearances per station from

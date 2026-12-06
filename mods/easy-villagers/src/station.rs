@@ -588,6 +588,8 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
     {
         if now.rem_euclid(20) == 0 {
             crate::publish_station(world, pos, snapshot.state);
+        } else {
+            crate::utility::banks::refresh(world, pos, snapshot.state, snapshot.incarnation);
         }
         if station.next_restock != previous_restock
             && let Some(workstation) = station.workstation.as_deref()
@@ -651,6 +653,14 @@ pub fn receive(offer: Offer<'_>) -> u32 {
             .world
             .compare_entity(offer.position, &snapshot, &bytes)
     {
+        if !offer.simulate {
+            crate::utility::banks::refresh(
+                offer.world,
+                offer.position,
+                offer.state,
+                snapshot.incarnation,
+            );
+        }
         count
     } else {
         0
@@ -672,6 +682,7 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
         if !take.world.compare_entity(take.position, &snapshot, &next) {
             return None;
         }
+        crate::utility::banks::refresh(take.world, take.position, take.state, snapshot.incarnation);
     }
     Some(result)
 }

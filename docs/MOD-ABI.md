@@ -3425,6 +3425,13 @@ pending mob publication share one journal decision. Mods return Consume
 after success. The host owns hand writeback and startup settlement.
 Require `InteractionExtension::RestoreHeldMob`.
 
+### Managed inventory activity
+
+`Managed::is_active` reports whether a managed menu kind and inventory ID
+currently have a live projection in the world. Call it before decoding saved
+slots for `Managed::mutate` after an external update. The check does not
+create a view or lock its slots. Older hosts report false.
+
 ### Journaled hopper transfers
 
 `ItemInput::register_hopper_transfer` opts a registered block into a paired

@@ -320,6 +320,7 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     else {
         return;
     };
+    utility::banks::refresh(world, pos, state, snapshot.incarnation);
     let data = if auto {
         station::Station::read(&snapshot.nbt).map(|station| {
             presentation_json(
@@ -479,7 +480,7 @@ fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
     let Some(replacement) = replacement else {
         return false;
     };
-    runtime.mixed.compare_at(
+    let committed = runtime.mixed.compare_at(
         transfer.world,
         transfer.hopper,
         moddedmc_api::containers::NO_FACE,
@@ -493,7 +494,16 @@ fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
             expected: &snapshot,
             replacement: &replacement,
         }],
-    )
+    );
+    if committed {
+        utility::banks::refresh(
+            transfer.world,
+            transfer.position,
+            transfer.state,
+            snapshot.incarnation,
+        );
+    }
+    committed
 }
 
 fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {

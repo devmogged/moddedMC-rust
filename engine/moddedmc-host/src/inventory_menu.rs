@@ -79,7 +79,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1Openers>(),
+                                                size: size_of::<abi::InventoryMenuV1ManagedActivity>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -115,11 +115,15 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Openers = abi::InventoryMenuV1Openers {
-    base: GHOST_MENU,
-    open_tracked,
-    opener_count: openers::count,
-};
+pub static INVENTORY_MENU: abi::InventoryMenuV1ManagedActivity =
+    abi::InventoryMenuV1ManagedActivity {
+        base: abi::InventoryMenuV1Openers {
+            base: GHOST_MENU,
+            open_tracked,
+            opener_count: openers::count,
+        },
+        managed_active: managed::active,
+    };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
     player

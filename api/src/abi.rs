@@ -7652,6 +7652,13 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1ManagedActivity {
+    pub base: InventoryMenuV1Openers,
+    /// Test for a live shared managed projection without creating one.
+    pub managed_active: unsafe extern "C" fn(WorldRef, u64, u64) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {

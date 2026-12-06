@@ -26,7 +26,7 @@ use moddedmc_api::{
 
 use crate::{RUNTIME, capsule};
 
-mod banks;
+pub(crate) mod banks;
 mod merchant;
 
 type Compound = HashMap<String, Value>;
@@ -2257,6 +2257,8 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         {
             if occupied || previous_crop != machine.crop_age {
                 crate::publish_station(world, pos, snapshot.state);
+            } else {
+                banks::refresh(world, pos, snapshot.state, snapshot.incarnation);
             }
             match kind {
                 Kind::Farmer if previous_crop > machine.crop_age => {
@@ -2336,6 +2338,8 @@ pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapsh
                     != crate::sound::converter_phase(machine.progress, settings.converting_time))
         {
             crate::publish_station(world, pos, snapshot.state);
+        } else {
+            banks::refresh(world, pos, snapshot.state, snapshot.incarnation);
         }
         if kind == Kind::Converter {
             for cue in crate::sound::converter_cues(
@@ -3028,6 +3032,14 @@ pub fn receive(offer: Offer<'_>) -> u32 {
         return 0;
     };
     if offer.simulate || offer.world.compare_entity(offer.position, &snapshot, &next) {
+        if !offer.simulate {
+            banks::refresh(
+                offer.world,
+                offer.position,
+                offer.state,
+                snapshot.incarnation,
+            );
+        }
         accepted
     } else {
         0
@@ -3048,6 +3060,7 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
         if !take.world.compare_entity(take.position, &snapshot, &next) {
             return None;
         }
+        banks::refresh(take.world, take.position, take.state, snapshot.incarnation);
     }
     Some(result)
 }
