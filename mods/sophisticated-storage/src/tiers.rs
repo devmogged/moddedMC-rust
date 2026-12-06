@@ -16,7 +16,6 @@ use crate::{
     blocks::{Family, STORAGE, Storage},
     double_chests::{self, Container},
     inventory::{Compound, Inventory},
-    pages::Page,
     wood,
 };
 
@@ -215,13 +214,11 @@ fn has_viewer(world: World<'_>, container: &Container) -> bool {
                 let Some(player) = entity.as_player() else {
                     return false;
                 };
-                (0..)
-                    .map_while(|page| Page::new(container.slots(), page))
-                    .any(|page| {
-                        cursor
-                            .get(&player, menu, container.view(page.index).menu_id())
-                            .is_some()
-                    })
+                (0..).map_while(|page| container.page(page)).any(|page| {
+                    cursor
+                        .get(&player, menu, container.view(page).menu_id())
+                        .is_some()
+                })
             })
             .unwrap_or(false)
     })

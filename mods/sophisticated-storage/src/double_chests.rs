@@ -315,7 +315,11 @@ impl Container {
         Some(inventory)
     }
 
-    pub(crate) fn view(&self, page: u8) -> View {
+    pub(crate) fn page(&self, index: u8) -> Option<crate::pages::Page> {
+        crate::pages::Page::new(self.slots(), self.storage.menu_upgrades(), index)
+    }
+
+    pub(crate) fn view(&self, page: crate::pages::Page) -> View {
         View {
             position: self.position,
             incarnation: self.snapshot.incarnation,
@@ -323,19 +327,11 @@ impl Container {
                 .other
                 .as_ref()
                 .map_or(0, |(_, other)| other.incarnation),
-            page,
+            page: page.index,
             reject_shulkers: self.storage.family == Family::Shulker,
-            limited_slots: if self.storage.is_limited() {
-                self.storage.slots as u8
-            } else {
-                0
-            },
-            upgrade_slots: if self.storage.is_limited() {
-                self.storage.upgrade_slots as u8
-            } else {
-                0
-            },
-            base_limit: if self.storage.is_limited() {
+            upgrade_start: page.item_count() as u8,
+            upgrade_slots: self.storage.menu_upgrades() as u8,
+            base_limit: if self.storage.menu_upgrades() != 0 {
                 fastnbt::from_bytes(&self.snapshot.nbt)
                     .ok()
                     .map_or(self.storage.multiplier * 64, |data| {

@@ -14,6 +14,7 @@ mod drinks;
 pub mod food_values;
 mod knives;
 mod pot;
+mod prepared_foods;
 mod skillet;
 mod stove;
 mod trades;
@@ -342,6 +343,7 @@ impl Mod for FarmersDelight {
             Some(("minecraft:bowl", 16)),
         )?;
         cooking::register_foods(defaults, registry)?;
+        prepared_foods::register(defaults, registry)?;
         for (name, display_name, physical) in STORAGE_BLOCKS {
             let id = format!("farmersdelight:{name}");
             let model = format!("farmersdelight:block/{name}");
