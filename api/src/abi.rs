@@ -2422,6 +2422,8 @@ pub struct BlockWorldV1 {
     /// Sample unshaded map RGB at loaded surface columns. -1 means unavailable.
     pub surface_map_colors:
         unsafe extern "C" fn(WorldRef, *const [i32; 2], *mut i32, usize) -> bool,
+    /// Compare and replace a loaded replaceable cell, with native entity placement admission.
+    pub replace_for_entity: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
 }
 
 pub const MAX_SURFACE_MAP_COLORS: usize = 512;

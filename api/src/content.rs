@@ -650,6 +650,7 @@ pub enum WorldExtension {
     /// `signal` and `update_neighbors`.
     Signal,
     CompareState,
+    ReplaceForEntity,
     LightningInteraction,
     BlockSolid,
     MonsterSpawnDark,
@@ -823,6 +824,10 @@ impl WorldExtension {
             Self::Signal => (
                 std::mem::offset_of!(abi::BlockWorldV1, update_neighbors),
                 "moddedmc:block_world.update_neighbors",
+            ),
+            Self::ReplaceForEntity => (
+                std::mem::offset_of!(abi::BlockWorldV1, replace_for_entity),
+                "moddedmc:block_world.replace_for_entity",
             ),
             Self::CompareState => (
                 std::mem::offset_of!(abi::BlockWorldV1, compare_state),
@@ -2465,6 +2470,36 @@ impl World<'_> {
                 abi::Str::new(stack),
                 edits.as_ptr(),
                 edits.len(),
+            )
+        }
+    }
+
+    /// Replace an exact loaded cell after non-player block placement admission.
+    /// The cell must be replaceable, or of the same block type with
+    /// `allow_same_block` enabled. Uses native neighbor updates.
+    pub fn replace_for_entity(
+        self,
+        source: crate::entities::Entity<'_>,
+        pos: Pos,
+        expected: u32,
+        next: u32,
+        allow_same_block: bool,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, replace_for_entity))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size-checked and both handles are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).replace_for_entity).read())(
+                self.raw,
+                source.raw(),
+                pos,
+                expected,
+                next,
+                allow_same_block,
             )
         }
     }

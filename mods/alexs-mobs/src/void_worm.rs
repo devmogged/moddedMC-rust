@@ -959,28 +959,15 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
                     z: center.z + z,
                 };
                 let mut current = [moddedmc_api::content::UNLOADED_STATE];
-                if world.read(&[pos], &mut current)
-                    && current[0] != moddedmc_api::content::UNLOADED_STATE
-                    && (world
-                        .block_movement_properties(pos)
-                        .is_some_and(|p| p.replaceable)
-                        || content
-                            .describe_state(current[0])
-                            .is_some_and(|state| state.starts_with("alexsmobs:ender_residue[")))
-                {
-                    world.compare_state(pos, current[0], residue);
+                if world.read(&[pos], &mut current) {
+                    world.replace_for_entity(mob, pos, current[0], residue, true);
                 }
             }
         }
     }
     let mut current = [moddedmc_api::content::UNLOADED_STATE];
-    if world.read(&[center], &mut current)
-        && current[0] != air
-        && world
-            .block_movement_properties(center)
-            .is_some_and(|p| p.replaceable)
-    {
-        world.compare_state(center, current[0], air);
+    if world.read(&[center], &mut current) {
+        world.replace_for_entity(mob, center, current[0], air, false);
     }
 }
 
@@ -1109,6 +1096,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_game_events()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_loot()?.require_deferred_death_drops()?;
+    moddedmc_api::content::require()?
+        .require_extension(moddedmc_api::content::WorldExtension::ReplaceForEntity)?;
     mobs::require()?.require_extension(MobsExtension::DeathTicks)?;
     moddedmc_api::stacks::require()?.require_pickup()?;
     effects::require()?.require_mob_sounds()?;
