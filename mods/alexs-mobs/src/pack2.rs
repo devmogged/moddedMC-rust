@@ -208,6 +208,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?;
     items::require_defaults()?;
     moddedmc_api::stacks::require_inspection()?;
+    moddedmc_api::equipment::require()?.require_living_hands()?;
     content::require()?.require_block_material()?;
     Ok(())
 }

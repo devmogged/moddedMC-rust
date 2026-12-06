@@ -5,6 +5,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
     entities::{self, Entity},
+    equipment,
     interaction::{UseMob, UseResult},
     mob_ai, mobs, tags,
 };
@@ -67,7 +68,10 @@ struct State {
     fish: i32,
     cream: i32,
     command: i32,
+    sitting: bool,
     moist: i32,
+    air: i32,
+    dry_cooldown: i32,
     flee: bool,
 }
 impl Default for State {
@@ -84,7 +88,10 @@ impl Default for State {
             fish: 0,
             cream: 0,
             command: 0,
+            sitting: false,
             moist: 60000,
+            air: 300,
+            dry_cooldown: 0,
             flee: false,
         }
     }
@@ -122,7 +129,10 @@ impl State {
             fish: i("fish", 0),
             cream: i("cream", 0),
             command: i("command", 0),
+            sitting: i("sitting", i32::from(i("command", 0) == 2)) != 0,
             moist: i("moist", 60000),
+            air: i("air", 300).clamp(-19, 1200),
+            dry_cooldown: i("dry_cooldown", 0).clamp(0, 20),
             flee: i("flee", 0) != 0,
         }
     }
@@ -137,7 +147,10 @@ impl State {
             ("fish", self.fish),
             ("cream", self.cream),
             ("command", self.command),
+            ("sitting", i32::from(self.sitting)),
             ("moist", self.moist),
+            ("air", self.air),
+            ("dry_cooldown", self.dry_cooldown),
             ("flee", self.flee as i32),
         ] {
             n.insert(k.into(), Value::Int(v));
@@ -171,6 +184,39 @@ impl State {
         self.form = Form::Overlay;
         self.block = None;
         self.stop = -1;
+    }
+
+    fn breathe(&mut self, immersed: bool, no_ai: bool) -> bool {
+        if no_ai {
+            self.air = 300;
+        } else if immersed {
+            self.air = 1200;
+        } else {
+            self.air -= 1;
+            if self.air == -20 {
+                self.air = 0;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn lose_moisture(&mut self, hydrated: bool) -> bool {
+        if hydrated {
+            self.moist = 60000;
+            return false;
+        }
+        self.moist = self.moist.saturating_sub(1).max(0);
+        if self.moist > 0 {
+            return false;
+        }
+        if self.dry_cooldown > 0 {
+            self.dry_cooldown -= 1;
+            return false;
+        }
+        self.dry_cooldown = 20;
+        self.sitting = false;
+        true
     }
     fn expire(&mut self) {
         self.camo = (self.camo - 1).max(0);
@@ -225,18 +271,39 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
+    if mob.flags() & entities::ENTITY_ALIVE == 0 {
+        return;
+    }
     let mut s = State::load(mob);
     s.expire();
-    if mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 {
-        s.moist = 60000;
-    } else {
-        s.moist = (s.moist - 1).max(0);
+    let no_ai = mobs::require_lifecycle().is_ok_and(|lifecycle| lifecycle.no_ai(mob) == Some(true));
+    let immersed = mob.water_contact().is_some_and(|(body, _, _)| body);
+    let out_of_air = s.breathe(immersed, no_ai);
+    // Keep the cod carrier from applying a second native dry-out clock.
+    mob.set_air_supply(s.air.max(1));
+    if out_of_air {
+        mob.hurt("minecraft:dry_out", 2.);
+    }
+    let rain = !immersed
+        && world.weather_state().is_some_and(|weather| weather.raining)
+        && world.can_see_sky(Pos {
+            x: v.position[0].floor() as i32,
+            y: v.position[1].floor() as i32,
+            z: v.position[2].floor() as i32,
+        });
+    let hydrated = immersed
+        || rain
+        || equipment::require().is_ok_and(|equipment| {
+            equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
+        });
+    if !no_ai && s.lose_moisture(hydrated) && random(2) == 0 {
+        mob.hurt("minecraft:dry_out", 1.);
     }
     if s.camo == 0 && random(300) == 0 {
         camouflage(world, mob, &mut s);
         s.camo = 200 + random(2200) as i32;
     }
-    if s.command == 2 {
+    if s.sitting {
         ai.stop(mob);
     } else if s.owner.is_none() {
         let fear = items::nearest(world, mob, if s.flee { 20. } else { 10. }, |e| {
@@ -305,7 +372,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         p.set(
             world,
             mob,
-            if s.command == 2 { "sitting" } else { "" },
+            if s.sitting { "sitting" } else { "" },
             s.block.as_deref().unwrap_or(s.form.name()),
         );
     }
@@ -379,6 +446,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         )
     {
         s.command = (s.command + 1) % 3;
+        s.sitting = s.command == 2;
     } else {
         return UseResult::Pass;
     }
@@ -396,6 +464,30 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dry_out_keeps_air_and_moisture_on_separate_clocks() {
+        let mut s = State {
+            air: -19,
+            moist: 1,
+            command: 2,
+            sitting: true,
+            ..State::default()
+        };
+        assert!(s.breathe(false, false));
+        assert_eq!(s.air, 0);
+        assert!(s.lose_moisture(false));
+        assert!(!s.sitting);
+        assert_eq!(s.command, 2);
+        for _ in 0..20 {
+            assert!(!s.lose_moisture(false));
+        }
+        assert!(s.lose_moisture(false));
+        assert!(!s.breathe(true, false));
+        assert_eq!(s.air, 1200);
+        assert!(!s.lose_moisture(true));
+        assert_eq!(s.moist, 60000);
+    }
     #[test]
     fn camouflage_state_roundtrip_and_expiry() {
         let mut s = State {

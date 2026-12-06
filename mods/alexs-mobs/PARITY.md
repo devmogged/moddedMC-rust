@@ -31,7 +31,7 @@ Scenarios require coordinator runtime validation; carrier visuals do not establi
 
 ## Pack 2 (work in progress)
 
-- Mimic octopus: persistent block-state camouflage, nearby creeper/guardian/pufferfish imitation, wild threat avoidance, timed form reset and locking, fish taming, mimicream upgrade and owner commands. Source: EntityMimicOctopus.java:126–135,320–425,529–557,629–653,910–1105. The release uses camouflage and fleeing rather than an ink-cloud attack. Actual block-colour rendering, upgraded attacks, native dry-out behaviour, pet synchronization and bucket state retention remain open.
+- Mimic octopus: persistent block-state camouflage, nearby creeper/guardian/pufferfish imitation, wild threat avoidance, timed form reset and locking, fish taming, mimicream upgrade and owner commands. Source: EntityMimicOctopus.java:126–135,320–425,529–557,629–653,910–1105. The release uses camouflage and fleeing rather than an ink-cloud attack. Actual block-colour rendering, upgraded attacks, pet synchronization and bucket state retention remain open. The Rust mob runs separate air and moisture clocks, including the water refill, NoAI, held water bucket and dry-damage rules. Rain uses world rain plus sky exposure, and the cod carrier no longer contributes its own dry-out timer.
 
 - Crow: dropped food retrieval, arbitrary item retrieval when tamed, 61-tick meal and pumpkin-seed thrower taming, home-block recording and healing, owner follow/sit/home commands and held-stack retrieval. Native aerial navigation/orbit, shoulder attachment, chest deposit, held-item rendering and pet synchronization remain provisional. Source: EntityCrow.java:241–275,325–392,591–617,642–750.
 
@@ -484,3 +484,28 @@ Dispensers: Ancient Dart, Emu Egg, Cockroach Ootheca and Enderiophage Rocket lau
 ### Custom criteria
 
 Seagull theft fires after the food debit and bird state commit. Skunk spray fires for players reached by the released spray action. A mosquito becoming sick through feeding credits players within its inflated body box. The mod includes the advancement records and the mosquito encounter parent. Integrated verification is pending. The remaining release triggers cover anthill stomping, the bald eagle challenge, elephant carpet fitting, changed Underminer mining targets and the transmutation count.
+
+## Remaining parity work
+
+The entries below describe outstanding behavior across the port. Historical implementation notes above can describe gaps that later entries resolved.
+
+1. Void Worm and Bone Serpent: delayed loot, XP and the safe residue drop site, exact body and tail geometry, swim navigation, poses, and passage of multipart entities through independently created portals.
+2. Dimensional Carvers and portal actors: exact unloaded origin-height fallback, use and portal feedback, and integrated tests of reciprocal portal recovery and cross-dimension travel.
+3. Gazelle: source LandRandomPos scoring, herd last-hurt writes and immediate retaliation arbitration, sprint state, and exact physical dimensions.
+4. Roadrunner and rattlesnake: native ambient, hurt and step sound selection, snake-specific hopping, full release dynamic food membership, camera-visible curl and warning behavior, and remaining seasonal/configuration rules.
+5. Mimic octopus: upgraded form attacks, complete native bucket round trip, owner synchronization, exact local rain and block-colour presentation.
+6. Crow: source flight and orbit navigation, shoulder attachment, chest deposit and held-item synchronization.
+7. Raccoon: villager trade-offer theft, native chest animation, and the release's exact food and washing navigation.
+8. Grizzly bear: beehive raiding and occupant release, exact knockback, and native pet and held-item synchronization.
+9. Crocodile and other egg layers: fall trampling and egg-block feedback, hatch home restrictions and inherited metadata, shield stun, exact carrier navigation, equipment admission and native pet ownership.
+10. Elephant, gorilla, and kangaroo: carpet fitting and its criterion, precise growth and variants, charge and mounted combat, caravan and pouch behavior, owner defense, and exact item custody and render state.
+11. Emu, capuchin, and snow leopard: native projectile dodge reset, exact herd and retaliation arbitration, remaining capuchin balloon and mount behavior, and native stalk/path scoring.
+12. Fly, hummingbird, mosquito, cockroach, and leafcutter ant: full native movement and timing on each carrier, crop-class and fluid predicates, pupa and colony lifecycle, and anthill stomping with its criterion.
+13. Anaconda, Komodo dragon, warped toad, and tarantula hawk: constriction and swallowing, poison and shed timing, generic mount movement, flight and prey transport, digging and implantation, and inherited breeding and equipment state.
+14. Marine and river species: exact flight and swimming, class-aware targeting, breathing and velocity, fishing loot contexts, bucketed variants and equipment, native leash state, and egg genetics.
+15. Terrestrial and cave species: exact selection and avoidance, attack windows under native goals, damage context and knockback, native mineshaft navigation and temporary persistence, and the Underminer and bald eagle challenge criteria.
+16. End and Nether species: exact native structure spawns, native geometry and animation-derived combat, entity conversion and spawning conditions, and exact flight and fluid controls.
+17. Blocks and machinery: native trampling, redstone and state notifications where still simulated, released placement/collision behavior, and full transmutation and the 1,000-item criterion.
+18. Items and equipment: Ghostly Pickaxe loot and storage lifecycle, native per-user effect and sound semantics, custom banner/loom admission, Straddleboard enchantment acquisition switch, exact mounting and fluid contact, and outstanding recipes and natural acquisition.
+19. Release progression, data and configuration: remaining advancement parent chains and native Animal Dictionary behavior, complete default spawn/config coverage, and the data and models required by released items and mobs.
+20. Runtime and client acceptance: fresh standalone registration, integrated survival scenarios and restart behavior, client models and animation, audio, equipment and held-item rendering, effect visuals and portal and boss presentation.
