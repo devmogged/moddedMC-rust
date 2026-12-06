@@ -57,6 +57,15 @@ impl Attack {
             Self::Leap => "leap",
         }
     }
+    fn startup_hitbox_clip(self, s: &State) -> Option<&'static str> {
+        match self {
+            Self::Wing if !s.wing_right => Some("wing_swipe_left"),
+            Self::Stomp if !s.right => Some("stomp_left"),
+            Self::Bite | Self::Roar | Self::Slam | Self::Stomp | Self::Wing => Some(self.clip()),
+            Self::Breath | Self::Fireball | Self::Skyfall | Self::Leap => None,
+        }
+    }
+
     fn duration(self, charge: i32) -> i32 {
         match self {
             Self::Bite => 17,
@@ -690,7 +699,7 @@ fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: l
     s.attack = None;
     s.reset_fire_target();
     s.hit.clear();
-    crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
+    crate::multipart::trigger(world, mob, "fire_breath_stop");
     if let Some(view) = mob.view() {
         tracked_sound(
             world,
@@ -1665,10 +1674,11 @@ pub(crate) fn collision_clips(
     // display clip. AI chooses its intended charge duration at attack start.
     let action = if s.attack == Some(Attack::Fireball) {
         fireball_animation(&s)
-    } else if s.attack == Some(Attack::Leap) {
-        s.leap.impact.then_some("leap_impact")
     } else {
-        clip(mob)
+        clip(mob).filter(|&clip| {
+            clip != "leap_impact"
+                && s.attack.and_then(|attack| attack.startup_hitbox_clip(&s)) != Some(clip)
+        })
     };
     let action = action.map(|clip| {
         if !s.phase_two && view.on_ground {
@@ -1752,6 +1762,22 @@ fn movement_trigger(selected: &'static str) -> Option<&'static str> {
         "sit_down" | "sit_up" | "takeoff" | "rider_takeoff" | "drinking"
     )
     .then_some(selected)
+}
+
+#[test]
+fn melee_hitbox_triggers_use_the_committed_side() {
+    let state = State::default();
+    assert_eq!(
+        Attack::Wing.startup_hitbox_clip(&state),
+        Some("wing_swipe_left")
+    );
+    assert_eq!(
+        Attack::Stomp.startup_hitbox_clip(&state),
+        Some("stomp_left")
+    );
+    assert_eq!(Attack::Bite.startup_hitbox_clip(&state), Some("bite"));
+    assert_eq!(Attack::Leap.startup_hitbox_clip(&state), None);
+    assert_eq!(Attack::Fireball.startup_hitbox_clip(&state), None);
 }
 
 #[test]
@@ -2102,7 +2128,7 @@ fn begin_ai_attack(
                 expectation.air_side() * 0.5,
             );
         }
-        crate::multipart::breath_trigger(world, mob, "fire_breath_start");
+        crate::multipart::trigger(world, mob, "fire_breath_start");
         learning::begin(mob, view.position, !view.on_ground);
     } else if attack == Attack::Fireball {
         learning::begin_projectile(mob, view.position, !view.on_ground);
@@ -2120,6 +2146,9 @@ fn begin_ai_attack(
         start_wing(s, now());
     } else if attack == Attack::Stomp {
         start_stomp(s);
+    }
+    if let Some(clip) = attack.startup_hitbox_clip(s) {
+        crate::multipart::trigger(world, mob, clip);
     }
     s.charge = if gap >= 30.0 && speed < 0.22 {
         50
@@ -2338,7 +2367,7 @@ fn tick_attack(
         }
         Attack::Breath if (9..249).contains(&age) => {
             if age == 9 {
-                crate::multipart::breath_trigger(world, mob, "fire_breathing");
+                crate::multipart::trigger(world, mob, "fire_breathing");
             }
             if age == 9 {
                 dovahkiin_sound(world, mob, at, "toor_shul", 1.0);
@@ -2784,7 +2813,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     }
     if a == Attack::Breath {
         s.reset_breath_trial();
-        crate::multipart::breath_trigger(world, mob, "fire_breath_start");
+        crate::multipart::trigger(world, mob, "fire_breath_start");
     }
     s.charge = 0;
     s.releasing = false;
@@ -2795,6 +2824,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         start_stomp(s);
     }
     s.hit.clear();
+    if let Some(clip) = a.startup_hitbox_clip(s) {
+        crate::multipart::trigger(world, mob, clip);
+    }
     if a == Attack::Skyfall {
         skyfall::begin(
             world,
@@ -2831,7 +2863,7 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if let Some(a) = s.attack.take() {
         s.ready[a.index()] = now() + rider_cooldown(a);
         if a == Attack::Breath {
-            crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
+            crate::multipart::trigger(world, mob, "fire_breath_stop");
             s.reset_fire_target();
         }
         if a == Attack::Breath

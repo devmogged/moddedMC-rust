@@ -134,6 +134,7 @@ pub(super) fn tick(
                 && s.leap.velocity[1] < -0.05
                 && impact_near_ground(world, view.position)
             {
+                crate::multipart::trigger(world, mob, "leap_impact");
                 s.leap.impact = true;
             }
             if s.rider.is_some() {
@@ -146,7 +147,10 @@ pub(super) fn tick(
         Step::Land => {
             slam(world, mob, view.position);
             tracked_sound(world, mob, view.position, "impact", 1.0, 1.0, 43);
-            s.leap.impact = true;
+            if !s.leap.impact {
+                crate::multipart::trigger(world, mob, "leap_impact");
+                s.leap.impact = true;
+            }
             s.leap.recovery_until = now() + RECOVERY;
             s.locked_until = s.leap.recovery_until;
             s.phase_animation = None;

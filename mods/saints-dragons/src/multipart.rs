@@ -1357,32 +1357,41 @@ fn animation_name(clip: &'static str) -> &'static str {
     }
 }
 
+type PendingTriggers = [Option<(&'static str, u64)>; 5];
+
 #[derive(Default)]
 struct State {
     generation: u64,
     rig: Option<Rig>,
     clips: HashMap<(usize, i32), ControllerState>,
-    breath_events: HashMap<(usize, i32), (&'static str, u64)>,
+    pending_triggers: HashMap<(usize, i32), PendingTriggers>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 
 /// Explicit ability triggers replace the preceding trigger even between pose ticks.
-pub(crate) fn breath_trigger(world: World<'_>, mob: Entity<'_>, clip: &'static str) {
+pub(crate) fn trigger(world: World<'_>, mob: Entity<'_>, clip: &'static str) {
     if !cfg!(feature = "original-assets") {
         return;
     }
+    let tick = crate::visuals::display_tick(world);
     STATE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .breath_events
-        .insert(
-            (world.id(), mob.id()),
-            (clip, crate::visuals::display_tick(world)),
-        );
+        .pending_triggers
+        .entry((world.id(), mob.id()))
+        .or_default()[action_controller(clip)] = Some((clip, tick));
 }
 
-/// Evaluate the animated mouth using current time, transform and pending breath trigger.
+fn apply_triggers(controllers: &mut [Trigger; 5], pending: &PendingTriggers, rig: &Rig) {
+    for (controller, event) in controllers.iter_mut().zip(pending) {
+        if let Some((clip, tick)) = event {
+            controller.fire(clip, *tick, rig);
+        }
+    }
+}
+
+/// Evaluate the animated mouth using current time, transform and pending triggers.
 pub(crate) fn fire_origin(world: World<'_>, mob: Entity<'_>) -> Option<Vec3> {
     bone_origin(world, mob, "fireBone")
 }
@@ -1405,8 +1414,8 @@ pub(crate) fn bone_origin(world: World<'_>, mob: Entity<'_>, bone: &str) -> Opti
     }
     let rig = state.rig.as_ref()?;
     let mut controllers = entry.controllers;
-    if let Some(&(clip, tick)) = state.breath_events.get(&key) {
-        controllers[2].fire(clip, tick, rig);
+    if let Some(pending) = state.pending_triggers.get(&key) {
+        apply_triggers(&mut controllers, pending, rig);
     }
     let transforms = rig.pose_transforms(
         (entry.base.0, now.saturating_sub(entry.base.1) as f64 / 20.0),
@@ -1538,10 +1547,14 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     state
         .clips
         .retain(|(w, _), entry| *w != id || now.saturating_sub(entry.seen) < 100);
-    state
-        .breath_events
-        .retain(|(w, _), (_, tick)| *w != id || now.saturating_sub(*tick) < 100);
-    let breath_event = state.breath_events.remove(&(id, mob.id()));
+    state.pending_triggers.retain(|(w, _), pending| {
+        *w != id
+            || pending
+                .iter()
+                .flatten()
+                .any(|(_, tick)| now.saturating_sub(*tick) < 100)
+    });
+    let pending = state.pending_triggers.remove(&(id, mob.id()));
     let rest = crate::roost::sleep_clip(mob.id());
     let eating = crate::baby::eating_clip(mob.id());
     let bulldoze = matches!(base, "bulldozing" | "bulldozer_idle");
@@ -1606,10 +1619,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
         for (controller, clip) in entry.controllers.iter_mut().zip(selected) {
             controller.observe(clip, now, rig.as_ref());
         }
-        if let Some((clip, tick)) = breath_event
+        if let Some(pending) = pending
             && let Some(rig) = rig.as_ref()
         {
-            entry.controllers[2].fire(clip, tick, rig);
+            apply_triggers(&mut entry.controllers, &pending, rig);
         }
     }
     if now != entry.seen {
