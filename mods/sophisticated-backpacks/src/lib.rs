@@ -1240,6 +1240,7 @@ struct Host {
     mobs: Mobs,
     effects: Effects,
     menus: Managed,
+    screens: moddedmc_api::native_screen::Screens,
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
     ground: moddedmc_api::stacks::GroundEntities,
@@ -1263,6 +1264,7 @@ static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
+    screen: Option<moddedmc_api::native_screen::View>,
     selector: Option<Vec<Stack>>,
     bag: Option<Bag>,
     processing_slots: Option<Vec<Stack>>,
@@ -2411,6 +2413,48 @@ fn changed(mut event: ManagedChange<'_>) {
         }
     }
 }
+fn backpack_screen_slots(
+    access: &[Access],
+    controls: &[Control],
+    stacks: &[Stack],
+    cursor_controls: u64,
+) -> Vec<moddedmc_api::native_screen::Slot> {
+    use moddedmc_api::native_screen::{Role, Slot};
+
+    let control_slots = controls
+        .iter()
+        .fold(0u64, |mask, control| mask | (1 << control.slot));
+    access
+        .iter()
+        .zip(stacks)
+        .enumerate()
+        .filter_map(|(index, (access, stack))| {
+            let bit = 1 << index;
+            let role = if control_slots & bit != 0 {
+                if cursor_controls & bit != 0 {
+                    Role::CursorControl
+                } else {
+                    Role::Control
+                }
+            } else if access.insert {
+                Role::Storage
+            } else if access.take {
+                Role::Result
+            } else if stack.is_some() {
+                Role::Display
+            } else {
+                return None;
+            };
+            Some(Slot {
+                index: index as u8,
+                role,
+                x: 8 + (index % 9) as u16 * 18,
+                y: 30 + (index / 9) as u16 * 18,
+            })
+        })
+        .collect()
+}
+
 fn open(
     world: World<'_>,
     entity: Entity<'_>,
@@ -4160,6 +4204,7 @@ fn open(
             root_id,
             ActiveView {
                 context: ctx,
+                screen: None,
                 processing_slots: (page == processing::PAGE || choice_page)
                     .then(|| contents.to_vec()),
                 choices: choices
@@ -4223,6 +4268,27 @@ fn open(
         controls: &controls,
         context: &context,
     };
+    let cursor_controls = controls.iter().fold(0, |mask, control| {
+        let tag = control.tag;
+        let bit = 1 << control.slot;
+        if (filter.is_some() && ((GHOST..FILTER_MODE).contains(&tag) || tag == FILTER_TAG_ADD))
+            || pump_state
+                .as_ref()
+                .is_some_and(|(pump, _)| pump.cursor_mask() & bit != 0)
+            || (tank_slot.is_some() && control.slot == 13)
+            || (smelting_state
+                .as_ref()
+                .is_some_and(|(_, state)| state.automatic.is_some())
+                && ((processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20)
+                    .contains(&tag)
+                    || tag == 531))
+        {
+            mask | bit
+        } else {
+            mask
+        }
+    });
+    let screen_slots = backpack_screen_slots(&access, &controls, &stacks, cursor_controls);
     let result = if battery_slot.is_some() {
         limits[..ctx.slots].fill(1);
         host.menus
@@ -4282,33 +4348,34 @@ fn open(
             || Some(stacks),
         )
     };
-    if result && filter.is_some() {
-        let ghost_mask = controls
-            .iter()
-            .filter(|c| (GHOST..FILTER_MODE).contains(&c.tag) || c.tag == FILTER_TAG_ADD)
-            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
-        host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
-    }
-    if result && let Some((pump, _)) = &pump_state {
-        host.cursor
-            .accept(&player, kind, ctx.menu, pump.cursor_mask());
-    }
-    if result && tank_slot.is_some() {
-        host.cursor.accept(&player, kind, ctx.menu, 1 << 13);
-    }
-    if result
-        && smelting_state
+    if result {
+        let status = smelting_state
             .as_ref()
-            .is_some_and(|(_, state)| state.automatic.is_some())
-    {
-        let ghost_mask = controls
-            .iter()
-            .filter(|c| {
-                (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20).contains(&c.tag)
-                    || c.tag == 531
-            })
-            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
-        host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
+            .map(|(_, state)| state.screen_status());
+        let screen = host.screens.show_view(
+            &player,
+            kind,
+            ctx.menu,
+            moddedmc_api::native_screen::Layout {
+                width: 176,
+                height: 225,
+                inventory: [8, 143, 201],
+                slots: &screen_slots,
+            },
+            moddedmc_api::native_screen::State {
+                text: status.as_deref().unwrap_or_default(),
+                progress: battery_state.as_ref().map(|state| {
+                    let capacity = u64::from(battery::capacity(&bag)).max(1);
+                    (u64::from(state.stored) * 100 / capacity).min(100) as u8
+                }),
+                ..Default::default()
+            },
+        );
+        if let Ok(mut active) = ACTIVE.lock()
+            && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
+        {
+            view.screen = screen;
+        }
     }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
         queue(
@@ -5392,7 +5459,7 @@ fn tick_cooking(
         return 0;
     }
     let linked = store.group_view(id, tier);
-    let (context, before_projection, contexts) = {
+    let (context, screen, before_projection, contexts) = {
         let Ok(views) = ACTIVE.lock() else { return 0 };
         let Some(view) = views.get(&id) else { return 0 };
         let ctx = view.context;
@@ -5419,6 +5486,7 @@ fn tick_cooking(
         }
         (
             ctx,
+            view.screen,
             view.projection.clone(),
             views.values().map(|view| view.context).collect::<Vec<_>>(),
         )
@@ -5474,6 +5542,8 @@ fn tick_cooking(
         return 0;
     };
     let native_view = processing::native_cooking_view(&before_view);
+    let status = processing::Smelting::on_page(&snapshot, context.page)
+        .map(|(_, state)| state.screen_status());
     let Some(projection) =
         cooking_view_projection(&before_view, &snapshot, context, &before_projection)
     else {
@@ -5548,6 +5618,21 @@ fn tick_cooking(
     } else {
         persist()
     };
+    if committed && let (Some(text), Some(screen)) = (&status, screen) {
+        host.entities
+            .with_entity_uuid(world, owner.uuid, |_, entity| {
+                if let Some(player) = entity.as_player() {
+                    host.screens.update(
+                        &player,
+                        screen,
+                        moddedmc_api::native_screen::State {
+                            text,
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
+    }
     if committed && !native_projection && projection.is_some() {
         queue(
             world,
@@ -6419,6 +6504,7 @@ impl Mod for Backpacks {
             mobs,
             effects,
             menus,
+            screens: moddedmc_api::native_screen::require()?,
             cursor,
             stacks,
             ground: moddedmc_api::stacks::require_ground_entities()?,
@@ -8141,6 +8227,7 @@ mod tests {
         };
         let view = ActiveView {
             context: ctx,
+            screen: None,
             selector: Some(store.bags[&1].items.clone()),
             bag: None,
             processing_slots: None,

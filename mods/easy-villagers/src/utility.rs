@@ -21,6 +21,7 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, ManagedChange, ManagedSlots, MenuKind, Validity},
     item_input::{Offer, Take},
+    native_screen::{Layout, Role, Slot, State as ScreenState},
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
@@ -2624,6 +2625,36 @@ fn open_viewer(
         &limits,
         || Some(contents),
     ) {
+        let roles = [Role::Feet, Role::Legs, Role::Chest, Role::Head];
+        let slots = std::array::from_fn::<_, 12, _>(|index| Slot {
+            index: index as u8,
+            role: if index < 8 {
+                Role::Storage
+            } else {
+                roles[index - 8]
+            },
+            x: 52 + (if index < 8 { index % 4 } else { 11 - index }) as u16 * 18,
+            y: [27, 45, 69][index / 4],
+        });
+        runtime.screens.show(
+            &player,
+            menu_kind,
+            view,
+            Layout {
+                width: 176,
+                height: 182,
+                inventory: [8, 101, 159],
+                slots: &slots,
+            },
+            ScreenState {
+                text: if context.farmer {
+                    "Farmer inventory"
+                } else {
+                    ""
+                },
+                ..ScreenState::default()
+            },
+        );
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail

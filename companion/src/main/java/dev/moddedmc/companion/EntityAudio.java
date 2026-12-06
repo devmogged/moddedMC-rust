@@ -59,6 +59,7 @@ public final class EntityAudio {
             if (!Companion.negotiated() || level == null) return;
             try {
                 var data = JsonParser.parseString(new String(packet.bytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+                if (data.has("version") && data.get("version").getAsInt() != 1) return;
                 var uuid = UUID.fromString(data.get("uuid").getAsString());
                 var sound = Identifier.tryParse(data.get("key").getAsString());
                 if (sound == null) return;
@@ -69,23 +70,35 @@ public final class EntityAudio {
                 }
                 var playback = UUID.fromString(data.get("playback").getAsString());
                 int id = data.get("entity").getAsInt();
-                int source = data.get("source").getAsInt();
                 int duration = data.get("duration").getAsInt();
                 float volume = data.get("volume").getAsFloat();
                 float pitch = data.get("pitch").getAsFloat();
-                boolean loop = data.get("loop").getAsBoolean();
-                if (source < 0 || source >= SoundSource.values().length || duration <= 0
+                if (duration <= 0
                         || !Float.isFinite(volume) || volume < 0 || !Float.isFinite(pitch) || pitch <= 0) return;
                 var previous = ACTIVE.get(key);
+                long end = level.getGameTime() + duration;
+                if (data.has("update") && data.get("update").getAsBoolean()) {
+                    if (previous != null && previous.id == id && previous.playback.equals(playback)) {
+                        previous.volume = volume;
+                        previous.pitch = pitch;
+                        previous.end = end;
+                    }
+                    return;
+                }
+                int source = data.get("source").getAsInt();
+                boolean loop = data.get("loop").getAsBoolean();
+                if (source < 0 || source >= SoundSource.values().length) return;
                 if (previous != null && previous.playback.equals(playback)
                         && (previous.sound == null || !previous.sound.isStopped())) {
                     // A leave/re-enter transition can arrive before the client tick
                     // discards the old sound. Consume its paired vanilla trigger.
+                    previous.volume = volume;
+                    previous.pitch = pitch;
+                    previous.end = end;
                     previous.duplicateTrigger = true;
                     return;
                 }
                 var category = SoundSource.values()[source];
-                long end = level.getGameTime() + duration;
                 if (previous != null && previous.sound != null && (previous.sound.displayLoop || previous.sound.diveLoop)
                         && !previous.sound.isStopped() && loop && previous.id == id && previous.source == category) {
                     previous.playback = playback;
@@ -247,7 +260,11 @@ public final class EntityAudio {
             }
             if (!displayLoop) {
                 if (ended) stop();
-                else move(entity);
+                else {
+                    volume = entry.volume;
+                    pitch = entry.pitch;
+                    move(entity);
+                }
                 return;
             }
             fading |= ended;

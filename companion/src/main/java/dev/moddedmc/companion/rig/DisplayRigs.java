@@ -66,6 +66,7 @@ public final class DisplayRigs {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     private static final FileToIdConverter FILES = FileToIdConverter.json("moddedmc/rigs");
     private static final DataTicket<Identifier> TEXTURE = DataTicket.create("moddedmc_rig_texture", Identifier.class);
+    private static final DataTicket<Identifier> OVERLAY = DataTicket.create("moddedmc_rig_overlay", Identifier.class);
     private static final DataTicket<Identifier> GEOMETRY = DataTicket.create("moddedmc_rig_geometry", Identifier.class);
     private static final DataTicket<Boolean> PREVIEW = DataTicket.create("moddedmc_rig_preview", Boolean.class);
     private static final DataTicket<Boolean> HIDE_GEOMETRY = DataTicket.create("moddedmc_rig_hidden", Boolean.class);
@@ -359,7 +360,7 @@ public final class DisplayRigs {
         private final boolean preview, still;
         private RawAnimation clip;
         private CompoundTag layerClips;
-        private Identifier texture;
+        private Identifier texture, overlay;
         private CustomData appearanceData;
         private int mountId = -1;
         private int ownerId = -1;
@@ -390,6 +391,7 @@ public final class DisplayRigs {
             layerClips = preview ? null : renderer.definition.playback().layerClips(tag);
             texture = tag == null ? renderer.definition.texture() : renderer.textures.getOrDefault(
                     tag.getStringOr("moddedmc:rig_texture", ""), renderer.definition.texture());
+            overlay = tag == null ? null : renderer.textures.get(tag.getStringOr("moddedmc:rig_overlay", ""));
         }
 
         @Override
@@ -502,6 +504,7 @@ public final class DisplayRigs {
         public void addRenderData(RigInstance rig, ItemDisplay display, GeoRenderState state, float delta) {
             state.addGeckolibData(DataTickets.TICK, display == null ? 0d : display.tickCount + (double) delta);
             state.addGeckolibData(TEXTURE, rig.texture);
+            if (!rig.preview && rig.overlay != null) state.addGeckolibData(OVERLAY, rig.overlay);
             state.addGeckolibData(PREVIEW, rig.preview);
             if (rig.still) definition.previewGeometry().filter(modelCache.cache()::containsKey)
                     .ifPresent(geometry -> state.addGeckolibData(GEOMETRY, geometry));
@@ -563,6 +566,10 @@ public final class DisplayRigs {
                 super.submitRenderTasks(pass, collector, definition.translucent()
                         ? RenderTypes.entityTranslucent(pass.getOrDefaultGeckolibData(TEXTURE, definition.texture()))
                         : renderType);
+                var overlay = pass.getGeckolibData(OVERLAY);
+                if (overlay != null) {
+                    super.submitRenderTasks(pass, collector, RenderTypes.entityTranslucent(overlay));
+                }
                 int equipment = pass.getOrDefaultGeckolibData(EQUIPMENT, 0);
                 var layers = definition.equipmentLayers();
                 for (int i = 0; i < Math.min(layers.size(), 2); i++) {
