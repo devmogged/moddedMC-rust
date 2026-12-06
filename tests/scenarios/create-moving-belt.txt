@@ -21,13 +21,14 @@ cmd execute if block 2560 101 2560 create:shaft if block 2560 101 2562 create:sh
 await 5 Test passed
 cmd item replace entity tester hotbar.0 with create:belt_connector
 await 5 Replaced a slot on tester with .*Mechanical Belt
-wait 0.25
+await-cmd 10 ^create:shaft.*at 2560 101 2560 && kinetics 2560 101 2560
+await-cmd 10 ^create:shaft.*at 2560 101 2562 && kinetics 2560 101 2562
 bot use 2560 101 2560
-wait 1
+await-cmd 10 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 6t
+await 10 \[bot\].*commands.tick.sprint.report
 bot use 2560 101 2562
-wait 1
-cmd execute if block 2560 101 2561 create:belt[part=middle,slope=horizontal]
-await 5 Test passed
+await-cmd 10 ^Test passed && execute if block 2560 101 2561 create:belt[part=middle,slope=horizontal]
 cmd item replace entity tester hotbar.0 with create:andesite_casing
 wait 0.5
 bot use 2560 101 2562 up

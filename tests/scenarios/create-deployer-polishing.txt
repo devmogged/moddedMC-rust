@@ -22,10 +22,7 @@ wait 0.5
 cmd item replace entity tester weapon.mainhand with create:rose_quartz
 wait 0.5
 bot use 2600 100 2600
-wait 1.5
-cmd data get block 2600 100 2600 HeldItem.Item.id
-wait 0.5
-expect create:polished_rose_quartz"
+await-cmd 15 following block data: "create:polished_rose_quartz"$ && data get block 2600 100 2600 HeldItem.Item.id
 cmd data get block 2600 102 2600 Deployer.HeldItem.components."minecraft:damage"
 wait 0.5
 expect block data: 7$
@@ -51,10 +48,7 @@ wait 0.5
 cmd item replace entity tester weapon.mainhand with create:rose_quartz
 wait 0.5
 bot use 2600 100 2600
-wait 1.5
-cmd data get block 2600 100 2600 HeldItem.Item.id
-wait 0.5
-expect create:polished_rose_quartz"
+await-cmd 15 following block data: "create:polished_rose_quartz"$ && data get block 2600 100 2600 HeldItem.Item.id
 cmd data get block 2600 102 2600 Deployer.HeldItem
 wait 0.5
 expect Found no elements matching Deployer
