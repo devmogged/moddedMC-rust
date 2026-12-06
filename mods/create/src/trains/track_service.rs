@@ -4,7 +4,9 @@ use moddedmc_api::{
     RegistrationError, Registry, abi, interaction,
     services::{
         self,
-        create_tracks::{FuelTicks, Gauge, NAME, StandardTrack, Table, TrainDispatch, VERSION},
+        create_tracks::{
+            FuelTicks, Gauge, NAME, PortableTrain, StandardTrack, Table, TrainDispatch, VERSION,
+        },
     },
 };
 
@@ -25,6 +27,8 @@ static TABLE: Table = Table {
     signal_aspect,
     declare_liquid_fuel,
     return_operator_schedules,
+    declare_portable_train,
+    use_portable_in_air,
 };
 
 unsafe extern "C" fn return_operator_schedules(
@@ -46,6 +50,18 @@ unsafe extern "C" fn return_operator_schedules(
                 .unwrap_or(false)
             })
             .unwrap_or(false)
+        }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_portable_train(train: *const PortableTrain) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the caller borrows a specification and its strings for this call.
+        unsafe {
+            train
+                .as_ref()
+                .is_some_and(|train| super::portable::declare(train))
         }
     })
     .unwrap_or(false)
@@ -402,6 +418,35 @@ unsafe extern "C" fn use_item(
 ) -> i32 {
     // SAFETY: all parameters are the add-on's unchanged, synchronous host callback borrows.
     unsafe {
-        interaction::dispatch_borrowed_use(super::item::use_on_block, world, player, stack, context)
+        interaction::dispatch_borrowed_use(
+            |context| {
+                crate::CONTENT
+                    .get()
+                    .and_then(|&content| super::portable::use_on_block(context, content))
+                    .unwrap_or_else(|| super::item::use_on_block(context))
+            },
+            world,
+            player,
+            stack,
+            context,
+        )
+    }
+}
+
+unsafe extern "C" fn use_portable_in_air(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other: abi::StackRef,
+    context: *const abi::ItemUseContext,
+) -> i32 {
+    // SAFETY: the add-on forwards the actor, hands, and context from the host callback.
+    unsafe {
+        interaction::dispatch_item_use(world, player, stack, other, context, |context| {
+            crate::CONTENT
+                .get()
+                .and_then(|&content| super::portable::use_item(context, content))
+                .unwrap_or(interaction::ItemUseResult::Pass)
+        })
     }
 }

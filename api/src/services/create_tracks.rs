@@ -2,7 +2,7 @@
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{ContentEvent, World},
-    interaction::{UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUseResult, UseOnBlock, UseResult},
 };
 
 pub const NAME: &str = "create:tracks";
@@ -49,6 +49,23 @@ pub struct Table {
     /// Return schedules held by the operator. A null recipient drops them at the operator.
     pub return_operator_schedules:
         unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const [u8; 16]) -> bool,
+    pub declare_portable_train: unsafe extern "C" fn(*const PortableTrain) -> bool,
+    pub use_portable_in_air: abi::ItemUseFn,
+}
+
+/// A solid deck, two spinning axles, and an animated lever on a single bogey.
+#[repr(C)]
+pub struct PortableTrain {
+    pub item: abi::Str,
+    pub deck_model: abi::Str,
+    pub axle_model: abi::Str,
+    pub lever_model: abi::Str,
+    pub wheel_spacing: f64,
+    pub wheel_radius: f64,
+    pub speed_scale: f64,
+    pub turn_scale: f64,
+    pub hunger_multiplier: f32,
+    pub gauge: Gauge,
 }
 
 /// Returns the running time of one measure of the borrowed fluid ID.
@@ -144,6 +161,32 @@ impl Tracks {
                 recipient.map_or(std::ptr::null(), std::ptr::from_ref),
             )
         }
+    }
+
+    /// Register an item that the track service places directly on its graph.
+    ///
+    /// # Safety
+    /// The specification's strings must remain readable for this call.
+    pub unsafe fn declare_portable_train(self, train: &PortableTrain) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_portable_train))
+        else {
+            return false;
+        };
+        // SAFETY: the provider copies the specification and all model IDs during the call.
+        unsafe { ((&raw const (*table).declare_portable_train).read())(train) }
+    }
+
+    pub fn use_portable_in_air(self, context: &mut ItemUse<'_>) -> ItemUseResult {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, use_portable_in_air))
+        else {
+            return ItemUseResult::Pass;
+        };
+        // SAFETY: the provider uses the host's normal borrowed item-use context.
+        unsafe { context.forward((&raw const (*table).use_portable_in_air).read()) }
     }
 
     pub fn require_bogey_sizes(self) -> Result<(), InterfaceUnavailable> {

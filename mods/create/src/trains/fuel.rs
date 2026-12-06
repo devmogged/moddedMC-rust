@@ -34,6 +34,9 @@ pub(super) fn declare(family: &str, amount: u32, require_fuel: bool, ticks: Fuel
 }
 
 pub(super) fn burn(train: &mut Train, backwards: bool) {
+    if train.portable_definition().is_some() {
+        return;
+    }
     let Some(policy) = POLICY.get() else {
         return;
     };
@@ -59,7 +62,13 @@ pub(super) fn burn(train: &mut Train, backwards: bool) {
 
 /// Stock powered limits and Railways' realistic empty-fuel reduction.
 pub(super) fn speed_limit(train: &Train, turning: bool, base: f64) -> f64 {
-    if train.fuel_ticks > 0 {
+    if let Some(vehicle) = train.portable_definition() {
+        base * if turning {
+            vehicle.turn_scale
+        } else {
+            vehicle.speed_scale
+        }
+    } else if train.fuel_ticks > 0 {
         if turning {
             POWERED_TURN_SPEED
         } else {
@@ -73,7 +82,10 @@ pub(super) fn speed_limit(train: &Train, turning: bool, base: f64) -> f64 {
 }
 
 pub(super) fn acceleration(train: &Train, increasing: bool, base: f64) -> f64 {
-    if increasing && train.fuel_ticks == 0 && POLICY.get().is_some_and(|policy| policy.require_fuel)
+    if increasing
+        && train.portable_definition().is_none()
+        && train.fuel_ticks == 0
+        && POLICY.get().is_some_and(|policy| policy.require_fuel)
     {
         base / EMPTY_FUEL_DIVISOR
     } else {

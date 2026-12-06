@@ -40,6 +40,10 @@ const ARRIVAL_EPSILON: f64 = 1.0e-6;
 pub(super) const SIGNAL_CLEARANCE: f64 = 1.0 / 8.0;
 static INPUT: OnceLock<Mobs> = OnceLock::new();
 
+pub(super) fn game_mode(player: Entity<'_>) -> Option<i32> {
+    INPUT.get()?.game_mode(player)
+}
+
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
@@ -122,6 +126,10 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    pub(super) fn loaded_trains(&self) -> &[Train] {
+        self.trains.as_deref().unwrap_or_default()
+    }
+
     pub(crate) fn observed_train_name(&self, position: Pos) -> Option<String> {
         let id = self.observers.current_train(position)?;
         let train = self.trains.as_ref()?.iter().find(|train| train.id == id)?;
@@ -651,6 +659,15 @@ fn tick_driver(
         .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()));
     if throttle != 0.0 {
         fuel::burn(train, !forward);
+    }
+    if let Some(vehicle) = train.portable_definition()
+        && driver.seat != 0
+        && driver.speed != 0.0
+        && let Some(entities) = ENTITIES.get()
+    {
+        entities.with_entity(world, driver.player, |player| {
+            vehicle.exhaust_driver(player, driver.speed);
+        });
     }
     let mut top_speed = if on_turn {
         fuel::speed_limit(train, true, TURN_SPEED)

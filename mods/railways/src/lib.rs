@@ -23,6 +23,7 @@ mod copycat;
 mod crossing;
 mod flywheels;
 mod fuel;
+mod handcar;
 mod hardware;
 mod hinged_doors;
 mod ladders;
@@ -75,6 +76,8 @@ impl Mod for Railways {
         block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(interaction::InteractionExtension::BlockUse)?;
+        interaction.require_extension(interaction::InteractionExtension::ItemUse)?;
+        interaction.require_extension(interaction::InteractionExtension::Exhaustion)?;
         interaction.require_extension(interaction::InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
         moddedmc_api::entities::require()?
@@ -114,6 +117,7 @@ impl Mod for Railways {
         let unavailable = |_| RegistrationError::InvalidDefinition;
         let interaction = interaction::require().map_err(unavailable)?;
         interaction.on_use_on_block(registry, use_on_block)?;
+        interaction.on_item_use(registry, handcar::use_item)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
@@ -137,6 +141,7 @@ impl Mod for Railways {
         )?;
         paint_fluid::publish(registry)?;
         carts::register(registry)?;
+        handcar::register(*tracks)?;
         conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
         special_tracks::register(registry, content, physics, items, *tracks)?;
@@ -243,6 +248,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == handcar::ID {
+        return match TRACKS.get().map(|tracks| tracks.use_item(context)) {
+            Some(UseResult::Success) => UseResult::Success,
+            _ => UseResult::Fail,
+        };
+    }
     match hardware::use_on_block(context) {
         UseResult::Pass => {}
         result => return result,
