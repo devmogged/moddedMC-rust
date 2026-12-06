@@ -3901,7 +3901,19 @@ pub struct DisplaysV1Text {
     pub remove_text: unsafe extern "C" fn(world: WorldRef, id: TextDisplayHandle) -> bool,
 }
 
+/// Optional camera-facing orientation for a transient item display.
+#[repr(C)]
+pub struct DisplaysV1ItemBillboard {
+    pub base: DisplaysV1Text,
+    /// 0 fixed, 1 vertical, 2 horizontal, 3 center.
+    pub set_item_billboard: unsafe extern "C" fn(WorldRef, i32, u8) -> bool,
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(DisplaysV1ItemBillboard, set_item_billboard)
+            == size_of::<DisplaysV1Text>()
+    );
     assert!(std::mem::offset_of!(DisplaysV1Text, spawn_text) == std::mem::size_of::<DisplaysV1>());
     assert!(
         std::mem::offset_of!(DisplaysV1Text, update_text)
@@ -5513,6 +5525,35 @@ pub struct MobsV1 {
     pub stable_passenger_seat: unsafe extern "C" fn(EntityRef, i32) -> i32,
     /// Relative clicked hit during a registered mob interaction.
     pub mob_clicked_hit: unsafe extern "C" fn(EntityRef, *mut Vec3) -> bool,
+    /// Sweep a persistent effect actor with exact entity and block contact results.
+    pub step_effect_projectile_contact: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f64,
+        *const c_void,
+        ProjectileFilter,
+        *mut EffectProjectileContact,
+    ) -> i32,
+    /// Apply the living entity's native knockback and hurt cooldown.
+    pub projectile_knockback: unsafe extern "C" fn(EntityRef, f64, f64, f64, i32) -> bool,
+    /// Try the living entity's normal safe random teleport at the requested position.
+    pub try_random_teleport: unsafe extern "C" fn(EntityRef, Vec3, bool) -> bool,
+    /// Start a vanilla cure if the target is a zombie villager with Weakness.
+    pub try_cure_zombie_villager: unsafe extern "C" fn(EntityRef, *const [u8; 16], i32) -> bool,
+    /// Apply the instant form of a vanilla mob effect, if it has one.
+    pub apply_instant_effect: unsafe extern "C" fn(EntityRef, Str, u8) -> bool,
+    /// Spawn a falling block from a supplied state at the exact position.
+    pub spawn_falling_block: unsafe extern "C" fn(WorldRef, Vec3, u32) -> i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EffectProjectileContact {
+    pub position: Vec3,
+    pub target: i32,
+    pub block: Pos,
+    /// Direction in update order (down, up, north, south, west, east), or -1.
+    pub face: i32,
 }
 
 #[repr(C)]
@@ -5814,6 +5855,18 @@ pub struct MobLifecycleV1Classification {
     pub monster_class: unsafe extern "C" fn(EntityRef, *mut bool) -> bool,
 }
 
+#[repr(C)]
+pub struct MobLifecycleV1MonsterCategory {
+    pub base: MobLifecycleV1Classification,
+    /// Test the entity type's native spawn category, even after it has died.
+    pub monster_category: unsafe extern "C" fn(EntityRef) -> bool,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(MobLifecycleV1MonsterCategory, monster_category)
+        == size_of::<MobLifecycleV1Classification>()
+);
+
 /// Live movement-controller state at the native travel stage.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -6044,8 +6097,12 @@ mod mobs_layout {
             offset_of!(MobsV1, stable_passenger_seat) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_effect_projectile_contact),
             offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -6609,6 +6666,25 @@ fn native_entity_damage_region_layout() {
         size_of::<NativeEntitiesV1Riding>() + size_of::<usize>()
     );
 }
+
+#[repr(C)]
+pub struct NativeEntitiesV1PlayerSpawn {
+    pub base: NativeEntitiesV1DamageRegion,
+    /// Compare exact player slot images and publish one saved actor in the same journal.
+    pub spawn_player_journaled: unsafe extern "C" fn(
+        *const NativeEntitySpawn,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(NativeEntitiesV1PlayerSpawn, spawn_player_journaled)
+            == size_of::<NativeEntitiesV1DamageRegion>()
+    );
+};
 
 #[test]
 fn native_entities_journaled_spawn_layout() {

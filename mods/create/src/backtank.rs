@@ -266,6 +266,43 @@ fn max_air(data: &Compound) -> i32 {
     MAX_AIR + CAPACITY_PER_LEVEL * integer(data.get("CapacityEnchantment")).clamp(0, 255)
 }
 
+/// Prepare a tool's air debit for the same transaction as its gameplay action.
+pub(crate) fn spend_tool_air(
+    player: moddedmc_api::entities::Entity<'_>,
+    uses: i32,
+) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    let tags = crate::TAGS.get()?;
+    let cost = (MAX_AIR.checked_div(uses)?).max(1);
+    // The release takes air from the emptiest equipped tank first.
+    let (slot, air, expected, mut stack) = (36..=39)
+        .filter_map(|slot| {
+            let saved = player.player_inventory_stack(slot)?;
+            let stack = fastnbt::from_bytes::<Compound>(&saved).ok()?;
+            let Value::String(id) = stack.get("id")? else {
+                return None;
+            };
+            if !tags.contains("item", "create:pressurized_air_sources", id) {
+                return None;
+            }
+            let parts = compound(stack.get("components"))?;
+            let custom = compound(parts.get(CUSTOM_DATA))?;
+            let capacity = compound(parts.get("minecraft:enchantments"))
+                .map_or(0, |levels| integer(levels.get("create:capacity")));
+            let air = integer(custom.get(AIR_COMPONENT))
+                .min(MAX_AIR + CAPACITY_PER_LEVEL * capacity.clamp(0, 255));
+            (air > 0).then_some((slot, air, saved, stack))
+        })
+        .min_by_key(|(_, air, _, _)| *air)?;
+    let Value::Compound(parts) = stack.get_mut("components")? else {
+        return None;
+    };
+    let Value::Compound(custom) = parts.get_mut(CUSTOM_DATA)? else {
+        return None;
+    };
+    custom.insert(AIR_COMPONENT.into(), Value::Int((air - cost).max(0)));
+    Some((slot, expected, fastnbt::to_bytes(&stack).ok()?))
+}
+
 fn comparator(data: &Compound) -> u8 {
     let air = integer(data.get("Air")).max(0);
     if air == 0 {

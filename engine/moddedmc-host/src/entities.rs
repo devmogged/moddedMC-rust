@@ -1012,45 +1012,114 @@ pub unsafe extern "C" fn step_effect_projectile(
     filter: abi::ProjectileFilter,
     out: *mut abi::Vec3,
 ) -> i32 {
-    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile_ordered};
-    use pumpkin_world::clip::ClipBlock;
-    // SAFETY: handle and output are borrowed for the call.
-    let (Some(projectile), Some(velocity), false) =
-        (unsafe { entity(raw) }, finite(velocity), out.is_null())
+    use pumpkin_core::entity::projectile::ProjectileHit;
+    // SAFETY: the actor, filter context and output are borrowed for the call.
+    let (Some(projectile), Some(velocity), Some(out)) =
+        (unsafe { entity(raw) }, finite(velocity), unsafe {
+            out.as_mut()
+        })
     else {
         return -1;
     };
+    let Some((hit, position)) =
+        trace_effect_projectile(projectile, velocity, margin, block_first, |candidate| {
+            candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
+                // SAFETY: caller's filter context is borrowed synchronously.
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        })
+    else {
+        return -1;
+    };
+    *out = abi::Vec3([position.x, position.y, position.z]);
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block { .. }) => 1,
+        Some(ProjectileHit::Entity { .. }) => 2,
+    }
+}
+
+pub unsafe extern "C" fn step_effect_projectile_contact(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    margin: f64,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::EffectProjectileContact,
+) -> i32 {
+    use pumpkin_core::entity::projectile::ProjectileHit;
+    // SAFETY: the actor, filter context and output are borrowed for the call.
+    let (Some(projectile), Some(velocity), Some(out)) =
+        (unsafe { entity(raw) }, finite(velocity), unsafe {
+            out.as_mut()
+        })
+    else {
+        return -1;
+    };
+    let Some((hit, position)) =
+        trace_effect_projectile(projectile, velocity, margin, false, |candidate| {
+            !candidate.get_entity().is_removed()
+                // SAFETY: caller's filter context is borrowed synchronously.
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        })
+    else {
+        return -1;
+    };
+    *out = abi::EffectProjectileContact {
+        position: abi::Vec3([position.x, position.y, position.z]),
+        target: -1,
+        block: abi::Pos::default(),
+        face: -1,
+    };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block {
+            pos,
+            face,
+            world_border,
+            ..
+        }) => {
+            if !world_border {
+                out.block = crate::native::pos(pos);
+                out.face = i32::from(face.to_index());
+            }
+            1
+        }
+        Some(ProjectileHit::Entity { entity, .. }) => {
+            out.target = entity.get_entity().entity_id;
+            2
+        }
+    }
+}
+
+fn trace_effect_projectile(
+    projectile: &dyn EntityBase,
+    velocity: Vector3<f64>,
+    margin: f64,
+    block_first: bool,
+    filter: impl Fn(&dyn EntityBase) -> bool,
+) -> Option<(
+    Option<pumpkin_core::entity::projectile::ProjectileHit>,
+    Vector3<f64>,
+)> {
+    use pumpkin_core::entity::projectile::{ProjectileHit, trace_projectile_ordered};
+    use pumpkin_world::clip::ClipBlock;
+
     let base = projectile.get_entity();
     if base.is_removed()
         || base.entity_type != &EntityType::INTERACTION
         || velocity.length_squared() > 64.0 * 64.0
         || !(0.0..=1.0).contains(&margin)
     {
-        return -1;
+        return None;
     }
     base.set_velocity(velocity);
-    let hit = trace_projectile_ordered(
-        projectile,
-        |candidate| {
-            candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-                // SAFETY: caller's filter context is borrowed synchronously.
-                && unsafe { filter(context, (&raw const candidate).cast()) }
-        },
-        ClipBlock::Collider,
-        margin,
-        block_first,
-    );
+    let hit =
+        trace_projectile_ordered(projectile, filter, ClipBlock::Collider, margin, block_first);
     let position = hit
         .as_ref()
         .map_or_else(|| base.pos.load() + velocity, ProjectileHit::hit_pos);
     base.set_pos(position);
-    // SAFETY: output is checked above and borrowed for this call.
-    unsafe { out.write(abi::Vec3([position.x, position.y, position.z])) };
-    match hit {
-        None => 0,
-        Some(ProjectileHit::Block { .. }) => 1,
-        Some(ProjectileHit::Entity { .. }) => 2,
-    }
+    Some((hit, position))
 }
 
 pub unsafe extern "C" fn hurt_from(

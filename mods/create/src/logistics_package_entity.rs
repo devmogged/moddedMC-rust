@@ -327,12 +327,23 @@ fn pickup(event: &Event<'_>, old: &[u8], item: &Value) -> bool {
     false
 }
 
+pub(crate) fn actor_binding() -> Option<(Actors, ActorKind)> {
+    Some((*ACTORS.get()?, *KIND.get()?))
+}
+
 fn event(event: Event<'_>) -> bool {
+    let bytes = event.actor.data();
+    if let Some(result) = bytes
+        .as_deref()
+        .and_then(|bytes| crate::potato_cannon::actor_event(&event, bytes))
+    {
+        return result;
+    }
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
         remove_visual(&event);
         return true;
     }
-    let Some(bytes) = event.actor.data() else {
+    let Some(bytes) = bytes else {
         return false;
     };
     let Ok(mut data) = fastnbt::from_bytes::<Data>(&bytes) else {

@@ -1,0 +1,63 @@
+# Release ammunition action paths with one Survival cannon.
+mods target/mods/create.mmc
+start
+cmd tick freeze
+cmd difficulty normal
+cmd time set midnight
+cmd weather clear
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 19
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 5.5 150 4.5 0 -3
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner hotbar.1 with minecraft:poisonous_potato
+cmd summon minecraft:cow 5.5 150 17 {Tags:["poison_target"],NoAI:1b,PersistenceRequired:1b}
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 ^Test passed && execute positioned 5 151 8 if entity @e[type=minecraft:interaction,distance=..8]
+cmd tick step 10
+await-cmd 10 minecraft:poison && data get entity @e[type=minecraft:cow,tag=poison_target,limit=1] active_effects
+cmd tick step 18
+wait 1.25
+
+cmd tp Gunner 8.5 150 4.5 0 -3
+cmd item replace entity Gunner hotbar.1 with minecraft:golden_apple
+cmd summon minecraft:zombie_villager 8.5 150 17 {Tags:["cure_target"],NoAI:1b,PersistenceRequired:1b}
+cmd effect give @e[type=minecraft:zombie_villager,tag=cure_target,limit=1] minecraft:weakness 30
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 ^Test passed && execute positioned 8 151 8 if entity @e[type=minecraft:interaction,distance=..8]
+cmd tick step 10
+await-cmd 8 data: [3-6][0-9]{3}$ && data get entity @e[type=minecraft:zombie_villager,tag=cure_target,limit=1] ConversionTime
+
+cmd tick step 105
+wait 6
+cmd tp Gunner 11.5 150 4.5 0 0
+cmd item replace entity Gunner hotbar.1 with minecraft:melon
+cmd fill 10 150 13 13 152 13 minecraft:smooth_stone
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 ^Test passed && execute positioned 11 151 8 if entity @e[type=minecraft:interaction,distance=..8]
+cmd tick step 20
+await-cmd 8 ^Test passed && execute if block 11 150 12 minecraft:melon
+await-cmd 8 data: 3$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+bot quit
+stop
+start
+cmd tick freeze
+await-cmd 15 ^Test passed && execute if block 11 150 12 minecraft:melon
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd tick step 1
+await-cmd 8 data: [3-6][0-9]{3}$ && data get entity @e[type=minecraft:zombie_villager,tag=cure_target,limit=1] ConversionTime
+stop
