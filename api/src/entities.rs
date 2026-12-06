@@ -763,10 +763,11 @@ impl Entities {
                     ANY_DAMAGE_ACCEPTED.get(),
                 ) {
                     // SAFETY: the host borrows the damage ID for this call.
+                    let damage = unsafe { damage.str() };
                     callback(
                         world,
                         entity,
-                        unsafe { damage.str() },
+                        damage,
                         amount,
                         health_damage,
                         absorbed_damage,

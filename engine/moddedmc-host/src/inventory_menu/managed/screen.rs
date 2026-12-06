@@ -380,9 +380,10 @@ impl ManagedScreen {
         let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
         self.presentation
             .as_ref()
-            .map_or(empty || self.cursor_actions & (1 << index) != 0, |presentation| {
-                presentation.permits_control(index, empty)
-            })
+            .map_or(
+                empty || self.cursor_actions & (1 << index) != 0,
+                |presentation| presentation.permits_control(index, empty),
+            )
             .then_some(callback)
     }
 

@@ -1233,9 +1233,15 @@ unsafe extern "C" fn step_recoverable_arrow(
     ) else {
         return -1;
     };
-    let Some((hit, region, position)) =
-        controlled_projectile_trace(arrow, velocity, context, filter, ControlledTargets::Living, 0.3, false)
-    else {
+    let Some((hit, region, position)) = controlled_projectile_trace(
+        arrow,
+        velocity,
+        context,
+        filter,
+        ControlledTargets::Living,
+        0.3,
+        false,
+    ) else {
         return -1;
     };
     *out = abi::ControlledProjectileContact {

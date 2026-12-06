@@ -2113,7 +2113,8 @@ pub unsafe extern "C" fn spawn_journaled(
             return false;
         }
         return !crate::interaction::has_staged_hand_use(player)
-            && spawn_from_player(&world, player, &edits, || Some(vec![output]), None, None).is_some();
+            && spawn_from_player(&world, player, &edits, || Some(vec![output]), None, None)
+                .is_some();
     }
     if !player.is_null() || count != 0 || !slots.is_null() || archive.is_null() == block.is_null() {
         return false;
@@ -2280,7 +2281,15 @@ unsafe extern "C" fn compare_staged_actor_spawn(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &[edit], || Some(vec![output]), Some(hands), None).is_some()
+    spawn_from_player(
+        &world,
+        player,
+        &[edit],
+        || Some(vec![output]),
+        Some(hands),
+        None,
+    )
+    .is_some()
 }
 
 fn player_spawn_transfer(
@@ -2336,8 +2345,9 @@ pub fn launch_from_player_hand(
     let Some(slot) = hands.active_slot(stack) else {
         return false;
     };
-    staged_projectile_edit(slot, expected, replacement, player.is_creative())
-        .is_some_and(|edit| spawn_from_player(world, player, &[edit], plan, Some(hands), None).is_some())
+    staged_projectile_edit(slot, expected, replacement, player.is_creative()).is_some_and(|edit| {
+        spawn_from_player(world, player, &[edit], plan, Some(hands), None).is_some()
+    })
 }
 
 fn staged_projectile_edit(

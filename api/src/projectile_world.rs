@@ -110,7 +110,13 @@ impl ProjectileContext {
     /// non-border block contact from a controlled sweep with effects disabled.
     pub fn block_impact(self, projectile: Entity<'_>, block: Pos, point: [f64; 3]) -> bool {
         // SAFETY: the projectile is borrowed for the call.
-        unsafe { ((&raw const (*self.0.ptr).block_impact).read())(projectile.raw(), block, abi::Vec3(point)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).block_impact).read())(
+                projectile.raw(),
+                block,
+                abi::Vec3(point),
+            )
+        }
     }
 
     /// Read the original native arrow's saved ammunition and optional weapon.

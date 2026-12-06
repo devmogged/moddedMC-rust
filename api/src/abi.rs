@@ -691,6 +691,7 @@ pub mod raid_phase {
     pub const STOPPED: u32 = 4;
 }
 
+/// Snapshot of a native raid transition, borrowed by its observer.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct RaidTransition {
@@ -719,6 +720,7 @@ pub struct WorldLifecycleCallbacks {
     pub raid: Option<RaidObserver>,
 }
 
+/// Native sleep, night skip and raid lifecycle subscriptions.
 #[repr(C)]
 pub struct WorldLifecycleV1 {
     pub size: usize,
@@ -1368,6 +1370,7 @@ fn player_food_layout() {
     assert_eq!(size_of::<PlayerFoodV2>(), 24);
 }
 
+/// Player food and potion operations with a journaled archive participant.
 #[repr(C)]
 pub struct PlayerFoodV3 {
     pub base: PlayerFoodV2,
@@ -2507,6 +2510,7 @@ pub struct FluidWorldV1Native {
     pub definition: unsafe extern "C" fn(Str, *mut NativeFluidProperties, Sink) -> bool,
 }
 
+/// Source outline and exact fluid contact queries.
 #[repr(C)]
 pub struct FluidWorldV1Contact {
     pub base: FluidWorldV1Native,
@@ -5048,6 +5052,7 @@ pub struct MixedItemTransferV1 {
 
 pub const ENERGY_WORLD: &str = "moddedmc:energy_world";
 
+/// World energy plans for a loaded port and exact preimage.
 #[repr(C)]
 pub struct EnergyWorldV1 {
     pub size: usize,
@@ -5500,6 +5505,7 @@ pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
 pub const BREWING: &str = "moddedmc:brewing";
 
+/// Registration for native brewing recipes and named effects.
 #[repr(C)]
 pub struct BrewingV1 {
     pub size: usize,
@@ -5593,6 +5599,7 @@ pub struct BlockFireV1 {
 
 pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
 
+/// One native projectile requested in a journaled launch batch.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ControlledProjectileSpawn {
@@ -5602,6 +5609,7 @@ pub struct ControlledProjectileSpawn {
     pub velocity: Vec3,
 }
 
+/// Journaled player hand settlement and native projectile publication.
 #[repr(C)]
 pub struct JournaledProjectileLaunchV1 {
     pub size: usize,
@@ -5623,6 +5631,7 @@ pub const MAX_PROJECTILE_STATE: usize = 4096;
 pub const MAX_PROJECTILE_BATCH: usize = 255;
 pub type ProjectileResumeFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 
+/// Native projectile flight and mod-owned resume data.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct StatefulProjectileSpawn {
@@ -5632,6 +5641,7 @@ pub struct StatefulProjectileSpawn {
     pub state: Str,
 }
 
+/// Registration, spawn and saved-state operations for leased projectiles.
 #[repr(C)]
 pub struct ProjectileStateV1 {
     pub size: usize,
@@ -5736,6 +5746,7 @@ pub struct BlockPhysicsV1 {
 /// Without a successful commit, the actor can retry on a later tick.
 pub type FallingLandingFn = unsafe extern "C" fn(*const FallingLanding);
 
+/// Borrowed observation of a journaled falling block landing.
 #[repr(C)]
 pub struct FallingLanding {
     pub world: WorldRef,
@@ -6430,6 +6441,7 @@ pub struct MobStorageV1Clone {
         unsafe extern "C" fn(Str, Str, *const [u8; 16], *mut [u8; 16], Sink) -> bool,
 }
 
+/// Mob snapshots with journaled archive restoration.
 #[repr(C)]
 pub struct MobStorageV2 {
     pub base: MobStorageV1Clone,
@@ -6464,6 +6476,7 @@ pub struct SpawnEggsV1 {
 
 pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 
+/// Controlled native arrows that can become recoverable on landing.
 #[repr(C)]
 pub struct ArrowRecoveryV1 {
     pub size: usize,
