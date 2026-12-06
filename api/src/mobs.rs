@@ -335,6 +335,28 @@ impl MobLoot {
             })
     }
 
+    pub fn require_append_death(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, append_death))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.append_death",
+                version: 1,
+            })
+    }
+
+    /// Queue a separate native loot roll in the mob's death callback.
+    pub fn append_death(self, mob: Entity<'_>, table: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, append_death))
+        else {
+            return false;
+        };
+        // SAFETY: field size checked; entity and table are borrowed.
+        unsafe { ((&raw const (*api).append_death).read())(mob.raw(), s(table)) }
+    }
+
     /// Add to native Looting when a mob of this kind delivers the killing blow.
     pub fn killer_looting_bonus(
         self,
@@ -829,6 +851,7 @@ pub enum MobsExtension {
     ConversionSpawn,
     CarrierBreeding,
     StableSeats,
+    SpawnContext,
 }
 
 pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
@@ -1112,6 +1135,21 @@ mod combat_history_tests {
     }
 
     #[test]
+    fn spawn_context_requires_both_openings() {
+        let end = std::mem::offset_of!(abi::MobsV1, spawn_with_reason) + size_of::<usize>();
+        for size in [end - 16, end - 8, end] {
+            let mobs = Mobs(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert_eq!(
+                mobs.require_extension(MobsExtension::SpawnContext).is_ok(),
+                size == end
+            );
+        }
+    }
+
+    #[test]
     fn stable_seats_requires_complete_prefix() {
         let end = std::mem::offset_of!(abi::MobsV1, mob_clicked_hit) + size_of::<usize>();
         for size in [end - 32, end - 24, end - 16, end - 8, end] {
@@ -1196,6 +1234,38 @@ static SPAWN_RULE: OnceLock<SpawnRule> = OnceLock::new();
 /// Successful natural spawn; return true to mark the group claimed.
 pub type SpawnedHandler = fn(World<'_>, Entity<'_>, u8, u64, bool) -> bool;
 static SPAWNED: Mutex<BTreeMap<String, SpawnedHandler>> = Mutex::new(BTreeMap::new());
+
+pub type SpawnContextHandler = fn(World<'_>, Entity<'_>, u32, crate::equipment::SpawnRandom<'_>);
+static SPAWN_CONTEXT: Mutex<BTreeMap<String, SpawnContextHandler>> = Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn spawn_context(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    reason: u32,
+    mut random: abi::SpawnRandom,
+) {
+    guard("logical mob spawn", (), || {
+        let (Some(world), Some(mob)) = (World::borrowed(world), Entity::borrowed(mob)) else {
+            return;
+        };
+        let Some(kind) = require().ok().and_then(|api| api.kind(mob)) else {
+            return;
+        };
+        let handler = SPAWN_CONTEXT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(kind)
+            .copied();
+        if let Some(handler) = handler {
+            handler(
+                world,
+                mob,
+                reason,
+                crate::equipment::SpawnRandom(&mut random),
+            );
+        }
+    });
+}
 
 pub type BredHandler = fn(World<'_>, Entity<'_>, Entity<'_>, Entity<'_>);
 static BRED: Mutex<BTreeMap<String, BredHandler>> = Mutex::new(BTreeMap::new());
@@ -1555,6 +1625,10 @@ impl Mobs {
             MobsExtension::StableSeats => (
                 std::mem::offset_of!(abi::MobsV1, mob_clicked_hit),
                 "moddedmc:mobs.stable_seats",
+            ),
+            MobsExtension::SpawnContext => (
+                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
+                "moddedmc:mobs.spawn_context",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -3135,6 +3209,54 @@ impl Mobs {
             ((&raw const (*self.0.ptr).spawn).read())(world.raw(), s(kind), abi::Vec3(position))
         };
         (id >= 0).then_some(id)
+    }
+
+    /// Initialize and spawn a vanilla or logical mob with a fresh native spawn reason.
+    /// This explicit spawn does not run natural spawn placement checks.
+    pub fn spawn_with_reason(
+        self,
+        world: World<'_>,
+        kind: &str,
+        position: [f64; 3],
+        reason: u32,
+    ) -> Option<i32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, spawn_with_reason))?;
+        // SAFETY: the table is size checked and all arguments are live for this call.
+        let id = unsafe {
+            ((&raw const (*api).spawn_with_reason).read())(
+                world.raw(),
+                s(kind),
+                abi::Vec3(position),
+                reason,
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+
+    /// Observe fresh publication of a registered logical mob, borrowing its native RNG.
+    /// Chunk reloads and dimension transfers do not call the handler.
+    pub fn on_spawn_context(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: SpawnContextHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, on_spawn_context))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut handlers = SPAWN_CONTEXT.lock().unwrap_or_else(PoisonError::into_inner);
+        if handlers.contains_key(kind) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the table is size checked and registration borrows the kind.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_spawn_context).read())(reg.reg, s(kind), spawn_context)
+        })?;
+        handlers.insert(kind.to_owned(), handler);
+        Ok(())
     }
 
     /// Spawn a registered logical mob with the native conversion spawn reason.

@@ -204,7 +204,6 @@ fn toxin(world: World<'_>, mob: Entity<'_>) {
         });
     }
     if let Some(effects) = EFFECTS.get() {
-        // shortcut: custom particle registration is unavailable; use vanilla sneeze fumes.
         for _ in 0..36 {
             let angle = random_unit() * std::f64::consts::TAU;
             let speed = 0.035 + random_unit() * 0.085;
@@ -213,18 +212,24 @@ fn toxin(world: World<'_>, mob: Entity<'_>) {
                 view.position[1] + 0.25 + random_unit() * 0.35,
                 view.position[2] + (random_unit() - 0.5) * 0.9,
             ];
-            effects.particles(
-                world,
-                "minecraft:sneeze",
-                at,
-                [
-                    angle.cos() * speed,
-                    0.025 + random_unit() * 0.055,
-                    angle.sin() * speed,
-                ],
-                1.0,
-                0,
-            );
+            let velocity = [
+                angle.cos() * speed,
+                0.025 + random_unit() * 0.055,
+                angle.sin() * speed,
+            ];
+            if cfg!(feature = "original-assets") {
+                effects.custom_particles(
+                    world,
+                    "saintsdragons:mossback_poison_fume",
+                    at,
+                    velocity,
+                    1.0,
+                    0,
+                    32.0,
+                );
+            } else {
+                effects.particles(world, "minecraft:sneeze", at, velocity, 1.0, 0);
+            }
         }
     }
     sound(
