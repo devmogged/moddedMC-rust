@@ -149,7 +149,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   The hold also offers a take-only fittings page for an installed sail banner.
   At sea, the exact saved banner moves to the player's cursor or inventory
   in the same durable decision that clears the sail slot. The staff slot is
-  independent; installation still requires dockyard work.
+  independent; installation still requires dockyard work. The restart fixture
+  verified that a paid fitting returned with its custom data intact.
   A loaded ship that becomes sunken during paid service can finish its
   existing job without becoming afloat; new service still excludes wrecks.
   This follows DockyardBlockEntity.java:215-221,570-574,743-756.
@@ -294,6 +295,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   replacing the yard invalidated old actions, and paid cannon installation
   and removal completed after the timed work. Log
   `run/m-ships-dockyard-02/scenario.log`.
+- The sail-banner scenario passed on the same artifact. After paid fitting
+  and restart, the ship returned exactly one banner with its custom data,
+  leaving the fittings slot empty. Log `run/m-ships-sail-banner-01/scenario.log`.
   With the same package, `run/m-ships-cargo-crash-07/scenario.log` passed all
   three crash boundaries, mount and conservation assertions. Its initial
   bot hotbar stand-in observation raced the inventory packet.
