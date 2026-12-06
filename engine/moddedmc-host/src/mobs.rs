@@ -753,6 +753,11 @@ unsafe extern "C" fn cycle_current_villager_offers(raw: EntityRef) -> bool {
         let Some(merchant) = screen.as_any().downcast_ref::<MerchantScreenHandler>() else {
             return false;
         };
+        if let Some(cycle) = merchant.managed_cycle_action() {
+            drop(screen);
+            cycle(player.as_ref());
+            return true;
+        }
         if merchant.has_active_offer() {
             return false;
         }

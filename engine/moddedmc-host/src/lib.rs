@@ -43,6 +43,7 @@ mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
 mod menu_checkpoint;
+mod merchant_screen;
 mod mob_ai;
 mod mob_presentation;
 mod mobs;

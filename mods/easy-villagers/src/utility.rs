@@ -27,6 +27,7 @@ use moddedmc_api::{
 use crate::{RUNTIME, capsule};
 
 mod banks;
+mod merchant;
 
 type Compound = HashMap<String, Value>;
 type Bank = [Option<Vec<u8>>; 4];
@@ -2436,6 +2437,14 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Fail;
         }
         crate::sound::play(ctx.world, ctx.position, crate::sound::CELEBRATE);
+        return BlockUseResult::Success;
+    }
+    if kind == Kind::Trader
+        && !ctx.sneaking
+        && ctx.with_item
+        && ctx.stack.read().as_deref().and_then(stack_id).as_deref() == Some("minecraft:book")
+        && merchant::open(ctx, &snapshot, &machine)
+    {
         return BlockUseResult::Success;
     }
     if let Some(result) = open_station_inventory(ctx, &snapshot) {

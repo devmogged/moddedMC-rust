@@ -244,7 +244,9 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
     {
         return;
     }
-    let mut next: Slots = std::array::from_fn(|_| next.next().flatten().map(<[u8]>::to_vec));
+    let slots: Slots = std::array::from_fn(|_| next.next().flatten().map(<[u8]>::to_vec));
+    drop(next);
+    let mut next = slots;
     if !next
         .iter()
         .enumerate()

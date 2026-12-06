@@ -19,7 +19,10 @@
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The rebindable C action
    rerolls offers in a live villager screen, using the source's XP and payment
-   restrictions. The station merchant screen and its settlement remain open.
+   restrictions. A book opens the station's native merchant screen. Selecting
+   a quote and clicking the result settles one trade directly from the
+   player's inventory and durably updates resident offers, XP and gossip.
+   The payment slots project prices without taking custody of the items.
 4. **Other machine interaction.** A book opens managed inventory slots for
    the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
    slots enforce machine input predicates and take-only output. Changes use

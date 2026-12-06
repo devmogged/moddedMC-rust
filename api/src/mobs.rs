@@ -430,6 +430,91 @@ impl StructureMobs {
 }
 
 #[derive(Clone, Copy)]
+pub struct MerchantScreen(&'static abi::MerchantScreenV1);
+
+pub struct MerchantAction<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub incarnation: u64,
+    pub offer: Option<usize>,
+    pub revision: &'a [u8],
+}
+
+pub fn require_merchant_screen() -> Result<MerchantScreen, InterfaceUnavailable> {
+    crate::content::require()?;
+    // SAFETY: this is the complete v1 merchant screen table.
+    unsafe { crate::require_interface(abi::MERCHANT_SCREEN, 1) }.map(MerchantScreen)
+}
+
+impl MerchantScreen {
+    /// Open a merchant screen backed by exact application-owned trade settlement.
+    /// The quote NBT carries the display offers and an opaque revision for the action callback.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        pos: Pos,
+        incarnation: u64,
+        title: &str,
+        quotes: &[u8],
+        callback: fn(MerchantAction<'_>) -> Option<Vec<u8>>,
+    ) -> bool {
+        if !std::ptr::fn_addr_eq(*MERCHANT_ACTION.get_or_init(|| callback), callback) {
+            return false;
+        }
+        // SAFETY: the host copies the borrowed descriptors before returning.
+        unsafe {
+            (self.0.open)(&abi::MerchantScreenOpen {
+                world: world.raw(),
+                player: player.raw(),
+                position: pos,
+                incarnation,
+                title: crate::s(title),
+                quotes: abi::Str::new(quotes),
+                action: dispatch_merchant_action,
+            })
+        }
+    }
+}
+
+static MERCHANT_ACTION: OnceLock<fn(MerchantAction<'_>) -> Option<Vec<u8>>> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_merchant_action(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    incarnation: u64,
+    offer: i32,
+    revision: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    guard("merchant action", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            MERCHANT_ACTION.get(),
+        ) else {
+            return false;
+        };
+        let Some(quotes) = callback(MerchantAction {
+            world,
+            player,
+            position,
+            incarnation,
+            offer: usize::try_from(offer).ok(),
+            revision: unsafe { revision.bytes() },
+        }) else {
+            return false;
+        };
+        // SAFETY: the sink is borrowed through synchronous dispatch.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&quotes)) };
+        true
+    })
+}
+
+#[derive(Clone, Copy)]
 pub struct MobStorage(&'static abi::MobStorageV1);
 
 pub fn require_storage() -> Result<MobStorage, InterfaceUnavailable> {

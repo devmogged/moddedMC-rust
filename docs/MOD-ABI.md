@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-113 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+114 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -186,6 +186,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid` |
@@ -3388,6 +3389,17 @@ and direction. An output slot identifies a pull into the hopper. Use
 `MixedItemTransfer::compare_at` with the matching content snapshot and new
 NBT. False leaves both endpoints intact. Legacy callbacks still handle
 simulation and hopper minecart and dropper operations.
+
+### Transactional merchant screen (`moddedmc:merchant_screen` v1)
+
+`MerchantScreen::open` presents native merchant quotes bound to a content block
+incarnation and player. Quote NBT carries `Offers`, a list of NBT compounds with
+saved stacks in `buy`, optional `buyB`, and `sell` plus `uses`, `maxUses` and
+`xp`. The root carries `Level`, `Xp` and an opaque `Revision` byte array.
+Shown stacks are projections. A result click dispatches the exact offer
+index outside the screen lock. The action receives the original revision
+and may return replacement quotes. The mod owns inventory settlement and
+the backing cell's state. A cycle action carries no offer index.
 
 ### Dispenser mob publication (`moddedmc:dispense_mobs` v1)
 

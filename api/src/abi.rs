@@ -6130,6 +6130,29 @@ pub struct StructureMobsV1 {
     pub on_load: unsafe extern "C" fn(reg: Reg, kind: Str, callback: StructureMobInitFn) -> i32,
 }
 
+pub const MERCHANT_SCREEN: &str = "moddedmc:merchant_screen";
+
+/// Update the quotes after settling an offer or rerolling. -1 requests a reroll.
+pub type MerchantActionFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u64, i32, Str, Sink) -> bool;
+
+#[repr(C)]
+pub struct MerchantScreenOpen {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub incarnation: u64,
+    pub title: Str,
+    pub quotes: Str,
+    pub action: MerchantActionFn,
+}
+
+#[repr(C)]
+pub struct MerchantScreenV1 {
+    pub size: usize,
+    pub open: unsafe extern "C" fn(*const MerchantScreenOpen) -> bool,
+}
+
 pub const MOB_STORAGE: &str = "moddedmc:mob_storage";
 
 #[repr(C)]

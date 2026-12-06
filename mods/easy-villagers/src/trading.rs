@@ -618,7 +618,7 @@ pub(crate) fn offer_feedback(
     })
 }
 
-fn subtract(input: &mut [Option<Stack>; SLOTS], needed: &Stack) -> bool {
+fn subtract(input: &mut [Option<Stack>], needed: &Stack) -> bool {
     let mut count = needed.count;
     for slot in input.iter_mut().flatten() {
         if slot.matches_cost(needed) {
@@ -865,7 +865,7 @@ impl Machine {
         hero_amplifier: Option<u8>,
         native: Option<(World<'_>, Pos)>,
     ) -> Result<TradeResult, TradeError> {
-        let mut villager: Compound =
+        let villager: Compound =
             fastnbt::from_bytes(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
         crate::capsule::validate_mob(&self.villager).map_err(|_| TradeError::InvalidVillager)?;
         let (offer, result_limit) = priced_offer(
@@ -924,56 +924,194 @@ impl Machine {
         {
             return Err(TradeError::FullOutputs);
         }
-        let next_uses = offer.uses + 1;
-        if let Some(Value::Compound(offers)) = villager.get_mut("Offers")
-            && let Some(Value::List(recipes)) = offers.get_mut("Recipes")
-            && let Some(Value::Compound(fields)) = recipes.get_mut(self.selected)
-        {
-            fields.insert("uses".into(), Value::Int(next_uses));
-        } else {
-            return Err(TradeError::InvalidOffer);
-        }
-        let old_xp = get_int(&villager, "Xp", 0);
-        let next_xp = old_xp.saturating_add(offer.xp);
-        villager.insert("Xp".into(), Value::Int(next_xp));
-        let next_level = next_merchant_level(&villager, next_xp);
-        if native.is_none()
-            && let Some(level) = next_level
-            && let Some(Value::Compound(data)) = villager.get_mut("VillagerData")
-        {
-            data.insert("level".into(), Value::Int(level));
-        }
-        if let Some(player) = player
-            && !add_trade_gossip(&mut villager, player)
-        {
-            return Err(TradeError::InvalidVillager);
-        }
-        let mut updated = fastnbt::to_bytes(&villager).map_err(|_| TradeError::InvalidVillager)?;
-        if let Some((world, pos)) = native
-            && let Some(level) = next_level
-        {
-            updated = native_merchant_update(world, pos, &updated, true)
-                .ok_or(TradeError::InvalidVillager)?;
-            let fields: Compound =
-                fastnbt::from_bytes(&updated).map_err(|_| TradeError::InvalidVillager)?;
-            if get_compound(&fields, "VillagerData").map(|data| get_int(data, "level", 1))
-                != Some(level)
-            {
-                return Err(TradeError::InvalidVillager);
-            }
-        }
-        crate::capsule::validate_mob(&updated).map_err(|_| TradeError::InvalidVillager)?;
+        let (updated, result) = finish_trade(villager, &offer, self.selected, player, native)?;
         let input = write_bank(&self.input, &input).ok_or(TradeError::MissingInputs)?;
         let output = write_bank(&self.output, &output).ok_or(TradeError::FullOutputs)?;
         self.villager = updated;
         self.input = input;
         self.output = output;
-        Ok(TradeResult {
-            index: self.selected,
+        Ok(result)
+    }
+}
+
+fn finish_trade(
+    mut villager: Compound,
+    offer: &Offer,
+    selected: usize,
+    player: Option<[u8; 16]>,
+    native: Option<(World<'_>, Pos)>,
+) -> Result<(Vec<u8>, TradeResult), TradeError> {
+    let next_uses = offer.uses + 1;
+    if let Some(Value::Compound(offers)) = villager.get_mut("Offers")
+        && let Some(Value::List(recipes)) = offers.get_mut("Recipes")
+        && let Some(Value::Compound(fields)) = recipes.get_mut(selected)
+    {
+        fields.insert("uses".into(), Value::Int(next_uses));
+    } else {
+        return Err(TradeError::InvalidOffer);
+    }
+    let old_xp = get_int(&villager, "Xp", 0);
+    let next_xp = old_xp.saturating_add(offer.xp);
+    villager.insert("Xp".into(), Value::Int(next_xp));
+    let next_level = next_merchant_level(&villager, next_xp);
+    if native.is_none()
+        && let Some(level) = next_level
+        && let Some(Value::Compound(data)) = villager.get_mut("VillagerData")
+    {
+        data.insert("level".into(), Value::Int(level));
+    }
+    if let Some(player) = player
+        && !add_trade_gossip(&mut villager, player)
+    {
+        return Err(TradeError::InvalidVillager);
+    }
+    let mut updated = fastnbt::to_bytes(&villager).map_err(|_| TradeError::InvalidVillager)?;
+    if let Some((world, pos)) = native
+        && let Some(level) = next_level
+    {
+        updated = native_merchant_update(world, pos, &updated, true)
+            .ok_or(TradeError::InvalidVillager)?;
+        let fields: Compound =
+            fastnbt::from_bytes(&updated).map_err(|_| TradeError::InvalidVillager)?;
+        if get_compound(&fields, "VillagerData").map(|data| get_int(data, "level", 1))
+            != Some(level)
+        {
+            return Err(TradeError::InvalidVillager);
+        }
+    }
+    crate::capsule::validate_mob(&updated).map_err(|_| TradeError::InvalidVillager)?;
+
+    Ok((
+        updated,
+        TradeResult {
+            index: selected,
             xp: offer.xp,
             uses: next_uses,
-        })
+        },
+    ))
+}
+
+pub(crate) fn merchant_revision(saved: &[u8], hero: Option<u8>) -> Vec<i8> {
+    [
+        u8::from(hero.is_some()),
+        hero.unwrap_or(0),
+        u8::from(crate::config::get().universal_reputation),
+    ]
+    .into_iter()
+    .chain(saved.iter().copied())
+    .map(|byte| byte as i8)
+    .collect()
+}
+
+pub(crate) fn merchant_quotes(saved: &[u8], player: [u8; 16], hero: Option<u8>) -> Option<Vec<u8>> {
+    let nbt: Compound = fastnbt::from_bytes(saved).ok()?;
+    let recipes = get_recipes(&nbt)?;
+    if !(1..=128).contains(&recipes.len()) {
+        return None;
     }
+    let stacks = crate::RUNTIME.get()?.stacks?;
+    let limit = |bytes: &[u8]| stacks.info(bytes).map(|info| info.max_count);
+    let mut rows = Vec::with_capacity(recipes.len());
+    for index in 0..recipes.len() {
+        let (quote, _) = priced_offer(&nbt, index, true, Some(player), hero, &limit)?;
+        let item = |stack| {
+            fastnbt::from_bytes::<Compound>(&write_stack(stack)?)
+                .ok()
+                .map(Value::Compound)
+        };
+        let mut row = Compound::from([
+            ("buy".into(), item(&quote.a)?),
+            ("sell".into(), item(&quote.result)?),
+            ("uses".into(), Value::Int(quote.uses)),
+            ("maxUses".into(), Value::Int(quote.max_uses)),
+            ("xp".into(), Value::Int(quote.xp)),
+        ]);
+        if let Some(cost) = &quote.b {
+            row.insert("buyB".into(), item(cost)?);
+        }
+        rows.push(Value::Compound(row));
+    }
+    let level = get_int(get_compound(&nbt, "VillagerData")?, "level", 1);
+    fastnbt::to_bytes(&Compound::from([
+        ("Offers".into(), Value::List(rows)),
+        ("Level".into(), Value::Int(level)),
+        ("Xp".into(), Value::Int(get_int(&nbt, "Xp", 0))),
+        (
+            "Revision".into(),
+            Value::ByteArray(fastnbt::ByteArray::new(merchant_revision(saved, hero))),
+        ),
+    ]))
+    .ok()
+}
+
+pub(crate) struct WalletTrade {
+    pub villager: Vec<u8>,
+    pub remaining: Vec<Option<Vec<u8>>>,
+    pub result: Vec<u8>,
+    pub max_count: u32,
+}
+
+pub(crate) fn trade_from_wallet(
+    saved: &[u8],
+    wallet: &[Option<Vec<u8>>],
+    selected: usize,
+    player: [u8; 16],
+    hero: Option<u8>,
+    world: World<'_>,
+    pos: Pos,
+) -> Option<WalletTrade> {
+    let villager: Compound = fastnbt::from_bytes(saved).ok()?;
+    let stacks = crate::RUNTIME.get()?.stacks?;
+    let limit = |bytes: &[u8]| stacks.info(bytes).map(|info| info.max_count);
+    let (offer, max_count) = priced_offer(&villager, selected, true, Some(player), hero, &limit)?;
+    if offer.uses >= offer.max_uses {
+        return None;
+    }
+    let mut remaining = wallet
+        .iter()
+        .map(|slot| slot.as_deref().and_then(read_stack))
+        .collect::<Vec<_>>();
+    for (raw, parsed) in wallet.iter().zip(&remaining) {
+        if raw.is_some() && parsed.is_none() {
+            return None;
+        }
+    }
+    if !subtract(&mut remaining, &offer.a)
+        || offer
+            .b
+            .as_ref()
+            .is_some_and(|cost| !subtract(&mut remaining, cost))
+    {
+        return None;
+    }
+    let remaining = remaining
+        .iter()
+        .zip(wallet)
+        .map(|(after, old)| {
+            if let Some(after) = after.as_ref().filter(|stack| stack.count > 0) {
+                if old
+                    .as_deref()
+                    .and_then(read_stack)
+                    .is_some_and(|old| old.count == after.count)
+                {
+                    Some(old.clone())
+                } else {
+                    Some(Some(write_stack(after)?))
+                }
+            } else {
+                Some(None)
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let result = write_stack(&offer.result)?;
+    let (villager, _) =
+        finish_trade(villager, &offer, selected, Some(player), Some((world, pos))).ok()?;
+    Some(WalletTrade {
+        villager,
+        remaining,
+        result,
+        max_count,
+    })
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, State, World},
+    content::{Block, BlockMaterial, Content, EntitySnapshot, State, World},
     interaction::{BlockUseResult, UseBlock},
     item_input::{Offer, Take},
 };

@@ -155,7 +155,12 @@ changes the contents.
 
 ## Remaining parity and safety boundaries
 
-The original interactive merchant GUI remains unavailable. Both traders use
+Right-click a Trader with a book to open the native merchant screen. Select
+an offer and click its result to trade from your inventory. The payment
+slots show the current price. The C key rerolls offers when the installed
+villager has zero trade XP and the station has no pending items.
+
+Both traders use
 the native saved-merchant interface to initialize offers and append career
 offers at level-up without spawning the resident. Manual Trader prices
 include the acting player's active Hero of the Village discount when the host
@@ -173,11 +178,9 @@ deliberate safety and stock-client compatibility deviations from the Java
 mod. Exact GUI and rendering remain pending.
 UUID lookup covers loaded entities,
 not an offline world-wide persistent UUID ledger. Captured-villager inventory
-transfers and entity removal span separate
-persistence systems, so forced process termination between them still
-requires a **generic host-level durable transaction journal** to prove no
-loss or duplication. The mod does not claim all-source parity while these
-generic APIs are absent.
+transfers, player and dispenser capsule release, and native hopper moves use
+the host's durable transaction journal. Their integrated forced-crash
+scenarios still need to run.
 
 Unit tests cover serialization, malformed identities, passenger/mount refusal,
 UUID byte ordering and per-machine UUID deduplication, weighted universal gossip
