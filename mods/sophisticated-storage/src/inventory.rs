@@ -91,6 +91,19 @@ impl Inventory {
         self.slots.extend(other.slots);
     }
 
+    pub(crate) fn grow(&mut self, capacity: usize) {
+        self.slots.resize_with(capacity, || None);
+    }
+
+    pub(crate) fn encode_at(&mut self, id: &str, position: moddedmc_api::Pos) -> Option<Vec<u8>> {
+        self.entity
+            .insert("id".into(), Value::String(id.to_owned()));
+        self.entity.insert("x".into(), Value::Int(position.x));
+        self.entity.insert("y".into(), Value::Int(position.y));
+        self.entity.insert("z".into(), Value::Int(position.z));
+        self.encode()
+    }
+
     pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
         self.slots = other.slots.split_off(start);
     }
