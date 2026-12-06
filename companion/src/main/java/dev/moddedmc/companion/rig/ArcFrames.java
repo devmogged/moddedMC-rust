@@ -34,6 +34,8 @@ public final class ArcFrames {
         if (decal != null) return decalFrame(display, delta, decal);
         var impact = tag.getCompound("moddedmc:impact").orElse(null);
         if (impact != null) return impactFrame(display, delta, impact);
+        var wake = tag.getCompound("moddedmc:water_wake").orElse(null);
+        if (wake != null) return waterWakeFrame(display, delta, wake);
         var ring = tag.getCompound("moddedmc:oriented_ring").orElse(null);
         if (ring != null) return ringFrame(display, delta, ring);
         var ribbon = tag.getCompound("moddedmc:ribbon").orElse(null);
@@ -66,11 +68,11 @@ public final class ArcFrames {
 
     record DecalWindow(float size, float alpha) {}
 
-    static DecalWindow decalWindow(float radius, int lifetime, float age) {
+    static DecalWindow decalWindow(float radius, int lifetime, float age, float growthStart, boolean quadraticFade) {
         if (lifetime < 1 || age >= lifetime) return null;
-        float size = Math.max(0.5f, radius) * (0.72f + (1 - 0.72f) * clamp(age / 5));
+        float size = Math.max(0.5f, radius) * (growthStart + (1 - growthStart) * clamp(age / 5));
         float progress = clamp(age / lifetime);
-        float alpha = progress < 0.82f ? 1 : clamp((1 - progress) / (1 - 0.82f));
+        float alpha = quadraticFade ? 1 - progress * progress : clamp((1 - progress) / (1 - 0.82f));
         return new DecalWindow(size, alpha);
     }
 
@@ -84,7 +86,10 @@ public final class ArcFrames {
         if (texture == null || !texture.getPath().startsWith("textures/") ||
                 !Float.isFinite(radius) || radius <= 0 || radius > 100 || !Float.isFinite(yaw) ||
                 !Float.isFinite(yOffset) || Math.abs(yOffset) > 0.1f || lifetime > 72000) return HIDDEN;
-        DecalWindow window = decalWindow(radius, lifetime, age);
+        float growthStart = decal.getFloatOr("growth_start", 0.72f);
+        if (!Float.isFinite(growthStart) || growthStart < 0 || growthStart > 1) return HIDDEN;
+        DecalWindow window = decalWindow(radius, lifetime, age, growthStart,
+                decal.getBooleanOr("quadratic_fade", false));
         if (window == null) return HIDDEN;
         float size = window.size();
         float alpha = window.alpha();
@@ -159,6 +164,46 @@ public final class ArcFrames {
     static float quadraticOpacity(float progress) {
         float t = clamp(progress);
         return 1 - t * t;
+    }
+
+    /** A water wake starts as one horizontal square, then separates into two foam patches. */
+    private static RigFrame waterWakeFrame(ItemDisplay display, float delta, CompoundTag data) {
+        float age = display.tickCount + delta;
+        float scale = data.getFloatOr("scale", 0), yaw = data.getFloatOr("yaw", Float.NaN);
+        String prefix = data.getStringOr("texture", "");
+        if (age >= 12 || !Float.isFinite(scale) || scale < 0.35f || scale > 100 ||
+                !Float.isFinite(yaw) || prefix.isEmpty() || prefix.length() > 256) return HIDDEN;
+        int frame = Math.clamp((int)(age / 3), 0, 3);
+        Identifier texture = Identifier.tryParse(prefix + frame + ".png");
+        if (texture == null || !texture.getPath().startsWith("textures/")) return HIDDEN;
+        float size = scale * (0.65f + clamp(age / 5) * 0.35f);
+        float opacity = 0.75f * quadraticOpacity(age / 12);
+        if (opacity <= 0.001f) return HIDDEN;
+        double angle = Math.toRadians(yaw);
+        Vec3 right = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+        Vec3 forward = new Vec3(-Math.sin(angle), 0, Math.cos(angle));
+        float radius = size * (frame == 0 ? 0.85f : 0.78f + frame * 0.08f);
+        float spread = size * (0.35f + frame * 0.38f);
+        TextureLayer layer = new TextureLayer(texture, radius, opacity, 1, 1, 1, 1, false, 0, 0, 0);
+        return (pose, collector, camera) -> collector.submitCustomGeometry(pose,
+                RenderTypes.entityTranslucentEmissive(texture), (matrix, vertices) -> {
+                    if (frame == 0) {
+                        waterWakeQuad(matrix, vertices, new Vec3(0, 0.035, 0), right, forward, radius, layer);
+                    } else {
+                        Vec3 center = new Vec3(0, 0.035, 0);
+                        waterWakeQuad(matrix, vertices, center.subtract(right.scale(spread)), right, forward, radius, layer);
+                        waterWakeQuad(matrix, vertices, center.add(right.scale(spread)), right, forward, radius, layer);
+                    }
+                });
+    }
+
+    private static void waterWakeQuad(PoseStack.Pose pose, VertexConsumer vertices, Vec3 center,
+                                      Vec3 right, Vec3 forward, float radius, TextureLayer layer) {
+        Vec3 r = right.scale(radius), f = forward.scale(radius);
+        texturedVertex(pose, vertices, center.subtract(r).subtract(f), 0, 0, layer);
+        texturedVertex(pose, vertices, center.subtract(r).add(f), 0, 1, layer);
+        texturedVertex(pose, vertices, center.add(r).add(f), 1, 1, layer);
+        texturedVertex(pose, vertices, center.add(r).subtract(f), 1, 0, layer);
     }
 
     /** A double-sided oriented ring, with the released SonicRingParticle size and alpha curves. */

@@ -1,6 +1,9 @@
 # Polymorph: native crafting-conflict selection
 
-Status: **implemented early gameplay slice; not a complete Polymorph port**.
+Source: [Polymorph 1.1.0+1.21.1 (NeoForge)](https://modrinth.com/mod/polymorph/version/VEburL70).
+
+The native port supports recipe selection in player crafting, the vanilla Crafter,
+smithing tables, furnaces, blast furnaces, and smokers.
 
 ## Native path
 
@@ -19,8 +22,42 @@ decrease across successive crafts without changing the active recipe; an
 empty ingredient slot or changed stack invalidates the selection. Pumpkin's
 recipe manager supplies a generation revision for inexpensive checking of
 cached results on datapack reload. Providers without a reliable revision
-are revalidated on every result read. Selection is not preserved when a menu
-is closed or restarted; this avoids stale index entitlements.
+are revalidated on every result read. The engine saves the selected recipe
+ID with the player and shares it between the 2x2 and 3x3 menus. Closing an
+empty grid preserves the ID. A new menu resolves the ID against live matches
+before exposing any result, and an open menu checks that both output and
+remainders still match after a reload. A recipe absent from the live catalog
+cannot authorize a craft.
+
+The placed vanilla Crafter also supports `list` and `choose`. Its selection is
+machine-local and persists in its block entity. Reopening the Crafter
+resolves the saved recipe for the current grid. Redstone activation also
+rechecks the recipe. If a datapack removes a pinned recipe, the Crafter
+clears it on the next activation and keeps the input for a subsequent pulse.
+See `polymorph-crafter-machine.txt` and
+`polymorph-two-crafters-multiplayer-restart.txt`.
+
+At a smithing table, `/polymorph list` and `/polymorph choose N` operate on
+the displayed inputs. Right-click cycles the preview when the cursor is empty
+and there is more than one choice. The selected recipe ID is saved with the
+player and checked against the live recipes before producing a result. At a
+furnace, blast furnace, or smoker, use the same commands to select the recipe.
+The block entity saves its choice and resolves it from the live catalog on
+each cook. Switching recipes restarts the current cook.
+
+Operators can run `/polymorph conflicts` from the console or in game. The
+command scans the live vanilla and datapack catalog for crafting, smelting,
+blasting, smoking, and smithing, and writes the groups to
+`logs/polymorph-conflicts.log`. The scan compares ingredient alternatives
+and shaped layouts and lists special recipes separately.
+
+The companion adds a recipe button above the result slot in the supported
+menus. The button opens the same chooser as `/polymorph recipes`, which also
+works from a stock client. The server scopes each choice to the open menu and
+its live catalog and validates the choice again when the dialog is clicked.
+The dialog applies the selected recipe through the same engine path used by
+`/polymorph choose`. The chooser and cooking-restart scenarios exercise the
+dialog protocol, alternate outputs, and machine-local persistence.
 
 ## Deterministic regression evidence
 
@@ -58,17 +95,40 @@ These are **protocol-bot gameplay checks**. Right-click selection needs no
 text command and is stock-client compatible; it does not establish the
 source mod's original graphical button/arrow model in a graphical client.
 
-## Incomplete parity
+The optimized server and native package also passed these protocol scenarios.
 
-- Original Polymorph GUI choice arrows/control and its other recipe handlers
-  (stonecutting, smelting, smithing, merchant interfaces where applicable).
-- Consistent recipe selection in vanilla and modded automation/crafter blocks;
-  the vanilla Crafter still executes its ordinary first-match path.
-- More adversarial live tests: recipe reordering, concurrent grid mutation,
-  full-inventory edge cases,
-  remainder overflow and disconnect/crash boundaries.
-- Source-specific persistent choice preferences, if provided in a verified
-  upstream implementation; there is no fabricated global preference.
+- `polymorph-chooser.txt` selected emerald, rejected replay, and crafted
+  exactly two emeralds from two stone.
+- `polymorph-cooking-restart.txt` retained the selected result across restart
+  in a furnace, blast furnace, and smoker.
+- `polymorph-smithing-restart.txt` restored the selected golden sword and
+  consumed exactly one of each smithing ingredient.
+- `polymorph-full-inventory-crash.txt` exercised a refused shift-click when
+  inventory was full and the dropped bottle when the grid slot stayed
+  occupied. An explicit save flush preserved the result through a forced stop.
+
+## Remaining parity
+
+- Integrations with other mods' recipe handlers are separate from the vanilla
+  Crafter path. Stonecutting and merchant selection are outside the checked
+  1.1.0 release handlers.
+- Real-client check: in player crafting, a table, Crafter, smithing table and
+  each furnace type, open a conflict and use the recipe button. Verify that
+  the chooser returns to the original menu with the selected result or starts
+  the selected cook without changing the input. Verify that the button stays
+  above the result when the recipe book opens, and that Escape dismisses the
+  chooser without selecting a recipe.
+
+`polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
+carried into a 3x3 menu and restored after restart. After disabling the
+selected datapack, the bot crafted one vanilla button and retained the one
+emerald earned before the restart.
+
+The two-Crafter protocol probe verified separate block-entity recipe IDs
+across restart and confirmed both machines keep their input when a pinned
+recipe disappears. Their next redstone pulses produced the vanilla result.
+The reopened-preview engine change still needs a build and the full
+two-Crafter scenario.
 
 For any reproduction, stage the fixture under a **fresh**
 `run/<unique>/world/datapacks/conflicts` directory, then run

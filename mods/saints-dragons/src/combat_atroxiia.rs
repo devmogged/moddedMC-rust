@@ -371,7 +371,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if !eligible(mob) || crate::stun::goal(goal_phase::CAN_START, world, mob) {
         if ai.target(mob).is_some() {
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
         return false;
     }
@@ -384,7 +384,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         !locate(world, mob, id)
             .is_some_and(|(v, _, _)| length(sub(v.position, view.position)) <= range)
     }) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let mut state = State::load(mob);
     let busy = state.active.is_some();
@@ -842,7 +842,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut RiderState, a: RiderAb
     }
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     match a {
         RiderAbility::Combat(attack) => sound(world, mob, attack, 0),
@@ -1201,7 +1201,7 @@ pub fn ride(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
     mob.reset_fall_distance();
     mob.set_pitch(0.0);
     if let Some(ai) = MOB_AI.get() {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     rider_tick(world, mob);
 }

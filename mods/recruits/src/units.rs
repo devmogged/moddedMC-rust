@@ -7,12 +7,16 @@ use std::{collections::HashMap, sync::OnceLock};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
+    block_output::ArchiveEdit,
     commands::{Argument, Commands},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
-    interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
+    interaction::{self, BlockUseResult, MobHandTransaction, UseBlock, UseMob, UseResult},
+    mob_replacement::{self, MobReplacement},
     mobs::{self, MobStorage},
+    native_entity::PayloadEdit,
+    player_transactions::StackEdit,
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -122,18 +126,16 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
                 return None;
             }
             let changed = entities.with_entity(world, id, |mob| {
-                let Some(mut state) = read_state(mob) else {
+                let Some((image, mut state)) = read_state_image(mob) else {
                     return false;
                 };
                 let previous = state.clone();
                 if mob.flags() & ENTITY_ALIVE == 0
                     || !state.transfer(owner, recipient_uuid)
-                    || !write_state(mob, &state)
+                    || !crate::unit_counts::commit_state_transition(
+                        world, mob, &image, &previous, &state,
+                    )
                 {
-                    return false;
-                }
-                if !crate::unit_counts::transition(world, mob, &state) {
-                    let _ = write_state(mob, &previous);
                     return false;
                 }
                 clear_movement_target(world, mob);
@@ -323,7 +325,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             set_hold_post(&mut recruit, view.position);
                             let changed = write_state(mob, &recruit);
                             if changed {
-                                ai::request_face(mob.id(), owner_view.yaw);
+                                ai::request_face(world, mob, &recruit, owner_view.yaw);
                             }
                             return Some((class, changed));
                         }
@@ -338,7 +340,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                                 mob.view()?.position,
                                 owner_view.yaw,
                                 owner_view.pitch,
-                                distance,
+                                distance / 10. * advance_distance(world, mob, &recruit),
                                 |pos| {
                                     let mut state = [0];
                                     world.read(&[pos], &mut state) && air_states.contains(&state[0])
@@ -421,10 +423,14 @@ type Nbt = HashMap<String, Value>;
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static MOB_REPLACEMENT: OnceLock<MobReplacement> = OnceLock::new();
+static MOB_HAND: OnceLock<MobHandTransaction> = OnceLock::new();
 static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
+    let _ = MOB_HAND.set(interaction::require_mob_hand_transaction()?);
+    let _ = MOB_REPLACEMENT.set(mob_replacement::require()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
     stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -730,7 +736,7 @@ pub(crate) fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
     }
 }
 
-fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize> {
+pub(crate) fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize> {
     if crate::ammo::accepts_special_arrow(class, id) {
         Some(1)
     } else {
@@ -740,7 +746,7 @@ fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize>
 
 // RecruitEntity.java:94-95, RecruitShieldmanEntity.java:84-85,
 // MessengerEntity, ScoutEntity, VillagerNobleEntity and SiegeEngineerEntity.
-fn mainhand_allowed(class: Class, id: &str) -> bool {
+pub(crate) fn mainhand_allowed(class: Class, id: &str) -> bool {
     match class {
         Class::Recruit | Class::Shieldman | Class::Noble | Class::SiegeEngineer => {
             !matches!(id, "minecraft:bow" | "minecraft:crossbow")
@@ -941,10 +947,76 @@ pub(crate) fn sync_equipment_attributes(mob: Entity<'_>, state: &Recruit) -> boo
         && health.set_attribute(mob, "minecraft:armor_toughness", toughness)
 }
 
+fn reduced_stack(bytes: &[u8], count: u32, amount: u32) -> Option<Vec<u8>> {
+    let remaining = count.checked_sub(amount)?;
+    if amount == 0 {
+        return Some(bytes.to_vec());
+    }
+    if remaining == 0 {
+        return Some(Vec::new());
+    }
+    let mut fields: Nbt = fastnbt::from_bytes(bytes).ok()?;
+    if fields.contains_key("Count") {
+        fields.insert("Count".into(), Value::Byte(i8::try_from(remaining).ok()?));
+    } else {
+        fields.insert("count".into(), Value::Int(i32::try_from(remaining).ok()?));
+    }
+    fastnbt::to_bytes(&fields).ok()
+}
+
+pub(crate) fn commit_hand(
+    ctx: &UseMob<'_>,
+    expected: &[u8],
+    state: &Recruit,
+    amount: u32,
+    credit: Option<&[u8]>,
+    archive: Option<ArchiveEdit<'_>>,
+) -> bool {
+    commit_hand_inner(ctx, expected, state, amount, credit, archive, false)
+}
+
+fn commit_hand_inner(
+    ctx: &UseMob<'_>,
+    expected: &[u8],
+    state: &Recruit,
+    amount: u32,
+    credit: Option<&[u8]>,
+    archive: Option<ArchiveEdit<'_>>,
+    use_inventory: bool,
+) -> bool {
+    let hand = ctx.stack.read().unwrap_or_default();
+    let debit = if ctx.creative { 0 } else { amount };
+    let available = ctx.stack.count();
+    if !use_inventory && debit > available {
+        return false;
+    }
+    let additional = debit.saturating_sub(available);
+    let Some(after) = reduced_stack(&hand, available, debit.min(available)) else {
+        return false;
+    };
+    MOB_HAND.get().is_some_and(|transaction| {
+        transaction.compare(
+            ctx,
+            StackEdit {
+                expected: &hand,
+                replacement: &after,
+            },
+            PayloadEdit {
+                expected,
+                replacement: &state.encode(),
+            },
+            credit,
+            additional,
+            archive,
+        )
+    })
+}
+
 fn equip(
-    ctx: &mut UseMob<'_>,
+    ctx: &UseMob<'_>,
     mob: Entity<'_>,
     player: Entity<'_>,
+    expected: &[u8],
     mut state: Recruit,
 ) -> UseResult {
     let Some(bytes) = ctx.stack.read() else {
@@ -965,7 +1037,6 @@ fn equip(
         return UseResult::Fail;
     };
     // Sneak-use gear already occupying its intended slot to supply a spare.
-    // A regular click still explicitly replaces equipment.
     if ctx.sneaking
         && state.equipment[slot].is_some()
         && spare_slot(state.class, &item) == Some(slot)
@@ -974,42 +1045,21 @@ fn equip(
             notify(Some(player), "Recruit equipment reserve is full");
             return UseResult::Success;
         }
-        if !write_state(mob, &state) {
+        if !commit_hand(ctx, expected, &state, 1, None, None) {
             return UseResult::Fail;
-        }
-        if !ctx.creative {
-            ctx.stack.shrink(1);
         }
         notify(Some(player), &format!("Stored spare {id}"));
         return UseResult::Success;
     }
-    let previous = state.equipment[slot].clone();
-    state.equipment[slot] = Some(item);
-    if !sync_equipment_attributes(mob, &state) {
-        let mut rollback = state;
-        rollback.equipment[slot] = previous;
-        let _ = sync_equipment_attributes(mob, &rollback);
+    if state.equipment[slot].as_ref() == Some(&item) {
+        return UseResult::Success;
+    }
+    let previous = state.equipment[slot].replace(item);
+    if !commit_hand(ctx, expected, &state, 1, previous.as_deref(), None) {
         return UseResult::Fail;
     }
-    if !write_state(mob, &state) {
-        let mut rollback = state;
-        rollback.equipment[slot] = previous;
-        let _ = sync_equipment_attributes(mob, &rollback);
-        return UseResult::Fail;
-    }
-    if let Some(previous) = previous
-        && !ctx.give(&previous)
-    {
-        let mut rollback = state;
-        rollback.equipment[slot] = Some(previous);
-        if !write_state(mob, &rollback) || !sync_equipment_attributes(mob, &rollback) {
-            moddedmc_api::error("recruits: equipment rollback failed after inventory return");
-        }
-        return UseResult::Fail;
-    }
-    if !ctx.creative {
-        ctx.stack.shrink(1);
-    }
+    let _ = sync_equipment_attributes(mob, &state);
+    crate::shield::sync_main_hand(mob, &state);
     play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success
@@ -1020,14 +1070,19 @@ fn held_id(stack: &moddedmc_api::interaction::Stack<'_>) -> Option<String> {
 }
 
 pub(crate) fn read_state(mob: Entity<'_>) -> Option<Recruit> {
+    read_state_image(mob).map(|(_, state)| state)
+}
+
+fn read_state_image(mob: Entity<'_>) -> Option<(Vec<u8>, Recruit)> {
     let mobs = MOBS.get()?;
     let class = Class::from_id(mobs.kind(mob)?)?;
     let encoded = mobs.state(mob)?;
-    if encoded.is_empty() {
-        return Some(Recruit::new(class, mob.view()?.position));
-    }
-    let state = Recruit::decode(&encoded)?;
-    (class == state.class).then_some(state)
+    let state = if encoded.is_empty() {
+        Recruit::new(class, mob.view()?.position)
+    } else {
+        Recruit::decode(&encoded)?
+    };
+    (class == state.class).then_some((encoded, state))
 }
 
 fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1165,17 +1220,21 @@ fn disband_with_faction(
     faction: Option<String>,
 ) -> bool {
     if state.original_villager.is_none() || faction.is_some() {
+        let Some((image, current)) = read_state_image(mob).filter(|(_, current)| current == state)
+        else {
+            return false;
+        };
         let mut dismissed = state.clone();
         let released = if faction.is_some() {
             dismissed.release(faction)
         } else {
             dismissed.dismiss()
         };
-        if !released || !write_state(mob, &dismissed) {
-            return false;
-        }
-        if !crate::unit_counts::transition(world, mob, &dismissed) {
-            let _ = write_state(mob, state);
+        if !released
+            || !crate::unit_counts::commit_state_transition(
+                world, mob, &image, &current, &dismissed,
+            )
+        {
             return false;
         }
         crate::factions::sync_recruit_team(world, mob, &dismissed);
@@ -1186,47 +1245,43 @@ fn disband_with_faction(
         ai::clear(mob.id());
         return true;
     }
-    let Some(storage) = STORAGE.get() else {
+    let Some((storage, replacement, mobs)) = STORAGE
+        .get()
+        .zip(MOB_REPLACEMENT.get())
+        .zip(MOBS.get())
+        .map(|((storage, replacement), mobs)| (storage, replacement, mobs))
+    else {
         return false;
     };
-    let Some(position) = mob.view().map(|view| view.position) else {
+    let (Some(uuid), Some(expected), Some(original)) = (
+        mobs.uuid(mob),
+        storage.save(mob),
+        state.original_villager.as_deref(),
+    ) else {
         return false;
     };
-    let Some(original) = state.original_villager.as_deref() else {
+    // Only use the original snapshot if this is still the same recruit state.
+    if read_state(mob).as_ref() != Some(state) {
         return false;
-    };
-    let Some(restored) = storage.restore(world, "minecraft:villager", original, position) else {
-        return false;
-    };
-    if mob.discard() {
-        crate::unit_counts::forget(world, mob);
-        crate::factions::remove_recruit_holder(world, mob);
-        ai::clear(mob.id());
-        if let Some(stacks) = STACKS.get() {
-            for item in state
-                .equipment
-                .iter()
-                .flatten()
-                .chain(state.arrow_stack().iter())
-                .chain(state.food_reserve.iter())
-                .chain(state.spare_equipment.iter())
-            {
-                if stacks
-                    .spawn(world, position, [0., 0.18, 0.], item)
-                    .is_none()
-                {
-                    moddedmc_api::error("recruits: equipped item failed to drop on dismissal");
-                }
-            }
-        }
-        return true;
     }
-    // Roll back the restoration if the source soldier couldn't be discarded.
-    if let Some(entities) = ENTITIES.get() {
-        let _ = entities.with_entity(world, restored, |entity| entity.discard());
+    let arrows = state.arrow_stack();
+    let drops: Vec<_> = state
+        .equipment
+        .iter()
+        .flatten()
+        .chain(arrows.iter())
+        .chain(&state.food_reserve)
+        .chain(&state.spare_equipment)
+        .map(Vec::as_slice)
+        .collect();
+    if !crate::unit_counts::commit_removal(world, uuid, |archive| {
+        replacement.restore_villager(world, mob, &expected, original, &drops, archive)
+    }) {
+        return false;
     }
-    moddedmc_api::error("recruits: restored source villager but failed to discard soldier");
-    false
+    crate::factions::remove_recruit_holder(world, mob);
+    ai::clear(mob.id());
+    true
 }
 
 /// Returns true if payroll removed the entity or its owner.
@@ -1263,12 +1318,22 @@ pub(crate) fn tick_payment(
                 saved
             }
             crate::config::NoPaymentAction::Disband => {
-                removed = disband(world, mob, &state);
+                removed = read_state(mob)
+                    .filter(|current| current.owner == Some(owner))
+                    .is_some_and(|current| disband(world, mob, &current));
                 removed
             }
             crate::config::NoPaymentAction::DisbandKeepTeam => {
                 let faction = crate::factions::faction_of(world, owner);
-                removed = disband_with_faction(world, mob, &state, faction);
+                removed = if faction.is_some() {
+                    read_state(mob)
+                        .filter(|current| current.owner == Some(owner))
+                        .is_some_and(|current| disband_with_faction(world, mob, &current, faction))
+                } else {
+                    read_state(mob)
+                        .filter(|current| current.owner == Some(owner))
+                        .is_some_and(|current| disband(world, mob, &current))
+                };
                 removed
             }
             crate::config::NoPaymentAction::Despawn => {
@@ -1321,10 +1386,7 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     };
     let price = u32::from(crate::config::hire_cost(class));
     let currency = hire_currency();
-    if !ctx.creative
-        && price != 0
-        && (ctx.stack.count() < price || held_id(&ctx.stack).as_deref() != Some(currency))
-    {
+    if !ctx.creative && price != 0 && held_id(&ctx.stack).as_deref() != Some(currency) {
         notify(
             Some(player),
             &format!(
@@ -1346,15 +1408,12 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         notify(Some(player), "Recruit limit reached");
         return BlockUseResult::Success;
     }
-    if !convert_villager(ctx.world, class, owner, source_id, source, None) {
+    if !journal_worksite_hire(ctx, player, class, owner, source_id, &source, price) {
         notify(
             Some(player),
             "Recruit conversion failed; villager unchanged",
         );
         return BlockUseResult::Fail;
-    }
-    if !ctx.creative && price != 0 {
-        ctx.stack.shrink(price);
     }
     notify(
         Some(player),
@@ -1366,57 +1425,158 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
-pub(crate) fn convert_villager(
-    world: World<'_>,
+fn journal_worksite_hire(
+    ctx: &mut UseBlock<'_>,
+    player: Entity<'_>,
     class: Class,
     owner: [u8; 16],
     source_id: i32,
-    source: Vec<u8>,
-    noble_group: Option<NobleGroup>,
+    snapshot: &[u8],
+    price: u32,
 ) -> bool {
-    let Some(entities) = ENTITIES.get() else {
+    let (Some(entities), Some(replacement)) = (ENTITIES.get(), MOB_REPLACEMENT.get()) else {
         return false;
     };
-    let (location, custom_name) = entities
-        .with_entity(world, source_id, |mob| {
-            (
-                mob.view().map(|view| view.position),
-                inherited_villager_name(&source, || mob.display_name()),
+    let Some(uuid) = publication_uuid(ctx.world) else {
+        return false;
+    };
+    let payment = if ctx.creative || price == 0 {
+        None
+    } else {
+        let Some(hand) = ctx.stack.read() else {
+            return false;
+        };
+        let held = ctx.stack.count();
+        let Some(after) = reduced_stack(&hand, held, price.min(held)) else {
+            return false;
+        };
+        Some((hand, after, price.saturating_sub(held)))
+    };
+    let world = ctx.world;
+    entities
+        .with_entity(world, source_id, |villager| {
+            let Some(view) = villager.view() else {
+                return false;
+            };
+            let position = view.position;
+            let name = inherited_villager_name(snapshot, || villager.display_name());
+            let mut state = Recruit::new_in_world(class, position, world);
+            state.original_villager = Some(snapshot.to_vec());
+            if !state.hire(owner, position) {
+                return false;
+            }
+            state.group = Some(owner);
+            crate::unit_counts::commit_hire(world, uuid, owner, |archive| {
+                replacement.replace_villager(
+                    world,
+                    villager,
+                    snapshot,
+                    mob_replacement::Spawn {
+                        uuid,
+                        kind: class.profile().id,
+                        position,
+                        state: &state.encode(),
+                        name: name.as_deref(),
+                    },
+                    crate::config::release_job_site(),
+                    payment.as_ref().map(|(expected, replacement, additional)| {
+                        (
+                            player,
+                            &mut ctx.stack,
+                            StackEdit {
+                                expected,
+                                replacement,
+                            },
+                            *additional,
+                        )
+                    }),
+                    archive,
+                )
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn publication_uuid(world: World<'_>) -> Option<[u8; 16]> {
+    let mut uuid = [0; 16];
+    for pair in uuid.as_chunks_mut::<2>().0 {
+        pair.copy_from_slice(&u16::try_from(world.random_int(65536)?).ok()?.to_be_bytes());
+    }
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    Some(uuid)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn journal_noble_hire(
+    ctx: &UseMob<'_>,
+    player: Entity<'_>,
+    class: Class,
+    owner: [u8; 16],
+    source: Option<(i32, Vec<u8>)>,
+    group: NobleGroup,
+    cost: u32,
+    stock: PayloadEdit<'_>,
+) -> bool {
+    let (Some(entities), Some(replacement), Some(uuid)) = (
+        ENTITIES.get(),
+        MOB_REPLACEMENT.get(),
+        publication_uuid(ctx.world),
+    ) else {
+        return false;
+    };
+    let hand = ctx.stack.read().unwrap_or_default();
+    let debit = if ctx.creative { 0 } else { cost };
+    let held = ctx.stack.count();
+    let Some(after) = reduced_stack(&hand, held, debit.min(held)) else {
+        return false;
+    };
+    let hire = |source: Option<(Entity<'_>, &[u8])>| {
+        let location = source.map_or(player, |(villager, _)| villager);
+        let Some(position) = location.view().map(|view| view.position) else {
+            return false;
+        };
+        let mut recruit = Recruit::new_in_world(class, position, ctx.world);
+        if !recruit.hire(owner, position) {
+            return false;
+        }
+        recruit.original_villager = source.map(|(_, snapshot)| snapshot.to_vec());
+        let name = source.and_then(|(villager, snapshot)| {
+            inherited_villager_name(snapshot, || villager.display_name())
+        });
+        prepare_noble_hire(&mut recruit, owner, group);
+        crate::unit_counts::commit_hire(ctx.world, uuid, owner, |archive| {
+            replacement.purchase(
+                ctx,
+                PayloadEdit {
+                    expected: stock.expected,
+                    replacement: stock.replacement,
+                },
+                StackEdit {
+                    expected: &hand,
+                    replacement: &after,
+                },
+                debit.saturating_sub(held),
+                source,
+                mob_replacement::Spawn {
+                    uuid,
+                    kind: class.profile().id,
+                    position,
+                    state: &recruit.encode(),
+                    name: name.as_deref(),
+                },
+                crate::config::release_job_site(),
+                archive,
             )
         })
-        .unwrap_or_default();
-    let Some(location) = location else {
-        return false;
     };
-    let mut state = Recruit::new_in_world(class, location, world);
-    state.original_villager = Some(source);
-    if !state.hire(owner, location) {
-        return false;
+    if let Some((id, snapshot)) = source {
+        entities
+            .with_entity(ctx.world, id, |villager| hire(Some((villager, &snapshot))))
+            .unwrap_or(false)
+    } else {
+        hire(None)
     }
-    state.group = Some(owner);
-    if let Some(group) = noble_group {
-        prepare_noble_hire(&mut state, owner, group);
-    }
-    let Some(new_id) = spawn_hired(world, &state, custom_name.as_deref()) else {
-        return false;
-    };
-    let removed = entities
-        .with_entity(world, source_id, |villager| {
-            is_villager_type(villager.type_id())
-                && villager.discard_villager(crate::config::release_job_site())
-        })
-        .unwrap_or(false);
-    if !removed {
-        let _ = entities.with_entity(world, new_id, |mob| {
-            crate::unit_counts::forget(world, mob);
-            mob.discard()
-        });
-        return false;
-    }
-    let _ = entities.with_entity(world, new_id, |mob| {
-        play_recruit_sound(world, mob, "minecraft:entity.villager.ambient", 1.0);
-    });
-    true
 }
 
 #[derive(Clone, Copy)]
@@ -1437,7 +1597,11 @@ fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
             | Class::SiegeEngineer
     ) {
         for _ in 0..4 {
-            state.gain_xp(crate::config::xp_threshold(), crate::config::xp_threshold());
+            state.gain_xp(
+                crate::config::xp_threshold(),
+                crate::config::xp_threshold(),
+                None,
+            );
         }
     }
 }
@@ -1478,8 +1642,7 @@ pub(crate) fn natural_snapshot(mob: Entity<'_>) -> Option<Vec<u8>> {
     (snapshot.len() <= 60_000).then_some(snapshot)
 }
 
-/// The same spawn-first/rollback path as manual worksite conversion. Keep
-/// the original villager inventory in the death salvage snapshot.
+/// Preserve the original villager inventory when a noble replaces it.
 pub(crate) fn spawn_natural_replacement(
     world: World<'_>,
     source_id: i32,
@@ -1488,56 +1651,42 @@ pub(crate) fn spawn_natural_replacement(
     snapshot: Vec<u8>,
     villager: bool,
 ) -> bool {
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+    let (Some(entities), Some(mobs), Some(replacement), Some(uuid)) = (
+        ENTITIES.get(),
+        MOBS.get(),
+        MOB_REPLACEMENT.get(),
+        publication_uuid(world),
+    ) else {
         return false;
     };
-    let name = if villager {
-        let name = entities
-            .with_entity(world, source_id, |mob| {
-                inherited_villager_name(&snapshot, || mob.display_name())
-            })
-            .flatten();
-        state.original_villager = Some(snapshot);
-        name
-    } else {
-        None
-    };
-    let Some(new_id) = spawn_hired(world, &state, name.as_deref()) else {
-        return false;
-    };
-    let removed = entities
-        .with_entity(world, source_id, |mob| {
-            mobs.uuid(mob) == Some(source_uuid)
-                && mobs.kind(mob).is_none()
-                && mob.flags() & ENTITY_ALIVE != 0
-                && mob.vehicle().is_none()
-                && mobs.passengers(mob).is_empty()
-                && if villager {
-                    mob.discard_villager(crate::config::release_job_site())
-                } else {
-                    mob.discard()
-                }
+    if villager {
+        state.original_villager = Some(snapshot.clone());
+    }
+    entities
+        .with_entity(world, source_id, |source| {
+            if mobs.uuid(source) != Some(source_uuid) {
+                return false;
+            }
+            let name = villager
+                .then(|| inherited_villager_name(&snapshot, || source.display_name()))
+                .flatten();
+            replacement.replace_root(
+                world,
+                source,
+                &snapshot,
+                mob_replacement::Spawn {
+                    uuid,
+                    kind: state.class.profile().id,
+                    position: state.anchor,
+                    state: &state.encode(),
+                    name: name.as_deref(),
+                },
+                villager && crate::config::release_job_site(),
+                None,
+                None,
+            )
         })
-        .unwrap_or(false);
-    if !removed {
-        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
-    }
-    removed
-}
-
-pub(crate) fn spawn_noble_hire(
-    world: World<'_>,
-    class: Class,
-    owner: [u8; 16],
-    location: [f64; 3],
-    group: NobleGroup,
-) -> bool {
-    let mut state = Recruit::new_in_world(class, location, world);
-    if !state.hire(owner, location) {
-        return false;
-    }
-    prepare_noble_hire(&mut state, owner, group);
-    spawn_hired(world, &state, None).is_some()
+        .unwrap_or(false)
 }
 
 pub(crate) fn hire_currency() -> &'static str {
@@ -1660,16 +1809,8 @@ fn advance_post(
     mut clear: impl FnMut(Pos) -> bool,
     surface: impl FnOnce(i32, i32) -> Option<i32>,
 ) -> Option<[f64; 3]> {
-    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
-    let [x, y, z] = [
-        unit[0] - yaw.sin() * pitch.cos() * distance,
-        unit[1] - pitch.sin() * distance,
-        unit[2] + yaw.cos() * pitch.cos() * distance,
-    ];
-    if ![x, y, z]
-        .iter()
-        .all(|n| n.is_finite() && n.abs() < 30_000_000.0)
-    {
+    let [x, y, z] = offset_along_look(unit, yaw, pitch, distance);
+    if !valid_formation_point([x, y, z]) {
         return None;
     }
     let pos = Pos {
@@ -1695,6 +1836,25 @@ fn advance_post(
         y
     };
     Some([x, f64::from(height), z])
+}
+
+fn offset_along_look(unit: [f64; 3], yaw: f32, pitch: f32, distance: f64) -> [f64; 3] {
+    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    [
+        unit[0] - yaw.sin() * pitch.cos() * distance,
+        unit[1] - pitch.sin() * distance,
+        unit[2] + yaw.cos() * pitch.cos() * distance,
+    ]
+}
+
+fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> f64 {
+    if crate::captain::mounted(world, mob, state) {
+        25.
+    } else if crate::siege::mounted(world, mob, state) {
+        20.
+    } else {
+        10.
+    }
 }
 
 // CommandEvents.java:183-190: army movement orders clear the current target.
@@ -1758,14 +1918,14 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Some(mobs)) = (ctx.mob, ctx.player, MOBS.get()) else {
         return UseResult::Fail;
     };
-    let Some(mut state) = read_state(mob) else {
+    let Some((expected, mut state)) = read_state_image(mob) else {
         return UseResult::Fail;
     };
     let Some(uuid) = mobs.uuid(player) else {
         return UseResult::Fail;
     };
     let held = held_id(&ctx.stack);
-    if let Some(result) = crate::special::answer(ctx, mob, player, &state, uuid) {
+    if let Some(result) = crate::special::answer(ctx, &expected, player, &state, uuid) {
         return result;
     }
     if state.owner.is_none() {
@@ -1774,10 +1934,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         }
         let cost = u32::from(state.cost);
         let currency = hire_currency();
-        if !ctx.creative
-            && cost != 0
-            && (held.as_deref() != Some(currency) || ctx.stack.count() < cost)
-        {
+        if !ctx.creative && cost != 0 && held.as_deref() != Some(currency) {
             notify(
                 Some(player),
                 &format!("Unhired recruit: {cost} {currency} required"),
@@ -1785,31 +1942,27 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         let home = mob.view().map_or(state.anchor, |view| view.position);
-        let previous = state.clone();
         if !state.hire(uuid, home) {
             return UseResult::Fail;
         }
         state.group = Some(uuid);
-        if !write_state(mob, &state) || !sync_equipment_attributes(mob, &state) {
-            let _ = write_state(mob, &previous);
-            let _ = sync_equipment_attributes(mob, &previous);
-            return UseResult::Fail;
-        }
         if !mobs.make_persistent(mob) {
-            if !write_state(mob, &previous) || !sync_equipment_attributes(mob, &previous) {
-                moddedmc_api::error("recruits: failed to restore state after persistence refusal");
-            }
             return UseResult::Fail;
         }
-        if !crate::unit_counts::transition(ctx.world, mob, &state) {
-            let _ = write_state(mob, &previous);
-            let _ = sync_equipment_attributes(mob, &previous);
-            notify(Some(player), "Recruit limit reached");
+        let Some(recruit_uuid) = mobs.uuid(mob) else {
+            return UseResult::Fail;
+        };
+        let hired = crate::unit_counts::commit_hire(ctx.world, recruit_uuid, uuid, |archive| {
+            commit_hand_inner(ctx, &expected, &state, cost, None, archive, true)
+        });
+        if !hired {
+            notify(
+                Some(player),
+                "Hire could not be committed or recruit limit reached",
+            );
             return UseResult::Success;
         }
-        if !ctx.creative && cost != 0 {
-            ctx.stack.shrink(cost);
-        }
+        let _ = sync_equipment_attributes(mob, &state);
         notify(
             Some(player),
             "Recruit hired. Click to follow; sneak-click for aggression",
@@ -1850,11 +2003,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Recruit wage balance is full");
             return UseResult::Success;
         }
-        if !write_state(mob, &state) {
+        if !commit_hand(ctx, &expected, &state, accepted, None, None) {
             return UseResult::Fail;
-        }
-        if !ctx.creative {
-            ctx.stack.shrink(accepted);
         }
         notify(
             Some(player),
@@ -1872,8 +2022,31 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return crate::special::load_parcel(ctx, mob, player, state);
     }
 
-    // Stock-client inventory substitute: only accept plain arrows, never
-    // silently strip effects or custom components from tipped/modified stacks.
+    if ctx.sneaking
+        && held
+            .as_deref()
+            .is_some_and(|id| crate::ammo::can_reserve(state.class, id))
+    {
+        let Some(stack) = ctx.stack.read() else {
+            return UseResult::Fail;
+        };
+        let limit = STACKS
+            .get()
+            .and_then(|api| api.info(&stack))
+            .map_or(0, |info| info.max_count);
+        if !state.stock_remainder(stack, limit) {
+            notify(Some(player), "Recruit ammunition reserve is full");
+            return UseResult::Success;
+        }
+        return if commit_hand(ctx, &expected, &state, ctx.stack.count(), None, None) {
+            notify(Some(player), "Stored ammunition");
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
+
+    // Ordinary plain-arrow handoff retains the legacy count reserve.
     if crate::config::require_arrows()
         && matches!(
             state.class,
@@ -1891,11 +2064,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Recruit arrow reserve is full");
             return UseResult::Success;
         }
-        if !write_state(mob, &state) {
+        if !commit_hand(ctx, &expected, &state, accepted, None, None) {
             return UseResult::Fail;
-        }
-        if !ctx.creative {
-            ctx.stack.shrink(accepted);
         }
         notify(
             Some(player),
@@ -1908,7 +2078,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         && let Some(id) = item_id(&bytes)
         && recruit_equipment_slot(state.class, &id, &bytes).is_some()
     {
-        return equip(ctx, mob, player, state);
+        return equip(ctx, mob, player, &expected, state);
     }
 
     if let Some(id) = held.as_deref() {
@@ -1963,11 +2133,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                     notify(Some(player), "Recruit food reserve is full");
                     return UseResult::Success;
                 }
-                if !write_state(mob, &state) {
+                if !commit_hand(ctx, &expected, &state, accepted, None, None) {
                     return UseResult::Fail;
-                }
-                if !ctx.creative {
-                    ctx.stack.shrink(accepted);
                 }
                 notify(
                     Some(player),
@@ -1997,27 +2164,21 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 }
             }
             state.eat(food.nutrition, food.saturation);
-            if !write_state(mob, &state) {
+            if !commit_hand(ctx, &expected, &state, 1, None, None) {
                 return UseResult::Fail;
             }
             crate::ai::apply_morale_effects(mob, &state);
             let _ = mobs.heal(mob, food.saturation);
-            if !ctx.creative {
-                ctx.stack.shrink(1);
-            }
             notify(Some(player), "Soldier fed and healed");
             return UseResult::Success;
         }
         if !crate::config::payment().enabled && id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
             state.adjust_morale(80);
-            if !write_state(mob, &state) {
+            if !commit_hand(ctx, &expected, &state, 1, None, None) {
                 return UseResult::Fail;
             }
             crate::ai::apply_morale_effects(mob, &state);
-            if !ctx.creative {
-                ctx.stack.shrink(1);
-            }
             notify(Some(player), "Upkeep paid; morale restored");
             return UseResult::Success;
         }
@@ -2359,6 +2520,88 @@ fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
     states.iter().all(|state| air_states.contains(state))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormationMode {
+    Player,
+    Follow,
+    Hold,
+    Face,
+    Forward,
+    Backward,
+    Move,
+}
+
+fn valid_formation_point(point: [f64; 3]) -> bool {
+    point
+        .iter()
+        .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
+}
+
+fn formation_height(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<i32> {
+    let column = [
+        pos,
+        Pos {
+            y: pos.y + 1,
+            ..pos
+        },
+        Pos {
+            y: pos.y + 2,
+            ..pos
+        },
+    ];
+    let mut states = [0; 3];
+    if !world.read(&column, &mut states) {
+        return None;
+    }
+    if formation_column_is_air(states, air) {
+        return Some(pos.y);
+    }
+    let y = world.surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::WORLD_SURFACE)?;
+    (0..3)
+        .all(|dy| {
+            world
+                .collision_shape(Pos { y: y + dy, ..pos })
+                .is_some_and(|shape| shape.is_empty())
+        })
+        .then_some(y)
+}
+
+fn geometric_median(points: &[[f64; 3]]) -> [f64; 3] {
+    let distance = |a: [f64; 3], b: [f64; 3]| {
+        (0..3)
+            .map(|axis| (a[axis] - b[axis]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let mut position = std::array::from_fn(|axis| {
+        points.iter().map(|point| point[axis]).sum::<f64>() / points.len() as f64
+    });
+    for _ in 0..100 {
+        let mut sum = [0.; 3];
+        let mut weights = 0.;
+        for point in points {
+            let distance = distance(position, *point);
+            if distance < 0.0001 {
+                continue;
+            }
+            let weight = 1. / distance;
+            for axis in 0..3 {
+                sum[axis] += point[axis] * weight;
+            }
+            weights += weight;
+        }
+        if weights == 0. {
+            break;
+        }
+        let next = sum.map(|coordinate| coordinate / weights);
+        if distance(position, next) < 0.0001 {
+            break;
+        }
+        position = next;
+    }
+    position
+}
+
 // FormationUtils.java:89-105: prefer a remembered free index, otherwise
 // assign the first free slot. V formation uses list order and does not
 // change the remembered index (539-553).
@@ -2381,12 +2624,12 @@ fn formation_member(
         && state.army_leader.is_none()
 }
 
-pub fn formation_command(
+pub(crate) fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
     color: Option<&str>,
     tight: bool,
-    follow: bool,
+    mode: FormationMode,
 ) -> i32 {
     let (Some(player), Some(formation)) = (command.player, Formation::parse(name)) else {
         command.reply("Formation orders require an online player and a named layout");
@@ -2407,10 +2650,13 @@ pub fn formation_command(
                 None => None,
             };
             let view = owner_entity.view()?;
-            let center = view.position;
+            let follow = mode == FormationMode::Follow;
+            let player_position = view.position;
             let (body_min, body_max) = owner_entity
                 .body()
-                .map_or((center, center), |body| (body.min, body.max));
+                .map_or((player_position, player_position), |body| {
+                    (body.min, body.max)
+                });
             let (min, max) = army_command_bounds(body_min, body_max);
             let content = moddedmc_api::content::require().ok()?;
             let air_states = [
@@ -2419,8 +2665,9 @@ pub fn formation_command(
                 content.state("minecraft:void_air")?,
             ];
             let mut members = Vec::new();
+            let mut forward_distance = 10_f64;
             for id in entities.entities_matching(world, min, max, -1, 0) {
-                if let Some((uuid, remembered)) = entities
+                if let Some((uuid, remembered, position, advance)) = entities
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
                         if mob.flags() & ENTITY_ALIVE == 0
@@ -2428,33 +2675,97 @@ pub fn formation_command(
                         {
                             return None;
                         }
-                        Some((mobs.uuid(mob)?, state.formation_index))
+                        let position = mob.view()?.position;
+                        if !valid_formation_point(position) {
+                            return None;
+                        }
+                        Some((
+                            mobs.uuid(mob)?,
+                            state.formation_index,
+                            position,
+                            if matches!(mode, FormationMode::Forward | FormationMode::Backward) {
+                                advance_distance(world, mob, &state)
+                            } else {
+                                10.
+                            },
+                        ))
                     })
                     .flatten()
                 {
-                    members.push((uuid, id, remembered));
+                    members.push((uuid, id, remembered, position));
+                    forward_distance = forward_distance.max(advance);
                 }
             }
             // Use deterministic UUID order for the source's greedy free-slot
             // assignment; the remembered index survives changes to the roster.
-            members.sort_unstable();
+            members.sort_unstable_by_key(|member| member.0);
             let count = members.len();
+            if count == 0 {
+                return Some((0, 0));
+            }
+            let median = || {
+                let positions: Vec<_> = members.iter().map(|member| member.3).collect();
+                geometric_median(&positions)
+            };
+            let saved = || crate::groups::formation_center(world, owner).unwrap_or_else(median);
+            let mut center = match mode {
+                FormationMode::Follow => [0.; 3],
+                FormationMode::Player => player_position,
+                FormationMode::Hold => median(),
+                FormationMode::Face => saved(),
+                FormationMode::Forward => {
+                    offset_along_look(saved(), view.yaw, view.pitch, forward_distance)
+                }
+                FormationMode::Backward => {
+                    offset_along_look(saved(), view.yaw, view.pitch, -forward_distance)
+                }
+                FormationMode::Move => {
+                    let [x, y, z] = player_position;
+                    let eye = [x, y + owner_entity.eye_height()?, z];
+                    let end = offset_along_look(eye, view.yaw, view.pitch, 200.);
+                    world
+                        .raycast(eye, end, Some(owner_entity.id()))?
+                        .0
+                        .map_or(end, |block| {
+                            [
+                                f64::from(block.x) + 0.5,
+                                f64::from(block.y),
+                                f64::from(block.z) + 0.5,
+                            ]
+                        })
+                }
+            };
+            if !valid_formation_point(center) {
+                return None;
+            }
+            if matches!(
+                mode,
+                FormationMode::Hold | FormationMode::Forward | FormationMode::Backward
+            ) {
+                center[1] = f64::from(formation_height(
+                    world,
+                    air_states,
+                    Pos {
+                        x: center[0] as i32,
+                        y: center[1] as i32,
+                        z: center[2] as i32,
+                    },
+                )?);
+            }
+            if !follow && !crate::groups::save_formation_center(world, owner, center) {
+                return None;
+            }
             let mut updated = 0;
-            let slots = formation.slots(
-                if follow { [0.; 3] } else { center },
-                if follow { 0. } else { view.yaw },
-                count,
-                tight,
-            );
+            let slots = formation.slots(center, if follow { 0. } else { view.yaw }, count, tight);
             let remembers = !matches!(formation, Formation::V);
             let mut free = vec![true; slots.len()];
-            for (uuid, id, remembered) in members {
+            for (uuid, id, remembered, _) in members {
                 let Some(index) = take_formation_slot(remembered.filter(|_| remembers), &mut free)
                 else {
                     break;
                 };
                 let slot = slots[index];
-                if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
+                if !valid_formation_point(slot) {
                     continue;
                 }
                 if follow {
@@ -2495,45 +2806,8 @@ pub fn formation_command(
                     y: slot[1] as i32,
                     z: slot[2] as i32,
                 };
-                let clear = |feet: Pos| {
-                    (0..3).all(|dy| {
-                        world
-                            .collision_shape(Pos {
-                                y: feet.y + dy,
-                                ..feet
-                            })
-                            .is_some_and(|shape| shape.is_empty())
-                    })
-                };
-                let column = [
-                    pos,
-                    Pos {
-                        y: pos.y + 1,
-                        ..pos
-                    },
-                    Pos {
-                        y: pos.y + 2,
-                        ..pos
-                    },
-                ];
-                let mut states = [0; 3];
-                if !world.read(&column, &mut states) {
+                let Some(y) = formation_height(world, air_states, pos) else {
                     continue;
-                }
-                let y = if formation_column_is_air(states, air_states) {
-                    pos.y
-                } else {
-                    let Some(y) = world.surface_height(
-                        pos.x,
-                        pos.z,
-                        moddedmc_api::abi::heightmap::WORLD_SURFACE,
-                    ) else {
-                        continue;
-                    };
-                    if !clear(Pos { y, ..pos }) {
-                        continue;
-                    }
-                    y
                 };
                 let anchor = if formation.block_aligned() {
                     [f64::from(pos.x), f64::from(y), f64::from(pos.z)]
@@ -2557,6 +2831,9 @@ pub fn formation_command(
                         }
                         if !write_state(mob, &state) {
                             return false;
+                        }
+                        if mode == FormationMode::Face {
+                            ai::request_face(world, mob, &state, view.yaw);
                         }
                         clear_movement_target(world, mob);
                         true
@@ -2678,6 +2955,15 @@ mod tests {
         for column in [[30, 0, 0], [0, 30, 0], [0, 0, 30]] {
             assert!(!formation_column_is_air(column, air));
         }
+    }
+
+    #[test]
+    fn formation_median_keeps_coincident_units_and_resists_an_outlier() {
+        let post = [12., 65., -4.];
+        assert_eq!(geometric_median(&[post]), post);
+        assert_eq!(geometric_median(&[post, post]), post);
+        let median = geometric_median(&[post, post, [42., 65., -4.]]);
+        assert!((median[0] - post[0]).abs() < 0.001);
     }
 
     #[test]
@@ -3272,6 +3558,29 @@ mod tests {
             assert!(mainhand_allowed(class, "minecraft:bow"));
             assert!(!mainhand_allowed(class, "minecraft:crossbow"));
         }
+    }
+
+    #[test]
+    fn partial_hand_debit_preserves_exact_components() {
+        let before = item("minecraft:arrow", 32);
+        let mut fields: Nbt = fastnbt::from_bytes(&before).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(Nbt::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Nbt::from([(
+                    "mark".into(),
+                    Value::String("recruit supplies".into()),
+                )])),
+            )])),
+        );
+        let before = fastnbt::to_bytes(&fields).unwrap();
+        let after = reduced_stack(&before, 32, 7).unwrap();
+        fields.insert("count".into(), Value::Int(25));
+        assert_eq!(fastnbt::from_bytes::<Nbt>(&after).unwrap(), fields);
+        assert_eq!(reduced_stack(&before, 32, 0).unwrap(), before);
+        assert!(reduced_stack(&before, 32, 32).unwrap().is_empty());
+        assert!(reduced_stack(&before, 32, 33).is_none());
     }
 
     #[test]

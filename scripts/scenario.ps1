@@ -278,7 +278,7 @@ try {
             }
             'start' { Start-Server }
             { $_ -in 'start-crash', 'recover-crash' } {
-                if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement|host_before_drop_entity_persist|host_after_drop_entity_persist|host_after_drop_retirement|host_before_transfer_commit|host_after_transfer_commit|host_before_transfer_retirement)$') {
+                if ($arg -notmatch '^(host_before_durable_commit|host_after_durable_commit|player_before_save_replace|host_before_checkpoint_retirement|host_before_drop_entity_persist|host_after_drop_entity_persist|host_after_drop_retirement|host_before_transfer_commit|host_after_transfer_commit|host_before_transfer_retirement|host_after_passenger_dismount_source)$') {
                     throw "unknown crash boundary: $arg"
                 }
                 Start-Server $arg -DuringRecovery:($_ -eq 'recover-crash')

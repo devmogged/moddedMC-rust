@@ -583,6 +583,7 @@ fn commit(
     snapshot: &InventorySnapshot,
     after: &[Vec<u8>],
     cell: CellEdit<'_>,
+    placement: bool,
 ) -> Option<bool> {
     if snapshot.slots.len() != 41 || after.len() != 41 || !store.placements_valid() {
         return None;
@@ -599,28 +600,28 @@ fn commit(
             replacement,
         })
         .collect();
-    Some(
+    let edit = ArchiveEdit {
+        key,
+        expected: before,
+        replacement: &replacement,
+        slots: &slots,
+        selected: Some(snapshot.selected),
+        selected_after: None,
+        cursor: Some(StackEdit {
+            expected: &snapshot.cursor,
+            replacement: &snapshot.cursor,
+        }),
+        item: None,
+    };
+    Some(if placement {
+        player_transactions::require_archive_placement_transfers()
+            .ok()?
+            .place(world, player, edit, cell)
+    } else {
         player_transactions::require_archive_cell_transfers()
             .ok()?
-            .compare(
-                world,
-                player,
-                ArchiveEdit {
-                    key,
-                    expected: before,
-                    replacement: &replacement,
-                    slots: &slots,
-                    selected: Some(snapshot.selected),
-                    selected_after: None,
-                    cursor: Some(StackEdit {
-                        expected: &snapshot.cursor,
-                        replacement: &snapshot.cursor,
-                    }),
-                    item: None,
-                },
-                cell,
-            ),
-    )
+            .compare(world, player, edit, cell)
+    })
 }
 
 fn empty_state(content: content::Content, waterlogged: bool) -> Option<u32> {
@@ -708,6 +709,7 @@ pub(super) fn place(
             replacement_state,
             replacement: Some(&nbt),
         },
+        true,
     )?;
     if committed {
         host.effects.play_sound(
@@ -787,6 +789,7 @@ pub(super) fn take(
             replacement_state: empty_state(content, placed.waterlogged)?,
             replacement: None,
         },
+        false,
     )?;
     if committed {
         if let Ok(mut views) = ACTIVE.try_lock() {

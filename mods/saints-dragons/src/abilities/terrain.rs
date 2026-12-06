@@ -361,7 +361,7 @@ fn imprint_depth(dx: i32, dz: i32) -> Option<i32> {
 }
 
 /// Cindervane.carveFireBodyImprint.
-pub(super) fn crash_imprint(world: World<'_>, position: [f64; 3]) {
+pub(super) fn crash_imprint(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     if !griefing(world) {
         return;
     }
@@ -382,7 +382,7 @@ pub(super) fn crash_imprint(world: World<'_>, position: [f64; 3]) {
                     && !is_air(state)
                     && !immune.contains(&Some(state))
                 {
-                    world.destroy(pos, true);
+                    world.break_block_as_entity(mob, pos, state, true);
                 }
             }
         }

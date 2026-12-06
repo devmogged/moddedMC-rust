@@ -5,7 +5,6 @@ use moddedmc_api::{
     content::World,
     effects::{self, EffectCategory, EffectInstance},
     entities::Entity,
-    interaction::{ItemUse, ItemUseStagePhase},
     items::{self, Item},
 };
 use std::collections::HashMap;
@@ -99,6 +98,22 @@ fn food_stack(nutrition: i32, modifier: f32) -> HashMap<String, Value> {
     ])
 }
 
+pub(super) fn on_consume_effect(id: &str, duration: i32, probability: f32) -> Value {
+    let effect = Value::Compound(HashMap::from([
+        ("id".into(), Value::String(id.into())),
+        ("duration".into(), Value::Int(duration)),
+        ("amplifier".into(), Value::Int(0)),
+        ("ambient".into(), Value::Byte(0)),
+        ("show_particles".into(), Value::Byte(1)),
+        ("show_icon".into(), Value::Byte(1)),
+    ]));
+    Value::List(vec![Value::Compound(HashMap::from([
+        ("type".into(), Value::String("apply_effects".into())),
+        ("probability".into(), Value::Float(probability)),
+        ("effects".into(), Value::List(vec![effect])),
+    ]))])
+}
+
 fn stew_stack() -> HashMap<String, Value> {
     let mut stack = food_stack(4, 0.3);
     let Some(Value::Compound(components)) = stack.get_mut("components") else {
@@ -106,6 +121,12 @@ fn stew_stack() -> HashMap<String, Value> {
     };
     if let Some(Value::Compound(food)) = components.get_mut("minecraft:food") {
         food.insert("can_always_eat".into(), Value::Byte(1));
+    }
+    if let Some(Value::Compound(consumable)) = components.get_mut("minecraft:consumable") {
+        consumable.insert(
+            "on_consume_effects".into(),
+            on_consume_effect(REPELLENT, 24000, 1.),
+        );
     }
     components.insert("minecraft:max_stack_size".into(), Value::Int(1));
     components.insert(
@@ -120,18 +141,6 @@ fn stew_stack() -> HashMap<String, Value> {
 
 fn repellent_tick(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
     true
-}
-
-fn repellent_duration(item: &str, phase: ItemUseStagePhase) -> Option<i32> {
-    (item == STEW && phase == ItemUseStagePhase::Finish).then_some(24000)
-}
-
-pub(super) fn finish_food(ctx: &ItemUse<'_, ItemUseStagePhase>) {
-    if let Some(player) = ctx.player
-        && let Some(duration) = repellent_duration(ctx.item, ctx.phase)
-    {
-        player.add_effect(REPELLENT, duration, 0, false, true);
-    }
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -173,6 +182,37 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 #[cfg(test)]
+pub(super) fn assert_consume_effect(
+    consumable: &super::MobNbt,
+    id: &str,
+    duration: i32,
+    probability: f32,
+) {
+    let Value::List(groups) = &consumable["on_consume_effects"] else {
+        panic!("on_consume_effects")
+    };
+    let [Value::Compound(group)] = groups.as_slice() else {
+        panic!("apply effects group")
+    };
+    assert_eq!(group["type"], Value::String("apply_effects".into()));
+    assert_eq!(group["probability"], Value::Float(probability));
+    let Value::List(effects) = &group["effects"] else {
+        panic!("effects")
+    };
+    assert_eq!(
+        effects,
+        &[Value::Compound(HashMap::from([
+            ("id".into(), Value::String(id.into())),
+            ("duration".into(), Value::Int(duration)),
+            ("amplifier".into(), Value::Int(0)),
+            ("ambient".into(), Value::Byte(0)),
+            ("show_particles".into(), Value::Byte(1)),
+            ("show_icon".into(), Value::Byte(1)),
+        ]))]
+    );
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -196,21 +236,10 @@ mod tests {
             panic!("remainder")
         };
         assert_eq!(remainder["id"], Value::String("minecraft:bowl".into()));
-        for phase in [
-            ItemUseStagePhase::Start,
-            ItemUseStagePhase::Tick,
-            ItemUseStagePhase::Release,
-        ] {
-            assert_eq!(repellent_duration(STEW, phase), None);
-        }
-        assert_eq!(
-            repellent_duration(STEW, ItemUseStagePhase::Finish),
-            Some(24000)
-        );
-        assert_eq!(
-            repellent_duration("minecraft:bread", ItemUseStagePhase::Finish),
-            None
-        );
+        let Value::Compound(consumable) = &c["minecraft:consumable"] else {
+            panic!("consumable")
+        };
+        assert_consume_effect(consumable, "alexsmobs:mosquito_repellent", 24000, 1.);
         let recipe: serde_json::Value = serde_json::from_str(include_str!(
             "../resources/data/alexsmobs/recipe/mosquito_repellent_stew.json"
         ))

@@ -6,44 +6,35 @@ wait 3
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 125 1035.5
-cmd forceload add 1000 1000 1060 1060
-wait 12
-cmd fill 1000 99 1000 1060 99 1060 minecraft:stone
+cmd tp tester 1032.5 249 1035.5
+cmd forceload add 1024 1024 1039 1055
+await-cmd 60 ^Test passed && execute if loaded 1024 223 1024 if loaded 1024 223 1040
+cmd fill 1024 223 1024 1039 223 1039 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-# Clear the entire launch and pursuit volume regardless of the generated terrain.
-# Each slab stays below the 32,768-block fill limit.
-cmd fill 1000 100 1000 1060 107 1060 minecraft:air
-await 30 Successfully filled|No blocks were filled
-cmd fill 1000 108 1000 1060 115 1060 minecraft:air
-await 30 Successfully filled|No blocks were filled
-cmd fill 1000 116 1000 1060 123 1060 minecraft:air
-await 30 Successfully filled|No blocks were filled
-cmd fill 1000 124 1000 1060 131 1060 minecraft:air
-await 30 Successfully filled|No blocks were filled
-cmd fill 1000 132 1000 1060 139 1060 minecraft:air
-await 30 Successfully filled|No blocks were filled
-cmd fill 1000 140 1000 1060 147 1060 minecraft:air
+cmd fill 1024 223 1040 1039 223 1055 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd time set midnight
-cmd saintsdragons spawn cindervane 1025 100 1025
+cmd saintsdragons spawn cindervane 1032 224 1026
 await 30 saintsdragons:cindervane: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add steer_probe
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1032,y=224,z=1026,distance=..3,sort=nearest,limit=1] add steer_probe
+cmd tp @e[tag=steer_probe,limit=1] 1032.5 224 1026.5 0 -58
 await-cmd 10 Ravager has the following entity data: 1b$ && data get entity @e[tag=steer_probe,limit=1] OnGround
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["steer_target"]}
+cmd summon minecraft:husk 1032.5 249 1036.5 {NoAI:1b,NoGravity:1b,Tags:["steer_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
 cmd damage @e[tag=steer_probe,limit=1] 1 minecraft:mob_attack by @e[tag=steer_target,limit=1]
 await 10 Applied 1 damage to Ravager
-await-cmd 30 ^Test passed && execute if entity @e[tag=steer_probe,x=1000,y=104,z=1000,dx=60,dy=35,dz=60,nbt={NoGravity:1b},limit=1]
+await-cmd 45 ^Test passed && execute if entity @e[tag=steer_probe,x=1024,y=228,z=1024,dx=15,dy=35,dz=31,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=steer_target]
 cmd kill @e[tag=steer_probe]
-cmd saintsdragons spawn volitans 1025 100 1025
+cmd saintsdragons spawn volitans 1032 224 1026
 await 30 saintsdragons:volitans: spawned
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add steer_probe
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},x=1032,y=224,z=1026,distance=..3,sort=nearest,limit=1] add steer_probe
+cmd tp @e[tag=steer_probe,limit=1] 1032.5 224 1026.5 0 -58
 await-cmd 10 Ravager has the following entity data: 1b$ && data get entity @e[tag=steer_probe,limit=1] OnGround
-cmd summon minecraft:iron_golem 1025.5 125 1045.5 {NoAI:1b,NoGravity:1b,Health:100.0f,Tags:["steer_target"]}
+cmd summon minecraft:husk 1032.5 249 1036.5 {NoAI:1b,NoGravity:1b,Tags:["steer_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
 cmd damage @e[tag=steer_probe,limit=1] 1 minecraft:mob_attack by @e[tag=steer_target,limit=1]
-await 10 Applied 1 damage to Ravager
-await-cmd 30 ^Test passed && execute if entity @e[tag=steer_probe,x=1000,y=104,z=1000,dx=60,dy=35,dz=60,nbt={NoGravity:1b},limit=1]
+# Volitans can evade and veto this hit before damage while it takes off.
+await 10 Applied 1 damage to Ravager|Target is invulnerable to the given damage type
+await-cmd 45 ^Test passed && execute if entity @e[tag=steer_probe,x=1024,y=228,z=1024,dx=15,dy=35,dz=31,nbt={NoGravity:1b},limit=1]
 cmd kill @e[tag=steer_target]
 cmd kill @e[tag=steer_probe]
 reject (?i)panic|panicked

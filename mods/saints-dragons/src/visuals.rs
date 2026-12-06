@@ -168,8 +168,6 @@ pub(crate) fn display_tick(world: World<'_>) -> u64 {
 }
 
 /// HurtAbility's one-shot overlay, using the released adult animation lengths.
-// shortcut: the clip protocol can only select one animation, so hurt temporarily
-// replaces the movement/sleep clip instead of blending an overlay controller.
 pub fn hurt_reaction(world: World<'_>, mob: Entity<'_>, kind: &str) {
     if !cfg!(feature = "original-assets") {
         return;
@@ -551,7 +549,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let Some(view) = mob.view() else { return };
-    crate::particles::flight_dust(world, mob, view);
+    crate::particles::flight_effects(world, mob, view, None);
     let now = display_tick(world);
     crate::audio::tick(world, mob, view, tick_count());
     let attack = crate::combat::active_attack(mob);
@@ -565,8 +563,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         tail_bank,
     );
     draw(world, mob, "cindervane", view, &descriptions, |pose| {
-        let clip = hurt_clip(mob.id(), now)
-            .or_else(|| crate::baby::cindervane_eating_clip(mob.id()))
+        let clip = crate::baby::cindervane_eating_clip(mob.id())
             .or_else(|| crate::roost::sleep_clip(mob.id()))
             .or_else(|| crate::combat::sit_clip(mob))
             .unwrap_or_else(|| {
@@ -591,7 +588,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     }
                 }
             });
-        clip.into()
+        layered_interaction("cindervane", clip, None, hurt_clip(mob.id(), now))
     });
 }
 
@@ -658,13 +655,13 @@ pub(crate) fn tick_species_layered(
     species: &str,
     view: EntityView,
     clip: &'static str,
-    mut layers: Option<AnimationLayers>,
+    layers: Option<AnimationLayers>,
 ) {
     if mob.flags() & ENTITY_ALIVE == 0 {
         return;
     }
     if matches!(species, "raevyx" | "ignivorus" | "volitans") {
-        crate::particles::flight_dust(world, mob, view);
+        crate::particles::flight_effects(world, mob, view, Some(clip));
     }
     if matches!(species, "ignivorus" | "baby_ignivorus") {
         crate::multipart::tick(
@@ -733,15 +730,45 @@ pub(crate) fn tick_species_layered(
             } else {
                 None
             };
-        let interaction = hurt_clip(mob.id(), now).or(eat);
-        if let Some(layers) = &mut layers {
-            layers.interaction = interaction.or(layers.interaction);
-        }
-        RigAnimation {
-            clip: interaction.unwrap_or(clip),
-            layers,
-        }
+        layered_interaction(species, clip, layers, hurt_clip(mob.id(), now).or(eat))
     });
+}
+
+fn layered_interaction(
+    species: &str,
+    clip: &'static str,
+    layers: Option<AnimationLayers>,
+    interaction: Option<&'static str>,
+) -> RigAnimation {
+    let layers = layers
+        .or_else(|| {
+            (matches!(
+                species,
+                "cindervane" | "atroxiia" | "ignivorus" | "nulljaw" | "raevyx" | "stegonaut"
+            ))
+            .then_some(AnimationLayers {
+                movement: Some(clip),
+                ..AnimationLayers::default()
+            })
+        })
+        .map(|mut layers| {
+            layers.interaction = interaction.or(layers.interaction);
+            layers
+        });
+    RigAnimation {
+        // Older staged packs without controller descriptors still have a clip.
+        clip: interaction.unwrap_or(clip),
+        layers,
+    }
+}
+
+#[test]
+fn nulljaw_hurt_keeps_the_active_flight_clip() {
+    let animation = layered_interaction("nulljaw", "glide", None, Some("hurt"));
+    let layers = animation.layers.unwrap();
+    assert_eq!(layers.movement, Some("glide"));
+    assert_eq!(layers.interaction, Some("hurt"));
+    assert_eq!(animation.clip, "hurt");
 }
 
 fn draw(

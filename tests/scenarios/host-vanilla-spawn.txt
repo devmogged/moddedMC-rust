@@ -15,7 +15,13 @@ await abi vanilla spawn reason=13 passed=true
 cmd summon minecraft:pig 3007.5 300 3007.5 {PersistenceRequired:1b}
 wait 3
 bot cmd abi_vanilla_spawn
-await abi vanilla spawn count=1 ticked=true equipped=true
+await abi vanilla spawn count=1 ticked=true equipped=true logical=0
+bot cmd abi_patrol_spawn
+await abi vanilla spawn reason=15 passed=true
+await abi logical spawn reason=15 passed=true
+await abi patrol spawn passed=true
+bot cmd abi_vanilla_spawn
+await abi vanilla spawn count=2 ticked=true equipped=true logical=1
 stop
 start
 botstart tester
@@ -23,5 +29,5 @@ await 15 \[bot\] joined as tester
 cmd tp tester 3002.5 300 3002.5
 wait 5
 bot cmd abi_vanilla_spawn
-await abi vanilla spawn count=0 ticked=false equipped=true
+await abi vanilla spawn count=0 ticked=false equipped=true logical=0
 stop

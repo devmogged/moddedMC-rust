@@ -102,6 +102,8 @@ fn container_trigger(kind: Variant) -> &'static str {
         "lootr:barrel" => "lootr:barrel_opened",
         "lootr:shulker_box" => "lootr:shulker_opened",
         "lootr:decorated_pot" => "lootr:pot_opened",
+        "lootr:suspicious_sand" => "lootr:sand_brushed",
+        "lootr:suspicious_gravel" => "lootr:gravel_brushed",
         id => id,
     }
 }
@@ -109,8 +111,17 @@ fn container_trigger(kind: Variant) -> &'static str {
 /// Only the first actual open of an owner's claim fires the criterion.
 /// Sneak-use clears a visual marker, not the claim.
 pub(crate) fn opened(runtime: crate::Runtime, world: World<'_>, player: Entity<'_>, kind: Variant) {
+    opened_trigger(runtime, world, player, container_trigger(kind));
+}
+
+pub(crate) fn opened_trigger(
+    runtime: crate::Runtime,
+    world: World<'_>,
+    player: Entity<'_>,
+    trigger: &str,
+) {
     let mobs = runtime.api.mobs;
-    mobs.fire_criterion_trigger(player, container_trigger(kind), "{}");
+    mobs.fire_criterion_trigger(player, trigger, "{}");
     if let Some(count) = increment_native(runtime, world, player) {
         mobs.fire_criterion_trigger(player, "lootr:score", &format!(r#"{{"score":{count}}}"#));
     } else {
@@ -158,6 +169,8 @@ mod tests {
                 "lootr:oxidized_copper_chest",
                 "lootr:shulker_opened",
                 "lootr:pot_opened",
+                "lootr:sand_brushed",
+                "lootr:gravel_brushed",
             ]
         );
         assert!(ids.iter().all(|id| TRIGGERS.contains(id)));

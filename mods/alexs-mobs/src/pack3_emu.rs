@@ -207,21 +207,24 @@ fn hatch_animal_egg(hit: ProjectileImpact<'_>, kind: &str) {
     if kind != KIND {
         let _ = hit.projectile.broadcast_event(3);
     }
+    let _ = hit.projectile.broadcast_event(3);
+    if hit.projectile.discard() {
+        hatch_eggs_at(hit.world, kind, hit.position);
+    }
+}
+
+pub(super) fn hatch_eggs_at(world: World<'_>, kind: &str, position: [f64; 3]) {
     let count = if kind == KIND {
         emu_hatch_count(super::random(8), super::random(32))
     } else {
         cockroach_hatch_count(super::random(3))
     };
-    let _ = hit.projectile.broadcast_event(3);
-    if !hit.projectile.discard() {
-        return;
-    }
     let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
         return;
     };
     for _ in 0..count {
-        if let Some(id) = mobs.spawn(hit.world, kind, hit.position) {
-            entities.with_entity(hit.world, id, |baby| {
+        if let Some(id) = mobs.spawn(world, kind, position) {
+            entities.with_entity(world, id, |baby| {
                 mobs.set_age(baby, -24000);
                 if kind == KIND {
                     super::pack3::set_emu_egg_variant(baby);

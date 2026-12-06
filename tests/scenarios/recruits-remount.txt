@@ -3,7 +3,7 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1036 1036
-wait 2
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
@@ -18,7 +18,7 @@ cmd item replace entity alice hotbar.0 with minecraft:emerald 4
 wait 1
 bot hotbar 0
 bot use 1025 101 1025
-await 15 Recruited a recruits:recruit for 4 emeralds
+await 15 Recruited a recruits:recruit for 4 minecraft:emerald
 bot cmd recruits hold
 await 15 Order hold: updated 1/1
 cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add remount_soldier

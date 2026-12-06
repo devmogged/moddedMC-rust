@@ -1,0 +1,20 @@
+# Stage mods/chunky/tests/auto-resume.json as config/port-chunky/chunky.json
+# in the new scenario RunDir before starting.
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+cmd chunky center 8000 8800
+cmd chunky radius 32
+cmd chunky limit 1
+cmd chunky start
+await 5 Task started for minecraft:overworld
+cmd chunky pause minecraft:overworld
+await 5 Task paused for minecraft:overworld
+stop
+start
+await 10 Task continuing for minecraft:overworld
+cmd chunky limit 0
+await 5 Rate limit disabled for minecraft:overworld
+await 30 Task finished for minecraft:overworld. Processed: 25 chunks
+reject (?i)panicked
+stop

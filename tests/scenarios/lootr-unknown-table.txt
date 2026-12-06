@@ -14,7 +14,7 @@ cmd data merge block 1025 100 1025 {LootTable:"lootr:tests/nonexistent",LootTabl
 cmd item replace entity alice hotbar.0 with minecraft:diamond 1
 wait 1
 bot use 1025 100 1025
-await 5 Lootr could not resolve or generate loot table.*lootr:tests/nonexistent
+await 5 Lootr could not resolve loot table.*lootr:tests/nonexistent
 await 5 \[bot\] chat:.*Lootr could not load loot from table.*lootr:tests/nonexistent
 bot expect slot 36 minecraft:diamond 1
 wait 0.5

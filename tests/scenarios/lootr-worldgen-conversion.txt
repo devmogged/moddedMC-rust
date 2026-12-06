@@ -13,8 +13,7 @@ cmd execute if block -1366 61 -1748 lootr:chest
 wait 0.5
 expect Test passed
 cmd data get block -1366 61 -1748
-wait 0.5
-expect-all minecraft:chests/desert_pyramid && -7998302341382694282 && LootrId && lootr:chest
+await 5 ^-1366, 61, -1748 has the following block data: (?=.*minecraft:chests/desert_pyramid)(?=.*-7998302341382694282)(?=.*LootrId)(?=.*lootr:chest)
 bot quit
 stop
 start
@@ -24,8 +23,7 @@ cmd execute if block -1366 61 -1748 lootr:chest
 wait 0.5
 expect Test passed
 cmd data get block -1366 61 -1748
-wait 0.5
-expect-all minecraft:chests/desert_pyramid && -7998302341382694282 && LootrId && lootr:chest
+await 5 ^-1366, 61, -1748 has the following block data: (?=.*minecraft:chests/desert_pyramid)(?=.*-7998302341382694282)(?=.*LootrId)(?=.*lootr:chest)
 reject \[bot\] error:|panicked
 bot quit
 stop

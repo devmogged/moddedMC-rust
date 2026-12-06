@@ -32,6 +32,27 @@ pub struct RecipeMatch {
     pub serializer: String,
 }
 
+/// Recipe types covered by the live fixed-input catalog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecipeKind {
+    Crafting,
+    Smelting,
+    Blasting,
+    Smoking,
+    Smithing,
+}
+
+#[derive(Debug)]
+pub struct RecipeDefinition {
+    pub id: String,
+    pub kind: RecipeKind,
+    /// The width and height of a shaped recipe, if applicable.
+    pub shape: Option<(u8, u8)>,
+    /// Row-major cells for shaped recipes. An absent cell must be empty.
+    /// A definition without any cells is a special recipe.
+    pub ingredients: Vec<Option<Vec<String>>>,
+}
+
 /// Ingredient alternatives and effective remainder for an original grid cell.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct PlacementCell {
@@ -143,6 +164,85 @@ pub struct Finished {
 pub type OnFinish = fn(&Finish<'_>) -> Option<Finished>;
 static ON_FINISH: OnceLock<OnFinish> = OnceLock::new();
 
+pub struct NativeRecipe<'a> {
+    pub serializer: &'a str,
+    pub recipe: &'a str,
+    pub width: u8,
+    pub height: u8,
+    /// Row-major saved stacks, with empty slices for empty slots.
+    pub grid: Vec<&'a [u8]>,
+}
+
+/// Match and assemble without changing the inputs or other game state.
+pub type OnMatch = fn(&NativeRecipe<'_>) -> Option<Finished>;
+static ON_MATCH: OnceLock<OnMatch> = OnceLock::new();
+
+fn register_matchers(
+    registry: &mut Registry<'_>,
+    serializers: &[(&str, Option<&str>)],
+    on_match: OnMatch,
+    register: unsafe extern "C" fn(abi::Reg, abi::Str, abi::Str, abi::CraftingMatchFn) -> i32,
+) -> Result<(), RegistrationError> {
+    ON_MATCH
+        .set(on_match)
+        .map_err(|_| RegistrationError::DuplicateId)?;
+    for &(serializer, required_item) in serializers {
+        // SAFETY: the caller read the size-checked field and the inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            register(
+                registry.reg,
+                serializer.into(),
+                required_item.unwrap_or_default().into(),
+                dispatch_match,
+            )
+        })?;
+    }
+    Ok(())
+}
+
+unsafe extern "C" fn dispatch_match(
+    serializer: abi::Str,
+    recipe: abi::Str,
+    width: u8,
+    height: u8,
+    grid: *const abi::Str,
+    out: abi::Sink,
+) -> bool {
+    guard("native crafting match", false, || {
+        let Some(on_match) = ON_MATCH.get() else {
+            return false;
+        };
+        // SAFETY: the host borrows two IDs and width * height stack views for this call.
+        let input = unsafe {
+            NativeRecipe {
+                serializer: serializer.str(),
+                recipe: recipe.str(),
+                width,
+                height,
+                grid: std::slice::from_raw_parts(grid, usize::from(width) * usize::from(height))
+                    .iter()
+                    .map(|slot| slot.bytes())
+                    .collect(),
+            }
+        };
+        let Some(finished) = on_match(&input) else {
+            return false;
+        };
+        emit_finished(&finished, out);
+        true
+    })
+}
+
+fn emit_finished(finished: &Finished, out: abi::Sink) {
+    // SAFETY: the host copies each value before the sink returns.
+    unsafe {
+        (out.put)(out.ctx, 0, abi::Str::new(&finished.result));
+        for (slot, stack) in &finished.remainders {
+            (out.put)(out.ctx, *slot as u64 + 1, abi::Str::new(stack));
+        }
+    }
+}
+
 fn register_finishers(
     registry: &mut Registry<'_>,
     recipes: &[&str],
@@ -194,13 +294,7 @@ unsafe extern "C" fn dispatch_finish(
         let Some(finished) = on_finish(&finish) else {
             return false;
         };
-        // SAFETY: the host copies each value before the sink returns.
-        unsafe {
-            (out.put)(out.ctx, 0, abi::Str::new(&finished.result));
-            for (slot, stack) in &finished.remainders {
-                (out.put)(out.ctx, *slot as u64 + 1, abi::Str::new(stack));
-            }
-        }
+        emit_finished(&finished, out);
         true
     })
 }
@@ -320,6 +414,42 @@ unsafe extern "C" fn matched_choice(ctx: *mut std::ffi::c_void, key: u64, value:
     }
 }
 
+unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+    // SAFETY: the caller lends a local Vec and the host lends the buffer during the call.
+    let (recipes, value) = unsafe { (&mut *ctx.cast::<Vec<RecipeDefinition>>(), value.bytes()) };
+    if key == 0 {
+        let [kind, width, height, cells, id @ ..] = value else {
+            return;
+        };
+        let kind = match kind {
+            0 => RecipeKind::Crafting,
+            1 => RecipeKind::Smelting,
+            2 => RecipeKind::Blasting,
+            3 => RecipeKind::Smoking,
+            4 => RecipeKind::Smithing,
+            _ => return,
+        };
+        let Ok(id) = std::str::from_utf8(id) else {
+            return;
+        };
+        recipes.push(RecipeDefinition {
+            id: id.to_owned(),
+            kind,
+            shape: (*width != 0 && *height != 0).then_some((*width, *height)),
+            ingredients: vec![Some(Vec::new()); usize::from(*cells)],
+        });
+    } else if let Some(cell) = recipes
+        .last_mut()
+        .and_then(|recipe| recipe.ingredients.get_mut((key - 1) as usize))
+    {
+        if value.is_empty() {
+            *cell = None;
+        } else if let (Some(alternatives), Ok(id)) = (cell, std::str::from_utf8(value)) {
+            alternatives.push(id.to_owned());
+        }
+    }
+}
+
 fn collect_choices(
     limit: u16,
     needs_menu: bool,
@@ -350,6 +480,13 @@ fn collect_choices(
 }
 
 impl Crafting {
+    pub fn menu_context(self, player: Player<'_>) -> Option<u64> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, menu_context))?;
+        // SAFETY: the appended field is present and the player is borrowed for the call.
+        let token = unsafe { ((&raw const (*table).menu_context).read())(player.raw) };
+        (token != 0).then_some(token)
+    }
+
     /// Query the native anvil without consuming inputs or experience.
     pub fn anvil_result(
         self,
@@ -521,6 +658,67 @@ impl Crafting {
         // SAFETY: the size check covers this field.
         let register = unsafe { (&raw const (*table).finish_packaged_recipe).read() };
         register_finishers(registry, recipes, on_finish, register)
+    }
+
+    pub fn require_native_serializers(self) -> Result<(), InterfaceUnavailable> {
+        self.native_serializers().map(|_| ())
+    }
+
+    fn native_serializers(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_native_serializer))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_native_serializer",
+                version: 1,
+            })
+    }
+
+    /// Register the serializers named by a datapack recipe's type. A required item
+    /// lets the host skip the callback when that item is absent from the grid.
+    pub fn register_native_serializers(
+        self,
+        registry: &mut Registry<'_>,
+        serializers: &[(&str, Option<&str>)],
+        on_match: OnMatch,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .native_serializers()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is covered by the table size check.
+        let register = unsafe { (&raw const (*table).register_native_serializer).read() };
+        register_matchers(registry, serializers, on_match, register)
+    }
+
+    fn native_exact_remainders(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(
+                abi::CraftingV1,
+                register_native_serializer_exact
+            ))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_native_serializer_exact",
+                version: 1,
+            })
+    }
+
+    pub fn require_native_exact_remainders(self) -> Result<(), InterfaceUnavailable> {
+        self.native_exact_remainders().map(|_| ())
+    }
+
+    /// Register native recipes whose callback supplies every nonempty remainder.
+    /// Omitted cells are consumed without returning an item.
+    pub fn register_native_serializers_exact(
+        self,
+        registry: &mut Registry<'_>,
+        serializers: &[(&str, Option<&str>)],
+        on_match: OnMatch,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .native_exact_remainders()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is covered by the table size check.
+        let register = unsafe { (&raw const (*table).register_native_serializer_exact).read() };
+        register_matchers(registry, serializers, on_match, register)
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
@@ -846,6 +1044,28 @@ impl Crafting {
     }
 
     /// The actual placed Crafter opened in the stock-client Crafter menu.
+    pub fn require_recipe_catalog(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, recipe_catalog))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CRAFTING,
+                version: 1,
+            })
+    }
+
+    /// Collect one coherent snapshot of the active fixed-input recipe catalog.
+    pub fn recipe_catalog(self) -> Option<Vec<RecipeDefinition>> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, recipe_catalog))?;
+        let mut recipes = Vec::<RecipeDefinition>::new();
+        let out = abi::Sink {
+            ctx: (&raw mut recipes).cast(),
+            put: collect_definition,
+        };
+        // SAFETY: the field exists and the sink borrows this local vector synchronously.
+        unsafe { ((&raw const (*table).recipe_catalog).read())(out) }.then_some(recipes)
+    }
+
     /// Does not treat an ordinary player crafting grid as an automated machine.
     pub fn current_machine_choices(self, player: Player<'_>, limit: u16) -> Option<RecipeChoices> {
         if !(1..=MAX_CRAFTING_CHOICES).contains(&limit) {

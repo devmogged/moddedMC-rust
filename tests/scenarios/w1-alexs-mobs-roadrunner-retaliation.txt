@@ -1,4 +1,4 @@
-# The struck road alerts an idle member; only that second road can damage the attacker.
+# The struck road immediately starts an idle ally's retaliation goal.
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
@@ -18,14 +18,12 @@ cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},limit=1] add hit_r
 cmd alexsmobs roadrunner 1028 105 1027
 await 15 Roadrunner spawned:
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,limit=1] add ally_road
-cmd data merge entity @e[tag=ally_road,limit=1] {NoAI:1b}
 cmd summon minecraft:pig 1025.5 105 1028.5 {NoAI:1b,Tags:["attacker"]}
 cmd damage @e[tag=hit_road,limit=1] 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
 await 15 Applied 1 damage to Chicken
-await-cmd 5 following entity data: .*Target:.* && data get entity @e[tag=ally_road,limit=1] data."alexsmobs:roadrunner_alert"
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=ally_road,limit=1] data.moddedmc.state[64]
 cmd kill @e[tag=hit_road,limit=1]
 cmd data merge entity @e[tag=attacker,limit=1] {Health:10.0f}
-cmd data merge entity @e[tag=ally_road,limit=1] {NoAI:0b}
 await-cmd 10 following entity data: [2468](?:\.0)?f && data get entity @e[tag=attacker,limit=1] Health
 # A fresh direct attacker behind solid blocks must alert before it is visible.
 cmd kill @e[tag=ally_road]
@@ -36,7 +34,7 @@ cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,tag=
 cmd alexsmobs roadrunner 1028 105 1027
 await 15 Roadrunner spawned:
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,tag=!ally_road,tag=!hidden_road,limit=1] add hidden_ally
-cmd data merge entity @e[tag=hidden_ally,limit=1] {NoAI:1b}
+cmd attribute @e[tag=hidden_ally,limit=1] minecraft:movement_speed base set 0
 cmd fill 1024 105 1029 1026 108 1031 minecraft:stone
 await 15 Successfully filled
 cmd fill 1025 105 1030 1025 107 1030 minecraft:air
@@ -45,17 +43,18 @@ cmd summon minecraft:pig 1025.5 105 1030.5 {NoAI:1b,Tags:["hidden_attacker"]}
 cmd tp @e[tag=hidden_road,limit=1] 1025.5 105 1027.5
 cmd damage @e[tag=hidden_road,limit=1] 1 minecraft:mob_attack by @e[tag=hidden_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
-await-cmd 5 following entity data: .*Target:.* && data get entity @e[tag=hidden_ally,limit=1] data."alexsmobs:roadrunner_alert"
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hidden_ally,limit=1] data.moddedmc.state[64]
 # Let the native last-hurt history expire while the original target is hidden.
 wait 6
 cmd fill 1024 105 1029 1026 108 1031 minecraft:air
 await 15 Successfully filled
+cmd attribute @e[tag=hidden_ally,limit=1] minecraft:movement_speed base set 0.45
 await-cmd 10 following entity data: [2468](?:\.0)?f && data get entity @e[tag=hidden_attacker,limit=1] Health
-# An attacker outside follow range can start retaliation but cannot retain it.
-# The same accepted hit must not continually re-alert idle allies after STOP.
+# Move an accepted attacker outside follow range to end both goals.
+# Returning it to range cannot replay the same accepted hit.
 cmd kill @e[tag=hidden_road]
 cmd kill @e[tag=hidden_attacker]
-cmd data remove entity @e[tag=hidden_ally,limit=1] data."alexsmobs:roadrunner_alert"
+cmd attribute @e[tag=hidden_ally,limit=1] minecraft:movement_speed base set 0
 cmd alexsmobs roadrunner 1025 105 1027
 await 15 Roadrunner spawned:
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}},tag=!hit_road,tag=!ally_road,tag=!hidden_road,tag=!hidden_ally,limit=1] add repeat_road
@@ -63,19 +62,21 @@ cmd fill 1034 104 1042 1044 104 1044 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1034 105 1042 1044 108 1044 minecraft:air
 await 15 Successfully filled|No blocks were filled
-cmd summon minecraft:pig 1038.5 105 1043.5 {NoAI:1b,Tags:["far_attacker"]}
+cmd summon minecraft:pig 1025.5 105 1032.5 {NoAI:1b,Tags:["far_attacker"]}
 cmd tp @e[tag=repeat_road,limit=1] 1025.5 105 1027.5
 cmd damage @e[tag=repeat_road,limit=1] 1 minecraft:mob_attack by @e[tag=far_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
-await-cmd 3 following entity data: .*Target:.* && data get entity @e[tag=hidden_ally,limit=1] data."alexsmobs:roadrunner_alert"
-cmd data remove entity @e[tag=hidden_ally,limit=1] data."alexsmobs:roadrunner_alert"
+await-cmd 3 following entity data: 1b$ && data get entity @e[tag=hidden_ally,limit=1] data.moddedmc.state[64]
+cmd tp @e[tag=far_attacker,limit=1] 1038.5 105 1043.5
+await-cmd 3 following entity data: 0b$ && data get entity @e[tag=hidden_ally,limit=1] data.moddedmc.state[64]
+cmd tp @e[tag=far_attacker,limit=1] 1025.5 105 1032.5
 wait 1
-cmd data get entity @e[tag=hidden_ally,limit=1] data."alexsmobs:roadrunner_alert"
-expect Found no elements matching
+cmd data get entity @e[tag=hidden_ally,limit=1] data.moddedmc.state[64]
+expect following entity data: 0b$
 # A new accepted hit can alert again.
 cmd damage @e[tag=repeat_road,limit=1] 1 minecraft:mob_attack by @e[tag=far_attacker,limit=1]
 await 15 Applied 1 damage to Chicken
-await-cmd 5 following entity data: .*Target:.* && data get entity @e[tag=hidden_ally,limit=1] data."alexsmobs:roadrunner_alert"
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hidden_ally,limit=1] data.moddedmc.state[64]
 # A priority-1 snake target must displace an already running priority-2
 # retaliation goal, even though its original attacker remains alive.
 cmd kill @e[tag=repeat_road]

@@ -1,0 +1,49 @@
+# Run with the Small Ships pack as a subject mod.
+seed 2184
+area -3 147 -3 12 155 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -3 149 -3 12 149 8 minecraft:stone
+cmd fill -3 150 -3 12 154 8 minecraft:air
+cmd setblock 0 151 4 minecraft:oak_fence
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd summon minecraft:cow 8.9 150 4.5 {NoAI:1b,PersistenceRequired:1b,Tags:["fence_cow"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:lead
+client camera {"pos":[6.5,150,4.5],"yaw":-90,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:lead 0
+expect No items were found on player TestClient
+cmd data get entity @e[tag=fence_cow,limit=1] leash.UUID
+expect following entity data:
+
+# The cow is held and within vanilla's wider scan, but outside Small Ships' seven-block box.
+cmd item replace entity TestClient weapon.offhand with minecraft:snowball 3
+client camera {"pos":[4.25,150,4.5],"yaw":90,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute unless entity @e[type=minecraft:leash_knot,x=0.5,y=151.5,z=4.5,distance=..1]
+expect ^Test passed
+cmd clear TestClient minecraft:snowball 0
+expect Found 2 matching item
+
+# Bring the same cow within the seven-block box without obscuring the fence.
+cmd tp @e[tag=fence_cow,limit=1] 2.5 150 6.5
+cmd item replace entity TestClient weapon.offhand with minecraft:snowball 5
+client-step 10 wait_ticks {"ticks":10}
+
+# Binding the cow claims the gesture before the off-hand use packets.
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if entity @e[type=minecraft:leash_knot,x=0.5,y=151.5,z=4.5,distance=..1]
+expect ^Test passed
+cmd clear TestClient minecraft:snowball 0
+expect Found 5 matching item
+stop
