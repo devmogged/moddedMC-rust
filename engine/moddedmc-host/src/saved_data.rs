@@ -1830,10 +1830,6 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "exercise all transaction images in one recovery fixture"
-    )]
     fn falling_landing_replays_only_missing_participants() -> std::io::Result<()> {
         let actor_target = Target::Entity(Uuid::new_v4());
         let cell_target = Target::Cell {

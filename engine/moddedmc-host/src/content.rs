@@ -6604,6 +6604,7 @@ unsafe extern "C" fn queue_populated(
     bounds: *const [Pos; 2],
     callback: abi::ContainerConversionFn,
 ) -> bool {
+    static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     // SAFETY: world and descriptors are borrowed only for submission.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
         return false;
@@ -6621,7 +6622,6 @@ unsafe extern "C" fn queue_populated(
     };
     // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
-    static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let Ok(permit) = JOB.try_acquire() else {
         return false;
     };

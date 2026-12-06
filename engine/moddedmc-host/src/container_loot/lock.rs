@@ -97,7 +97,11 @@ fn number(tag: &NbtTag) -> Option<f64> {
         .filter(|value| value.is_finite())
 }
 
-fn bounds<T: PartialOrd>(actual: T, expected: &NbtTag, read: fn(&NbtTag) -> Option<T>) -> bool {
+fn bounds<T: PartialOrd + Copy>(
+    actual: T,
+    expected: &NbtTag,
+    read: fn(&NbtTag) -> Option<T>,
+) -> bool {
     read(expected).map_or_else(
         || {
             fields(expected, |name, value| {
@@ -212,7 +216,8 @@ impl Matcher<'_> {
         let nested = |item: &ItemStack, predicate: &NbtTag| {
             LockImpl::read_data(predicate).is_some_and(|lock| self.item(&lock, item, depth + 1))
         };
-        match name.strip_prefix("minecraft:").unwrap_or(name) {
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        match name {
             "enchantments" => held
                 .get_data_component::<EnchantmentsImpl>()
                 .is_some_and(|actual| self.enchantments(requirement, &actual.enchantment)),
@@ -263,6 +268,33 @@ impl Matcher<'_> {
                             && collection(&items, value, |item, predicate| nested(item, predicate))
                     })
                 }),
+            "firework_explosion"
+            | "fireworks"
+            | "writable_book_content"
+            | "written_book_content"
+            | "attribute_modifiers"
+            | "trim"
+            | "jukebox_playable" => self.structured_component(name, requirement, held),
+            "villager/variant" => held
+                .get_data_component::<VillagerVariantImpl>()
+                .is_some_and(|variant| {
+                    self.holders("villager_type", &variant.value, requirement, |_| false)
+                }),
+            "potion_contents" => held
+                .get_data_component::<PotionContentsImpl>()
+                .is_some_and(|actual| self.potion(actual, requirement)),
+            _ => {
+                requirement
+                    .extract_compound()
+                    .is_some_and(|tag| tag.child_tags.is_empty())
+                    && DataComponent::try_from_name(name)
+                        .is_some_and(|component| held.get_data_component_by_id(component).is_some())
+            }
+        }
+    }
+
+    fn structured_component(&self, name: &str, requirement: &NbtTag, held: &ItemStack) -> bool {
+        match name {
             "firework_explosion" => held
                 .get_data_component::<FireworkExplosionImpl>()
                 .is_some_and(|actual| firework(actual, requirement)),
@@ -356,21 +388,7 @@ impl Matcher<'_> {
                         key == "song" && self.holders("jukebox_song", id, value, |_| false)
                     })
                 }),
-            "villager/variant" => held
-                .get_data_component::<VillagerVariantImpl>()
-                .is_some_and(|variant| {
-                    self.holders("villager_type", &variant.value, requirement, |_| false)
-                }),
-            "potion_contents" => held
-                .get_data_component::<PotionContentsImpl>()
-                .is_some_and(|actual| self.potion(actual, requirement)),
-            _ => {
-                requirement
-                    .extract_compound()
-                    .is_some_and(|tag| tag.child_tags.is_empty())
-                    && DataComponent::try_from_name(name)
-                        .is_some_and(|component| held.get_data_component_by_id(component).is_some())
-            }
+            _ => false,
         }
     }
 
@@ -456,6 +474,10 @@ fn firework(actual: &FireworkExplosionImpl, requirement: &NbtTag) -> bool {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "literal SNBT test fixtures must be valid"
+)]
 mod tests {
     use super::*;
     use pumpkin_data::item::Item;

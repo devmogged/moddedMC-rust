@@ -85,7 +85,7 @@ fn kind(world: &World, pos: BlockPos) -> Option<String> {
 
 unsafe extern "C" fn publish(raw: WorldRef, pos: Pos, max_distance: u16, snapshot: Str) -> bool {
     // SAFETY: the host lends the world and snapshot for this call.
-    let (Some(world), Some(data)) = (unsafe { (crate::content::world(raw), read_data(snapshot)) })
+    let (Some(world), Ok(data)) = (unsafe { (crate::content::world(raw), read_data(snapshot)) })
     else {
         return false;
     };
@@ -107,7 +107,7 @@ unsafe extern "C" fn publish_variants(
         return false;
     }
     // SAFETY: the caller lends the world and bounded JSON and UUID slices for this call.
-    let (Some(world), Some(Some(default)), Some(Some(alternate))) = (unsafe {
+    let (Some(world), Ok(Some(default)), Ok(Some(alternate))) = (unsafe {
         (
             crate::content::world(raw),
             read_data(default),
@@ -141,7 +141,7 @@ unsafe extern "C" fn send_viewer(
     snapshot: Str,
 ) -> bool {
     // SAFETY: the world, entity and snapshot are borrowed for the duration of the call.
-    let (Some(world), Some(player), Some(Some(data))) = (unsafe {
+    let (Some(world), Some(player), Ok(Some(data))) = (unsafe {
         (
             crate::content::world(raw),
             crate::content::entity(player).and_then(EntityBase::get_player),
@@ -179,16 +179,16 @@ unsafe extern "C" fn send_viewer(
     true
 }
 
-unsafe fn read_data(data: Str) -> Option<Option<Value>> {
+unsafe fn read_data(data: Str) -> Result<Option<Value>, ()> {
     if data.len == 0 {
-        return Some(None);
+        return Ok(None);
     }
     if data.len > MAX_BYTES || data.ptr.is_null() {
-        return None;
+        return Err(());
     }
     // SAFETY: the validated descriptor refers to borrowed bytes.
-    let value: Value = serde_json::from_slice(unsafe { data.bytes() }).ok()?;
-    value.is_object().then_some(Some(value))
+    let value: Value = serde_json::from_slice(unsafe { data.bytes() }).map_err(|_| ())?;
+    value.is_object().then_some(Some(value)).ok_or(())
 }
 
 fn store(

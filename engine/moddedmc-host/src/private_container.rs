@@ -16,7 +16,7 @@ use pumpkin_core::entity::{
 use pumpkin_data::damage::DamageType;
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 
-pub(crate) struct Registration {
+pub struct Registration {
     callback: abi::PrivateContainerCallback,
     marker: Option<pumpkin_world::generation::structure::structures::end_city::ElytraMarker>,
 }
@@ -237,6 +237,7 @@ unsafe extern "C" fn settle_cart(
     let stacks = if count == 0 {
         &[]
     } else {
+        // SAFETY: the checked pointer refers to count descriptors borrowed for this call.
         unsafe { std::slice::from_raw_parts(stacks, count) }
     };
     crate::block_output::archive_cart_settlement(cart, owner, expected, mode, stacks, edit)
