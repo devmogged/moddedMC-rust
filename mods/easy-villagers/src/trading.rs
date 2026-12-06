@@ -618,17 +618,23 @@ pub(crate) fn offer_feedback(
     })
 }
 
-pub(crate) fn automatic_preview(saved: &[u8], selected: usize) -> Option<[Option<Vec<u8>>; 3]> {
+pub(crate) fn automatic_preview(
+    saved: &[u8],
+    selected: usize,
+) -> Option<([Option<Vec<u8>>; 3], bool)> {
     let stacks = crate::RUNTIME.get()?.stacks?;
     let villager = fastnbt::from_bytes(saved).ok()?;
     let (offer, _) = priced_offer(&villager, selected, false, None, None, &|saved| {
         stacks.info(saved).map(|info| info.max_count)
     })?;
-    Some([
-        Some(write_stack(&offer.a)?),
-        offer.b.as_ref().and_then(write_stack),
-        Some(write_stack(&offer.result)?),
-    ])
+    Some((
+        [
+            Some(write_stack(&offer.a)?),
+            offer.b.as_ref().and_then(write_stack),
+            Some(write_stack(&offer.result)?),
+        ],
+        offer.uses >= offer.max_uses,
+    ))
 }
 
 fn subtract(input: &mut [Option<Stack>], needed: &Stack) -> bool {

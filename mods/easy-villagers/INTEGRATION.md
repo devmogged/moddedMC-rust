@@ -1,85 +1,75 @@
 # Easy Villagers integration — Wave 1
 
-## Remaining parity for issue #195
+## Issue #195 parity and verification
 
-1. **Station timing.** The integrated branches include Auto Trader and Breeder
-   tick-boundary handling and Iron Farm remainder preservation. Incubator and
-   Converter now update after each completed active tick. Incubator exports
-   on the first tick at adult age 21 with output space. Converter admits its
-   resident on the first eligible tick and finalizes from the completed timer.
-   Frozen steps and inactive intervals do not credit additional resident age.
-2. **Item and villager custody.** Recheck portable stations, capture decisions,
-   inventory withdrawals and managed Viewer checkpoints. Player capsule
-   release journals the real main-hand or offhand debit and the original
-   villager's pending publication. Dispensers now use the same publication
-   journal with the selected native inventory slot. Native hopper block
-   moves and dropper feeds use the mixed inventory/content journal. Hopper
-   minecarts use the saved root entity inventory and the same station output
-   planner. The UUID safety fixture checks live and unloaded conflicts.
-   Repeated crash recovery still needs execution.
-3. **Trader interaction.** Both traders resolve eligible workstation blocks
-   and professions through the native POI registry. The rebindable C action
-   rerolls offers in a live villager screen, using the source's XP and payment
-   restrictions. A book opens the station's native merchant screen. Selecting
-   a quote and clicking the result settles one trade directly from the
-   player's inventory and durably updates resident offers, XP and gossip.
-   The payment slots project prices without taking custody of the items.
-   The screen admits one player per station. A successful result click
-   records the trading statistic and awards the offer's player XP.
-4. **Other machine interaction.** A book opens managed inventory slots for
-   the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
-   slots enforce machine input predicates and take-only output. Changes use
-   exact bank preimages and the host's managed block checkpoint. Open
-   inventories refresh after successful automation and station updates.
-   The Auto Trader menu displays the selected offer's two payment slots
-   and result, with previous and next controls. Original screen art and
-   precise resident UI remain open.
-5. **Companion controls and presentation.** The rebindable V pickup action
-   uses the same journal as sneak-click and validates the target on the server.
-   The companion renders up to two resident appearances per station from
-   public age, profession and type. Converter residents switch to the native
-   zombie villager model during infection, without distributing original art.
-   Newly encoded capsules render the native baby or adult villager with its
-   appearance and profession badge. Existing capsules render the default
-   villager until reissued. The Farmer displays the native crop growth state
-   beside its resident. Station-specific animations remain open.
-6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
-   forced-crash fixtures against the integrated build. The capture journal
-   fixture covers capture and release from a player hand or dispenser. The dropper fixture checks
-   both decision boundaries and verifies a recovered item's components.
-   The hopper minecart fixture does the same for a saved entity inventory.
-   The Auto Trader menu fixture checks both directions, locked quotes and
-   live refresh after a dropper feed.
-   The client merchant fixture exercises rebound pickup, the native station
-   screen and payment conservation across restart. Inspect its capsule and
-   resident captures. Check the other animations and sound in game.
+1. **Station timing.** Auto Trader and Breeder use completed tick boundaries.
+   Incubator exports on the first active tick at adult age 21 with room in
+   output, and Converter admits eligible ingredients on its first active tick
+   and finalizes from the saved timer. Iron Farm preserves the remainder of a
+   sampled interval after production. The earlier tick-boundary and Auto
+   Trader reopen scenarios passed on `dc84203df` (PR #2147 preview). Those
+   results predate this branch and its merged host.
+2. **Item and villager custody.** Portable stations, live and unloaded UUID
+   safeguards, player capture and release, dispenser release, native hopper
+   pushes, dropper feeds, hopper minecart output and managed Viewer checkpoints
+   are implemented. The capture, release, dropper and minecart fixtures
+   terminate on both sides of the journal decision and twice during recovery
+   before retirement. Integrated replay and survival results are pending.
+3. **Trader interaction.** Both traders resolve workstation professions using
+   the native POI registry. A book opens the station merchant, which settles
+   the selected quote directly from the player's inventory and commits the
+   resident's offer, XP and gossip. It awards the trade statistic and player
+   XP after a successful settlement. The rebindable C action and optional
+   original cycle button use the same server-authoritative reroll action.
+   Live merchant settlement, reroll and restart still need an integrated run.
+4. **Machine and Viewer screens.** A book opens the managed Auto Trader,
+   Breeder, Incubator, Converter, Farmer and Iron Farm inventories. Occupied
+   Viewers open their resident inventory and armor. The optional original-art
+   pack uses the released layouts and textures, including the Auto Trader
+   quote, both arrows and out-of-stock overlay, and the Viewer's head-to-feet
+   equipment row. The companion layout tests verify native slot bindings.
+   `tests/client/easy-villagers-stations.txt` checks graphical screen selection,
+   arrow input and the Viewer inventory. Its graphical run is pending.
+5. **Controls and presentation.** The rebindable V action uses the same
+   journal as sneak capture. Capsules and station residents show native
+   age, type and profession. Traders show their workstation, the Farmer
+   shows its crop stage and Breeder parents face each other across a bed.
+   Converter shows an infection partner and the resident shakes while curing.
+   Iron Farm shows a zombie and a periodically flashing golem in the final
+   ten seconds. Companion packet tests cover phase flags and clearing. Live
+   appearance and sound checks are pending.
+6. **Integrated acceptance.** Run the survival, datapack, multiplayer,
+   restart and forced-crash fixtures with a pack and server built from the
+   merged branch. Run both Easy Villagers client fixtures against that build.
+   Check capture and hopper item conservation, the sound volume catalog in
+   the served resource pack, and the host regression
+   `namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
 
+### Original screen pack
 
-Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
-occupied station ambient sounds; compare an empty station, converter's
-infection/cure/conversion phases, the final ten seconds of an iron cycle,
-successful breeder output (five heart particles above the block), farmer harvest and trader restock. Check the
-resident placement/removal cues, matching versus mismatched trader jobsites
-and seed planting; failed deposits and full-inventory withdrawals must be
-silent. Restart
-between phases and verify completed cues do not replay. Failed production
-must not play a success cue. Sound timing follows the existing batched
-station tick. Set the companion's local `easy_villagers\:villager_volume`
-property to 0, 0.25 and 1, reload resources each time, and verify ordinary
-villagers and unrelated block sounds are unaffected. With two connected
-players, give one player several capsules including one in the offhand.
-Only that player should hear their occasional ambient sounds; verify the
-server's `villager_inventory_sounds: false` disables them after restart.
-Original GUI controls still require separate work. This is a real-client check for the
-coordinator, not an executed audio test.
+Use the Easy Villagers **1.1.49+26.3 NeoForge release JAR** with
+`scripts/pack-easy-villagers.ps1 -Jar <release.jar>`. The script stages the six
+GUI textures from the supplied JAR and the port's screen catalog. The default
+`scripts/pack-mod.ps1 -Crate easy-villagers` keeps the vanilla inventory screens.
+The optional local build uses the project's Fabric 26.3 companion. The
+`easy_villagers\:cycle_trades_button_location` entry in the companion's
+`moddedmc-player-actions.properties` accepts `top_left`, `top_right` and `none`.
 
-The coordinator should also verify that the served resource-pack ZIP contains
-`assets/easy_villagers/moddedmc/sound_volumes.json` and run the host regression
-`namespace_assets_include_sound_volume_catalog_without_custom_sounds`.
+### Real-client sound checks
 
-Worker owns `mods/easy-villagers/**`, including scenarios. Prime owns the
-root workspace manifest, shared API, host, Pumpkin, build and publication.
-Target is Easy Villagers **1.1.49+26.3** with unmodified Java 26.3 clients.
+With Blocks volume enabled, listen for occupied stations, compare an empty
+station, and check the converter's infection, cure and conversion, the iron
+cycle's final ten seconds, successful breeding with five heart particles,
+farmer harvest and trader restock. Check placement and removal cues, matching
+and mismatched jobsites, seed planting, failed deposits and full-inventory
+withdrawals. Restart between phases and verify finished cues do not replay.
+
+Set the companion's local `easy_villagers\:villager_volume` to 0, 0.25 and 1
+and reload resources each time. Ordinary villagers and unrelated sounds should
+retain their volume. With two connected players, give one player capsules
+including one in their offhand. Check that the owner alone hears occasional
+capsule sounds and that `villager_inventory_sounds: false` disables them on
+restart.
 
 ## Source changes and evidence
 
@@ -262,10 +252,10 @@ persisted contents and their one-shot withdrawal after restart.
   tag, native crop age states and block loot; Iron Farm rolls the native
   golem loot table with a synthetic lava-death context. These operations
   are already wired in `utility.rs`; live datapack verification remains.
-- **Game UX:** Source displays animated models and dedicated menu screens.
-  The companion projects native models for station residents and crops,
-  and uses Minecraft merchant and inventory screens. The original screen
-  art and station-specific animations remain open.
+- **Game UX:** Managed inventory layouts, the native merchant and transient
+  block entity presentation support the station interactions. The released
+  screen atlases are available through the local packaging script. Rendering
+  and sound still require the real-client checks above.
 
 Do not report exact Java-mod parity or runtime verification until the new
 source passes targeted Cargo and the corresponding survival scenarios. Avoid
@@ -433,7 +423,7 @@ interleaving. Those fixtures remain unexecuted. The Incubator and Converter
 retry the player output click after locking the hopper; the input clicks
 still require a successful commit under ordinary scheduling. The capture journal protects the villager and capsule
 across process termination. Station and unloaded UUID lifecycle checks remain,
-along with real-client animations, sounds and original interactive screens.
+along with real-client animations, sounds and station screens.
 
 ### Portable stations
 

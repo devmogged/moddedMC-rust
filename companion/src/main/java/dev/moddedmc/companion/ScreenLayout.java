@@ -4,20 +4,28 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Versioned, bounded data supplied by the resource pack. No mod-specific code. */
 public record ScreenLayout(int version, String title, int width, int height, String texture,
                            int textureWidth, int textureHeight, int containerSlots, int stateSlot,
                            List<Position> slots, Inventory inventory, List<Layer> layers,
-                           List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals) {
+                           List<Button> buttons, List<Label> labels, RigPreview preview, List<Vital> vitals,
+                           Map<String, Atlas> atlases) {
     public record Position(int index, int x, int y, String hideWhen) {}
     public record Inventory(int x, int y, int hotbarY) {}
     public record Layer(int x, int y, int u, int v, int width, int height,
                         String fill, String visibleWhen, boolean horizontal, Integer emptySlot) {}
     public record Button(int slot, int x, int y, int u, int v, int hoverV, int pressedV,
-                         int width, int height, String enabledWhen, String label) {}
-    public record Label(int x, int y, int color, String text) {}
+                         int width, int height, String enabledWhen, String label, String atlas) {}
+    public record Label(int x, int y, int color, String text, boolean centered) {}
+    public record Atlas(String texture, int width, int height) {}
+
+    Atlas buttonAtlas(Button button) {
+        return button.atlas() == null ? new Atlas(texture, textureWidth, textureHeight)
+                : atlases == null ? null : atlases.get(button.atlas());
+    }
     public record RigPreview(String model, int x, int y, int width, int height, int scale) {}
     public record Vital(String kind, int x, int y, int iconU, int iconV, int barU, int barV,
                         int fillU, int fillV, int valueX) {}
@@ -37,11 +45,15 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                 || width < 1 || width > 512 || height < 1 || height > 512
                 || textureWidth < width || textureWidth > 4096
                 || textureHeight < height || textureHeight > 4096
-                || texture == null || !texture.matches("textures/([a-z0-9_.-]+/)*[a-z0-9_.-]+[.]png")
-                || texture.contains("..") || containerSlots < 9 || containerSlots > 54
+                || !texturePath(texture) || containerSlots < 9 || containerSlots > 54
                 || containerSlots % 9 != 0 || stateSlot < 0 || stateSlot >= containerSlots
                 || slots == null || inventory == null || layers == null || buttons == null || labels == null
                 || slots.size() > 54 || layers.size() > 64 || buttons.size() > 54 || labels.size() > 64) return false;
+        if (atlases != null && (atlases.size() > 16 || atlases.entrySet().stream().anyMatch(entry -> {
+            var atlas = entry.getValue();
+            return !key(entry.getKey()) || atlas == null || !texturePath(atlas.texture())
+                    || atlas.width() < 1 || atlas.width() > 4096 || atlas.height() < 1 || atlas.height() > 4096;
+        }))) return false;
         Set<Integer> used = new HashSet<>();
         for (var slot : slots) {
             if (slot.index < 0 || slot.index >= containerSlots || slot.index == stateSlot
@@ -58,11 +70,12 @@ public record ScreenLayout(int version, String title, int width, int height, Str
                     || (layer.emptySlot != null && !used.contains(layer.emptySlot))) return false;
         }
         for (var button : buttons) {
-            if (button.slot < 0 || button.slot >= containerSlots || !used.add(button.slot)
+            var atlas = buttonAtlas(button);
+            if (atlas == null || button.slot < 0 || button.slot >= containerSlots || !used.add(button.slot)
                     || !fits(button.x, button.y, button.width, button.height, width, height)
-                    || !fits(button.u, button.v, button.width, button.height, textureWidth, textureHeight)
-                    || !fits(button.u, button.hoverV, button.width, button.height, textureWidth, textureHeight)
-                    || !fits(button.u, button.pressedV, button.width, button.height, textureWidth, textureHeight)
+                    || !fits(button.u, button.v, button.width, button.height, atlas.width(), atlas.height())
+                    || !fits(button.u, button.hoverV, button.width, button.height, atlas.width(), atlas.height())
+                    || !fits(button.u, button.pressedV, button.width, button.height, atlas.width(), atlas.height())
                     || !key(button.enabledWhen) || button.label == null || button.label.length() > 256) return false;
         }
         for (var label : labels) {
@@ -85,6 +98,10 @@ public record ScreenLayout(int version, String title, int width, int height, Str
             }
         }
         return true;
+    }
+
+    private static boolean texturePath(String path) {
+        return path != null && path.matches("textures/([a-z0-9_.-]+/)*[a-z0-9_.-]+[.]png") && !path.contains("..");
     }
 
     private static boolean key(String key) {

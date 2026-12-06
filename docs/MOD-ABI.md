@@ -6448,7 +6448,7 @@ zero trade XP and no active payment. The companion key prefix
 
 ### Active content entity ticks
 
-The `moddedmc:content` v1 tick-end callback runs serially after native world
+The `moddedmc:content` v1 tick-end callback at byte 224 runs serially after native world
 simulation. It receives the borrowed world, completed overworld game time,
 position, exact state ID and process-local entity incarnation. The time is
 the same value as `World::game_time()` in every dimension. Single steps and
