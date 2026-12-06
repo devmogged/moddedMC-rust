@@ -22,6 +22,7 @@ pub mod player_upgrades;
 mod processing;
 mod pump;
 mod recipe_output;
+mod recovery;
 mod restock;
 mod settings;
 mod stack_effects;
@@ -481,6 +482,8 @@ struct Store {
     placed: BTreeMap<u64, PlacedCarrier>,
     #[serde(default)]
     groups: BTreeMap<u64, linked::Group>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    access: BTreeMap<u64, recovery::Access>,
 }
 
 /// Retain the exact item stack, not just its storage id: the placed wrapper
@@ -3072,7 +3075,11 @@ fn open(
         && (page < UPGRADES || page == processing::PAGE)
         && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
-    if (grew || initialized || compacted) && !write(world, &store) {
+    let logged = matches!(
+        request,
+        OpenRequest::Root { .. } | OpenRequest::Placed { .. }
+    ) && recovery::remember(&mut store, entity, root_id, root_tier, player.name());
+    if (grew || initialized || compacted || logged) && !write(world, &store) {
         drop(store_lock);
         player.action_bar("Backpack storage could not be saved.");
         return false;
@@ -6313,6 +6320,9 @@ fn defaults(
 struct Backpacks;
 impl Mod for Backpacks {
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
+        if tag >= recovery::LIST {
+            return recovery::command(tag, &command);
+        }
         let (Some(player), Some(host), Ok(commands), Ok(content)) = (
             command.player,
             HOST.get(),
@@ -6527,6 +6537,7 @@ impl Mod for Backpacks {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         use moddedmc_api::commands::{self, Argument, Node};
+        recovery::register(reg)?;
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(
