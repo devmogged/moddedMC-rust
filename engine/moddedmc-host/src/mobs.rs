@@ -154,6 +154,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     previous_projectile_hit: crate::entities::previous_projectile_hit,
     workstation_profession,
     cycle_current_villager_offers,
+    spawn_pool_weight,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -3057,6 +3058,19 @@ pub(crate) fn create_with_uuid(
     Some(mob)
 }
 
+fn spawn_category(name: &str) -> Option<&'static MobCategory> {
+    Some(match name {
+        "monster" => &MobCategory::MONSTER,
+        "creature" => &MobCategory::CREATURE,
+        "ambient" => &MobCategory::AMBIENT,
+        "axolotls" => &MobCategory::AXOLOTLS,
+        "underground_water_creature" => &MobCategory::UNDERGROUND_WATER_CREATURE,
+        "water_creature" => &MobCategory::WATER_CREATURE,
+        "water_ambient" => &MobCategory::WATER_AMBIENT,
+        _ => return None,
+    })
+}
+
 unsafe extern "C" fn add_spawn(
     reg: Reg,
     def: *const abi::SpawnDefinition,
@@ -3069,15 +3083,8 @@ unsafe extern "C" fn add_spawn(
     // SAFETY: the strings belong to the live definition.
     let (kind, biomes, category) =
         unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
-    let category = match category {
-        "monster" => &MobCategory::MONSTER,
-        "creature" => &MobCategory::CREATURE,
-        "ambient" => &MobCategory::AMBIENT,
-        "axolotls" => &MobCategory::AXOLOTLS,
-        "underground_water_creature" => &MobCategory::UNDERGROUND_WATER_CREATURE,
-        "water_creature" => &MobCategory::WATER_CREATURE,
-        "water_ambient" => &MobCategory::WATER_AMBIENT,
-        _ => return code::INVALID_DEFINITION,
+    let Some(category) = spawn_category(category) else {
+        return code::INVALID_DEFINITION;
     };
     let location = match def.location {
         abi::spawn_location::UNRESTRICTED => SpawnLocation::Unrestricted,
@@ -3419,6 +3426,48 @@ pub fn in_biomes(biomes: &str, biome: &Biome) -> bool {
             },
         )
     })
+}
+
+unsafe extern "C" fn spawn_pool_weight(
+    raw: WorldRef,
+    position: abi::Pos,
+    category: Str,
+    excluded_namespace: Str,
+) -> i64 {
+    // SAFETY: the world and UTF-8 strings are borrowed for this call.
+    let (Some(world), Some(category), excluded_namespace) = (unsafe {
+        (
+            world(raw),
+            spawn_category(category.str()),
+            excluded_namespace.str(),
+        )
+    }) else {
+        return -1;
+    };
+    let biome = world
+        .level
+        .get_rough_biome(&crate::content::block_pos(position));
+    let vanilla = if excluded_namespace == "minecraft" {
+        0
+    } else {
+        pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0 && entry.weight > 0)
+            .map(|entry| i64::from(entry.weight))
+            .sum()
+    };
+    let entries = spawn_entries(biome, category);
+    vanilla
+        + entries
+            .iter()
+            .filter(|entry| {
+                entry.max_count > 0
+                    && entry.weight > 0
+                    && entry.id.split_once(':').map(|(namespace, _)| namespace)
+                        != Some(excluded_namespace)
+            })
+            .map(|entry| i64::from(entry.weight))
+            .sum::<i64>()
 }
 
 fn spawn_check(

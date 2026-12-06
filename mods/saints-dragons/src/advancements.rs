@@ -14,6 +14,18 @@ pub fn brewed_potion(_world: World<'_>, player: Entity<'_>, item: &str, _stack: 
     }
 }
 
+/// FabricServerEvents awards on a direct attack attempt, before damage.
+pub fn attack_baby(_world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
+    if MOBS
+        .get()
+        .and_then(|mobs| mobs.kind(target))
+        .is_some_and(crate::combat::is_dragon)
+        && crate::eggs::is_juvenile(target)
+    {
+        award(player, "why", "hit_baby");
+    }
+}
+
 /// Grant `criterion` of `saintsdragons:<advancement>` to `player`.
 pub fn award(player: Entity<'_>, advancement: &str, criterion: &str) {
     if let Some(mobs) = MOBS.get() {

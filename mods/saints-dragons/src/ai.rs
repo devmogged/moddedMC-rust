@@ -30,8 +30,8 @@ const WANDER_SPEED: f64 = 1.0;
 /// `DragonGroundWanderBehaviour` interval: one chance in this many ticks.
 const WANDER_INTERVAL: u64 = 160;
 /// `DefaultRandomPos.getPos(dragon, 20, 8)`.
-const WANDER_HORIZONTAL: i64 = 20;
-const WANDER_VERTICAL: i64 = 8;
+const WANDER_HORIZONTAL: i32 = 20;
+const WANDER_VERTICAL: i32 = 8;
 
 #[derive(Default)]
 struct Look {
@@ -399,16 +399,17 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         .and_then(|k| k.strip_prefix("saintsdragons:"))
         .unwrap_or("");
     let profile = wander_profile(name);
-    let (speed, interval, attempts) = profile.unwrap_or(if name == crate::ivy::SPECIES {
-        (0.6, 120, 1)
-    } else {
-        (WANDER_SPEED, WANDER_INTERVAL, 1)
-    });
-    if name == crate::ivy::SPECIES
+    let ivy = name == crate::ivy::SPECIES;
+    let (speed, interval, attempts) = profile.unwrap_or((0.6, 120, 1));
+    let roost_bound = matches!(name, "ignivorus" | "varasuchus");
+    if !ivy && profile.is_none() {
+        return false;
+    }
+    if ivy
         && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && (ai.target(mob).is_some()
             || crate::taming::order_name(mob) != "wander"
-            || crate::ivy::underwater(world, mob))
+            || !crate::ivy::can_land_wander(world, mob))
     {
         return false;
     }
@@ -418,7 +419,8 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             || crate::taming::order_name(mob) != "wander"
             || !can_use_ground_navigation(world, mob)
             || crate::breed::in_love(mob)
-            || crate::roost::suspends_wandering(world, mob))
+            || crate::roost::sleep_clip(mob.id()).is_some()
+            || (roost_bound && crate::roost::suspends_wandering(world, mob)))
     {
         return false;
     }
@@ -431,76 +433,28 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             if random(interval) != 0 {
                 return false;
             }
-            let Some(view) = mob.view() else { return false };
-            let offset = |range: i64| (random(2 * range as u64 + 1) as i64 - range) as f64;
-            let Some(body) = mob.body() else { return false };
-            // DefaultRandomPos tries ten offsets per call. Reject unloaded, unsupported or
-            // colliding destinations before giving them to the native navigator.
-            for _ in 0..attempts {
-                let mut best: Option<([f64; 3], u8)> = None;
-                for _ in 0..10 {
-                    let mut target = [
-                        (view.position[0] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
-                        (view.position[1] + offset(WANDER_VERTICAL)).floor(),
-                        (view.position[2] + offset(WANDER_HORIZONTAL)).floor() + 0.5,
-                    ];
-                    for _ in 0..=WANDER_VERTICAL {
-                        let pos = crate::flight::cell(target);
-                        if world.block_solid(pos) != Some(true) {
-                            break;
-                        }
-                        target[1] += 1.0;
-                    }
-                    let pos = crate::flight::cell(target);
-                    let below = moddedmc_api::Pos {
-                        y: pos.y - 1,
-                        ..pos
-                    };
-                    if world.face_sturdy(below, 1)
-                        && world.fluid_id(pos).as_deref() == Some("minecraft:empty")
-                        && crate::roost::allows_wander_target(world, mob, target)
-                        && crate::flight_route::box_clear(
-                            world,
-                            mob,
-                            body,
-                            view.position,
-                            crate::flight::offset(target, view.position),
-                        )
-                    {
-                        // TamableAnimal inherits Animal's grass/brightness preference.
-                        let mut state = [0];
-                        let grass = world.read(&[below], &mut state)
-                            && crate::CONTENT
-                                .get()
-                                .and_then(|c| c.describe_state(state[0]))
-                                .is_some_and(|name| {
-                                    name == "minecraft:grass_block"
-                                        || name.starts_with("minecraft:grass_block[")
-                                });
-                        let score = if grass {
-                            255
-                        } else {
-                            world.raw_brightness(pos, 0).unwrap_or(0)
-                        };
-                        if best.is_none_or(|(_, old)| score > old) {
-                            best = Some((target, score));
-                        }
-                    }
-                }
-                if let Some((target, _)) = best
-                    && crate::roost::allows_wander_target(world, mob, target)
-                {
-                    targets.insert(
-                        mob.id(),
-                        WanderTarget {
-                            position: target,
-                            started: 0,
-                        },
-                    );
-                    return true;
-                }
-            }
-            false
+            // The release applies its roost filter after each complete native sample.
+            let (horizontal, vertical) = if ivy {
+                (10, 7)
+            } else {
+                (WANDER_HORIZONTAL, WANDER_VERTICAL)
+            };
+            let Some(position) = (0..attempts).find_map(|_| {
+                ai.random_ground_position(mob, horizontal, vertical, !ivy)
+                    .filter(|&target| {
+                        !roost_bound || crate::roost::allows_wander_target(world, mob, target)
+                    })
+            }) else {
+                return false;
+            };
+            targets.insert(
+                mob.id(),
+                WanderTarget {
+                    position,
+                    started: 0,
+                },
+            );
+            true
         }
         goal_phase::CONTINUE => targets.get(&mob.id()).is_some_and(|target| {
             if mob.view().zip(mob.body()).is_some_and(|(view, body)| {
@@ -523,7 +477,7 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::START => {
             if let Some(target) = targets.get_mut(&mob.id()) {
                 target.started = moddedmc_api::tick_count();
-                if !can_use_ground_navigation(world, mob)
+                if (!ivy && !can_use_ground_navigation(world, mob))
                     || mob.view().zip(mob.body()).is_some_and(|(view, body)| {
                         ground_arrived(
                             view.position,

@@ -6684,6 +6684,8 @@ pub struct MobsV1 {
     pub workstation_profession: unsafe extern "C" fn(u32, Sink) -> bool,
     /// Reroll the live villager bound to the player's current merchant screen.
     pub cycle_current_villager_offers: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Sum positive biome spawn weights, optionally excluding a namespace.
+    pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
 }
 
 pub mod villager_poi_kind {
@@ -7513,8 +7515,12 @@ mod mobs_layout {
             offset_of!(MobsV1, workstation_profession) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_pool_weight),
             offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -7643,6 +7649,8 @@ pub struct MobAiV1 {
     /// Follow a fresh bounded path to the approved endpoint.
     pub follow_navigation_route:
         unsafe extern "C" fn(EntityRef, NavigationQuery, Vec3, f64) -> bool,
+    /// Sample native ground navigation candidates, optionally using vanilla Animal scoring.
+    pub random_ground_position: unsafe extern "C" fn(EntityRef, i32, i32, bool, *mut Vec3) -> bool,
 }
 
 #[repr(u8)]
@@ -7751,7 +7759,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, configure_navigator), 232);
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
-        assert_eq!(size_of::<MobAiV1>(), 256);
+        assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
+        assert_eq!(size_of::<MobAiV1>(), 264);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -7759,6 +7768,7 @@ mod mob_ai_layout {
         assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
+        assert_eq!(offset_of!(MobAiV1, random_ground_position), 224);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);

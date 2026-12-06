@@ -18,8 +18,10 @@ use pumpkin_core::{
                 Navigator, NavigatorGoal, PathNavigationTrait, path::Path,
                 pathfinding_context::PathfindingContext,
             },
+        util::default_random_pos,
         },
         mob::Mob,
+        passive::animal::default_walk_target_value,
     },
     plugin::{
         BoxFuture, Cancellable, EventRwHandler,
@@ -172,6 +174,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     configure_navigator,
     navigation_route,
     follow_navigation_route,
+    random_ground_position,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -2697,6 +2700,36 @@ unsafe extern "C" fn follow_navigation_route(
     }
     path.prevent_recompute();
     navigator.move_to_path(Some(path), speed, living)
+}
+
+unsafe extern "C" fn random_ground_position(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    animal_preference: bool,
+    out: *mut Vec3,
+) -> bool {
+    if !(0..=64).contains(&horizontal) || !(0..=64).contains(&vertical) {
+        return false;
+    }
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let world = mob.get_entity().world.load();
+    let target = default_random_pos::get_pos_with_score(mob, horizontal, vertical, |pos| {
+        if !world.is_loaded(pos) {
+            return f64::NEG_INFINITY;
+        }
+        f64::from(if animal_preference {
+            default_walk_target_value(&world, pos)
+        } else {
+            mob.get_walk_target_value(pos)
+        })
+    });
+    let Some(target) = target else { return false };
+    *out = Vec3([target.x, target.y, target.z]);
+    true
 }
 
 unsafe extern "C" fn navigation_score(

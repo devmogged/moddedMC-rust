@@ -7,6 +7,29 @@
     "fade_in_ticks": 0.5,
     "fade_out_fraction": 0.45
   },
+  "cindervane_impact_emitter": {
+    "lifetime": 24,
+    "start_size": 0.035,
+    "end_size": 0.06,
+    "flat": false,
+    "fade_in_ticks": 1.0,
+    "fade_out_fraction": 0.85,
+    "upward_burst": {
+      "lifetime_variation": 13,
+      "color": [
+        1.0,
+        0.72,
+        0.16
+      ],
+      "alpha": 0.9,
+      "shrink": 0.35,
+      "friction": 0.93,
+      "min_speed": 0.22,
+      "max_speed": 0.5,
+      "min_rise": 0.1,
+      "max_rise": 0.85
+    }
+  },
   "dragon_dust": {
     "lifetime": 18,
     "start_size": 1.35,

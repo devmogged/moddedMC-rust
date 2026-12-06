@@ -100,6 +100,90 @@ pub(crate) fn integer(value: &Value) -> Option<i32> {
     Some(value.as_f64()?.trunc().rem_euclid(4_294_967_296.0) as u32 as i32)
 }
 
+/// Read integer fields as raw JSON numbers before any floating-point conversion.
+pub(crate) fn parse_datapack(bytes: &[u8]) -> Option<Value> {
+    fn parse(raw: &serde_json::value::RawValue, integer_field: bool, depth: u8) -> Option<Value> {
+        use serde_json::value::RawValue;
+        if depth >= 128 {
+            return None;
+        }
+        let text = raw.get();
+        match text.as_bytes().first()? {
+            b'{' => {
+                let fields: BTreeMap<String, &RawValue> = serde_json::from_str(text).ok()?;
+                fields
+                    .into_iter()
+                    .map(|(key, raw)| {
+                        let integer_field = matches!(
+                            key.as_str(),
+                            "count" | "min" | "max" | "max_uses" | "rolls" | "weight" | "level"
+                        );
+                        Some((key, parse(raw, integer_field, depth + 1)?))
+                    })
+                    .collect::<Option<serde_json::Map<_, _>>>()
+                    .map(Value::Object)
+            }
+            b'[' => {
+                let values: Vec<&RawValue> = serde_json::from_str(text).ok()?;
+                values
+                    .into_iter()
+                    .map(|raw| parse(raw, false, depth + 1))
+                    .collect::<Option<Vec<_>>>()
+                    .map(Value::Array)
+            }
+            b'-' | b'0'..=b'9' if integer_field => decimal_int_value(text).map(Value::from),
+            _ => serde_json::from_str(text).ok(),
+        }
+    }
+    parse(serde_json::from_slice(bytes).ok()?, false, 0)
+}
+
+// Gson's LazilyParsedNumber falls back to BigDecimal.intValue. Keep the
+// decimal digits until after truncation and retain only the low 32 bits.
+fn decimal_int_value(number: &str) -> Option<i32> {
+    let (negative, digits) = number
+        .strip_prefix('-')
+        .map_or((false, number), |digits| (true, digits));
+    let (digits, exponent) = match digits.split_once(['e', 'E']) {
+        Some((digits, exponent)) => (digits, exponent.parse::<i32>().ok()?),
+        None => (digits, 0),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let scale = i32::try_from(fraction.len()).ok()?.checked_sub(exponent)?;
+    let keep = (i64::try_from(whole.len()).ok()? + i64::from(exponent)).max(0);
+    let value = whole
+        .bytes()
+        .chain(fraction.bytes())
+        .take(usize::try_from(keep).ok()?)
+        .fold(0u32, |value, digit| {
+            value.wrapping_mul(10).wrapping_add(u32::from(digit - b'0'))
+        });
+    let value = value.wrapping_mul(10u32.wrapping_pow(scale.min(0).unsigned_abs()));
+    Some(if negative {
+        value.wrapping_neg()
+    } else {
+        value
+    } as i32)
+}
+
+#[test]
+fn gson_integer_conversion_preserves_decimal_and_exponent_precision() {
+    let parse = |text: &str| {
+        let doc = format!(r#"{{"pools":[{{"entries":[{{"weight":{text},"chance":0.12}}]}}]}}"#);
+        let parsed = parse_datapack(doc.as_bytes())?;
+        let entry = &parsed["pools"][0]["entries"][0];
+        assert_eq!(entry["chance"].as_f64(), Some(0.12));
+        integer(&entry["weight"])
+    };
+    assert_eq!(parse("9007199254740993.9"), Some(1));
+    assert_eq!(parse("-9007199254740993.9"), Some(-1));
+    assert_eq!(parse("4.294967297e9"), Some(1));
+    assert_eq!(parse("429496729.7e1"), Some(1));
+    assert_eq!(parse("2.9e-1"), Some(0));
+    assert_eq!(parse("1e100000"), Some(0));
+    assert_eq!(parse("1e2147483648"), None);
+}
+
 fn entry(value: &Value) -> Option<Entry> {
     let table = id(value.get("loot_table")?)?;
     let item = id(value.get("item")?)?;
@@ -196,7 +280,7 @@ pub fn pools(table: &str) -> Vec<LootPool> {
                 .filter_map(|id| {
                     let root = resources
                         .read(&id)
-                        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())?;
+                        .and_then(|bytes| parse_datapack(&bytes))?;
                     Some((id, root))
                 })
                 .collect();

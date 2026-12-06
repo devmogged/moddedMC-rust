@@ -280,6 +280,7 @@ pub enum MobAiExtension {
     ImmediateTargetGoal,
     NavigatorSelection,
     BoundedRoutes,
+    RandomGroundPosition,
 }
 
 #[derive(Clone, Copy)]
@@ -461,6 +462,10 @@ impl MobAi {
             MobAiExtension::BoundedRoutes => (
                 std::mem::offset_of!(abi::MobAiV1, follow_navigation_route),
                 "moddedmc:mob_ai.bounded_routes",
+            ),
+            MobAiExtension::RandomGroundPosition => (
+                std::mem::offset_of!(abi::MobAiV1, random_ground_position),
+                "moddedmc:mob_ai.random_ground_position",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -891,6 +896,32 @@ impl MobAi {
                 speed,
             )
         }
+    }
+
+    /// Sample a native destination within both radii (0 through 64 blocks).
+    /// Set `animal_preference` to use the ordinary animal grass and light scores.
+    pub fn random_ground_position(
+        self,
+        mob: Entity<'_>,
+        horizontal: i32,
+        vertical: i32,
+        animal_preference: bool,
+    ) -> Option<[f64; 3]> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, random_ground_position))?;
+        let mut result = abi::Vec3([0.0; 3]);
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe {
+            ((&raw const (*api).random_ground_position).read())(
+                mob.raw(),
+                horizontal,
+                vertical,
+                animal_preference,
+                &raw mut result,
+            )
+        }
+        .then_some(result.0)
     }
 
     /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
