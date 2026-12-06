@@ -1,0 +1,31 @@
+# Seed 12345, the End ship also exercised by survival-journey.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+botstart alice
+await 40 \[bot\] joined as alice
+cmd execute in minecraft:the_end run tp alice 2037.5 137 -318.5 180 0
+await 20 \[bot\] teleported to .*2037\.5.*137\.0.*-318\.5
+await-cmd 75 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 2037 138 -320 if entity @e[type=minecraft:item_frame,distance=..8,nbt={PumpkinEndShipMarker:1b,PumpkinPrivateContainerOwner:"lootr",Item:{id:"minecraft:elytra"}}]
+cmd gamemode survival alice
+bot attack minecraft:item_frame 2037.5 138.5 -319.96875
+await 10 \[bot\] did: attack minecraft:item_frame
+cmd execute in minecraft:the_end positioned 2037 138 -320 run tp @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:elytra"}}] alice
+await-cmd 20 ^Found 1 matching item && clear alice minecraft:elytra 0
+cmd execute in minecraft:the_end run tp alice 2037.5 137 -314.5
+await 15 \[bot\] teleported to .*2037\.5.*137\.0.*-314\.5
+botstart bob
+await 40 \[bot\] joined as bob
+cmd execute in minecraft:the_end run tp bob 2037.5 137 -318.5 180 0
+await 20 \[bot\] teleported to .*2037\.5.*137\.0.*-318\.5
+cmd gamemode survival bob
+bot attack minecraft:item_frame 2037.5 138.5 -319.96875
+await 10 \[bot\] did: attack minecraft:item_frame
+cmd execute in minecraft:the_end positioned 2037 138 -320 run tp @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:elytra"}}] bob
+await-cmd 20 ^Found 1 matching item && clear bob minecraft:elytra 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 2037 138 -320 if entity @e[type=minecraft:item_frame,distance=..8,nbt={PumpkinPrivateContainerOwner:"lootr",Item:{id:"minecraft:elytra"}}]
+bot quit
+botselect alice
+bot quit
+stop
