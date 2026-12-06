@@ -1,0 +1,24 @@
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd execute in minecraft:the_end run tp survivor 100.5 49 0.5
+await 30 \[bot\] teleported to .*100\.5.*49\.0.*0\.5
+await-cmd 35 ^Test passed$ && execute in minecraft:the_end if loaded 100 49 0
+cmd execute in minecraft:the_end run setblock 100 50 2 minecraft:end_gateway
+await-cmd 10 ^Test passed$ && execute in minecraft:the_end if block 100 50 2 minecraft:end_gateway
+cmd execute in minecraft:the_end run tp survivor 100.5 50 2.5
+await-cmd 60 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 0 80 0 if entity @a[name=survivor,distance=900..]
+await-cmd 15 ^Test passed && execute at survivor if block ~ ~-1 ~ minecraft:end_stone
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 0 80 0 if entity @a[name=survivor,distance=900..]
+await-cmd 15 ^Test passed && execute at survivor if block ~ ~-1 ~ minecraft:end_stone
+bot quit
+stop

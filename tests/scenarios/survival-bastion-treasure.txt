@@ -1,0 +1,58 @@
+# Seed 12345. Loot the smithing template from a generated bastion treasure chest.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:bastion_remnant
+await 30 The nearest minecraft:bastion_remnant is at \[192, ~, 320\]
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd effect give survivor minecraft:resistance 90 4 true
+cmd effect give survivor minecraft:fire_resistance 90 0 true
+cmd execute in minecraft:the_nether run tp survivor 213.5 36 303.5 180 15
+await 30 \[bot\] teleported to .*213\.5.*36\.0.*303\.5
+await-cmd 45 block data: "minecraft:chests/bastion_treasure" && execute in minecraft:the_nether run data get block 213 36 301 LootTable
+bot use 213 36 301 south
+await-cmd 20 block data: [0-9]+b && execute in minecraft:the_nether run data get block 213 36 301 Items[{id:"minecraft:netherite_upgrade_smithing_template"}].Slot
+# The loot shuffle can put the template in any chest slot.
+bot inventory-click 0 shift-left
+bot inventory-click 1 shift-left
+bot inventory-click 2 shift-left
+bot inventory-click 3 shift-left
+bot inventory-click 4 shift-left
+bot inventory-click 5 shift-left
+bot inventory-click 6 shift-left
+bot inventory-click 7 shift-left
+bot inventory-click 8 shift-left
+bot inventory-click 9 shift-left
+bot inventory-click 10 shift-left
+bot inventory-click 11 shift-left
+bot inventory-click 12 shift-left
+bot inventory-click 13 shift-left
+bot inventory-click 14 shift-left
+bot inventory-click 15 shift-left
+bot inventory-click 16 shift-left
+bot inventory-click 17 shift-left
+bot inventory-click 18 shift-left
+bot inventory-click 19 shift-left
+bot inventory-click 20 shift-left
+bot inventory-click 21 shift-left
+bot inventory-click 22 shift-left
+bot inventory-click 23 shift-left
+bot inventory-click 24 shift-left
+bot inventory-click 25 shift-left
+bot inventory-click 26 shift-left
+await-cmd 20 Found 1 matching item && clear survivor minecraft:netherite_upgrade_smithing_template 0
+bot inventory-close
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 15 Found 1 matching item && clear survivor minecraft:netherite_upgrade_smithing_template 0
+await-cmd 20 Test passed && execute in minecraft:the_nether if block 213 36 301 minecraft:chest
+await-cmd 20 Found no elements matching && execute in minecraft:the_nether run data get block 213 36 301 LootTable
+await-cmd 20 Found no elements matching && execute in minecraft:the_nether run data get block 213 36 301 Items[{id:"minecraft:netherite_upgrade_smithing_template"}]
+bot quit
+stop
