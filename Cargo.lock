@@ -25,6 +25,7 @@ dependencies = [
 name = "alexscaves"
 version = "0.1.0"
 dependencies = [
+ "fastnbt",
  "moddedmc-api",
 ]
 

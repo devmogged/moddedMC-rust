@@ -132,7 +132,7 @@ pub(crate) fn register(
         registry,
         (PILLAR, "Galena Pillar"),
         &pillar_variants(),
-        Some(place),
+        Some(crate::place),
         GALENA,
     )?;
     content.on_neighbor_shape(registry, update_pillar)
@@ -274,7 +274,7 @@ pub(crate) fn register_activator(
         registry,
         (MAGNETIC_ACTIVATOR, "Magnetic Activator"),
         &variants,
-        Some(place),
+        Some(crate::place),
         SCRAP_METAL,
     )
 }
@@ -304,7 +304,7 @@ fn is_activator(state: u32) -> bool {
     activator_direction(state).is_some()
 }
 
-fn place(placement: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     if is_activator(placement.state) {
         place_activator(placement)
     } else {

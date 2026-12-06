@@ -2091,7 +2091,7 @@ pub unsafe extern "C" fn mob_geometry(
     if !(0.01..=32.0).contains(&width)
         || !(0.01..=32.0).contains(&height)
         || !(0.0..=height).contains(&eyes)
-        || (!pass_through.is_empty() && !crate::valid_id(pass_through))
+        || (!pass_through.is_empty() && !crate::valid_resource_id(pass_through))
     {
         return code::INVALID_DEFINITION;
     }
