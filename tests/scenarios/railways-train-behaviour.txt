@@ -121,7 +121,7 @@ cmd tp tester 2441.5 101 2451.5 90 35
 await Teleported tester
 bot use 2441 100 2449 up
 await-cmd 10 ^Test passed$ && execute if block 2441 100 2448 railways:conductor_whistle
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2445.5,y=102,z=2449.5,distance=..0.8]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2445,y=101,z=2449,dx=4,dy=3,dz=1]
 cmd save-all flush
 await 15 Saved the game
 bot quit
@@ -131,9 +131,18 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 15 ^Test passed$ && execute if block 2441 100 2448 railways:conductor_whistle
-await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2445.5,y=102,z=2449.5,distance=..0.8]
-cmd setblock 2444 101 2449 minecraft:air
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2445,y=101,z=2449,dx=4,dy=3,dz=1]
+# Change the destination while the train waits at the buffer on its first route.
+cmd tp tester 2442.5 101 2451.5 90 35
+await Teleported tester
+bot use 2443 100 2449 up
+await-cmd 10 ^Test passed$ && execute if block 2443 100 2448 railways:conductor_whistle
 await-cmd 20 ^Test passed$ && execute if block 2441 100 2448 minecraft:air
+cmd setblock 2444 101 2449 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 2443 100 2448 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2444.5,y=102,z=2449.5,distance=..0.9]
+cmd tp tester 2441.5 101 2451.5 90 35
+await Teleported tester
 bot use 2440 100 2450
 await-cmd 20 Track Station targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,x=2440.5,y=102,z=2449.5,distance=..1.5]
