@@ -2013,8 +2013,8 @@ height as air. Mods retain missile motion and pierce limits.
 UUID, a loaded center, a power above 64 through 1453, the fire flag and the
 optional causing entity UUID (all zero bytes means absent). The server
 acknowledges the request after writing it to the dimension's blast queue.
-Retried requests use the original UUID and are deduplicated even after a
-clean restart.
+The first accepted request owns its UUID. Retrying that UUID acknowledges the
+original request, including after restart.
 
 Clean shutdown checkpoints the ray, entity, terrain or fire cursor after
 saving the level. An abrupt exit replays from the last written checkpoint,
