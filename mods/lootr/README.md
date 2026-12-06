@@ -731,7 +731,11 @@ and relative command-source position are not supported by the command ABI.
   to decay after 40 idle ticks. Loot is published through a guarded archive
   transaction. Each stroke sends block dust at the brush hit to the brushing
   player only. Particle direction assumes the default right main arm.
-  Support and falling behavior remain unsupported.
+  Unsupported blocks fall by default. The landing keeps their identity and
+  relocates the private archive bindings and claims in the same journal decision
+  as the landed block. A failed landing drops no item. Set
+  `brushables_self_support=true` in `lifecycle.txt` to keep new blocks stationary
+  when their support is removed.
 - Native loot chest carts reserve their loot table and expose private menus
   bound to the entity UUID and loaded identity. Structure item frames
   reserve the reference item, hide it for owners who already claimed it,

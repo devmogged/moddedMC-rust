@@ -111,7 +111,9 @@ impl Mod for Lootr {
         content.require_sneak_use()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::items::require_block_defaults()?;
-        moddedmc_api::block_physics::require()?.require_state_predicates()?;
+        let physics = moddedmc_api::block_physics::require()?;
+        physics.require_state_predicates()?;
+        physics.require_falling_with_entity()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUse)?;
@@ -139,7 +141,7 @@ impl Mod for Lootr {
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             content,
             effects,
-            physics: moddedmc_api::block_physics::require()?,
+            physics,
             interaction,
             menus: inventory_menu::require_validity()?,
             admin_menus: inventory_menu::require_managed()?,
@@ -194,6 +196,12 @@ impl Mod for Lootr {
             policy.power_comparators,
             api.physics,
             policy.blast_resistance,
+        )?;
+        api.physics.set_falling_with_entity(
+            registry,
+            &["lootr:suspicious_sand", "lootr:suspicious_gravel"],
+            !policy.brushables_self_support,
+            brush::land,
         )?;
         api.content.on_tick(registry, lifecycle_tick)?;
         let mut command_nodes = vec![
