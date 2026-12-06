@@ -1919,7 +1919,7 @@ pub struct ItemRegistration {
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
-    dispense: Option<abi::DispenseItemFn>,
+    dispense: Option<DispenserAction>,
     gauge: Option<content_pack::ItemGauge>,
 }
 
@@ -2019,7 +2019,7 @@ struct Runtime {
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
-    dispenser_actions: HashMap<u16, abi::DispenseItemFn>,
+    dispenser_actions: HashMap<u16, DispenserAction>,
 }
 
 /// Callbacks one mod stages during registration.
@@ -3672,11 +3672,31 @@ unsafe extern "C" fn ranged_profile(
     code::OK
 }
 
+#[derive(Clone, Copy)]
+enum DispenserAction {
+    Legacy(abi::DispenseItemFn),
+    RestoreMob(abi::DispenseMobFn),
+}
+
 pub unsafe extern "C" fn register_dispense(
     reg: Reg,
     item: Str,
     callback: abi::DispenseItemFn,
 ) -> i32 {
+    // SAFETY: these are the registration's borrowed arguments.
+    unsafe { register_dispenser_action(reg, item, DispenserAction::Legacy(callback)) }
+}
+
+pub unsafe extern "C" fn register_dispense_mob(
+    reg: Reg,
+    item: Str,
+    callback: abi::DispenseMobFn,
+) -> i32 {
+    // SAFETY: these are the registration's borrowed arguments.
+    unsafe { register_dispenser_action(reg, item, DispenserAction::RestoreMob(callback)) }
+}
+
+unsafe fn register_dispenser_action(reg: Reg, item: Str, action: DispenserAction) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -3692,12 +3712,22 @@ pub unsafe extern "C" fn register_dispense(
     if definition.dispense.is_some() {
         return code::DUPLICATE_ID;
     }
-    definition.dispense = Some(callback);
+    definition.dispense = Some(action);
     code::OK
 }
 
 pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
-    RUNTIME.get()?.dispenser_actions.get(&item).copied()
+    match RUNTIME.get()?.dispenser_actions.get(&item).copied()? {
+        DispenserAction::Legacy(callback) => Some(callback),
+        DispenserAction::RestoreMob(_) => None,
+    }
+}
+
+pub fn dispenser_mob_callback(item: u16) -> Option<abi::DispenseMobFn> {
+    match RUNTIME.get()?.dispenser_actions.get(&item).copied()? {
+        DispenserAction::Legacy(_) => None,
+        DispenserAction::RestoreMob(callback) => Some(callback),
+    }
 }
 
 unsafe extern "C" fn item_durability(reg: Reg, item: Str, max_damage: u16) -> i32 {

@@ -1975,7 +1975,7 @@ fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
 struct PublicationStorage<'a, S> {
     world: &'a World,
     server: &'a pumpkin_core::server::Server,
-    transfer: &'a Transfer,
+    edits: &'a [TransferEdit],
     inner: &'a mut S,
 }
 
@@ -1983,7 +1983,6 @@ impl<S: Storage> Storage for PublicationStorage<'_, S> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if let Target::Entity(id) = target
             && self
-                .transfer
                 .edits
                 .iter()
                 .any(|edit| edit.target == Target::Publication(*id))
@@ -2026,7 +2025,7 @@ fn commit_with_publications(
         &mut PublicationStorage {
             world,
             server,
-            transfer,
+            edits: &transfer.edits,
             inner: storage,
         },
     )
@@ -2164,7 +2163,7 @@ pub unsafe extern "C" fn spawn_journaled(
             &mut PublicationStorage {
                 world: &world,
                 server: &server,
-                transfer: &transfer,
+                edits: &transfer.edits,
                 inner: &mut storage,
             },
         );
@@ -2202,7 +2201,7 @@ pub unsafe extern "C" fn spawn_journaled(
             let mut storage = PublicationStorage {
                 world: &world,
                 server: &server,
-                transfer: &transfer,
+                edits: &transfer.edits,
                 inner: &mut storage,
             };
             commit_actor_decision(&path, &transfer, &mut storage)
@@ -2331,25 +2330,7 @@ pub fn publish_mob_from_hand(
     expected: ItemStack,
     mob: &dyn EntityBase,
 ) -> bool {
-    use pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent;
-    let Some(server) = world.server.upgrade() else {
-        return false;
-    };
-    if expected.is_empty()
-        || mob.get_mob().is_none()
-        || saved_data::external_checkpoint().is_some()
-        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
-    {
-        return false;
-    }
-    let Some(dimension) = menu_checkpoint::dimension_key(world) else {
-        return false;
-    };
-    let mut record = NbtCompound::new();
-    mob.write_nbt(&mut record);
-    record.child_tags.remove("Passengers");
-    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
-    let Some(output) = publication(&DropPlan { dimension, record }) else {
+    let Some(output) = mob_publication(world, mob).filter(|_| !expected.is_empty()) else {
         return false;
     };
     let replacement = if expected.item_count == 1 {
@@ -2363,6 +2344,65 @@ pub fn publish_mob_from_hand(
         replacement,
     };
     spawn_from_player(world, player, &[edit], output, Some(hands)).is_some()
+}
+
+fn mob_publication(world: &World, mob: &dyn EntityBase) -> Option<TransferEdit> {
+    use pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent;
+    if mob.get_mob().is_none()
+        || saved_data::external_checkpoint().is_some()
+        || world
+            .server
+            .upgrade()?
+            .plugin_manager
+            .has_handlers::<EntitySpawnEvent>()
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let mut record = NbtCompound::new();
+    mob.write_nbt(&mut record);
+    record.child_tags.remove("Passengers");
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    publication(&DropPlan { dimension, record })
+}
+
+pub fn publish_mob_from_container(
+    world: &World,
+    position: BlockPos,
+    slot: usize,
+    expected: &ItemStack,
+    mob: &dyn EntityBase,
+) -> bool {
+    let (Some(output), Some(server), Some(gate), Ok(slot)) = (
+        mob_publication(world, mob),
+        world.server.upgrade(),
+        world.try_entity_checkpoint(),
+        u32::try_from(slot),
+    ) else {
+        return false;
+    };
+    let mut other = menu_checkpoint::transfer::block::BlockStorage {
+        server: &server,
+        root: &world.level.level_folder.root_folder,
+    };
+    let mut storage = PublicationStorage {
+        world,
+        server: &server,
+        edits: std::slice::from_ref(&output),
+        inner: &mut other,
+    };
+    crate::containers::extract_to(
+        world,
+        &server,
+        &gate,
+        crate::native::pos(position),
+        abi::NO_FACE,
+        slot,
+        expected.clone(),
+        1,
+        output.clone(),
+        &mut storage,
+    )
 }
 
 fn spawn_from_player(
@@ -2419,7 +2459,7 @@ fn spawn_from_player(
             let mut storage = PublicationStorage {
                 world,
                 server: &server,
-                transfer: &transfer,
+                edits: &transfer.edits,
                 inner: &mut storage,
             };
             commit_actor_decision(&path, &transfer, &mut storage)?;
@@ -3645,7 +3685,7 @@ fn durable_actor_compare(
         let mut storage = PublicationStorage {
             world,
             server: &server,
-            transfer: &transfer,
+            edits: &transfer.edits,
             inner: &mut storage,
         };
         commit_actor_decision(&path, &transfer, &mut storage)?;

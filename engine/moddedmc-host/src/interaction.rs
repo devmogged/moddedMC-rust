@@ -1419,6 +1419,12 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn dispenser_transaction(&self, item: u16) -> Option<pumpkin_core::item::DispenserTransaction> {
+        crate::content::dispenser_mob_callback(item).map(|_| {
+            crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+        })
+    }
+
     fn dispenser_behaviour(&self, item: u16) -> Option<pumpkin_core::item::DispenserBehaviour> {
         crate::content::dispenser_callback(item)
             .map(|_| crate::projectile_world::dispense as pumpkin_core::item::DispenserBehaviour)

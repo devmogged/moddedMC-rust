@@ -11,7 +11,8 @@
 2. **Item and villager custody.** Recheck portable stations, capture decisions,
    inventory withdrawals and managed Viewer checkpoints. Player capsule
    release journals the real main-hand or offhand debit and the original
-   villager's pending publication. Dispenser and hopper durability remains
+   villager's pending publication. Dispensers now use the same publication
+   journal with the selected native inventory slot. Hopper durability remains
    open. Validate unloaded UUID conflicts and repeated crash recovery.
 3. **Trader interaction.** Both traders resolve eligible workstation blocks
    and professions through the native POI registry. The rebindable C action

@@ -167,6 +167,58 @@ pub fn require() -> Result<ProjectileWorld, InterfaceUnavailable> {
 /// A registered content item's dispenser action. The stack is an immutable saved stack.
 /// Return zero to fail; otherwise return the exact number consumed. Do not access the
 /// firing dispenser's inventory from this callback.
+#[derive(Clone, Copy)]
+pub struct DispenseMobs(&'static abi::DispenseMobsV1);
+
+/// Select a saved mob and placement point from a dispenser's exact stack.
+pub trait DispenseMob {
+    fn plan(
+        world: World<'_>,
+        pos: Pos,
+        face: u8,
+        stack: &[u8],
+    ) -> Option<(&'static str, Vec<u8>, [f64; 3])>;
+}
+
+pub fn require_dispense_mobs() -> Result<DispenseMobs, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published dispenser-mob transaction table.
+    unsafe { require_interface(abi::DISPENSE_MOBS, 1) }.map(DispenseMobs)
+}
+
+impl DispenseMobs {
+    /// Register a planner. The host consumes one selected item and publishes the mob.
+    pub fn register<B: DispenseMob>(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn plan<B: DispenseMob>(
+            world: abi::WorldRef,
+            pos: Pos,
+            face: u8,
+            stack: abi::Str,
+            context: *mut std::ffi::c_void,
+            emit: abi::EmitDispensedMob,
+        ) -> bool {
+            crate::guard("dispense mob", false, || {
+                let Some(world) = World::borrowed(world) else {
+                    return false;
+                };
+                // SAFETY: the host borrows the stack through this callback.
+                let Some((kind, mob, at)) = B::plan(world, pos, face, unsafe { stack.bytes() })
+                else {
+                    return false;
+                };
+                // SAFETY: the emitter and all payloads remain live for the call.
+                unsafe { emit(context, s(kind), abi::Str::new(&mob), abi::Vec3(at)) }
+            })
+        }
+        // SAFETY: the registration and item ID are borrowed.
+        RegistrationError::from_code(unsafe { (self.0.register)(registry.reg, s(item), plan::<B>) })
+    }
+}
+
 pub trait DispenseBehaviour {
     fn dispense(world: World<'_>, position: Pos, facing: u8, stack: &[u8]) -> u8;
 }

@@ -1661,6 +1661,24 @@ pub fn restore_from_hand(
     crate::player_transactions::publish_mob_from_hand(&world, player, hands, slot, before, &*mob)
 }
 
+pub fn restore_from_dispenser(
+    world: &Arc<World>,
+    position: BlockPos,
+    slot: usize,
+    expected: &pumpkin_data::item_stack::ItemStack,
+    kind: &str,
+    saved: &[u8],
+    at: [f64; 3],
+) -> bool {
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return false;
+    };
+    let Some(mob) = prepare_saved_mob(world, kind, saved, at) else {
+        return false;
+    };
+    crate::player_transactions::publish_mob_from_container(world, position, slot, expected, &*mob)
+}
+
 pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {
     size: size_of::<abi::MobHealthV1>(),
     set_health,

@@ -5338,6 +5338,17 @@ pub struct BlockLightV1 {
 
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
+pub const DISPENSE_MOBS: &str = "moddedmc:dispense_mobs";
+pub type EmitDispensedMob = unsafe extern "C" fn(*mut c_void, Str, Str, Vec3) -> bool;
+pub type DispenseMobFn =
+    unsafe extern "C" fn(WorldRef, Pos, u8, Str, *mut c_void, EmitDispensedMob) -> bool;
+
+#[repr(C)]
+pub struct DispenseMobsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, DispenseMobFn) -> i32,
+}
+
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
 pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
 

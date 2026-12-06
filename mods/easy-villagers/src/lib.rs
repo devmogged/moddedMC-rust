@@ -25,10 +25,10 @@ use moddedmc_api::{
     inventory_menu::{self, Managed},
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
-    mobs::{self, MobStorage, Mobs, MobsExtension},
+    mobs::{self, Mobs, MobsExtension},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
     player_transactions::{self, Transactions},
-    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
+    projectile_world::{self, DispenseMob, DispenseMobs},
     stacks::{self, ItemStacks},
     worldgen_lookup::{self, WorldgenLookup},
 };
@@ -43,7 +43,6 @@ struct Runtime {
     defaults: ItemDefaults,
     content: Content,
     block_output: moddedmc_api::block_output::BlockOutputs,
-    storage: MobStorage,
     input: ItemInput,
     stacks: Option<ItemStacks>,
     mobs: Option<Mobs>,
@@ -57,7 +56,7 @@ struct Runtime {
     effects: moddedmc_api::effects::Effects,
     presentation: moddedmc_api::block_entity_presentation::Presentation,
     lifecycle: moddedmc_api::lifecycle::Lifecycle,
-    projectile_world: ProjectileWorld,
+    dispenser: DispenseMobs,
     actions: PlayerActions,
 }
 
@@ -131,7 +130,6 @@ impl Mod for EasyVillagers {
             defaults: items::require_defaults()?,
             content,
             block_output: moddedmc_api::block_output::require()?,
-            storage: mobs::require_storage()?,
             input,
             stacks: Some(stacks),
             mobs: Some(mobs),
@@ -145,7 +143,7 @@ impl Mod for EasyVillagers {
             effects,
             presentation: moddedmc_api::block_entity_presentation::require()?,
             lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
-            projectile_world: projectile_world::require()?,
+            dispenser: projectile_world::require_dispense_mobs()?,
             actions,
         };
         let _ = RUNTIME.set(runtime);
@@ -206,8 +204,8 @@ impl Mod for EasyVillagers {
         )?;
         runtime.interaction.on_use_on_block(registry, release)?;
         runtime
-            .projectile_world
-            .register_dispense::<VillagerDispense>(registry, ITEM)?;
+            .dispenser
+            .register::<VillagerDispense>(registry, ITEM)?;
         station::register(runtime.content, registry)?;
         utility::register(runtime.content, registry)?;
         utility::register_viewer_menu(runtime.menus, registry)?;
@@ -520,34 +518,18 @@ fn target_position(ctx: &UseOnBlock<'_>) -> Option<[f64; 3]> {
 
 struct VillagerDispense;
 
-impl DispenseBehaviour for VillagerDispense {
-    fn dispense(world: content::World<'_>, position: Pos, facing: u8, stack: &[u8]) -> u8 {
-        u8::from(dispense_villager(world, position, facing, stack).is_some())
+impl DispenseMob for VillagerDispense {
+    fn plan(
+        _world: content::World<'_>,
+        position: Pos,
+        facing: u8,
+        stack: &[u8],
+    ) -> Option<(&'static str, Vec<u8>, [f64; 3])> {
+        let at = feet(adjacent(position, facing)?);
+        let mob = capsule::decode_item(stack).ok()?;
+        let payload = capsule::dispenser_payload(&mob, facing).ok()?;
+        Some((VILLAGER, payload, at))
     }
-}
-
-fn dispense_villager(
-    world: content::World<'_>,
-    position: Pos,
-    facing: u8,
-    stack: &[u8],
-) -> Option<()> {
-    // The callback owns neither the dispenser inventory nor a mutable stack.
-    // Returning one is the only debit, and only after native restore succeeds.
-    let at = feet(adjacent(position, facing)?);
-    let runtime = RUNTIME.get()?;
-    let _transfer = VILLAGER_TRANSFER.try_lock().ok()?;
-    let mob = capsule::decode_item(stack).ok()?;
-    let identity = capsule::validate_mob(&mob).ok()?;
-    let payload = capsule::dispenser_payload(&mob, facing).ok()?;
-    if runtime
-        .mobs
-        .is_some_and(|mobs| mobs.by_uuid(world, &uuid_bytes(identity)).is_some())
-    {
-        return None;
-    }
-    runtime.storage.restore(world, VILLAGER, &payload, at)?;
-    Some(())
 }
 
 fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {

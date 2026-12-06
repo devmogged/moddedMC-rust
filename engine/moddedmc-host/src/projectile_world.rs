@@ -6,6 +6,11 @@ use pumpkin_data::{FacingExt, block_properties::Facing, item_stack::ItemStack};
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::position::BlockPos;
 
+pub static DISPENSE_MOBS: abi::DispenseMobsV1 = abi::DispenseMobsV1 {
+    size: size_of::<abi::DispenseMobsV1>(),
+    register: crate::content::register_dispense_mob,
+};
+
 pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     size: size_of::<abi::ProjectileWorldV1>(),
     register_dispense: crate::content::register_dispense,
@@ -139,6 +144,73 @@ pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: 
             Str::new(&bytes),
         )
     }
+}
+
+type MobPlan = Result<Option<(String, Vec<u8>, abi::Vec3)>, ()>;
+
+unsafe extern "C" fn collect_mob_plan(
+    context: *mut std::ffi::c_void,
+    kind: Str,
+    saved: Str,
+    at: abi::Vec3,
+) -> bool {
+    // SAFETY: this sink points to the single plan borrowed from dispense_mob.
+    let plan = unsafe { &mut *context.cast::<MobPlan>() };
+    if !matches!(plan, Ok(None))
+        || !(1..=256).contains(&kind.len)
+        || !(1..=abi::MAX_STACK_BYTES).contains(&saved.len)
+        || kind.ptr.is_null()
+        || saved.ptr.is_null()
+    {
+        *plan = Err(());
+        return false;
+    }
+    // SAFETY: bounded strings and data are borrowed for the call.
+    let (kind, saved) = unsafe { (kind.str(), saved.bytes()) };
+    if kind.is_empty() {
+        *plan = Err(());
+        return false;
+    }
+    *plan = Ok(Some((kind.to_owned(), saved.to_vec(), at)));
+    true
+}
+
+pub fn dispense_mob(
+    world: &Arc<World>,
+    position: &BlockPos,
+    facing: Facing,
+    slot: usize,
+    stack: &ItemStack,
+) -> bool {
+    let (Some(callback), Some(saved)) = (
+        crate::content::dispenser_mob_callback(stack.item.id),
+        stack.to_nbt(),
+    ) else {
+        return false;
+    };
+    let bytes = Nbt::from(saved).write_canonical();
+    if bytes.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let mut plan: MobPlan = Ok(None);
+    // SAFETY: all handles, bytes and the output context are borrowed synchronously.
+    let accepted = unsafe {
+        callback(
+            Arc::as_ptr(world).cast(),
+            crate::native::pos(*position),
+            facing.to_block_direction() as u8,
+            Str::new(&bytes),
+            ptr::from_mut(&mut plan).cast(),
+            collect_mob_plan,
+        )
+    };
+    if !accepted {
+        return false;
+    }
+    let Ok(Some((kind, saved, at))) = plan else {
+        return false;
+    };
+    crate::mobs::restore_from_dispenser(world, *position, slot, stack, &kind, &saved, at.0)
 }
 
 unsafe extern "C" fn prime_tnt(raw: WorldRef, position: abi::Pos, fuse: u32, igniter: i32) -> bool {
