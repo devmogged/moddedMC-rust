@@ -22,6 +22,7 @@ pub(super) fn is_track(key: &str) -> bool {
         .strip_suffix("_narrow")
         .or_else(|| key.strip_suffix("_wide"));
     let base = gauged.unwrap_or(key);
-    (base != "create_andesite" || gauged.is_some())
-        && TRACKS.iter().any(|&(material, _)| material == base)
+    ((base != "create_andesite" || gauged.is_some())
+        && TRACKS.iter().any(|&(material, _)| material == base))
+        || super::compat_tracks::has_material(key)
 }
