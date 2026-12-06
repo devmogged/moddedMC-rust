@@ -65,6 +65,11 @@ bot use 2248 101 2251 south
 await-cmd 8 ^Test passed && execute if block 2248 101 2251 railways:buffer_narrow[facing=south,style=mono]
 bot use 2249 101 2251 east
 await-cmd 8 ^Test passed && execute if block 2249 101 2251 railways:buffer_wide[facing=north]
+cmd setblock 2248 100 2252 railways:track_monorail[shape=zo]
+cmd item replace entity tester hotbar.0 with railways:buffer
+bot place 2248 100 2252 up
+await-cmd 8 ^Test passed && execute if block 2248 101 2252 railways:buffer_mono[style=standard,upside_down=false]
+
 
 
 cmd item replace entity tester hotbar.0 with railways:conductor_vent
@@ -83,7 +88,7 @@ stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 20 ^Test passed && execute if block 2251 100 2251 railways:headstock[style=screwlink] if block 2250 100 2251 railways:copycat_headstock[style=link] if block 2252 100 2251 railways:big_buffer if block 2249 101 2251 railways:buffer_wide[facing=north] if block 2248 101 2251 railways:buffer_narrow[style=mono] if block 2250 100 2252 railways:conductor_vent if block 2251 100 2252 railways:doubleaxle_bogey[axis=x] if block 2252 100 2252 railways:casing_collision if block 2249 100 2252 railways:vermilion_hazard_stripes_chevron_on_white if data entity tester Inventory[{Slot:1b,id:"railways:chartreuse_paint_pitcher"}] if data entity tester Inventory[{Slot:2b,id:"railways:sandy_paint_pitcher"}]
+await-cmd 20 ^Test passed && execute if block 2251 100 2251 railways:headstock[style=screwlink] if block 2250 100 2251 railways:copycat_headstock[style=link] if block 2252 100 2251 railways:big_buffer if block 2249 101 2251 railways:buffer_wide[facing=north] if block 2248 101 2251 railways:buffer_narrow[style=mono] if block 2248 101 2252 railways:buffer_mono[style=standard] if block 2250 100 2252 railways:conductor_vent if block 2251 100 2252 railways:doubleaxle_bogey[axis=x] if block 2252 100 2252 railways:casing_collision if block 2249 100 2252 railways:vermilion_hazard_stripes_chevron_on_white if data entity tester Inventory[{Slot:1b,id:"railways:chartreuse_paint_pitcher"}] if data entity tester Inventory[{Slot:2b,id:"railways:sandy_paint_pitcher"}]
 
 cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
 bot dig start 2251 100 2252 south
