@@ -73,7 +73,7 @@ impl Page {
     }
 
     pub(crate) fn menu_slots(self) -> usize {
-        self.capacity.min(MAX_MENU_SLOTS)
+        self.capacity.min(MAX_MENU_SLOTS).div_ceil(9) * 9
     }
 
     pub(crate) fn title(self, name: &str) -> String {
@@ -102,8 +102,8 @@ impl Page {
 
     pub(crate) fn stacks(self, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = inventory.page_stacks(self.range())?;
+        stacks.resize_with(self.menu_slots(), || None);
         if self.count() > 1 {
-            stacks.resize_with(MAX_MENU_SLOTS, || None);
             let icon = Compound::from([
                 ("id".into(), Value::String("minecraft:arrow".into())),
                 ("count".into(), Value::Int(1)),
@@ -118,6 +118,10 @@ impl Page {
             stacks[NEXT_SLOT] = Some(fastnbt::to_bytes(&icon).ok()?);
         }
         Some(stacks)
+    }
+
+    pub(crate) fn limits(self, multiplier: u32) -> Vec<u32> {
+        vec![64 * multiplier; self.menu_slots()]
     }
 
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
@@ -204,6 +208,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 incarnation: snapshot.incarnation,
                 page: (current_id % ID_STRIDE) as u8,
                 reject_shulkers: storage.family == Family::Shulker,
+                multiplier: storage.multiplier,
             };
             let Some(page) = Page::new(storage.slots, current.page) else {
                 return;

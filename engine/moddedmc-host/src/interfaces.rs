@@ -344,6 +344,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
         (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
+        (abi::WORLDGEN_BIOMES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_biomes::TABLE).cast()
+        }
         (abi::WORLDGEN_FEATURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_features::TABLE).cast()
