@@ -1,0 +1,64 @@
+# Force both decisions around a sided requester withdrawal and recover it twice.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 0
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 0 150 3 storagenetwork:request
+cmd setblock 1 150 3 storagenetwork:master
+cmd setblock 2 150 3 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 3 minecraft:barrel
+cmd item replace block 3 150 3 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+cmd save-all flush
+await 25 Saved the game
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+bot use 0 150 3
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 shift-left
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 20 has the following block data: 7$ && data get block 3 150 3 Items[{Slot:0b}].count
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 No items were found on player tester && clear tester minecraft:diamond 0
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+bot use 0 150 3
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 shift-left
+await-crash
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 0 0
+await-cmd 20 has the following block data: \[\] && data get block 3 150 3 Items
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Found 7 matching item\(s\) on player tester && clear tester minecraft:diamond 0
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await 10 following entity data: 47
+bot quit
+stop
+start
+cmd forceload add 0 0
+await-cmd 20 has the following block data: \[\] && data get block 3 150 3 Items
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Found 7 matching item\(s\) on player tester && clear tester minecraft:diamond 0
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await 10 following entity data: 47
+reject (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [
+    64,
+    64
+  ],
+  "textures": [
+    "railways:textures/entity/conductor.png"
+  ],
+  "parts": [
+    {
+      "name": "hat",
+      "pivot": [
+        0,
+        10,
+        0
+      ],
+      "rotation": [
+        0.1745,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            0,
+            48
+          ],
+          "origin": [
+            -4,
+            -8,
+            -4
+          ],
+          "size": [
+            8,
+            8,
+            8
+          ],
+          "inflate": 0.5,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "real_hat",
+      "pivot": [
+        0,
+        10,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            32,
+            25
+          ],
+          "origin": [
+            -4,
+            -8,
+            -4
+          ],
+          "size": [
+            8,
+            8,
+            8
+          ],
+          "inflate": 0.2,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "head",
+      "pivot": [
+        0,
+        10,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            0,
+            0
+          ],
+          "origin": [
+            -4,
+            -8,
+            -4
+          ],
+          "size": [
+            8,
+            8,
+            8
+          ],
+          "inflate": 0,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "left_arm",
+      "pivot": [
+        4,
+        12,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            50,
+            0
+          ],
+          "origin": [
+            0,
+            -2,
+            -2
+          ],
+          "size": [
+            3,
+            9,
+            4
+          ],
+          "inflate": 0,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "right_arm",
+      "pivot": [
+        -4,
+        12,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            34,
+            0
+          ],
+          "origin": [
+            -3,
+            -2,
+            -2
+          ],
+          "size": [
+            3,
+            9,
+            4
+          ],
+          "inflate": 0,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "body",
+      "pivot": [
+        0,
+        19,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            0,
+            17
+          ],
+          "origin": [
+            -4,
+            -9,
+            -3
+          ],
+          "size": [
+            8,
+            5,
+            6
+          ],
+          "inflate": 0,
+          "mirror": false
+        },
+        {
+          "uv": [
+            0,
+            29
+          ],
+          "origin": [
+            -3,
+            -4,
+            -2
+          ],
+          "size": [
+            6,
+            4,
+            4
+          ],
+          "inflate": 0,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "right_leg",
+      "pivot": [
+        1.5,
+        19,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            34,
+            15
+          ],
+          "origin": [
+            -1.5,
+            0,
+            -2
+          ],
+          "size": [
+            3,
+            5,
+            4
+          ],
+          "inflate": 0,
+          "mirror": false
+        }
+      ]
+    },
+    {
+      "name": "left_leg",
+      "pivot": [
+        -1.5,
+        19,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "cubes": [
+        {
+          "uv": [
+            50,
+            15
+          ],
+          "origin": [
+            -1.5,
+            0,
+            -2
+          ],
+          "size": [
+            3,
+            5,
+            4
+          ],
+          "inflate": 0,
+          "mirror": false
+        }
+      ]
+    }
+  ],
+  "keyframes": {}
+}

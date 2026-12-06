@@ -33,8 +33,10 @@ Automation uses that same direction and will not silently reroute when the selec
 is unavailable. The 448 generated static models flatten the released multipart geometry and
 use textures from a locally supplied release JAR. The facade and blocked-arm states remain outstanding.
 Request tables and inventory
-terminals show a paged component-aware inventory catalogue; selecting a stack extracts at most one
-stack from a linked container only when the durable withdrawal operation is available. The menu provides the
+terminals show a paged component-aware inventory catalogue. Left-click withdraws a stack to the
+cursor, right-click withdraws half the available amount up to half a stack, and the drop key on
+a catalogue sample withdraws one. Shift-click delivers to the inventory and drops only overflow.
+Each exact source slot and its delivery share a journal decision, including components and count. The menu provides the
 original Amount, Name, and Mod sort modes and direction toggle. Sneak-clicking a request terminal
 with a held stack attempts a deposit, preserving the accepted remainder. Inventory, crafting, and
 expanded remotes can be bound to a root and use the same stock catalogue from any loaded location
@@ -325,9 +327,8 @@ the repeated base-cable run passed 49/49 steps, including targeting, arm updates
 render errors. Report: `cache/w7-ssn-base-client-fixed.json`; screenshots inspected in
 `cache/client-runs/b0eebaccec318de72364c20c3d23d5e2/run-000001a24522b343-5a2f8d879bf74373ade32065e102891d/client/screenshots`.
 Package SHA-256 `B6A0774E90173AACA13A65373C673567F86942B93272C1770F3412249E041B72`;
-the engine is still the older diagnostic binary above. Current-engine acceptance and the
-remaining graphical functionality are outstanding. The legacy world-drop withdrawal fixtures also need replacement with
-cursor/inventory delivery checks when #2043 lands. To reproduce the unit and runtime checks:
+the engine is still the older diagnostic binary above. The current requester uses the native cursor and inventory transaction. Earlier world-drop
+fixtures describe the prototype and are superseded by the requester delivery and recovery scenarios. To reproduce the unit and runtime checks:
 
 ```powershell
 cargo test -p storagenetwork

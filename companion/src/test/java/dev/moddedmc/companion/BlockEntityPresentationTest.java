@@ -31,6 +31,22 @@ class BlockEntityPresentationTest {
     }
 
     @Test
+    void decodesSignAppearanceWithoutAnItemDisplay() {
+        var snapshot = """
+                {"version":1,"x":1,"y":2,"z":3,"kind":"example:sign",
+                 "snapshot":{"sign":{"sprite":"example:block/canvas","editor":"example:textures/gui/canvas.png",
+                                      "text_brightness":0.6}}}
+                """;
+        var state = decode(snapshot);
+        assertNotNull(state);
+        assertNull(state.itemModel());
+        assertEquals("example:block/canvas", state.sign().sprite().toString());
+        assertEquals("example:textures/gui/canvas.png", state.sign().editor().toString());
+        assertEquals(0.6f, state.sign().textBrightness());
+        assertNull(decode(snapshot.replace("0.6", "1.5")).sign());
+    }
+
+    @Test
     void rejectsMalformedEnvelopes() {
         assertNull(decode(VALID.replace("\"version\":1", "\"version\":2")));
         assertNull(decode(VALID.replace("\"x\":-17", "\"x\":-17.5")));

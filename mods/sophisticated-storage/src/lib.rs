@@ -14,6 +14,7 @@ mod limited_visual;
 mod links;
 mod lock_visual;
 mod locking;
+mod magnets;
 mod names;
 mod packing;
 mod pages;
@@ -96,6 +97,7 @@ impl Mod for SophisticatedStorage {
         compacting::require()?;
         limited::require(content, interaction)?;
         hopper_upgrades::require(content)?;
+        magnets::require()?;
         limited_visual::require()?;
         pages::require()?;
         controller::require(content)?;
@@ -141,6 +143,7 @@ impl Mod for SophisticatedStorage {
         api.content.on_replaced(registry, drop_contents)?;
         api.content.on_tick_with_external_nbt(registry, tick)?;
         automation::register(registry, &blocks)?;
+        magnets::register(registry)?;
         api.interaction.on_use_block(registry, use_storage)?;
         api.interaction.on_block_attack_start(registry, |event| {
             if limited::attack(event) {
@@ -165,6 +168,7 @@ impl Mod for SophisticatedStorage {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     hopper_upgrades::tick(world, time, events);
+    magnets::tick(world, time, events);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -483,6 +487,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     }
     if event.commit_external(|| container.commit(world, inventory)) {
         hopper_upgrades::changed(world, container.position);
+        magnets::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);

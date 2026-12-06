@@ -118,10 +118,13 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
 };
 
 pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1ResultActions {
-    base: abi::InventoryMenuV1Openers {
-        base: GHOST_MENU,
-        open_tracked,
-        opener_count: openers::count,
+    base: abi::InventoryMenuV1Catalogue {
+        base: abi::InventoryMenuV1Openers {
+            base: GHOST_MENU,
+            open_tracked,
+            opener_count: openers::count,
+        },
+        open_catalogue,
     },
     allow_result_actions,
     action_quick_move,
@@ -310,6 +313,7 @@ fn open_with_validation(
 
 struct GhostOptions {
     samples: u64,
+    catalogue: bool,
     context: Vec<u8>,
     callback: abi::InventoryMenuGhostCallback,
 }
@@ -321,6 +325,31 @@ unsafe extern "C" fn open_ghost(
     validity: abi::InventoryMenuValidityCallback,
     samples: u64,
     callback: abi::InventoryMenuGhostCallback,
+) -> bool {
+    // SAFETY: all descriptors remain borrowed for this open call.
+    unsafe { open_sample_view(request, world, context, validity, samples, callback, false) }
+}
+
+unsafe extern "C" fn open_catalogue(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    validity: abi::InventoryMenuValidityCallback,
+    samples: u64,
+    callback: abi::InventoryMenuGhostCallback,
+) -> bool {
+    // SAFETY: all descriptors remain borrowed for this open call.
+    unsafe { open_sample_view(request, world, context, validity, samples, callback, true) }
+}
+
+unsafe fn open_sample_view(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    validity: abi::InventoryMenuValidityCallback,
+    samples: u64,
+    callback: abi::InventoryMenuGhostCallback,
+    catalogue: bool,
 ) -> bool {
     if world.is_null() || context.len > abi::MAX_MENU_VALIDITY_CONTEXT || IN_CALLBACK.get() {
         return false;
@@ -338,6 +367,7 @@ unsafe extern "C" fn open_ghost(
         Some((context.clone(), validity)),
         Some(GhostOptions {
             samples,
+            catalogue,
             context,
             callback,
         }),
@@ -486,7 +516,12 @@ fn open_menu(
     }
     if let Some(ghost) = ghost {
         let action = ghost_action(id, ghost.context, ghost.callback);
-        if !menu.set_ghost((id.1, id.2), ghost.samples, action) || !menu.can_use(player) {
+        let installed = if ghost.catalogue {
+            menu.set_catalogue_actions((id.1, id.2), ghost.samples, action)
+        } else {
+            menu.set_ghost((id.1, id.2), ghost.samples, action)
+        };
+        if !installed || !menu.can_use(player) {
             return false;
         }
     }
@@ -692,6 +727,30 @@ fn legacy_inventory(id: InventoryId) -> Option<Arc<MenuInventory>> {
     lock(&view)
         .as_ref()
         .map(|inventory| Arc::clone(&inventory.slots))
+}
+
+/// Capture the validated registered menu before entering the player save fence.
+pub fn withdrawal_view(
+    player: &Player,
+    (kind, inventory): (u64, u64),
+) -> Option<Arc<Mutex<dyn ScreenHandler>>> {
+    if IN_CALLBACK.get() {
+        return None;
+    }
+    let id = (player.world().uuid, kind, inventory);
+    let legacy = legacy_inventory(id);
+    let screen = player.current_screen_handler.try_lock().ok()?.clone();
+    {
+        let handler = screen.try_lock().ok()?;
+        let menu = handler.as_any().downcast_ref::<NativeMenu>()?;
+        if !menu.can_use(player)
+            || !(legacy.is_some_and(|inventory| menu.is_view_of(&inventory))
+                || menu.is_ghost_view((id.1, id.2)))
+        {
+            return None;
+        }
+    }
+    Some(screen)
 }
 
 /// Read only the cursor of the exact registered inventory currently on screen.
@@ -951,6 +1010,7 @@ mod registration_tests {
             hurt_cooldown: None,
             inventory_menu: Registration::default(),
             native_actor: None,
+            native_minecarts: Vec::new(),
             private_container: None,
             services: Vec::new(),
             player_actions: Vec::new(),
