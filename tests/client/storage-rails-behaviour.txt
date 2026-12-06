@@ -1,0 +1,40 @@
+# Shared Java client verification for the storage screens and Rails hardware.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 5 151 8 railways:copycat_headstock[facing=south,style=buffer]
+cmd data merge block 5 151 8 {Material:{Name:"minecraft:oak_planks"},Color:14}
+cmd setblock 7 151 8 railways:doubleaxle_bogey[axis=x]
+cmd setblock 9 151 8 railways:buffer
+cmd setblock 10 151 8 sophisticatedstorage:tank[facing=south]
+cmd data merge block 10 151 8 {tankFluid:{id:"sophisticatedcore:xp_still",amount:240},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]}
+cmd setblock 12 151 8 refinedstorage:portable_grid
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,13.5],"yaw":180,"pitch":18}
+client-step 25 wait_ticks {"ticks":20}
+client screenshot {"name":"storage-rails-behaviour","hide_hud":true}
+client assert_model {"pos":[5,151,8],"expected":"railways:block/hardware/copycat_headstock_buffer"}
+client assert_model {"pos":[7,151,8],"expected":"railways:block/hardware/doubleaxle_bogey"}
+cmd gamemode survival TestClient
+client camera {"pos":[10.5,151,10.5],"yaw":180,"pitch":20}
+client look_at {"pos":[10.5,151.6,8.9]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
+client screenshot {"name":"tank-magnet-settings"}
+client close_screen
+client camera {"pos":[12.5,151,10.5],"yaw":180,"pitch":-35}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:125L}]
+client hotbar_select {"slot":0}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Portable Grid - 120 / 1000 FE"}
+client screenshot {"name":"held-portable-grid"}
+client assert_no_render_errors
+stop

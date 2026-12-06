@@ -7,7 +7,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, ContentEvent, World},
-    entities::{self, Entities},
+    effects::{self, Effects},
+    entities::{self, Entities, Entity},
     player_transactions::BlockEntityEdit,
     saved_data::{self, Key, SavedData},
     stacks::{self, GroundEntities, JournaledGroundPlaced},
@@ -20,12 +21,13 @@ use crate::{
     double_chests::Container,
     filters::{self, Transfer},
     inventory::{Compound, Inventory, decode_stack, stack_limit},
-    pages, shulkers, stack_upgrades, voiding,
+    pages, shulkers, stack_upgrades, tanks, voiding,
 };
 
 pub(crate) const BASIC: &str = "sophisticatedstorage:magnet_upgrade";
 pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_magnet_upgrade";
 pub(crate) const PICKUP_ITEMS: &str = "pickup_items";
+pub(crate) const PICKUP_XP: &str = "pickup_xp";
 
 const COOLDOWN_TICKS: u64 = 10;
 const FULL_COOLDOWN_TICKS: u64 = 40;
@@ -35,6 +37,7 @@ struct Interfaces {
     ground_transfer: JournaledGroundPlaced,
     saved_data: SavedData,
     entities: Entities,
+    effects: Effects,
 }
 
 static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
@@ -49,11 +52,14 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(entities::EntitiesExtension::Movement)?;
     entities.require_extension(entities::EntitiesExtension::ScoreboardTags)?;
     entities.require_extension(entities::EntitiesExtension::Data)?;
+    let effects = effects::require()?;
+    effects.require_orb_debit()?;
     let _ = INTERFACES.set(Interfaces {
         ground: stacks::require_ground_entities()?,
         ground_transfer: stacks::require_journaled_ground_placed()?,
         saved_data,
         entities,
+        effects,
     });
     Ok(())
 }
@@ -74,27 +80,46 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn active(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Compound)> {
-    stack_upgrades::installed(inventory.entity_data())
-        .iter()
-        .filter_map(|entry| {
-            let Value::Compound(upgrade) = entry else {
-                return None;
-            };
-            let id = filters::item_id(upgrade)?;
-            let radius = match id {
-                BASIC => 3.0,
-                ADVANCED => 5.0,
-                _ => return None,
-            };
-            let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-            if settings.get("enabled") == Some(&Value::Byte(0))
-                || settings.get(PICKUP_ITEMS) == Some(&Value::Byte(0))
-            {
-                return None;
-            }
-            Some((radius, filters::slot_count(id)?, settings))
-        })
+fn active(data: &Compound) -> impl Iterator<Item = (f64, usize, &Compound)> {
+    stack_upgrades::installed(data).iter().filter_map(|entry| {
+        let Value::Compound(upgrade) = entry else {
+            return None;
+        };
+        let id = filters::item_id(upgrade)?;
+        let radius = match id {
+            BASIC => 3.0,
+            ADVANCED => 5.0,
+            _ => return None,
+        };
+        let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
+        if settings.get("enabled") == Some(&Value::Byte(0)) {
+            return None;
+        }
+        Some((radius, filters::slot_count(id)?, settings))
+    })
+}
+
+fn item_magnets(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Compound)> {
+    active(inventory.entity_data())
+        .filter(|(_, _, settings)| settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)))
+}
+
+pub(crate) fn xp_radius(data: &Compound) -> Option<f64> {
+    active(data)
+        .filter(|(_, _, settings)| settings.get(PICKUP_XP) != Some(&Value::Byte(0)))
+        .map(|(radius, ..)| radius)
+        .reduce(f64::max)
+}
+
+fn remote_allowed(entity: Entity<'_>) -> bool {
+    !(entity.has_scoreboard_tag("PreventRemoteMovement")
+        || entity
+            .data("sophisticatedcore:prevent_remote_movement")
+            .is_some())
+        || entity.has_scoreboard_tag("AllowMachineRemoteMovement")
+        || entity
+            .data("sophisticatedcore:allow_machine_remote_movement")
+            .is_some()
 }
 
 pub(crate) fn changed(world: World<'_>, position: Pos) {
@@ -109,12 +134,14 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         }
         if container
             .inventory()
-            .is_some_and(|inventory| active(&inventory).next().is_some())
+            .is_some_and(|inventory| item_magnets(&inventory).next().is_some())
         {
             schedule.entry(container.position).or_insert(0);
         } else {
             schedule.remove(&container.position);
         }
+    } else if tanks::magnet_radius(world, position).is_some() {
+        schedule.entry(position).or_insert(0);
     } else {
         schedule.remove(&position);
     }
@@ -128,7 +155,7 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             {
                 schedule.remove(&event.position);
             }
-        } else if storage(event.state).is_some() {
+        } else if storage(event.state).is_some() || tanks::is_state(event.state) {
             changed(world, event.position);
         }
     }
@@ -152,7 +179,11 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         })
         .unwrap_or_default();
     for position in due {
-        match collect(world, position) {
+        let collected = match tanks::magnet_radius(world, position) {
+            Some(radius) => collect_xp(world, position, radius),
+            None => collect_items(world, position),
+        };
+        match collected {
             None => changed(world, position),
             Some(false) => {
                 if let Ok(mut all) = SCHEDULE.lock()
@@ -168,11 +199,79 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     }
 }
 
-fn collect(world: World<'_>, position: Pos) -> Option<bool> {
+fn journal(world: World<'_>, api: &Interfaces, key: Key) -> Option<u64> {
+    match api.saved_data.read(&world, key) {
+        Some(bytes) => Some(u64::from_le_bytes(bytes.try_into().ok()?)),
+        None => api
+            .saved_data
+            .commit(&world, key, &0u64.to_le_bytes())?
+            .then_some(0),
+    }
+}
+
+fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
+    let api = INTERFACES.get()?;
+    let origin = [position.x, position.y, position.z].map(f64::from);
+    let ids = api.ground.query(
+        world,
+        origin.map(|coord| coord - radius),
+        origin.map(|coord| coord + 1.0 + radius),
+        true,
+    );
+    let mut moved = false;
+    for id in ids {
+        let collected = api
+            .entities
+            .with_entity(world, id, |entity| {
+                let transfer = || {
+                    if !remote_allowed(entity) {
+                        return None;
+                    }
+                    let orb = api.effects.experience_orb_snapshot(entity)?;
+                    let Some((expected, replacement, points)) =
+                        tanks::xp_insertion(world, position, orb.total)
+                    else {
+                        return Some(false);
+                    };
+                    let key = *JOURNAL.get()?;
+                    let before = journal(world, api, key)?;
+                    Some(api.ground_transfer.compare_experience(
+                        world,
+                        entity,
+                        BlockEntityEdit {
+                            position,
+                            expected: &expected,
+                            replacement: &replacement,
+                        },
+                        key,
+                        orb,
+                        points,
+                        &before.to_le_bytes(),
+                        &before.checked_add(points)?.to_le_bytes(),
+                    ))
+                };
+                transfer()
+            })
+            .flatten();
+        moved |= collected == Some(true);
+        if collected == Some(false) {
+            if moved {
+                tanks::refresh_contents(world, position);
+            }
+            return Some(false);
+        }
+    }
+    if moved {
+        tanks::refresh_contents(world, position);
+    }
+    Some(true)
+}
+
+fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     let api = INTERFACES.get()?;
     let container = Container::load(world, position)?;
     let inventory = container.inventory()?;
-    let radius = active(&inventory)
+    let radius = item_magnets(&inventory)
         .map(|(radius, ..)| radius)
         .reduce(f64::max)?;
     let origin = [
@@ -199,13 +298,7 @@ fn collect(world: World<'_>, position: Pos) -> Option<bool> {
         return Some(true);
     }
     let key = *JOURNAL.get()?;
-    let mut journal = match api.saved_data.read(&world, key) {
-        Some(bytes) => u64::from_le_bytes(bytes.try_into().ok()?),
-        None => api
-            .saved_data
-            .commit(&world, key, &0u64.to_le_bytes())?
-            .then_some(0)?,
-    };
+    let mut journal = journal(world, api, key)?;
     let mut moved = false;
     for id in ids {
         moved |= api
@@ -219,20 +312,12 @@ fn collect(world: World<'_>, position: Pos) -> Option<bool> {
                     let stack = decode_stack(&raw)?;
                     let stack_id = filters::item_id(&stack)?;
                     let info = stacks.info(&raw)?;
-                    let prevented = item.has_scoreboard_tag("PreventRemoteMovement")
-                        || item
-                            .data("sophisticatedcore:prevent_remote_movement")
-                            .is_some();
-                    let allowed = item.has_scoreboard_tag("AllowMachineRemoteMovement")
-                        || item
-                            .data("sophisticatedcore:allow_machine_remote_movement")
-                            .is_some();
-                    if prevented && !allowed
+                    if !remote_allowed(item)
                         || api.ground.pickup_delay(item)? == i32::from(i16::MAX)
                     {
                         return None;
                     }
-                    if !active(&inventory).any(|(range, slots, settings)| {
+                    if !item_magnets(&inventory).any(|(range, slots, settings)| {
                         (range == radius || near.as_ref().is_some_and(|near| near.contains(&id)))
                             && filters::matches_filter(
                                 slots, settings, &inventory, &stack, stack_id,
