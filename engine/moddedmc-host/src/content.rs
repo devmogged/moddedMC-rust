@@ -8890,6 +8890,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_has_named_permission: crate::entities::player_has_named_permission,
     entity_vertical_collision,
     trace_motion,
+    world_random_int: crate::entities::world_random_int,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

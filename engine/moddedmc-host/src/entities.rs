@@ -69,6 +69,13 @@ pub unsafe extern "C" fn player_has_named_permission(raw: abi::PlayerRef, name: 
     i32::from(live.has_permission(&server, name))
 }
 
+pub unsafe extern "C" fn world_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
+    // SAFETY: the entity is borrowed for this callback.
+    unsafe { entity(raw) }
+        .and_then(|entity| entity.get_entity().world.load().next_gameplay_int(bound))
+        .unwrap_or(-1)
+}
+
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
