@@ -44,7 +44,20 @@ cmd tp alice 1022.5 101 1024.5
 wait 1
 cmd data get block 1025 101 1025 EasyVillagers.Input
 await 2 following block data:
-cmd setblock 1025 101 1025 minecraft:air
+# Force the oversized-station fallback without modifying the stored items.
+cmd data modify block 1025 101 1025 PortableFixturePadding set value ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd data modify block 1025 101 1025 PortableFixturePadding append from block 1025 101 1025 PortableFixturePadding[]
+cmd setblock 1025 101 1025 minecraft:air destroy
 wait 2
 cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}},limit=1,distance=..4] Item.count
 await 3 has the following entity data: 64

@@ -112,11 +112,23 @@ bot use 1027 101 1025
 wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
-# Remove the occupied station and recover its exact loose contents.
-# Portable stateful station items remain a generic host dependency.
+# Test the oversized-station fallback with a valid 198 KiB saved payload.
+# Padding leaves the resident, progress and every tested stack intact.
 cmd tp alice 1023.5 101 1024.5
 bot hotbar 0
-cmd setblock 1027 101 1025 minecraft:air
+cmd data modify block 1027 101 1025 PortableFixturePadding set value ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd setblock 1027 101 1025 minecraft:air destroy
 wait 1
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..2,limit=1] Item.count
 await 3 following entity data: 1$

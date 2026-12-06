@@ -108,10 +108,10 @@ bot expect slot 0 minecraft:bread 7
 await 10 \[bot\] did: expect slot 0 minecraft:bread 7
 bot inventory-close
 await 10 \[bot\] did: inventory-close
-# Replacing the occupied viewer returns its resident with exact remaining stacks.
+# Breaking the occupied viewer returns its resident with exact remaining stacks.
 cmd tp alice 1023.5 101 1024.5
 await 15 Teleported alice
-cmd setblock 1027 101 1025 minecraft:air
+cmd setblock 1027 101 1025 minecraft:air destroy
 await-cmd 15 following entity data: 1$ && execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..2,limit=1] Item.count
 cmd tp alice 1027.5 101 1025.5
 await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
