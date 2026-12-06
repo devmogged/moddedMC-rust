@@ -2788,55 +2788,83 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
     {
         return false;
     }
-    let [x, y, z] = view.position;
-    // Scan the vertical landing column, including water which the block ray ignores.
-    for step in 1..=96 {
-        let cell = flight::cell([x, y - f64::from(step), z]);
-        let Some((block, _)) = world.raycast(
-            [x, y - f64::from(step - 1), z],
-            [x, y - f64::from(step), z],
-            Some(player.id()),
-        ) else {
-            return false;
-        };
-        // A collision in the preceding cell takes priority over fluid below it.
-        // In a waterlogged collider cell Java rejects rescue on water.
-        if block.is_none_or(|b| b.y <= cell.y) {
-            let Some(fluid) = world.fluid_id(cell) else {
-                return false;
-            };
-            if matches!(
-                fluid.as_str(),
-                "minecraft:water" | "minecraft:flowing_water"
-            ) {
-                return false;
-            }
-        }
-        if let Some(block) = block {
-            if matches!(
-                world.fluid_id(block).as_deref(),
-                Some("minecraft:water" | "minecraft:flowing_water")
-            ) {
-                return false;
-            }
+    let Some(&fluid_geometry) = crate::FLUID_GEOMETRY.get() else {
+        return false;
+    };
+    let from = view.position;
+    let [x, y, z] = from;
+    let to = [x, y - 96.0, z];
+    let Some((block, _)) = world.raycast(from, to, Some(player.id())) else {
+        return false;
+    };
+    let mut landing = match block {
+        Some(block) => {
             let Some(shapes) = world.collision_shape(block) else {
                 return false;
             };
-            let top = shapes
+            let [local_x, local_z] = [x - f64::from(block.x), z - f64::from(block.z)];
+            let base = f64::from(block.y);
+            let Some(top) = shapes
                 .iter()
                 .filter(|shape| {
-                    let local_x = x - f64::from(block.x);
-                    let local_z = z - f64::from(block.z);
                     (shape.min[0]..=shape.max[0]).contains(&local_x)
                         && (shape.min[2]..=shape.max[2]).contains(&local_z)
+                        && base + shape.min[1] <= y
                 })
-                .map(|shape| f64::from(block.y) + shape.max[1])
-                .filter(|top| *top <= y)
-                .max_by(f64::total_cmp);
-            return top.is_some_and(|top| y - top >= 20.0);
+                .map(|shape| (base + shape.max[1]).min(y))
+                .max_by(f64::total_cmp)
+            else {
+                return false;
+            };
+            let Some(fluid) = world.fluid_id(block) else {
+                return false;
+            };
+            Some((top, rescue_water(&fluid)))
+        }
+        None => None,
+    };
+    // A nearer fluid surface wins over the collider. A solid waterlogged
+    // hit still counts as water, even when its collider wins the ray.
+    let Some((min_y, max_y)) = moddedmc_api::worldgen_lookup::require()
+        .ok()
+        .and_then(|lookup| lookup.height_bounds(world))
+    else {
+        return false;
+    };
+    let bottom = block
+        .map_or(to[1].floor() as i32, |block| block.y)
+        .max(min_y);
+    let column = flight::cell(from);
+    for y in (bottom..=column.y.min(max_y - 1)).rev() {
+        let pos = moddedmc_api::Pos { y, ..column };
+        let Some(fluid) = world.fluid_id(pos) else {
+            return false;
+        };
+        if fluid != "minecraft:empty"
+            && let Some(hit) = fluid_geometry.clip(world, pos, from, to)
+            && landing.is_none_or(|(surface, _)| hit[1] >= surface)
+        {
+            landing = Some((hit[1], rescue_water(&fluid)));
+            break;
         }
     }
-    true
+    rescue_drop_allows(y, landing)
+}
+
+fn rescue_water(fluid: &str) -> bool {
+    matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
+}
+
+fn rescue_drop_allows(start_y: f64, landing: Option<(f64, bool)>) -> bool {
+    landing.is_none_or(|(surface, water)| !water && start_y - surface >= 20.0)
+}
+
+#[test]
+fn rescue_requires_twenty_blocks_above_the_first_nonwater_hit() {
+    assert!(rescue_drop_allows(80.0, None));
+    assert!(rescue_drop_allows(80.0, Some((60.0, false))));
+    assert!(!rescue_drop_allows(80.0, Some((60.125, false))));
+    assert!(!rescue_drop_allows(80.0, Some((20.0, true))));
 }
 
 pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
