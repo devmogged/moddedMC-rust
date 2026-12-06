@@ -60,9 +60,6 @@ fn defaults() -> Result<Vec<u8>, RegistrationError> {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    interaction::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_player_mined_loot(reg, ID, collect_loot)?;
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
