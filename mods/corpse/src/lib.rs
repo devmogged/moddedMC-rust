@@ -112,7 +112,7 @@ impl Mod for Corpse {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         let actors = native_entity::require()?;
-        actors.require_visual()?;
+        actors.require_horizontal_visual()?;
         let fire = if settings().lava_damage {
             actors.require_damage_details()?;
             Some(FireDamage {
@@ -738,19 +738,20 @@ fn render(actor: Actor<'_>, grave: &Grave, skeleton: bool) -> bool {
             .find(|stack| stack.slot == key)
             .map(SavedStack::bytes)
     });
-    let yaw = grave.yaw + 90.0;
-    let direction = f64::from(yaw).to_radians();
-    actor.show_sleeping(&SleepingVisual {
-        model: if skeleton {
-            Model::Skeleton
-        } else {
-            Model::Player
+    actor.show_horizontal(
+        &SleepingVisual {
+            model: if skeleton {
+                Model::Skeleton
+            } else {
+                Model::Player
+            },
+            yaw: grave.yaw,
+            offset: [0.0; 3],
+            profile: Some(&profile),
+            equipment: std::array::from_fn(|index| equipment[index].as_deref()),
         },
-        yaw,
-        offset: [0.85 * direction.cos(), 0.0, 0.85 * direction.sin()],
-        profile: Some(&profile),
-        equipment: std::array::from_fn(|index| equipment[index].as_deref()),
-    })
+        settings().lie_on_face,
+    )
 }
 
 fn available(grave: &Grave, dimension: &str) -> bool {
