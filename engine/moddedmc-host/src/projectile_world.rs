@@ -22,9 +22,9 @@ unsafe extern "C" fn clear_piercing(raw: abi::EntityRef) -> bool {
     let Some(projectile) = (unsafe { crate::content::entity(raw) }) else {
         return false;
     };
-    if let Some(arrow) = projectile.as_any().downcast_ref::<ArrowEntity>() {
+    if let Some(arrow) = projectile.cast_any().downcast_ref::<ArrowEntity>() {
         arrow.set_pierce_level(0);
-    } else if let Some(trident) = projectile.as_any().downcast_ref::<TridentEntity>() {
+    } else if let Some(trident) = projectile.cast_any().downcast_ref::<TridentEntity>() {
         trident.set_pierce_level(0);
     } else {
         return false;
