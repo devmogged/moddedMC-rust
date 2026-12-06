@@ -178,6 +178,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PHYSICS).cast()
         }
+        (abi::BLOCK_TICKS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::BLOCK_TICKS).cast()
+        }
         (abi::BLOCK_LIGHT, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_LIGHT).cast()
