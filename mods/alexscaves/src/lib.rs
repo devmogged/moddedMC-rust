@@ -1,4 +1,5 @@
 mod galena;
+mod heart;
 mod magnet;
 
 use std::sync::OnceLock;
@@ -7,14 +8,18 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     block_light::{self, BlockLight},
     block_physics::{self, BlockPhysics},
-    content::{self, Content, Placement},
+    content::{self, Content, NeighborShape, Placement, WorldExtension},
+    fluid_world::{self, FluidWorld},
     interaction::{self, InteractionExtension},
     items::{self, Items},
 };
 
+const WATER: &str = "minecraft:water";
+
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static LIGHT: OnceLock<BlockLight> = OnceLock::new();
+static FLUIDS: OnceLock<FluidWorld> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 
 struct AlexsCaves;
@@ -26,6 +31,9 @@ impl Mod for AlexsCaves {
         content.require_neighbor_shape()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
+        content.require_extension(WorldExtension::FluidId)?;
+        let _ = FLUIDS.set(fluid_world::require()?);
+
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(block_physics::require()?);
         let _ = LIGHT.set(block_light::require()?);
@@ -42,22 +50,31 @@ impl Mod for AlexsCaves {
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
         magnet::register(content, physics, light, registry)?;
+        heart::register(content, physics, registry)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_redstone(
                 registry,
                 galena::activator_signal,
                 galena::activator_connects,
-            )
+            )?;
+        content.on_neighbor_shape(registry, update_shape)
     }
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {
-    if magnet::handles_state(placement.state) {
+    if heart::handles_state(placement.state) {
+        heart::place(placement)
+    } else if magnet::handles_state(placement.state) {
         magnet::place(placement)
     } else {
         galena::place(placement)
     }
+}
+
+fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
+    heart::update_shape(&update);
+    galena::update_pillar(update)
 }
 
 moddedmc_api::export_mod!(AlexsCaves, id = "alexscaves");
