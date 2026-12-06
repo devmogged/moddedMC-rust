@@ -1,0 +1,29 @@
+# The released damage family bypasses armor. Verify the merged damage tag
+# on an armored Survival player and again after loading the same save.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 10 \[bot\] joined as hunter
+cmd gamemode survival hunter
+cmd gamerule minecraft:natural_health_regeneration false
+cmd item replace entity hunter armor.head with minecraft:netherite_helmet
+cmd item replace entity hunter armor.chest with minecraft:netherite_chestplate
+cmd item replace entity hunter armor.legs with minecraft:netherite_leggings
+cmd item replace entity hunter armor.feet with minecraft:netherite_boots
+await-cmd 5 following entity data: 20(?:[.]0)?f$ && data get entity hunter Health
+cmd damage hunter 4 legendary_monsters:impale
+await-cmd 5 following entity data: 16(?:[.]0)?f$ && data get entity hunter Health
+bot quit
+stop
+start
+botstart hunter
+await 10 \[bot\] joined as hunter
+await-cmd 5 following entity data: 16(?:[.]0)?f$ && data get entity hunter Health
+wait 1
+cmd damage hunter 4 legendary_monsters:laser
+await-cmd 5 following entity data: 12(?:[.]0)?f$ && data get entity hunter Health
+reject (?i)panic|panicked|\[bot\] error:|Unknown damage type
+bot quit
+stop

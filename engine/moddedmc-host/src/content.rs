@@ -23,9 +23,12 @@ use pumpkin_core::{
         blocks::{
             candles::CandleBlock,
             falling::FallingBlock,
+            fence_gates::{FenceGateBlock, has_gate_properties},
             flower_pots::FlowerPotBlock,
             iron_bars::IronBarsBlock,
-            redstone::{block_receives_redstone_power, get_redstone_power},
+            redstone::{
+                block_receives_redstone_power, get_redstone_power, redstone_lamp::RedstoneLamp,
+            },
             slabs::SlabBlock,
             stairs::StairBlock,
             walls::WallBlock,
@@ -2031,7 +2034,7 @@ struct RuntimeBlock {
     ladder: bool,
     scaffolding: bool,
     trapdoor: bool,
-    sliding_door: bool,
+    registered_door: bool,
     falling: bool,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
@@ -3675,7 +3678,11 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
         return code::INVALID_DEFINITION;
     };
     if block.states.iter().any(|state| {
-        state.physical.is_solid_render()
+        state
+            .predicates
+            .as_ref()
+            .and_then(|predicates| predicates.solid_render)
+            .unwrap_or_else(|| state.physical.is_solid_render())
             || state.physical.collision_shapes != Block::GLASS.default_state.collision_shapes
             || state.physical.outline_shapes != Block::GLASS.default_state.outline_shapes
             || !state.shape.is_empty()
@@ -5227,9 +5234,24 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
     let mut ladder_carriers = 0..;
     let mut scaffolding_carriers = crate::content_ladders::CARRIERS.into_iter();
+    let doors: Vec<_> = blocks
+        .iter()
+        .filter(|(_, block)| content_doors::has_door_shape(&block.states))
+        .collect();
+    let slots = content_doors::CARRIERS.len() * 2;
+    let shared_doors = doors.len() > slots
+        || doors
+            .iter()
+            .any(|(_, block)| block.states[0].properties.contains_key("windowed"));
+    let shared_door = (
+        true,
+        content_doors::CARRIERS[content_doors::CARRIERS.len() - 1],
+        true,
+    );
     let mut door_carriers = content_doors::CARRIERS
         .into_iter()
-        .flat_map(|blocks| [(false, blocks), (true, blocks)]);
+        .flat_map(|blocks| [(false, blocks, false), (true, blocks, false)])
+        .take(slots - usize::from(shared_doors));
     let trapdoors: Vec<_> = blocks
         .iter()
         .filter(|(_, block)| crate::content_trapdoors::has_trapdoor_shape(&block.states))
@@ -5283,15 +5305,13 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             } else {
                 None
             };
-        let door_carrier = if content_doors::has_sliding_door_shape(&block.states) {
-            Some(
-                door_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom door carrier slots exhausted"))?,
-            )
-        } else {
-            None
-        };
+        let door_carrier = content_doors::has_door_shape(&block.states).then(|| {
+            if block.states[0].properties.contains_key("windowed") {
+                shared_door
+            } else {
+                door_carriers.next().unwrap_or(shared_door)
+            }
+        });
         let trapdoor_carrier =
             crate::content_trapdoors::has_trapdoor_shape(&block.states).then(|| {
                 if block.states[0].properties.contains_key("windowed") {
@@ -5332,6 +5352,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 (bits(&state.shape), bits(outline))
             });
             let visual = &mut state.visual;
+            if has_gate_properties(state.physical.id.to_block()) {
+                visual.uvlock = true;
+            }
             // A display-only state draws the empty model, a state with neither draws a note block.
             let look = (
                 visual.model.clone(),
@@ -5355,7 +5378,12 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     crate::content_scaffolding::allocate(state.physical.id, carrier);
                 visual.scaffolding = Some(bottom);
                 (carrier, replacement)
-            } else if let Some((slot, blocks)) = door_carrier {
+            } else if let Some((slot, blocks, shared)) = door_carrier {
+                if shared && visual.rotating_model.is_empty() {
+                    visual.rotating_model = std::mem::take(&mut visual.model);
+                    visual.bounded = true;
+                    visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
+                }
                 content_doors::allocate(state, slot, blocks)
             } else if let Some((carrier, shared)) = trapdoor_carrier {
                 visual.trapdoor = true;
@@ -5795,7 +5823,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 ladder: crate::content_ladders::has_ladder_shape(&block.states),
                 scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
                 trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
-                sliding_door: content_doors::has_sliding_door_shape(&block.states),
+                registered_door: content_doors::has_door_shape(&block.states),
                 falling: block.falling,
                 weathering: matches!(block.copper_stage, Some(0..=2)),
                 wall: content_walls::has_wall_shape(&block.states),
@@ -6211,6 +6239,11 @@ struct DefaultBlockBehaviour;
 
 impl BlockBehaviour for DefaultBlockBehaviour {}
 
+fn uses_redstone_lamp(block: &Block) -> bool {
+    content::state(block.default_state.id.as_u32())
+        .is_some_and(|state| state.physical_state.to_block() == &Block::REDSTONE_LAMP)
+}
+
 fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
     if let Some(multiplier) = multiplier {
         args.entity
@@ -6280,6 +6313,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
+        if has_gate_properties(state.id.to_block()) {
+            return FenceGateBlock.is_pathfindable(state, computation);
+        }
         let id = state.id.to_block().id;
         if content::flower_pot_plant(id).is_some() {
             return FlowerPotBlock.is_pathfindable(state, computation);
@@ -6288,7 +6324,7 @@ impl BlockBehaviour for Behaviour {
             Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
             Some(block) if block.wall => WallBlock.is_pathfindable(state, computation),
             Some(block) if block.pane => IronBarsBlock.is_pathfindable(state, computation),
-            Some(block) if block.sliding_door => {
+            Some(block) if block.registered_door => {
                 content_doors::is_pathfindable(state.id, computation)
             }
             Some(block) if block.trapdoor => {
@@ -6465,7 +6501,7 @@ impl BlockBehaviour for Behaviour {
         {
             return false;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             return content_doors::can_place_at(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
@@ -6568,11 +6604,14 @@ impl BlockBehaviour for Behaviour {
         if block.scaffolding {
             return crate::content_scaffolding::neighbor_update(&args);
         }
-        if block.sliding_door {
+        if block.registered_door {
             return content_doors::neighbor_shape(&args);
         }
         if block.trapdoor {
             return crate::content_trapdoors::neighbor_shape(&args);
+        }
+        if has_gate_properties(args.block) {
+            return FenceGateBlock.get_state_for_neighbor_update(args);
         }
         block.slab.map_or(args.state_id, |slab| {
             crate::content_slab::neighbor_update(&args, slab)
@@ -6609,10 +6648,16 @@ impl BlockBehaviour for Behaviour {
                 .filter(|id| id.to_block().id == args.block.id)
                 .unwrap_or(BlockStateId::AIR);
         }
-        if block.sliding_door {
+        if block.registered_door {
             return content_doors::on_place(&args);
         }
         let Some(callback) = block.placement else {
+            if uses_redstone_lamp(args.block) {
+                return RedstoneLamp.on_place(args);
+            }
+            if has_gate_properties(args.block) {
+                return FenceGateBlock.on_place(args);
+            }
             if block.scaffolding {
                 return crate::content_scaffolding::on_place(&args);
             }
@@ -6664,7 +6709,7 @@ impl BlockBehaviour for Behaviour {
         };
         if block.falling {
             FallingBlock.placed(args);
-        } else if block.sliding_door {
+        } else if block.registered_door {
             content_doors::placed(&args);
         }
     }
@@ -6675,13 +6720,15 @@ impl BlockBehaviour for Behaviour {
         };
         if block.falling {
             FallingBlock.on_scheduled_tick(args);
-        } else if block.sliding_door {
+        } else if block.registered_door {
             content_doors::scheduled_tick(&args);
+        } else if uses_redstone_lamp(args.block) {
+            RedstoneLamp.on_scheduled_tick(args);
         }
     }
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::player_placed(&args);
         }
         let Some(runtime) = RUNTIME.get() else { return };
@@ -6775,7 +6822,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::player_will_destroy(&args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
@@ -6866,16 +6913,19 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn set_door_open(&self, world: &Arc<World>, pos: &BlockPos, block: &Block, open: bool) {
-        if runtime_block(block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(block.id).is_some_and(|block| block.registered_door) {
             content_doors::set_open(world, *pos, block, open);
         }
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
+        if has_gate_properties(args.block) {
+            return FenceGateBlock.normal_use(args);
+        }
         if content::flower_pot_plant(args.block.id).is_some() {
             return FlowerPotBlock.normal_use(args);
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             return content_doors::normal_use(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
@@ -6913,7 +6963,7 @@ impl BlockBehaviour for Behaviour {
             }
             return;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::explode(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
@@ -6928,20 +6978,20 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        let (world, position) = (args.world, *args.position);
+        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::neighbor_update(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
             crate::content_trapdoors::neighbor_update(&args);
         }
-        let state = args.world.get_block_state_id(args.position);
-        queue(
-            args.world,
-            *args.position,
-            state,
-            state,
-            abi::NEIGHBOR_CHANGED,
-        );
+        if uses_redstone_lamp(args.block) {
+            RedstoneLamp.on_neighbor_update(args);
+        } else if has_gate_properties(args.block) {
+            FenceGateBlock.on_neighbor_update(args);
+        }
+        let state = world.get_block_state_id(&position);
+        queue(world, position, state, state, abi::NEIGHBOR_CHANGED);
     }
 }
 
@@ -7099,9 +7149,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
     if reason != abi::NEIGHBOR_CHANGED {
-        if runtime_block(state.to_block().id).is_some_and(|block| block.sliding_door) {
+        if runtime_block(state.to_block().id).is_some_and(|block| block.registered_door) {
             content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
-        } else if runtime_block(old.to_block().id).is_some_and(|block| block.sliding_door) {
+        } else if runtime_block(old.to_block().id).is_some_and(|block| block.registered_door) {
             w.door_motions.remove(&pos);
         }
     }

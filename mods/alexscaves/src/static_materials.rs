@@ -148,18 +148,7 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
     for food in FOODS {
         let seconds = if food.fast { 0.8f32 } else { 1.6f32 };
         let effects = if food.hunger_chance > 0.0 {
-            vec![nbt!({
-                "type": "apply_effects",
-                "probability": food.hunger_chance,
-                "effects": [{
-                    "id": "minecraft:hunger",
-                    "duration": 1200i32,
-                    "amplifier": 0i32,
-                    "ambient": 0i8,
-                    "show_particles": 1i8,
-                    "show_icon": 1i8,
-                }],
-            })]
+            vec![consume_effect("minecraft:hunger", 1200, food.hunger_chance)]
         } else {
             Vec::new()
         };
@@ -176,6 +165,24 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         });
         register_item(defaults, registry, food.path, food.name, components)?;
     }
+
+    register_item(
+        defaults,
+        registry,
+        "vesper_stew",
+        "Vesper Stew",
+        nbt!({
+            "minecraft:max_stack_size": 1i32,
+            "minecraft:food": {"nutrition": 5i32, "saturation": 3.0f32, "can_always_eat": 1i8},
+            "minecraft:consumable": {
+                "animation": "eat",
+                "consume_seconds": 1.6f32,
+                "has_consume_particles": 1i8,
+                "on_consume_effects": [consume_effect("minecraft:night_vision", 2400, 1.0)],
+            },
+            "minecraft:use_remainder": {"id": "minecraft:bowl", "count": 1i32},
+        }),
+    )?;
 
     for (path, name, components) in [
         (
@@ -210,6 +217,21 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         register_item(defaults, registry, path, name, components)?;
     }
     Ok(())
+}
+
+fn consume_effect(id: &str, duration: i32, probability: f32) -> Value {
+    nbt!({
+        "type": "apply_effects",
+        "probability": probability,
+        "effects": [{
+            "id": id,
+            "duration": duration,
+            "amplifier": 0i32,
+            "ambient": 0i8,
+            "show_particles": 1i8,
+            "show_icon": 1i8,
+        }],
+    })
 }
 
 pub(crate) fn register_item(

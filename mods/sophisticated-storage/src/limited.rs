@@ -181,9 +181,12 @@ fn deposit_front(
     let info = API.get()?.stacks.info(&hand)?;
     let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
     let limit = stack_limit(base_limit, &hand, info.max_count);
-    let remaining = inventory.insert_slot(slot, &hand, limit, false)?;
+    let (remaining, stored) =
+        crate::voiding::insert_slot(&mut inventory, storage, slot, &hand, limit, false)?;
     let next = remainder(&hand, remaining)?;
-    crate::compacting::on_insert(event.world, storage, &mut inventory, &hand, false);
+    if stored {
+        crate::compacting::on_insert(event.world, storage, &mut inventory, &hand, false);
+    }
     automation::persist_with(
         event.world,
         event.position,
@@ -288,6 +291,7 @@ fn deposit_inventory(
     let api = API.get()?;
     let transactions = player_transactions::require().ok()?;
     let mut changes = Vec::new();
+    let mut last_stored = None;
     let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
     for player_slot in 0..36 {
         let Some(stack) = player.player_inventory_stack(player_slot) else {
@@ -297,12 +301,25 @@ fn deposit_inventory(
             continue;
         };
         let limit = stack_limit(base_limit, &stack, info.max_count);
-        if let Some(remaining) = inventory.insert_slot(slot, &stack, limit, true) {
+        if let Some((remaining, stored)) =
+            crate::voiding::insert_slot(&mut inventory, storage, slot, &stack, limit, true)
+        {
+            if stored {
+                last_stored = Some(changes.len());
+            }
             changes.push((player_slot, remainder(&stack, remaining)?, stack));
         }
     }
-    let (_, _, last_stack) = changes.last()?;
-    crate::compacting::on_insert(event.world, storage, &mut inventory, last_stack, false);
+    changes.last()?;
+    if let Some(index) = last_stored {
+        crate::compacting::on_insert(
+            event.world,
+            storage,
+            &mut inventory,
+            &changes[index].2,
+            false,
+        );
+    }
     let edits = changes
         .iter()
         .map(|(slot, replacement, expected)| SlotEdit {

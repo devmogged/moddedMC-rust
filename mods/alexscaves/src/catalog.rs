@@ -399,6 +399,43 @@ pub(crate) fn register(
                 material,
             )?;
         }
+        let log = Material {
+            blast_resistance: 2.0,
+            ..material
+        };
+        for (form, label) in [("log", "Log"), ("wood", "Wood")] {
+            let raw = format!("{stem}_{form}");
+            let stripped = format!("stripped_{raw}");
+            let raw_side = if stem == "thornwood" {
+                raw.clone()
+            } else {
+                format!("{raw}_horizontal")
+            };
+            for (path, label, horizontal) in [
+                (&raw, format!("{name} {label}"), raw_side),
+                (
+                    &stripped,
+                    format!("Stripped {name} {label}"),
+                    format!("{stripped}_horizontal"),
+                ),
+            ] {
+                register_block(
+                    content,
+                    physics,
+                    registry,
+                    (path, &label),
+                    &axis_variants(path, &horizontal),
+                    Some(crate::place),
+                    log,
+                )?;
+                content.set_block_entityless(registry, &format!("alexscaves:{path}"))?;
+            }
+            content.set_axe_stripped(
+                registry,
+                &format!("alexscaves:{raw}"),
+                &format!("alexscaves:{stripped}"),
+            )?;
+        }
     }
     for (path, name) in [
         ("galena_wall", "Galena Wall"),
@@ -537,58 +574,8 @@ pub(crate) fn register(
             "carmine_froglight_horizontal",
             15,
         ),
-        (
-            "stripped_pewen_log",
-            "Stripped Pewen Log",
-            Material {
-                blast_resistance: 2.0,
-                ..PEWEN
-            },
-            "stripped_pewen_log",
-            0,
-        ),
-        (
-            "stripped_pewen_wood",
-            "Stripped Pewen Wood",
-            Material {
-                blast_resistance: 2.0,
-                ..PEWEN
-            },
-            "stripped_pewen_wood",
-            0,
-        ),
-        (
-            "stripped_thornwood_log",
-            "Stripped Thornwood Log",
-            Material {
-                blast_resistance: 2.0,
-                ..THORNWOOD
-            },
-            "stripped_thornwood_log",
-            0,
-        ),
-        (
-            "stripped_thornwood_wood",
-            "Stripped Thornwood Wood",
-            Material {
-                blast_resistance: 2.0,
-                ..THORNWOOD
-            },
-            "stripped_thornwood_wood",
-            0,
-        ),
     ] {
-        let variants = [("y", 0, 0, path), ("x", 90, 90, model), ("z", 90, 0, model)].map(
-            |(axis, x, y, model)| {
-                let properties = format!("axis={axis}");
-                Variant {
-                    x,
-                    y,
-                    ..whole_block(model, &format!("minecraft:quartz_pillar[{properties}]"))
-                }
-                .with_properties(properties)
-            },
-        );
+        let variants = axis_variants(path, model);
         register_block(
             content,
             physics,
@@ -763,6 +750,23 @@ pub(crate) fn register(
         },
         &Food(1, 0.1).defaults()?,
     )
+}
+
+fn axis_variants(path: &str, horizontal: &str) -> [Variant; 3] {
+    [
+        ("y", 0, 0, path),
+        ("x", 90, 90, horizontal),
+        ("z", 90, 0, horizontal),
+    ]
+    .map(|(axis, x, y, model)| {
+        let properties = format!("axis={axis}");
+        Variant {
+            x,
+            y,
+            ..whole_block(model, &format!("minecraft:quartz_pillar[{properties}]"))
+        }
+        .with_properties(properties)
+    })
 }
 
 pub(crate) fn place_axis(placement: &Placement<'_>) -> Option<u32> {

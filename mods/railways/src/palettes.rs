@@ -285,6 +285,9 @@ pub(super) fn place(args: Placement<'_>) -> Option<u32> {
     if block.ends_with("_ladder") {
         return super::ladders::assisted_state(args.position);
     }
+    if super::boilers::boiler_id(block) {
+        return super::boilers::place(&args, content, block);
+    }
     let face = usize::from(args.face);
     let properties = if state.starts_with("axis=") {
         AXES[*[1, 1, 2, 2, 0, 0].get(face)?]
