@@ -131,6 +131,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     automation.require_output()?;
     automation.require_output_candidates()?;
     automation.require_output_view()?;
+    automation.require_stack_access()?;
     let _ = AUTOMATION.set(automation);
     Ok(())
 }
@@ -382,6 +383,65 @@ impl Crucible {
             }
         }
         false
+    }
+
+    fn insert_stack(
+        &mut self,
+        selected: Option<u32>,
+        offered: &Stack,
+        limit: i32,
+        is_fuel: bool,
+    ) -> u32 {
+        let total = count(offered);
+        if self.job.is_some() || total <= 0 || limit <= 0 {
+            return 0;
+        }
+        if let Some(slot) = selected {
+            return self.insert_slot(slot, offered, limit, total, is_fuel) as u32;
+        }
+        let mut remaining = total;
+        for empty in [false, true] {
+            for slot in 1..AUTOMATION_SLOTS {
+                if self
+                    .automation_slot(slot)
+                    .is_some_and(|stack| stack.is_empty() == empty)
+                {
+                    remaining -= self.insert_slot(slot, offered, limit, remaining, is_fuel);
+                    if remaining == 0 {
+                        return total as u32;
+                    }
+                }
+            }
+        }
+        (total - remaining) as u32
+    }
+
+    fn insert_slot(
+        &mut self,
+        slot: u32,
+        offered: &Stack,
+        limit: i32,
+        amount: i32,
+        is_fuel: bool,
+    ) -> i32 {
+        if slot == 0 || (slot == 1 && !is_fuel) {
+            return 0;
+        }
+        let Some(stack) = self.automation_slot(slot) else {
+            return 0;
+        };
+        if !stack.is_empty() && !same_item(stack, offered) {
+            return 0;
+        }
+        let previous = count(stack);
+        let accepted = (limit - previous).clamp(0, amount);
+        if accepted > 0 {
+            if stack.is_empty() {
+                *stack = offered.clone();
+            }
+            set_count(stack, previous + accepted);
+        }
+        accepted
     }
 
     fn automation_slot(&mut self, slot: u32) -> Option<&mut Stack> {
@@ -645,13 +705,16 @@ fn count(stack: &Stack) -> i32 {
     }
 }
 
-fn decrement(stack: &mut Stack) {
-    let count = count(stack);
-    if count <= 1 {
+fn set_count(stack: &mut Stack, count: i32) {
+    if count <= 0 {
         stack.clear();
     } else {
-        stack.insert("count".into(), Value::Int(count - 1));
+        stack.insert("count".into(), Value::Int(count));
     }
+}
+
+fn decrement(stack: &mut Stack) {
+    set_count(stack, count(stack) - 1);
 }
 
 fn same_item(left: &Stack, right: &Stack) -> bool {
@@ -809,7 +872,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     automation.register(registry, &[ID], receive)?;
     automation.register_output(registry, ID, AUTOMATION_SLOTS, extract)?;
     automation.register_output_candidates(registry, &[ID], output_candidates)?;
-    automation.register_output_view(registry, &[ID], output_page, output_limit)
+    automation.register_output_view(registry, &[ID], output_page, output_limit)?;
+    automation.register_stack_access(registry, ID, insert_stack, extract_stack)
 }
 
 fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Crucible)> {
@@ -901,6 +965,61 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+fn insert_stack(query: OutputQuery<'_>, slot: Option<u32>, stack: &[u8], simulate: bool) -> u32 {
+    let Some(offered) = decode_stack(Some(stack)) else {
+        return 0;
+    };
+    let Some((before, mut machine)) = snapshot(query.world, query.position) else {
+        return 0;
+    };
+    if before.state != query.state {
+        return 0;
+    }
+    let accepted = machine.insert_stack(
+        slot,
+        &offered,
+        max_count(&offered).min(64),
+        item_id(&offered).and_then(fuel_level).is_some(),
+    );
+    if accepted == 0 || simulate {
+        return accepted;
+    }
+    if !mutate(query.world, query.position, &before, &machine) {
+        return 0;
+    }
+    mark_screen_dirty(query.world, query.position);
+    accepted
+}
+
+fn extract_stack(
+    query: OutputQuery<'_>,
+    slot: u32,
+    amount: u32,
+    simulate: bool,
+) -> Option<Vec<u8>> {
+    let (before, mut machine) = snapshot(query.world, query.position)?;
+    if before.state != query.state {
+        return None;
+    }
+    let stack = machine.automation_slot(slot)?;
+    let available = count(stack);
+    let taken = available.min(i32::try_from(amount).unwrap_or(i32::MAX));
+    if taken <= 0 {
+        return None;
+    }
+    let mut extracted = stack.clone();
+    set_count(&mut extracted, taken);
+    let bytes = fastnbt::to_bytes(&extracted).ok()?;
+    if !simulate {
+        set_count(stack, available - taken);
+        if !mutate(query.world, query.position, &before, &machine) {
+            return None;
+        }
+        mark_screen_dirty(query.world, query.position);
+    }
+    Some(bytes)
+}
+
 fn output_machine(query: OutputQuery<'_>) -> Option<Crucible> {
     let (before, machine) = snapshot(query.world, query.position)?;
     (before.state == query.state).then_some(machine)
@@ -938,7 +1057,15 @@ fn output_page(
 
 fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
     output_machine(query)
-        .and_then(|mut machine| machine.automation_slot(slot).map(|stack| max_count(stack)))
+        .and_then(|mut machine| {
+            machine.automation_slot(slot).map(|stack| {
+                if stack.is_empty() {
+                    64
+                } else {
+                    max_count(stack).min(64)
+                }
+            })
+        })
         .unwrap_or(0) as u32
 }
 
@@ -1340,6 +1467,29 @@ mod tests {
             "ignivorus_incubator_block",
             "worldroot_ingot",
         )
+    }
+
+    #[test]
+    fn stack_automation_tops_up_then_fills_and_respects_physical_slots() {
+        let mut machine = Crucible::default();
+        let offered = stack("minecraft:raw_iron", 12);
+        machine.input[1] = stack("minecraft:raw_iron", 60);
+        assert_eq!(machine.insert_stack(Some(0), &offered, 64, false), 0);
+        assert_eq!(machine.insert_stack(Some(1), &offered, 64, false), 0);
+        assert_eq!(machine.insert_stack(Some(11), &offered, 64, false), 0);
+        assert_eq!(machine.insert_stack(None, &offered, 64, false), 12);
+        assert_eq!(count(&machine.input[1]), 64);
+        assert_eq!(count(&machine.input[0]), 8);
+
+        let different = stack("minecraft:raw_gold", 7);
+        assert_eq!(machine.insert_stack(Some(2), &different, 64, false), 0);
+        assert_eq!(machine.insert_stack(Some(4), &different, 4, false), 4);
+        assert_eq!(count(&machine.input[2]), 4);
+        assert!(machine.fuel.is_empty());
+
+        let fuel = stack("minecraft:blaze_powder", 5);
+        assert_eq!(machine.insert_stack(Some(1), &fuel, 64, true), 5);
+        assert_eq!(count(&machine.fuel), 5);
     }
 
     #[test]

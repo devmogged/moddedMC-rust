@@ -6576,6 +6576,12 @@ pub type ItemOutputPageFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, u3
 /// Read-only physical slot limit, or zero for an invalid slot.
 pub type ItemOutputLimitFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32) -> u32;
 
+/// Insert into a physical slot, or use u32::MAX to distribute across slots.
+pub type ContentStackInsertFn = unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, Str, bool) -> u32;
+/// Extract up to the requested count from one physical slot; emit one saved stack.
+pub type ContentStackExtractFn =
+    unsafe extern "C" fn(WorldRef, Pos, u32, u8, u32, u32, bool, Sink) -> bool;
+
 /// Sparse slot IDs are bounded to keep one enumeration below 1 MiB.
 pub const MAX_SPARSE_ITEM_OUTPUT_SLOTS: u32 = 1 << 18;
 
@@ -6594,6 +6600,9 @@ pub struct ItemInputV1 {
     pub add_hopper_transfer: unsafe extern "C" fn(Reg, Str, HopperTransferFn) -> i32,
     /// Plan an output debit for a live hopper minecart transaction.
     pub add_hopper_entity_output: unsafe extern "C" fn(Reg, Str, HopperEntityOutputFn) -> i32,
+    /// Supply live stack operations for the physical slots exposed by add_output_view.
+    pub add_stack_access:
+        unsafe extern "C" fn(Reg, Str, ContentStackInsertFn, ContentStackExtractFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";

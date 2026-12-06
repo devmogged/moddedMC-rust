@@ -1983,6 +1983,7 @@ pub struct Registration {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
+    item_stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
     random_tick: Option<abi::ContentRandomTick>,
     active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     scheduled_tick: Option<ScheduledBlockCallbacks>,
@@ -2147,6 +2148,7 @@ struct RuntimeBlock {
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
+    item_stack_access: Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
     landing_bounce: Option<[f64; 2]>,
@@ -2700,6 +2702,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_output: None,
         item_output_candidates: None,
         item_output_view: None,
+        item_stack_access: None,
         physics: None,
         sound_profile: None,
         landing_damage_multiplier: None,
@@ -2844,6 +2847,30 @@ unsafe extern "C" fn add_item_output_view(
     code::OK
 }
 
+unsafe extern "C" fn add_stack_access(
+    reg: Reg,
+    block: Str,
+    insert: abi::ContentStackInsertFn,
+    extract: abi::ContentStackExtractFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and block id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_output_view.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.item_stack_access.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.item_stack_access = Some((insert, extract));
+    code::OK
+}
+
 unsafe extern "C" fn add_hopper_transfer(
     reg: Reg,
     block: Str,
@@ -2970,6 +2997,7 @@ pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     add_output_view: add_item_output_view,
     add_hopper_transfer,
     add_hopper_entity_output,
+    add_stack_access,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -2983,7 +3011,7 @@ unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _
     }
 }
 
-unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
+pub(crate) unsafe extern "C" fn collect_item_output(ctx: *mut c_void, _key: u64, stack: Str) {
     // SAFETY: the synchronous callback supplies a live output slot and borrowed stack.
     unsafe { *ctx.cast::<Option<ItemStack>>() = crate::stacks::read_stack(stack) };
 }
@@ -6424,6 +6452,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output: block.item_output,
                 item_output_candidates: block.item_output_candidates,
                 item_output_view: block.item_output_view,
+                item_stack_access: block.item_stack_access,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
                 landing_bounce: block.landing_bounce,
@@ -7089,6 +7118,12 @@ pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
 
 pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)> {
     runtime_block(block.id)?.item_output_view
+}
+
+pub fn item_stack_access(
+    block: &Block,
+) -> Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)> {
+    runtime_block(block.id)?.item_stack_access
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -13009,6 +13044,7 @@ mod tests {
             item_output: None,
             item_output_candidates: None,
             item_output_view: None,
+            item_stack_access: None,
             random_tick: None,
             active_entity_tick_end: None,
             scheduled_tick: None,
@@ -13379,6 +13415,7 @@ mod tests {
             item_output: None,
             item_output_candidates: None,
             item_output_view: None,
+            item_stack_access: None,
             random_tick: None,
             active_entity_tick_end: None,
             scheduled_tick: None,

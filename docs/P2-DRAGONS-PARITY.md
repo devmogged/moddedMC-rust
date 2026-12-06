@@ -1240,7 +1240,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The [species damage scenario](../tests/scenarios/p2-species-details.txt) confirmed that Nulljaw
    rejects a direct shulker bullet and still takes damage from an arrow with the same shooter.
    It also confirmed Volitans' pufferfish damage veto and Stegonaut's fall damage multiplier.
-   Remaining server work includes exact incoming projectile pre/post-hit handling, owner-reference and ally edge cases,
+   Blast filters include the native alliance check used by DragonEntity.isAlly.
+   Volitans poison orbs end trail emission on the impact tick. Ignivorus ignites
+   terrain before resolving combat learning for the shot.
+   Remaining server work includes exact incoming projectile pre/post-hit handling, unresolved owner references,
    and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
@@ -1349,7 +1352,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     found a wild Cindervane in jagged peaks with released appearance data. The
     [custom spawner scenario](../tests/scenarios/p2ak-saints-dragons-custom-spawners.txt)
     passed for storm Raevyx, lush-cave Stegonaut and underwater Volitans.
-    Crucible transfers still use the host's one-item transaction.
+    The Crucible accepts stack-sized cross-mod insertions and extractions against
+    its eleven physical slots. Stacked insertion tops up matching stacks before
+    filling empty slots, and the whole change shares the managed menu state
+    commit. Native hoppers retain their one-item transfer. Stack-sized transfers
+    still need integrated verification.
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts
