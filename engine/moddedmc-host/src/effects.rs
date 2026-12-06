@@ -1912,6 +1912,19 @@ unsafe extern "C" fn block_explosion(
     true
 }
 
+unsafe extern "C" fn teams_allow_collision(entity: abi::EntityRef, target: abi::EntityRef) -> bool {
+    // SAFETY: the two entity handles are borrowed for the call.
+    let (Some(entity), Some(target)) = (unsafe { crate::content::entity(entity) }, unsafe {
+        crate::content::entity(target)
+    }) else {
+        return false;
+    };
+    pumpkin_core::entity::living::is_allowed_by_team_rules(
+        entity.get_team().as_ref(),
+        target.get_team().as_ref(),
+    )
+}
+
 unsafe extern "C" fn teams_allow_damage(raw: WorldRef, owner: i32, target: i32) -> bool {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -2090,6 +2103,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     mounted_view,
     private_custom_particle,
     offer_mounted_use,
+    teams_allow_collision,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

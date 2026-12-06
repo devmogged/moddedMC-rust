@@ -3799,6 +3799,8 @@ pub struct EffectsV1 {
     pub private_custom_particle: unsafe extern "C" fn(EntityRef, Str, Vec3, Vec3) -> bool,
     /// Briefly allow the current mount's action to capture the player's Use gesture.
     pub offer_mounted_use: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Check both entities' native scoreboard collision rules.
+    pub teams_allow_collision: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -3958,7 +3960,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, offer_mounted_use),
         projectile_prefix + 18 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 19 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, teams_allow_collision),
+        projectile_prefix + 19 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 20 * pointer);
     assert_eq!(size_of::<MountedView>(), 24);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
@@ -7316,6 +7322,20 @@ pub struct NativeEntitiesV1HorizontalVisual {
     /// Show a horizontal actor model with its face down or up.
     pub show_horizontal: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual, bool) -> bool,
 }
+
+pub type NativePassengerSeatsFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> u64;
+
+#[repr(C)]
+pub struct NativeEntitiesV1PassengerSeats {
+    pub base: NativeEntitiesV1HorizontalVisual,
+    /// Register a read-only filter that returns the permitted stable seat bits.
+    pub on_passenger_seats: unsafe extern "C" fn(Reg, NativePassengerSeatsFn) -> i32,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(NativeEntitiesV1PassengerSeats, on_passenger_seats)
+        == size_of::<NativeEntitiesV1HorizontalVisual>()
+);
 
 #[test]
 fn native_entity_damage_region_layout() {

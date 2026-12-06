@@ -220,6 +220,7 @@ impl Mod for SmallShips {
         actors.require_seats()?;
         actors.require_journaled_spawn()?;
         actors.require_seat_policies()?;
+        actors.require_passenger_seats()?;
         let leashes = native_entity::require_leashes()?;
         leashes.require_fence_actions()?;
         leashes.require_shear()?;
@@ -287,6 +288,8 @@ impl Mod for SmallShips {
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        api.actors
+            .on_passenger_seats(registry, ship_passenger_seats)?;
         api.leashes.on_shear(registry, leash::KEY, leash::shear)?;
         moddedmc_api::services::ship_operator::publish(
             registry,
@@ -1448,6 +1451,7 @@ fn auto_board(
                 || rider.vehicle().is_some()
                 || rider.flags() & moddedmc_api::abi::ENTITY_ALIVE == 0
                 || api.mobs.passengers(rider).contains(&actor.entity.id())
+                || api.effects.teams_allow_collision(actor.entity, rider) == Some(false)
             {
                 return;
             }
@@ -1542,6 +1546,49 @@ fn admit_mob(kind: &str, width: f64, carrier_width: f64, config: &config::Config
         && width < carrier_width
         && config.may_board(kind)
         && !water_mobs::water_animal(kind)
+}
+
+fn ship_passenger_seats(world: World<'_>, actor: Entity<'_>, rider: Entity<'_>) -> u64 {
+    let Some(api) = API.get() else { return 0 };
+    let Some(ship) = api
+        .actors
+        .data(actor)
+        .and_then(|bytes| serde_json::from_slice::<Ship>(&bytes).ok())
+        .filter(Ship::valid)
+    else {
+        return 0;
+    };
+    let (Some(profile), Some(view), Some(body)) = (profile(ship.kind), rider.view(), rider.body())
+    else {
+        return 0;
+    };
+    let config = config::get();
+    let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
+    if !ship.wreck.afloat()
+        || dockyard::working(world, actor)
+        || view.kind & ENTITY_LIVING == 0
+        || rider.vehicle().is_some_and(|id| id != actor.id())
+        || !admit_mob(
+            kind,
+            body.max[0] - body.min[0],
+            ship.physical_carrier_width(),
+            &config,
+        )
+    {
+        return 0;
+    }
+    let Some(guns) =
+        cannons(actor).and_then(|mut data| data.normalize(profile.cannons).then_some(data))
+    else {
+        return 0;
+    };
+    let mask = seats::gun_mask(&guns);
+    let helm = config.can_drive(rider.as_player().is_some(), kind);
+    (0..profile.seats)
+        .filter(|&id| {
+            (id != 0 || helm) && seats::by_id(ship.kind, id).is_some_and(|seat| !seat.blocked(mask))
+        })
+        .fold(0, |bits, id| bits | (1 << id))
 }
 
 // Cannonable.java:220-242: installing a cannon dismounts the carriage occupant.

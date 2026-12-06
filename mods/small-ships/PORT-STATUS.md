@@ -63,7 +63,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   reuse the same terrain query. The separate native carrier box then resolves
   vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
   once per tick through normal damage and leaves a saved 15-second fire timer.
-  Live locked or towed water drift and lava damage verification remain open.
+  Rain exposure at the carrier clears the remaining fire timer through the
+  native biome and shelter checks. Locked or towed water drift and a live
+  sheltered-versus-exposed rain check remain open.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
@@ -110,7 +112,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   participants and commits one durable decision before live publication.
   The cannon-install crash fixture covers the pre-decision, committed
   replay and retirement boundaries, and checks that the final yard shows
-  one fitted cannon with exactly one input spent. Execution remains pending.
+  one fitted cannon with exactly one input spent. The fixture passed all
+  three crash boundaries on the integrated server.
   Cargo requires the durable managed-menu checkpoint. The exact page image,
   player inventory and cursor are settled by the host's actor transfer
   journal. An unchanged passenger tree is now preserved during both live apply
@@ -273,8 +276,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Automatic boarding filters the host's push-ignored entities. Add-ons can
   opt their aquatic mobs into the native water-animal exclusion and flee
   behavior through the reloadable `smallships:water_animals` entity type tag.
-  Native pre-mount admission and the exact team pushability predicate remain
-  incomplete.
+  Native pre-mount admission checks the carrier width, mount blacklist,
+  water-animal tag, dockyard lock, helm eligibility and reserved gun seats.
+  Boarding and cruising collisions honor the native scoreboard push rules.
   The host sends the configured vanilla boat factor to the controlling
   companion, which scales the native oar acceleration. The short boat-identity
   lease expires after dismount or disabling slowdown. Real-client speed
@@ -292,10 +296,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 
 1. Verify contextual terrain collision on slabs and in an existing overlap.
    Verify vessel ramming, alternate dismount poses, locked or towed water
-   drift, lava sinking and rain extinguishing. The latter needs a native
-   precipitation query at the carrier.
-2. Run the paid dockyard install crash fixture, and exercise construction and
-   multi-step fitting refunds across restart. A crash between native hull
+   drift, and rain extinguishing in exposed and sheltered positions.
+2. Exercise construction and multi-step fitting refunds across restart.
+   A crash between native hull
    destruction and its durable yard marker still needs an atomic removal seam.
 3. Exercise Recruits captain route orders and broadside fire with both mods.
    Verify the hold debit, fuse owner and aim, gunner priority, barrel entry,
@@ -307,8 +310,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    datapack. Paid add-on hull construction has the earlier evidence below.
 6. Verify cabin and canvas presentation, stock boat slowdown, private wind
    particles and fitting anchors. Exact release meshes and textures require
-   licensed assets. Segmented cloth, the released ship camera zoom, and exact
-   native pre-mount team policy still require implementation.
+   licensed assets. Segmented cloth remains open. The stock pack now sends the
+   same ship camera profile as the optional release rig, including the 5–20
+   zoom range and helm-only perspective change. This needs a live client check.
 7. Rebuild the integrated pack, record artifact hashes, and run the relevant
    bot and Java scenarios against that pack. Earlier results below belong to
    their recorded artifacts.

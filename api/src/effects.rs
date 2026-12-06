@@ -648,6 +648,16 @@ impl Effects {
         }
     }
 
+    pub fn teams_allow_collision(self, entity: Entity<'_>, target: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, teams_allow_collision))?;
+        // SAFETY: the field is size-checked and both entities are live for the call.
+        Some(unsafe {
+            ((&raw const (*api).teams_allow_collision).read())(entity.raw(), target.raw())
+        })
+    }
+
     pub fn teams_allow_damage(self, world: World<'_>, owner: i32, target: i32) -> bool {
         let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, teams_allow_damage)) else {
             return false;

@@ -685,7 +685,10 @@ pub(crate) fn cruising_collision(
             let Some(target_view) = entity.view() else {
                 return;
             };
-            if target_view.kind & ENTITY_LIVING == 0 || is_crew(api, world, actor, entity) {
+            if target_view.kind & ENTITY_LIVING == 0
+                || is_crew(api, world, actor, entity)
+                || api.effects.teams_allow_collision(actor, entity) == Some(false)
+            {
                 return;
             }
             let motion = collision_motion(
