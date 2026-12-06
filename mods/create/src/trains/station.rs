@@ -580,6 +580,114 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
     })
 }
 
+pub(super) fn bind_operator(world: World<'_>, owner: [u8; 16], operator: [u8; 16]) -> Option<i32> {
+    crate::with_world(world, |kinetics| {
+        let mobs = moddedmc_api::mobs::require().ok()?;
+        let dimension = world.dimension_id()?;
+        let id = mobs.by_uuid(world, &operator)?;
+        let location = crate::ENTITIES.get()?.with_entity(world, id, |entity| {
+            mobs.kind(entity)?;
+            Some(entity.view()?.position)
+        })??;
+        let mut data = read(world)?;
+        let train = data.trains.iter_mut().find(|train| {
+            train.owner == Some(owner.map(u8::cast_signed))
+                && train.station.dimension == dimension
+                && train.dock().is_some()
+                && train
+                    .operator
+                    .is_none_or(|bound| bound == operator.map(u8::cast_signed))
+                && !kinetics.train_runtime.has_driver(world, train.id)
+                && train.cab().is_some_and(|cab| {
+                    let delta = train.carriages[cab].driver_position();
+                    location
+                        .into_iter()
+                        .zip(delta)
+                        .map(|(a, b)| (a - b).powi(2))
+                        .sum::<f64>()
+                        <= 2.25
+                })
+        })?;
+        let train_id = train.id;
+        train.operator = Some(operator.map(u8::cast_signed));
+        train.move_operator(world);
+        write(world, &data).then_some(())?;
+        kinetics.train_runtime.refresh(world);
+        Some(train_id)
+    })
+}
+
+pub(super) fn dispatch_train(
+    world: World<'_>,
+    request: &moddedmc_api::services::create_tracks::TrainDispatch,
+) -> Option<()> {
+    crate::with_world(world, |kinetics| {
+        if kinetics.train_runtime.has_driver(world, request.train) || !request.yaw.is_finite() {
+            return None;
+        }
+        let content = *crate::CONTENT.get()?;
+        let dimension = world.dimension_id()?;
+        let mobs = moddedmc_api::mobs::require().ok()?;
+        mobs.by_uuid(world, &request.operator)?;
+        let mut data = read(world)?;
+        let mut flag_site = None;
+        let destination = if let Some(station) = data.at(dimension, request.destination) {
+            station.selection()
+        } else {
+            let (shape, _) = runtime::track_state(content, state_at(world, request.destination)?)?;
+            let [axis] = shape.axes() else { return None };
+            let (sin, cos) = f64::from(request.yaw).to_radians().sin_cos();
+            let air = content.state("minecraft:air")?;
+            flag_site = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 1, 0]]
+                .into_iter()
+                .map(|offset| crate::offset(request.destination, offset))
+                .find(|&position| state_at(world, position) == Some(air))
+                .map(|position| (position, air));
+            flag_site?;
+            Selection {
+                dimension: dimension.into(),
+                target: coords(request.destination),
+                front: -sin * axis.x + cos * axis.z > 0.0,
+                curve: None,
+            }
+        };
+        let train = data.trains.iter_mut().find(|train| {
+            train.id == request.train
+                && train.owner == Some(request.owner.map(u8::cast_signed))
+                && train.operator == Some(request.operator.map(u8::cast_signed))
+                && train.station.dimension == dimension
+        })?;
+        if train
+            .schedule
+            .as_ref()
+            .is_some_and(|schedule| !schedule.automatic)
+        {
+            return None;
+        }
+        let origin = train.dock().unwrap_or(&train.station).clone();
+        let flag = flag_site.map(|(position, _)| (coords(position), request.flag_state));
+        let next =
+            schedule::Schedule::new(world, content, train, origin, destination)?.one_shot(flag);
+        if let Some((position, air)) = flag_site {
+            world
+                .compare_state(position, air, request.flag_state)
+                .then_some(())?;
+        }
+        let mut previous = train.schedule.replace(next);
+        if !write(world, &data) {
+            if let Some((position, air)) = flag_site {
+                world.compare_state(position, request.flag_state, air);
+            }
+            return None;
+        }
+        if let Some(previous) = &mut previous {
+            previous.remove_flag(world, content);
+        }
+        kinetics.train_runtime.refresh(world);
+        Some(())
+    })
+}
+
 pub(super) fn can_schedule(world: World<'_>, content: Content, destination: &Selection) -> bool {
     let Some(data) = read(world) else {
         return false;
@@ -711,7 +819,9 @@ fn use_assembly(
         {
             return Err("The driver must leave the train before disassembly");
         }
-        if let Some(schedule) = data.trains[index].schedule.take() {
+        if let Some(schedule) = data.trains[index].schedule.take()
+            && !schedule.automatic
+        {
             let bytes = schedule
                 .item_data()
                 .ok_or("Could not encode the Train Schedule")?;
@@ -787,6 +897,12 @@ fn use_assembly(
             .checked_add(1)
             .ok_or("Too many trains in this world")?;
         data.last_train_id = train.id;
+        train.owner = context.player.and_then(|player| {
+            moddedmc_api::mobs::require()
+                .ok()?
+                .uuid(player)
+                .map(|uuid| uuid.map(u8::cast_signed))
+        });
         let station_index = data
             .stations
             .iter()
@@ -859,7 +975,13 @@ fn assembly_track(world: World<'_>, content: Content, station: &Station) -> Opti
     })
 }
 
-fn bogey(world: World<'_>, content: Content, position: Pos, has_casing: bool) -> BogeyPlacement {
+fn bogey(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    has_casing: bool,
+    addon_style: bool,
+) -> BogeyPlacement {
     let (Some(dimension), Some(data)) = (world.dimension_id(), read(world)) else {
         return BogeyPlacement::None;
     };
@@ -877,7 +999,7 @@ fn bogey(world: World<'_>, content: Content, position: Pos, has_casing: bool) ->
         let Some(track) = assembly_track(world, content, station) else {
             continue;
         };
-        let placement = track.place(world, content, position, has_casing);
+        let placement = track.place(world, content, position, has_casing, addon_style);
         if !matches!(placement, BogeyPlacement::None) {
             return placement;
         }
@@ -893,7 +1015,7 @@ pub(crate) fn use_casing(context: &mut UseOnBlock<'_>, content: Content) -> UseR
         return UseResult::Pass;
     }
     crate::with_world(world, |_| {
-        match bogey(world, content, context.position, true) {
+        match bogey(world, content, context.position, true, context.sneaking) {
             BogeyPlacement::None => UseResult::Pass,
             BogeyPlacement::Rejected => UseResult::Fail,
             BogeyPlacement::Resized => UseResult::Success,
@@ -927,7 +1049,7 @@ pub(crate) fn use_assembly_track(
             context.action_bar("Drive with W/S, steer with A/D, hold Space to stop at a station");
             return Some(BlockUseResult::Success);
         }
-        match bogey(world, content, context.position, context.creative) {
+        match bogey(world, content, context.position, context.creative, false) {
             BogeyPlacement::Place | BogeyPlacement::Resized => Some(BlockUseResult::Success),
             BogeyPlacement::None | BogeyPlacement::Rejected => None,
         }
