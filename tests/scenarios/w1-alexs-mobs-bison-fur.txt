@@ -1,0 +1,27 @@
+# Fur-lined boots lift a player out of powder snow. Plain iron boots sink.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 206 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 205 1025
+cmd fill 1024 204 1024 1030 204 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 205 1024 1030 208 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd fill 1025 205 1025 1027 205 1027 minecraft:powder_snow
+await 15 Successfully filled|No blocks were filled
+cmd item replace entity tester armor.feet with minecraft:iron_boots
+cmd gamemode survival tester
+cmd tp tester 1026.5 205.15 1026.5
+await-cmd 10 following entity data: 205\.05d$ && data get entity tester Pos[1]
+cmd item replace entity tester armor.feet with minecraft:iron_boots[minecraft:custom_data={BisonFur:1b}]
+await 5 Replaced a slot on tester with
+cmd tp tester 1026.5 205.15 1026.5
+await-cmd 10 following entity data: 206(?:\.0)?d$ && data get entity tester Pos[1]
+reject \[bot\] error:|panicked
+bot quit
+stop
