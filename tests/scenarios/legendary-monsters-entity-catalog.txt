@@ -1,0 +1,26 @@
+# Package the local 2.2.4 encounter templates with the mod and run with -Seed 4267.
+# Verify the generated Ancient Guardian carries its native identity and attributes.
+mods target\mods\legendary-monsters.mmc
+start
+expect-all moddedmc: loaded legendary-monsters && registered mob legendary_monsters:ancient_guardian && registered mob legendary_monsters:the_obliterator && registered mob legendary_monsters:shulker_mimic
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode survival hunter
+cmd locate structure legendary_monsters:ancient_stronghold
+await 30 nearest legendary_monsters:ancient_stronghold is at \[-944, ~, 2112\]
+cmd tp hunter -943.5 120 2112.5
+cmd forceload add -1008 2048 -880 2176
+await-cmd 60 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+cmd tag @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}},limit=1] add catalog_guardian
+await-cmd 5 (?:attribute|value).*170(?:[.]0)?$ && attribute @e[tag=catalog_guardian,limit=1] minecraft:max_health base get
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 35 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=catalog_guardian,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+await-cmd 5 (?:attribute|value).*170(?:[.]0)?$ && attribute @e[tag=catalog_guardian,limit=1] minecraft:max_health base get
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

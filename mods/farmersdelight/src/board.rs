@@ -23,11 +23,14 @@ use moddedmc_api::{
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
-use crate::cutting::{CuttingBoardRecipe, ResultItem};
+use crate::{
+    HORIZONTAL_FACINGS as FACINGS,
+    cutting::{CuttingBoardRecipe, ResultItem},
+    horizontal_index,
+};
 
 pub(super) const ID: &str = "farmersdelight:cutting_board";
 const MODEL: &str = "farmersdelight:block/cutting_board";
-const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const FORTUNE_BONUS: f64 = 0.1;
 const KNIVES: &str = "c:tools/knife";
 const SHEARS: &str = "c:tools/shear";
@@ -237,7 +240,7 @@ fn facing(state: u32) -> Option<usize> {
 }
 
 pub(super) fn place(ctx: Placement<'_>) -> Option<u32> {
-    let facing = ((ctx.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
+    let facing = horizontal_index(ctx.yaw);
     let water = HOST
         .get()?
         .fluids

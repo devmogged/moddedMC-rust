@@ -25,6 +25,41 @@ unsafe extern "C" fn stepped(
     });
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PistonConnection {
+    #[default]
+    Default = 0,
+    Connect = 1,
+    Deny = 2,
+}
+
+pub type PistonConnectionPolicy = fn(u32, u32, u8) -> PistonConnection;
+static PISTON_CONNECTION_POLICY: OnceLock<PistonConnectionPolicy> = OnceLock::new();
+
+unsafe extern "C" fn piston_connection_policy(from: u32, to: u32, face: u8) -> u8 {
+    crate::guard(
+        "piston connections",
+        PistonConnection::Default as u8,
+        || {
+            PISTON_CONNECTION_POLICY
+                .get()
+                .map_or(PistonConnection::Default, |policy| policy(from, to, face))
+                as u8
+        },
+    )
+}
+
+static PISTON_BLOCK_ENTITY_POLICY: OnceLock<fn(u32) -> bool> = OnceLock::new();
+
+unsafe extern "C" fn piston_block_entity_policy(state: u32) -> bool {
+    crate::guard("piston block-entity policy", false, || {
+        PISTON_BLOCK_ENTITY_POLICY
+            .get()
+            .is_some_and(|policy| policy(state))
+    })
+}
+
 #[derive(Clone, Copy)]
 pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
 
@@ -85,6 +120,19 @@ impl BlockPhysics {
             })
     }
 
+    pub fn require_piston_connection_policy(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_connection_policy
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.on_piston_connection_policy",
+                version: 1,
+            })
+    }
+
     /// Observe native step events on the listed staged blocks with one callback.
     pub fn on_step(
         self,
@@ -105,6 +153,65 @@ impl BlockPhysics {
             })?;
         }
         Ok(())
+    }
+
+    pub fn require_mining_experience(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_mining_experience
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Register an inclusive experience range for an eligible mining drop.
+    pub fn set_mining_experience(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        min: u16,
+        max: u16,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_mining_experience
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the registry and ID are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_mining_experience).read())(registry.reg, s(block), min, max)
+        })
+    }
+
+    /// Set the relation from one state to its neighbor in the given vanilla face direction.
+    pub fn on_piston_connection_policy(
+        self,
+        registry: &mut Registry<'_>,
+        policy: PistonConnectionPolicy,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_connection_policy
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PISTON_CONNECTION_POLICY
+            .set(policy)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field is size checked and the registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_piston_connection_policy).read())(
+                registry.reg,
+                piston_connection_policy,
+            )
+        })
     }
 
     pub fn require_falling(self) -> Result<(), InterfaceUnavailable> {
@@ -130,6 +237,44 @@ impl BlockPhysics {
         // SAFETY: the appended field exists and the registry and id are borrowed for the call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*table).set_falling).read())(registry.reg, s(block))
+        })
+    }
+
+    pub fn require_piston_block_entity_policy(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_block_entity_policy
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.on_piston_block_entity_policy",
+                version: 1,
+            })
+    }
+
+    /// Permit block-entity movement after the native piston checks succeed.
+    pub fn on_piston_block_entity_policy(
+        self,
+        registration: &mut Registry<'_>,
+        policy: fn(u32) -> bool,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_block_entity_policy
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PISTON_BLOCK_ENTITY_POLICY
+            .set(policy)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field is size checked and the registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_piston_block_entity_policy).read())(
+                registration.reg,
+                piston_block_entity_policy,
+            )
         })
     }
 
@@ -188,6 +333,45 @@ impl BlockPhysics {
                 blast_resistance,
                 tool_required,
                 s(sound_from),
+            )
+        })
+    }
+
+    pub fn require_landing_bounce(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_landing_bounce
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.set_landing_bounce",
+                version: 1,
+            })
+    }
+
+    /// Override vertical rebound for the staged block. Sneaking suppresses rebound.
+    pub fn set_landing_bounce(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        living: f64,
+        nonliving: f64,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_landing_bounce
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the prefix exists and the registry and block name are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_landing_bounce).read())(
+                registry.reg,
+                s(block),
+                living,
+                nonliving,
             )
         })
     }

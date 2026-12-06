@@ -520,32 +520,36 @@ pub(super) fn tray(world: World<'_>, pos: Pos) -> usize {
 }
 
 pub(super) fn heated(world: World<'_>, pos: Pos) -> bool {
+    heat_ticks(world, pos) != 0
+}
+
+pub(super) fn heat_ticks(world: World<'_>, pos: Pos) -> u32 {
     let Some((base_id, base)) = state_at(world, below(pos)) else {
-        return false;
+        return 0;
     };
     let (id, source) = if in_block_tag(&base, HEAT) {
         (base_id, base)
     } else if in_block_tag(&base, CONDUCTORS) {
         let Some((id, through)) = state_at(world, below(below(pos))) else {
-            return false;
+            return 0;
         };
         if !in_block_tag(&through, HEAT) {
-            return false;
+            return 0;
         }
         (id, through)
     } else {
-        return false;
+        return 0;
     };
-    if let Some(source) = HEAT_SOURCE.get() {
-        match source(id) {
-            0 => return false,
-            1 => return true,
-            _ => (),
-        }
+    if let Some(resolve) = HEAT_SOURCE.get()
+        && let Ok(ticks) = u32::try_from(resolve(id))
+    {
+        return ticks;
     }
-    !source
-        .split(['[', ',', ']'])
-        .any(|property| property == "lit=false")
+    u32::from(
+        !source
+            .split(['[', ',', ']'])
+            .any(|property| property == "lit=false"),
+    )
 }
 
 pub(super) fn heat_near(world: World<'_>, pos: Pos) -> bool {
@@ -712,7 +716,7 @@ fn decrement(slot: &mut Option<Stack>, count: u32) {
     }
 }
 
-fn cook(host: &Host, pot: &mut Pot) -> Option<Vec<Stack>> {
+fn cook(host: &Host, pot: &mut Pot, ticks: u32) -> Option<Vec<Stack>> {
     let input: Vec<_> = pot.slots[..INPUT_SLOTS].iter().flatten().collect();
     if input.is_empty() {
         return None;
@@ -737,7 +741,7 @@ fn cook(host: &Host, pot: &mut Pot) -> Option<Vec<Stack>> {
         output.count += meal.count;
     }
 
-    pot.data.progress = pot.data.progress.saturating_add(1);
+    pot.data.progress = pot.data.progress.saturating_add(ticks);
     pot.data.total = recipe.cook_time;
     if pot.data.progress < pot.data.total {
         return Some(Vec::new());
@@ -847,7 +851,8 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     let previous_progress = pot.data.progress;
     let previous_total = pot.data.total;
     let slots_before = pot.slots.clone();
-    let cooked = heated(world, pos).then(|| cook(host, &mut pot)).flatten();
+    let ticks = heat_ticks(world, pos);
+    let cooked = (ticks > 0).then(|| cook(host, &mut pot, ticks)).flatten();
     if cooked.is_none() {
         pot.data.progress = pot.data.progress.saturating_sub(2).min(pot.data.total);
     }
@@ -1309,10 +1314,31 @@ fn placed_item(context: &mut BlockItemPlaced<'_>) {
 }
 
 pub(super) fn receive(offer: Offer<'_>) -> u32 {
-    u32::from(insert(offer).is_some())
+    insert(offer, 1).unwrap_or(0)
 }
 
-fn insert(offer: Offer<'_>) -> Option<()> {
+pub(super) fn offer_containers(
+    world: World<'_>,
+    position: Pos,
+    stack: &[u8],
+    simulate: bool,
+) -> Option<u32> {
+    let state = crate::crops::at(world, position)?;
+    variant(state)?;
+    insert(
+        Offer {
+            world,
+            position,
+            state,
+            face: 2,
+            stack,
+            simulate,
+        },
+        u32::MAX,
+    )
+}
+
+fn insert(offer: Offer<'_>, maximum: u32) -> Option<u32> {
     let host = HOST.get()?;
     let before = offer.world.entity_snapshot(offer.position)?;
     if before.state != offer.state {
@@ -1334,15 +1360,42 @@ fn insert(offer: Offer<'_>) -> Option<()> {
                 .is_some_and(|other| other.same_item(&stack) && other.count < limit)
         })
         .or_else(|| slots.clone().find(|&slot| pot.slots[slot].is_none()))?;
-    if offer.simulate {
-        return Some(());
+    let existing = pot.slots[slot].as_ref().map_or(0, |other| other.count);
+    let accepted = stack.count.min(maximum).min(limit.saturating_sub(existing));
+    if !offer.simulate {
+        pot.slots[slot] = Some(stack.with_count(existing + accepted));
+        update_inventory(offer.world, offer.position, &before, &mut pot)?;
     }
-    let count = pot.slots[slot].as_ref().map_or(1, |other| other.count + 1);
-    pot.slots[slot] = Some(Stack { count, ..stack });
-    update_inventory(offer.world, offer.position, &before, &mut pot)
+    Some(accepted)
 }
 
 pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+    extract_slot(take, 1, false)
+}
+
+pub(super) fn take_servings(
+    world: World<'_>,
+    position: Pos,
+    maximum: u32,
+    expected: Option<&[u8]>,
+) -> Option<Vec<u8>> {
+    let state = crate::crops::at(world, position)?;
+    variant(state)?;
+    extract_slot(
+        Take {
+            world,
+            position,
+            state,
+            face: 2,
+            slot: OUTPUT as u32,
+            expected,
+        },
+        maximum,
+        expected.is_none(),
+    )
+}
+
+fn extract_slot(take: Take<'_>, maximum: u32, simulate: bool) -> Option<Vec<u8>> {
     let before = take.world.entity_snapshot(take.position)?;
     let slot = usize::try_from(take.slot).ok()?;
     if before.state != take.state
@@ -1353,18 +1406,17 @@ pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     }
     let mut pot = Pot::load(&before.nbt)?;
     let stack = pot.slots[slot].as_ref()?;
-    let item = Stack {
-        count: 1,
-        ..stack.clone()
-    }
-    .bytes()?;
+    let count = stack.count.min(maximum);
     if let Some(expected) = take.expected
         && !stack.same_item(&Stack::read(expected)?)
     {
         return None;
     }
-    decrement(&mut pot.slots[slot], 1);
-    update_inventory(take.world, take.position, &before, &mut pot)?;
+    let item = stack.clone().with_count(count).bytes()?;
+    if !simulate {
+        decrement(&mut pot.slots[slot], count);
+        update_inventory(take.world, take.position, &before, &mut pot)?;
+    }
     Some(item)
 }
 

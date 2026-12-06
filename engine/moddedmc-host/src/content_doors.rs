@@ -1,4 +1,4 @@
-//! Shared placement, interaction and carrier states for two-block sliding doors.
+//! Shared placement, interaction and carrier states for registered two-block doors.
 
 use std::sync::Arc;
 
@@ -44,15 +44,27 @@ pub const CARRIERS: [(&Block, &Block); 3] = [
     ),
 ];
 
-pub fn has_sliding_door_shape(states: &[RegisteredState]) -> bool {
-    states.len() == Block::IRON_DOOR.states.len() * 2
+pub fn has_door_shape(states: &[RegisteredState]) -> bool {
+    let Some(first) = states.first() else {
+        return false;
+    };
+    let visible = first.properties.contains_key("visible");
+    let windowed = first.properties.contains_key("windowed");
+    let extra = usize::from(visible) + usize::from(windowed);
+    extra > 0
+        && states.len() == Block::IRON_DOOR.states.len() << extra
         && states.iter().all(|state| {
             state.physical.id.to_block() == &Block::IRON_DOOR
-                && state.properties.len() == 6
-                && state
-                    .properties
-                    .get("visible")
-                    .is_some_and(|v| matches!(v.as_str(), "true" | "false"))
+                && state.properties.len() == 5 + extra
+                && [("visible", visible), ("windowed", windowed)]
+                    .into_iter()
+                    .all(|(key, present)| {
+                        !present
+                            || state
+                                .properties
+                                .get(key)
+                                .is_some_and(|v| matches!(v.as_str(), "true" | "false"))
+                    })
                 && Properties::from_state_id(state.physical.id)
                     .to_props()
                     .iter()
@@ -117,22 +129,38 @@ pub fn stock_model(block: &Block, state: BlockStateId) -> Option<(String, u16)> 
     Some((model, y))
 }
 
-fn properties(block: &Block, state: BlockStateId) -> Option<(Properties, bool)> {
+#[derive(Clone, Copy)]
+struct Extra {
+    visible: Option<bool>,
+    windowed: Option<bool>,
+}
+
+fn properties(block: &Block, state: BlockStateId) -> Option<(Properties, Extra)> {
     let entry = content::state(state.as_u32()).filter(|entry| entry.block == block)?;
     let raw = block.properties(state)?.to_props();
     Some((
         Properties::from_props(&raw, &Block::IRON_DOOR),
-        entry.properties.get("visible")? == "true",
+        Extra {
+            visible: entry.properties.get("visible").map(|value| value == "true"),
+            windowed: entry
+                .properties
+                .get("windowed")
+                .map(|value| value == "true"),
+        },
     ))
 }
 
-fn state_id(block: &Block, props: Properties, visible: bool) -> BlockStateId {
+fn state_id(block: &Block, props: Properties, extra: Extra) -> BlockStateId {
     let raw = props.to_props();
     content::state_from_properties(
         block,
-        raw.iter()
-            .map(|p| (p.key_str(), p.value_str()))
-            .chain([("visible", if visible { "true" } else { "false" })]),
+        raw.iter().map(|p| (p.key_str(), p.value_str())).chain(
+            [("visible", extra.visible), ("windowed", extra.windowed)]
+                .into_iter()
+                .filter_map(|(key, value)| {
+                    value.map(|value| (key, if value { "true" } else { "false" }))
+                }),
+        ),
     )
     .unwrap_or(block.default_state.id)
 }
@@ -151,6 +179,9 @@ fn pair(
     block: &Block,
     props: Properties,
 ) -> Option<(BlockPos, Properties)> {
+    if !animated(block) {
+        return None;
+    }
     let dir = if props.hinge == DoorHinge::Left {
         props.facing.rotate_clockwise()
     } else {
@@ -165,13 +196,22 @@ fn pair(
         .then_some((pos, other))
 }
 
+fn animated(block: &Block) -> bool {
+    properties(block, block.default_state.id).is_some_and(|(_, extra)| extra.visible.is_some())
+}
+
 pub fn can_place_at(args: &CanPlaceAtArgs<'_>) -> bool {
     let above = args.position.up();
     if args.player.is_some() {
         return args
             .world
             .is_some_and(|world| world.is_in_build_limit(above))
-            && args.block_accessor.get_block_state(&above).replaceable();
+            && args.block_accessor.get_block_state(&above).replaceable()
+            && (animated(args.block)
+                || args
+                    .block_accessor
+                    .get_block_state(&args.position.down())
+                    .is_side_solid(BlockDirection::Up));
     }
     properties(args.block, args.state.id).is_some_and(|(props, _)| {
         props.half == DoubleBlockHalf::Lower
@@ -186,7 +226,16 @@ pub fn can_place_at(args: &CanPlaceAtArgs<'_>) -> bool {
 }
 
 pub fn on_place(args: &OnPlaceArgs<'_>) -> BlockStateId {
-    state_id(args.block, DoorBlock::placement_properties(args), true)
+    let Some((_, extra)) = properties(args.block, args.block.default_state.id) else {
+        return args.block.default_state.id;
+    };
+    let mut props = DoorBlock::placement_properties(args);
+    if extra.visible.is_none() {
+        props.powered = block_receives_redstone_power(args.world, args.position)
+            || block_receives_redstone_power(args.world, &args.position.up());
+        props.open = props.powered;
+    }
+    state_id(args.block, props, extra)
 }
 
 pub fn placed(args: &PlacedArgs<'_>) {
@@ -199,7 +248,7 @@ pub fn placed(args: &PlacedArgs<'_>) {
 }
 
 pub fn player_placed(args: &PlayerPlacedArgs<'_>) {
-    let Some((mut props, visible)) =
+    let Some((mut props, extra)) =
         properties(args.block, args.world.get_block_state_id(args.position))
     else {
         return;
@@ -207,7 +256,7 @@ pub fn player_placed(args: &PlayerPlacedArgs<'_>) {
     props.half = DoubleBlockHalf::Upper;
     args.world.set_block_state(
         &args.position.up(),
-        state_id(args.block, props, visible),
+        state_id(args.block, props, extra),
         BlockFlags::NOTIFY_ALL | BlockFlags::SKIP_BLOCK_ADDED_CALLBACK,
     );
 }
@@ -231,7 +280,7 @@ pub fn player_will_destroy(args: &PlayerWillDestroyArgs<'_>) {
 }
 
 pub fn neighbor_shape(args: &GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
-    let Some((props, _)) = properties(args.block, args.state_id) else {
+    let Some((props, extra)) = properties(args.block, args.state_id) else {
         return args.state_id;
     };
     let counterpart = if props.half == DoubleBlockHalf::Lower {
@@ -240,19 +289,30 @@ pub fn neighbor_shape(args: &GetStateForNeighborUpdateArgs<'_>) -> BlockStateId 
         BlockDirection::Down
     };
     if args.direction != counterpart {
+        if extra.visible.is_none()
+            && props.half == DoubleBlockHalf::Lower
+            && args.direction == BlockDirection::Down
+            && !args
+                .world
+                .get_block_state(&args.position.down())
+                .is_side_solid(BlockDirection::Up)
+        {
+            return BlockStateId::AIR;
+        }
         return args.state_id;
     }
-    let Some((mut other, visible)) = properties(args.block, args.neighbor_state_id)
+    let Some((mut other, extra)) = properties(args.block, args.neighbor_state_id)
         .filter(|(other, _)| props.half != other.half)
     else {
         return BlockStateId::AIR;
     };
     other.half = props.half;
-    state_id(args.block, other, visible)
+    state_id(args.block, other, extra)
 }
 
 pub fn normal_use(args: &NormalUseArgs<'_>) -> BlockActionResult {
-    let Some((mut props, _)) = properties(args.block, args.world.get_block_state_id(args.position))
+    let Some((mut props, extra)) =
+        properties(args.block, args.world.get_block_state_id(args.position))
     else {
         return BlockActionResult::Pass;
     };
@@ -261,6 +321,10 @@ pub fn normal_use(args: &NormalUseArgs<'_>) -> BlockActionResult {
     props.open = !props.open;
     write(args.world, pos, args.block, props);
     emit_event(args.world, pos, props.open, player);
+    if extra.visible.is_none() {
+        play_sound(args.world, pos, props.open, 1.0, random_pitch());
+        return BlockActionResult::SuccessServer;
+    }
     let last = if let Some((other_pos, mut other)) = pair(args.world, pos, args.block, props) {
         other.open = props.open;
         write(args.world, other_pos, args.block, other);
@@ -366,12 +430,13 @@ pub fn is_pathfindable(state: BlockStateId, computation: PathComputationType) ->
 
 fn write(world: &Arc<World>, pos: BlockPos, block: &Block, props: Properties) {
     let before = world.get_block_state_id(&pos);
-    let Some((_, visible)) = properties(block, before) else {
+    let Some((_, mut extra)) = properties(block, before) else {
         return;
     };
+    extra.visible = extra.visible.map(|visible| !props.open && visible);
     world.set_block_state_if(
         &pos,
-        state_id(block, props, !props.open && visible),
+        state_id(block, props, extra),
         BlockFlags::NOTIFY_LISTENERS,
         |current| current == before,
     );
@@ -408,7 +473,14 @@ pub fn track_motion(
     state: BlockStateId,
     block: &Block,
 ) {
-    let Some((now, visible)) = properties(block, state) else {
+    let Some((
+        now,
+        Extra {
+            visible: Some(visible),
+            ..
+        },
+    )) = properties(block, state)
+    else {
         motions.remove(&pos);
         return;
     };
@@ -439,13 +511,16 @@ pub fn track_motion(
 
 pub fn finish_close(world: &Arc<World>, pos: BlockPos, state: BlockStateId) {
     let block = state.to_block();
-    let Some((props, false)) = properties(block, state).filter(|(props, _)| !props.open) else {
+    let Some((props, mut extra)) = properties(block, state)
+        .filter(|(props, extra)| !props.open && extra.visible == Some(false))
+    else {
         return;
     };
+    extra.visible = Some(true);
     if world
         .set_block_state_if(
             &pos,
-            state_id(block, props, true),
+            state_id(block, props, extra),
             BlockFlags::NOTIFY_ALL,
             |current| current == state,
         )

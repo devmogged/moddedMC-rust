@@ -13,6 +13,7 @@ use pumpkin_core::{
 use pumpkin_data::{
     Block, BlockDirection, BlockState, BlockStateId,
     block_properties::{BlockProperties, Half, OakTrapdoorLikeProperties},
+    content,
     fluid::Fluid,
     game_event::GameEvent,
     sound::{Sound, SoundCategory},
@@ -31,12 +32,20 @@ pub const CARRIER: &Block = &Block::WAXED_OXIDIZED_COPPER_TRAPDOOR;
 const STOCK_CARRIER: &Block = &Block::OXIDIZED_COPPER_TRAPDOOR;
 
 pub fn has_trapdoor_shape(states: &[RegisteredState]) -> bool {
-    states.len() == Block::IRON_TRAPDOOR.states.len()
+    let windowed = states
+        .first()
+        .is_some_and(|state| state.properties.contains_key("windowed"));
+    states.len() == Block::IRON_TRAPDOOR.states.len() * if windowed { 2 } else { 1 }
         && states.iter().all(|state| {
             let physical = state.physical.id;
             physical.to_block() == &Block::IRON_TRAPDOOR
                 && state.shape.is_empty()
-                && state.properties.len() == 5
+                && state.properties.len() == if windowed { 6 } else { 5 }
+                && (!windowed
+                    || state
+                        .properties
+                        .get("windowed")
+                        .is_some_and(|value| matches!(value.as_str(), "false" | "true")))
                 && Properties::from_state_id(physical)
                     .to_props()
                     .iter()
@@ -61,7 +70,19 @@ fn properties(block: &Block, state: BlockStateId) -> Option<Properties> {
     Some(Properties::from_props(&raw, &Block::IRON_TRAPDOOR))
 }
 
-fn state_id(block: &Block, props: Properties) -> BlockStateId {
+fn state_id(block: &Block, props: Properties, previous: BlockStateId) -> BlockStateId {
+    if let Some(windowed) =
+        content::state(previous.as_u32()).and_then(|state| state.properties.get("windowed"))
+    {
+        let raw = props.to_props();
+        return content::state_from_properties(
+            block,
+            raw.iter()
+                .map(|prop| (prop.key_str(), prop.value_str()))
+                .chain([("windowed", windowed.as_str())]),
+        )
+        .unwrap_or(previous);
+    }
     block.from_properties(&props.to_props()).to_state_id(block)
 }
 
@@ -89,7 +110,7 @@ pub fn on_place(args: &OnPlaceArgs<'_>) -> BlockStateId {
             Half::Top
         };
     }
-    state_id(args.block, props)
+    state_id(args.block, props, args.block.default_state.id)
 }
 
 pub fn normal_use(args: &NormalUseArgs<'_>) -> BlockActionResult {
@@ -102,6 +123,7 @@ pub fn normal_use(args: &NormalUseArgs<'_>) -> BlockActionResult {
         args.position,
         args.block,
         props,
+        state,
         Some(args.player.as_ref()),
     );
     BlockActionResult::SuccessServer
@@ -114,7 +136,7 @@ pub fn explode(args: &ExplodeArgs<'_>) {
         && let Some(props) = properties(args.block, state)
         && !props.powered
     {
-        toggle(args.world, args.position, args.block, props, None);
+        toggle(args.world, args.position, args.block, props, state, None);
     }
 }
 
@@ -123,10 +145,11 @@ fn toggle(
     pos: &BlockPos,
     block: &Block,
     mut props: Properties,
+    previous: BlockStateId,
     player: Option<&dyn EntityBase>,
 ) {
     props.open = !props.open;
-    write(world, pos, block, props);
+    write(world, pos, block, props, previous);
     play_toggle(world, pos, props.open, player);
 }
 
@@ -144,7 +167,7 @@ pub fn neighbor_update(args: &OnNeighborUpdateArgs<'_>) {
         play_toggle(args.world, args.position, powered, None);
     }
     props.powered = powered;
-    write(args.world, args.position, args.block, props);
+    write(args.world, args.position, args.block, props, state);
 }
 
 pub fn neighbor_shape(args: &GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
@@ -161,8 +184,18 @@ pub fn is_pathfindable(state: &BlockState, computation: PathComputationType) -> 
     })
 }
 
-fn write(world: &Arc<World>, pos: &BlockPos, block: &Block, props: Properties) {
-    world.set_block_state(pos, state_id(block, props), BlockFlags::NOTIFY_LISTENERS);
+fn write(
+    world: &Arc<World>,
+    pos: &BlockPos,
+    block: &Block,
+    props: Properties,
+    previous: BlockStateId,
+) {
+    world.set_block_state(
+        pos,
+        state_id(block, props, previous),
+        BlockFlags::NOTIFY_LISTENERS,
+    );
     if props.waterlogged {
         schedule_water(world, pos);
     }

@@ -1206,6 +1206,33 @@ impl Content {
         })
     }
 
+    pub fn require_sign_pairs(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_sign_pair))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_sign_pair",
+                version: 1,
+            })
+    }
+
+    /// Bind registered standing and wall forms with matching sign entity types.
+    pub fn set_sign_pair(
+        self,
+        reg: &mut Registry<'_>,
+        sign: &str,
+        wall: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_sign_pair))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table field exists, and the registration and IDs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_sign_pair).read())(reg.reg, s(sign), s(wall))
+        })
+    }
+
     pub fn add_block(
         self,
         reg: &mut Registry<'_>,
@@ -1693,6 +1720,92 @@ impl Content {
         // SAFETY: the appended field is size checked; registration and id are borrowed.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).allow_sneak_use).read())(reg.reg, s(id))
+        })
+    }
+
+    /// Require native flower-pot bindings.
+    pub fn require_potted_plant(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_potted_plant))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_potted_plant",
+                version: 1,
+            })
+    }
+
+    /// Bind a staged single-state flower pot to a plant item.
+    /// The flower pot has no generated item and its pick stack is the plant.
+    pub fn set_potted_plant(
+        self,
+        reg: &mut Registry<'_>,
+        block: &str,
+        plant: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_potted_plant))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_potted_plant).read())(reg.reg, s(block), s(plant))
+        })
+    }
+
+    /// Require exact map-color overrides.
+    pub fn require_state_map_color(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_state_map_color))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_state_map_color",
+                version: 1,
+            })
+    }
+
+    /// Set the filled-map color for one exact state selector.
+    pub fn set_state_map_color(
+        self,
+        reg: &mut Registry<'_>,
+        state: &str,
+        color: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_state_map_color))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_state_map_color).read())(reg.reg, s(state), s(color))
+        })
+    }
+
+    /// Require native axe stripping bindings.
+    pub fn require_axe_stripping(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_axe_stripped))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.set_axe_stripped",
+                version: 1,
+            })
+    }
+
+    /// Bind two staged blocks to the native axe stripping action.
+    /// The native action copies shared properties into the stripped block.
+    pub fn set_axe_stripped(
+        self,
+        reg: &mut Registry<'_>,
+        source: &str,
+        stripped: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, set_axe_stripped))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the registration and strings are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).set_axe_stripped).read())(reg.reg, s(source), s(stripped))
         })
     }
 

@@ -18,6 +18,7 @@ pub mod grinding;
 mod grindstone_machine;
 mod hand_polishing;
 mod hatch_controls;
+mod ink;
 #[cfg(test)]
 mod legacy_enchantments;
 mod lightning_charge;

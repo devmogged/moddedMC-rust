@@ -8,8 +8,12 @@ use crate::{
 };
 use moddedmc_api::{
     Player,
-    containers::{Container, Containers, MixedItemTransfer, Transfers},
+    containers::{
+        Container, Containers, MixedItemTransfer, NativeContainerWithdraw, NativeSlotDebit,
+        Transfers,
+    },
     content::World,
+    inventory_menu::MenuKind,
     multi_entity_cas::Participant,
 };
 
@@ -56,20 +60,6 @@ pub trait Store {
     /// image in the same durable journal transaction.
     fn checkpoint_slot(&mut self, _checkpoint: SlotCheckpoint<'_>) -> bool {
         false
-    }
-    /// Atomically consume an exact source preimage into a vanilla world drop.
-    /// The live implementation deliberately rejects until #2043 supplies a durable
-    /// native inventory debit and player/cursor credit; never split these writes.
-    fn withdraw_drop(
-        &mut self,
-        _player: Player<'_>,
-        _source: Endpoint,
-        _slot: u32,
-        _expected: &[u8],
-        _count: u32,
-        _position: moddedmc_api::Pos,
-    ) -> u32 {
-        0
     }
 }
 
@@ -295,37 +285,96 @@ pub fn insert_links_except(
     Some(remainder)
 }
 
-/// Deliver directly from an exact source preimage through the host's inventory trial. There is
-/// no detached stack, preview/extract race, or best-effort refund path.
-pub fn withdraw_to_drop(
-    store: &mut impl Store,
-    player: Player<'_>,
+pub enum RequestAmount {
+    One,
+    Half,
+    Stack,
+}
+
+pub struct Delivery<'a> {
+    pub transfer: NativeContainerWithdraw,
+    pub player: Player<'a>,
+    pub menu: (MenuKind, u64),
+    pub cursor: &'a [u8],
+    pub into_inventory: bool,
+}
+
+/// Collect the requested stack across linked slots. Each slot debit and the
+/// corresponding delivery have one durable decision.
+pub fn withdraw(
+    store: &mut Live<'_>,
     net: &Network,
     expected: &Stack,
-    max_stack: u32,
-    position: moddedmc_api::Pos,
+    request: RequestAmount,
+    stack_limit: u32,
+    delivery: Delivery<'_>,
 ) -> u32 {
-    if max_stack == 0 {
-        return 0;
-    }
-    let Some(entries) = list(store, net) else {
+    let Some(mut entries) = list(store, net) else {
         return 0;
     };
-    for entry in entries.into_iter().filter(|e| e.item.same_item(expected)) {
-        let amount = entry.item.count.min(max_stack);
-        let moved = store.withdraw_drop(
-            player,
-            entry.endpoint,
-            entry.slot,
-            &entry.item.raw,
-            amount,
-            position,
-        );
-        if moved > 0 {
-            return moved;
+    entries.retain(|entry| entry.item.same_item(expected));
+    let stock: u64 = entries
+        .iter()
+        .map(|entry| u64::from(entry.item.count))
+        .sum();
+    let amount = match request {
+        RequestAmount::One => 1,
+        RequestAmount::Half => (stock / 2).min(u64::from(stack_limit / 2)).max(1) as u32,
+        RequestAmount::Stack => stack_limit,
+    };
+    let mut cursor = delivery.cursor.to_vec();
+    let held = if delivery.into_inventory || cursor.is_empty() {
+        0
+    } else {
+        let Some(stack) = Stack::parse(&cursor).filter(|stack| stack.same_item(expected)) else {
+            return 0;
+        };
+        stack.count
+    };
+    let amount = amount.min(stack_limit.saturating_sub(held));
+    let mut delivered = 0;
+    for entry in entries {
+        let mut state = [crate::content::UNLOADED_STATE];
+        if !store.world.read(&[entry.endpoint.target], &mut state) {
+            continue;
         }
+        let Ok(count) = u8::try_from(entry.item.count.min(amount - delivered)) else {
+            break;
+        };
+        if count == 0 {
+            break;
+        }
+        let next = if delivery.into_inventory {
+            None
+        } else {
+            let Some(next) = expected.with_count(held + delivered + u32::from(count)) else {
+                break;
+            };
+            Some(next)
+        };
+        if !delivery.transfer.withdraw(
+            store.world,
+            &delivery.player,
+            delivery.menu,
+            NativeSlotDebit {
+                position: entry.endpoint.target,
+                state: state[0],
+                slot: entry.slot,
+                face: entry.endpoint.face,
+                count,
+                expected: &entry.item.raw,
+            },
+            &cursor,
+            delivery.into_inventory,
+        ) {
+            continue;
+        }
+        if let Some(next) = next {
+            cursor = next;
+        }
+        delivered += u32::from(count);
     }
-    0
+    delivered
 }
 
 /// Read the complete attached inventory before applying a stock threshold. A

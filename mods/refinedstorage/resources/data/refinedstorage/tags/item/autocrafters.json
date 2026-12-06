@@ -1,5 +1,20 @@
 {
   "values": [
-    "refinedstorage:autocrafter"
+    "refinedstorage:white_autocrafter",
+    "refinedstorage:orange_autocrafter",
+    "refinedstorage:magenta_autocrafter",
+    "refinedstorage:autocrafter",
+    "refinedstorage:yellow_autocrafter",
+    "refinedstorage:lime_autocrafter",
+    "refinedstorage:pink_autocrafter",
+    "refinedstorage:gray_autocrafter",
+    "refinedstorage:light_gray_autocrafter",
+    "refinedstorage:cyan_autocrafter",
+    "refinedstorage:purple_autocrafter",
+    "refinedstorage:blue_autocrafter",
+    "refinedstorage:brown_autocrafter",
+    "refinedstorage:green_autocrafter",
+    "refinedstorage:red_autocrafter",
+    "refinedstorage:black_autocrafter"
   ]
 }

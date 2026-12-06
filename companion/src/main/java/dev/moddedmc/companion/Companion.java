@@ -52,6 +52,7 @@ public final class Companion implements ClientModInitializer {
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
+        private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
@@ -170,6 +171,13 @@ public final class Companion implements ClientModInitializer {
     public static VoxelShape carrierShape(BlockState state) {
         var current = session;
         return current == null ? null : current.carrierShapes.shapes().get(state);
+    }
+
+    public static boolean carrierMayHaveLargeCollision(BlockState state) {
+        var current = session;
+        return current != null
+                && ((canUseLogicalShapes() && current.largeLogicalCollisionCarriers.contains(state))
+                    || LogicalBlockShapes.extendsBeyondCell(current.carrierShapes.shapes().get(state)));
     }
 
     public static VoxelShape carrierOutline(BlockState state) {
@@ -301,6 +309,7 @@ public final class Companion implements ClientModInitializer {
         current.carrierShapes = CarrierShapes.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
         current.logicalShapes = LogicalBlockShapes.load(local);
+        current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
         current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);

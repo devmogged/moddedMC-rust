@@ -1,0 +1,51 @@
+# The three released summoners bind their creatures to the player who uses them.
+# A saved command survives restart and can still be changed by the owner.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd tp hunter 1025.5 105 1025.5
+wait 3
+cmd fill 1021 104 1021 1031 104 1031 minecraft:stone
+cmd fill 1021 105 1021 1031 110 1031 minecraft:air
+cmd gamemode survival hunter
+cmd item replace entity hunter hotbar.0 with legendary_monsters:totem_of_moss
+cmd item replace entity hunter hotbar.1 with legendary_monsters:guard_summoner
+cmd item replace entity hunter hotbar.2 with legendary_monsters:knight_summoner
+cmd item replace entity hunter hotbar.3 with legendary_monsters:skeloraptor_spawn_egg
+bot hotbar 0
+bot use 1025 104 1027 up
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:totem_of_moss 0
+await-cmd 5 following entity data: 0b$ && data get entity @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}] data.moddedmc.state[20]
+bot use-entity minecraft:iron_golem 1025.5 105 1027.5 main
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}] data.moddedmc.state[20]
+bot hotbar 1
+bot use 1027 104 1025 up
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:guard_summoner 0
+await-cmd 5 following entity data: 140f$ && data get entity @e[type=minecraft:wither_skeleton,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:guard"}}}] Health
+bot hotbar 2
+bot use 1023 104 1025 up
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:knight_summoner 0
+await-cmd 5 following entity data: 120f$ && data get entity @e[type=minecraft:wither_skeleton,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:knights_armor"}}}] Health
+bot hotbar 3
+bot use 1025 104 1023 up
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:skeloraptor_spawn_egg 0
+await-cmd 5 following entity data: 60f$ && data get entity @e[type=minecraft:wolf,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}] Health
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}] data.moddedmc.state[20]
+bot use-entity minecraft:iron_golem 1025.5 105 1027.5 main
+await-cmd 5 following entity data: 2b$ && data get entity @e[type=minecraft:iron_golem,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:mossy_golem"}}}] data.moddedmc.state[20]
+await-cmd 5 following entity data: 140f$ && data get entity @e[type=minecraft:wither_skeleton,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:guard"}}}] Health
+await-cmd 5 following entity data: 120f$ && data get entity @e[type=minecraft:wither_skeleton,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:knights_armor"}}}] Health
+await-cmd 5 following entity data: 60f$ && data get entity @e[type=minecraft:wolf,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}] Health
+cmd kill @e[type=minecraft:wither_skeleton,nbt={data:{moddedmc:{mob:"legendary_monsters:guard"}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"legendary_monsters:deactivated_guard_summoner"}}]
+reject (?i)\b(?:panic|panicked)\b|\[bot\] error:
+bot quit
+stop

@@ -75,7 +75,7 @@ fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     )
 }
 
-fn defaults() -> Result<Vec<u8>, RegistrationError> {
+fn defaults(song: &str) -> Result<Vec<u8>, RegistrationError> {
     // A direct song holder cannot be hashed by the Java client's inventory click codec.
     fastnbt::to_bytes(&compound([
         ("id", Value::String("minecraft:music_disc_13".into())),
@@ -84,7 +84,7 @@ fn defaults() -> Result<Vec<u8>, RegistrationError> {
             compound([
                 (
                     "minecraft:jukebox_playable",
-                    compound([("song", Value::String(SONG.into()))]),
+                    compound([("song", Value::String(song.into()))]),
                 ),
                 ("minecraft:rarity", Value::String("rare".into())),
                 ("minecraft:max_stack_size", Value::Int(1)),
@@ -94,19 +94,35 @@ fn defaults() -> Result<Vec<u8>, RegistrationError> {
     .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
-pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub(crate) fn register_disc(
+    registry: &mut Registry<'_>,
+    id: &str,
+    display_name: &str,
+    model: &str,
+    song: &str,
+) -> Result<(), RegistrationError> {
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
             registry,
             &Item {
-                id: DISC,
-                display_name: "Music Disc",
+                id,
+                display_name,
                 carrier: "minecraft:music_disc_13",
-                model: "quark:item/music_disc_endermosh",
+                model,
             },
-            &defaults()?,
-        )?;
+            &defaults(song)?,
+        )
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    register_disc(
+        registry,
+        DISC,
+        "Music Disc",
+        "quark:item/music_disc_endermosh",
+        SONG,
+    )?;
 
     let config = Config::load();
     if config.add_to_end_city_loot {
@@ -137,7 +153,7 @@ mod tests {
 
     #[test]
     fn native_disc_defaults_use_a_named_song_holder() {
-        let Value::Compound(stack) = fastnbt::from_bytes(&defaults().unwrap()).unwrap() else {
+        let Value::Compound(stack) = fastnbt::from_bytes(&defaults(SONG).unwrap()).unwrap() else {
             panic!("stack")
         };
         let Value::Compound(components) = &stack["components"] else {

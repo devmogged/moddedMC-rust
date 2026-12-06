@@ -1,0 +1,36 @@
+# Resolve both fern halves, stacked cycads, leaves and the new flower pots.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:dirt
+cmd setblock -3 150 2 alexscaves:curly_fern[half=lower,facing=east]
+cmd setblock -3 151 2 alexscaves:curly_fern[half=upper,facing=east]
+cmd setblock 0 150 2 alexscaves:cycad[top=false]
+cmd setblock 0 151 2 alexscaves:cycad[top=true]
+cmd setblock 3 150 2 alexscaves:ancient_leaves[distance=7,persistent=true,waterlogged=false]
+cmd setblock -3 150 0 alexscaves:potted_curly_fern
+cmd setblock -1 150 0 alexscaves:potted_cycad
+cmd setblock 1 150 0 alexscaves:potted_thornwood_branch
+cmd setblock 3 150 0 alexscaves:potted_thornwood_sapling
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":12}
+client wait_chunks
+client assert_model {"pos":[-3,150,2],"expected":"alexscaves:block/curly_fern_bottom"}
+client assert_model {"pos":[-3,151,2],"expected":"alexscaves:block/curly_fern_top"}
+client assert_model {"pos":[0,150,2],"expected":"alexscaves:block/cycad_trunk"}
+client assert_model {"pos":[0,151,2],"expected":"alexscaves:block/cycad_top"}
+client assert_model {"pos":[3,150,2],"expected":"alexscaves:block/ancient_leaves"}
+client assert_model {"pos":[-3,150,0],"expected":"alexscaves:block/potted_curly_fern"}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/potted_cycad"}
+client assert_model {"pos":[1,150,0],"expected":"alexscaves:block/potted_thornwood_branch"}
+client assert_model {"pos":[3,150,0],"expected":"alexscaves:block/potted_thornwood_sapling"}
+client screenshot {"name":"primordial-flora","hide_hud":true}
+client assert_no_render_errors
+stop
