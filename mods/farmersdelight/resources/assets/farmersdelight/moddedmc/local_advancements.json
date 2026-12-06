@@ -1,0 +1,22 @@
+[
+  "main/craft_knife",
+  "main/eat_nourishing_food",
+  "main/get_fd_seed",
+  "main/get_ham",
+  "main/get_mushroom_colony",
+  "main/get_rich_soil",
+  "main/harvest_ropelogged_tomato",
+  "main/harvest_straw",
+  "main/master_chef",
+  "main/obtain_netherite_knife",
+  "main/place_campfire",
+  "main/place_cooking_pot",
+  "main/place_feast",
+  "main/place_organic_compost",
+  "main/place_skillet",
+  "main/plant_all_crops",
+  "main/plant_rice",
+  "main/root",
+  "main/use_cutting_board",
+  "main/use_skillet"
+]
