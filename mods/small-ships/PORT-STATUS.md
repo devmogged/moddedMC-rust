@@ -55,8 +55,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   release's hot-dimension and ordinary lava speeds without enabling sailing
   or buoyancy in lava. Unlocked propulsion owns horizontal movement while
   underway; currents still act vertically and on drifting locked or towed
-  hulls. Native entity collision context, lava contact damage parity and live
-  current checks remain.
+  hulls. The live scenario verifies the unlocked drive cancels horizontal
+  water drift and lava moves the unoccupied galley without lifting it.
+  Native entity collision context, escaping an existing multipart overlap,
+  lava contact damage and live locked or towed water drift remain open.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
@@ -278,9 +280,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   `run/m-ships-ground-cannon-04` and `run/m-ships-cargo-crash-05`.
   The integrated server binary SHA-256 is
   `1753783482BC0B9E63E4BADA051E13328F3E0E2A4D940704190DD95D4D82F851`.
-- The immersion scenario passed with `b856eb0dd`. The galley settled below
-  the still-water surface and then rested on the dry floor after draining.
-  Log `run/m-ships-immersion-02/scenario.log`, package SHA-256
+- The immersion and current scenario passed with `b856eb0dd`. The galley
+  settled below the still-water surface, reached the dry floor after draining,
+  held position in flowing water, and moved east in flowing lava while staying
+  on the floor. Log `run/m-ships-current-04/scenario.log`, package SHA-256
   `6D9E1D0AED811AE03B504F5FE72405CE959644C5B1307B8431A1AA8004E9ED5C`.
 - The field-repair scenario passed on the same artifact. A player with only
   iron nuggets spent nothing. With both materials, patching a damaged galley
