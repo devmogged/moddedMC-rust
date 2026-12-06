@@ -390,6 +390,9 @@ pub(crate) fn apply(
     };
     Some(if success() == Some(true) {
         event.world.update_comparator_output(event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
