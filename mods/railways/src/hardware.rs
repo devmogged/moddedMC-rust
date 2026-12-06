@@ -59,16 +59,27 @@ pub(super) struct Variant {
 }
 
 impl Variant {
+    fn rotation_x(&self, block: &BlockDef) -> i16 {
+        if block.kind == Kind::Bogey && property(self.properties, "upside_down") == Some("true") {
+            (self.x + 180).rem_euclid(360)
+        } else {
+            self.x
+        }
+    }
+
     fn shapes(&self, block: &BlockDef) -> (Vec<CollisionBox>, Vec<CollisionBox>) {
         let boxes = self
             .shape
             .iter()
-            .map(|&shape| rotate(shape, self.x, self.y))
+            .map(|&shape| rotate(shape, self.rotation_x(block), self.y))
             .collect::<Vec<_>>();
         match block.kind {
             Kind::TrackBuffer | Kind::WhistleFlag => (Vec::new(), boxes),
             Kind::CasingCollision => (vec![BOTTOM_SLAB], Vec::new()),
-            Kind::Bogey => (vec![BOGEY], vec![BOGEY]),
+            Kind::Bogey => {
+                let bounds = rotate(BOGEY, self.rotation_x(block), self.y);
+                (vec![bounds], vec![bounds])
+            }
             Kind::FullTank | Kind::Vent => (vec![BLOCK], vec![BLOCK]),
             Kind::Decoration | Kind::Handcar => (boxes.clone(), boxes),
         }
@@ -148,7 +159,7 @@ pub(super) fn register(
                 physical: Variant::physical(properties),
                 model: variant.model,
                 rotating_model: "",
-                x: variant.x,
+                x: variant.rotation_x(block),
                 y: variant.y,
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 shape: &[],
@@ -201,9 +212,11 @@ pub(super) fn register(
             Kind::TrackBuffer if !tracks.add_buffer(block.id) => {
                 return Err(RegistrationError::InvalidDefinition);
             }
-            Kind::Bogey if !block.id.contains("mono_bogey") => {
+            Kind::Bogey => {
                 use moddedmc_api::services::create_tracks::Gauge;
-                let gauge = if block.id.contains("narrow") {
+                let gauge = if block.id.contains("mono_bogey") {
+                    Gauge::Monorail
+                } else if block.id.contains("narrow") {
                     Gauge::Narrow
                 } else if block.id.contains("wide") {
                     Gauge::Wide
@@ -275,6 +288,7 @@ pub(super) fn register(
             "railways:wide_doubleaxle_bogey",
             "railways:wide_scotch_bogey",
         ),
+        (Gauge::Monorail, "railways:mono_bogey", ""),
     ] {
         if !tracks.add_bogey_sizes(gauge, small, large) {
             return Err(RegistrationError::InvalidDefinition);

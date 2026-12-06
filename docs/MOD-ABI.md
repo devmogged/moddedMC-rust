@@ -4142,7 +4142,7 @@ persists remaining running ticks with the train.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
@@ -4150,7 +4150,8 @@ radius, and retains the material identifier in saved curves. Call
 `Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
 Station assembly places the small bogey by default and switches the existing
 block between sizes without spending another casing. Narrow and wide gauges
-each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+each accept one default pair. Monorail registers one fixed-size bogey by passing
+an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 
 ### Named projectiles (`moddedmc:named_projectiles` v1)
 
@@ -7047,7 +7048,7 @@ Call Tracks::require_mixed_crossing before registering.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
-gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with
+gauge (1 for narrow, 2 for wide, 3 for monorail) and a collision flag. Create keeps the gauge with
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
@@ -7055,7 +7056,8 @@ radius, and retains the material identifier in saved curves. Call
 `Tracks::add_bogey_sizes` pairs two already-registered bogeys of the same gauge.
 Station assembly places the small bogey by default and switches the existing
 block between sizes without spending another casing. Narrow and wide gauges
-each accept one default pair. Call `Tracks::require_bogey_sizes` before use.
+each accept one default pair. Monorail registers one fixed-size bogey by passing
+an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 

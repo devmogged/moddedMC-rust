@@ -981,6 +981,7 @@ fn bogey(
     position: Pos,
     has_casing: bool,
     addon_style: bool,
+    looking_up: bool,
 ) -> BogeyPlacement {
     let (Some(dimension), Some(data)) = (world.dimension_id(), read(world)) else {
         return BogeyPlacement::None;
@@ -999,7 +1000,14 @@ fn bogey(
         let Some(track) = assembly_track(world, content, station) else {
             continue;
         };
-        let placement = track.place(world, content, position, has_casing, addon_style);
+        let placement = track.place(
+            world,
+            content,
+            position,
+            has_casing,
+            addon_style,
+            looking_up,
+        );
         if !matches!(placement, BogeyPlacement::None) {
             return placement;
         }
@@ -1015,7 +1023,18 @@ pub(crate) fn use_casing(context: &mut UseOnBlock<'_>, content: Content) -> UseR
         return UseResult::Pass;
     }
     crate::with_world(world, |_| {
-        match bogey(world, content, context.position, true, context.sneaking) {
+        let looking_up = context
+            .player
+            .and_then(|player| player.view())
+            .is_some_and(|view| view.pitch < 0.0);
+        match bogey(
+            world,
+            content,
+            context.position,
+            true,
+            context.sneaking,
+            looking_up,
+        ) {
             BogeyPlacement::None => UseResult::Pass,
             BogeyPlacement::Rejected => UseResult::Fail,
             BogeyPlacement::Resized => UseResult::Success,
@@ -1049,7 +1068,18 @@ pub(crate) fn use_assembly_track(
             context.action_bar("Drive with W/S, steer with A/D, hold Space to stop at a station");
             return Some(BlockUseResult::Success);
         }
-        match bogey(world, content, context.position, context.creative, false) {
+        let looking_up = context
+            .player
+            .and_then(|player| player.view())
+            .is_some_and(|view| view.pitch < 0.0);
+        match bogey(
+            world,
+            content,
+            context.position,
+            context.creative,
+            false,
+            looking_up,
+        ) {
             BogeyPlacement::Place | BogeyPlacement::Resized => Some(BlockUseResult::Success),
             BogeyPlacement::None | BogeyPlacement::Rejected => None,
         }
