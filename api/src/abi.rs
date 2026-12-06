@@ -1275,6 +1275,14 @@ fn player_food_layout() {
     assert_eq!(size_of::<PlayerFoodV2>(), 24);
 }
 
+#[repr(C)]
+pub struct PlayerFoodV3 {
+    pub base: PlayerFoodV2,
+    /// Complete a side-effect-free vanilla potion projection with an exact archive edit.
+    pub finish_potion_archive:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
+}
+
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
 #[repr(C)]
 pub struct StuckMovementV1 {
@@ -6018,6 +6026,16 @@ pub struct MobStorageV1Clone {
     /// Clone saved mob data with a fresh UUID, without spawning the entity.
     pub clone_snapshot:
         unsafe extern "C" fn(Str, Str, *const [u8; 16], *mut [u8; 16], Sink) -> bool,
+}
+
+#[repr(C)]
+pub struct MobStorageV2 {
+    pub base: MobStorageV1Clone,
+    /// 0 for an unsupported root, 1 for passive, 2 for hostile.
+    pub storable_mob: unsafe extern "C" fn(EntityRef) -> u8,
+    /// Queue one collision-checked living entity with the archive edit in one durable decision.
+    pub restore_archive:
+        unsafe extern "C" fn(WorldRef, Str, Str, Vec3, f32, *const OutputArchiveEdit) -> bool,
 }
 
 pub const FISH_BUCKETS: &str = "moddedmc:fish_buckets";

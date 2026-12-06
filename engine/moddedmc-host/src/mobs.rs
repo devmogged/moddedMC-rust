@@ -1241,20 +1241,66 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     true
 }
 
-pub static MOB_STORAGE: abi::MobStorageV1Clone = abi::MobStorageV1Clone {
-    base: abi::MobStorageV1Lookup {
-        base: abi::MobStorageV1Transfer {
-            base: abi::MobStorageV1 {
-                size: size_of::<abi::MobStorageV1Clone>(),
-                save: save_mob,
-                restore: restore_mob,
-            },
-            transfer: transfer_mob,
-        },
-        lookup: lookup_mob,
-    },
-    clone_snapshot: clone_mob_snapshot,
+pub static MOB_STORAGE: abi::MobStorageV1Clone =
+    mob_storage_prefix(size_of::<abi::MobStorageV1Clone>());
+
+pub static MOB_STORAGE_V2: abi::MobStorageV2 = abi::MobStorageV2 {
+    base: mob_storage_prefix(size_of::<abi::MobStorageV2>()),
+    storable_mob,
+    restore_archive: restore_mob_archive,
 };
+
+const fn mob_storage_prefix(size: usize) -> abi::MobStorageV1Clone {
+    abi::MobStorageV1Clone {
+        base: abi::MobStorageV1Lookup {
+            base: abi::MobStorageV1Transfer {
+                base: abi::MobStorageV1 {
+                    size,
+                    save: save_mob,
+                    restore: restore_mob,
+                },
+                transfer: transfer_mob,
+            },
+            lookup: lookup_mob,
+        },
+        clone_snapshot: clone_mob_snapshot,
+    }
+}
+
+unsafe extern "C" fn storable_mob(raw: EntityRef) -> u8 {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return 0;
+    };
+    let entity = base.get_entity();
+    let kind = entity.entity_type;
+    if !kind.saveable
+        || kind.attributes.is_empty()
+        || kind == &EntityType::PLAYER
+        || base.get_living_entity().is_none()
+        || !entity.is_alive()
+        || entity.is_removed()
+        || entity.has_vehicle()
+        || entity.has_passengers()
+        || entity.pose.load() == EntityPose::Sleeping
+        || (entity.get_custom_data(NAMESPACE, TYPE_KEY).is_some()
+            && registered_kind(base).is_none())
+    {
+        return 0;
+    }
+    if kind.is_enemy || kind.category == &MobCategory::MONSTER {
+        2
+    } else {
+        1
+    }
+}
+
+fn snapshot_carrier(kind: &str) -> Option<&'static EntityType> {
+    types().get(kind).map(|entry| entry.carrier).or_else(|| {
+        vanilla(kind.strip_prefix("minecraft:")?)
+            .filter(|ty| ty.saveable && *ty != &EntityType::PLAYER && !ty.attributes.is_empty())
+    })
+}
 
 // Serialize transfers so two simultaneous recalls cannot move the same UUID twice.
 static TRANSFER: Mutex<()> = Mutex::new(());
@@ -1449,14 +1495,8 @@ unsafe extern "C" fn clone_mob_snapshot(
     // SAFETY: kind, snapshot and UUID buffers are borrowed for this call.
     let (kind, bytes, original) =
         unsafe { (kind.str(), saved.bytes(), Uuid::from_bytes(*original)) };
-    let carrier = if kind == "minecraft:villager" {
-        &EntityType::VILLAGER
-    } else {
-        let types = types();
-        let Some(kind) = types.get(kind) else {
-            return false;
-        };
-        kind.carrier
+    let Some(carrier) = snapshot_carrier(kind) else {
+        return false;
     };
     let new = Uuid::new_v4();
     let Some(bytes) = reidentify_snapshot(bytes, original, new, carrier) else {
@@ -1482,6 +1522,74 @@ unsafe extern "C" fn restore_mob(raw: WorldRef, kind: Str, saved: Str, at: Vec3)
     restore_saved(&world, kind, bytes, at.0).unwrap_or(-1)
 }
 
+unsafe extern "C" fn restore_mob_archive(
+    raw: WorldRef,
+    kind: Str,
+    saved: Str,
+    at: Vec3,
+    yaw: f32,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if saved.len == 0
+        || saved.len > abi::MAX_STACK_BYTES
+        || saved.ptr.is_null()
+        || kind.len == 0
+        || kind.len > 256
+        || kind.ptr.is_null()
+        || !yaw.is_finite()
+        || !at.0.into_iter().all(f64::is_finite)
+        || crate::saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: all descriptors are borrowed for this synchronous call.
+    let (Some(world), kind, saved, Some(archive)) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            kind.str(),
+            saved.bytes(),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    restore_archive_saved(&world, kind, saved, at.0, yaw, archive).is_some()
+}
+
+fn restore_archive_saved(
+    world: &Arc<World>,
+    kind: &str,
+    bytes: &[u8],
+    at: [f64; 3],
+    yaw: f32,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    use crate::{
+        block_output,
+        menu_checkpoint::{self, DropPlan},
+    };
+    use pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent;
+
+    let _lock = TRANSFER.try_lock().ok()?;
+    if world
+        .server
+        .upgrade()?
+        .plugin_manager
+        .has_handlers::<EntitySpawnEvent>()
+    {
+        return None;
+    }
+    let carrier = snapshot_carrier(kind)?;
+    let (mob, mut record) = prepare_mob_restore(world, kind, carrier, bytes, at, Some(yaw))?;
+    mob.get_living_entity()?;
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    let plan = DropPlan {
+        dimension: menu_checkpoint::dimension_key(world)?,
+        record,
+    };
+    block_output::commit_archive_drop(world, block_output::archive_edit(archive)?, &plan)
+}
+
 fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> Option<i32> {
     // Share the transfer gate; a reentrant spawn hook must fail rather than
     // deadlock or publish another copy of the same saved identity.
@@ -1491,6 +1599,19 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     } else {
         types().get(kind)?.carrier
     };
+    let (mob, _) = prepare_mob_restore(world, kind, carrier, bytes, at, None)?;
+    let id = mob.get_entity().entity_id;
+    (world.spawn_entity(mob) && world.get_entity_by_id(id).is_some()).then_some(id)
+}
+
+fn prepare_mob_restore(
+    world: &Arc<World>,
+    kind: &str,
+    carrier: &'static EntityType,
+    bytes: &[u8],
+    at: [f64; 3],
+    yaw: Option<f32>,
+) -> Option<(Arc<dyn EntityBase>, NbtCompound)> {
     let [x, y, z] = at;
     let cell = BlockPos::new(x.floor() as i32, y.floor() as i32, z.floor() as i32);
     if !world.is_loaded(&cell) {
@@ -1503,7 +1624,8 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     let uuid = saved.get_uuid("UUID")?;
     if reader.position() != bytes.len() as u64
         || vanilla(saved.get_string("id")?) != Some(carrier)
-        || (kind == "minecraft:villager" && saved.child_tags.contains_key("Passengers"))
+        || crate::saved_data::drop_pending(world, uuid)
+        || (yaw.is_some() || kind == "minecraft:villager") && saved.get("Passengers").is_some()
         || world
             .server
             .upgrade()?
@@ -1522,17 +1644,27 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     saved.put("Motion", NbtTag::List(vec![NbtTag::Double(0.0); 3]));
     saved.put_bool("OnGround", false);
     saved.put_double("fall_distance", 0.0);
+    if let Some(yaw) = yaw {
+        saved.put(
+            "Rotation",
+            NbtTag::List(vec![NbtTag::Float(yaw), NbtTag::Float(0.0)]),
+        );
+    }
     let mob = load_entity(carrier, Vector3::new(x, y, z), &saved, world);
     let base = mob.get_entity();
+    let kind_matches = if yaw.is_some() && kind.starts_with("minecraft:") {
+        base.get_custom_data(NAMESPACE, TYPE_KEY).is_none()
+    } else {
+        storage_kind(mob.as_ref()) == Some(kind)
+    };
     if base.entity_uuid != uuid
-        || storage_kind(mob.as_ref()) != Some(kind)
+        || !kind_matches
         || !base.is_alive()
         || !world.no_collision(mob.as_ref(), base.bounding_box.load())
     {
         return None;
     }
-    let id = base.entity_id;
-    (world.spawn_entity(mob) && world.get_entity_by_id(id).is_some()).then_some(id)
+    Some((mob, saved))
 }
 
 pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {
