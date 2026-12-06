@@ -1,4 +1,4 @@
-//! Standard oak track from Steam 'n' Rails 1.7.3.
+//! Standard track materials from Steam 'n' Rails 1.7.3.
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -9,7 +9,7 @@ use moddedmc_api::{
     services::create_tracks::{self, StandardTrack, Tracks},
 };
 
-const OAK_TRACK: &str = "railways:track_oak";
+mod materials;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
 
@@ -28,47 +28,47 @@ impl Mod for Railways {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let tracks = TRACKS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let unavailable = |_| RegistrationError::InvalidDefinition;
-        items::require().map_err(unavailable)?.add_item(
-            registry,
-            &Item {
-                id: "railways:track_incomplete_oak",
-                display_name: "Incomplete Oak Track",
-                carrier: "minecraft:paper",
-                model: "railways:item/track_incomplete_oak",
-            },
-        )?;
         interaction::require()
             .map_err(unavailable)?
             .on_use_on_block(registry, use_on_block)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
-        tracks.register(
-            registry,
-            &StandardTrack {
-                id: OAK_TRACK,
-                name: "Oak Train Track",
-                material: "railways:oak",
-                model_prefix: "railways:block/track/oak/",
-                item_model: "railways:item/track_oak",
-            },
-        )?;
-        content.set_block_material(
-            registry,
-            OAK_TRACK,
-            &BlockMaterial {
-                template: "minecraft:stone",
-                hardness: Some(0.8),
-                map_color: Some("metal"),
-            },
-        )?;
-        block_physics::require().map_err(unavailable)?.set(
-            registry,
-            OAK_TRACK,
-            0.8,
-            0.8,
-            true,
-            "minecraft:iron_block",
-        )
+        let items = items::require().map_err(unavailable)?;
+        let physics = block_physics::require().map_err(unavailable)?;
+        for material in materials::STANDARD {
+            let id = format!("railways:track_{}", material.key);
+            let intermediate = format!("track_incomplete_{}", material.key);
+            items.add_item(
+                registry,
+                &Item {
+                    id: &format!("railways:{intermediate}"),
+                    display_name: material.incomplete,
+                    carrier: "minecraft:paper",
+                    model: &format!("railways:item/{intermediate}"),
+                },
+            )?;
+            tracks.register(
+                registry,
+                &StandardTrack {
+                    id: &id,
+                    name: material.track,
+                    material: &format!("railways:{}", material.key),
+                    model_prefix: &format!("railways:block/track/{}/", material.key),
+                    item_model: &format!("railways:item/track_{}", material.key),
+                },
+            )?;
+            content.set_block_material(
+                registry,
+                &id,
+                &BlockMaterial {
+                    template: "minecraft:stone",
+                    hardness: Some(0.8),
+                    map_color: Some("metal"),
+                },
+            )?;
+            physics.set(registry, &id, 0.8, 0.8, true, "minecraft:iron_block")?;
+        }
+        Ok(())
     }
 }
 
