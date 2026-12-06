@@ -1189,6 +1189,7 @@ impl Mod for AlexsMobs {
         food::require()?;
         equipment::require()?;
         pack6_weapons::require()?;
+        pack6f_extras::require()?;
         pack6_ingredients::require()?;
         pack6h_lasso::require()?;
         pack2::require()?;

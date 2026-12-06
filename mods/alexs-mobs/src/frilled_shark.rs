@@ -194,7 +194,7 @@ impl State {
     }
 }
 
-const BLEED: &str = "alexsmobs:exsanguination";
+pub(super) const BLEED: &str = "alexsmobs:exsanguination";
 pub const WATER: u64 = 63941;
 pub const MELEE: u64 = 63942;
 pub const BOTTOM: u64 = 63943;
