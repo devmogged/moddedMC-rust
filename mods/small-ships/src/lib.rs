@@ -1094,7 +1094,9 @@ fn actor_event(event: Event<'_>) -> bool {
                 let drive_motion = motion;
                 motion[0] += impulse[0];
                 motion[2] += impulse[1];
-                let next = std::array::from_fn(|i| view.position[i] + motion[i]);
+                // ShipPartEntity.findRammedShip projects only horizontal travel.
+                let [x, y, z] = view.position;
+                let next = [x + motion[0], y, z + motion[2]];
                 if !leashed
                     && let Some(target) = vessels
                         .iter()
@@ -1407,10 +1409,13 @@ fn auto_board(
             .fold(f64::NEG_INFINITY, f64::max)
     });
     let config = config::get();
-    for id in api
-        .entities
-        .entities_matching(world, min, max, actor.entity.id(), 0)
-    {
+    for id in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        actor.entity.id(),
+        moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+    ) {
         if occupied.count_ones() as usize >= seats::usable(ship.kind, mask) {
             break;
         }

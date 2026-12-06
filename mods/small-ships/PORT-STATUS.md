@@ -269,8 +269,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   configured NPC drivers may take the helm. New automatic and explicit
   boarding compare rider width with the released carrier width (1 or 3.5
   blocks), not the multipart hull width, as required by Ship.java:713.
-  Native pre-mount policy, exact
-  pushability and modded aquatic classification remain incomplete.
+  Automatic boarding filters the host's push-ignored entities. Add-ons can
+  opt their aquatic mobs into the native water-animal exclusion and flee
+  behavior through the reloadable `smallships:water_animals` entity type tag.
+  Native pre-mount admission and the exact team pushability predicate remain
+  incomplete.
   The host sends the configured vanilla boat factor to the controlling
   companion, which scales the native oar acceleration. The short boat-identity
   lease expires after dismount or disabling slowdown. Real-client speed
