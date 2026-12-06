@@ -70,13 +70,24 @@ pub(super) fn live_session(
     tier: u8,
     cell: Session,
 ) -> bool {
-    let Some(dimension) = world.dimension_id() else {
-        return false;
-    };
     let Some(observed) = world.entity_snapshot(cell.pos()) else {
         return false;
     };
-    if !session_matches(store, dimension, id, tier, cell, &observed) {
+    live_snapshot(world, store, id, tier, cell, &observed)
+}
+
+pub(super) fn live_snapshot(
+    world: World<'_>,
+    store: &Store,
+    id: u64,
+    tier: u8,
+    cell: Session,
+    observed: &EntitySnapshot,
+) -> bool {
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    if !session_matches(store, dimension, id, tier, cell, observed) {
         return false;
     }
     let Some(content) = content::require().ok() else {
