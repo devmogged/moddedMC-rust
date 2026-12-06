@@ -403,7 +403,11 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                                 .is_some_and(|(health, max)| health - amount < max * 0.75)
                             && let (Some(a), Some(b)) = (source.owner, victim.owner)
                         {
-                            factions::declare_war(world, a, b);
+                            factions::declare_war(
+                                world,
+                                |teams| teams.team_of(a).map(str::to_owned),
+                                b,
+                            );
                         }
                         return allowed;
                     }
@@ -423,7 +427,11 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
                             .is_some_and(|(health, max)| health - amount < max * 0.75)
                         && let Some(b) = victim.owner
                     {
-                        factions::declare_war(world, a, b);
+                        factions::declare_war(
+                            world,
+                            |teams| teams.team_of(a).map(str::to_owned),
+                            b,
+                        );
                     }
                     return allowed;
                 }

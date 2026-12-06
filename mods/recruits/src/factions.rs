@@ -822,7 +822,7 @@ pub(crate) fn accept_messenger_treaty(
     serde_json::to_vec(&state).is_ok_and(|bytes| data.write(&world, *key, &bytes))
 }
 
-fn declare_war(
+pub(crate) fn declare_war(
     world: World<'_>,
     attacking_faction: impl FnOnce(&Factions) -> Option<String>,
     target: PlayerId,

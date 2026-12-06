@@ -30,7 +30,7 @@ use std::{
 type Compound = HashMap<String, Value>;
 const KEY: &str = "refinedstorage_autocrafting";
 const VERSION: i32 = 2;
-const MAX_PATTERNS: usize = 9;
+pub(crate) const MAX_PATTERNS: usize = 9;
 const MAX_TASKS: usize = 32;
 const MAX_ENTRIES: usize = 1024;
 /// `UpgradeDestinations.AUTOCRAFTER` takes four speed upgrades.
@@ -382,6 +382,8 @@ pub fn from_nbt(nbt: &[u8]) -> Option<Autocrafter> {
 #[derive(Clone, Debug, Default)]
 pub struct Autocrafter {
     pub patterns: Vec<Installed>,
+    pub(crate) pattern_slots: Vec<u8>,
+    pub(crate) hidden_from_manager: bool,
     pub tasks: Vec<Task<Item>>,
     pub redstone: Redstone,
     pub lock_mode: LockMode,
@@ -491,6 +493,8 @@ impl Autocrafter {
                 .iter()
                 .zip(&other.upgrades)
                 .all(|(a, b)| a.same_item(b))
+            && self.hidden_from_manager == other.hidden_from_manager
+            && self.pattern_slots == other.pattern_slots
             && self.patterns.len() == other.patterns.len()
             && self
                 .patterns
@@ -504,14 +508,46 @@ impl Autocrafter {
         {
             return false;
         }
-        self.patterns.push(pattern);
+        let Some(slot) = (0..MAX_PATTERNS as u8).find(|slot| !self.pattern_slots.contains(slot))
+        else {
+            return false;
+        };
+        let index = self.pattern_slots.partition_point(|&other| other < slot);
+        self.pattern_slots.insert(index, slot);
+        self.patterns.insert(index, pattern);
         true
     }
     /// Running tasks keep their own copy of each layout, so a pattern can
     /// always be taken out.
     pub fn eject(&mut self, index: usize) -> Option<Installed> {
-        (index < self.patterns.len()).then(|| self.patterns.remove(index))
+        if index >= self.patterns.len() {
+            return None;
+        }
+        self.pattern_slots.remove(index);
+        Some(self.patterns.remove(index))
     }
+
+    pub(crate) fn replace_patterns(
+        &mut self,
+        slots: [Option<Installed>; MAX_PATTERNS],
+    ) -> Option<()> {
+        let mut found: Vec<Installed> = Vec::new();
+        let mut indexes = Vec::new();
+        for (slot, pattern) in slots.into_iter().enumerate() {
+            let Some(pattern) = pattern else {
+                continue;
+            };
+            if found.iter().any(|other| other.same(&pattern)) {
+                return None;
+            }
+            found.push(pattern);
+            indexes.push(slot as u8);
+        }
+        self.patterns = found;
+        self.pattern_slots = indexes;
+        Some(())
+    }
+
     pub fn add_task(&mut self, task: Task<Item>) -> bool {
         if self.tasks.len() >= MAX_TASKS {
             return false;
@@ -628,6 +664,8 @@ impl Autocrafter {
         };
         let mut state = Self {
             patterns: Vec::new(),
+            pattern_slots: Vec::new(),
+            hidden_from_manager: matches!(saved.get("vaum"), Some(Value::Byte(0))),
             tasks,
             redstone,
             lock_mode,
@@ -637,6 +675,19 @@ impl Autocrafter {
         };
         if patterns.len() > MAX_PATTERNS || !patterns.into_iter().all(|p| state.install(p)) {
             return None;
+        }
+        if let Some(value) = saved.get("patternSlots") {
+            let Value::ByteArray(slots) = value else {
+                return None;
+            };
+            let slots: Vec<_> = slots.iter().copied().map(i8::cast_unsigned).collect();
+            if slots.len() != state.patterns.len()
+                || slots.iter().any(|&slot| usize::from(slot) >= MAX_PATTERNS)
+                || slots.windows(2).any(|pair| pair[0] >= pair[1])
+            {
+                return None;
+            }
+            state.pattern_slots = slots;
         }
         Some(state)
     }
@@ -667,6 +718,20 @@ impl Autocrafter {
                 ("version".into(), Value::Int(VERSION)),
                 ("needsSignal".into(), Value::Byte(self.redstone.id())),
                 ("patterns".into(), Value::List(patterns)),
+                (
+                    "patternSlots".into(),
+                    Value::ByteArray(ByteArray::new(
+                        self.pattern_slots
+                            .iter()
+                            .copied()
+                            .map(u8::cast_signed)
+                            .collect(),
+                    )),
+                ),
+                (
+                    "vaum".into(),
+                    Value::Byte(i8::from(!self.hidden_from_manager)),
+                ),
                 ("tasks".into(), Value::List(tasks)),
                 ("lm".into(), Value::Int(self.lock_mode.id() as i32)),
                 ("locked".into(), Value::Byte(i8::from(self.locked))),

@@ -112,10 +112,10 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_tick_with_external_nbt,
     on_clone_item,
     set_block_entityless,
-    on_content_block_loot,
     set_potted_plant,
     set_state_map_color,
     set_axe_stripped,
+    on_content_block_loot,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -2875,8 +2875,8 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_sound_profile,
     set_falling,
     on_step,
-    set_falling_with_entity,
     set_mining_experience,
+    set_falling_with_entity,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -10847,7 +10847,7 @@ mod tests {
             unsafe {
                 (out.put)(out.ctx, 0, stack);
                 (out.put)(out.ctx, 1, entity)
-            }
+            };
             true
         }
         let original = ItemStack::new(1, &Item::BARREL);

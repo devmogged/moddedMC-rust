@@ -3664,6 +3664,20 @@ not promise crash-atomic transfer between the target and arm.
 
 ### Create mechanical arm bidirectional providers
 
+`create:arm_deposit` v1 optionally appends `declare_transfer` at byte offset
+16. It registers a block-state selector with the original deposit callback
+and a take callback for cookware that synchronizes its own inventory. A take
+with no expected stack simulates up to the requested count. A committed take
+checks the expected item and components before changing the world, then
+returns the exact taken stack through sink key zero. Existing deposit-only
+and guarded `create:arm_io` providers continue to use their own callbacks.
+
+`farmersdelight:cookware` v1 supplies synchronous offers to stoves, skillets
+and the cooking pot container slot. Its take operation reads the pot serving
+slot, simulates when the expected stack is empty and commits against the
+current block entity otherwise. The upstream host owns access to the open
+pot menu, so a committed offer or take updates its displayed inventory.
+
 `create:arm_io` v1 is a separate named service for exact state declarations
 that support both insertion and extraction. Existing `create:arm_deposit`
 declarations retain priority. Each add-on registers one pure callback pair;

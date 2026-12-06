@@ -1309,10 +1309,31 @@ fn placed_item(context: &mut BlockItemPlaced<'_>) {
 }
 
 pub(super) fn receive(offer: Offer<'_>) -> u32 {
-    u32::from(insert(offer).is_some())
+    insert(offer, 1).unwrap_or(0)
 }
 
-fn insert(offer: Offer<'_>) -> Option<()> {
+pub(super) fn offer_containers(
+    world: World<'_>,
+    position: Pos,
+    stack: &[u8],
+    simulate: bool,
+) -> Option<u32> {
+    let state = crate::crops::at(world, position)?;
+    variant(state)?;
+    insert(
+        Offer {
+            world,
+            position,
+            state,
+            face: 2,
+            stack,
+            simulate,
+        },
+        u32::MAX,
+    )
+}
+
+fn insert(offer: Offer<'_>, maximum: u32) -> Option<u32> {
     let host = HOST.get()?;
     let before = offer.world.entity_snapshot(offer.position)?;
     if before.state != offer.state {
@@ -1334,15 +1355,42 @@ fn insert(offer: Offer<'_>) -> Option<()> {
                 .is_some_and(|other| other.same_item(&stack) && other.count < limit)
         })
         .or_else(|| slots.clone().find(|&slot| pot.slots[slot].is_none()))?;
-    if offer.simulate {
-        return Some(());
+    let existing = pot.slots[slot].as_ref().map_or(0, |other| other.count);
+    let accepted = stack.count.min(maximum).min(limit.saturating_sub(existing));
+    if !offer.simulate {
+        pot.slots[slot] = Some(stack.with_count(existing + accepted));
+        update_inventory(offer.world, offer.position, &before, &mut pot)?;
     }
-    let count = pot.slots[slot].as_ref().map_or(1, |other| other.count + 1);
-    pot.slots[slot] = Some(Stack { count, ..stack });
-    update_inventory(offer.world, offer.position, &before, &mut pot)
+    Some(accepted)
 }
 
 pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+    extract_slot(take, 1, false)
+}
+
+pub(super) fn take_servings(
+    world: World<'_>,
+    position: Pos,
+    maximum: u32,
+    expected: Option<&[u8]>,
+) -> Option<Vec<u8>> {
+    let state = crate::crops::at(world, position)?;
+    variant(state)?;
+    extract_slot(
+        Take {
+            world,
+            position,
+            state,
+            face: 2,
+            slot: OUTPUT as u32,
+            expected,
+        },
+        maximum,
+        expected.is_none(),
+    )
+}
+
+fn extract_slot(take: Take<'_>, maximum: u32, simulate: bool) -> Option<Vec<u8>> {
     let before = take.world.entity_snapshot(take.position)?;
     let slot = usize::try_from(take.slot).ok()?;
     if before.state != take.state
@@ -1353,18 +1401,17 @@ pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     }
     let mut pot = Pot::load(&before.nbt)?;
     let stack = pot.slots[slot].as_ref()?;
-    let item = Stack {
-        count: 1,
-        ..stack.clone()
-    }
-    .bytes()?;
+    let count = stack.count.min(maximum);
     if let Some(expected) = take.expected
         && !stack.same_item(&Stack::read(expected)?)
     {
         return None;
     }
-    decrement(&mut pot.slots[slot], 1);
-    update_inventory(take.world, take.position, &before, &mut pot)?;
+    let item = stack.clone().with_count(count).bytes()?;
+    if !simulate {
+        decrement(&mut pot.slots[slot], count);
+        update_inventory(take.world, take.position, &before, &mut pot)?;
+    }
     Some(item)
 }
 

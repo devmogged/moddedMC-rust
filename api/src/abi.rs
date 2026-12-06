@@ -957,7 +957,7 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
         assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling_with_entity), 72);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 72);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 80);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);

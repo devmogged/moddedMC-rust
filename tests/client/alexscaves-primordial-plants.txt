@@ -1,0 +1,34 @@
+# View vertical and horizontal logs and wood from both cave wood families.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -3 150 1 alexscaves:pewen_log[axis=y]
+cmd setblock -1 150 1 alexscaves:stripped_pewen_wood[axis=z]
+cmd setblock 1 150 1 alexscaves:thornwood_wood[axis=x]
+cmd setblock 3 150 1 alexscaves:stripped_thornwood_log[axis=z]
+cmd setblock -3 150 -1 alexscaves:potted_pewen_pines
+cmd setblock -1 150 -1 alexscaves:potted_pewen_sapling
+cmd setblock 1 150 -1 alexscaves:potted_fiddlehead
+cmd setblock 3 150 -1 alexscaves:potted_ancient_sapling
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":15}
+client wait_chunks
+client assert_model {"pos":[-3,150,1],"expected":"alexscaves:block/pewen_log"}
+client assert_model {"pos":[-1,150,1],"expected":"alexscaves:block/stripped_pewen_wood_horizontal"}
+client assert_model {"pos":[1,150,1],"expected":"alexscaves:block/thornwood_wood"}
+client assert_model {"pos":[3,150,1],"expected":"alexscaves:block/stripped_thornwood_log_horizontal"}
+client assert_model {"pos":[-3,150,-1],"expected":"alexscaves:block/potted_pewen_pines"}
+client assert_model {"pos":[-1,150,-1],"expected":"alexscaves:block/potted_pewen_sapling"}
+client assert_model {"pos":[1,150,-1],"expected":"alexscaves:block/potted_fiddlehead"}
+client assert_model {"pos":[3,150,-1],"expected":"alexscaves:block/potted_ancient_sapling"}
+client screenshot {"name":"primordial-plants-and-wood","hide_hud":true}
+client assert_no_render_errors
+stop
