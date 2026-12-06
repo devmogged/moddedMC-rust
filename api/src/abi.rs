@@ -9661,7 +9661,28 @@ pub struct ContainerLootV1 {
     pub unlocks: unsafe extern "C" fn(EntityRef, Str) -> bool,
     /// Return the first generated stack before inventory-slot distribution.
     pub first_stack: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, Sink) -> bool,
+    /// Register a post-roll transform for an exact namespaced loot table.
+    pub register_result_transform: unsafe extern "C" fn(Reg, Str, LootResultTransformFn) -> i32,
 }
+
+pub const MAX_LOOT_RESULT_STACKS: usize = 256;
+pub const MAX_LOOT_RESULT_BYTES: usize = 1024 * 1024;
+
+/// Borrowed for a single synchronous transform. Stacks contain complete saved stack NBT.
+#[repr(C)]
+pub struct LootResultContext {
+    pub table: Str,
+    pub stacks: *const Str,
+    pub len: usize,
+    pub rng: *mut c_void,
+    pub next_f32: unsafe extern "C" fn(*mut c_void) -> f32,
+    /// A nonpositive bound returns 0 without drawing.
+    pub next_bounded_i32: unsafe extern "C" fn(*mut c_void, i32) -> i32,
+}
+
+/// Return false to keep the current result. True replaces it with the stacks written to
+/// the sink at consecutive zero-based indices. True with no writes clears the result.
+pub type LootResultTransformFn = unsafe extern "C" fn(*const LootResultContext, Sink) -> bool;
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
 

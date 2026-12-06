@@ -156,7 +156,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1, v2 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
-| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack` |
+| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for`, `player_may_access` |
@@ -476,6 +476,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `roll_entity(world, pos, table, entity, damage, seed, out)` | Evaluate a named active loot table with an unspawned native entity of the specified type and environmental damage source, no attacker or player luck. The entity is never added to the world. Empty output is a successful empty roll; false is a failed roll. These four appended operations occupy bytes 32–63; require `ContainerLoot::require_explicit_rolls()` before use. |
 | | `register_tables(reg, callback)` | Byte 64, size 72. Independent additive named-table supplier, one per mod. For each source loot ID, return namespaced table references from the active registry; sink key 1 inherits the parent table modifiers, 0 performs a raw post-generation append. Native evaluation shares the current seed stream and context, preserving weighted empty alternatives, roll ranges and conditions. Appended subtrees do not redispatch global append hooks; normal recursion guards remain active. Invalid or missing references add nothing. Require `ContainerLoot::require_tables`. |
 | | `table_exists(world, id)` | Appended at byte 80, size 88 on 64-bit hosts. Read the active native loot catalog without rolling or loading chunks. A registered table with no drops still exists. Accepts namespaced IDs or vanilla shorthand, up to 256 bytes. Returns 1 if present, 0 if absent, and -1 for an invalid ID or unavailable world. Older hosts and -1 both map to `None` in `ContainerLoot::table_exists`. |
+| | `register_result_transform(reg, id, callback)` | Appended at byte 88, size 96 on 64-bit hosts. Register against an exact namespaced loot table ID up to 256 bytes. SDK: `ContainerLoot::require_result_transform()`, then `register_result_transform::<T>(reg, id)` with a `LootResultTransform` implementation. See [Native loot result transforms](#native-loot-result-transforms). |
 | | `register_weighted_entry(reg, entry)` | Byte 72, size 80. Append an item or nested table reference to an existing zero-based pool of a namespaced table ID. Entries from multiple mods compete in the original pool with effective weight `max(0, floor(weight + quality * luck))`, retaining the original rolls, conditions and modifiers. Item counts are inclusive, 0–4096; nested table references use count 1 and inherit pool/table modifiers. The active table is used after datapack replacement or reload; nonexistent pools are ignored. References use the existing recursion guard and do not redispatch global append callbacks. Require `ContainerLoot::require_weighted_entries`. |
 | | `table_ids(world, sink)` | Byte 88, size 96 on 64-bit. Copy the active loot registry IDs through the sink with ascending zero-based indexes. |
 | | `unlocks(player, locks)` | Byte 96, size 104 on 64-bit. Evaluate saved container lock NBT using the player's main-hand item, supporting native item lists, exact components, count bounds, legacy custom names, custom-data subsets and durability bounds. Malformed or unsupported lock conditions deny access. |
@@ -3734,6 +3735,27 @@ interface; a provider must publish the query/transfer callbacks.
 The appended orb snapshot and debit fields expose a guarded XP debit independent of player pickup grace. `experience_orb_snapshot` returns the live orb's value per unit, count and total remaining XP; `debit_experience_orb` compares the complete snapshot and consumes exactly the requested positive amount, up to that total. Full debit discards the entity; partial debit retains the exact remaining XP, including the value of untouched stacked units. If a partial stacked debit leaves both whole units and a fractional unit, the original orb retains the whole units and a second orb at the same position retains the fractional remainder. The older value/absorb pair continues to operate on the whole entity's total XP (returns zero when the total cannot fit in its u32 return type). A stale snapshot, invalid amount or removed entity returns false without consuming XP. Credit mod storage only after success; this is not a crash-durable transaction with mod storage.
 
 `moddedmc:effects` v1 appends `custom_explosion_with_fire(source, position, power, destroy, fire, immune_states, immune_count, protected, protected_count)` at byte 328 (table size 336) on 64-bit hosts. It has the same resistance, source and damage exclusions as `custom_explosion`, and independently enables native explosion fire after block interaction. Require `Effects::require_custom_explosion_fire()`; the SDK returns None when the field is absent. The old operation retains its original fire-disabled behavior.
+
+### Native loot result transforms
+
+Each matching callback receives the canonical ID and complete stack list of the outer
+named roll after nested tables, additive loot and normal stack splitting. Callbacks run
+once per roll in committed registration order, with each callback seeing the result
+accepted from the previous one. A pending vanilla chest stores only the final items when
+unpacked, so reopening a saved, already unpacked chest does not roll or transform again.
+
+The borrowed context exposes float and bounded integer draws from the same RNG used
+for the roll. Draws advance the stream for following callbacks even if the callback
+declines or its replacement is rejected. Borrowed context, stack bytes and sink are
+synchronous and thread-local to the callback. The transform should use them to compute
+a return value without reading or mutating the live container.
+
+Return false (SDK `None`) to keep the current batch. Return true (SDK `Some`) to
+replace it with complete saved stack NBT written to successive zero-based sink indices.
+True with an empty list clears the batch. The host rejects the entire replacement if
+an index, stack, component or count is invalid, or if the output exceeds 256 stacks,
+`MAX_STACK_BYTES` per stack or 1 MiB of total NBT. Batches too large to pass into a
+callback are left as rolled.
 
 ### Native block loot transforms
 

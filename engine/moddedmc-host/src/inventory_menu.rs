@@ -1095,6 +1095,7 @@ mod registration_tests {
             loot_pools: None,
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
+            loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),

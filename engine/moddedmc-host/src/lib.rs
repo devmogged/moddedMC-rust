@@ -251,6 +251,7 @@ pub struct Staging<'a> {
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
+    loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
     native_crafting: Vec<crafting::NativeRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
@@ -784,6 +785,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_pools,
         loot_tables,
         loot_weighted_entries,
+        loot_result_transforms,
         crafting_finishers,
         native_crafting,
         custom_effects,
@@ -851,6 +853,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_pools: None,
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
+            loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),
@@ -916,6 +919,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_pools,
             staging.loot_tables,
             staging.loot_weighted_entries,
+            staging.loot_result_transforms,
             staging.crafting_finishers,
             staging.native_crafting,
             staging.custom_effects,
@@ -1009,6 +1013,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
     container_loot::commit_weighted_entries(loot_weighted_entries);
+    container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);
     crafting::register_native_serializers(native_crafting);
     custom_effects::commit(custom_effects);
