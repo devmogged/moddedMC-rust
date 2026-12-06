@@ -387,6 +387,13 @@ equipment's saved banner colors, ordered patterns and decoration tags.
   of accumulated wear and 12 remaining health after the overflow hit.
   `epic-knights-chest-loot` generated chainmail horse armor alongside the
   vanilla dungeon loot and verified that the generated chest survived restart.
+  `w1-epic-knights-smithing` consumed the three gilding inputs and returned
+  ceremonial boots. `epic-knights-combat-effects` checked the attack penalty
+  and its removal with two players connected. It also verified that a
+  flamebladed sword hit reduced a husk's maximum health from 20 to 14.
   The mod archive SHA-256 was
   `95f751363bc7ae1602ad794cd1cf4c74694709a8200bb5979c9aff654ce06dc3`.
+- The native Java 26.3 client captured the resting and blocking shield in
+  both hands, a ranseur parry, and worn heraldry and decorations. The render
+  diagnostics passed. The launcher timed out at shutdown after capture.
 - Exact-engine verification and the full Java client comparison are still open.
