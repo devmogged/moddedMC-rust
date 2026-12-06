@@ -1862,7 +1862,11 @@ mod tests {
     #[test]
     fn desert_breeding_uses_species_food_and_requires_edible_meat() {
         let tagged = |tag: &str, item: &str| {
-            tag == "alexsmobs:roadrunner_breedables" && item == "alexsmobs:maggot"
+            matches!(
+                (tag, item),
+                ("alexsmobs:roadrunner_breedables", "alexsmobs:maggot")
+                    | ("minecraft:meat", "example:jerky")
+            )
         };
         assert!(breeding_food(ROADRUNNER, "alexsmobs:maggot", true, tagged));
         assert!(!breeding_food(
@@ -1872,6 +1876,8 @@ mod tests {
             tagged
         ));
         assert!(breeding_food(RATTLESNAKE, "minecraft:beef", true, tagged));
+        assert!(breeding_food(RATTLESNAKE, "example:jerky", true, tagged));
+        assert!(!breeding_food(RATTLESNAKE, "example:jerky", false, tagged));
         assert!(!breeding_food(RATTLESNAKE, "minecraft:beef", false, tagged));
         assert!(!breeding_food(
             RATTLESNAKE,
