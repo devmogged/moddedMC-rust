@@ -1218,28 +1218,39 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 
 1. **Ignivorus collision and breath** ([#190](https://github.com/devmogged/moddedMC-rust/issues/190)).
    Explicit ability events drive breath, melee, leap impact, fireball and Skyfall collision clips.
+   Breath impacts, movement clearance and bulldozing use an entity-attributed native block break.
    Movement and interaction event timing, exact flight effort and same-tick mouth steering,
-   raycast endpoints, terrain break attribution and generic non-projectile part damage still need work.
-   Validate the [breath](../tests/scenarios/p21-ignivorus-breath.txt) and
-   [multipart](../tests/scenarios/p21-multipart-pose.txt) scenarios and inspect the adult and juvenile outlines in game.
+   raycast endpoints and generic non-projectile part damage still need work.
+   The [breath](../tests/scenarios/p21-ignivorus-breath.txt) scenario confirmed retained aim,
+   shared breath energy and close-range cancellation. The
+   [multipart](../tests/scenarios/p21-multipart-pose.txt) scenario recorded 100 to 66.12 health
+   after a projectile hit at each of two yaws. Inspect the adult and juvenile outlines in game.
 2. **Projectiles and impacts** ([#194](https://github.com/devmogged/moddedMC-rust/issues/194)).
    The shared original-assets ember burst covers Cindervane fireball/crash and Ignivorus charges and magma pillars.
+   Cindervane uses a native crash explosion with protected living targets, then applies the configured blast
+   damage separately and attributes the crash imprint to the dragon.
    Remaining server work includes exact incoming projectile pre/post-hit handling, owner-reference and ally edge cases,
-   some ability-stat overrides and Cindervane's native crash explosion behavior. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
+   and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
 3. **Aerial and ground movement** ([#188](https://github.com/devmogged/moddedMC-rust/issues/188), [#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Landing searches honor the reference height, first obstruction and source-water footprint.
    Shore exit uses released momentum, lift and the collision-assisted boost.
+   Ground wander uses native destination sampling and the released animal grass and light scores.
+   Ignivorus and Varasuchus filter the native candidate against their roost boundaries. Ivy uses the
+   ordinary stroll radii and pauses wander during dialogue and boxing.
+   The [ground-wander scenario](../tests/scenarios/w1-sd-ground-wander.txt) confirmed that a wild
+   Stegonaut moved over three blocks from its spawn while remaining on its stone platform.
    Remaining work includes species-specific flight and breach eligibility, approach and recovery transitions,
-   precision of owner and pack landing selection, goal arbitration, ground-wander scoring and tactical attack spacing.
+   precision of owner and pack landing selection, goal arbitration and tactical attack spacing.
    Run the [flight steering](../tests/scenarios/p21-flight-steering.txt),
    [combat flight](../tests/scenarios/p2-combat-ai-air-species.txt) and
    [Nulljaw wander](../tests/scenarios/w1-sd-nulljaw-wander.txt) scenarios.
 4. **Perception and rescue** ([#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Rescue checks the first collider and fluid surface, uses the released minimum drop, and skips water.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
-   exact rescue activation and acceleration. Verify [perception](../tests/scenarios/p2-senses.txt) and
-   [rescue over water and dry land](../tests/scenarios/p2-dragon-rescue-fluid.txt).
+   exact rescue activation and acceleration. Verify [perception](../tests/scenarios/p2-senses.txt).
+   In the [rescue scenario](../tests/scenarios/p2-dragon-rescue-fluid.txt), the same wandering
+   Ignivorus let the bot land in water and mounted it during the subsequent fall above dry ground.
 5. **Rider cargo and Ivy care** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Cargo transitions, cross-dimension Ivy recall, kill experience and inventory Mending are implemented.
    Verify the recall fixture, cross-dimension Codex state, consumable timing, experience and Mending.
@@ -1265,10 +1276,13 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    equipment echoes, and the beam fast-line emitter are implemented. Remaining work includes exact camera
    and rig blending, custom effect renderers, held equipment visuals and live client acceptance.
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
-    Remaining server work includes custom-entity versus carrier placement, the complete Cindervane spawn
-    competition pool, full-stack and native sided automation behavior, breeding predicate context beyond
-    entity type and age. The baby-hit advancement uses the native pre-attack callback for Fabric's direct
-    attack attempts and retains the Forge damage callback. Verify the [advancement scenario](../tests/scenarios/p2aq-saints-dragons-advancements.txt).
+    Cindervane counts enabled creature entries from other mods along with vanilla entries. The
+    Crucible exposes the eleven unsided slots and their stack counts to cross-mod queries.
+    Transfers still use the host's one-item transaction. Remaining server work includes custom-entity
+    versus carrier placement and breeding predicate context beyond entity type and age.
+    The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts
+    and retains the Forge damage callback. The [advancement scenario](../tests/scenarios/p2aq-saints-dragons-advancements.txt)
+    granted the Fabric criterion while the invulnerable juvenile's health stayed at 20.
     The Crucible has jaw animations, active texture and processing audio. Verify these on a client.
 11. **Rider seats, Ivy screens and the Nucleus** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
     The companion has dialogue, names, active effects, the swarm HUD and a Nucleus rig. Verify seat rotations,
@@ -1282,10 +1296,29 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     Raevyx dive audio, rider barrel rolls and the clickable login reminder are implemented. Loot and trade
     integer fields preserve Java decimal truncation and wrapping. Empty primary costs and empty results
     are skipped because the native merchant cannot represent them. Starcatcher Moop fishing requires
-    Starcatcher. Verify the [config reload](../tests/scenarios/p20-dragon-config-reload.txt) and
-    [Ivy offer reload](../tests/scenarios/p2-ivy-trade-reload.txt) scenarios.
+    Starcatcher. The [config reload scenario](../tests/scenarios/p20-dragon-config-reload.txt)
+    confirmed the overridden stats and chest loot, persistence across restart and restoration when the datapack
+    was disabled. The [Ivy offer reload scenario](../tests/scenarios/p2-ivy-trade-reload.txt)
+    confirmed the new trade on the same merchant while retaining the released meal offer and excluding
+    the trade with an unknown enchantment.
 14. **Diagnostics and fallback models** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199), [#1936](https://github.com/devmogged/moddedMC-rust/issues/1936)).
     The companion has the brain, path, vision and ability overlays. Validate tracking and teardown in game.
     The asset-free Crucible and Nucleus use the existing 26.3 blast furnace and obsidian block models.
     Both model paths were verified in the vanilla client JAR. The
     [strict client fixture](../tests/client/pack/saints-dragons-fallback-models.txt) still needs a run.
+
+### Branch verification
+
+The port uses the Fabric 0.9.88 release and its matching MIT source. The branch includes
+PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
+`71da97c3d` main snapshot. The Pumpkin pin is `ec046cfa8537e820aa9226911e30f55922eb1ad7`.
+
+| Scenarios | Pack SHA-256 | Run directories under `run/` |
+| --- | --- | --- |
+| Projectile multipart, falling owner rescue, config and chest loot reload | `bbd0a76b4b24399d27c75737bcb274b68d1722c076b5a1efc0e8daec6813ccd4` | `m-dragons-multipart-e71`, `m-dragons-rescue-small`, `m-dragons-config-e71` |
+| Ignivorus AI breath and juvenile attack advancement | `3fb830c70c44cb084c031045128c5a2cef84aa39cc98581cc36b19b1edc8aa7e` | `m-dragons-breath-husk`, `m-dragons-advancement-native` |
+| Ivy offer reload | `683cedbfb62154f0aeab905179af234adac5338c882fa3812ec50b5b4e666f65` | `m-dragons-ivy-trade-ai` |
+| Stegonaut ground wander | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint` |
+
+The companion's `CustomParticlesTest` and `ArcFramesTest` passed. The ember particle
+definition and texture in the original asset pack matched their release JAR entries.
