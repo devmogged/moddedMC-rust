@@ -1060,7 +1060,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(size_of::<EntitiesV1>(), 776);
+        assert_eq!(offset_of!(EntitiesV1, world_random_int), 776);
+        assert_eq!(size_of::<EntitiesV1>(), 784);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2774,6 +2775,8 @@ pub struct EntitiesV1 {
         *mut u8,
         *mut i32,
     ) -> i32,
+    /// Draw from the entity's current world's gameplay stream. Returns -1 for invalid inputs.
+    pub world_random_int: unsafe extern "C" fn(entity: EntityRef, bound: i32) -> i32,
 }
 
 #[repr(C)]

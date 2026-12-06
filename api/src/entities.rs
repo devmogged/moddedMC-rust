@@ -441,6 +441,8 @@ pub enum EntitiesExtension {
     Pickable,
     VerticalCollision,
     MotionTrace,
+    /// Draw from an entity's current world gameplay stream.
+    WorldRandom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1040,6 +1042,10 @@ impl Entities {
             EntitiesExtension::MotionTrace => (
                 std::mem::offset_of!(abi::EntitiesV1, trace_motion),
                 "moddedmc:entities.trace_motion",
+            ),
+            EntitiesExtension::WorldRandom => (
+                std::mem::offset_of!(abi::EntitiesV1, world_random_int),
+                "moddedmc:entities.world_random_int",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2025,6 +2031,19 @@ impl crate::Player<'_> {
 }
 
 impl<'a> Entity<'a> {
+    /// Draw an integer in [0, bound) from this entity's current world gameplay stream.
+    pub fn world_random_int(self, bound: i32) -> Option<i32> {
+        if bound <= 0 {
+            return None;
+        }
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, world_random_int))?;
+        // SAFETY: the appended slot is size checked and the entity is callback-scoped.
+        let value = unsafe { ((&raw const (*api).world_random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
     /// Damage from a loaded attacker. None means this host lacks the call.
     pub fn hurt_by(self, attacker: i32, damage_type: &str, amount: f32) -> Option<bool> {
         let api = self
@@ -2576,6 +2595,43 @@ mod tests {
                 .is_err()
         );
         assert_eq!(entity.display_name(), None);
+    }
+
+    #[test]
+    fn world_random_int_checks_prefix_and_exclusive_bound() {
+        unsafe extern "C" fn roll(_: abi::EntityRef, bound: i32) -> i32 {
+            match bound {
+                18 => 17,
+                1 => 1,
+                _ => -1,
+            }
+        }
+        let mut table = std::mem::MaybeUninit::<abi::EntitiesV1>::uninit();
+        // SAFETY: the test initializes and reads only the appended function pointer.
+        unsafe { (&raw mut (*table.as_mut_ptr()).world_random_int).write(roll) };
+        let mut entity = Entity {
+            raw: std::ptr::null(),
+            api: InterfacePrefix {
+                ptr: table.as_ptr(),
+                size: std::mem::offset_of!(abi::EntitiesV1, world_random_int),
+            },
+            scope: PhantomData,
+        };
+        assert_eq!(entity.world_random_int(18), None);
+        assert!(
+            Entities(entity.api)
+                .require_extension(EntitiesExtension::WorldRandom)
+                .is_err()
+        );
+        entity.api.size = std::mem::size_of::<abi::EntitiesV1>();
+        assert!(
+            Entities(entity.api)
+                .require_extension(EntitiesExtension::WorldRandom)
+                .is_ok()
+        );
+        assert_eq!(entity.world_random_int(18), Some(17));
+        assert_eq!(entity.world_random_int(1), None);
+        assert_eq!(entity.world_random_int(0), None);
     }
 
     #[test]

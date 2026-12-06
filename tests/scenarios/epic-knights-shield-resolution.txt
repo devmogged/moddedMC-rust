@@ -1,3 +1,4 @@
+# Run prepare-resources.py before packing for the release's additional damage type.
 # Native active-hand checks honor front and rear damage. Wear keeps the shield active.
 mods target\mods\epic-knights.mmc
 start
@@ -30,6 +31,10 @@ wait 0.6
 cmd damage tester 4 minecraft:mob_attack at 1024.5 101 1021.5
 await-cmd 5 following entity data: 16(?:\.0)?f$ && data get entity tester Health
 await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+wait 0.6
+cmd damage tester 21 minecraft:mob_attack at 1024.5 101 1028.5
+await-cmd 5 following entity data: 12(?:\.0)?f$ && data get entity tester Health
+await-cmd 5 following entity data: 71$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 bot release-item
 reject (?i)panic|panicked|failed to register|\[bot\] error
 bot quit
