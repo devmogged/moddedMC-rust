@@ -3792,7 +3792,9 @@ across providers independently. A visitor must not reenter the service.
 Sophisticated Backpacks publishes `sophisticated-backpacks:carried_storage`.
 It checks the exact carrier and archive, respects linked and Inception routing
 and the installed filters and rates, and journals real mutations against the
-player inventory and cursor custody. Fluid IDs have plain resource identity.
+player inventory and cursor custody. The appended fluid resource calls preserve
+an opaque component patch up to 4096 bytes and compare it exactly alongside
+the ID. The plain-fluid prefix continues to address the empty patch.
 
 
 The append-only `EnchantmentsV1::apply_tagged` operation applies the native

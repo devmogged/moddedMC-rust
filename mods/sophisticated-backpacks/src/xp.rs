@@ -985,8 +985,7 @@ mod tests {
         bag.upgrades[0] = tank::Tank {
             fluid: Some("minecraft:water".into()),
             amount: 1000,
-            slots: Default::default(),
-            last_transfer: None,
+            ..tank::Tank::default()
         }
         .encode(&raw);
         assert_eq!(plan(&mut bag, -5, false), 0);
@@ -1004,8 +1003,7 @@ mod tests {
         bag.upgrades[0] = tank::Tank {
             fluid: Some(FLUID.into()),
             amount: cap - 39,
-            slots: Default::default(),
-            last_transfer: None,
+            ..tank::Tank::default()
         }
         .encode(&raw);
         assert_eq!(fill_from_orb(&mut bag, 100), 1);

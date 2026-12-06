@@ -5,6 +5,16 @@ use crate::{InterfaceUnavailable, abi, content::World, entities::Entity};
 use std::ffi::c_void;
 
 pub const VERSION: u32 = 1;
+pub const MAX_FLUID_COMPONENTS: usize = 4096;
+pub type FluidVisit = unsafe extern "C" fn(*mut c_void, abi::Str, abi::Str, u32, u32);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FluidResource {
+    pub fluid: String,
+    pub components: Vec<u8>,
+    pub amount: u32,
+    pub capacity: u32,
+}
 
 #[repr(C)]
 pub struct Carrier {
@@ -32,6 +42,9 @@ pub struct Table {
     /// Visit visible item resources as saved stack NBT. The key is the slot.
     pub items: unsafe extern "C" fn(*const Carrier, abi::Sink) -> bool,
     pub transfer_items: unsafe extern "C" fn(*const Carrier, abi::Str, u32, bool, bool) -> u32,
+    pub fluid_resources: unsafe extern "C" fn(*const Carrier, *mut c_void, FluidVisit) -> bool,
+    pub transfer_fluid_resource:
+        unsafe extern "C" fn(*const Carrier, abi::Str, abi::Str, u32, bool, bool) -> u32,
 }
 
 #[derive(Clone, Copy)]
@@ -169,6 +182,69 @@ impl CarriedStorage {
             (self.0.transfer_items)(
                 &raw const carrier,
                 abi::Str::new(stack),
+                amount,
+                insert,
+                simulate,
+            )
+        };
+        if accepted <= amount { accepted } else { 0 }
+    }
+
+    pub fn fluid_resources(self, held: Held<'_>) -> Option<Vec<FluidResource>> {
+        let carrier = held.raw();
+        let mut tanks = Vec::<FluidResource>::new();
+        unsafe extern "C" fn collect(
+            ctx: *mut c_void,
+            id: abi::Str,
+            components: abi::Str,
+            amount: u32,
+            capacity: u32,
+        ) {
+            if capacity == 0 || amount > capacity || components.len > MAX_FLUID_COMPONENTS {
+                return;
+            }
+            // SAFETY: the provider borrows the vector and both byte fields synchronously.
+            let (tanks, fluid, components) = unsafe {
+                (
+                    &mut *ctx.cast::<Vec<FluidResource>>(),
+                    id.str(),
+                    components.bytes(),
+                )
+            };
+            if (amount == 0) == fluid.is_empty() && (amount != 0 || components.is_empty()) {
+                tanks.push(FluidResource {
+                    fluid: fluid.to_owned(),
+                    components: components.to_vec(),
+                    amount,
+                    capacity,
+                });
+            }
+        }
+        // SAFETY: the carrier and visitor data remain alive for this call.
+        unsafe { (self.0.fluid_resources)(&raw const carrier, (&raw mut tanks).cast(), collect) }
+            .then_some(tanks)
+    }
+
+    /// Move a resource with the exact supplied component bytes.
+    pub fn transfer_fluid_resource(
+        self,
+        held: Held<'_>,
+        id: &str,
+        components: &[u8],
+        amount: u32,
+        insert: bool,
+        simulate: bool,
+    ) -> u32 {
+        if components.len() > MAX_FLUID_COMPONENTS {
+            return 0;
+        }
+        let carrier = held.raw();
+        // SAFETY: the carrier, id and component bytes are borrowed for the call.
+        let accepted = unsafe {
+            (self.0.transfer_fluid_resource)(
+                &raw const carrier,
+                abi::Str::from(id),
+                abi::Str::new(components),
                 amount,
                 insert,
                 simulate,

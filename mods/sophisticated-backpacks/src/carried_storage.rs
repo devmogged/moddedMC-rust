@@ -19,6 +19,8 @@ static TABLE: capability::Table = capability::Table {
     transfer_energy,
     items,
     transfer_items,
+    fluid_resources,
+    transfer_fluid_resource,
 };
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -203,7 +205,7 @@ unsafe extern "C" fn fluids(
                     .flatten()
                     .filter_map(|raw| tank::Tank::decode(raw))
                 {
-                    if capacity > 0 && tank.amount <= capacity {
+                    if capacity > 0 && tank.amount <= capacity && tank.components.is_empty() {
                         visit(
                             context,
                             Str::from(tank.fluid.as_deref().unwrap_or_default()),
@@ -227,6 +229,62 @@ unsafe extern "C" fn transfer_fluid(
     insert: bool,
     simulate: bool,
 ) -> u32 {
+    // SAFETY: forward the same synchronous carrier and resource descriptors.
+    unsafe { transfer_fluid_resource(carrier, fluid, Str::EMPTY, amount, insert, simulate) }
+}
+
+unsafe extern "C" fn fluid_resources(
+    carrier: *const capability::Carrier,
+    context: *mut c_void,
+    visit: capability::FluidVisit,
+) -> bool {
+    if !fluids_enabled() {
+        return false;
+    }
+    // SAFETY: the carrier and synchronous output visitor are borrowed by the caller.
+    unsafe {
+        with_carrier(carrier, |_, _, held| {
+            let mut present = false;
+            for id in held.ordered(inception::upgrades_enabled()) {
+                let bag = held.store.bags.get(&id)?;
+                let capacity = tank::capacity(bag, &bag.upgrades);
+                for tank in bag
+                    .upgrades
+                    .iter()
+                    .flatten()
+                    .filter_map(|raw| tank::Tank::decode(raw))
+                {
+                    if capacity > 0 && tank.amount <= capacity {
+                        visit(
+                            context,
+                            Str::from(tank.fluid.as_deref().unwrap_or_default()),
+                            Str::new(&tank.components),
+                            tank.amount,
+                            capacity,
+                        );
+                        present = true;
+                    }
+                }
+            }
+            Some(present)
+        })
+    }
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn transfer_fluid_resource(
+    carrier: *const capability::Carrier,
+    fluid: Str,
+    components: Str,
+    amount: u32,
+    insert: bool,
+    simulate: bool,
+) -> u32 {
+    if components.len > capability::MAX_FLUID_COMPONENTS
+        || (components.len > 0 && components.ptr.is_null())
+    {
+        return 0;
+    }
     if fluid.len == 0 || fluid.len > 1024 || fluid.ptr.is_null() || amount == 0 || !fluids_enabled()
     {
         return 0;
@@ -242,7 +300,8 @@ unsafe extern "C" fn transfer_fluid(
             for id in held.ordered(inception::upgrades_enabled()) {
                 let bag = held.store.bags.get_mut(&id)?;
                 let before = bag.upgrades.clone();
-                remaining -= tank::transfer_bag(bag, fluid, remaining, insert)?;
+                remaining -=
+                    tank::transfer_resource(bag, fluid, components.bytes(), remaining, insert)?;
                 changed |= bag.upgrades != before;
                 if remaining == 0 {
                     break;

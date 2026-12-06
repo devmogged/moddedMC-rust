@@ -68,6 +68,8 @@ fn config() -> Config {
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct Tank {
     pub fluid: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub components: Vec<u8>,
     pub amount: u32,
     pub slots: [Stack; 4],
     #[serde(default)]
@@ -132,6 +134,10 @@ impl Tank {
             _ => return None,
         };
         ((state.amount == 0) == state.fluid.is_none()
+            && state.components.len()
+                <= moddedmc_api::services::carried_storage::MAX_FLUID_COMPONENTS
+            && (state.components.is_empty()
+                || state.fluid.as_deref().is_some_and(|id| id != xp::FLUID))
             && state.amount <= i32::MAX as u32
             && state.fluid.as_deref().is_none_or(|id| !id.is_empty())
             && state
@@ -154,25 +160,45 @@ impl Tank {
     }
 
     pub fn insert(&mut self, fluid: &str, amount: u32, capacity: u32) -> u32 {
-        if fluid.is_empty() || self.fluid.as_deref().is_some_and(|id| id != fluid) {
+        self.insert_resource(fluid, &[], amount, capacity)
+    }
+
+    pub fn extract(&mut self, fluid: &str, amount: u32) -> u32 {
+        self.extract_resource(fluid, &[], amount)
+    }
+
+    fn matches_resource(&self, id: &str, components: &[u8]) -> bool {
+        self.fluid.as_deref() == Some(id) && self.components.as_slice() == components
+    }
+
+    fn insert_resource(
+        &mut self,
+        fluid: &str,
+        components: &[u8],
+        amount: u32,
+        capacity: u32,
+    ) -> u32 {
+        if fluid.is_empty() || (self.fluid.is_some() && !self.matches_resource(fluid, components)) {
             return 0;
         }
         let moved = amount.min(capacity.saturating_sub(self.amount));
         if moved != 0 {
             self.fluid = Some(fluid.to_owned());
+            self.components = components.to_vec();
             self.amount += moved;
         }
         moved
     }
 
-    pub fn extract(&mut self, fluid: &str, amount: u32) -> u32 {
-        if self.fluid.as_deref() != Some(fluid) {
+    pub(super) fn extract_resource(&mut self, fluid: &str, components: &[u8], amount: u32) -> u32 {
+        if !self.matches_resource(fluid, components) {
             return 0;
         }
         let moved = self.amount.min(amount);
         self.amount -= moved;
         if self.amount == 0 {
             self.fluid = None;
+            self.components.clear();
         }
         moved
     }
@@ -517,6 +543,21 @@ pub(super) fn max_in_out(bag: &Bag) -> u32 {
 /// Move an arbitrary fluid ID through installed tanks in upgrade slot order.
 /// Keep the original upgrades intact if any changed tank cannot be encoded.
 pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool) -> Option<u32> {
+    transfer_resource(bag, fluid, &[], amount, input)
+}
+
+pub(super) fn transfer_resource(
+    bag: &mut Bag,
+    fluid: &str,
+    components: &[u8],
+    amount: u32,
+    input: bool,
+) -> Option<u32> {
+    if components.len() > moddedmc_api::services::carried_storage::MAX_FLUID_COMPONENTS
+        || (fluid == xp::FLUID && !components.is_empty())
+    {
+        return None;
+    }
     let cap = capacity(bag, &bag.upgrades);
     let limit = amount.min(max_in_out(bag));
     let mut remaining = limit;
@@ -529,7 +570,7 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
     if tanks.is_empty() {
         return Some(0);
     }
-    let mode = input
+    let mode = (input && components.is_empty())
         .then(|| fluid_void_mode(&bag.upgrades, fluid))
         .flatten();
     if mode == Some(filters::VoidMode::Always) {
@@ -540,11 +581,11 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
         // Otherwise use the first empty tank, and discard the remainder.
         let index = tanks
             .iter()
-            .position(|(_, tank)| tank.fluid.as_deref() == Some(fluid))
+            .position(|(_, tank)| tank.matches_resource(fluid, components))
             .or_else(|| tanks.iter().position(|(_, tank)| tank.fluid.is_none()));
         if let Some(index) = index {
             let (raw, tank) = &mut tanks[index];
-            if tank.insert(fluid, limit, cap) > 0 {
+            if tank.insert_resource(fluid, components, limit, cap) > 0 {
                 **raw = tank.encode(raw)?;
             }
         }
@@ -557,9 +598,9 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
             break;
         }
         let moved = if input {
-            tank.insert(fluid, remaining, cap)
+            tank.insert_resource(fluid, components, remaining, cap)
         } else {
-            tank.extract(fluid, remaining)
+            tank.extract_resource(fluid, components, remaining)
         };
         if moved != 0 {
             *raw = tank.encode(raw)?;
@@ -574,8 +615,7 @@ pub(super) fn transfer_bag(bag: &mut Bag, fluid: &str, amount: u32, input: bool)
     })
 }
 
-// The current ABI exposes plain fluid IDs and canonical vanilla buckets, but
-// no item-fluid capability. Never infer an exclusion for an opaque container.
+// Legacy item templates describe canonical buckets and cannot describe opaque components.
 fn fluid_void_mode(upgrades: &[Stack], fluid: &str) -> Option<filters::VoidMode> {
     use filters::{Kind, VoidMode};
     bucket_for_fluid(fluid)?;
@@ -879,6 +919,31 @@ pub(super) fn tick(world: World<'_>, now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tank_keeps_components_and_rejects_plain_or_different_resources() {
+        let mut bag = Bag::new(0);
+        bag.upgrades[0] = marker(ID);
+        let fluid = "example:molten_metal";
+        assert_eq!(
+            transfer_resource(&mut bag, fluid, b"hot", 100, true),
+            Some(100)
+        );
+        assert_eq!(transfer_bag(&mut bag, fluid, 100, false), Some(0));
+        assert_eq!(
+            transfer_resource(&mut bag, fluid, b"cold", 100, true),
+            Some(0)
+        );
+        let state = Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert_eq!(state.components.as_slice(), b"hot");
+        assert_eq!(
+            transfer_resource(&mut bag, fluid, b"hot", 100, false),
+            Some(100)
+        );
+        let empty = Tank::decode(bag.upgrades[0].as_deref().unwrap()).unwrap();
+        assert!(empty.components.is_empty());
+        assert!(empty.fluid.is_none());
+    }
 
     #[test]
     fn fluid_void_modes_preserve_matching_tank_priority_and_ignore_opaque_resources() {

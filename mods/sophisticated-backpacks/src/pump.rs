@@ -102,15 +102,23 @@ fn transfer(source: &mut Bag, target: &mut Bag, max: u32, pump: &Pump) -> bool {
         let Some(fluid) = supply.fluid.clone() else {
             continue;
         };
-        if !pump.matches(&fluid) {
+        if !pump.matches(&fluid)
+            || (!supply.components.is_empty() && pump.filters.iter().any(Option::is_some))
+        {
             continue;
         }
         let mut demand = target.clone();
-        let Some(moved) = tank::transfer_bag(&mut demand, &fluid, supply.amount.min(max), true)
-        else {
+        let components = supply.components.clone();
+        let Some(moved) = tank::transfer_resource(
+            &mut demand,
+            &fluid,
+            &components,
+            supply.amount.min(max),
+            true,
+        ) else {
             return false;
         };
-        if moved == 0 || supply.extract(&fluid, moved) != moved {
+        if moved == 0 || supply.extract_resource(&fluid, &components, moved) != moved {
             continue;
         }
         let Some(a) = supply.encode(raw) else {
@@ -407,6 +415,7 @@ fn external_handlers(
                 .filter_map(|id| store.bags.get(id))
                 .flat_map(|bag| bag.upgrades.iter().flatten())
                 .filter_map(|raw| tank::Tank::decode(raw))
+                .filter(|t| t.components.is_empty())
                 .filter_map(|t| Some((t.fluid?, t.amount)))
                 .collect()
         };

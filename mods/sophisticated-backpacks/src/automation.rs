@@ -330,7 +330,7 @@ unsafe extern "C" fn query_fluid(
                         .flatten()
                         .filter_map(|raw| tank::Tank::decode(raw))
                     {
-                        if cap > 0 && tank.amount <= cap {
+                        if cap > 0 && tank.amount <= cap && tank.components.is_empty() {
                             visit(
                                 context,
                                 Str::from(tank.fluid.as_deref().unwrap_or_default()),
