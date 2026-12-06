@@ -68,8 +68,9 @@ The engine transaction now covers single ordinary, trapped and copper
 chests, barrels and shulker boxes under the same inventory-access fence.
 Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
-type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
-structure identity and bounding-box queries (#974).
+type ID using the current merged datapack tags (#977). Structure policies
+resolve the active tag members and check their loaded start and piece bounds
+through the structure query from #974.
 Full lock predicates, richer text components, actual opener redstone signals
 and client-specific visuals remain pending. Structure/table restrictions and
 player-break rules are implemented within the host boundaries described below.

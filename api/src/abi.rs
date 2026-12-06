@@ -760,7 +760,8 @@ mod layout {
         assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
         assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
-        assert_eq!(size_of::<EnchantmentsV1>(), 32);
+        assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_tag_rule), 32);
+        assert_eq!(size_of::<EnchantmentsV1>(), 40);
         assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
         assert_eq!(size_of::<EnchantmentMetadata>(), 36);
 
@@ -862,7 +863,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
-        assert_eq!(size_of::<CraftingV1>(), 160);
+        assert_eq!(offset_of!(CraftingV1, register_native_serializer), 160);
+        assert_eq!(size_of::<CraftingV1>(), 168);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -4250,7 +4252,13 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
     /// Register a finisher for an exact non-vanilla recipe in the mod's embedded datapack.
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
+    /// Register a native datapack serializer with an optional required item ID.
+    pub register_native_serializer: unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
 }
+
+/// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
+/// Output keys are identical to CraftingFinishFn. False means the grid does not match.
+pub type CraftingMatchFn = unsafe extern "C" fn(Str, Str, u8, u8, *const Str, Sink) -> bool;
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
 pub type AnvilCommitFn = unsafe extern "C" fn(*mut c_void, Str, i32, u8, u8) -> bool;

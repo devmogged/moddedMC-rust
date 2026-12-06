@@ -39,6 +39,8 @@ struct Settings {
     void_worm_damage_modifier: f64,
     neutral_bone_serpents: bool,
     fireproof_tarantula_hawk: bool,
+    mimicream_repair: bool,
+    mimicream_blacklist: Vec<String>,
 }
 
 impl Default for Settings {
@@ -72,6 +74,11 @@ impl Default for Settings {
             void_worm_damage_modifier: 1.,
             neutral_bone_serpents: false,
             fireproof_tarantula_hawk: false,
+            mimicream_repair: true,
+            mimicream_blacklist: vec![
+                "alexsmobs:blood_sprayer".into(),
+                "alexsmobs:hemolymph_blaster".into(),
+            ],
         }
     }
 }
@@ -221,6 +228,12 @@ pub fn emu_pants_dodge_chance() -> f64 {
 
 pub fn mungus_biome_transformation_type() -> u8 {
     with_settings(|s| s.mungus_biome_transformation_type.min(2))
+}
+
+pub fn mimicream_allowed(item: &str) -> bool {
+    with_settings(|settings| {
+        settings.mimicream_repair && !settings.mimicream_blacklist.iter().any(|id| id == item)
+    })
 }
 
 static SETTINGS: Mutex<Option<(u64, Settings)>> = Mutex::new(None);

@@ -408,6 +408,19 @@ The combat flight path now approaches a victim for feeding or selects a clear fi
 
 The Nether conversion clock pauses while native NoAI is set and the fly does not gain persistence merely from being in the Nether in that state (EntityFly.java:111–113,182–205). The converted mosquito retains the fly's yaw and pitch and uses native base spawn initialization with the conversion reason; spider-specific initialization is excluded. Four red entity-effect particles now use a packed ARGB payload and the source offsets. Mosquito scale grows by 0.05 per healthy tick from 0.2, shrinks by 0.1 when flagged, and swells by 0.015 after 100 sick ticks; stock-client native scale also changes collision, unlike the source renderer. The lifecycle interface reads native NoAI directly, falling back to NBT only on older hosts. Regression coverage checks the paused clock and the Nether scenario keeps a NoAI fly alive for longer than the conversion interval before enabling AI. CI and live verification are pending.
 
+### Native special recipes
+
+The bison fur upgrade matches one fur-block cell and uses the last eligible
+unfurred feet stack, including its components. The crafted boots carry the
+released `BisonFur` marker. Its powder-snow behavior and tooltip still need
+port work. Mimicream matches eight ingredient cells and a permitted damageable
+item in a 3?3 grid, copies it at maximum damage without Mending or a ghostly
+pickaxe's stored drops, and returns the original tool as a recipe remainder.
+The mod's reloadable settings use the release defaults for `mimicreamRepair`
+and `mimicreamBlacklist`. The datapack controls the two recipe definitions.
+Regression tests cover slot matching and stack changes. Live crafting remains
+unverified.
+
 ### Item abilities batch 2
 
 Native staged item use replaces ad-hoc charging state for Stink Ray, Vine Lasso and Squid Grapple; the lasso swings with the release seven-tick cadence and throws only on release. Hemolymph Blaster and Blood Sprayer fire every other held-use tick while usable, using their released speed/spread and durability. Pocket Sand's use statistic and fresh-use reload cooldown correction are retained. Both guns use the full release duration while loaded, use the dominant arm for muzzle position, and stop on exhaustion. They atomically debit one matching sac and reset wear when ammunition is available, or reset wear without spending ammunition in creative. The 20-tick cooldown applies only to a successful reload during a held burst.
