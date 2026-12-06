@@ -1,0 +1,308 @@
+# Actual survival servo wrench orientation and roll; settings boards are separate.
+seed 12345
+area -8 96 -8 26 112 18
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -6 24 99 16 minecraft:smooth_stone
+cmd fill -6 100 -6 24 111 16 minecraft:air
+cmd setblock 0 103 0 createaddition:servo_motor[facing=down,powered=false,roll=0]
+cmd setblock 8 103 0 createaddition:servo_motor[facing=up,powered=false,roll=0]
+cmd setblock 10 104 0 minecraft:stone
+cmd setblock 16 103 0 createaddition:servo_motor[facing=north,powered=false,roll=0]
+cmd setblock 0 103 8 createaddition:servo_motor[facing=south,powered=false,roll=0]
+cmd setblock 8 103 8 createaddition:servo_motor[facing=west,powered=false,roll=0]
+cmd setblock 16 103 8 createaddition:servo_motor[facing=east,powered=false,roll=0]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:wrench
+client hotbar_select {"slot":0}
+# down: four axial wrench rolls return to origin
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.01,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,0]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 0 createaddition:servo_motor[facing=down,powered=false,roll=1]
+expect Test passed
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.01,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,0]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 0 createaddition:servo_motor[facing=down,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.01,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,0]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 0 createaddition:servo_motor[facing=down,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.01,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,0]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 0 createaddition:servo_motor[facing=down,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 0 createaddition:servo_motor[facing=west,powered=false,roll=2]
+expect Test passed
+client screenshot {"name":"servo-wrench-down","hide_hud":false}
+# up: four axial wrench rolls return to origin
+client camera {"pos":[10.5,105,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,103.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 0 createaddition:servo_motor[facing=up,powered=false,roll=1]
+expect Test passed
+client camera {"pos":[10.5,105,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,103.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 0 createaddition:servo_motor[facing=up,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[10.5,105,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,103.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 0 createaddition:servo_motor[facing=up,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[10.5,105,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,103.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 0 createaddition:servo_motor[facing=up,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[8.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,103.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 0 createaddition:servo_motor[facing=east,powered=false,roll=2]
+expect Test passed
+client screenshot {"name":"servo-wrench-up","hide_hud":false}
+# north: four axial wrench rolls return to origin
+client camera {"pos":[16.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.5,103.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 0 createaddition:servo_motor[facing=north,powered=false,roll=1]
+expect Test passed
+client camera {"pos":[16.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.5,103.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 0 createaddition:servo_motor[facing=north,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[16.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.5,103.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 0 createaddition:servo_motor[facing=north,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[16.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.5,103.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 0 createaddition:servo_motor[facing=north,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[13.5,100,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.01,103.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,0]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 0 createaddition:servo_motor[facing=down,powered=false,roll=3]
+expect Test passed
+client screenshot {"name":"servo-wrench-north","hide_hud":false}
+# south: four axial wrench rolls return to origin
+client camera {"pos":[0.5,100,11.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.5,8.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,8]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 8 createaddition:servo_motor[facing=south,powered=false,roll=1]
+expect Test passed
+client camera {"pos":[0.5,100,11.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.5,8.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,8]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 8 createaddition:servo_motor[facing=south,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[0.5,100,11.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.5,8.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,8]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 8 createaddition:servo_motor[facing=south,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[0.5,100,11.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.5,8.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,8]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 8 createaddition:servo_motor[facing=south,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[-2.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.01,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,8]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 0 103 8 createaddition:servo_motor[facing=up,powered=false,roll=3]
+expect Test passed
+client screenshot {"name":"servo-wrench-south","hide_hud":false}
+# west: four axial wrench rolls return to origin
+client camera {"pos":[5.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.01,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,8]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 8 createaddition:servo_motor[facing=west,powered=false,roll=1]
+expect Test passed
+client camera {"pos":[5.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.01,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,8]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 8 createaddition:servo_motor[facing=west,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[5.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.01,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,8]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 8 createaddition:servo_motor[facing=west,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[5.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.01,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,8]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 8 createaddition:servo_motor[facing=west,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[8.5,100,5.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,103.5,8.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,103,8]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 8 103 8 createaddition:servo_motor[facing=up,powered=false,roll=0]
+expect Test passed
+client screenshot {"name":"servo-wrench-west","hide_hud":false}
+# east: four axial wrench rolls return to origin
+client camera {"pos":[19.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.99,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,8]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 8 createaddition:servo_motor[facing=east,powered=false,roll=1]
+expect Test passed
+client camera {"pos":[19.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.99,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,8]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 8 createaddition:servo_motor[facing=east,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[19.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.99,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,8]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 8 createaddition:servo_motor[facing=east,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[19.5,100,8.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.99,103.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,8]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 8 createaddition:servo_motor[facing=east,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[16.5,100,5.5],"yaw":0,"pitch":0}
+client look_at {"pos":[16.5,103.5,8.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,103,8]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 16 103 8 createaddition:servo_motor[facing=down,powered=false,roll=0]
+expect Test passed
+client screenshot {"name":"servo-wrench-east","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":-20}
+client wait_chunks
+cmd execute if block 0 103 0 createaddition:servo_motor[facing=west,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[8.5,100,-2.5],"yaw":0,"pitch":-20}
+client wait_chunks
+cmd execute if block 8 103 0 createaddition:servo_motor[facing=east,powered=false,roll=2]
+expect Test passed
+client camera {"pos":[16.5,100,-2.5],"yaw":0,"pitch":-20}
+client wait_chunks
+cmd execute if block 16 103 0 createaddition:servo_motor[facing=down,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[0.5,100,5.5],"yaw":0,"pitch":-20}
+client wait_chunks
+cmd execute if block 0 103 8 createaddition:servo_motor[facing=up,powered=false,roll=3]
+expect Test passed
+client camera {"pos":[8.5,100,5.5],"yaw":0,"pitch":-20}
+client wait_chunks
+cmd execute if block 8 103 8 createaddition:servo_motor[facing=up,powered=false,roll=0]
+expect Test passed
+client camera {"pos":[16.5,100,5.5],"yaw":0,"pitch":-20}
+client wait_chunks
+cmd execute if block 16 103 8 createaddition:servo_motor[facing=down,powered=false,roll=0]
+expect Test passed
+client assert_no_render_errors
+stop
