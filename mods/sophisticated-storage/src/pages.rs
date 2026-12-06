@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Range,
     sync::{LazyLock, Mutex},
 };
@@ -14,10 +14,11 @@ use moddedmc_api::{
 };
 
 use crate::{
-    MENU, STORAGE_ACCESS,
+    API, MENU, STORAGE_ACCESS, automation,
     double_chests::Container,
-    inventory::{Compound, Inventory},
+    inventory::{Compound, Inventory, stack_limit},
     open_view,
+    sort_order::SortBy,
 };
 
 pub(crate) const MAX_MENU_SLOTS: usize = 54;
@@ -25,32 +26,49 @@ pub(crate) const PAIR_PAGE_OFFSET: u64 = 8;
 pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
+const SORT_TAG: u64 = 1 << 63;
+const ORDER_TAG: u64 = 1 << 62;
+
+#[derive(Clone, Copy)]
+enum ControlAction {
+    NextPage,
+    Sort,
+    ChangeOrder,
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct Page {
     pub(crate) index: u8,
     capacity: usize,
     upgrades: usize,
+    sortable: bool,
 }
 
 impl Page {
-    pub(crate) fn new(capacity: usize, upgrades: usize, index: u8) -> Option<Self> {
+    pub(crate) fn new(capacity: usize, upgrades: usize, sortable: bool, index: u8) -> Option<Self> {
         let page = Self {
             index,
             capacity,
             upgrades,
+            sortable,
         };
         (usize::from(index) < page.count()).then_some(page)
     }
 
-    pub(crate) fn containing(capacity: usize, upgrades: usize, slot: usize) -> Option<Self> {
+    pub(crate) fn containing(
+        capacity: usize,
+        upgrades: usize,
+        sortable: bool,
+        slot: usize,
+    ) -> Option<Self> {
         if slot >= capacity {
             return None;
         }
         Self::new(
             capacity,
             upgrades,
-            if capacity + upgrades > MAX_MENU_SLOTS {
+            sortable,
+            if capacity + upgrades + 2 * usize::from(sortable) > MAX_MENU_SLOTS {
                 u8::try_from(slot / ITEMS_PER_PAGE).ok()?
             } else {
                 0
@@ -59,7 +77,7 @@ impl Page {
     }
 
     fn count(self) -> usize {
-        if self.capacity + self.upgrades > MAX_MENU_SLOTS {
+        if self.capacity + self.upgrades + 2 * usize::from(self.sortable) > MAX_MENU_SLOTS {
             self.capacity.div_ceil(ITEMS_PER_PAGE)
         } else {
             1
@@ -67,7 +85,7 @@ impl Page {
     }
 
     pub(crate) fn range(self) -> Range<usize> {
-        if self.capacity + self.upgrades > MAX_MENU_SLOTS {
+        if self.count() > 1 {
             let start = usize::from(self.index) * ITEMS_PER_PAGE;
             start..(start + ITEMS_PER_PAGE).min(self.capacity)
         } else {
@@ -83,7 +101,7 @@ impl Page {
         if self.count() > 1 {
             MAX_MENU_SLOTS
         } else {
-            (self.capacity + self.upgrades).div_ceil(9) * 9
+            (self.capacity + self.upgrades + 2 * usize::from(self.sortable)).div_ceil(9) * 9
         }
     }
 
@@ -115,18 +133,12 @@ impl Page {
         let mut stacks = inventory.page_stacks(self.range())?;
         stacks.resize_with(self.menu_slots(), || None);
         if self.count() > 1 {
-            let icon = Compound::from([
-                ("id".into(), Value::String("minecraft:arrow".into())),
-                ("count".into(), Value::Int(1)),
-                (
-                    "components".into(),
-                    Value::Compound(Compound::from([(
-                        "minecraft:item_name".into(),
-                        Value::String("Next page".into()),
-                    )])),
-                ),
-            ]);
-            stacks[NEXT_SLOT] = Some(fastnbt::to_bytes(&icon).ok()?);
+            stacks[NEXT_SLOT] = Some(control_stack("minecraft:arrow", "Next page")?);
+        }
+        if let Some(slot) = self.sort_slot() {
+            let (item, label) = SortBy::load(inventory.entity_data()).control();
+            stacks[slot] = Some(control_stack("minecraft:hopper", "Sort")?);
+            stacks[slot - 1] = Some(control_stack(item, label)?);
         }
         Some(stacks)
     }
@@ -136,19 +148,53 @@ impl Page {
         if self.count() > 1 {
             limits[NEXT_SLOT] = 0;
         }
+        if let Some(slot) = self.sort_slot() {
+            limits[slot - 1..=slot].fill(0);
+        }
         limits
     }
 
-    pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
-        if self.count() > 1 {
-            vec![Control {
-                slot: NEXT_SLOT as u8,
-                tag: pack_position(pos),
-            }]
-        } else {
-            Vec::new()
-        }
+    fn sort_slot(self) -> Option<usize> {
+        self.sortable
+            .then(|| self.menu_slots() - 1 - usize::from(self.count() > 1))
     }
+
+    pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
+        let tag = pack_position(pos);
+        let mut controls = Vec::with_capacity(3);
+        if self.count() > 1 {
+            controls.push(Control {
+                slot: NEXT_SLOT as u8,
+                tag,
+            });
+        }
+        if let Some(slot) = self.sort_slot() {
+            controls.push(Control {
+                slot: slot as u8,
+                tag: tag ^ SORT_TAG,
+            });
+            controls.push(Control {
+                slot: (slot - 1) as u8,
+                tag: tag ^ ORDER_TAG,
+            });
+        }
+        controls
+    }
+}
+
+fn control_stack(id: &str, label: &str) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String(id.into())),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:item_name".into(),
+                Value::String(label.into()),
+            )])),
+        ),
+    ]))
+    .ok()
 }
 
 // Minecraft's packed BlockPos layout: signed 26-bit X and Z, signed 12-bit Y.
@@ -167,8 +213,10 @@ fn unpack_position(bits: u64) -> Pos {
     }
 }
 
-type WorldRequests = HashMap<usize, HashMap<String, (Pos, u64)>>;
+type WorldRequests = HashMap<usize, HashMap<String, (u64, u64)>>;
 static REQUESTS: LazyLock<Mutex<WorldRequests>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+type Refreshes = HashMap<usize, HashSet<Pos>>;
+static REFRESHES: LazyLock<Mutex<Refreshes>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Players)?;
@@ -180,12 +228,20 @@ pub(crate) fn action(action: Action<'_>) {
     if let Ok(mut requests) = REQUESTS.lock() {
         requests.entry(action.world.id()).or_default().insert(
             action.player.name().to_owned(),
-            (unpack_position(action.tag), action.inventory),
+            (action.tag, action.inventory),
         );
     }
 }
 
 pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    let refreshes = REFRESHES
+        .lock()
+        .ok()
+        .and_then(|mut queue| queue.remove(&world.id()));
+    for pos in refreshes.into_iter().flatten() {
+        refresh(world, pos);
+    }
+
     let Ok(mut requests) = REQUESTS.lock() else {
         return;
     };
@@ -205,30 +261,110 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some(player) = entity.as_player() else {
                 return;
             };
-            let Some((position, current_id)) = pending.remove(player.name()) else {
+            let Some((tag, current_id)) = pending.remove(player.name()) else {
                 return;
             };
             if entity.flags() & ENTITY_ALIVE == 0 || cursor.get(&player, menu, current_id).is_none()
             {
                 return;
             }
-            let Some(container) = Container::load(world, position) else {
+            let Some((container, page, action)) = target(world, tag, current_id) else {
                 return;
             };
-            let Some(page) = container.page((current_id % PAIR_PAGE_OFFSET) as u8) else {
-                return;
-            };
-            if current_id != container.view(page).menu_id() || page.count() == 1 {
-                return;
+            match action {
+                ControlAction::NextPage => {
+                    let next = Page {
+                        index: ((usize::from(page.index) + 1) % page.count()) as u8,
+                        ..page
+                    };
+                    open_view(world, &player, next, &container);
+                }
+                ControlAction::Sort | ControlAction::ChangeOrder => {
+                    let _ = apply_sort_action(world, &container, page, action);
+                }
             }
-            let next = Page {
-                index: ((usize::from(page.index) + 1) % page.count()) as u8,
-                ..page
-            };
-            open_view(world, &player, next, &container);
         });
         if pending.is_empty() {
             break;
+        }
+    }
+}
+
+fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, ControlAction)> {
+    // A control can use the full BlockPos range. The current menu identifies
+    // the unique block incarnation even if another candidate is loaded.
+    [
+        (0, ControlAction::NextPage),
+        (SORT_TAG, ControlAction::Sort),
+        (ORDER_TAG, ControlAction::ChangeOrder),
+    ]
+    .into_iter()
+    .find_map(|(mask, action)| {
+        let position = unpack_position(tag ^ mask);
+        let container = Container::load(world, position)?;
+        let page = container.page((current % PAIR_PAGE_OFFSET) as u8)?;
+        let available = match action {
+            ControlAction::NextPage => page.count() > 1,
+            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable,
+        };
+        (available && container.view(page).menu_id() == current)
+            .then_some((container, page, action))
+    })
+}
+
+fn apply_sort_action(
+    world: World<'_>,
+    container: &Container,
+    page: Page,
+    action: ControlAction,
+) -> Option<()> {
+    let mut inventory = container.inventory()?;
+    let order = SortBy::load(inventory.entity_data());
+    match action {
+        ControlAction::NextPage => return None,
+        ControlAction::Sort => {
+            let api = API.get()?;
+            let base_limit = container.view(page).base_limit;
+            inventory.sort(|id, bytes, total| {
+                let info = api.stacks.info(bytes)?;
+                let limit = stack_limit(base_limit, bytes, info.max_count);
+                Some((order.key(id, bytes, info, total)?, limit))
+            })?;
+        }
+        ControlAction::ChangeOrder => order.advance(inventory.entity_data_mut()),
+    }
+    if automation::persist_inventory(
+        world,
+        container,
+        inventory,
+        page.range().start,
+        |inventory| container.commit(world, inventory),
+    )? && page.count() > 1
+    {
+        refresh(world, container.position);
+    }
+    Some(())
+}
+
+fn refresh(world: World<'_>, position: Pos) {
+    let Some(container) = Container::load(world, position) else {
+        return;
+    };
+    let Some(inventory) = container.inventory() else {
+        return;
+    };
+    for page in (0..).map_while(|index| container.page(index)) {
+        let view = container.view(page);
+        let Some(stacks) = view.menu_stacks(page, &inventory) else {
+            return;
+        };
+        if automation::refresh_page(world, view, page, &stacks, || container.unchanged(world))
+            == Some(false)
+        {
+            if let Ok(mut queue) = REFRESHES.lock() {
+                queue.entry(world.id()).or_default().insert(position);
+            }
+            return;
         }
     }
 }
@@ -239,14 +375,14 @@ mod tests {
 
     #[test]
     fn the_last_netherite_page_has_exactly_forty_two_items_and_a_control() {
-        let page = Page::containing(132, 5, 131).expect("last slot is in bounds");
+        let page = Page::containing(132, 5, true, 131).expect("last slot is in bounds");
         assert_eq!(page.range(), 90..132);
         assert_eq!(page.item_count(), 42);
         assert!(page.access()[41].insert);
         assert!(!page.access()[42].insert);
         assert_eq!(page.controls(Pos::default())[0].slot, 53);
         assert_eq!(page.limits(128)[53], 0);
-        assert!(Page::new(132, 5, 3).is_none());
+        assert!(Page::new(132, 5, true, 3).is_none());
     }
 
     #[test]

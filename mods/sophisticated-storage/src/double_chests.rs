@@ -323,7 +323,27 @@ impl Container {
     }
 
     pub(crate) fn page(&self, index: u8) -> Option<crate::pages::Page> {
-        crate::pages::Page::new(self.slots(), self.storage.menu_upgrades(), index)
+        crate::pages::Page::new(
+            self.slots(),
+            self.storage.menu_upgrades(),
+            !self.storage.is_limited(),
+            index,
+        )
+    }
+
+    pub(crate) fn unchanged(&self, world: World<'_>) -> bool {
+        let matches = |position, expected: &EntitySnapshot| {
+            world.entity_snapshot(position).is_some_and(|current| {
+                current.state == expected.state
+                    && current.incarnation == expected.incarnation
+                    && current.nbt == expected.nbt
+            })
+        };
+        matches(self.position, &self.snapshot)
+            && self
+                .other
+                .as_ref()
+                .is_none_or(|(pos, cell)| matches(*pos, cell))
     }
 
     pub(crate) fn view(&self, page: crate::pages::Page) -> View {

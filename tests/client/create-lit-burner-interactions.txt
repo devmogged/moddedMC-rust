@@ -1,0 +1,78 @@
+# Create 6.0.10 survival ignition, non-consuming soul conversion and extinguishing.
+seed 20261126
+area -8 145 -8 8 158 8
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 1 create:blaze_burner[blaze=none,facing=south]
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 1 create:lit_blaze_burner[flame_type=regular]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1
+client assert_sound {"id":"minecraft:item.flintandsteel.use","since_tick":0}
+client assert_model {"pos":[0,149,1],"expected":"create:block/moddedmc/lit_burner_regular"}
+client assert_result {"pointer":"/quads","equals":42}
+client screenshot {"name":"lit-burner-survival-regular"}
+cmd item replace entity TestClient hotbar.0 with minecraft:soul_sand 3
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":3}
+client close_screen
+client look_at {"pos":[0.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 1 create:lit_blaze_burner[flame_type=soul]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 3
+client assert_sound {"id":"minecraft:block.soul_sand.place","since_tick":0}
+client assert_model {"pos":[0,149,1],"expected":"create:block/moddedmc/lit_burner_soul"}
+client assert_result {"pointer":"/quads","equals":42}
+client screenshot {"name":"lit-burner-survival-soul"}
+client-step 20 wait_ticks {"ticks":20}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/count","equals":3}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block 0 149 1 create:lit_blaze_burner[flame_type=soul]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 3
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-1.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 1 create:blaze_burner[blaze=none,facing=north]
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 1
+client assert_sound {"id":"minecraft:block.fire.extinguish","since_tick":0}
+client screenshot {"name":"lit-burner-survival-extinguished"}
+client assert_no_render_errors
+stop
