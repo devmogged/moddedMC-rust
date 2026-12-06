@@ -64,27 +64,74 @@ fn lock_matches(lock: &pumpkin_nbt::tag::NbtTag, held: &ItemStack) -> bool {
         return true;
     }
     LockImpl::read_data(lock).is_some_and(|lock| {
-        // The native evaluator supports exact components and count bounds.
-        // Reject unimplemented subpredicates, including malformed components.
+        let count = if held.is_empty() {
+            0
+        } else {
+            i32::from(held.item_count)
+        };
+        // Reject unknown predicates before the native exact-component check.
         lock.predicate
             .child_tags
             .iter()
             .all(|(name, value)| match name.as_ref() {
                 "items" => true,
                 "components" => value.extract_compound().is_some(),
-                "count" => {
-                    matches!(value, NbtTag::Int(_))
-                        || value.extract_compound().is_some_and(|bounds| {
-                            bounds.child_tags.iter().all(|(key, value)| {
-                                matches!(key.as_ref(), "min" | "max")
-                                    && matches!(value, NbtTag::Int(_))
-                            })
-                        })
-                }
+                "count" => integer_matches(count, value),
+                "predicates" => value.extract_compound().is_some_and(|predicates| {
+                    predicates
+                        .child_tags
+                        .iter()
+                        .all(|(name, requirement)| lock_subpredicate(name, requirement, held))
+                }),
                 _ => false,
             })
             && lock.unlocks_with(held)
     })
+}
+
+fn integer_matches(actual: i32, expected: &pumpkin_nbt::tag::NbtTag) -> bool {
+    use pumpkin_nbt::tag::NbtTag;
+    match expected {
+        NbtTag::Int(value) => actual == *value,
+        NbtTag::Compound(bounds) => bounds.child_tags.iter().all(|(key, value)| {
+            value.extract_int().is_some_and(|bound| match key.as_ref() {
+                "min" => actual >= bound,
+                "max" => actual <= bound,
+                _ => false,
+            })
+        }),
+        _ => false,
+    }
+}
+
+fn lock_subpredicate(name: &str, requirement: &pumpkin_nbt::tag::NbtTag, held: &ItemStack) -> bool {
+    use pumpkin_core::world::loot::matches_nbt_compound;
+    use pumpkin_data::data_component_impl::{CustomDataImpl, DamageImpl};
+    if held.is_empty() {
+        return false;
+    }
+    let Some(requirement) = requirement.extract_compound() else {
+        return false;
+    };
+    match name.strip_prefix("minecraft:").unwrap_or(name) {
+        "custom_data" => held
+            .get_data_component::<CustomDataImpl>()
+            .is_some_and(|actual| matches_nbt_compound(requirement, &actual.data)),
+        "damage" => held.get_max_damage().is_some_and(|maximum| {
+            let damage = held
+                .get_data_component::<DamageImpl>()
+                .map_or(0, |value| value.damage);
+            requirement
+                .child_tags
+                .iter()
+                .all(|(key, value)| match key.as_ref() {
+                    "damage" => integer_matches(damage, value),
+                    "durability" => integer_matches(maximum.saturating_sub(damage), value),
+                    _ => false,
+                })
+        }),
+        _ => false,
+    }
 }
 
 unsafe extern "C" fn table_ids(raw: WorldRef, out: Sink) -> bool {
