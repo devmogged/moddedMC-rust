@@ -96,10 +96,14 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_explosion_resistance,
     on_recipe_permission,
     on_recipe_dropped,
+    capture_mob,
     start_held_block_use,
     held_block_use_ticks,
     on_entity_block_placement,
     on_player_mined_loot,
+    exchange_at_use_ray,
+    capture_target_mob,
+    restore_held_mob,
 };
 
 fn timed_use_matches(
@@ -649,6 +653,49 @@ fn dispatch_pre_use_ray(
     }
 }
 
+unsafe extern "C" fn exchange_at_use_ray(
+    raw: abi::WorldRef,
+    player: abi::EntityRef,
+    target: abi::Pos,
+    expected_state: u32,
+    main_hand: bool,
+    expected: Str,
+    output: Str,
+) -> bool {
+    // SAFETY: the current use callback lends the world and player.
+    let (Some(world), Some(player)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(target);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if !ptr::eq(world, player.world().as_ref())
+        || state.as_u32() != expected_state
+        || player.is_spectator()
+        || world.is_in_spawn_protection(player, &pos)
+        || !crate::lock(&world.worldborder).is_within_bounds(
+            f64::from(target.x) + 0.5,
+            f64::from(target.z) + 0.5,
+            -0.3,
+        )
+        || !dispatch_global_block_permission(world, player, pos, state, false)
+    {
+        return false;
+    }
+    let hand = if main_hand { Hand::Right } else { Hand::Left };
+    // SAFETY: the callback lends the exact held and output stack images.
+    if !unsafe { crate::player_transactions::exchange_hand(world, player, hand, expected, output) }
+    {
+        return false;
+    }
+    player.swing_hand(hand, true);
+    true
+}
+
 unsafe extern "C" fn on_block_attack_start(
     reg: abi::Reg,
     callback: abi::BlockAttackStartFn,
@@ -1139,15 +1186,20 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
-pub static PLAYER_FOOD: abi::PlayerFoodV3 = abi::PlayerFoodV3 {
-    base: abi::PlayerFoodV2 {
-        base: abi::PlayerFoodV1 {
-            size: size_of::<abi::PlayerFoodV3>(),
-            eat: eat_food,
+mod potion_checkpoint;
+
+pub static PLAYER_FOOD: abi::PlayerFoodV4 = abi::PlayerFoodV4 {
+    base: abi::PlayerFoodV3 {
+        base: abi::PlayerFoodV2 {
+            base: abi::PlayerFoodV1 {
+                size: size_of::<abi::PlayerFoodV4>(),
+                eat: eat_food,
+            },
+            finish_consumable,
         },
-        finish_consumable,
+        finish_archive: crate::player_transactions::finish_food_archive,
     },
-    finish_archive: crate::player_transactions::finish_food_archive,
+    finish_potion_archive: potion_checkpoint::finish,
 };
 
 unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
@@ -1619,6 +1671,12 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn dispenser_transaction(&self, item: u16) -> Option<pumpkin_core::item::DispenserTransaction> {
+        crate::content::dispenser_mob_callback(item).map(|_| {
+            crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+        })
+    }
+
     fn dispenser_behaviour(&self, item: u16) -> Option<pumpkin_core::item::DispenserBehaviour> {
         crate::content::dispenser_callback(item)
             .map(|_| crate::projectile_world::dispense as pumpkin_core::item::DispenserBehaviour)
@@ -2366,7 +2424,7 @@ fn tick_held_block_use(player: &Player, hand: Hand, expected: &ItemStack, target
 /// The live inventory is authoritative once a transaction changes this slot.
 #[derive(Clone, Copy)]
 pub struct TransactionHand {
-    slot: usize,
+    pub(crate) slot: usize,
     hand: Hand,
     stack: *mut ItemStack,
     committed: *const Cell<bool>,
@@ -2730,6 +2788,97 @@ unsafe fn compare_hand_block_impl(
     )
 }
 
+pub static MOB_HAND_TRANSACTION: abi::MobHandTransactionV1 = abi::MobHandTransactionV1 {
+    size: size_of::<abi::MobHandTransactionV1>(),
+    compare: compare_mob_hand,
+};
+
+unsafe extern "C" fn compare_mob_hand(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected: Str,
+    replacement: Str,
+    credit: Str,
+    payload: *const abi::ActorPayloadEdit,
+    additional_debit: u32,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: all handles and descriptors are borrowed for this call.
+    let (Some(player), Some(target), Some(payload)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+            payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
+        return false;
+    };
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    let archive = match unsafe { archive.as_ref() } {
+        Some(edit) => match crate::block_output::archive_edit(edit) {
+            Some(edit) => Some(edit),
+            None => return false,
+        },
+        None => None,
+    };
+    crate::player_transactions::compare_mob_hand(
+        &world,
+        player,
+        target,
+        expected,
+        replacement,
+        credit,
+        payload,
+        additional_debit,
+        archive,
+        hand,
+    )
+}
+
+pub fn replacement_hand(
+    player: &Player,
+    world: &World,
+    stack: abi::StackRef,
+) -> Option<TransactionHand> {
+    let TransactionAccess::Block(hand) = transaction_hand(player).ok()? else {
+        return None;
+    };
+    (ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, world)
+        && !hand.committed())
+    .then_some(hand)
+}
+
+pub fn matching_entity_hand(
+    player: &Player,
+    world: &World,
+    stack: abi::StackRef,
+    target: &dyn EntityBase,
+) -> Option<TransactionHand> {
+    let single = BORROWED_HANDS.with_borrow(|hands| {
+        hands
+            .iter()
+            .filter(|hand| ptr::eq(hand.player, player))
+            .count()
+            == 1
+    });
+    let hand = HAND_USE
+        .get()
+        .filter(|used| ptr::eq(used.player, player))?
+        .transaction?;
+    (single
+        && !hand.committed()
+        && ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, world)
+        && matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity())))
+    .then_some(hand)
+}
+
 unsafe extern "C" fn compare_hand_entity(
     raw: abi::EntityRef,
     stack: abi::StackRef,
@@ -2748,29 +2897,10 @@ unsafe extern "C" fn compare_hand_entity(
     }) else {
         return false;
     };
-    let single = BORROWED_HANDS.with_borrow(|hands| {
-        hands
-            .iter()
-            .filter(|hand| ptr::eq(hand.player, player))
-            .count()
-            == 1
-    });
-    let Some(hand) = HAND_USE
-        .get()
-        .filter(|used| ptr::eq(used.player, player))
-        .and_then(|used| used.transaction)
-    else {
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
         return false;
     };
-    let world = player.world();
-    if !single
-        || hand.committed()
-        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
-        || !ptr::eq(hand.world, world.as_ref())
-        || !matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity()))
-    {
-        return false;
-    }
     crate::player_transactions::compare_callback_entity(
         &world,
         player,
@@ -2781,6 +2911,108 @@ unsafe extern "C" fn compare_hand_entity(
         payload,
         hand,
     )
+}
+
+unsafe extern "C" fn capture_mob(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+) -> bool {
+    // SAFETY: the handles and encoder context are borrowed for this call.
+    let (Some(player), Some(target)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+        )
+    }) else {
+        return false;
+    };
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target)
+        .filter(|hand| hand.hand == Hand::Right && target.get_mob().is_some())
+    else {
+        return false;
+    };
+    crate::player_transactions::capture_callback_mob(&world, player, target, Some(hand), |record| {
+        encoded_capture(ctx, encode, record)
+    })
+}
+
+unsafe extern "C" fn capture_target_mob(
+    raw: abi::EntityRef,
+    target: abi::EntityRef,
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+) -> bool {
+    // SAFETY: the handles and encoder context are borrowed for this call.
+    let (Some(player), Some(target)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+        )
+    }) else {
+        return false;
+    };
+    if player.is_spectator()
+        || !player.living_entity.is_alive()
+        || has_staged_hand_use(player)
+        || target.get_mob().is_none()
+        || !crate::player_actions::valid_target(player, target)
+    {
+        return false;
+    }
+    crate::player_transactions::capture_callback_mob(
+        &player.world(),
+        player,
+        target,
+        None,
+        |record| encoded_capture(ctx, encode, record),
+    )
+}
+
+fn encoded_capture(
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+    record: &[u8],
+) -> Option<ItemStack> {
+    let mut item: Result<Option<ItemStack>, ()> = Ok(None);
+    let sink = abi::Sink {
+        ctx: ptr::from_mut(&mut item).cast(),
+        put: crate::content::collect_native_stack,
+    };
+    // SAFETY: record, sink and caller context are live until the encoder returns.
+    if unsafe { encode(ctx, Str::new(record), sink) } {
+        item.ok().flatten()
+    } else {
+        None
+    }
+}
+
+unsafe extern "C" fn restore_held_mob(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    kind: Str,
+    saved: Str,
+    at: abi::Vec3,
+) -> bool {
+    // SAFETY: all borrowed handles and bytes live for the synchronous call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Some(hands) = transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(slot) = hands.active_slot(stack) else {
+        return false;
+    };
+    // SAFETY: the stack was matched to the live callback and is borrowed here.
+    let before = unsafe { (&*stack.cast::<ItemStack>()).clone() };
+    // SAFETY: both descriptors are borrowed for the synchronous call.
+    let (kind, saved) = unsafe { (kind.str(), saved.bytes()) };
+    crate::mobs::restore_from_hand(player, hands, slot, before, kind, saved, at.0)
 }
 
 fn committed_stack(raw: abi::StackRef) -> bool {

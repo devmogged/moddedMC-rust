@@ -1,0 +1,36 @@
+package dev.moddedmc.companion;
+
+import com.google.gson.JsonParser;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ScreenPresentationTest {
+    @Test
+    void routePlotFitsExtremeCoordinatesAndPreservesDirection() {
+        var plot = new StandaloneLayout.Plot("points", 0, 0, 100, 60);
+        var points = JsonParser.parseString("[[-29999999,-29999999],[0,0],[29999999,29999999]]");
+        assertEquals(List.of(
+                new StandalonePackScreen.PlotPoint(26, 6),
+                new StandalonePackScreen.PlotPoint(50, 30),
+                new StandalonePackScreen.PlotPoint(74, 54)),
+                StandalonePackScreen.projectPlot(points, plot));
+        assertTrue(StandalonePackScreen.projectPlot(JsonParser.parseString("[[1.25,0]]"), plot).isEmpty());
+        assertTrue(StandalonePackScreen.projectPlot(JsonParser.parseString("[[30000000,0]]"), plot).isEmpty());
+    }
+
+    @Test
+    void mountHintUsesExactUtf8AndRejectsInvalidPackets() {
+        byte[] text = "Ready".getBytes(StandardCharsets.UTF_8);
+        byte[] packet = ByteBuffer.allocate(7 + text.length)
+                .put((byte) 1).putInt(12).putShort((short) 8).put(text).array();
+        assertEquals(new MountHint.Update(12, 8, "Ready"), MountHint.decode(packet));
+        packet[7] = (byte) 0xc0;
+        assertNull(MountHint.decode(packet));
+        packet[7] = (byte) '\n';
+        assertNull(MountHint.decode(packet));
+        assertNull(MountHint.decode(new byte[136]));
+    }
+}

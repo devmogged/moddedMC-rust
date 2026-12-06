@@ -1,0 +1,73 @@
+# A Portable Grid keeps its cartridge and charge when mined and reopened after restart.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+await-cmd 25 ^Test passed && execute if loaded 1022 99 1021 if loaded 1029 105 1030
+cmd fill 1022 100 1021 1029 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1022 99 1021 1029 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd setblock 1025 100 1025 refinedstorage:portable_grid
+await Changed the block
+cmd data merge block 1025 100 1025 {stored:125L}
+await Modified block data
+cmd item replace entity tester hotbar.1 with refinedstorage:1k_storage_disk
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 47 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+await-cmd 8 No items were found && clear tester refinedstorage:1k_storage_disk 0
+await-cmd 8 following block data: "refinedstorage:1k_storage_disk"$ && data get block 1025 100 1025 inv.id
+
+cmd item replace entity tester hotbar.1 with minecraft:diamond 10
+await Replaced a slot on tester
+bot use 1025 100 1025 north
+wait 0.5
+bot inventory-click 47 left
+wait 0.5
+bot expect slot 0 minecraft:diamond 10
+bot inventory-click 0 left
+wait 0.5
+bot inventory-close
+await-cmd 8 No items were found && clear tester minecraft:diamond 0
+await-cmd 8 following block data: 110L$ && data get block 1025 100 1025 stored
+
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await Replaced a slot on tester
+bot dig start 1025 100 1025 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1025 100 1025 minecraft:air
+cmd execute positioned 1025.5 100.5 1025.5 run tp @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:portable_grid"}},distance=..2,limit=1] tester
+await-cmd 10 following entity data: 110L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 following entity data: 110L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+bot hotbar 1
+wait 0.5
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 10
+bot inventory-click 0 left
+wait 1
+bot inventory-close
+await-cmd 8 Found 10 matching item && clear tester minecraft:diamond 0
+await-cmd 8 following entity data: 100L$ && data get entity tester Inventory[{Slot:1b,id:"refinedstorage:portable_grid"}].components."minecraft:block_entity_data".stored
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

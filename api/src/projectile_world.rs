@@ -9,10 +9,13 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub struct ProjectileWorld(&'static abi::ProjectileWorldV1);
+pub struct ProjectileWorld(
+    crate::InterfacePrefix<abi::ProjectileWorldV1>,
+    Option<crate::InterfacePrefix<abi::ProjectileWorldV2>>,
+);
 
 #[derive(Clone, Copy)]
-pub struct ProjectileContext(&'static abi::ProjectileWorldV2);
+pub struct ProjectileContext(crate::InterfacePrefix<abi::ProjectileWorldV2>);
 
 #[derive(Clone, Copy)]
 pub struct NamedProjectiles(&'static abi::NamedProjectilesV1);
@@ -20,6 +23,101 @@ pub struct NamedProjectiles(&'static abi::NamedProjectilesV1);
 /// Produce a mod-owned payload for the named type's fresh ownerless spawn.
 pub trait ProjectileFactory {
     fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>>;
+
+    /// Translate the named type's release NBT into its own saved actor payload.
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        Self::default_payload(kind, summon.position())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Summon<'a>(&'a abi::ProjectileSummon);
+
+impl Summon<'_> {
+    pub fn position(self) -> [f64; 3] {
+        self.0.position.0
+    }
+
+    pub fn motion(self) -> [f64; 3] {
+        self.0.motion.0
+    }
+
+    /// Canonical binary NBT for types that need structured fields.
+    pub fn nbt(&self) -> &[u8] {
+        // SAFETY: the host borrows the canonical bytes for the callback.
+        unsafe { self.0.nbt.bytes() }
+    }
+
+    pub fn number(self, key: &str) -> Option<f64> {
+        let mut value = 0.;
+        // SAFETY: the context and output are borrowed for the synchronous call.
+        unsafe { (self.0.number)(self.0.nbt_context, s(key), &raw mut value) }.then_some(value)
+    }
+
+    pub fn uuid(self, key: &str) -> Option<[u8; 16]> {
+        let mut value = [0; 16];
+        // SAFETY: the context and output are borrowed for the synchronous call.
+        unsafe { (self.0.uuid)(self.0.nbt_context, s(key), &raw mut value) }.then_some(value)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct NamedProjectileCommands(&'static abi::NamedProjectilesV2);
+
+pub fn require_named_commands() -> Result<NamedProjectileCommands, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published version-two table.
+    unsafe { require_interface(abi::NAMED_PROJECTILES, 2) }.map(NamedProjectileCommands)
+}
+
+fn emit_factory_payload(payload: Option<Vec<u8>>, sink: abi::Sink) -> bool {
+    let Some(data) = payload else { return false };
+    if data.is_empty() || data.len() > abi::MAX_ENTITY_DATA_BYTES {
+        return false;
+    }
+    // SAFETY: the host's sink copies the payload synchronously.
+    unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&data)) };
+    true
+}
+
+impl NamedProjectileCommands {
+    /// Choose an optional pack model variant and identify its vanilla fallback display.
+    /// The companion hides the display only while it has the replacement model.
+    pub fn set_presentation(
+        self,
+        projectile: Entity<'_>,
+        variant: &str,
+        fallback: Option<i32>,
+    ) -> bool {
+        // SAFETY: the projectile and variant are borrowed for this call.
+        unsafe { (self.0.set_presentation)(projectile.raw(), s(variant), fallback.unwrap_or(-1)) }
+    }
+
+    /// Register the type with an additional factory for explicit command NBT.
+    pub fn register<F: ProjectileFactory>(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        width: f32,
+        height: f32,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn summon_payload<F: ProjectileFactory>(
+            kind: abi::Str,
+            summon: *const abi::ProjectileSummon,
+            sink: abi::Sink,
+        ) -> bool {
+            crate::guard("projectile summon factory", false, || {
+                // SAFETY: the host borrows all inputs for the callback.
+                let (kind, summon) = unsafe { (kind.str(), &*summon) };
+                emit_factory_payload(F::summon_payload(kind, Summon(summon)), sink)
+            })
+        }
+        NamedProjectiles(&self.0.base).register::<F>(registry, kind, width, height)?;
+        // SAFETY: registry and kind are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.on_summon)(registry.reg, s(kind), summon_payload::<F>)
+        })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -131,15 +229,7 @@ impl NamedProjectiles {
         ) -> bool {
             crate::guard("projectile factory", false, || {
                 // SAFETY: the host borrows the ID and sink for the call.
-                let Some(data) = F::default_payload(unsafe { kind.str() }, position.0) else {
-                    return false;
-                };
-                if data.is_empty() || data.len() > abi::MAX_ENTITY_DATA_BYTES {
-                    return false;
-                }
-                // SAFETY: the sink copies the payload synchronously.
-                unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&data)) };
-                true
+                emit_factory_payload(F::default_payload(unsafe { kind.str() }, position.0), sink)
             })
         }
         // SAFETY: registry and kind are borrowed for registration.
@@ -179,7 +269,14 @@ pub struct ArrowStacks {
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published version-two table.
-    unsafe { require_interface(abi::PROJECTILE_WORLD, 2) }.map(ProjectileContext)
+    unsafe {
+        crate::InterfacePrefix::require(
+            abi::PROJECTILE_WORLD,
+            2,
+            std::mem::offset_of!(abi::ProjectileWorldV2, firework_payload),
+        )
+    }
+    .map(ProjectileContext)
 }
 
 impl ProjectileContext {
@@ -187,7 +284,13 @@ impl ProjectileContext {
     /// non-border block contact from a controlled sweep with effects disabled.
     pub fn block_impact(self, projectile: Entity<'_>, block: Pos, point: [f64; 3]) -> bool {
         // SAFETY: the projectile is borrowed for the call.
-        unsafe { (self.0.block_impact)(projectile.raw(), block, abi::Vec3(point)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).block_impact).read())(
+                projectile.raw(),
+                block,
+                abi::Vec3(point),
+            )
+        }
     }
 
     /// Read the original native arrow's saved ammunition and optional weapon.
@@ -205,7 +308,7 @@ impl ProjectileContext {
             put: collect,
         };
         // SAFETY: the arrow and sink are borrowed for the call.
-        if !unsafe { (self.0.arrow_stacks)(arrow.raw(), sink) } {
+        if !unsafe { ((&raw const (*self.0.ptr).arrow_stacks).read())(arrow.raw(), sink) } {
             return None;
         }
         let [ammunition, weapon] = fields;
@@ -219,7 +322,7 @@ impl ProjectileContext {
     /// This does not inflict the base damage, dispatch a second impact or remove the arrow.
     pub fn arrow_post_hurt(self, arrow: Entity<'_>, target: Entity<'_>) -> bool {
         // SAFETY: both entities are borrowed for the call.
-        unsafe { (self.0.arrow_post_hurt)(arrow.raw(), target.raw()) }
+        unsafe { ((&raw const (*self.0.ptr).arrow_post_hurt).read())(arrow.raw(), target.raw()) }
     }
     /// Spawn a leased arrow from native saved ammunition and weapon stacks.
     /// Empty ammunition selects a plain arrow. The caller still owns the inventory debit.
@@ -234,7 +337,7 @@ impl ProjectileContext {
     ) -> Option<i32> {
         // SAFETY: all handles and stack bytes are borrowed for the call.
         let id = unsafe {
-            (self.0.spawn_controlled_arrow)(
+            ((&raw const (*self.0.ptr).spawn_controlled_arrow).read())(
                 world.raw(),
                 owner.unwrap_or(-1),
                 abi::Vec3(position),
@@ -249,13 +352,82 @@ impl ProjectileContext {
 
 pub fn require() -> Result<ProjectileWorld, InterfaceUnavailable> {
     content::require()?;
-    // SAFETY: this is the published version-one table.
-    unsafe { require_interface(abi::PROJECTILE_WORLD, 1) }.map(ProjectileWorld)
+    // SAFETY: the original version-one table ends after spawn_ownerless_controlled.
+    unsafe {
+        crate::InterfacePrefix::require(
+            abi::PROJECTILE_WORLD,
+            1,
+            size_of::<abi::ProjectileWorldV1>(),
+        )
+    }
+    .map(|base| {
+        // SAFETY: this is the version-two table with the appended firework field.
+        let payload = unsafe {
+            crate::InterfacePrefix::lookup(
+                abi::PROJECTILE_WORLD,
+                2,
+                size_of::<abi::ProjectileWorldV2>(),
+            )
+        };
+        ProjectileWorld(base, payload)
+    })
 }
 
 /// A registered content item's dispenser action. The stack is an immutable saved stack.
 /// Return zero to fail; otherwise return the exact number consumed. Do not access the
 /// firing dispenser's inventory from this callback.
+#[derive(Clone, Copy)]
+pub struct DispenseMobs(&'static abi::DispenseMobsV1);
+
+/// Select a saved mob and placement point from a dispenser's exact stack.
+pub trait DispenseMob {
+    fn plan(
+        world: World<'_>,
+        pos: Pos,
+        face: u8,
+        stack: &[u8],
+    ) -> Option<(&'static str, Vec<u8>, [f64; 3])>;
+}
+
+pub fn require_dispense_mobs() -> Result<DispenseMobs, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published dispenser-mob transaction table.
+    unsafe { require_interface(abi::DISPENSE_MOBS, 1) }.map(DispenseMobs)
+}
+
+impl DispenseMobs {
+    /// Register a planner. The host consumes one selected item and publishes the mob.
+    pub fn register<B: DispenseMob>(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn plan<B: DispenseMob>(
+            world: abi::WorldRef,
+            pos: Pos,
+            face: u8,
+            stack: abi::Str,
+            context: *mut std::ffi::c_void,
+            emit: abi::EmitDispensedMob,
+        ) -> bool {
+            crate::guard("dispense mob", false, || {
+                let Some(world) = World::borrowed(world) else {
+                    return false;
+                };
+                // SAFETY: the host borrows the stack through this callback.
+                let Some((kind, mob, at)) = B::plan(world, pos, face, unsafe { stack.bytes() })
+                else {
+                    return false;
+                };
+                // SAFETY: the emitter and all payloads remain live for the call.
+                unsafe { emit(context, s(kind), abi::Str::new(&mob), abi::Vec3(at)) }
+            })
+        }
+        // SAFETY: the registration and item ID are borrowed.
+        RegistrationError::from_code(unsafe { (self.0.register)(registry.reg, s(item), plan::<B>) })
+    }
+}
+
 pub trait DispenseBehaviour {
     fn dispense(world: World<'_>, position: Pos, facing: u8, stack: &[u8]) -> u8;
 }
@@ -284,7 +456,11 @@ impl ProjectileWorld {
         }
         // SAFETY: the registrar and ID are borrowed for the call; callback is static.
         RegistrationError::from_code(unsafe {
-            (self.0.register_dispense)(registry.reg, s(item), callback::<B>)
+            ((&raw const (*self.0.ptr).register_dispense).read())(
+                registry.reg,
+                s(item),
+                callback::<B>,
+            )
         })
     }
 
@@ -297,7 +473,45 @@ impl ProjectileWorld {
         igniter: Option<i32>,
     ) -> bool {
         // SAFETY: the world handle is borrowed from the current callback.
-        unsafe { (self.0.prime_tnt)(world.raw(), position, fuse, igniter.unwrap_or(-1)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).prime_tnt).read())(
+                world.raw(),
+                position,
+                fuse,
+                igniter.unwrap_or(-1),
+            )
+        }
+    }
+
+    pub fn require_firework_payload(self) -> Result<(), InterfaceUnavailable> {
+        self.1.map(|_| ()).ok_or(InterfaceUnavailable {
+            name: "moddedmc:projectile_world.firework_payload",
+            version: 2,
+        })
+    }
+
+    /// Apply a firework stack's native area damage and optional attached-entity damage.
+    pub fn firework_payload(
+        self,
+        world: World<'_>,
+        source: i32,
+        owner: Option<i32>,
+        attached: Option<i32>,
+        stack: &[u8],
+    ) -> bool {
+        let Some(api) = self.1 else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the world and stack are borrowed.
+        unsafe {
+            ((&raw const (*api.ptr).firework_payload).read())(
+                world.raw(),
+                source,
+                owner.unwrap_or(-1),
+                attached.unwrap_or(-1),
+                abi::Str::new(stack),
+            )
+        }
     }
 
     /// Spawn a leased native projectile with no owner, for dispenser-like sources.
@@ -310,7 +524,7 @@ impl ProjectileWorld {
     ) -> Option<i32> {
         // SAFETY: the world and kind are borrowed for the call.
         let id = unsafe {
-            (self.0.spawn_ownerless_controlled)(
+            ((&raw const (*self.0.ptr).spawn_ownerless_controlled).read())(
                 world.raw(),
                 s(kind),
                 abi::Vec3(position),
@@ -365,6 +579,109 @@ impl JournaledLaunch {
         unsafe {
             (self.0.compare_hand)(
                 world.raw(),
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(edit.expected),
+                abi::Str::new(edit.replacement),
+                shots.as_ptr(),
+                shots.len(),
+            )
+        }
+    }
+}
+
+/// A lease-controlled native projectile that owns its mod state across saves.
+pub struct StatefulSpawn<'a> {
+    pub kind: &'a str,
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub state: &'a [u8],
+}
+
+impl StatefulSpawn<'_> {
+    fn raw(&self) -> abi::StatefulProjectileSpawn {
+        abi::StatefulProjectileSpawn {
+            kind: s(self.kind),
+            position: abi::Vec3(self.position),
+            velocity: abi::Vec3(self.velocity),
+            state: abi::Str::new(self.state),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ProjectileState(&'static abi::ProjectileStateV1);
+
+pub fn require_state() -> Result<ProjectileState, InterfaceUnavailable> {
+    // SAFETY: this is the published complete version-one table.
+    unsafe { require_interface(abi::PROJECTILE_STATE, 1) }.map(ProjectileState)
+}
+
+pub trait ResumeProjectile {
+    /// Called once on the first native tick after admission or reload, before the lease expires.
+    fn resume(world: World<'_>, projectile: Entity<'_>, state: &[u8]);
+}
+
+impl ProjectileState {
+    pub fn register_resume<B: ResumeProjectile>(
+        self,
+        reg: &mut Registry<'_>,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn resume<B: ResumeProjectile>(
+            world: abi::WorldRef,
+            entity: abi::EntityRef,
+            state: abi::Str,
+        ) {
+            let (Some(world), Some(entity)) = (World::borrowed(world), Entity::borrowed(entity))
+            else {
+                return;
+            };
+            // SAFETY: the state is borrowed for the synchronous callback.
+            crate::guard("resume controlled projectile", (), || {
+                B::resume(world, entity, unsafe { state.bytes() })
+            });
+        }
+        // SAFETY: the registrar is borrowed for the call and the callback is static.
+        RegistrationError::from_code(unsafe { (self.0.register_resume)(reg.reg, resume::<B>) })
+    }
+
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        mod_id: &str,
+        owner: Option<i32>,
+        shot: &StatefulSpawn<'_>,
+    ) -> Option<i32> {
+        let shot = shot.raw();
+        // SAFETY: the world, ID and descriptor are borrowed for the call.
+        let id =
+            unsafe { (self.0.spawn)(world.raw(), s(mod_id), owner.unwrap_or(-1), &raw const shot) };
+        (id >= 0).then_some(id)
+    }
+
+    pub fn set_state(self, projectile: Entity<'_>, state: &[u8]) -> bool {
+        // SAFETY: the entity and state are borrowed for the call.
+        unsafe { (self.0.set_state)(projectile.raw(), abi::Str::new(state)) }
+    }
+
+    pub fn compare_hand(
+        self,
+        world: World<'_>,
+        mod_id: &str,
+        player: Entity<'_>,
+        stack: &mut Stack<'_>,
+        edit: StackEdit<'_>,
+        shots: &[StatefulSpawn<'_>],
+    ) -> bool {
+        if !(1..=abi::MAX_PROJECTILE_BATCH).contains(&shots.len()) {
+            return false;
+        }
+        let shots: Vec<_> = shots.iter().map(StatefulSpawn::raw).collect();
+        // SAFETY: all handles, saved images and descriptors are borrowed for the call.
+        unsafe {
+            (self.0.compare_hand)(
+                world.raw(),
+                s(mod_id),
                 player.raw(),
                 stack.raw(),
                 abi::Str::new(edit.expected),

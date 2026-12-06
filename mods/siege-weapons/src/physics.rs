@@ -1056,6 +1056,14 @@ impl Projectile {
         projectile.validate().then_some(projectile)
     }
 
+    pub fn set_summoned_arrow_damage(&mut self, damage: Option<f64>) {
+        if let Some(damage) = damage {
+            let damage = damage as f32;
+            self.damage = damage;
+            self.configured_damage = Some(damage);
+        }
+    }
+
     /// Catapult projectile classes do not serialize their custom damage
     /// fields: entity-type reconstruction runs their factory constructors
     /// again. Ballista's inherited arrow NBT instead restores its damage.

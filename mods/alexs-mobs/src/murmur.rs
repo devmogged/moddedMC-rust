@@ -34,11 +34,42 @@ pub(super) fn undead(tags: tags::Tags, kind: &str) -> bool {
     ) || tags.contains("entity_type", "minecraft:undead", kind)
 }
 
-fn kimono_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
+fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
     let kind = mobs::require()
         .ok()
         .and_then(|m| m.kind(mob))
         .unwrap_or_else(|| mob.type_id());
+    // Custom mobs may use a carrier outside the native arthropod tag.
+    let arthropod = if kind.starts_with("alexsmobs:") {
+        matches!(
+            kind,
+            "alexsmobs:endergrade"
+                | "alexsmobs:crimson_mosquito"
+                | "alexsmobs:centipede_head"
+                | "alexsmobs:centipede_body"
+                | "alexsmobs:centipede_tail"
+                | "alexsmobs:cockroach"
+                | "alexsmobs:mantis_shrimp"
+                | "alexsmobs:lobster"
+                | "alexsmobs:leafcutter_ant"
+                | "alexsmobs:tarantula_hawk"
+                | "alexsmobs:triops"
+                | "alexsmobs:fly"
+                | "alexsmobs:warped_mosco"
+        )
+    } else {
+        mob.is_arthropod() == Some(true)
+    };
+    if arthropod
+        && effects::require()
+            .is_ok_and(|fx| fx.has_effect(candidate, super::brewing::BUG_PHEROMONES) == Some(true))
+        && !mobs::require()
+            .ok()
+            .and_then(|m| m.last_hurt_by_mob(mob))
+            .is_some_and(|(id, _)| id == candidate.id())
+    {
+        return false;
+    }
     let Ok(tags) = tags::require() else {
         return true;
     };
@@ -693,7 +724,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     mob_ai::require_target_veto()
         .map_err(missing)?
-        .register(reg, kimono_target_veto)?;
+        .register(reg, item_target_veto)?;
     let m = mobs::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     let es = entities::require().map_err(missing)?;

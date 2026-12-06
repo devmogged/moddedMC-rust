@@ -46,6 +46,57 @@ impl Progress {
 static PROGRESS: LazyLock<Mutex<HashMap<Target, Progress>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+pub(super) fn land(landing: moddedmc_api::block_physics::Landing<'_>) {
+    let _ = move_claim(landing);
+}
+
+fn move_claim(landing: moddedmc_api::block_physics::Landing<'_>) -> Option<()> {
+    use moddedmc_api::block_output::ArchiveEdit;
+
+    let runtime = *RUNTIME.get()?;
+    if !variants::kind(runtime.api.content, landing.state)?.brushable() {
+        return None;
+    }
+    let chest: ChestData = fastnbt::from_bytes(landing.nbt).ok()?;
+    if chest.id.is_empty() {
+        return landing.commit(None).then_some(());
+    }
+    let world = landing.world;
+    let dimension = world.dimension_id()?;
+    let from = state::Site {
+        dimension: dimension.into(),
+        position: position(landing.from),
+    };
+    let to = state::Site {
+        dimension: dimension.into(),
+        position: position(landing.to),
+    };
+    let _guard = LOCK.lock().ok()?;
+    if site_decaying(dimension, from.position) || site_decaying(dimension, to.position) {
+        return None;
+    }
+    let index = shards::shard_for(&chest.id)?;
+    shards::load_or_init(&mut ShardStore { runtime, world }, index)?;
+    let key = runtime.keys[index];
+    let before = runtime.api.saved.read(&world, key)?;
+    let mut shard = shards::Shard::decode(index, &before)?;
+    if !shard.archive.move_site(&chest.id, &from, &to)? {
+        return landing.commit(None).then_some(());
+    }
+    let replacement = shard.encode()?;
+    // Newly initialized or normally saved shards can still be cache-only.
+    if runtime.api.saved.commit(&world, key, &before) != Some(true) {
+        return None;
+    }
+    landing
+        .commit(Some(ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &replacement,
+        }))
+        .then_some(())
+}
+
 pub(super) fn used(runtime: Runtime, ctx: &mut UseBlock<'_>) -> BlockUseResult {
     if !ctx.with_item {
         return BlockUseResult::Pass;

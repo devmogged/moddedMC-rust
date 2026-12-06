@@ -4,7 +4,10 @@
 //! binary, so a mod can store it in its block entity data as is.
 
 use std::mem::offset_of;
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
 
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
@@ -48,6 +51,49 @@ unsafe extern "C" fn ground_void(world: abi::WorldRef, item: abi::EntityRef) -> 
     })
 }
 
+pub struct GroundItemTick<'a> {
+    pub id: &'a str,
+    pub world: World<'a>,
+    pub item: Entity<'a>,
+    pub position: [f64; 3],
+    pub thrower: Option<[u8; 16]>,
+}
+
+type GroundItemTickCallback = fn(GroundItemTick<'_>);
+static GROUND_ITEM_TICKS: LazyLock<Mutex<HashMap<String, GroundItemTickCallback>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+unsafe extern "C" fn ground_item_tick(
+    world: abi::WorldRef,
+    item: abi::EntityRef,
+    id: abi::Str,
+    position: abi::Vec3,
+    thrower: *const [u8; 16],
+) {
+    guard("ground item tick", (), || {
+        let (Some(world), Some(item)) = (World::borrowed(world), Entity::borrowed(item)) else {
+            return;
+        };
+        // SAFETY: the ID and optional UUID are borrowed through the callback.
+        let id = unsafe { id.str() };
+        let thrower = unsafe { thrower.as_ref() }.copied();
+        let callback = GROUND_ITEM_TICKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .copied();
+        if let Some(callback) = callback {
+            callback(GroundItemTick {
+                id,
+                world,
+                item,
+                position: position.0,
+                thrower,
+            });
+        }
+    });
+}
+
 pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable> {
     // SAFETY: the original v1 prefix includes on_void.
     unsafe {
@@ -61,6 +107,47 @@ pub fn require_ground_entities() -> Result<GroundEntities, InterfaceUnavailable>
 }
 
 impl GroundEntities {
+    pub fn require_item_tick(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_item_tick))
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:ground_entities.on_item_tick",
+                version: 1,
+            })
+    }
+
+    /// Observe a staged item once per native tick before physics or removal.
+    /// Pass positive infinity to subscribe at every height.
+    pub fn on_item_tick(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        max_y_exclusive: f64,
+        callback: GroundItemTickCallback,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::GroundEntitiesV1, on_item_tick))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        crate::content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        crate::entities::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field and registrar are live, and the ID is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_item_tick).read())(
+                reg.reg,
+                abi::Str::new(item.as_bytes()),
+                max_y_exclusive,
+                ground_item_tick,
+            )
+        })?;
+        GROUND_ITEM_TICKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(item.to_owned(), callback);
+        Ok(())
+    }
+
     /// Observe a live item immediately before native void removal. Return true to veto.
     pub fn on_void(
         self,
@@ -163,6 +250,29 @@ impl GroundEntities {
             )
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn ground_item_tick_requires_the_appended_field() {
+    let base_size = offset_of!(abi::GroundEntitiesV1, on_item_tick);
+    let prefix = |size| {
+        GroundEntities(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size,
+        })
+    };
+    assert!(prefix(base_size).require_item_tick().is_err());
+    assert!(
+        prefix(base_size + size_of::<usize>() - 1)
+            .require_item_tick()
+            .is_err()
+    );
+    assert!(
+        prefix(size_of::<abi::GroundEntitiesV1>())
+            .require_item_tick()
+            .is_ok()
+    );
 }
 
 #[derive(Clone, Copy)]

@@ -112,12 +112,14 @@ impl Mod for Lootr {
         content.require_sneak_use()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::items::require_block_defaults()?;
-        moddedmc_api::block_physics::require()?.require_state_predicates()?;
+        let physics = moddedmc_api::block_physics::require()?;
+        physics.require_state_predicates()?;
+        physics.require_falling_with_entity()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUse)?;
-        interaction.require_extension(InteractionExtension::HeldBlockUseTicks)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
+        interaction.require_extension(InteractionExtension::HeldBlockUseTicks)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         let entities = entities::require()?;
@@ -141,7 +143,7 @@ impl Mod for Lootr {
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             content,
             effects,
-            physics: moddedmc_api::block_physics::require()?,
+            physics,
             interaction,
             menus: inventory_menu::require_validity()?,
             openers: inventory_menu::require_openers()?,
@@ -197,6 +199,12 @@ impl Mod for Lootr {
             policy.power_comparators,
             api.physics,
             policy.blast_resistance,
+        )?;
+        api.physics.set_falling_with_entity(
+            registry,
+            &["lootr:suspicious_sand", "lootr:suspicious_gravel"],
+            !policy.brushables_self_support,
+            brush::land,
         )?;
         api.content.on_tick(registry, lifecycle_tick)?;
         api.interaction
@@ -313,7 +321,12 @@ impl Mod for Lootr {
             .on_projectile_impact(registry, pot::projectile_hit)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
-        api.conversion.register(registry, convert)?;
+        if policy.check_world_border {
+            api.conversion.register(registry, convert)?;
+        } else {
+            api.conversion
+                .register_ignoring_world_border(registry, convert)?;
+        }
         api.private_containers
             .register(registry, native_containers::event)?;
         POLICY
@@ -1249,6 +1262,59 @@ fn chest_data(world: World<'_>, pos: moddedmc_api::Pos) -> Option<(ChestData, u6
     state::valid_id(&data.id).then_some((data, snapshot.incarnation))
 }
 
+// Resolve only when an actual first claim needs loot. A failed roll never
+// publishes an empty claim or hides a known missing table behind a generic error.
+fn roll_private_loot(
+    runtime: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    table: &str,
+    seed: i64,
+    pos: moddedmc_api::Pos,
+    size: usize,
+) -> Result<Vec<Option<Vec<u8>>>, &'static str> {
+    runtime
+        .api
+        .loot
+        .generate(
+            world,
+            player,
+            table,
+            loot_seed(seed, runtime.randomise_seed),
+            pos,
+            size,
+        )
+        .ok_or_else(|| {
+            if runtime.api.loot.table_exists(world, table) == Some(false) {
+                "could not resolve"
+            } else {
+                "could not resolve or generate"
+            }
+        })
+}
+
+fn report_loot_failure(
+    player: &Player<'_>,
+    dimension: &str,
+    pos: moddedmc_api::Pos,
+    table: &str,
+    failure: &str,
+) {
+    let name: String = table.chars().take(256).collect();
+    moddedmc_api::warn(&format!(
+        "Lootr {failure} loot table {name:?} in {dimension} at {}, {}, {}",
+        pos.x, pos.y, pos.z,
+    ));
+    if POLICY
+        .get()
+        .is_some_and(|policy| policy.report_unresolved_tables)
+    {
+        player.send_message(&format!(
+            "Lootr could not load loot from table {name:?}. Check the server log. No private inventory was claimed."
+        ));
+    }
+}
+
 fn loot_seed(stored: i64, randomise: bool) -> i64 {
     select_seed(stored, randomise, rand::random)
 }
@@ -1598,22 +1664,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             } else {
                 match chest.table.as_deref() {
                     Some(table) => {
-                        if runtime.api.loot.table_exists(world, table) == Some(false) {
-                            table_failure = Some("could not resolve");
-                            return None;
-                        }
-                        let generated = runtime.api.loot.generate(
-                            world,
-                            &player,
-                            table,
-                            loot_seed(chest.seed, runtime.randomise_seed),
-                            pos,
-                            SIZE,
-                        );
-                        if generated.is_none() {
-                            table_failure = Some("could not resolve or generate");
-                        }
-                        generated
+                        roll_private_loot(runtime, world, &player, table, chest.seed, pos, SIZE)
+                            .map_err(|failure| table_failure = Some(failure))
+                            .ok()
                     }
                     None => Some(vec![None; SIZE]),
                 }
@@ -1636,16 +1689,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         }) else {
             drop(guard);
             if let (Some(failure), Some(table)) = (table_failure, chest.table.as_deref()) {
-                let name: String = table.chars().take(256).collect();
-                moddedmc_api::warn(&format!(
-                    "Lootr {failure} loot table {name:?} in {dimension} at {}, {}, {}",
-                    pos.x, pos.y, pos.z,
-                ));
-                if policy.report_unresolved_tables {
-                    player.send_message(&format!(
-                        "Lootr could not load loot from table {name:?}. Check the server log. No private inventory was claimed."
-                    ));
-                }
+                report_loot_failure(&player, dimension, pos, table, failure);
             }
             return failed("archive open / loot generation failed");
         };

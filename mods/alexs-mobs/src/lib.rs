@@ -8,6 +8,7 @@ mod bison;
 mod blobfish;
 mod blue_jay;
 mod bone_serpent;
+mod brewing;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
@@ -23,6 +24,7 @@ mod crocodile;
 mod crow;
 mod desert;
 mod devils_hole_pupfish;
+mod dispenser;
 mod dropbear;
 mod eggs;
 mod enderiophage;
@@ -1220,6 +1222,8 @@ impl Mod for AlexsMobs {
         equipment::require()?;
         special_recipes::require()?;
         pack6_weapons::require()?;
+        dispenser::require()?;
+        pack6f_extras::require()?;
         pack6_ingredients::require()?;
         ghostly_pickaxe::require()?;
         pack6h_lasso::require()?;
@@ -1243,6 +1247,7 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::Combat)?;
         ai.require_extension(MobAiExtension::DamageSource)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
+        ai.require_extension(MobAiExtension::NavigatorSelection)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Movement)?;
@@ -1286,6 +1291,7 @@ impl Mod for AlexsMobs {
         banana_slug::require()?;
         rocky_roller::require()?;
         murmur::require()?;
+        brewing::require()?;
         potoo::require()?;
         rhinoceros::require()?;
         farseer::require()?;
@@ -1465,6 +1471,23 @@ impl Mod for AlexsMobs {
         comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
+        use moddedmc_api::abi::MobNavigator;
+        for kind in [
+            blobfish::KIND,
+            cachalot_whale::KIND,
+            catfish::KIND,
+            devils_hole_pupfish::KIND,
+            frilled_shark::KIND,
+            giant_squid::KIND,
+            triops::KIND,
+        ] {
+            ai.configure_navigator(reg, kind, MobNavigator::Swimming)?;
+        }
+        for kind in [alligator_snapping_turtle::KIND, pack6a::SHARK] {
+            ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
+        }
+        ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
+        ai.configure_navigator(reg, "alexsmobs:hummingbird", MobNavigator::Flying)?;
         void_worm::register(reg)?;
         worm_parts::register(reg)?;
         eggs::register(reg)?;
@@ -1491,6 +1514,8 @@ impl Mod for AlexsMobs {
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        brewing::register(reg)?;
+        dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
         ai.add_goal(
             reg,
@@ -1808,6 +1833,7 @@ mod tests {
             centipede::MELEE,
             centipede::FLEE_LIGHT,
             tusklin::TARGET,
+            tusklin::RETALIATION,
             tusklin::MELEE,
             laviathan::PANIC,
             laviathan::TEMPT,

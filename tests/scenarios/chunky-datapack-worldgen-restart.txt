@@ -41,6 +41,8 @@ cmd execute in chunky_test:marker_world run chunky radius 512
 cmd execute in chunky_test:marker_world run chunky start
 wait 0.1
 cmd execute in chunky_test:marker_world run chunky cancel
+expect Use /chunky confirm to cancel the selected tasks
+cmd chunky confirm
 expect Cancelling the task for chunky_test:marker_world
 wait 0.5
 stop
@@ -61,6 +63,8 @@ stop
 start
 expect moddedmc: loaded port-chunky
 cmd execute in chunky_test:marker_world run chunky cancel
+expect Use /chunky confirm to cancel the selected tasks
+cmd chunky confirm
 expect Saved task cancelled for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky continue
 expect No task is running for chunky_test:marker_world

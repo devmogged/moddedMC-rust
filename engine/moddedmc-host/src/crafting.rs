@@ -1,5 +1,8 @@
 //! The engine crafting matcher exposed to mods.
 
+mod catalog;
+mod selection;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, PoisonError, RwLock},
@@ -24,6 +27,7 @@ use pumpkin_inventory::crafting::{
     recipe_provider::{GenericRecipe, IngredientRef},
     recipes::RecipeInputInventory,
 };
+
 use pumpkin_inventory::stonecutter_screen_handler::get_stonecutter_recipes;
 use pumpkin_inventory::{
     crafting::recipe_provider::RecipeProvider, player::player_screen_handler::PlayerScreenHandler,
@@ -958,6 +962,25 @@ fn open_crafting_grid(player: &pumpkin_core::entity::player::Player) -> Option<C
     })
 }
 
+unsafe extern "C" fn menu_context(player: PlayerRef) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    // SAFETY: the caller borrows a live player for the synchronous lookup.
+    let Some(player) = (unsafe { crate::native::player(player) }) else {
+        return 0;
+    };
+    let Some(server) = player.world().server.upgrade() else {
+        return 0;
+    };
+    let active = crate::lock(&player.current_screen_handler).clone();
+    let mut context = DefaultHasher::new();
+    std::ptr::from_ref(player).addr().hash(&mut context);
+    std::sync::Arc::as_ptr(&active).addr().hash(&mut context);
+    crate::lock(&active).sync_id().hash(&mut context);
+    server.recipe_manager.recipe_revision().hash(&mut context);
+    context.finish().max(1)
+}
+
 unsafe extern "C" fn current_choices(player: PlayerRef, limit: u16, out: Sink) -> u16 {
     if !(1..=abi::MAX_CRAFTING_CHOICES).contains(&limit) {
         return 0;
@@ -1019,6 +1042,9 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return 0;
     };
+    if let Some(choices) = selection::other_machine_choices(player, limit, &out) {
+        return choices;
+    }
     let Some(container) = opened_machine(player) else {
         return 0;
     };
@@ -1045,6 +1071,9 @@ unsafe extern "C" fn select_machine_recipe(player: PlayerRef, index: u16) -> boo
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return false;
     };
+    if let Some(changed) = selection::select_other_machine(player, usize::from(index)) {
+        return changed;
+    }
     let Some(container) = opened_machine(player) else {
         return false;
     };
@@ -1446,12 +1475,16 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     finish_packaged_recipe,
     smithing_menu_ingredient,
     register_native_serializer,
+    recipe_catalog: catalog::recipe_catalog,
+    register_native_serializer_exact,
+    menu_context,
 };
 
 pub struct NativeRegistration {
     serializer: String,
     anchor: String,
     callback: abi::CraftingMatchFn,
+    exact_remainders: bool,
 }
 
 static NATIVE_SERIALIZERS: LazyLock<RwLock<HashMap<String, NativeRegistration>>> =
@@ -1462,6 +1495,27 @@ unsafe extern "C" fn register_native_serializer(
     serializer: Str,
     anchor: Str,
     callback: abi::CraftingMatchFn,
+) -> i32 {
+    // SAFETY: the registration and both strings are borrowed for the call.
+    unsafe { stage_native_serializer(reg, serializer, anchor, callback, false) }
+}
+
+unsafe extern "C" fn register_native_serializer_exact(
+    reg: abi::Reg,
+    serializer: Str,
+    anchor: Str,
+    callback: abi::CraftingMatchFn,
+) -> i32 {
+    // SAFETY: the registration and both strings are borrowed for the call.
+    unsafe { stage_native_serializer(reg, serializer, anchor, callback, true) }
+}
+
+unsafe fn stage_native_serializer(
+    reg: abi::Reg,
+    serializer: Str,
+    anchor: Str,
+    callback: abi::CraftingMatchFn,
+    exact_remainders: bool,
 ) -> i32 {
     if serializer.len > 256 || anchor.len > 256 {
         return abi::code::INVALID_DEFINITION;
@@ -1505,6 +1559,7 @@ unsafe extern "C" fn register_native_serializer(
         serializer: serializer.into(),
         anchor: anchor.into(),
         callback,
+        exact_remainders,
     });
     abi::code::OK
 }
@@ -1544,7 +1599,7 @@ fn match_native(
     {
         return None;
     }
-    let (anchor, callback) = {
+    let (anchor, callback, exact_remainders) = {
         let serializers = NATIVE_SERIALIZERS
             .read()
             .unwrap_or_else(PoisonError::into_inner);
@@ -1554,7 +1609,7 @@ fn match_native(
         } else {
             Some(Item::from_registry_key(&entry.anchor)?)
         };
-        (anchor, entry.callback)
+        (anchor, entry.callback, entry.exact_remainders)
     };
     let grid: Vec<_> = (0..inventory.size())
         .map(|slot| inventory.get_stack(slot))
@@ -1581,7 +1636,7 @@ fn match_native(
         )
     }
     .then_some(())?;
-    decode_finished(out, grid.len())
+    decode_finished(out, grid.len(), exact_remainders)
 }
 
 fn encode_grid_stack(stack: &ItemStack) -> Option<bytes::Bytes> {
@@ -1592,7 +1647,11 @@ fn encode_grid_stack(stack: &ItemStack) -> Option<bytes::Bytes> {
     (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
 }
 
-fn decode_finished(out: crate::native::Returned, len: usize) -> Option<RecipeResult> {
+fn decode_finished(
+    out: crate::native::Returned,
+    len: usize,
+    exact_remainders: bool,
+) -> Option<RecipeResult> {
     let mut finished = None;
     let mut remainders = vec![None; len];
     for (key, raw) in out {
@@ -1606,6 +1665,12 @@ fn decode_finished(out: crate::native::Returned, len: usize) -> Option<RecipeRes
             return None;
         }
         *target = Some(stack);
+    }
+    if exact_remainders {
+        for remainder in &mut remainders {
+            // An explicit empty stack suppresses the ingredient's native remainder.
+            remainder.get_or_insert_with(|| ItemStack::EMPTY.clone());
+        }
     }
     Some(RecipeResult::from_finished_stack(finished?, remainders))
 }
@@ -1780,7 +1845,8 @@ mod placement_tests {
     fn native_recipe_results_keep_positioned_remainders_and_reject_duplicate_outputs() {
         let output = saved_stack(&ItemStack::new(1, &Item::PAPER)).unwrap();
         let bowl = saved_stack(&ItemStack::new(1, &Item::BOWL)).unwrap();
-        let matched = decode_finished(vec![(0, output.clone()), (4, bowl.clone())], 4).unwrap();
+        let matched =
+            decode_finished(vec![(0, output.clone()), (4, bowl.clone())], 4, false).unwrap();
         assert_eq!(matched.to_item_stack().item, &Item::PAPER);
         let stick = ItemStack::new(1, &Item::STICK);
         assert!(matched.remaining_item_for_slot(0, &stick).is_none());
@@ -1788,8 +1854,28 @@ mod placement_tests {
             matched.remaining_item_for_slot(3, &stick).unwrap().item,
             &Item::BOWL
         );
-        assert!(decode_finished(vec![(0, output.clone()), (0, output.clone())], 4).is_none());
-        assert!(decode_finished(vec![(0, output), (5, bowl)], 4).is_none());
+        assert!(
+            decode_finished(vec![(0, output.clone()), (0, output.clone())], 4, false).is_none()
+        );
+        assert!(decode_finished(vec![(0, output), (5, bowl)], 4, false).is_none());
+    }
+
+    #[test]
+    fn exact_native_remainders_suppress_default_container_items() {
+        let output = saved_stack(&ItemStack::new(1, &Item::PAPER)).unwrap();
+        let bucket = ItemStack::new(1, &Item::WATER_BUCKET);
+        let inherited = decode_finished(vec![(0, output.clone())], 1, false).unwrap();
+        let exact = decode_finished(vec![(0, output)], 1, true).unwrap();
+        assert_eq!(
+            inherited.remaining_item_for_slot(0, &bucket).unwrap().item,
+            &Item::BUCKET
+        );
+        assert!(
+            exact
+                .remaining_item_for_slot(0, &bucket)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

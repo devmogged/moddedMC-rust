@@ -35,6 +35,7 @@ struct Settings {
     emu_pants_dodge_chance: f64,
     mungus_biome_transformation_type: u8,
     fish_oil_meme: bool,
+    lava_bottle_enabled: bool,
     #[serde(deserialize_with = "worm_damage_modifier")]
     void_worm_damage_modifier: f64,
     void_worm_summonable: bool,
@@ -75,6 +76,7 @@ impl Default for Settings {
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
             fish_oil_meme: true,
+            lava_bottle_enabled: true,
             void_worm_damage_modifier: 1.,
             void_worm_summonable: true,
             void_worm_spawn_dimensions: vec!["minecraft:the_end".into()],
@@ -142,6 +144,10 @@ pub fn void_worm_max_health() -> f64 {
 
 pub fn void_worm_damage_modifier() -> f64 {
     with_settings(|s| s.void_worm_damage_modifier)
+}
+
+pub fn lava_bottle_enabled() -> bool {
+    with_settings(|s| s.lava_bottle_enabled)
 }
 
 pub fn neutral_bone_serpents() -> bool {
@@ -494,28 +500,33 @@ mod tests {
     }
 
     #[test]
-    fn void_worm_summon_respects_enabled_dimensions_and_health() {
+    fn void_worm_summon_setting_controls_dimensions_and_health() {
+        let parse = |json| serde_json::from_value::<Settings>(json).unwrap();
         let defaults = Settings::default();
         assert_eq!(
             worm_summon_health(&defaults, "minecraft:the_end"),
             Some(160.)
         );
         assert_eq!(worm_summon_health(&defaults, "minecraft:overworld"), None);
-        let configured: Settings = serde_json::from_value(serde_json::json!({
+
+        let configured = parse(serde_json::json!({
             "voidWormSpawnDimensions": ["minecraft:overworld"],
-            "voidWormMaxHealth": 230
-        }))
-        .unwrap();
+            "voidWormMaxHealth": 200,
+        }));
         assert_eq!(worm_summon_health(&configured, "minecraft:the_end"), None);
         assert_eq!(
             worm_summon_health(&configured, "minecraft:overworld"),
-            Some(230.)
+            Some(200.)
         );
-        let disabled = Settings {
-            void_worm_summonable: false,
-            ..configured
-        };
-        assert_eq!(worm_summon_health(&disabled, "minecraft:overworld"), None);
+
+        let disabled = parse(serde_json::json!({"voidWormSummonable": false}));
+        assert_eq!(worm_summon_health(&disabled, "minecraft:the_end"), None);
+        for value in [-1., 1_000_001.] {
+            assert!(
+                serde_json::from_value::<Settings>(serde_json::json!({"voidWormMaxHealth": value}))
+                    .is_err()
+            );
+        }
     }
 
     #[test]

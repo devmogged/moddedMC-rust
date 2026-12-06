@@ -1,8 +1,13 @@
 //! Additional items from Alex's Mobs 1.22.9.
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::World,
+    effects,
+    entities::Entity,
+    equipment,
     items::{self, Item},
+    mobs,
 };
 
 pub const GLOVE: &str = "alexsmobs:falconry_glove";
@@ -28,9 +33,60 @@ fn shield_defaults() -> Result<Vec<u8>, RegistrationError> {
     .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let equipment = equipment::require()?;
+    equipment.require_blocking_hurt()?;
+    equipment.require_blocking_use_duration()?;
+    effects::require()?.require_effect_flags()?;
+    Ok(())
+}
+
+fn shield_bleeds(distance_squared: f64, already_bleeding: bool) -> bool {
+    distance_squared <= 16. && !already_bleeding
+}
+
+fn shield_air(air: i32) -> i32 {
+    air.saturating_add(150).min(300)
+}
+
+// ServerEvents.java:740?757. The native hurt hook identifies the active hand
+// and applies extra wear through the same durability path as normal blocking.
+fn shield_hurt(
+    _: World<'_>,
+    _: &str,
+    defender: Entity<'_>,
+    attacker: Option<Entity<'_>>,
+    _: bool,
+    _: &str,
+    _: f32,
+) -> i32 {
+    let (Some(attacker), Ok(mobs), Ok(effects)) = (attacker, mobs::require(), effects::require())
+    else {
+        return 0;
+    };
+    if mobs.health(attacker).is_none() {
+        return 0;
+    }
+    let bleed = attacker.view().zip(defender.view()).is_some_and(|(a, d)| {
+        let distance_squared = a
+            .position
+            .into_iter()
+            .zip(d.position)
+            .map(|(a, d)| (a - d).powi(2))
+            .sum();
+        shield_bleeds(
+            distance_squared,
+            effects.has_effect(attacker, super::frilled_shark::BLEED) != Some(false),
+        ) && attacker.add_effect(super::frilled_shark::BLEED, 60, 2, false, true)
+    });
+    let air = defender.water_contact().is_some_and(|(body, _, _)| body)
+        && defender
+            .air_supply()
+            .is_some_and(|air| defender.set_air_supply(shield_air(air)));
+    i32::from(bleed || air)
+}
+
 fn register_shield(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    // Use the native shield carrier for blocking and damage. The Java attack
-    // event also needs the live used stack and attacker before defenses.
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
@@ -42,7 +98,10 @@ fn register_shield(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/shield",
             },
             &shield_defaults()?,
-        )
+        )?;
+    let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    equipment.blocking_use_duration(reg, SHIELD, 72000)?;
+    equipment.on_blocking_hurt(reg, SHIELD, shield_hurt)
 }
 
 fn durable(max: i32, rarity: &str) -> [(String, Value); 4] {
@@ -144,7 +203,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     moddedmc_api::stacks::require_ground_entities()
         .map_err(missing)?
-        .on_tick_below(reg, WORM, -60, super::void_worm::summon_from_drop)?;
+        .on_item_tick(
+            reg,
+            WORM,
+            super::void_worm::SUMMON_BELOW_Y,
+            super::void_worm::summon_from_item,
+        )?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
@@ -269,6 +333,17 @@ mod tests {
         )));
         assert!(commit_locator_use(false, || true));
         assert!(!commit_locator_use(false, || false));
+    }
+
+    #[test]
+    fn shield_retaliation_checks_range_and_preserves_existing_bleed() {
+        assert!(shield_bleeds(16., false));
+        assert!(!shield_bleeds(16.01, false));
+        assert!(!shield_bleeds(1., true));
+        assert_eq!(shield_air(-10), 140);
+        assert_eq!(shield_air(149), 299);
+        assert_eq!(shield_air(151), 300);
+        assert_eq!(shield_air(300), 300);
     }
 
     #[test]

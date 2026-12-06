@@ -204,6 +204,7 @@ fn poison_allowed(world: World<'_>, mob: Entity<'_>, id: i32) -> bool {
 }
 
 const BREATH_STARTUP: u64 = 17;
+const BREATH_LOOP_TICKS: u32 = 800;
 const ORB_READY_TICKS: u64 = 13;
 // VolitansPoisonBallAbility.java:104-123 counts the shoot cue tick as release tick 1.
 const ORB_RELEASE_TICK_OFFSET: u64 = 7;
@@ -230,6 +231,11 @@ fn breath_duration() -> u64 {
     BREATH_STARTUP
         + (crate::dragon_config::extra("volitans", "breath_active_ticks_max", 240.0).round() as u64)
             .clamp(1, 1200)
+}
+
+fn breath_loop_due(age: u64) -> bool {
+    age.checked_sub(BREATH_STARTUP)
+        .is_some_and(|ticks| ticks.is_multiple_of(u64::from(BREATH_LOOP_TICKS)))
 }
 
 fn drain_breath(s: &mut Saved, drain: f32, _poison: bool) -> bool {
@@ -1364,14 +1370,6 @@ fn sound_cue(event: &str) -> (&str, Option<u32>) {
         "roar" => ("roar", Some(100)),
         "roar_air_water" => ("roar_air_water", Some(60)),
         "slamming" => ("slamming", Some(90)),
-        "bite" | "horn_gore" => (event, Some(30)),
-        "claws" => (event, Some(26)),
-        "breath_start" => (event, Some(20)),
-        "breath_end" => (event, Some(50)),
-        "poison_ball_ready" => (event, Some(25)),
-        "poison_ball_shoot" => (event, Some(52)),
-        "enter_burrow" => (event, Some(60)),
-        "burrow_exit" => (event, Some(100)),
         _ => (event, None),
     }
 }
@@ -1385,34 +1383,51 @@ fn sound(world: World<'_>, mob: Entity<'_>, event: &str, volume: f32) {
             "minecraft:entity.ender_dragon.growl".into()
         };
         if cfg!(feature = "original-assets") {
-            if event == "breath_end" {
-                e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
-            }
             if let Some(duration) = tracked_duration {
-                let pitch = if matches!(
-                    event,
-                    "breath_start" | "breath_end" | "enter_burrow" | "burrow_exit" | "claws"
-                ) {
-                    0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08
-                } else {
-                    1.0
-                };
                 e.start_entity_audio(
                     world,
                     mob.id(),
                     &id,
                     SOUND_NEUTRAL,
                     volume,
-                    pitch,
+                    1.0,
                     duration,
                     false,
                 );
                 return;
             }
-            if event == "breathing" {
-                // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
-                e.start_entity_audio(world, mob.id(), &id, SOUND_NEUTRAL, 1.4, 1.0, 800, true);
-                return;
+            match event {
+                "breathing" => {
+                    // VolitansBreathLoopSound's 800-tick segment, stopped on ability end.
+                    e.start_entity_audio(
+                        world,
+                        mob.id(),
+                        &id,
+                        SOUND_NEUTRAL,
+                        1.4,
+                        1.0,
+                        BREATH_LOOP_TICKS,
+                        true,
+                    );
+                    return;
+                }
+                "breath_end" => {
+                    e.stop_entity_audio(world, mob.id(), "saintsdragons:volitans_breathing");
+                    // The same randomized moving cue as breath_start.
+                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
+                    crate::audio::moving(world, mob, &id, volume, pitch);
+                    return;
+                }
+                "breath_start" | "enter_burrow" | "burrow_exit" | "claws" => {
+                    let pitch = 0.96 + crate::ai::random(1 << 24) as f32 / (1 << 24) as f32 * 0.08;
+                    crate::audio::moving(world, mob, &id, volume, pitch);
+                    return;
+                }
+                "bite" | "horn_gore" | "poison_ball_ready" | "poison_ball_shoot" => {
+                    crate::audio::moving(world, mob, &id, volume, 1.0);
+                    return;
+                }
+                _ => {}
             }
         }
         e.play_sound(world, v.position, &id, SOUND_NEUTRAL, volume, 1.0);
@@ -1486,12 +1501,60 @@ fn ground_at(
 }
 
 // VolitansBurrowAbility uses ordinary, non-forced server particle delivery.
-const BURROW_DUST_RANGE: f32 = 32.0;
+const BURROW_PARTICLE_RANGE: f32 = 32.0;
+
+fn sees_burrow_particle(player: [f64; 3], at: [f64; 3]) -> bool {
+    let block_center = player.map(|coordinate| coordinate.floor() + 0.5);
+    length_squared(offset(block_center, at)) < f64::from(BURROW_PARTICLE_RANGE).powi(2)
+}
+
+fn burrow_viewers(world: World<'_>) -> Vec<(i32, [f64; 3])> {
+    let Some(entities) = ENTITIES.get() else {
+        return Vec::new();
+    };
+    entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities
+                .with_entity(world, id, |player| {
+                    player.view().map(|view| (id, view.position))
+                })
+                .flatten()
+        })
+        .collect()
+}
+
+fn burrow_debris(
+    effects: moddedmc_api::effects::Effects,
+    world: World<'_>,
+    viewers: &[(i32, [f64; 3])],
+    state: u32,
+    at: [f64; 3],
+    motion: [f64; 3],
+    (speed, count): (f32, u32),
+) {
+    for &(viewer, position) in viewers {
+        if sees_burrow_particle(position, at) {
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                at,
+                motion,
+                speed,
+                count,
+                ParticleOption::Block(state),
+                Some(viewer),
+            );
+        }
+    }
+}
 
 fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], delta: [f64; 3]) {
     let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else {
         return;
     };
+    let viewers = burrow_viewers(world);
     let forward = unit([delta[0], 0.0, delta[2]]);
     let side = [-forward[2], 0.0, forward[0]];
     let speed = (delta[0].hypot(delta[2]) * 0.08).min(0.35);
@@ -1506,15 +1569,14 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
         ];
         let vx = -forward[0] * speed + side[0] * (random() - 0.5) * 0.2;
         let vz = -forward[2] * speed + side[2] * (random() - 0.5) * 0.2;
-        e.particles_with_options(
+        burrow_debris(
+            *e,
             world,
-            "minecraft:block",
+            &viewers,
+            state,
             at,
             [vx, 0.08 + random() * 0.14, vz],
-            0.0,
-            1,
-            ParticleOption::Block(state),
-            None,
+            (0.0, 1),
         );
     }
     crate::particles::dragon_dust(
@@ -1523,7 +1585,7 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
         [2.1, 0.12, 2.1],
         0.03,
         8,
-        BURROW_DUST_RANGE,
+        BURROW_PARTICLE_RANGE,
     );
 }
 
@@ -1592,24 +1654,20 @@ fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) 
     let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else {
         return;
     };
+    let viewers = if late {
+        Vec::new()
+    } else {
+        burrow_viewers(world)
+    };
     burrow_exit_particles(
         late,
         || crate::ai::random(1 << 24) as f64 / (1 << 24) as f64,
         |block, at, velocity| {
             let at = add(center, at);
             if block {
-                e.particles_with_options(
-                    world,
-                    "minecraft:block",
-                    at,
-                    velocity,
-                    1.0,
-                    0,
-                    ParticleOption::Block(state),
-                    None,
-                );
+                burrow_debris(*e, world, &viewers, state, at, velocity, (1.0, 0));
             } else {
-                crate::particles::dragon_dust(world, at, velocity, 1.0, 0, BURROW_DUST_RANGE);
+                crate::particles::dragon_dust(world, at, velocity, 1.0, 0, BURROW_PARTICLE_RANGE);
             }
         },
     );
@@ -2513,7 +2571,6 @@ fn run_action(
                 if age == BREATH_STARTUP {
                     refresh_breath(&mut s, time, a.poison);
                     learning::release(mob);
-                    sound(world, mob, "breathing", 2.0);
                 }
                 let origin = breath_origin(mob, v, v.head_yaw, v.pitch);
                 let aim = learning::predict(mob, 1.0, 2.0)
@@ -2544,6 +2601,9 @@ fn run_action(
                     rt.breath_end_until = tick_count() + 14;
                     sound(world, mob, "breath_end", 2.0);
                     return false;
+                }
+                if breath_loop_due(age) {
+                    sound(world, mob, "breathing", 2.0);
                 }
                 touch_breath(&mut s, time, a.poison);
                 save(mob, &s);
@@ -3535,13 +3595,15 @@ fn run_rider_action(
                 let mut s = saved(mob);
                 if age == BREATH_STARTUP {
                     refresh_breath(&mut s, now(world), a.poison);
-                    sound(world, mob, "breathing", 2.0);
                 }
                 let can_continue = drain_breath(&mut s, breath_drain(), a.poison);
                 touch_breath(&mut s, now(world), a.poison);
                 save(mob, &s);
                 if !can_continue {
                     return false;
+                }
+                if breath_loop_due(age) {
+                    sound(world, mob, "breathing", 2.0);
                 }
                 if let Some(tick) = breath_emission_tick(mob.age(), tick_count()) {
                     rt.emit_breath(
@@ -4811,20 +4873,12 @@ mod tests {
     }
 
     #[test]
-    fn attack_cues_keep_the_released_moving_audio_lifetimes() {
-        for (event, duration) in [
-            ("bite", 30),
-            ("horn_gore", 30),
-            ("claws", 26),
-            ("breath_start", 20),
-            ("breath_end", 50),
-            ("poison_ball_ready", 25),
-            ("poison_ball_shoot", 52),
-            ("enter_burrow", 60),
-            ("burrow_exit", 100),
-        ] {
-            assert_eq!(sound_cue(event), (event, Some(duration)), "{event}");
-        }
+    fn breath_loop_renews_on_release_segment_boundaries() {
+        assert!(!breath_loop_due(16));
+        assert!(breath_loop_due(17));
+        assert!(!breath_loop_due(816));
+        assert!(breath_loop_due(817));
+        assert!(!breath_loop_due(818));
     }
 
     #[test]
@@ -5221,6 +5275,15 @@ mod tests {
         assert_eq!(state.ready[Attack::Burrow as usize], 180);
         assert_eq!(state.rider_ready[Attack::Burrow as usize], 416);
         assert_eq!(state.cadence, 376);
+    }
+
+    #[test]
+    fn burrow_debris_range_uses_the_viewers_block_center() {
+        let at = [0.5, 0.5, 0.5];
+        assert!(sees_burrow_particle([31.99, 0.0, 0.0], at));
+        assert!(!sees_burrow_particle([32.0, 0.0, 0.0], at));
+        assert!(!sees_burrow_particle([-31.01, 0.0, 0.0], at));
+        assert!(!sees_burrow_particle([24.0, 24.0, 0.0], at));
     }
 
     #[test]

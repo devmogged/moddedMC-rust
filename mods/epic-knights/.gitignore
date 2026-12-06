@@ -2,3 +2,15 @@
 /resources/assets/magistuarmory/moddedmc/display_parts.json
 /resources/assets/magistuarmory/models/item/moddedmc/pavise/
 /resources/assets/magistuarmory/textures/block/moddedmc/pavise/
+/resources/assets/magistuarmory/lang/
+/resources/assets/magistuarmory/equipment/
+/resources/assets/magistuarmory/moddedmc/item_definitions/
+/resources/assets/magistuarmory/moddedmc/local_client_assets.json
+/resources/assets/magistuarmory/moddedmc/local_equipment.json
+/resources/assets/magistuarmory/models/item/
+/resources/assets/magistuarmory/textures/entity/banner/
+/resources/assets/magistuarmory/textures/entity/equipment/
+/resources/assets/magistuarmory/textures/entity/shield/
+/resources/assets/magistuarmory/textures/item/
+/resources/assets/magistuarmory/textures/mob_effect/
+/__pycache__/

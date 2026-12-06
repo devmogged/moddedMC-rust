@@ -11,6 +11,7 @@ mod damage;
 mod dockyard;
 mod leash;
 mod name_tag;
+mod npc_helm;
 mod placement;
 mod rider_actions;
 mod seats;
@@ -57,7 +58,7 @@ struct Interfaces {
     entities: Entities,
     mobs: Mobs,
     tags: moddedmc_api::tags::Tags,
-    physics: moddedmc_api::mobs::MobPhysics,
+    boat_physics: moddedmc_api::boat_physics::BoatPhysics,
     mob_ai: MobAi,
     interaction: Interaction,
     items: Items,
@@ -217,7 +218,7 @@ impl Mod for SmallShips {
             entities,
             mobs,
             tags: moddedmc_api::tags::require()?,
-            physics: moddedmc_api::mobs::require_physics()?,
+            boat_physics: moddedmc_api::boat_physics::require()?,
             mob_ai: mob_ai::require()?,
             interaction,
             items: items::require()?,
@@ -273,6 +274,11 @@ impl Mod for SmallShips {
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
         api.leashes.on_shear(registry, leash::KEY, leash::shear)?;
+        moddedmc_api::services::ship_operator::publish(
+            registry,
+            npc_helm::vessel,
+            npc_helm::request,
+        )?;
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
@@ -913,6 +919,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 current_seats(api, event.world, actor.entity).and_then(|(_, driver)| driver);
             helm = driver;
             let locked = dockyard::working(event.world, actor.entity);
+            let sail = npc_helm::take(event.world, actor, driver);
             let input = driver.filter(|_| !locked).and_then(|rider| {
                 api.entities.with_entity(event.world, rider, |p| {
                     // An NPC's submitted frame expires after one tick.
@@ -962,6 +969,9 @@ fn actor_event(event: Event<'_>) -> bool {
                 }
                 (motion, None)
             } else {
+                if let Some(setting) = sail {
+                    ship.sail = setting;
+                }
                 let step = ship.advance_with_cargo(
                     input,
                     installed,
@@ -1800,6 +1810,18 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
         return;
     };
+    // Vanilla boat acceleration is simulated by the driving companion.
+    if time.is_multiple_of(8) && api.effects.require_boat_acceleration().is_ok() {
+        let config = config::get();
+        if config.vanilla_boat_slowdown_enable && config.vanilla_boat_speed_factor < 1.0 {
+            for id in api.entities.players(world) {
+                api.entities.with_entity(world, id, |player| {
+                    api.effects
+                        .boat_acceleration(player, config.vanilla_boat_speed_factor as f32);
+                });
+            }
+        }
+    }
     // Actor ticks acquire the ship lock before publishing new shots. Do not
     // hold the shot map lock while damage acquires the ship lock.
     let shots: Vec<_> = SHOTS

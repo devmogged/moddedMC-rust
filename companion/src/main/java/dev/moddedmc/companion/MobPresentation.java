@@ -22,9 +22,13 @@ public final class MobPresentation {
     private static final int MAX_PACKET = 1024;
     private static final long LEASE = 60;
     private static final Map<Integer, Timed> STATES = new HashMap<>();
+    private static final Map<Integer, State> FALLBACKS = new HashMap<>();
     private static ClientLevel level;
 
-    public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, long age) {}
+    public record Fallback(int entity, UUID uuid) {}
+
+    public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
+                        long age, Fallback fallback) {}
     public record Horizontal(float yaw, boolean faceDown) {
         public static Horizontal of(Entity entity, State state) {
             if (state == null || !state.kind().equals(ACTOR_VISUAL)) return null;
@@ -55,7 +59,10 @@ public final class MobPresentation {
             if (state == null) return;
             var entity = level.getEntity(state.entity());
             if (entity != null && !entity.getUUID().equals(state.uuid())) return;
-            STATES.put(state.entity(), new Timed(state, level.getGameTime()));
+            var previous = STATES.put(state.entity(), new Timed(state, level.getGameTime()));
+            if (previous != null && previous.state().fallback() != null)
+                FALLBACKS.remove(previous.state().fallback().entity(), previous.state());
+            if (state.fallback() != null) FALLBACKS.put(state.fallback().entity(), state);
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             updateLevel(client);
@@ -64,8 +71,11 @@ public final class MobPresentation {
             STATES.entrySet().removeIf(pair -> {
                 var timed = pair.getValue();
                 var entity = level.getEntity(pair.getKey());
-                return now - timed.received() > LEASE
+                boolean expired = now - timed.received() > LEASE
                         || (entity != null && (entity.isRemoved() || !entity.getUUID().equals(timed.state().uuid())));
+                if (expired && timed.state().fallback() != null)
+                    FALLBACKS.remove(timed.state().fallback().entity(), timed.state());
+                return expired;
             });
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clear());
@@ -80,6 +90,7 @@ public final class MobPresentation {
 
     private static void clear() {
         STATES.clear();
+        FALLBACKS.clear();
         level = null;
     }
 
@@ -92,7 +103,21 @@ public final class MobPresentation {
         long elapsed = Math.max(0, level.getGameTime() - timed.received());
         if (elapsed > LEASE) return null;
         var state = timed.state();
-        return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(), state.age() + elapsed);
+        return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
+                state.overlay(), state.age() + elapsed, state.fallback());
+    }
+
+    public static boolean replacesFallback(Entity display) {
+        updateLevel(Minecraft.getInstance());
+        if (level == null || !Companion.negotiated() || !(display instanceof net.minecraft.world.entity.Display.BlockDisplay))
+            return false;
+        var link = FALLBACKS.get(display.getId());
+        if (link == null || !display.getUUID().equals(link.fallback().uuid())) return false;
+        var projectile = level.getEntity(link.entity());
+        if (!(projectile instanceof net.minecraft.world.entity.Interaction)
+                || !link.uuid().equals(projectile.getUUID())) return false;
+        var state = state(projectile);
+        return state != null && MobModels.hasProjectileModel(state);
     }
 
     static State decode(byte[] bytes) {
@@ -105,9 +130,20 @@ public final class MobPresentation {
             var kind = Identifier.tryParse(data.get("kind").getAsString());
             var pose = data.get("pose").getAsString();
             var variant = data.get("variant").getAsString();
+            var overlay = data.has("overlay") ? data.get("overlay").getAsString() : "";
             long age = data.get("age").getAsLong();
-            if (entity < 0 || kind == null || !name(pose) || !name(variant) || age < 0 || age > 0xffffffffL) return null;
-            return new State(entity, uuid, kind, pose, variant, age);
+            if (entity < 0 || kind == null || !name(pose) || !name(variant) || !name(overlay)
+                    || age < 0 || age > 0xffffffffL) return null;
+            Fallback fallback = null;
+            var rawFallback = data.get("fallback");
+            if (rawFallback != null && !rawFallback.isJsonNull()) {
+                var pair = rawFallback.getAsJsonArray();
+                if (pair.size() != 2) return null;
+                int id = pair.get(0).getAsInt();
+                if (id < 0 || id == entity) return null;
+                fallback = new Fallback(id, UUID.fromString(pair.get(1).getAsString()));
+            }
+            return new State(entity, uuid, kind, pose, variant, overlay, age, fallback);
         } catch (RuntimeException ignored) {
             return null;
         }

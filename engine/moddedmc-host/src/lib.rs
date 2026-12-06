@@ -14,6 +14,9 @@ mod block_displays;
 mod block_entity_presentation;
 mod block_output;
 mod block_tooltips;
+mod boat_physics;
+mod brewing;
+mod client_presentation;
 mod companion;
 mod console;
 mod container_loot;
@@ -33,8 +36,10 @@ mod custom_effects;
 mod dimension_destinations;
 mod effects;
 mod enchantments;
+mod energy_world;
 mod entities;
 mod equipment;
+mod falling_blocks;
 mod fluid_world;
 mod interaction;
 mod interfaces;
@@ -45,6 +50,7 @@ mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
 mod menu_checkpoint;
+mod merchant_screen;
 mod mob_ai;
 mod mob_presentation;
 mod mobs;
@@ -71,6 +77,7 @@ mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod world_lifecycle;
 mod world_points;
 mod worldgen_biomes;
 mod worldgen_configured_features;
@@ -193,6 +200,7 @@ pub struct Staging<'a> {
     commands: Vec<(String, String, u64)>,
     command_trees: Vec<interfaces::CommandTree>,
     on_stopping: Option<abi::StopCallback>,
+    on_started: Option<abi::StopCallback>,
     on_player_join: Option<abi::PlayerJoinCallback>,
     on_config_reload: Option<abi::ConfigReloadCallback>,
     on_first_strike: Option<abi::FirstStrikeFn>,
@@ -201,6 +209,7 @@ pub struct Staging<'a> {
     content_hooks: content::Hooks,
     mobs: Vec<mobs::Registration>,
     villager_work: Option<abi::VillagerWorkFn>,
+    world_lifecycle: Option<abi::WorldLifecycleCallbacks>,
     mob_ai: std::collections::BTreeMap<String, mob_ai::TypeAi>,
     criterion_triggers: Vec<String>,
     custom_statistics: Vec<String>,
@@ -244,6 +253,7 @@ pub struct Staging<'a> {
     crafting_finishers: Vec<crafting::FinisherRegistration>,
     native_crafting: Vec<crafting::NativeRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
+    brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
     enchantment_support: Vec<enchantments::Support>,
 }
@@ -334,6 +344,9 @@ pub fn attach(server: &Arc<Server>) {
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     interaction::attach_pre_mine(server);
+    let _ = pumpkin_core::entity::projectile::install_controlled_projectile_resume(
+        projectile_world::resume,
+    );
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
     let _ = pumpkin_core::entity::item::install_item_explosion_immunity(
@@ -360,6 +373,7 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
     custom_effects::attach(server);
+    inventory_menu::presentation::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
@@ -467,6 +481,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     install_commands(server);
     interfaces::watch_shutdown(server);
+    content::attach_active_entity_tick_end(server);
     stats::attach(server);
     live_stats::attach(server);
 }
@@ -645,6 +660,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
         Box::pin(async move {
             if event.tick <= 1 {
                 register_legacy_mods(server);
+                interfaces::server_started();
             }
             console::run_queued(server);
             mob_ai::journal_pending_deaths();
@@ -706,6 +722,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         commands,
         command_trees,
         on_stopping,
+        on_started,
         on_player_join,
         on_config_reload,
         on_first_strike,
@@ -714,6 +731,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         content_hooks,
         mobs,
         villager_work,
+        world_lifecycle,
         ai,
         criterion_triggers,
         custom_statistics,
@@ -757,6 +775,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         crafting_finishers,
         native_crafting,
         custom_effects,
+        brewing,
         trade_compost,
         enchantment_support,
     ) = {
@@ -770,6 +789,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             commands: Vec::new(),
             command_trees: Vec::new(),
             on_stopping: None,
+            on_started: None,
             on_player_join: None,
             on_config_reload: None,
             on_first_strike: None,
@@ -778,6 +798,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content_hooks: content::Hooks::default(),
             mobs: Vec::new(),
             villager_work: None,
+            world_lifecycle: None,
             mob_ai: std::collections::BTreeMap::new(),
             criterion_triggers: Vec::new(),
             custom_statistics: Vec::new(),
@@ -821,6 +842,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             crafting_finishers: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),
+            brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
             enchantment_support: Vec::new(),
         };
@@ -832,6 +854,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.commands,
             staging.command_trees,
             staging.on_stopping,
+            staging.on_started,
             staging.on_player_join,
             staging.on_config_reload,
             staging.on_first_strike,
@@ -840,6 +863,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.content_hooks,
             staging.mobs,
             staging.villager_work,
+            staging.world_lifecycle,
             staging.mob_ai,
             staging.criterion_triggers,
             staging.custom_statistics,
@@ -883,6 +907,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.crafting_finishers,
             staging.native_crafting,
             staging.custom_effects,
+            staging.brewing,
             staging.trade_compost,
             staging.enchantment_support,
         )
@@ -916,6 +941,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_stopping {
         interfaces::register_stopping(callback);
     }
+    if let Some(callback) = on_started {
+        interfaces::register_started(callback);
+    }
     if let Some(callback) = on_player_join {
         interfaces::register_join(callback);
     }
@@ -925,9 +953,11 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_first_strike {
         effects::register_first_strike(callback);
     }
-    content::register(mod_idx, definitions, content_items, content_hooks);
+    projectile_world::commit_resume(module.id, content_hooks.projectile_resume);
+    content::register(mod_idx, definitions, content_items, &content_hooks);
     mobs::register(module.id, mobs);
     mobs::register_villager_work(villager_work);
+    world_lifecycle::commit(world_lifecycle);
     mob_ai::register(ai);
     for id in criterion_triggers {
         let _ = pumpkin_core::entity::player::advancement::trigger::register_custom_trigger(&id);
@@ -970,6 +1000,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     crafting::register_finishers(module.id, crafting_finishers);
     crafting::register_native_serializers(native_crafting);
     custom_effects::commit(custom_effects);
+    brewing::commit(brewing);
     trade_compost::commit(trade_compost);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {

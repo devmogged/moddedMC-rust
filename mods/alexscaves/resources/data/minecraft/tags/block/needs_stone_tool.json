@@ -26,6 +26,20 @@
     "alexscaves:abyssmarine_slab",
     "alexscaves:abyssmarine_wall",
     "alexscaves:amber",
-    "alexscaves:waste_drum"
+    "alexscaves:waste_drum",
+    "alexscaves:primal_magma",
+    "alexscaves:tube_worm",
+    "alexscaves:fissure_primal_magma",
+    "alexscaves:volcanic_core",
+    "alexscaves:metal_rebar",
+    "alexscaves:metal_scaffolding",
+    "alexscaves:hologram_projector",
+    "alexscaves:quarry",
+    "alexscaves:metal_barrel",
+    "alexscaves:rusty_barrel",
+    "alexscaves:rusty_rebar",
+    "alexscaves:rusty_scaffolding",
+    "alexscaves:abyssal_altar",
+    "alexscaves:copper_valve"
   ]
 }

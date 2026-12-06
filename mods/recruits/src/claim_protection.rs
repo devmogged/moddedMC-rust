@@ -103,6 +103,14 @@ fn permits(world: World<'_>, entity: Entity<'_>, pos: Pos, action: Action) -> bo
 
 /// Recheck the commander's permission immediately before an autonomous debit.
 pub(crate) fn upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> bool {
+    recruit_allowed(world, Some(owner), pos, Action::Interact)
+}
+
+pub(crate) fn recruit_break_allowed(world: World<'_>, owner: Option<[u8; 16]>, pos: Pos) -> bool {
+    recruit_allowed(world, owner, pos, Action::Break)
+}
+
+fn recruit_allowed(world: World<'_>, owner: Option<[u8; 16]>, pos: Pos, action: Action) -> bool {
     if !crate::config::claims().enabled || world.dimension_id() != Some("minecraft:overworld") {
         return true;
     }
@@ -115,13 +123,11 @@ pub(crate) fn upkeep_allowed(world: World<'_>, owner: [u8; 16], pos: Pos) -> boo
     let (Some(mobs), Some(entities)) = (MOBS.get(), crate::ENTITIES.get()) else {
         return false;
     };
-    let Some(id) = mobs.by_uuid(world, &owner) else {
+    let Some(id) = owner.and_then(|owner| mobs.by_uuid(world, &owner)) else {
         return false;
     };
     entities
-        .with_entity(world, id, |player| {
-            permits(world, player, pos, Action::Interact)
-        })
+        .with_entity(world, id, |player| permits(world, player, pos, action))
         .unwrap_or(false)
 }
 

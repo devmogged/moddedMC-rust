@@ -189,6 +189,51 @@ impl Effects {
         Ok(())
     }
 
+    pub fn require_food_effects(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, set_food_exhaustion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.food_effects",
+                version: 1,
+            })
+    }
+
+    /// Allow players with this effect to use ordinary food at full hunger.
+    /// The effect must have been registered in the same registration.
+    pub fn enable_full_hunger_food_use(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, enable_full_hunger_food_use))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the prefix checks the field and the registration and ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).enable_full_hunger_food_use).read())(registry.reg, s(id))
+        })
+    }
+
+    /// Read the natural regeneration gamerule in a player's world.
+    pub fn natural_regeneration(self, player: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, natural_regeneration))?;
+        // SAFETY: the prefix checks the field and the entity is borrowed for the call.
+        Some(unsafe { ((&raw const (*api).natural_regeneration).read())(player.raw()) })
+    }
+
+    /// Set a player's exhaustion without creating an exhaustion event.
+    pub fn set_food_exhaustion(self, player: Entity<'_>, exhaustion: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, set_food_exhaustion)) else {
+            return false;
+        };
+        // SAFETY: the prefix checks the field and the entity is borrowed for the call.
+        unsafe { ((&raw const (*api).set_food_exhaustion).read())(player.raw(), exhaustion) }
+    }
+
     /// Query either a vanilla or registered custom active effect.
     pub fn effect_instance(self, entity: Entity<'_>, id: &str) -> Option<EffectInstance> {
         let api = self.0.upto(offset_of!(abi::EffectsV1, effect_instance))?;
@@ -555,6 +600,33 @@ impl Effects {
     }
 
     /// Require native block explosions with an explicit damage type.
+    /// Publish a short viewer-only camera pose for the player's current mount.
+    pub fn mounted_view(self, player: Entity<'_>, action: &str, pose: abi::MountedView) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mounted_view)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; all arguments are borrowed.
+        unsafe { ((&raw const (*api).mounted_view).read())(player.raw(), action.into(), &pose) }
+    }
+
+    pub fn require_boat_acceleration(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, boat_acceleration))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.boat_acceleration",
+                version: 1,
+            })
+    }
+
+    pub fn boat_acceleration(self, player: Entity<'_>, factor: f32) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, boat_acceleration)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; the entity is borrowed.
+        unsafe { ((&raw const (*api).boat_acceleration).read())(player.raw(), factor) }
+    }
+
     pub fn require_block_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, block_explosion))
@@ -1292,6 +1364,45 @@ impl Effects {
     }
 
     /// Require the appended entity-sound callback.
+    pub fn require_block_break_sound(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, play_block_break_sound))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.play_block_break_sound",
+                version: 1,
+            })
+    }
+
+    /// Play the captured state's material break sound even if the block has since changed.
+    pub fn play_block_break_sound(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        state: u32,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, play_block_break_sound))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the world is borrowed.
+        unsafe {
+            ((&raw const (*api).play_block_break_sound).read())(
+                world.raw(),
+                abi::Vec3(position),
+                state,
+                source,
+                volume,
+                pitch,
+            )
+        }
+    }
+
     pub fn require_entity_sound(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EffectsV1, play_entity_sound))

@@ -22,7 +22,7 @@ The vanilla 26.3 item model selects between two compass range dispatches
 by the presence of the lodestone tracker component. The frame thresholds
 in the host's existing `compass_item_definition` already match those in
 both vanilla branches. The shared host now implements the following
-generic behavior in source; compilation and runtime verification are pending:
+generic behavior:
 
 1. Wrap the existing frame dispatch in a `minecraft:condition` with
    property `minecraft:has_component` and component
@@ -57,6 +57,8 @@ The host model-definition unit test checks the conditional property,
 component name, two target kinds and equality of all 33 frame entries.
 It does not substitute for checking the resource pack actually delivered
 to a stock client, or the actual presence of the component on the wire.
+The tracking client scenario in #2126 exercised the delivered items across
+reconnect and restart.
 
 ## Dimension catalog
 
@@ -101,9 +103,10 @@ plus one vanilla compass produces a fresh compass of the same mod type.
 The native resources already ship these recipes. A fresh result must not
 copy the input's custom data, damage, history or lodestone tracker.
 There is no upstream requirement for a damage-gated repair recipe.
-The stock dialog and result chat show remaining uses. The remaining
-presentation gap is graphical damage-bar projection without introducing
-vanilla breakage or alternate repair mechanics. Positive durability and
+The stock dialog and result chat show remaining uses. The companion projects
+wear onto the item bar without changing breakage or repair mechanics.
+The #2126 tracking scenario measured both wear bars after restart.
+Positive durability and
 independent same-ID stacks are verified in the coordinated protocol run;
 group exhaustion, search interruption, cancellation, and world transfer
 do not consume wear. Stock-grid repair produces a fresh blank compass.
@@ -140,14 +143,23 @@ teleport merely for creative status. `TeleportPacket` rechecks permission
 server-side and requires a found stack. It scans up/down from sea level
 for a two-block free space above a non-free block.
 
-The native port needs a permission query and a safe destination search
-with loaded/generated terrain. Use the exact held-stack identity and
-saved target dimension. Reject stale or unprivileged requests; do not
-expose the unconditional Player::teleport call as a public menu action.
-The source's fixed fallback Y=256 is not a safe default for arbitrary
-dimensions and should not be copied as if it were a verified landing.
-The mod-side `teleport::find_landing` selector is implemented and
-unit-tested: scan the sea-level-outwards column, prefer upward ties,
-require two dry collision-free cells on safe support, and return None
-if no valid landing exists. It is not exposed as an action without
-server-side permissions and a coherent generated-column snapshot.
+The native action rechecks the listed-operator or Nature named permission
+before acquiring a chunk lease and again before moving the player. It requires
+the exact compass in hand, in the saved target dimension. The engine scans
+outward from sea level for a dry standing position and refuses an unsafe or
+unavailable landing. The protocol fixture exercises both items, permission
+revocation, hand changes, and a target retained across restart.
+
+The dedicated server has no integrated singleplayer cheats context. The native
+action uses a dry, collision-checked landing on safe support instead of the
+source's permissive block check or fixed Y=256 fallback.
+
+## Exhausted searches
+
+The optimized seed-42 protocol scenarios verified both terminal results
+across process restart. `compasses-nature-exhaustion.txt` exhausted the
+one-sample Nature search, retained its zero-block radius and one sample,
+and had no tracker component. `compasses-absent.txt` exhausted Explorer's
+vanilla desert-pyramid search after a datapack placement override, retained
+a 12,500-block radius with no tracker, and then found the namespaced
+pyramid at the expected coordinates.

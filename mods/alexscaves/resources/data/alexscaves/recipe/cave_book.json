@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:book",
+    "alexscaves:cave_tablet",
+    "#forge:nuggets/gold"
+  ],
+  "result": {
+    "id": "alexscaves:cave_book"
+  }
+}

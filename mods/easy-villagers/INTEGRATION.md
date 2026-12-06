@@ -1,5 +1,60 @@
 # Easy Villagers integration — Wave 1
 
+## Remaining parity for issue #195
+
+1. **Station timing.** The integrated branches include Auto Trader and Breeder
+   tick-boundary handling and Iron Farm remainder preservation. Incubator and
+   Converter now update after each completed active tick. Incubator exports
+   on the first tick at adult age 21 with output space. Converter admits its
+   resident on the first eligible tick and finalizes from the completed timer.
+   Frozen steps and inactive intervals do not credit additional resident age.
+2. **Item and villager custody.** Recheck portable stations, capture decisions,
+   inventory withdrawals and managed Viewer checkpoints. Player capsule
+   release journals the real main-hand or offhand debit and the original
+   villager's pending publication. Dispensers now use the same publication
+   journal with the selected native inventory slot. Native hopper block
+   moves and dropper feeds use the mixed inventory/content journal. Hopper
+   minecarts use the saved root entity inventory and the same station output
+   planner. The UUID safety fixture checks live and unloaded conflicts.
+   Repeated crash recovery still needs execution.
+3. **Trader interaction.** Both traders resolve eligible workstation blocks
+   and professions through the native POI registry. The rebindable C action
+   rerolls offers in a live villager screen, using the source's XP and payment
+   restrictions. A book opens the station's native merchant screen. Selecting
+   a quote and clicking the result settles one trade directly from the
+   player's inventory and durably updates resident offers, XP and gossip.
+   The payment slots project prices without taking custody of the items.
+   The screen admits one player per station. A successful result click
+   records the trading statistic and awards the offer's player XP.
+4. **Other machine interaction.** A book opens managed inventory slots for
+   the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
+   slots enforce machine input predicates and take-only output. Changes use
+   exact bank preimages and the host's managed block checkpoint. Open
+   inventories refresh after successful automation and station updates.
+   The Auto Trader menu displays the selected offer's two payment slots
+   and result, with previous and next controls. Original screen art and
+   precise resident UI remain open.
+5. **Companion controls and presentation.** The rebindable V pickup action
+   uses the same journal as sneak-click and validates the target on the server.
+   The companion renders up to two resident appearances per station from
+   public age, profession and type. Converter residents switch to the native
+   zombie villager model during infection, without distributing original art.
+   Newly encoded capsules render the native baby or adult villager with its
+   appearance and profession badge. Existing capsules render the default
+   villager until reissued. The Farmer displays the native crop growth state
+   beside its resident. Station-specific animations remain open.
+6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
+   forced-crash fixtures against the integrated build. The capture journal
+   fixture covers capture and release from a player hand or dispenser. The dropper fixture checks
+   both decision boundaries and verifies a recovered item's components.
+   The hopper minecart fixture does the same for a saved entity inventory.
+   The Auto Trader menu fixture checks both directions, locked quotes and
+   live refresh after a dropper feed.
+   The client merchant fixture exercises rebound pickup, the native station
+   screen and payment conservation across restart. Inspect its capsule and
+   resident captures. Check the other animations and sound in game.
+
+
 Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
 occupied station ambient sounds; compare an empty station, converter's
 infection/cure/conversion phases, the final ten seconds of an iron cycle,
@@ -180,54 +235,37 @@ persisted contents and their one-shot withdrawal after restart.
 
 ## Generic host gaps for prime
 
-- **Entity capture journal:** Saving the villager into the player inventory,
-  discarding its live entity and flushing the independently saved player/chunk
-  are not one durable operation. A crash at the transfer boundary can still
-  duplicate or lose a villager, even if current in-memory UUID tombstones and
-  blocking CAS checks pass. Add a host entity+item transfer journal.
-  An empty main hand receives the capsule directly. With an occupied hand,
-  capture credits the first empty main-inventory slot before discarding the
-  villager, following `VillagerEvents.java:66–82`. A full inventory leaves
-  both the held item and villager in place. The held-capture scenario covers
-  slot identity, full-inventory refusal and UUID/XP recovery after restart.
-- **Passengers and mounts:** the mod rejects villagers that carry passengers
-  or ride another entity before calling `MobStorage::save`, and capsule decode
-  rejects any payload containing `Passengers`. The generic serializer still
-  strips that field, so never remove the mod-side relationship check. A
-  save-wide UUID ledger rejects restores while the villager is loaded, saved
-  in a dormant chunk, or its identity is ambiguous. Crash-atomic capture and
-  release remain separate durability work.
+- **Entity capture journal available.** The fenced entity image supplies the
+  capsule NBT. One transfer decision credits the player and removes the
+  villager from the world. The empty main hand is preferred, then the first
+  empty main inventory slot. A full inventory leaves the villager in place.
+  The host rejects sleeping villagers, mounts and passenger trees before
+  encoding. The forced-crash scenario covers both sides of the journal decision.
 - **Hopper operations:** The existing `moddedmc:item_input` output extension
   now serves the source's output resource handlers. A read-only one-item peek
   is followed by a semantic stack match and block-entity CAS. The manual
   Trader has no resource handler; Farmer and Iron Farm reject inbound items;
   Breeder accepts only food from automation; Inventory Viewer exposes its
   eight inventory slots, excluding armor and villager installation.
-  Crash-durable transfers between hopper and custom block inventories still
-  require a generic cross-chunk transaction journal.
-- **Merchant UI:** A custom merchant menu needs generic host capabilities.
-  Native offer generation and career advancement use the saved-merchant
-  interface. Demand pricing, positive universal
-  reputation, manual-player trading gossip, career-level XP thresholds and
-  timed restock of existing offers are now handled by the mod.
-  Current Trader provides a stock-client clock/empty-hand trading workflow;
-  its output and merchant XP persist transactionally. The Auto Trader is
-  already functional with source-specific price behavior. Manual trades query
-  the acting player's Hero of the Village effect through the effects interface
-  and combine its amplifier-based discount with the reputation price.
-  The optional server JSON now exposes the source universal reputation switch
-  and machine timers; client controls and audio still need separate work.
-- **Inventory Viewer durability:** Live edits use managed menu transactions
-  and incarnation-aware block-entity CAS. Cross-file crash recovery for player,
-  cursor and block entity is still a separate durable-transfer dependency.
-  The coordinator must run the updated live viewer scenario.
+  Native hoppers, feeding droppers and hopper minecarts commit their slot
+  and the station's matching record through the shared journal.
+- **Merchant UI:** The native merchant screen settles the displayed offer
+  against the player's inventory and the saved villager. Native offer
+  generation and career advancement use the saved-merchant interface.
+  The Auto Trader's managed inventory shows its selected automatic price
+  and has previous and next controls. Manual trades combine the current
+  Hero of the Village discount with the reputation price.
+- **Inventory Viewer durability:** The managed menu commits the exact player,
+  cursor and block entity together. The viewer lifecycle and crash scenarios
+  still need integrated runs.
 - **Datapack loot/harvest:** Farmer uses the live villager-plantable-seeds
   tag, native crop age states and block loot; Iron Farm rolls the native
   golem loot table with a synthetic lava-death context. These operations
   are already wired in `utility.rs`; live datapack verification remains.
 - **Game UX:** Source displays animated models and dedicated menu screens.
-  Stock clients see barrel models plus action-bar feedback and use native
-  right-clicks to deposit/extract. No embedded original textures are shipped.
+  The companion projects native models for station residents and crops,
+  and uses Minecraft merchant and inventory screens. The original screen
+  art and station-specific animations remain open.
 
 Do not report exact Java-mod parity or runtime verification until the new
 source passes targeted Cargo and the corresponding survival scenarios. Avoid
@@ -295,9 +333,9 @@ and allow exactly one result to retry. No output NBT is injected. Source:
 
 The incubator advances adult age while blocked, as in
 `IncubatorTileentity.java:63–79` and `VillagerTileentity.java:89–100`.
-It still batches output attempts in 20-tick intervals. The converter caps
-progress at 6,180 while blocked, unlike `ConverterTileentity.java:108`.
-All four scenarios are static-only and runtime pending.
+It now attempts output after every active tick. The converter retains a
+saturated progress marker while its output or owner is unavailable.
+The integrated scenarios still need runtime validation.
 
 ### Farmer and Iron Farm overflow and replacement
 
@@ -317,8 +355,8 @@ remaining 63. Replacement drops are checked separately: 64 of each stored
 commodity, the farmer's one installed seed, and one resident capsule. The
 capsule is reinstalled in a new station, recovered and released with its
 original UUID and XP; the farmer must retain its assigned profession.
-These checks exercise the port's loose-drop behavior, not upstream portable
-station items. The fixtures are statically reviewed and runtime pending.
+These checks exercise the loose-drop fallback for oversized stations.
+The fixtures are statically reviewed and runtime pending.
 
 All five remaining station families now have confirmed chunk-unload/reload
 steps in their existing acceptance fixtures, with a separate cold restart.
@@ -371,8 +409,7 @@ the empty Breeder six marked bread from both paths. Neither can produce
 anything without residents; manual withdrawal returns the exact count and
 marker and leaves the input bank empty. All eight station families check that
 command replacement starts without the old station record before any new
-installation. This is native loose-content conservation, not portable item
-parity.
+installation. The oversized station exercises the loose-drop fallback.
 
 The manual Trader survival fixture now checks the exact two-trade reputation
 of four points for Alice's UUID and the custom-data marker on both the
@@ -394,19 +431,20 @@ took the first output. This exercises overlapping opportunities through the
 real host paths; the harness cannot force an exact simultaneous CAS
 interleaving. Those fixtures remain unexecuted. The Incubator and Converter
 retry the player output click after locking the hopper; the input clicks
-still require a successful commit under ordinary scheduling. The generic
-durable cross-participant journal and unloaded UUID ledger are still required
-for guarantees against arbitrary process termination. Real-client animations,
-sounds and original interactive screens remain separate acceptance checks.
+still require a successful commit under ordinary scheduling. The capture journal protects the villager and capsule
+across process termination. Station and unloaded UUID lifecycle checks remain,
+along with real-client animations, sounds and original interactive screens.
 
-**Portable stations:** The seven craftable station loot tables in the pinned
-1.1.49 release use `easy_villagers:copy_block_entity`.
-`CopyBlockEntityData.java:27–36` copies the block entity into the dropped
-block item's data component, including inventories and progress. The current
-port instead spawns individual contents on replacement; the viewer fixture
-checks that conservation behavior, not portable-station parity. The
-`content.on_replaced` observer has no mutable pending loot or held placement
-stack, and `interaction.on_player_will_destroy` only observes player breaks.
-Exact portable item behavior requires a coordinator-owned generic
-block-entity-aware drop and placement transfer that handles player breaks,
-explosions and non-dropping replacements without duplicate drops.
+### Portable stations
+
+The seven craftable station loot tables in the pinned 1.1.49 release use
+`easy_villagers:copy_block_entity`. The port packs the pre-break block entity
+into the rolled station item, including residents, inventories and progress.
+Normal placement restores it at the new position. If the full snapshot exceeds
+the host's saved-stack limit, the station and its contents drop as separate
+items. The Inventory Viewer uses separate contents drops when its block drops.
+Creative destruction and replacements that request no loot produce no drops.
+
+### Managed station screens
+
+With the companion, empty-hand use opens the station's input and output banks for the Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The Trader has previous, next and trade controls. Output slots are take-only, and each accepted player transfer journals the exact station and inventory images. Check a timed station while its screen stays open, then switch between offers and collect a Trader result. Resident, seed and workstation installation still use the station's block interactions.

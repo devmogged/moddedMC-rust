@@ -140,6 +140,13 @@ pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
     })
 }
 
+pub unsafe extern "C" fn world_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
+    // SAFETY: the entity is borrowed for this callback.
+    unsafe { entity(raw) }
+        .and_then(|entity| entity.get_entity().world.load().next_gameplay_int(bound))
+        .unwrap_or(-1)
+}
+
 pub unsafe extern "C" fn set_pitch(raw: abi::EntityRef, pitch: f32) -> bool {
     // SAFETY: entity is borrowed for the callback.
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
@@ -835,7 +842,7 @@ unsafe fn spawn_projectile_inner(
         .flatten()
         .filter(|item| custom_arrow_ammo(item).is_some());
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    if controlled && !matches!(name, "fireball" | "snowball" | "arrow") {
+    if controlled && !matches!(name, "fireball" | "snowball" | "arrow" | "spectral_arrow") {
         return -1;
     }
     if ammo.is_none()
@@ -959,9 +966,15 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     else {
         return -1;
     };
-    let Some((hit, _, position)) =
-        controlled_projectile_trace(projectile, velocity, context, filter, false, false)
-    else {
+    let Some((hit, _, position)) = controlled_projectile_trace(
+        projectile,
+        velocity,
+        context,
+        filter,
+        ControlledTargets::Living,
+        0.3,
+        false,
+    ) else {
         return -1;
     };
     // SAFETY: output checked above and borrowed for the call.
@@ -992,12 +1005,20 @@ type ControlledTrace = (
     Vector3<f64>,
 );
 
+#[derive(Clone, Copy)]
+enum ControlledTargets {
+    Living,
+    Physical,
+    Pickable,
+}
+
 fn controlled_projectile_trace(
     projectile: &dyn EntityBase,
     velocity: Vector3<f64>,
     context: *const c_void,
     filter: abi::ProjectileFilter,
-    include_actors: bool,
+    targets: ControlledTargets,
+    margin: f64,
     block_impact: bool,
 ) -> Option<ControlledTrace> {
     use pumpkin_core::entity::projectile::{
@@ -1016,13 +1037,19 @@ fn controlled_projectile_trace(
     let (hit, region) = trace_projectile_with_region(
         projectile,
         |candidate| {
-            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-                || (include_actors && crate::native_entity::damageable(candidate)))
-                // SAFETY: context and candidate are borrowed by the synchronous mod filter.
-                && unsafe { filter(context, (&raw const candidate).cast()) }
+            let eligible = if matches!(targets, ControlledTargets::Pickable) {
+                candidate.can_be_hit_by_projectile()
+            } else {
+                candidate
+                    .get_living_entity()
+                    .is_some_and(LivingEntity::is_alive)
+            } || (!matches!(targets, ControlledTargets::Living)
+                && crate::native_entity::damageable(candidate));
+            // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+            eligible && unsafe { filter(context, (&raw const candidate).cast()) }
         },
         ClipBlock::Collider,
-        0.3,
+        margin,
         false,
     );
     let position = hit
@@ -1045,6 +1072,54 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     block_impact: bool,
     out: *mut abi::ControlledProjectileContact,
 ) -> i32 {
+    // SAFETY: the filter, projectile and output are borrowed for this call.
+    unsafe {
+        step_controlled_projectile_with_options(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            None,
+            block_impact,
+        )
+    }
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_with_margin(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    margin: f64,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    if !(0.0..=1.0).contains(&margin) {
+        return -1;
+    }
+    // SAFETY: the filter, projectile and output are borrowed for this call.
+    unsafe {
+        step_controlled_projectile_with_options(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            Some(margin),
+            false,
+        )
+    }
+}
+
+unsafe fn step_controlled_projectile_with_options(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+    margin: Option<f64>,
+    block_impact: bool,
+) -> i32 {
     use pumpkin_core::entity::projectile::ProjectileHit;
     // SAFETY: projectile and output are borrowed for this call.
     let (Some(projectile), Some(velocity), Some(out)) =
@@ -1054,9 +1129,20 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     else {
         return -1;
     };
-    let Some((hit, region, position)) =
-        controlled_projectile_trace(projectile, velocity, context, filter, true, block_impact)
-    else {
+    let targets = if margin.is_some() {
+        ControlledTargets::Pickable
+    } else {
+        ControlledTargets::Physical
+    };
+    let Some((hit, region, position)) = controlled_projectile_trace(
+        projectile,
+        velocity,
+        context,
+        filter,
+        targets,
+        margin.unwrap_or(0.3),
+        block_impact,
+    ) else {
         return -1;
     };
     *out = abi::ControlledProjectileContact {
@@ -1087,6 +1173,296 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
             out.region = region
                 .and_then(|region| i32::try_from(region).ok())
                 .unwrap_or(-1);
+            out.damage_multiplier = multiplier;
+            2
+        }
+    }
+}
+
+pub unsafe extern "C" fn previous_projectile_hit(
+    raw: abi::EntityRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    stop: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    position: *mut abi::Vec3,
+    region: *mut abi::MultipartRegion,
+) -> i32 {
+    use pumpkin_core::entity::projectile::trace_previous_entity_hit;
+    // SAFETY: the projectile and outputs are borrowed by the active callback.
+    let (Some(projectile), Some(from), Some(to), Some(stop), Some(position), Some(region)) = (
+        unsafe { entity(raw) },
+        finite(from),
+        finite(to),
+        finite(stop),
+        unsafe { position.as_mut() },
+        unsafe { region.as_mut() },
+    ) else {
+        return -1;
+    };
+    let base = projectile.get_entity();
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
+        || (to - from).length_squared() > 64.0 * 64.0
+    {
+        return -1;
+    }
+    let Some(((target, hit, multiplier), bounds)) =
+        trace_previous_entity_hit(base, from, to, stop, |candidate| {
+            // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+            (candidate.can_be_hit_by_projectile() || crate::native_entity::damageable(candidate))
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        })
+    else {
+        return -1;
+    };
+    *position = abi::Vec3([hit.x, hit.y, hit.z]);
+    *region = abi::MultipartRegion {
+        min: [bounds.min.x, bounds.min.y, bounds.min.z],
+        max: [bounds.max.x, bounds.max.y, bounds.max.z],
+        damage_multiplier: multiplier,
+    };
+    target.get_entity().entity_id
+}
+
+pub unsafe extern "C" fn controlled_projectile_block_callback(
+    raw: abi::EntityRef,
+    position: abi::Pos,
+) -> bool {
+    // SAFETY: the carrier is borrowed for the synchronous call.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let carrier = projectile.get_entity();
+    if !live_controlled_projectile(carrier) {
+        return false;
+    }
+    let world = carrier.world.load_full();
+    let position = crate::content::block_pos(position);
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if !world.is_loaded(&position) {
+        return false;
+    }
+    let (block, state) = world.get_block_and_state(&position);
+    world.block_registry.on_projectile_hit(
+        block,
+        &world,
+        projectile,
+        &position,
+        state,
+        &carrier.pos.load(),
+        &server,
+    );
+    true
+}
+
+pub unsafe extern "C" fn controlled_projectile_may_interact(
+    raw: abi::EntityRef,
+    position: abi::Pos,
+) -> bool {
+    // SAFETY: the carrier is borrowed for the synchronous call.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let carrier = projectile.get_entity();
+    if !live_controlled_projectile(carrier) {
+        return false;
+    }
+    let world = carrier.world.load();
+    let position = crate::content::block_pos(position);
+    world.is_loaded(&position)
+        && pumpkin_core::entity::projectile::may_interact(projectile, &world, &position)
+}
+
+fn live_controlled_projectile(carrier: &Entity) -> bool {
+    !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
+}
+
+pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Typed = abi::ArrowRecoveryV1Typed {
+    base: abi::ArrowRecoveryV1 {
+        size: std::mem::size_of::<abi::ArrowRecoveryV1Typed>(),
+        step_recoverable_arrow,
+    },
+    spawn_typed_arrow,
+    apply_arrow_effects,
+};
+
+unsafe extern "C" fn spawn_typed_arrow(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+    ammunition: Str,
+    weapon: Str,
+) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    // SAFETY: the world and shooter are borrowed for the synchronous launch.
+    let (Some(world), Some(shooter), Some(position), Some(velocity)) = (
+        unsafe { world(raw) }.and_then(shared),
+        unsafe { entity(shooter) }.map(EntityBase::get_entity),
+        finite(position),
+        finite(velocity),
+    ) else {
+        return -1;
+    };
+    if !shooter.is_alive()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let stack = if ammunition.len == 0 {
+        ItemStack::new(1, &Item::ARROW)
+    } else {
+        let Some(stack) = crate::stacks::read_exact_stack(ammunition) else {
+            return -1;
+        };
+        if stack.is_empty()
+            || ![
+                Item::ARROW.id,
+                Item::TIPPED_ARROW.id,
+                Item::SPECTRAL_ARROW.id,
+            ]
+            .contains(&stack.item.id)
+        {
+            return -1;
+        }
+        stack
+    };
+    let Some(weapon) = crate::stacks::read_exact_stack(weapon).filter(|stack| {
+        !stack.is_empty() && [Item::BOW.id, Item::CROSSBOW.id].contains(&stack.item.id)
+    }) else {
+        return -1;
+    };
+    let arrow = ArrowEntity::new_with_item(
+        Entity::new(
+            world.clone(),
+            position,
+            ArrowEntity::entity_type_for_item(stack.item),
+        ),
+        Some(shooter),
+        &stack,
+        ArrowPickup::Disallowed,
+    );
+    let base = arrow.get_entity();
+    base.set_rotation(
+        velocity.x.atan2(velocity.z).to_degrees() as f32,
+        velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+    );
+    base.set_velocity(velocity);
+    base.controlled_projectile_lease.store(3, Ordering::Relaxed);
+    base.set_has_no_gravity(true);
+    let id = base.entity_id;
+    *arrow
+        .weapon
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(weapon.copy_with_count(1));
+    arrow.apply_on_projectile_spawned(&stack);
+    if world.spawn_entity(Arc::new(arrow)) {
+        id
+    } else {
+        -1
+    }
+}
+
+unsafe extern "C" fn apply_arrow_effects(raw: abi::EntityRef, victim: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    // SAFETY: both entity handles are borrowed for this effect callback.
+    let (Some(arrow), Some(victim)) = (unsafe { (entity(raw), entity(victim)) }) else {
+        return false;
+    };
+    let (Some(arrow), Some(living)) = (
+        arrow.cast_any().downcast_ref::<ArrowEntity>(),
+        victim.get_living_entity(),
+    ) else {
+        return false;
+    };
+    if arrow
+        .entity
+        .controlled_projectile_lease
+        .load(Ordering::Relaxed)
+        == 0
+        || !living.entity.is_alive()
+        || !Arc::ptr_eq(&arrow.entity.world.load(), &living.entity.world.load())
+    {
+        return false;
+    }
+    arrow.do_post_hurt_effects(living, victim);
+    true
+}
+
+unsafe extern "C" fn step_recoverable_arrow(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    ammunition: Str,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    use pumpkin_core::entity::projectile::{ProjectileHit, arrow::ArrowEntity};
+    use pumpkin_data::{item::Item, item_stack::ItemStack};
+    // SAFETY: the arrow and contact output are borrowed for the call.
+    let (Some(arrow), Some(velocity), Some(out)) = (
+        (unsafe { entity(raw) }).and_then(|base| base.cast_any().downcast_ref::<ArrowEntity>()),
+        finite(velocity),
+        unsafe { out.as_mut() },
+    ) else {
+        return -1;
+    };
+    let Some((hit, region, position)) = controlled_projectile_trace(
+        arrow,
+        velocity,
+        context,
+        filter,
+        ControlledTargets::Living,
+        0.3,
+        false,
+    ) else {
+        return -1;
+    };
+    *out = abi::ControlledProjectileContact {
+        position: abi::Vec3([position.x, position.y, position.z]),
+        target: -1,
+        region: -1,
+        damage_multiplier: 1.0,
+        block: abi::Pos::default(),
+        world_border: false,
+    };
+    match hit {
+        None => 0,
+        Some(ProjectileHit::Block {
+            pos, world_border, ..
+        }) => {
+            out.block = crate::native::pos(pos);
+            out.world_border = world_border;
+            if world_border {
+                return 1;
+            }
+            let stack = if ammunition.len == 0 {
+                ItemStack::new(1, &Item::ARROW)
+            } else {
+                let Some(stack) = crate::stacks::read_exact_stack(ammunition) else {
+                    return 1;
+                };
+                stack
+            };
+            if arrow.embed_controlled(pos, stack) {
+                3
+            } else {
+                1
+            }
+        }
+        Some(ProjectileHit::Entity {
+            entity, multiplier, ..
+        }) => {
+            out.target = entity.get_entity().entity_id;
+            out.region = region.and_then(|r| i32::try_from(r).ok()).unwrap_or(-1);
             out.damage_multiplier = multiplier;
             2
         }
@@ -1394,6 +1770,37 @@ pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::V
     };
     *out = abi::Vec3(native_previous_position(base));
     true
+}
+
+pub unsafe extern "C" fn combat_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    unsafe { entity(raw) }
+        .and_then(|base| base.get_entity().next_combat_int(bound))
+        .unwrap_or(-1)
+}
+
+pub unsafe extern "C" fn combat_random_float(raw: abi::EntityRef) -> f32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    unsafe { entity(raw) }.map_or(f32::NAN, |base| base.get_entity().next_combat_float())
+}
+
+pub unsafe extern "C" fn combat_random_gaussian(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity is borrowed for the active callback.
+    unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().next_combat_gaussian())
+}
+
+pub unsafe extern "C" fn dominant_arm(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    if let Some(player) = base.get_player() {
+        return i32::from(player.config.load().main_hand == pumpkin_util::Hand::Right);
+    }
+    if let Some(mob) = base.get_mob() {
+        return i32::from(!mob.get_mob_entity().is_left_handed());
+    }
+    base.get_living_entity().map_or(-1, |_| 1)
 }
 
 fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
@@ -2227,9 +2634,6 @@ pub unsafe extern "C" fn burning_raid_banner(raw: abi::EntityRef) -> bool {
 }
 
 pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site: bool) -> bool {
-    use pumpkin_core::entity::ai::brain::{
-        behavior::poi_walk::release_poi::release_poi, memory::types,
-    };
     use pumpkin_core::entity::passive::villager::VillagerEntity;
     // SAFETY: the entity remains borrowed throughout the callback.
     let Some(base) = (unsafe { entity(raw) }) else {
@@ -2247,6 +2651,14 @@ pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site:
     if !unsafe { discard(raw) } {
         return false;
     }
+    release_villager_pois(mob, release_job_site);
+    true
+}
+
+pub fn release_villager_pois(mob: &dyn pumpkin_core::entity::mob::Mob, release_job_site: bool) {
+    use pumpkin_core::entity::ai::brain::{
+        behavior::poi_walk::release_poi::release_poi, memory::types,
+    };
     mob.get_mob_entity().with_brain(mob, |brain| {
         for memory in [types::HOME, types::MEETING_POINT] {
             release_poi(brain, mob, memory);
@@ -2255,7 +2667,6 @@ pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site:
             release_poi(brain, mob, types::JOB_SITE);
         }
     });
-    true
 }
 
 /// Journal an opaque caller-owned inventory replacement with a root entity removal.
@@ -2588,9 +2999,7 @@ pub unsafe extern "C" fn discard_actor_drop(
     // SAFETY: the descriptors were checked and are borrowed for this call.
     let (expected, stack) = unsafe { (expected.bytes(), stack.bytes()) };
     journal_discard(world, actor.get_entity(), None, |record| {
-        (record
-            .get_list("Passengers")
-            .is_none_or(<[_]>::is_empty)
+        (record.get_list("Passengers").is_none_or(<[_]>::is_empty)
             && crate::native_entity::checkpoint_matches(&record, expected))
         .then(|| DiscardPlan {
             stacks: vec![stack.to_vec()],

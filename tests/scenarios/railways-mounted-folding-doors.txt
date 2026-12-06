@@ -1,0 +1,64 @@
+# A glued bearing captures both halves automatically and a mounted use opens a pair.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 2300.5 101 2303.5 180 0
+await 10 \[bot\] teleported to .*2300\.5.*2303\.5
+wait 2
+cmd fill 2296 100 2296 2305 108 2305 minecraft:air
+cmd fill 2296 99 2296 2305 99 2305 minecraft:stone
+await 5 Successfully filled
+cmd setblock 2300 99 2300 create:creative_motor[facing=up]
+wait 0.5
+cmd kinetics 2300 99 2300 0
+await 5 create:creative_motor.*Speed=0
+cmd setblock 2300 100 2300 create:mechanical_bearing[facing=up]
+cmd setblock 2300 101 2300 railways:blue_folding_locometal_door[facing=north,half=lower,hinge=left,open=false,powered=false,visible=true,windowed=true]
+cmd setblock 2300 102 2300 railways:blue_folding_locometal_door[facing=north,half=upper,hinge=left,open=false,powered=false,visible=true,windowed=true]
+cmd setblock 2301 101 2300 railways:blue_folding_locometal_door[facing=north,half=lower,hinge=right,open=false,powered=false,visible=true,windowed=true]
+cmd setblock 2301 102 2300 railways:blue_folding_locometal_door[facing=north,half=upper,hinge=right,open=false,powered=false,visible=true,windowed=true]
+cmd execute if block 2300 101 2300 railways:blue_folding_locometal_door[half=lower,hinge=left,open=false] if block 2300 102 2300 railways:blue_folding_locometal_door[half=upper] if block 2301 101 2300 railways:blue_folding_locometal_door[half=lower,hinge=right,open=false] if block 2301 102 2300 railways:blue_folding_locometal_door[half=upper]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with create:super_glue
+wait 0.4
+bot use 2300 101 2300 south
+wait 0.4
+bot use 2301 101 2300 south
+wait 0.4
+cmd execute if block 2300 101 2300 railways:blue_folding_locometal_door[open=false] if block 2301 101 2300 railways:blue_folding_locometal_door[open=false] if entity @e[type=minecraft:marker,x=2301,y=101,z=2300.5,distance=..0.25]
+await 5 Test passed
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd tp tester 2300.5 100 2303.5 180 9
+await 10 \[bot\] teleported to .*2300\.5.*2303\.5
+cmd kinetics 2300 99 2300 1
+await 5 create:creative_motor.*Speed=1
+await-cmd 5 Test passed && execute if block 2300 101 2300 minecraft:air if block 2300 102 2300 minecraft:air if block 2301 101 2300 minecraft:air if block 2301 102 2300 minecraft:air
+wait 0.3
+bot expect entity minecraft:block_display near 2300.5 101.5 2300.5 within 0.15 state minecraft:waxed_weathered_copper_door[half=lower,hinge=left,open=false] count 1
+await 5 \[bot\] expect entity ok minecraft:block_display
+bot use-display 2300.5 101.5 2300.5 minecraft:waxed_weathered_copper_door[half=lower,hinge=left,open=false]
+await 5 \[bot\] sound: block.iron_door.open
+wait 0.3
+bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_weathered_copper_door[half=lower,open=true] count 2
+await 5 \[bot\] expect entity ok minecraft:block_display
+bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_weathered_copper_door[half=upper,open=true] count 2
+await 5 \[bot\] expect entity ok minecraft:block_display
+cmd save-all flush
+await 10 Saved the game
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+bot expect entity minecraft:block_display near 2301 102 2300.5 within 1.25 state minecraft:waxed_weathered_copper_door[open=true] count 4
+await 5 \[bot\] expect entity ok minecraft:block_display
+bot expect entity minecraft:item_display near 2301 102 2300.5 within 2 count 4
+await 5 \[bot\] expect entity ok minecraft:item_display .*\(4 visible\)
+await-cmd 65 has the following block data: -?(?:[0-2]?[0-9]|3[4-5][0-9])(?:\.[0-9]+)?f$ && data get block 2300 100 2300 Bearing.Angle
+cmd kinetics 2300 99 2300 0
+await 5 create:creative_motor.*Speed=0
+await-cmd 5 Test passed && execute if block 2300 101 2300 railways:blue_folding_locometal_door[half=lower,hinge=left,open=true,visible=false,windowed=true] if block 2300 102 2300 railways:blue_folding_locometal_door[half=upper,open=true] if block 2301 101 2300 railways:blue_folding_locometal_door[half=lower,hinge=right,open=true] if block 2301 102 2300 railways:blue_folding_locometal_door[half=upper,open=true]
+reject (?i)panicked|trapped|could not save|\[bot\] error
+stop

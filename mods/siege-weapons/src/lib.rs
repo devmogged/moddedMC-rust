@@ -41,7 +41,7 @@ use moddedmc_api::{
     },
     player_actions::{self, PlayerActions},
     player_transactions::{self, ArchiveTransfers},
-    projectile_world::{self, NamedProjectiles, ProjectileFactory},
+    projectile_world::{self, NamedProjectileCommands, ProjectileFactory, Summon},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -98,7 +98,7 @@ struct Apis {
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
-    projectiles: NamedProjectiles,
+    projectile_commands: NamedProjectileCommands,
     projectile_contact: projectile_world::ActorProjectileContact,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
@@ -170,6 +170,23 @@ struct SiegeProjectileFactory;
 impl ProjectileFactory for SiegeProjectileFactory {
     fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>> {
         factory_payload(kind, position, config::get())
+    }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        let ammo = Ammunition::ALL
+            .into_iter()
+            .find(|ammo| ammo.projectile_id() == kind)?;
+        let mut projectile = Projectile::new_ownerless(ammo, summon.position(), config::get())?;
+        projectile.velocity = summon.motion();
+        projectile.owner = summon.uuid("Owner").unwrap_or_default();
+        projectile.left_owner = summon.number("LeftOwner").is_some_and(|n| n != 0.);
+        if ammo == Ammunition::BallistaBolt {
+            projectile.set_summoned_arrow_damage(summon.number("damage"));
+        }
+        if !projectile.validate() {
+            return None;
+        }
+        encode_actor(&ActorData::Projectile(projectile))
     }
 }
 
@@ -281,7 +298,7 @@ impl Mod for SiegeWeapons {
             mobs,
             entities,
             actors,
-            projectiles: projectile_world::require_named()?,
+            projectile_commands: projectile_world::require_named_commands()?,
             projectile_contact: projectile_world::require_actor_contact()?,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
@@ -312,13 +329,19 @@ impl Mod for SiegeWeapons {
         let actor_kind = apis.actors.register(registry, on_actor)?;
         apis.hoppers.register(registry, cart_inventory::hopper)?;
         for ammo in Ammunition::ALL {
-            apis.projectiles.register::<SiegeProjectileFactory>(
-                registry,
-                ammo.projectile_id(),
-                ammo.projectile_size(),
-                ammo.projectile_size(),
-            )?;
+            apis.projectile_commands
+                .register::<SiegeProjectileFactory>(
+                    registry,
+                    ammo.projectile_id(),
+                    ammo.projectile_size(),
+                    ammo.projectile_size(),
+                )?;
         }
+        moddedmc_api::services::siege_operator::publish(registry, inspect_operator_machine)?;
+        moddedmc_api::services::siege_operator::publish_supplies(
+            registry,
+            vehicle_interactions::supply_operator,
+        )?;
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
         apis.interaction
@@ -883,7 +906,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             let _ = event.actor.set_data(&data);
                         }
                         if projectile.ignition.is_none() && projectile.pending_blast.is_none() {
-                            draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                            draw_projectile(runtime, event.world, event.actor, &projectile);
                         }
                         return true;
                     }
@@ -891,7 +914,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         && projectile.ignition.is_none()
                         && projectile.pending_blast.is_none()
                     {
-                        draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                        draw_projectile(runtime, event.world, event.actor, &projectile);
                     }
                     true
                 }
@@ -1679,7 +1702,13 @@ fn draw_controls(
     }
 }
 
-fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectile: &Projectile) {
+fn draw_projectile(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    projectile: &Projectile,
+) {
+    let uuid = actor.uuid;
     let fallback = runtime.apis.content.state("minecraft:stone");
     let Some(fallback) = fallback else { return };
     let state = ammunition_state(runtime, projectile.ammunition, fallback);
@@ -1706,6 +1735,21 @@ fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectil
             scale,
         }],
     );
+    let display = VISUALS.get().and_then(|visuals| {
+        let visuals = visuals
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        visuals
+            .get(&uuid)?
+            .ids
+            .first()
+            .copied()
+            .filter(|&id| id > 0)
+    });
+    runtime
+        .apis
+        .projectile_commands
+        .set_presentation(actor.entity, "", display);
 }
 
 fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64; 3], cart: &Cart) {
@@ -3104,6 +3148,50 @@ fn encode_machine_index(records: &BTreeMap<String, MachineRecord>) -> Option<Vec
     serde_json::to_vec(records)
         .ok()
         .filter(|bytes| bytes.len() <= 4 * 1024 * 1024)
+}
+
+fn inspect_operator_machine(
+    actor: moddedmc_api::entities::Entity<'_>,
+) -> Option<moddedmc_api::services::siege_operator::Machine> {
+    use moddedmc_api::services::siege_operator as operator;
+    use physics::{BallistaPhase, CatapultPhase, Weapon};
+    let runtime = RUNTIME.get()?;
+    let bytes = runtime.apis.actors.data(actor)?;
+    let ActorData::Machine(machine) = serde_json::from_slice(&bytes).ok()? else {
+        return None;
+    };
+    if !machine.validate() || machine.health <= 0.0 {
+        return None;
+    }
+    let (kind, phase, range) = match machine.weapon {
+        Weapon::Catapult { phase, range, .. } => (
+            operator::CATAPULT,
+            match phase {
+                CatapultPhase::Shot | CatapultPhase::Loading => operator::DRAW,
+                CatapultPhase::Loaded => operator::READY_FOR_AMMO,
+                CatapultPhase::ProjectileLoaded => operator::LOADED,
+                CatapultPhase::Shooting => operator::FIRING,
+            },
+            range,
+        ),
+        Weapon::Ballista { phase, .. } => (
+            operator::BALLISTA,
+            match phase {
+                BallistaPhase::Unloaded => operator::DRAW,
+                BallistaPhase::Loaded => operator::READY_FOR_AMMO,
+                BallistaPhase::ProjectileLoaded => operator::LOADED,
+            },
+            0.0,
+        ),
+    };
+    Some(operator::Machine {
+        owner: machine.owner,
+        yaw: machine.yaw,
+        pitch: machine.pitch,
+        range,
+        kind,
+        phase,
+    })
 }
 
 fn encode_actor(data: &ActorData) -> Option<Vec<u8>> {

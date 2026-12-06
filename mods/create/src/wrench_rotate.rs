@@ -366,7 +366,11 @@ pub(crate) fn use_on_block(context: &UseOnBlock<'_>, states: &StateIds) -> Optio
     let original = read(world, pos);
     let mut state = Described::parse(&content.describe_state(original)?)?;
     let face = context.face;
-    let rule = rule(&state.block)?;
+    let rule = if crate::flywheel::moving_model(&state.block).is_some() {
+        Rule::Default
+    } else {
+        rule(&state.block)?
+    };
     match rule {
         Rule::Fail => return Some(UseResult::Fail),
         Rule::Pass => return Some(UseResult::Pass),

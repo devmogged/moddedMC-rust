@@ -288,6 +288,29 @@ impl Archive {
         true
     }
 
+    /// Move exactly this container's position binding and all of its claims.
+    /// Legacy records may have no site. Explicit sites must match the source.
+    pub(crate) fn move_site(&mut self, container: &str, from: &Site, to: &Site) -> Option<bool> {
+        if !valid_id(container)
+            || from.dimension.is_empty()
+            || from.dimension != to.dimension
+            || !self.site_available(container, from)
+        {
+            return None;
+        }
+        let mut changed = self.bindings.get(container) != Some(to);
+        if changed {
+            self.bindings.insert(container.into(), to.clone());
+        }
+        for record in self.records.iter_mut().filter(|r| r.container == container) {
+            if record.site.as_ref() != Some(to) {
+                record.site = Some(to.clone());
+                changed = true;
+            }
+        }
+        Some(changed)
+    }
+
     pub fn open(
         &mut self,
         container: &str,
@@ -709,6 +732,77 @@ impl Record {
 mod tests {
     use super::*;
     const CHEST: &str = "00000000000000000000000000000001";
+
+    #[test]
+    fn falling_site_move_preserves_spent_and_unspent_claims_after_reload() {
+        let from = Site {
+            dimension: "minecraft:overworld".into(),
+            position: [4, 72, 9],
+        };
+        let to = Site {
+            position: [4, 69, 9],
+            ..from.clone()
+        };
+        let mut archive = Archive::default();
+        assert!(archive.bind_site(CHEST, &from));
+
+        let spent = archive
+            .open(CHEST, [1; 16], 1, || Some(vec![None]))
+            .unwrap();
+        let stack = fastnbt::to_bytes(&HashMap::from([
+            ("id", fastnbt::Value::String("minecraft:emerald".into())),
+            ("count", fastnbt::Value::Int(1)),
+        ]))
+        .unwrap();
+        let unspent = archive
+            .open(CHEST, [2; 16], 1, || Some(vec![Some(stack.clone())]))
+            .unwrap();
+        archive.get_mut(unspent, [2; 16]).unwrap().site = Some(from.clone());
+        assert!(archive.mark_visual(CHEST, [2; 16], false));
+
+        assert_eq!(archive.move_site(CHEST, &from, &to), Some(true));
+        let saved = fastnbt::to_bytes(&archive).unwrap();
+        let mut reloaded: Archive = fastnbt::from_bytes(&saved).unwrap();
+        assert!(reloaded.validate());
+        assert!(!reloaded.bind_site(CHEST, &from));
+        assert_eq!(reloaded.move_site(CHEST, &from, &to), None);
+        assert_eq!(reloaded.move_site(CHEST, &to, &to), Some(false));
+        assert_eq!(reloaded.open(CHEST, [1; 16], 1, || None), Some(spent));
+        let spent = reloaded.get(spent, [1; 16]).unwrap();
+        assert!(spent.visual_opened);
+        assert_eq!(spent.slots(), [None]);
+        assert_eq!(spent.site.as_ref(), Some(&to));
+        let unspent = reloaded.get(unspent, [2; 16]).unwrap();
+        assert!(!unspent.visual_opened);
+        assert_eq!(unspent.slots(), [Some(stack)]);
+        assert_eq!(unspent.site.as_ref(), Some(&to));
+    }
+
+    #[test]
+    fn falling_site_move_rejects_mismatched_legacy_records_and_dimensions() {
+        let from = Site {
+            dimension: "minecraft:overworld".into(),
+            position: [4, 72, 9],
+        };
+        let to = Site {
+            position: [4, 69, 9],
+            ..from.clone()
+        };
+        let other_dimension = Site {
+            dimension: "minecraft:the_nether".into(),
+            ..to.clone()
+        };
+        let mut archive = Archive::default();
+        assert_eq!(archive.move_site(CHEST, &from, &other_dimension), None);
+        assert_eq!(archive.move_site("invalid", &from, &to), None);
+        let id = archive
+            .open(CHEST, [1; 16], 1, || Some(vec![None]))
+            .unwrap();
+        archive.get_mut(id, [1; 16]).unwrap().site = Some(to.clone());
+        assert_eq!(archive.move_site(CHEST, &from, &to), None);
+        assert!(archive.bindings.is_empty());
+        assert_eq!(archive.get(id, [1; 16]).unwrap().site.as_ref(), Some(&to));
+    }
 
     #[test]
     fn single_slot_claim_remains_consumed_after_serialization() {

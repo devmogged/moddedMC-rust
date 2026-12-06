@@ -35,6 +35,7 @@ struct Part {
     #[serde(default)]
     portal: Option<PartPortal>,
     #[serde(default)]
+    #[serde(alias = "emerge_ticks")]
     emergence_ticks: u16,
 }
 
@@ -174,7 +175,12 @@ impl Chain {
                 portal: None,
                 emergence_ticks: if self.summoned { index as u16 * 2 } else { 0 },
             };
-            position = behind(position, view.yaw, radius(&part, void), offset_y);
+            let origin = if self.summoned {
+                view.position
+            } else {
+                position
+            };
+            position = behind(origin, view.yaw, radius(&part, void), offset_y);
             let Some(id) = m.spawn(world, kind, position) else {
                 break;
             };
@@ -201,6 +207,9 @@ impl Chain {
             parent = uuid;
         }
         self.complete = self.parts.len() == self.count;
+        if self.complete {
+            self.summoned = false;
+        }
     }
 
     // The original and splitter both retain their existing surviving parts.
@@ -490,7 +499,7 @@ mod tests {
             parts: (0..7).map(|i| [i; 16]).collect(),
             tail_count: 3,
             complete: true,
-            summoned: false,
+            ..Chain::default()
         };
         let split = chain.split([3; 16]).unwrap();
         assert_eq!(chain.parts, vec![[0; 16], [1; 16], [2; 16]]);

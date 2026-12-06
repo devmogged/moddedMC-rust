@@ -52,10 +52,10 @@ await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow
 bot look 0 0
 bot input jump
 # Wait for the actual impact; do not advance based on a wall-clock estimate.
-await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=!siege_ballista_probe,x=1029.5,y=301.3,z=1031.95,distance=..0.5]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,x=1029.5,y=301.3,z=1031.95,distance=..0.5]
 bot input none
-cmd tag @e[type=minecraft:interaction,tag=!siege_ballista_probe,x=1029.5,y=301.3,z=1031.95,distance=..0.5] add siege_embedded_bolt
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_embedded_bolt]
+cmd tag @e[type=siegeweapons:ballista_projectile,x=1029.5,y=301.3,z=1031.95,distance=..0.5] add siege_embedded_bolt
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,tag=siege_embedded_bolt]
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:cow,tag=siege_front_target]
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=siege_shielded_target]
 bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 1
@@ -76,14 +76,14 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd tp tester 1029.5 300 1027.5
 await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1027\.5
-await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_embedded_bolt,x=1029.5,y=301.3,z=1031.95,distance=..0.5]
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,tag=siege_embedded_bolt,x=1029.5,y=301.3,z=1031.95,distance=..0.5]
 bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 1
 await 15 \[bot\] expect entity ok
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
 cmd tp tester 1029.5 301.2 1031.5
 await 15 \[bot\] teleported to .*1029\.5.*301\.2.*1031\.5
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_projectile_item 0
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=siege_embedded_bolt]
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=siegeweapons:ballista_projectile,tag=siege_embedded_bolt]
 bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 0
 await 15 \[bot\] expect entity ok
 bot quit

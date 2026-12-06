@@ -76,6 +76,7 @@ struct NamedProjectile {
     width: f32,
     height: f32,
     callback: abi::ProjectileFactoryFn,
+    summon: Option<abi::ProjectileSummonFn>,
 }
 
 #[derive(Clone, Copy)]
@@ -103,6 +104,16 @@ pub static NAMED_PROJECTILES: abi::NamedProjectilesV1 = abi::NamedProjectilesV1 
     size: size_of::<abi::NamedProjectilesV1>(),
     register: stage_named_projectile,
     spawn: spawn_named_projectile,
+};
+
+pub static NAMED_PROJECTILE_COMMANDS: abi::NamedProjectilesV2 = abi::NamedProjectilesV2 {
+    base: abi::NamedProjectilesV1 {
+        size: size_of::<abi::NamedProjectilesV2>(),
+        register: stage_named_projectile,
+        spawn: spawn_named_projectile,
+    },
+    on_summon: stage_projectile_summon,
+    set_presentation: crate::mob_presentation::set_projectile_presentation,
 };
 
 mod persistent_dismount;
@@ -497,13 +508,40 @@ unsafe extern "C" fn stage_named_projectile(
             width,
             height,
             callback,
+            summon: None,
         },
     ));
     code::OK
 }
 
+unsafe extern "C" fn stage_projectile_summon(
+    reg: Reg,
+    name: Str,
+    callback: abi::ProjectileSummonFn,
+) -> i32 {
+    if name.len == 0 || name.len > 256 || name.ptr.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and name are borrowed through the call.
+    let (staging, name) = unsafe { (native::staging(reg), name.str()) };
+    let Some((_, factory)) = staging.native_actor.as_mut().and_then(|actor| {
+        actor
+            .named_projectiles
+            .iter_mut()
+            .find(|(id, _)| id == name)
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if factory.summon.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    factory.summon = Some(callback);
+    code::OK
+}
+
 fn prepare_named_projectile(
     settings: &abi::NamedProjectileSpawn,
+    nbt: Option<&NbtCompound>,
 ) -> Option<(Arc<World>, Arc<InteractionEntity>)> {
     if settings.kind.len == 0
         || settings.kind.len > 256
@@ -524,9 +562,26 @@ fn prepare_named_projectile(
             ctx: (&raw mut output).cast(),
             put: collect_item_spawn_payload,
         };
-        // SAFETY: the name and sink are borrowed for the synchronous call.
-        if !unsafe { (factory.callback)(settings.kind, settings.position, sink) } || output.invalid
-        {
+        let accepted = if let (Some(callback), Some(nbt)) = (factory.summon, nbt) {
+            let encoded = Nbt::from(nbt.clone()).write_canonical();
+            if encoded.len() > abi::MAX_ENTITY_DATA_BYTES {
+                return None;
+            }
+            let context = abi::ProjectileSummon {
+                position: settings.position,
+                motion: abi::Vec3(summon_motion(nbt)),
+                nbt: Str::new(&encoded),
+                nbt_context: ptr::from_ref(nbt).cast(),
+                number: summon_number,
+                uuid: summon_uuid,
+            };
+            // SAFETY: the name, NBT context and sink are borrowed for the call.
+            unsafe { callback(settings.kind, &raw const context, sink) }
+        } else {
+            // SAFETY: the name and sink are borrowed for the synchronous call.
+            unsafe { (factory.callback)(settings.kind, settings.position, sink) }
+        };
+        if !accepted || output.invalid {
             return None;
         }
         Str::new(output.bytes.as_deref()?)
@@ -543,9 +598,13 @@ fn prepare_named_projectile(
         physics: false,
         data,
     })?;
+    carrier.set_named_entity_type(name.to_owned());
     carrier
         .entity
         .set_custom_data(DATA_NAMESPACE, TYPE_KEY, NbtTag::from(name));
+    if let Some(nbt) = nbt {
+        apply_summon_nbt(&carrier, nbt);
+    }
     Some((world, carrier))
 }
 
@@ -554,7 +613,7 @@ unsafe extern "C" fn spawn_named_projectile(settings: *const abi::NamedProjectil
     let Some(settings) = (unsafe { settings.as_ref() }) else {
         return false;
     };
-    let Some((world, carrier)) = prepare_named_projectile(settings) else {
+    let Some((world, carrier)) = prepare_named_projectile(settings, None) else {
         return false;
     };
     world.spawn_entity(carrier)
@@ -564,15 +623,115 @@ fn create_named_projectile(
     name: &str,
     world: &Arc<World>,
     position: Vector3<f64>,
+    nbt: Option<&NbtCompound>,
 ) -> Option<Arc<dyn EntityBase>> {
-    let (_, carrier) = prepare_named_projectile(&abi::NamedProjectileSpawn {
-        world: Arc::as_ptr(world).cast(),
-        kind: Str::new(name.as_bytes()),
-        uuid: *Uuid::new_v4().as_bytes(),
-        position: abi::Vec3([position.x, position.y, position.z]),
-        data: Str::EMPTY,
-    })?;
+    let uuid = nbt
+        .and_then(|data| data.get_uuid("UUID"))
+        .unwrap_or_else(Uuid::new_v4);
+    let (_, carrier) = prepare_named_projectile(
+        &abi::NamedProjectileSpawn {
+            world: Arc::as_ptr(world).cast(),
+            kind: Str::new(name.as_bytes()),
+            uuid: *uuid.as_bytes(),
+            position: abi::Vec3([position.x, position.y, position.z]),
+            data: Str::EMPTY,
+        },
+        nbt,
+    )?;
     Some(carrier)
+}
+
+fn summon_motion(nbt: &NbtCompound) -> [f64; 3] {
+    let Some(motion) = nbt.get_list("Motion").filter(|motion| motion.len() >= 3) else {
+        return [0.; 3];
+    };
+    std::array::from_fn(|axis| {
+        motion[axis]
+            .extract_double()
+            .filter(|v| (-10.0..=10.0).contains(v))
+            .unwrap_or(0.)
+    })
+}
+
+unsafe extern "C" fn summon_number(raw: *const std::ffi::c_void, key: Str, out: *mut f64) -> bool {
+    if key.len > 256 || key.ptr.is_null() || out.is_null() {
+        return false;
+    }
+    // SAFETY: the factory receives this context and borrows the key/output for the call.
+    let (nbt, key) = unsafe { (&*raw.cast::<NbtCompound>(), key.str()) };
+    let Some(value) = nbt.get_numeric_double(key).filter(|v| v.is_finite()) else {
+        return false;
+    };
+    // SAFETY: the caller supplied a writable output.
+    unsafe { out.write(value) };
+    true
+}
+
+unsafe extern "C" fn summon_uuid(
+    raw: *const std::ffi::c_void,
+    key: Str,
+    out: *mut [u8; 16],
+) -> bool {
+    if key.len > 256 || key.ptr.is_null() || out.is_null() {
+        return false;
+    }
+    // SAFETY: the factory receives this context and borrows the key/output for the call.
+    let (nbt, key) = unsafe { (&*raw.cast::<NbtCompound>(), key.str()) };
+    let Some(value) = nbt.get_uuid(key) else {
+        return false;
+    };
+    // SAFETY: the caller supplied a writable output.
+    unsafe { out.write(*value.as_bytes()) };
+    true
+}
+
+#[test]
+fn named_summon_motion_rejects_nonfinite_and_excessive_axis_values() {
+    let mut data = NbtCompound::new();
+    assert_eq!(summon_motion(&data), [0.; 3]);
+    data.put_list("Motion", vec![0.5.into(), f64::NAN.into(), 15.0.into()]);
+    assert_eq!(summon_motion(&data), [0.5, 0., 0.]);
+}
+
+fn apply_summon_nbt(carrier: &InteractionEntity, incoming: &NbtCompound) {
+    let mut data = NbtCompound::new();
+    carrier.entity.write_nbt(&mut data);
+    // Placement and the actor's reserved custom data come from the registered
+    // factory. Only copy public entity fields into the carrier.
+    for name in [
+        "Rotation",
+        "Fire",
+        "OnGround",
+        "fall_distance",
+        "Air",
+        "Invulnerable",
+        "PortalCooldown",
+        "CustomName",
+        "CustomNameVisible",
+        "Silent",
+        "NoGravity",
+        "Glowing",
+        "TicksFrozen",
+        "HasVisualFire",
+        "Tags",
+    ] {
+        if let Some(value) = incoming.get(name) {
+            data.put(name, value.clone());
+        }
+    }
+    if incoming.get("fall_distance").is_none()
+        && let Some(distance) = incoming.get("FallDistance")
+    {
+        data.put("fall_distance", distance.clone());
+    }
+    data.put_list(
+        "Motion",
+        summon_motion(incoming)
+            .into_iter()
+            .map(NbtTag::from)
+            .collect(),
+    );
+    carrier.entity.read_nbt_non_mut(&data);
 }
 
 unsafe extern "C" fn on_item_spawn(
@@ -806,6 +965,14 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
         Some(NbtTag::Byte(1))
     );
     carrier.entity.no_physics.store(!physics, Ordering::Relaxed);
+    if carrier.named_entity_type().is_none()
+        && let Some(NbtTag::String(name)) = carrier.entity.get_custom_data(DATA_NAMESPACE, TYPE_KEY)
+        && lock(&PROJECTILES)
+            .get(name.as_ref())
+            .is_some_and(|factory| factory.kind == kind.id)
+    {
+        carrier.set_named_entity_type(name.to_string());
+    }
     carrier.attach(Arc::new(kind));
 }
 
@@ -900,6 +1067,9 @@ impl InteractionBehavior for Kind {
     }
 
     fn loaded(&self, carrier: &InteractionEntity) {
+        if carrier.named_entity_type().is_some() {
+            crate::mob_presentation::publish_projectile(carrier);
+        }
         self.send(&carrier.entity.world.load(), carrier, None, phase::LOADED);
     }
 

@@ -26,6 +26,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 
 pub mod managed;
 pub mod openers;
+pub mod presentation;
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -977,8 +978,10 @@ mod registration_tests {
             on_stopping: None,
             on_player_join: None,
             on_config_reload: None,
+            on_started: None,
             on_first_strike: None,
             villager_work: None,
+            world_lifecycle: None,
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),
@@ -1026,6 +1029,7 @@ mod registration_tests {
             crafting_finishers: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),
+            brewing: crate::brewing::Registration::default(),
             trade_compost: crate::trade_compost::Registration::default(),
             enchantment_support: Vec::new(),
         };

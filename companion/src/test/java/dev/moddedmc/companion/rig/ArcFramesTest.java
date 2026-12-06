@@ -30,22 +30,30 @@ class ArcFramesTest {
 
     @Test
     void fissureGrowsFromSeventyTwoPercentInFiveTicks() {
-        assertEquals(6.48f, ArcFrames.decalWindow(9, 140, 0).size(), 1e-5);
-        assertEquals(7.74f, ArcFrames.decalWindow(9, 140, 2.5f).size(), 1e-5);
-        assertEquals(9, ArcFrames.decalWindow(9, 140, 5).size(), 1e-5);
-        assertEquals(9, ArcFrames.decalWindow(9, 140, 130).size(), 1e-5);
-        assertEquals(0.5f, ArcFrames.decalWindow(0.1f, 140, 5).size(), 1e-6);
+        assertEquals(6.48f, ArcFrames.decalWindow(9, 140, 0, .72f, false).size(), 1e-5);
+        assertEquals(7.74f, ArcFrames.decalWindow(9, 140, 2.5f, .72f, false).size(), 1e-5);
+        assertEquals(9, ArcFrames.decalWindow(9, 140, 5, .72f, false).size(), 1e-5);
+        assertEquals(9, ArcFrames.decalWindow(9, 140, 130, .72f, false).size(), 1e-5);
+        assertEquals(0.5f, ArcFrames.decalWindow(0.1f, 140, 5, .72f, false).size(), 1e-6);
     }
 
     @Test
     void fissureFadesOnlyInFinalEighteenPercentAndExpires() {
-        assertEquals(1, ArcFrames.decalWindow(9, 140, 0).alpha(), 1e-6);
-        assertEquals(1, ArcFrames.decalWindow(9, 140, 114.8f).alpha(), 1e-6);
-        assertEquals(0.5f, ArcFrames.decalWindow(9, 140, 127.4f).alpha(), 1e-6);
-        assertNotNull(ArcFrames.decalWindow(9, 140, 139.99f));
-        assertNull(ArcFrames.decalWindow(9, 140, 140));
-        assertNull(ArcFrames.decalWindow(9, 1, 1));
-        assertNull(ArcFrames.decalWindow(9, 0, 0));
+        assertEquals(1, ArcFrames.decalWindow(9, 140, 0, .72f, false).alpha(), 1e-6);
+        assertEquals(1, ArcFrames.decalWindow(9, 140, 114.8f, .72f, false).alpha(), 1e-6);
+        assertEquals(0.5f, ArcFrames.decalWindow(9, 140, 127.4f, .72f, false).alpha(), 1e-6);
+        assertNotNull(ArcFrames.decalWindow(9, 140, 139.99f, .72f, false));
+        assertNull(ArcFrames.decalWindow(9, 140, 140, .72f, false));
+        assertNull(ArcFrames.decalWindow(9, 1, 1, .72f, false));
+        assertNull(ArcFrames.decalWindow(9, 0, 0, .72f, false));
+    }
+
+    @Test
+    void ordinaryGroundCrackStartsAtFourBlocksAndFadesThroughoutItsLife() {
+        assertEquals(4, ArcFrames.decalWindow(7, 34, 0, 4f / 7, true).size(), 1e-6);
+        assertEquals(7, ArcFrames.decalWindow(7, 34, 5, 4f / 7, true).size(), 1e-6);
+        assertEquals(.75f, ArcFrames.decalWindow(7, 34, 17, 4f / 7, true).alpha(), 1e-6);
+        assertNull(ArcFrames.decalWindow(7, 34, 34, 4f / 7, true));
     }
 
     @Test

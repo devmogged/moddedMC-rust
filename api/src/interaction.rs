@@ -60,6 +60,43 @@ impl ConsumableFinish {
 }
 
 #[derive(Clone, Copy)]
+pub struct DurablePotion(&'static abi::PlayerFoodV4);
+
+pub fn require_durable_potion() -> Result<DurablePotion, InterfaceUnavailable> {
+    // SAFETY: this is the published player food v4 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 4) }.map(DurablePotion)
+}
+
+impl DurablePotion {
+    /// Commit a vanilla potion's health and effect state with the caller's inventory replacement.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        potion: &[u8],
+        creative: bool,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the handles, stack and archive are borrowed for the call.
+        unsafe {
+            (self.0.finish_potion_archive)(
+                world.raw(),
+                entity.raw(),
+                abi::Str::new(potion),
+                creative,
+                &raw const archive,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct FoodArchive(&'static abi::PlayerFoodV3);
 
 pub fn require_food_archive() -> Result<FoodArchive, InterfaceUnavailable> {
@@ -501,6 +538,7 @@ pub enum InteractionExtension {
     /// `Interaction::on_pre_use_living`.
     PreLivingUse,
     PreUseRay,
+    UseRayExchange,
     GlobalBlockPermission,
     ExplosionBlocks,
     ItemUseControl,
@@ -508,10 +546,13 @@ pub enum InteractionExtension {
     ExplosionResistance,
     RecipePermission,
     RecipeDropped,
+    CaptureMob,
     HeldBlockUse,
     HeldBlockUseTicks,
     EntityBlockPlacement,
     PlayerMinedLoot,
+    CaptureTargetMob,
+    RestoreHeldMob,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -790,6 +831,35 @@ pub struct PreUseRay<'a> {
     pub main_hand: bool,
     pub sneaking: bool,
     pub may_build: bool,
+}
+
+impl PreUseRay<'_> {
+    /// Exchange a single noncreative item for the result. Creative keeps the
+    /// input. The target's state and access are checked before inventory edits.
+    /// Overflow from a survival exchange is journaled with the hand debit.
+    pub fn exchange(&self, target: Pos, expected_state: u32, output: &[u8]) -> bool {
+        let Ok(interaction) = require() else {
+            return false;
+        };
+        let Some(api) = interaction.0.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            exchange_at_use_ray
+        )) else {
+            return false;
+        };
+        // SAFETY: the handles and stack bytes are borrowed during this callback.
+        unsafe {
+            ((&raw const (*api).exchange_at_use_ray).read())(
+                self.world.raw(),
+                self.player.raw(),
+                target,
+                expected_state,
+                self.main_hand,
+                abi::Str::new(self.stack_nbt),
+                abi::Str::new(output),
+            )
+        }
+    }
 }
 
 pub type PreUseRayCallback = fn(&PreUseRay<'_>) -> bool;
@@ -1260,7 +1330,122 @@ fn dispatch_entity_use(
     })
 }
 
+unsafe extern "C" fn encode_capture(
+    ctx: *mut std::ffi::c_void,
+    record: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    guard("mob capture encoder", false, || {
+        // SAFETY: the encoder and entity record are borrowed for this synchronous call.
+        let encode = unsafe { &*ctx.cast::<fn(&[u8]) -> Option<Vec<u8>>>() };
+        let Some(stack) = encode(unsafe { record.bytes() }) else {
+            return false;
+        };
+        // SAFETY: the sink copies the stack synchronously.
+        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
+        true
+    })
+}
+
+impl Interaction {
+    /// Capture a mob reached by a server-validated targeting action.
+    pub fn capture_target_mob(
+        self,
+        player: Entity<'_>,
+        target: Entity<'_>,
+        encode: fn(&[u8]) -> Option<Vec<u8>>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::InteractionV1, capture_target_mob))
+        else {
+            return false;
+        };
+        // SAFETY: both handles and the synchronous encoder are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).capture_target_mob).read())(
+                player.raw(),
+                target.raw(),
+                std::ptr::from_ref(&encode).cast_mut().cast(),
+                encode_capture,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct MobHandTransaction(&'static abi::MobHandTransactionV1);
+
+pub fn require_mob_hand_transaction() -> Result<MobHandTransaction, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v1 table.
+    unsafe { crate::require_interface(abi::MOB_HAND_TRANSACTION, 1) }.map(MobHandTransaction)
+}
+
+impl MobHandTransaction {
+    /// Commit the clicked mob's exact state and held stack. Return an optional
+    /// saved stack to the player's inventory, dropping any overflow durably.
+    /// The hand may be an unchanged guard. The caller accounts for all items.
+    pub fn compare(
+        self,
+        ctx: &UseMob<'_>,
+        hand: crate::player_transactions::StackEdit<'_>,
+        payload: crate::native_entity::PayloadEdit<'_>,
+        credit: Option<&[u8]>,
+        additional_debit: u32,
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        // SAFETY: all handles, descriptors and bytes are borrowed for the callback.
+        unsafe {
+            (self.0.compare)(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                abi::Str::new(hand.expected),
+                abi::Str::new(hand.replacement),
+                abi::Str::new(credit.unwrap_or_default()),
+                &raw const payload,
+                additional_debit,
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 impl UseMob<'_> {
+    /// Atomically replace the clicked root mob with one item made from its checkpointed record.
+    /// Uses the empty clicked main hand first, then the first empty main inventory slot.
+    /// The encoder must only transform the borrowed bytes. False leaves both participants intact.
+    pub fn capture_to_inventory(&mut self, encode: fn(&[u8]) -> Option<Vec<u8>>) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, capture_mob))
+        else {
+            return false;
+        };
+        // SAFETY: the active callback owns the handles and the encoder lives until return.
+        unsafe {
+            ((&raw const (*api).capture_mob).read())(
+                self.raw_player,
+                self.stack.raw,
+                self.raw_mob,
+                std::ptr::from_ref(&encode).cast_mut().cast(),
+                encode_capture,
+            )
+        }
+    }
+
     /// Atomically exchange the actual held stack and clicked actor payload or mod mob state.
     /// Both replacements must change. Empty stack bytes represent an empty hand.
     /// The mod plans item conservation; do not separately write either participant.
@@ -1291,6 +1476,12 @@ impl UseMob<'_> {
                 &raw const payload,
             )
         }
+    }
+
+    pub(crate) const fn transaction_handles(
+        &self,
+    ) -> (abi::EntityRef, abi::StackRef, abi::EntityRef) {
+        (self.raw_player, self.stack.raw, self.raw_mob)
     }
 
     /// Add a cooldown to the held item, using its registered ID.
@@ -2130,6 +2321,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_pre_use_ray),
                 "moddedmc:interaction.pre_use_ray",
             ),
+            InteractionExtension::UseRayExchange => (
+                std::mem::offset_of!(abi::InteractionV1, exchange_at_use_ray),
+                "moddedmc:interaction.exchange_at_use_ray",
+            ),
             InteractionExtension::GlobalBlockPermission => (
                 std::mem::offset_of!(abi::InteractionV1, on_global_block_permission),
                 "moddedmc:interaction.global_block_permission",
@@ -2161,6 +2356,18 @@ impl Interaction {
             InteractionExtension::RecipePermission => (
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
                 "moddedmc:interaction.recipe_permission",
+            ),
+            InteractionExtension::RestoreHeldMob => (
+                std::mem::offset_of!(abi::InteractionV1, restore_held_mob),
+                "moddedmc:interaction.restore_held_mob",
+            ),
+            InteractionExtension::CaptureTargetMob => (
+                std::mem::offset_of!(abi::InteractionV1, capture_target_mob),
+                "moddedmc:interaction.capture_target_mob",
+            ),
+            InteractionExtension::CaptureMob => (
+                std::mem::offset_of!(abi::InteractionV1, capture_mob),
+                "moddedmc:interaction.capture_mob",
             ),
             InteractionExtension::RecipeDropped => (
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
@@ -2881,6 +3088,27 @@ unsafe fn dispatch_use(
 }
 
 impl UseOnBlock<'_> {
+    /// Journal the release of one mob from the exact physical hand's saved stack.
+    /// Return Consume after success and leave hand writeback to the host.
+    pub fn restore_held_mob(&mut self, kind: &str, saved: &[u8], at: [f64; 3]) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, restore_held_mob))
+        else {
+            return false;
+        };
+        // SAFETY: the staged hand and all arguments live through the synchronous call.
+        unsafe {
+            ((&raw const (*api).restore_held_mob).read())(
+                self.raw_player,
+                self.stack.raw,
+                crate::s(kind),
+                abi::Str::new(saved),
+                abi::Vec3(at),
+            )
+        }
+    }
+
     pub(crate) fn forward(&mut self, callback: abi::UseOnBlockFn) -> UseResult {
         let context = abi::UseOnBlock {
             item: self.item.into(),

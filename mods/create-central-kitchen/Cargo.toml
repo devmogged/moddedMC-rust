@@ -10,5 +10,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+fastnbt = "2.6.3"
+serde = { version = "1", features = ["derive"] }
 moddedmc-api.workspace = true
 serde_json = "1"
