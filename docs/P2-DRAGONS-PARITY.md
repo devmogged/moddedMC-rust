@@ -1240,10 +1240,12 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    ordinary stroll radii and pauses wander during dialogue and boxing.
    The [ground-wander scenario](../tests/scenarios/w1-sd-ground-wander.txt) confirmed that a wild
    Stegonaut moved over three blocks from its spawn while remaining on its stone platform.
+   The [flight steering scenario](../tests/scenarios/p21-flight-steering.txt) confirmed that
+   Cindervane and Volitans rose at least four blocks above their starting position after a
+   hostile Husk attacked from above. Wider-range takeoff remained inconsistent in earlier runs.
    Remaining work includes species-specific flight and breach eligibility, approach and recovery transitions,
    precision of owner and pack landing selection, goal arbitration and tactical attack spacing.
-   Run the [flight steering](../tests/scenarios/p21-flight-steering.txt),
-   [combat flight](../tests/scenarios/p2-combat-ai-air-species.txt) and
+   Run the [combat flight](../tests/scenarios/p2-combat-ai-air-species.txt) and
    [Nulljaw wander](../tests/scenarios/w1-sd-nulljaw-wander.txt) scenarios.
 4. **Perception and rescue** ([#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Rescue checks the first collider and fluid surface, uses the released minimum drop, and skips water.
@@ -1336,7 +1338,7 @@ PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 | Ivy offer reload | `683cedbfb62154f0aeab905179af234adac5338c882fa3812ec50b5b4e666f65` | `m-dragons-ivy-trade-ai` |
 | Stegonaut ground wander, Crucible hoppers, family spawn, care restart | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint`, `m-dragons-crucible-gated`, `m-dragons-family`, `m-dragons-care-restart` |
 | Ivy combat, venom arrows and cross-dimension recall | `1be2d68b9be1b845e9bcdbf5548dbe5aa4ff9c81a5c0c1da11b6dc8a0841c433` | `m-dragons-ivy-venom`, `m-dragons-ivy-recall-pack` |
-| Full roster persistence and perception with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final` |
+| Full roster persistence, perception and flight steering with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final`, `m-dragons-flight-facing-up` |
 
 Strict Clippy, 897 Saints Dragons tests, 156 SDK tests and the integrated server,
 bot and harness build passed. The integrated server's SHA-256 is
