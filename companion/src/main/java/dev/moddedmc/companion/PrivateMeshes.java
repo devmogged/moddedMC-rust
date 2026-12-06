@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,28 +17,43 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /** Ephemeral local geometry; never inserts an entity into the client or server level. */
 public final class PrivateMeshes {
     private static final int MAX_PACKET = 11200, MAX_QUADS = 128, MAX_LEASES = 8;
+    private static final int FIRST_PERSON = 1, WORLD_LIGHT = 2, INTERPOLATE = 4, STRIP_LIGHT = 8;
+    private static final long FRAME_INTERVAL = 50_000_000L;
     private static final Map<Identifier, Lease> leases = new LinkedHashMap<>();
     // Published from the client thread; rendering consumes only immutable snapshots.
-    private static volatile List<Geometry> visible = List.of();
+    private static volatile List<DrawLease> visible = List.of();
     private static volatile Map<String, Object> presentationAlphaProbe = Map.of();
-    private static Object level;
+    private static volatile Object level;
     private static long tick;
 
     record Vertex(float x, float y, float z, float u, float v) {}
     record Quad(List<Vertex> vertices, float nx, float ny, float nz) {}
-    record Geometry(Identifier key, Identifier texture, Vec3 origin, int color, boolean firstPersonOnly, List<Quad> quads) {}
+    record Geometry(Identifier texture, Vec3 origin, int color, int flags, List<Quad> quads) {
+        boolean firstPersonOnly() { return (flags & FIRST_PERSON) != 0; }
+        boolean worldLight() { return (flags & WORLD_LIGHT) != 0; }
+        boolean stripLight() { return (flags & STRIP_LIGHT) != 0; }
+    }
     record Update(Identifier key, Identifier dimension, int ttl, Geometry geometry) {}
-    private record Lease(Geometry geometry, long deadline) {}
+    private record DrawLease(Identifier key, Lease lease) {}
+    record Lease(Geometry previous, Geometry geometry, long started, long deadline) {
+        Geometry sample(long now) {
+            if (previous == null || now - started >= FRAME_INTERVAL) return geometry;
+            return blend(previous, geometry, Math.max(0., (double)(now - started) / FRAME_INTERVAL));
+        }
+    }
 
     private PrivateMeshes() {}
 
@@ -55,7 +71,7 @@ public final class PrivateMeshes {
                 Geometry mesh = update.geometry();
                 if (client.getResourceManager().getResource(mesh.texture()).isEmpty()) return;
                 if (!leases.containsKey(update.key()) && leases.size() >= MAX_LEASES) return;
-                leases.put(update.key(), new Lease(mesh, tick + update.ttl()));
+                leases.put(update.key(), replace(leases.get(update.key()), mesh, System.nanoTime(), tick + update.ttl()));
             }
             publish();
         });
@@ -69,7 +85,7 @@ public final class PrivateMeshes {
     }
 
     private static void publish() {
-        visible = leases.values().stream().map(Lease::geometry).toList();
+        visible = leases.entrySet().stream().map(e -> new DrawLease(e.getKey(), e.getValue())).toList();
     }
 
     private static void reset() {
@@ -111,14 +127,16 @@ public final class PrivateMeshes {
         if (packet.length > MAX_PACKET) return null;
         try {
             ByteBuffer in = ByteBuffer.wrap(packet);
-            if (in.get() != 1) return null;
+            int version = Byte.toUnsignedInt(in.get());
+            if (version != 1 && version != 2) return null;
             Identifier key = identifier(in);
             Identifier dimension = identifier(in);
             int ttl = Byte.toUnsignedInt(in.get());
             if (ttl == 0) return in.hasRemaining() ? null : new Update(key, dimension, 0, null);
             if (ttl > 40) return null;
             int flags = Byte.toUnsignedInt(in.get());
-            if (flags > 1) return null;
+            if ((flags & ~(version == 1 ? FIRST_PERSON : 15)) != 0
+                    || (flags & STRIP_LIGHT) != 0 && (flags & WORLD_LIGHT) == 0) return null;
             Identifier texture = identifier(in);
             if (!texture.getPath().startsWith("textures/") || !texture.getPath().endsWith(".png")) return null;
             int color = in.getInt();
@@ -143,39 +161,144 @@ public final class PrivateMeshes {
                 normal.normalize();
                 quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
             }
-            return new Update(key, dimension, ttl, new Geometry(key, texture, origin, color, flags == 1, List.copyOf(quads)));
+            return new Update(key, dimension, ttl, new Geometry(texture, origin, color, flags, List.copyOf(quads)));
         } catch (RuntimeException invalid) {
             return null;
         }
     }
 
+    static Lease replace(Lease prior, Geometry next, long now, long deadline) {
+        if (prior != null && prior.geometry().equals(next))
+            return new Lease(prior.previous(), next, prior.started(), deadline);
+        if (prior == null || (next.flags() & INTERPOLATE) == 0)
+            return new Lease(null, next, now, deadline);
+        var before = prior.sample(now);
+        if (!compatible(before, next)) return new Lease(null, next, now, deadline);
+        return new Lease(before, next, now, deadline);
+    }
+
+    private static boolean compatible(Geometry a, Geometry b) {
+        if (!a.texture().equals(b.texture()) || a.color() != b.color()
+                || (a.flags() & ~INTERPOLATE) != (b.flags() & ~INTERPOLATE)
+                || a.quads().size() != b.quads().size()) return false;
+        for (int i = 0; i < a.quads().size(); i++)
+            for (int v = 0; v < 4; v++) {
+                var av = a.quads().get(i).vertices().get(v);
+                var bv = b.quads().get(i).vertices().get(v);
+                if (av.u() != bv.u() || av.v() != bv.v()) return false;
+            }
+        return true;
+    }
+
+    private static float lerp(float a, float b, double t) { return (float)(a + (b - a) * t); }
+
+    static Geometry blend(Geometry before, Geometry after, double t) {
+        var quads = new ArrayList<Quad>(after.quads().size());
+        for (int i = 0; i < after.quads().size(); i++) {
+            var a = before.quads().get(i);
+            var b = after.quads().get(i);
+            var vertices = new ArrayList<Vertex>(4);
+            for (int v = 0; v < 4; v++) {
+                var x = a.vertices().get(v);
+                var y = b.vertices().get(v);
+                vertices.add(new Vertex(lerp(x.x(), y.x(), t), lerp(x.y(), y.y(), t),
+                        lerp(x.z(), y.z(), t), y.u(), y.v()));
+            }
+            var x = vertices.get(0);
+            var y = vertices.get(1);
+            var z = vertices.get(2);
+            var normal = new Vector3f(y.x()-x.x(), y.y()-x.y(), y.z()-x.z())
+                    .cross(z.x()-x.x(), z.y()-x.y(), z.z()-x.z());
+            // A folding strip can collapse between valid endpoints. Snap the
+            // whole update instead of submitting invalid geometry.
+            if (normal.lengthSquared() < 1e-12f) return after;
+            normal.normalize();
+            quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z()));
+        }
+        return new Geometry(after.texture(), before.origin().lerp(after.origin(), t),
+                after.color(), after.flags(), List.copyOf(quads));
+    }
+
+    static Vec3 lightPosition(Geometry mesh, Quad quad, int index) {
+        var vertex = quad.vertices().get(index);
+        if (!mesh.stripLight()) return mesh.origin().add(vertex.x(), vertex.y(), vertex.z());
+        var other = quad.vertices().get(index ^ 1);
+        return mesh.origin().add((vertex.x() + other.x()) * .5,
+                (vertex.y() + other.y()) * .5, (vertex.z() + other.z()) * .5);
+    }
+
+    private static int[][] lighting(ClientLevel level, Geometry mesh, Map<BlockPos, Integer> cache) {
+        int[][] result = new int[mesh.quads().size()][4];
+        for (int q = 0; q < mesh.quads().size(); q++)
+            for (int v = 0; v < 4; v++) {
+                if (!mesh.worldLight()) result[q][v] = 0xF000F0;
+                else if (level != null) {
+                    var pos = BlockPos.containing(lightPosition(mesh, mesh.quads().get(q), v));
+                    result[q][v] = cache.computeIfAbsent(pos, p -> level.hasChunkAt(p)
+                            ? LightCoordsUtil.getLightCoords(level, p) : 0);
+                }
+            }
+        return result;
+    }
+
     public static void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
-        if (!camera.initialized || camera.pos == null) return;
         presentationAlphaProbe = Map.of();
-        for (var mesh : visible) {
+        var snapshot = visible;
+        if (snapshot.isEmpty() || !camera.initialized || camera.pos == null) return;
+        var clientLevel = Minecraft.getInstance().level;
+        if (clientLevel == null || level != clientLevel) return;
+        long now = System.nanoTime();
+        Map<BlockPos, Integer> lights = new HashMap<>();
+        for (var draw : snapshot) {
+            var lease = draw.lease();
+            var mesh = lease.sample(now);
             if (mesh.firstPersonOnly() && !camera.isFirstPerson) continue;
+            // Sample world light now on the client thread, not in the deferred
+            // vertex submission callback. Reuse samples within this frame.
+            var packed = lighting(clientLevel, mesh, lights);
+            boolean intermediate = lease.previous() != null
+                    && now > lease.started() && now - lease.started() < FRAME_INTERVAL
+                    && !mesh.equals(lease.previous()) && !mesh.equals(lease.geometry());
+            new Frame(draw.key(), mesh, packed, intermediate)
+                    .submit(pose, collector, camera);
+        }
+    }
+
+    /** Immutable inputs to the real custom-geometry submission. */
+    public record Frame(Identifier key, Geometry mesh, int[][] packed, boolean intermediate) {
+        /** Read-only diagnostic used by the optional client test adapter. */
+        public Map<String, Object> submitted() {
+            return Map.of("texture", mesh.texture().toString(), "quads", mesh.quads().size(),
+                    "world_light", mesh.worldLight(), "strip_light", mesh.stripLight(),
+                    "origin", List.of(mesh.origin().x, mesh.origin().y, mesh.origin().z),
+                    "intermediate", intermediate, "packed_light", packed);
+        }
+
+        public void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
             var offset = mesh.origin().subtract(camera.pos);
             pose.pushPose();
             pose.translate(offset.x, offset.y, offset.z);
             int color = mesh.color();
             long wallClockMillis = System.currentTimeMillis();
-            Map<String, Object> animation = PlacementPresentations.meshAlphaProbe(mesh.key(), wallClockMillis);
+            Map<String, Object> animation = PlacementPresentations.meshAlphaProbe(key, wallClockMillis);
             float placementAlpha = ((Number)animation.get("mesh_placement_alpha")).floatValue();
             int baseAlpha = color >>> 24;
             int alpha = Math.clamp(Math.round(baseAlpha * placementAlpha), 0, 255);
             collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(mesh.texture()), (matrix, out) -> {
-                for (var quad : mesh.quads()) {
-                    for (var vertex : quad.vertices()) {
+                for (int q = 0; q < mesh.quads().size(); q++) {
+                    var quad = mesh.quads().get(q);
+                    for (int v = 0; v < 4; v++) {
+                        var vertex = quad.vertices().get(v);
                         out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
                                 .setColor((color >>> 16) & 255, (color >>> 8) & 255, color & 255, alpha)
                                 .setUv(vertex.u(), vertex.v()).setOverlay(OverlayTexture.NO_OVERLAY)
-                                .setLight(0xF000F0).setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
+                                .setLight(packed[q][v]).setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
                     }
                 }
             });
-            if (PlacementPresentations.manages(mesh.key())) {
+            if (PlacementPresentations.manages(key)) {
                 var probe = new LinkedHashMap<String, Object>(animation);
-                probe.put("mesh_key", mesh.key().toString());
+                probe.put("mesh_key", key.toString());
                 probe.put("mesh_alpha", alpha);
                 probe.put("mesh_base_alpha", baseAlpha);
                 probe.put("mesh_wall_clock_millis", wallClockMillis);
