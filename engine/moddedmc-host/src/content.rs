@@ -9129,29 +9129,19 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "isolated content registry for active entity tick-end regression"]
-    async fn active_entity_tick_end_rechecks_loaded_incarnation_child()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use super::{
-            BlockEntity, ContentBlockEntity, active_content_entities, live_active_content_state,
-        };
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-        use pumpkin_core::{data::VanillaData, server::Server};
+    fn install_active_entity_fixture(
+        root: &std::path::Path,
+        id: &str,
+    ) -> Result<super::BlockStateId, Box<dyn std::error::Error>> {
         use pumpkin_data::{
             content::{BlockDefinition, Registry, StateDefinition, StatePredicates},
             item::Item,
         };
-        use pumpkin_util::math::position::BlockPos;
-        use pumpkin_world::chunk::ChunkData;
-        use std::sync::Arc;
 
-        const ID: &str = "test:active_entity";
-        let root = std::env::temp_dir().join(format!("mmc-active-entity-{}", uuid::Uuid::new_v4()));
         let definition = BlockDefinition {
-            name: ID.into(),
+            name: id.into(),
             display_name: "Active entity".into(),
-            entity: Some(ID.into()),
+            entity: Some(id.into()),
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
@@ -9173,11 +9163,30 @@ mod tests {
         };
         let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
         let state = registry
-            .block(ID)
+            .block(id)
             .ok_or("missing test block")?
             .default_state
             .id;
         registry.install()?;
+        Ok(state)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for active entity tick-end regression"]
+    async fn active_entity_tick_end_rechecks_loaded_incarnation_child()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::{
+            BlockEntity, ContentBlockEntity, active_content_entities, live_active_content_state,
+        };
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::chunk::ChunkData;
+        use std::sync::Arc;
+
+        const ID: &str = "test:active_entity";
+        let root = std::env::temp_dir().join(format!("mmc-active-entity-{}", uuid::Uuid::new_v4()));
+        let state = install_active_entity_fixture(&root, ID)?;
         let server = Server::new(
             BasicConfiguration {
                 default_level_name: root.join("world").to_string_lossy().into_owned(),
@@ -9208,10 +9217,10 @@ mod tests {
             .entry(chunk_pos)
             .or_default()
             .insert(pos, entity.clone());
-        let types = [ID.to_owned()].into_iter().collect();
+        let types = std::iter::once(ID.to_owned()).collect();
         assert!(active_content_entities(&world, &types).is_empty());
 
-        *crate::write(&world.active_chunks) = Arc::new([chunk_pos].into_iter().collect());
+        *crate::write(&world.active_chunks) = Arc::new(std::iter::once(chunk_pos).collect());
         assert!(active_content_entities(&world, &super::HashSet::new()).is_empty());
         let candidates = active_content_entities(&world, &types);
         let [(position, candidate)] = candidates.as_slice() else {
@@ -9235,7 +9244,7 @@ mod tests {
         chunk.set_block_absolute_y(8, 65, 8, state);
         *crate::write(&world.active_chunks) = Arc::default();
         assert_eq!(live_active_content_state(&world, pos, &replacement), None);
-        *crate::write(&world.active_chunks) = Arc::new([chunk_pos].into_iter().collect());
+        *crate::write(&world.active_chunks) = Arc::new(std::iter::once(chunk_pos).collect());
         world.level.loaded_chunks.remove(&chunk_pos);
         assert_eq!(live_active_content_state(&world, pos, &replacement), None);
 
