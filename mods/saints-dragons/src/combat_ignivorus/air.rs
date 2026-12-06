@@ -175,6 +175,11 @@ fn high_above_floor(world: World<'_>, at: Point) -> bool {
     })
 }
 
+fn dive_chase_range(dragon: Point, target_center: Point, destination: Point) -> bool {
+    let [dx, dy, dz] = sub(dragon, target_center);
+    dy >= 10.0 && dx * dx + dz * dz <= 48.0 * 48.0 && destination[1] < dragon[1] - 2.0
+}
+
 impl Flight {
     fn taking_off(&self, tick: i64) -> bool {
         tick < self.takeoff_until
@@ -576,7 +581,9 @@ fn tick_flight(
             add(view.position, [0.0, 10.0, 0.0]),
         ]
         .into_iter()
-        .find(|p| flight_route::box_clear(world, mob, body, view.position, sub(*p, view.position))) else {
+        .find(|p| {
+            flight_route::motion_clear(world, mob, body, view.position, sub(*p, view.position))
+        }) else {
             return Tick::Ground;
         };
         f.flying = true;
@@ -865,20 +872,22 @@ fn tick_flight(
                         f.egress(world, mob, view, focus);
                     }
                 } else if visible || f.route.is_none() {
-                    let dest = predicted(5.0);
-                    let dive =
-                        f.target_air && view.position[1] - dest[1] > 10.0 && target_range <= 48.0;
-                    f.issue(
-                        f.fit(
-                            world,
-                            mob,
-                            view,
-                            dest,
-                            focus,
-                            if ranged { 14.0 } else { 6.0 },
-                        ),
-                        if dive { 7.0 } else { 6.25 },
+                    let dest = f.fit(
+                        world,
+                        mob,
+                        view,
+                        predicted(5.0),
+                        focus,
+                        if ranged { 14.0 } else { 6.0 },
                     );
+                    let dive = visible
+                        && f.target_air
+                        && dest.is_some_and(|dest| {
+                            crate::combat_volitans::water::anchor(world, f.target).is_some_and(
+                                |target| dive_chase_range(view.position, target.center, dest),
+                            )
+                        });
+                    f.issue(dest, if dive { 7.0 } else { 6.25 });
                     f.route_leg = if dive {
                         RouteLeg::Dive
                     } else {
@@ -1055,5 +1064,19 @@ mod tests {
         let heading = [1.0, 0.0, 0.0];
         let next = turned(heading, [-1.0, 0.0, 0.0], 45.0);
         assert!((dot(heading, next) - 45_f64.to_radians().cos()).abs() < 1e-10);
+    }
+
+    #[test]
+    fn dive_uses_horizontal_range_and_the_targets_current_center() {
+        let dragon = [0.0, 30.0, 0.0];
+        let destination = [48.0, 25.0, 0.0];
+        assert!(dive_chase_range(dragon, [48.0, 20.0, 0.0], destination));
+        assert!(!dive_chase_range(dragon, [48.01, 20.0, 0.0], destination));
+        assert!(!dive_chase_range(dragon, [0.0, 20.01, 0.0], destination));
+        assert!(!dive_chase_range(
+            dragon,
+            [0.0, 20.0, 0.0],
+            [0.0, 28.0, 0.0]
+        ));
     }
 }

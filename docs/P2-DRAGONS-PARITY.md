@@ -1292,8 +1292,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Check the venom rig, impact clip, carrier suppression, chatter and dodge in game.
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
-   released burrow dust and controller locks, and UUID-based projectile observations. Remaining fidelity includes
-   Ignivorus airborne selection and animated melee targeting, exact Raevyx beam alignment,
+   released burrow dust and controller locks, and UUID-based projectile observations.
+   Ignivorus now checks the takeoff corridor and measures dive range horizontally from the target
+   or its mount, using the current body center for the height advantage. Remaining work includes
+   the floor clearance of descending intercepts, animated melee targeting, exact Raevyx beam alignment,
    Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
    Mounted Raevyx now samples visual pitch from the flight controller, including key-pitch mode,
    vertical-input smoothing, and landing. Verify the resulting pose on a client.
@@ -1314,7 +1316,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     Ground spawn entries use the default custom mob's terrain rules and chunk-generation heightmap,
     with the registered body dimensions used for clearance. Breeding criteria now receive live parents
     and the juvenile when Nulljaw gives birth, preserving custom identity and the host's supported
-    position and equipment checks. The focused native regressions and integrated use need validation.
+    position and equipment checks. Volitans and Nulljaw count 60 active courtship ticks per parent
+   and either parent can finish the courtship. The focused native regressions and integrated use
+   need validation.
     Crucible transfers still use the host's one-item transaction.
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
