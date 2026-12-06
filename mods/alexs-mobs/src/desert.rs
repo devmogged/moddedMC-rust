@@ -3,7 +3,7 @@ use std::cell::Cell;
 
 use super::{MobNbt, mob_nbt, random};
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -126,11 +126,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     // Keep the native movement controller, but install the release's goal set
     // without the chicken/rabbit carrier's breeding and temptation goals.
-    for (kind, carrier, speed, attack, weight, min_count, max_count) in [
-        (ROADRUNNER, "minecraft:chicken", ROAD_SPEED, 1., 9, 2, 2),
+    for (kind, carrier, geometry, speed, attack, weight, min_count, max_count) in [
+        (
+            ROADRUNNER,
+            "minecraft:chicken",
+            [0.45, 0.75, 0.6375],
+            ROAD_SPEED,
+            1.,
+            9,
+            2,
+            2,
+        ),
         (
             RATTLESNAKE,
             "minecraft:rabbit",
+            [0.95, 0.35, 0.2975],
             0.28_f32 as f64,
             2.,
             12,
@@ -154,6 +164,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        entities::require()
+            .map_err(missing)?
+            .mob_geometry(reg, kind, geometry, false, "")?;
         let (ambient, hurt, step) = if kind == ROADRUNNER {
             (
                 "alexsmobs:roadrunner_idle",
@@ -161,7 +174,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 "minecraft:entity.chicken.step",
             )
         } else {
-            ("", "alexsmobs:rattlesnake_hurt", "")
+            ("", "alexsmobs:rattlesnake_hurt", abi::BLOCK_STEP_SOUND)
         };
         effects::require()
             .map_err(missing)?
@@ -193,7 +206,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             mobs::require_lifecycle().map_err(missing)?.configure(
                 reg,
                 kind,
-                0,
+                mobs::carrier_behavior::HOPPING,
                 Some(super::pack5::lifecycle_tick),
                 Some(super::pack5::lifecycle_travel),
             )?;

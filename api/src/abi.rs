@@ -7377,8 +7377,12 @@ pub mod carrier_behavior {
     pub const EGG_LAYING: u8 = 1;
     pub const FLUTTER: u8 = 2;
     pub const CURL: u8 = 4;
-    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL;
+    pub const HOPPING: u8 = 8;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING;
 }
+
+/// When used as the mob step sound, play the current block's native sound.
+pub const BLOCK_STEP_SOUND: &str = "@block_step";
 
 pub type MobTickFn = unsafe extern "C" fn(WorldRef, EntityRef);
 /// Return true to use the supplied movement input in standard native travel.
@@ -7905,6 +7909,10 @@ pub struct MobAiV1 {
     pub sample_land_pos: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, bool, *mut Vec3) -> bool,
     /// Check a native walkable landing node and the translated live bounding box.
     pub land_teleport_clear: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Ask the carrier to score a walk target, or return NaN for a non-mob.
+    pub walk_target_value: unsafe extern "C" fn(EntityRef, Pos) -> f32,
+    /// Give the carrier movement controller a destination without requesting a new path.
+    pub move_control_target: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
 }
 
 #[repr(u8)]
@@ -8023,7 +8031,9 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_sprinting), 272);
         assert_eq!(offset_of!(MobAiV1, sample_land_pos), 280);
         assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 288);
-        assert_eq!(size_of::<MobAiV1>(), 296);
+        assert_eq!(offset_of!(MobAiV1, walk_target_value), 296);
+        assert_eq!(offset_of!(MobAiV1, move_control_target), 304);
+        assert_eq!(size_of::<MobAiV1>(), 312);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);

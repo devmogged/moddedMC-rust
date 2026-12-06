@@ -1384,7 +1384,8 @@ impl Effects {
     }
 
     /// During registration, replace the native carrier's four sounds with namespaced
-    /// sound keys. An empty key silences that particular sound.
+    /// sound keys. An empty key silences that particular sound. For the step sound,
+    /// `abi::BLOCK_STEP_SOUND` uses the supporting block's native sound.
     pub fn mob_sounds(
         self,
         reg: &mut Registry<'_>,

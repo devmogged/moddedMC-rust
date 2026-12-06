@@ -2454,6 +2454,7 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
             (abi::carrier_behavior::EGG_LAYING, native_flags::EGG_LAYING),
             (abi::carrier_behavior::FLUTTER, native_flags::FLUTTER),
             (abi::carrier_behavior::CURL, native_flags::CURL),
+            (abi::carrier_behavior::HOPPING, native_flags::HOPPING),
         ] {
             if config.suppress & flag != 0 {
                 flags |= native;
@@ -2704,9 +2705,8 @@ pub unsafe extern "C" fn mob_sounds(
             step.str(),
         )
     };
-    if ![ambient, hurt, death, step]
-        .into_iter()
-        .all(valid_mob_sound)
+    if ![ambient, hurt, death].into_iter().all(valid_mob_sound)
+        || !(valid_mob_sound(step) || step == abi::BLOCK_STEP_SOUND)
     {
         return code::INVALID_DEFINITION;
     }
@@ -2720,7 +2720,11 @@ pub unsafe extern "C" fn mob_sounds(
         ambient: SoundOverride::from_key(ambient),
         hurt: SoundOverride::from_key(hurt),
         death: SoundOverride::from_key(death),
-        step: SoundOverride::from_key(step),
+        step: if step == abi::BLOCK_STEP_SOUND {
+            SoundOverride::BlockStep
+        } else {
+            SoundOverride::from_key(step)
+        },
         alternate: None,
     }));
     code::OK
