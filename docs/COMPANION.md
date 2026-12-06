@@ -21,6 +21,29 @@ shipped advancement definitions and resolves their title and description
 translations and background sprites from the shipped assets or local release JAR.
 Background IDs use the 26.3 sprite path, such as `example:gui/advancements`.
 
+## Native map canvases
+
+A native item's `minecraft:map_id=-1` selects the companion renderer when its
+`minecraft:custom_data` contains `moddedmc:map_canvas`. Version 1 uses an ARGB
+integer palette of up to 256 colors and exactly 16,384 `indices` bytes in
+row-major order. An optional `textures` list pairs palette entries with PNG
+resource IDs. Missing textures use the matching color. The companion tiles
+PNGs of at most 128 × 128 pixels and accepts up to 32 distinct textures per map.
+
+Up to 32 `labels` supply `x`, `y`, a `translation` key and optional `rotation`
+in degrees. Optional ARGB `label_color` and `label_outline` control the label
+style. A held map can fade towards the corners with `hand_fade` and show
+the local player using a `marker` with `dimension`, `center_x`, `center_z`,
+`blocks_per_pixel`, `texture` and optional `yaw_offset` in degrees. Item frames
+display the saved canvas and labels.
+
+Mods can declare PNG paths and localization keys in
+`assets/<namespace>/moddedmc/local_client_assets.json`. The `textures` and
+`translations` arrays accept up to 256 entries each. Texture paths start with
+`textures/` and are relative to the mod namespace. Translation keys use the
+`<kind>.<namespace>.<name>` form. Shipped resources take precedence over the
+matching local release JAR.
+
 ## Native item gauges
 
 The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered
