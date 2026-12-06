@@ -286,10 +286,6 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         );
         return ItemUseResult::Handled;
     }
-    let item_nbt = ctx
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
     match ctx.phase {
         ItemUseStagePhase::Start => {
             if loaded {
@@ -306,6 +302,10 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             let ReloadState::Loading(progress) = state else {
                 return ItemUseResult::Handled;
             };
+            let item_nbt = ctx
+                .stack
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
             let free = ctx.creative
                 || item_nbt
                     .as_ref()
