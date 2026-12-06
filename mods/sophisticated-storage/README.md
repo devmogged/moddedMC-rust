@@ -6,4 +6,6 @@ The six normal barrel tiers have 27, 45, 54, 81, 108, and 132 inventory slots. G
 
 The six shulker box tiers face the clicked surface when placed and need half a block of clearance in front of the lid. A mined box normally carries its exact inventory to the next placement. If that inventory exceeds the host's item stack size limit, the contents drop separately. Shulker boxes reject other shulker boxes in both the menu and automation.
 
-Release parity still requires wood variants and special barrel states, double chests, shulker lid animation and linked item behavior, limited barrels, fluid tanks, upgrades, the controller and links, configured automation, packing, sorting, locking, decoration, and the original screen behavior.
+Packing Tape seals normal barrels and single chests against menu access and item automation. The tape lasts eight uses, and Super Packing Tape lasts thirty-two. Mining a sealed block carries the contents into the drop. The existing crafting-table tier recipes preserve the carried contents, and placing the result opens it for normal use again. Packing rejects inventories larger than the host's 64 KiB item limit before using the tape.
+
+Release parity still requires wood variants and special barrel states, double chests, shulker lid animation and linked item behavior, limited barrels, fluid tanks, upgrades, the controller and links, configured automation, sorting, locking, decoration, and the original screen behavior.

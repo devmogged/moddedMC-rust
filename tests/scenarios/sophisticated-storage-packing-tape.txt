@@ -1,0 +1,117 @@
+# Pack a filled barrel, verify automation is sealed, then upgrade and reopen it.
+mods target\mods\sophisticated-storage.mmc
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart alice
+await 10 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 3
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+await 5 Successfully filled
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+cmd gamemode survival alice
+cmd setblock 1025 100 1025 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 1024 100 1025 minecraft:crafting_table
+cmd data merge block 1025 100 1025 {Items:[{Slot:99b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{sealed_test:9}}}]}
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity alice hotbar.1 with minecraft:netherite_axe
+wait 1
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {packed:1b}
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=1025.5,y=100.5,z=1025.5,distance=..2]
+bot hotbar 1
+bot use 1025 100 1025 north
+wait 1
+bot expect slot 37 minecraft:netherite_axe 1
+await 5 expect inventory ok slot 37 netherite_axe 1
+cmd setblock 1025 99 1025 minecraft:hopper[facing=down]
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:coal 1
+wait 2
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 Items[{Slot:0b,id:"minecraft:coal",count:1}]
+await-cmd 5 ^Found no elements matching Items\[0\]$ && data get block 1025 99 1025 Items[0]
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:99b,count:5}]
+cmd setblock 1025 99 1025 minecraft:stone
+cmd setblock 1025 101 1025 minecraft:air
+bot quit
+stop
+
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {packed:1b}
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":1}}]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=1025.5,y=100.5,z=1025.5,distance=..2]
+bot hotbar 1
+bot dig start 1025 100 1025 north
+wait 6
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:block_display,x=1025.5,y=100.5,z=1025.5,distance=..2]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:diamond_barrel",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:99b,id:"minecraft:diamond",count:5}]}}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={PickupDelay:0s,Item:{id:"sophisticatedstorage:diamond_barrel"}}]
+cmd tp alice @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:diamond_barrel"}}]
+wait 2
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:2b,id:"sophisticatedstorage:diamond_barrel",count:1}]
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.3 with minecraft:netherite_ingot
+bot use 1024 100 1025 north
+wait 2
+bot expect slot 40 minecraft:netherite_ingot 1
+await 5 expect inventory ok slot 40 netherite_ingot 1
+bot inventory-click 39 left
+wait 1
+bot inventory-click 1 left
+wait 1
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{Slot:2b}]
+bot inventory-click 40 left
+wait 1
+bot inventory-click 2 left
+wait 1
+bot expect slot 2 minecraft:netherite_ingot 1
+await 5 expect inventory ok slot 2 netherite_ingot 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"sophisticatedstorage:netherite_barrel",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:netherite_barrel",Items:[{Slot:99b,count:5}]}}}}]
+bot hotbar 8
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:netherite_barrel
+await-cmd 5 ^Found no elements matching packed$ && data get block 1025 100 1025 packed
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:99b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{sealed_test:9}}}]
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp bob 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 2
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 53 left
+wait 1
+bot inventory-click 53 left
+wait 1
+bot expect slot 9 minecraft:diamond 5
+await 5 expect inventory ok slot 9 diamond 5
+bot inventory-click 9 shift-left
+wait 1
+bot inventory-close
+cmd clear bob minecraft:diamond[minecraft:custom_data={sealed_test:9}] 0
+await 5 Found 5 matching item
+reject \[bot\] error:|panicked
+bot quit
+stop
