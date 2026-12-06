@@ -13,8 +13,10 @@ on:
 permissions:
   contents: read
 
+# Pushes to main share one group: a running check finishes and only the newest waiting push runs
+# next, so a burst of merges costs two runs instead of one per merge (the org has 20 runners).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
