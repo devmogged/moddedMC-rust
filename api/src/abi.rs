@@ -5223,6 +5223,7 @@ pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
 /// Default payload for a fresh, ownerless projectile of the registered type.
 pub type ProjectileFactoryFn = unsafe extern "C" fn(Str, Vec3, Sink) -> bool;
 
+/// Spawn one registered projectile with a chosen identity and optional payload.
 #[repr(C)]
 pub struct NamedProjectileSpawn {
     pub world: WorldRef,
@@ -5233,6 +5234,7 @@ pub struct NamedProjectileSpawn {
     pub data: Str,
 }
 
+/// Register named projectile factories and spawn their native actors.
 #[repr(C)]
 pub struct NamedProjectilesV1 {
     pub size: usize,
