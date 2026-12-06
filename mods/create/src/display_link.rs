@@ -548,7 +548,10 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
             GaugeType::Stress => "create:kinetic_stress",
         });
     }
-    if matches!(states.kind(id), Some(crate::kinetics::Kind::CuckooClock(_))) {
+    if matches!(
+        states.kind(id),
+        Some(crate::kinetics::Kind::CuckooClock(..))
+    ) {
         return Some("create:time_of_day");
     }
     if states.tunnels.contains_key(&id) {
@@ -2111,7 +2114,7 @@ impl Active {
                 };
                 let starting = !source.contains_key("StartTime")
                     && kinetics.get(source_pos).is_some_and(|be| {
-                        matches!(be.kind, crate::kinetics::Kind::CuckooClock(_))
+                        matches!(be.kind, crate::kinetics::Kind::CuckooClock(..))
                             && be.get_speed() != 0.0
                     });
                 if (link.powered || starting)

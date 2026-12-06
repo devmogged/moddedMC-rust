@@ -1,6 +1,7 @@
 mod galena;
 mod heart;
 mod magnet;
+mod worldgen;
 
 use std::sync::OnceLock;
 
@@ -12,6 +13,7 @@ use moddedmc_api::{
     fluid_world::{self, FluidWorld},
     interaction::{self, InteractionExtension},
     items::{self, Items},
+    worldgen_biomes::{self, Biomes},
 };
 
 const WATER: &str = "minecraft:water";
@@ -21,12 +23,14 @@ static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static LIGHT: OnceLock<BlockLight> = OnceLock::new();
 static FLUIDS: OnceLock<FluidWorld> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
+static BIOMES: OnceLock<Biomes> = OnceLock::new();
 
 struct AlexsCaves;
 
 impl Mod for AlexsCaves {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
+        content.require_block_entityless()?;
         content.require_block_material()?;
         content.require_neighbor_shape()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
@@ -38,6 +42,7 @@ impl Mod for AlexsCaves {
         let _ = PHYSICS.set(block_physics::require()?);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
+        let _ = BIOMES.set(worldgen_biomes::require()?);
         Ok(())
     }
 
@@ -58,7 +63,9 @@ impl Mod for AlexsCaves {
                 galena::activator_signal,
                 galena::activator_connects,
             )?;
-        content.on_neighbor_shape(registry, update_shape)
+        content.on_neighbor_shape(registry, update_shape)?;
+        let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
+        worldgen::register(content, biomes, registry)
     }
 }
 

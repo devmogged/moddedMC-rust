@@ -491,7 +491,7 @@ pub fn configure(
     fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
     let mut pack = Pack::default();
-    pack.action_translations();
+    pack.action_assets();
     pack.mob_assets();
     pack.namespace_assets(blocks, items)?;
     let roots = ASSET_ROOTS
@@ -1358,7 +1358,20 @@ impl Pack {
         Ok(())
     }
 
-    fn action_translations(&mut self) {
+    fn action_assets(&mut self) {
+        for id in crate::player_actions::inventory_button_ids() {
+            if let Some((namespace, path)) = id.split_once(':') {
+                for suffix in ["", "_highlighted"] {
+                    let file = format!(
+                        "assets/{namespace}/textures/gui/sprites/inventory_button/{path}{suffix}.png"
+                    );
+                    if let Some(bytes) = self.asset(namespace, &file) {
+                        self.files.insert(file, bytes);
+                    }
+                }
+            }
+        }
+
         for namespace in crate::player_actions::namespaces() {
             for locale in ["en_us", "zh_cn"] {
                 let path = format!("assets/{namespace}/lang/{locale}.json");

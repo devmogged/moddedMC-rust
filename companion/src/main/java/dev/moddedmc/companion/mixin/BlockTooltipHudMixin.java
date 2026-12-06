@@ -1,10 +1,12 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.BlockTooltips;
+import dev.moddedmc.companion.HeldItemHud;
 import dev.moddedmc.companion.MeasurementTools;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -12,9 +14,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
 abstract class BlockTooltipHudMixin {
+    @Inject(method = "setOverlayMessage", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$heldItemOverlay(Component text, boolean animateColor, CallbackInfo ci) {
+        if (HeldItemHud.intercept(text)) ci.cancel();
+    }
+
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void moddedmc$blockTooltip(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
         BlockTooltips.drawHud(graphics);
         MeasurementTools.drawHud(graphics);
+        HeldItemHud.draw(graphics);
     }
 }

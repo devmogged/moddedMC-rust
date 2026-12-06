@@ -19,7 +19,7 @@ struct StartupStorage<'a> {
 impl Storage for StartupStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         match target {
-            Target::Player(_) | Target::PlayerExperience(_) => {
+            Target::Player(_) | Target::PlayerExperience(_) | Target::PlayerArrival(_) => {
                 PlayerStorage(&self.server.player_data_storage).read(target)
             }
             Target::Block { .. } => BlockStorage {
@@ -48,7 +48,7 @@ impl Storage for StartupStorage<'_> {
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
         match &edit.target {
-            Target::Player(_) | Target::PlayerExperience(_) => {
+            Target::Player(_) | Target::PlayerExperience(_) | Target::PlayerArrival(_) => {
                 PlayerStorage(&self.server.player_data_storage).apply(edit)
             }
             Target::Block { .. } => BlockStorage {

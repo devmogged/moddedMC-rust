@@ -2,11 +2,11 @@
 //! join; live callers must hold the player's mutation and save fences.
 
 use pumpkin_core::data::player_server::ServerPlayerData;
-use pumpkin_nbt::compound::NbtCompound;
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::experience;
 
 use super::{Edit, ReplayError, Storage, Target};
-use crate::menu_checkpoint::Image;
+use crate::menu_checkpoint::{Image, bytes, put_bytes};
 
 /// Validate that the saved spendable balance survives vanilla player loading.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -35,10 +35,70 @@ pub fn write_experience(nbt: &mut NbtCompound, total: i32) -> Option<()> {
     (experience_image(nbt)?.as_slice() == total.to_le_bytes()).then_some(())
 }
 
+const LOCATION_KEYS: [&str; 3] = ["Dimension", "Pos", "Rotation"];
+
+/// Canonical player-side transfer image. The pose, inventory and XP all live
+/// in one player file and reach storage together.
+pub fn arrival_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
+    let mut image = NbtCompound::new();
+    for key in LOCATION_KEYS {
+        image.put(key, nbt.get(key)?.clone());
+    }
+    let balance = i32::from_le_bytes(experience_image(nbt)?.try_into().ok()?);
+    image.put_int("xp", balance);
+    put_bytes(
+        &mut image,
+        "inventory",
+        &Image::from_nbt(id, nbt)?.encode()?,
+    );
+    Some(Nbt::from(image).write_canonical().to_vec())
+}
+
+fn write_arrival(id: uuid::Uuid, nbt: &mut NbtCompound, bytes_: &[u8]) -> Option<()> {
+    let image = crate::content::read_nbt(bytes_)?;
+    let dimension = image.get_string("Dimension")?;
+    if dimension.len() > 256 || !dimension.contains(':') {
+        return None;
+    }
+    let [NbtTag::Double(x), NbtTag::Double(y), NbtTag::Double(z)] = image.get_list("Pos")? else {
+        return None;
+    };
+    let [NbtTag::Float(yaw), NbtTag::Float(pitch)] = image.get_list("Rotation")? else {
+        return None;
+    };
+    if ![x, y, z]
+        .into_iter()
+        .all(|coordinate| coordinate.is_finite())
+        || !yaw.is_finite()
+        || !pitch.is_finite()
+    {
+        return None;
+    }
+    let inventory = Image::decode(id, &bytes(&image, "inventory")?)?;
+    if Image::from_nbt(id, nbt)?.revision.checked_add(1) != Some(inventory.revision) {
+        return None;
+    }
+    for key in LOCATION_KEYS {
+        nbt.put(key, image.get(key)?.clone());
+    }
+    nbt.put_int("PortalCooldown", 0);
+    write_experience(nbt, image.get_int("xp")?)?;
+    inventory.write_nbt(nbt)?;
+    (arrival_image(id, nbt)?.as_slice() == bytes_).then_some(())
+}
+
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
 
 impl Storage for PlayerStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if let Target::PlayerArrival(id) = target {
+            return self
+                .0
+                .load_persisted_data(id)
+                .map_err(|_| ReplayError::Unavailable)?
+                .map(|nbt| arrival_image(*id, &nbt).ok_or(ReplayError::Stale))
+                .transpose();
+        }
         if let Target::PlayerExperience(id) = target {
             return self
                 .0
@@ -62,6 +122,30 @@ impl Storage for PlayerStorage<'_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if let Target::PlayerArrival(id) = &edit.target {
+            let mut nbt = self
+                .0
+                .load_persisted_data(id)
+                .map_err(|_| ReplayError::Unavailable)?
+                .ok_or(ReplayError::Stale)?;
+            if arrival_image(*id, &nbt) != edit.before {
+                return Err(ReplayError::Stale);
+            }
+            write_arrival(
+                *id,
+                &mut nbt,
+                edit.after.as_deref().ok_or(ReplayError::Stale)?,
+            )
+            .ok_or(ReplayError::Stale)?;
+            let saved = self
+                .0
+                .save_menu_snapshot(id, None, nbt)
+                .map_err(|_| ReplayError::Unavailable)?;
+            if arrival_image(*id, &saved) != edit.after {
+                return Err(ReplayError::Unavailable);
+            }
+            return Ok(());
+        }
         if let Target::PlayerExperience(id) = &edit.target {
             let mut nbt = self
                 .0
@@ -126,6 +210,48 @@ mod tests {
     use crate::menu_checkpoint::fixture_journal;
     use std::time::Duration;
     use uuid::Uuid;
+
+    #[test]
+    fn arrival_replay_updates_pose_xp_and_inventory_together() {
+        let root = std::env::temp_dir().join(format!("mmc-player-arrival-{}", Uuid::new_v4()));
+        let id = Uuid::new_v4();
+        let storage = ServerPlayerData::new(
+            root.join("players").join("data"),
+            Duration::from_secs(60),
+            true,
+        );
+        let (journal, mut before) = fixture_journal(id, "fixture:arrival", b"new");
+        before.put_string("Dimension", "minecraft:overworld".to_owned());
+        before.put_list("Pos", vec![0.5f64.into(), 64.0f64.into(), 0.5f64.into()]);
+        before.put_list("Rotation", vec![0.0f32.into(), 0.0f32.into()]);
+        before.put_int("Unrelated", 42);
+        write_experience(&mut before, 42).unwrap();
+        let mut after = before.clone();
+        after.put_string("Dimension", "minecraft:the_nether".to_owned());
+        after.put_list("Pos", vec![12.5f64.into(), 62.0f64.into(), 55.5f64.into()]);
+        after.put_list("Rotation", vec![90.0f32.into(), 15.0f32.into()]);
+        write_experience(&mut after, 30).unwrap();
+        Image::decode(id, &journal.pending.after)
+            .unwrap()
+            .write_nbt(&mut after)
+            .unwrap();
+        let edit = Edit {
+            target: Target::PlayerArrival(id),
+            before: arrival_image(id, &before),
+            after: arrival_image(id, &after),
+        };
+        assert!(edit.before.is_some() && edit.after.is_some() && edit.before != edit.after);
+        storage.save_menu_snapshot(&id, None, before).unwrap();
+        let mut adapter = PlayerStorage(&storage);
+        adapter.apply(&edit).unwrap();
+        assert_eq!(adapter.read(&edit.target).unwrap(), edit.after);
+        assert_eq!(adapter.apply(&edit), Err(ReplayError::Stale));
+        let saved = storage.load_persisted_data(&id).unwrap().unwrap();
+        assert_eq!(saved.get_string("Dimension"), Some("minecraft:the_nether"));
+        assert_eq!(saved.get_int("XpTotal"), Some(30));
+        assert_eq!(saved.get_int("Unrelated"), Some(42));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn inventory_replay_preserves_other_player_data_and_rejects_stale_images() {

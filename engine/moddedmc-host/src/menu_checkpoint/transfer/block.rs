@@ -533,7 +533,7 @@ impl MultiCellStorage<'_, '_> {
 
 impl Storage for MultiCellStorage<'_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if matches!(target, Target::Player(_)) {
+        if matches!(target, Target::Player(_) | Target::PlayerArrival(_)) {
             return super::player::PlayerStorage(&self.server.player_data_storage).read(target);
         }
         let (index, pos) = self.index(target)?;
@@ -552,7 +552,7 @@ impl Storage for MultiCellStorage<'_, '_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if matches!(edit.target, Target::Player(_)) {
+        if matches!(edit.target, Target::Player(_) | Target::PlayerArrival(_)) {
             return super::player::PlayerStorage(&self.server.player_data_storage).apply(edit);
         }
         let (index, pos) = self.index(&edit.target)?;
@@ -642,7 +642,7 @@ pub fn with_mixed_content(
         &mut dyn Storage,
     ) -> bool,
 ) -> bool {
-    if native_positions.is_empty() || crate::saved_data::external_checkpoint().is_some() {
+    if crate::saved_data::external_checkpoint().is_some() {
         return false;
     }
     let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {

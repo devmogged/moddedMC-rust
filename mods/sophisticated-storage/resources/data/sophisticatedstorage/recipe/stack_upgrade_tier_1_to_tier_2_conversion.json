@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "III",
+    "ISI",
+    "BIB"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "B": "minecraft:iron_block",
+    "S": "sophisticatedstorage:stack_upgrade_tier_1_to_tier_1_plus_conversion"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_1_to_tier_2_conversion",
+    "count": 1
+  }
+}

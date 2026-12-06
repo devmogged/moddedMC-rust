@@ -318,7 +318,23 @@ impl Actor<'_> {
         let Some(table) = VISUALS.get() else {
             return false;
         };
-        let request = abi::NativeEntityVisual {
+        let request = Self::visual_request(visual);
+        // SAFETY: the actor and visual data are borrowed during this call.
+        unsafe { (table.show_sleeping)(self.raw, &raw const request) }
+    }
+
+    /// Show a horizontal model while retaining the actor's own collision and identity.
+    pub fn show_horizontal(self, visual: &SleepingVisual<'_>, face_down: bool) -> bool {
+        let Some(table) = HORIZONTAL_VISUAL.get() else {
+            return false;
+        };
+        let request = Self::visual_request(visual);
+        // SAFETY: the actor and visual data are borrowed during this call.
+        unsafe { (table.show_horizontal)(self.raw, &raw const request, face_down) }
+    }
+
+    fn visual_request(visual: &SleepingVisual<'_>) -> abi::NativeEntityVisual {
+        abi::NativeEntityVisual {
             model: match visual.model {
                 Model::Player => abi::ACTOR_VISUAL_PLAYER,
                 Model::Skeleton => abi::ACTOR_VISUAL_SKELETON,
@@ -329,9 +345,7 @@ impl Actor<'_> {
             equipment: visual
                 .equipment
                 .map(|item| item.map_or(abi::Str::EMPTY, abi::Str::new)),
-        };
-        // SAFETY: the actor and the borrowed visual settings live for the call.
-        unsafe { (table.show_sleeping)(self.raw, &raw const request) }
+        }
     }
 }
 
@@ -346,6 +360,8 @@ pub type OnEvent = fn(Event<'_>) -> bool;
 static CALLBACK: OnceLock<OnEvent> = OnceLock::new();
 static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
+static HORIZONTAL_VISUAL: OnceLock<&'static abi::NativeEntitiesV1HorizontalVisual> =
+    OnceLock::new();
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
@@ -854,6 +870,14 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = VISUALS.set(table);
         Ok(())
+    }
+
+    /// Require the companion's horizontal actor visual projection.
+    pub fn require_horizontal_visual(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the extension preserves the native entities table prefix.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = HORIZONTAL_VISUAL.set(table);
+        self.require_visual()
     }
 
     /// Require native actor damage and projectile admission.

@@ -22,6 +22,7 @@ use pumpkin_core::{
         UseWithItemArgs,
         blocks::{
             candles::CandleBlock,
+            falling::FallingBlock,
             iron_bars::IronBarsBlock,
             ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
@@ -110,6 +111,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_model_position_noise_tint,
     on_tick_with_external_nbt,
     on_clone_item,
+    set_block_entityless,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1868,6 +1870,7 @@ pub struct Registration {
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
+    falling: bool,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
@@ -1942,6 +1945,7 @@ struct RuntimeBlock {
     scaffolding: bool,
     trapdoor: bool,
     sliding_door: bool,
+    falling: bool,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
@@ -2448,6 +2452,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         material: None,
         placement: def.on_place,
         native_placement: None,
+        falling: false,
         random_tick: None,
         comparator_output: None,
         tooltip: None,
@@ -2777,7 +2782,21 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_state_predicates,
     set_connection_overrides,
     set_sound_profile,
+    set_falling,
 };
+
+unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
+    // SAFETY: this call borrows the active mod registration and identifier.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.falling {
+        return code::DUPLICATE_ID;
+    }
+    block.falling = true;
+    code::OK
+}
 
 unsafe extern "C" fn set_sound_profile(
     reg: Reg,
@@ -3226,6 +3245,25 @@ unsafe extern "C" fn set_block_material(
         hardness,
         map_color,
     });
+    code::OK
+}
+
+unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the ID is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !block.default_entity {
+        return code::INVALID_DEFINITION;
+    }
+    if block.entity.is_empty() {
+        return code::DUPLICATE_ID;
+    }
+    block.entity.clear();
     code::OK
 }
 
@@ -5344,6 +5382,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
                 trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
                 sliding_door: content_doors::has_sliding_door_shape(&block.states),
+                falling: block.falling,
                 weathering: matches!(block.copper_stage, Some(0..=2)),
                 wall: content_walls::has_wall_shape(&block.states),
                 pane: content_panes::has_pane_shape(&block.states),
@@ -6046,6 +6085,17 @@ impl BlockBehaviour for Behaviour {
                 TickPriority::Normal,
             );
         }
+        if block.falling {
+            #[expect(
+                clippy::unnecessary_struct_initialization,
+                reason = "falling consumes the arguments and native shape dispatch still borrows them"
+            )]
+            let falling_state = FallingBlock
+                .get_state_for_neighbor_update(GetStateForNeighborUpdateArgs { ..args });
+            if falling_state != args.state_id {
+                return falling_state;
+            }
+        }
         if let Some(callback) = RUNTIME
             .get()
             .and_then(|runtime| runtime.neighbor_shapes.get(&block.owner))
@@ -6159,13 +6209,23 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn placed(&self, args: PlacedArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        let Some(block) = runtime_block(args.block.id) else {
+            return;
+        };
+        if block.falling {
+            FallingBlock.placed(args);
+        } else if block.sliding_door {
             content_doors::placed(&args);
         }
     }
 
     fn on_scheduled_tick(&self, args: OnScheduledTickArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
+        let Some(block) = runtime_block(args.block.id) else {
+            return;
+        };
+        if block.falling {
+            FallingBlock.on_scheduled_tick(args);
+        } else if block.sliding_door {
             content_doors::scheduled_tick(&args);
         }
     }
@@ -10441,6 +10501,7 @@ mod tests {
                 })
                 .collect(),
             material: None,
+            falling: false,
             placement: None,
             item_input: None,
             item_insert_plan: None,
@@ -10795,6 +10856,7 @@ mod tests {
             item_components: None,
             states: vec![state],
             material: None,
+            falling: false,
             placement: None,
             native_placement: None,
             item_input: None,

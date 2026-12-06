@@ -1,11 +1,16 @@
 mod automation;
 mod blocks;
+mod controller;
+mod double_chests;
 mod inventory;
 mod limited;
 mod limited_visual;
+mod links;
+mod names;
 mod packing;
 mod pages;
 mod shulkers;
+mod stack_upgrades;
 mod tape_visual;
 mod tiers;
 mod wood;
@@ -14,14 +19,15 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
-    content::{self, Content, ContentEvent, EntitySnapshot, World, WorldExtension},
+    content::{self, Content, ContentEvent, World, WorldExtension},
     entities::{self, EntitiesExtension},
     interaction::{self, BlockUseResult, Interaction, InteractionExtension, UseBlock},
     inventory_menu::{self, Access, Managed, ManagedChange, ManagedSlots, MenuKind, Validity},
     stacks::{self, ItemStacks},
 };
 
-use blocks::{Family, Storage, storage};
+use blocks::{Family, storage};
+use double_chests::Container;
 use inventory::{Inventory, stack_limit};
 
 const STORAGE_ACCESS: Access = Access {
@@ -49,6 +55,9 @@ impl Mod for SophisticatedStorage {
         content.require_block_material()?;
         content.require_dynamic_comparator_output()?;
         content.require_replaced()?;
+        content.require_neighbor_shape()?;
+        moddedmc_api::multi_entity_cas::require()?;
+        moddedmc_api::multi_entity_cas::require_player_replacement()?;
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::FluidId)?;
@@ -59,6 +68,7 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        moddedmc_api::text_localization::require()?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
         let stacks = stacks::require()?;
@@ -67,10 +77,13 @@ impl Mod for SophisticatedStorage {
         inventory_menu::require_durable_checkpoint()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_capacity()?;
+        menus.require_conversion()?;
         automation::require()?;
         limited::require(content, interaction)?;
         limited_visual::require()?;
         pages::require()?;
+        controller::require(content)?;
+        links::require(interaction)?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -83,11 +96,19 @@ impl Mod for SophisticatedStorage {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
+        controller::register(api.content, registry)?;
+        links::register(api.content, api.interaction, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;
-        api.interaction
-            .on_block_item_placed(registry, wood::placed)?;
+        stack_upgrades::register(registry)?;
+        api.interaction.on_block_item_placed(registry, |event| {
+            names::placed(event);
+            wood::placed(event);
+            double_chests::placed(event);
+        })?;
+        api.content
+            .on_neighbor_shape(registry, double_chests::update_shape)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
         api.content
             .on_comparator_output(registry, &blocks, comparator)?;
@@ -95,8 +116,15 @@ impl Mod for SophisticatedStorage {
         api.content.on_tick(registry, tick)?;
         automation::register(registry, &blocks)?;
         api.interaction.on_use_block(registry, use_storage)?;
+        api.interaction.on_block_attack_start(registry, |event| {
+            if limited::attack(event) {
+                return true;
+            }
+            packing::warn_on_attack(event);
+            false
+        })?;
         api.interaction
-            .on_block_attack_start(registry, limited::attack)?;
+            .on_player_block_permission(registry, packing::allow_break)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
@@ -120,25 +148,31 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct View {
     position: Pos,
     incarnation: u64,
+    partner: u64,
     page: u8,
     reject_shulkers: bool,
-    multiplier: u32,
+    base_limit: u32,
+    limited_slots: u8,
+    upgrade_slots: u8,
 }
 
 impl View {
-    fn encode(self) -> [u8; 26] {
-        let mut context = [0; 26];
+    fn encode(self) -> [u8; 36] {
+        let mut context = [0; 36];
         context[..4].copy_from_slice(&self.position.x.to_le_bytes());
         context[4..8].copy_from_slice(&self.position.y.to_le_bytes());
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
         context[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
         context[20] = self.page;
         context[21] = u8::from(self.reject_shulkers);
-        context[22..26].copy_from_slice(&self.multiplier.to_le_bytes());
+        context[22..26].copy_from_slice(&self.base_limit.to_le_bytes());
+        context[26..34].copy_from_slice(&self.partner.to_le_bytes());
+        context[34] = self.limited_slots;
+        context[35] = self.upgrade_slots;
         context
     }
 
@@ -152,12 +186,49 @@ impl View {
             incarnation: u64::from_le_bytes(context.get(12..20)?.try_into().ok()?),
             page: *context.get(20)?,
             reject_shulkers: *context.get(21)? != 0,
-            multiplier: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
+            base_limit: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
+            partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
+            limited_slots: *context.get(34)?,
+            upgrade_slots: *context.get(35)?,
         })
     }
 
     fn menu_id(self) -> u64 {
-        self.incarnation * pages::ID_STRIDE + u64::from(self.page)
+        self.incarnation * pages::ID_STRIDE
+            + u64::from(self.page)
+            + if self.partner == 0 {
+                0
+            } else {
+                pages::PAIR_PAGE_OFFSET
+            }
+    }
+
+    fn upgrade_range(self) -> std::ops::Range<usize> {
+        let start = usize::from(self.limited_slots);
+        start..start + usize::from(self.upgrade_slots)
+    }
+
+    fn access(self, page: pages::Page) -> Vec<Access> {
+        let mut access = page.access();
+        access[self.upgrade_range()].fill(STORAGE_ACCESS);
+        access
+    }
+
+    fn menu_stacks(self, page: pages::Page, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+        let mut stacks = page.stacks(inventory)?;
+        if self.upgrade_slots != 0 {
+            stack_upgrades::menu_stacks(
+                inventory.entity_data(),
+                stacks.get_mut(self.upgrade_range())?,
+            )?;
+        }
+        Some(stacks)
+    }
+
+    fn limits(self, page: pages::Page) -> Vec<u32> {
+        let mut limits = page.limits(self.base_limit);
+        limits[self.upgrade_range()].fill(1);
+        limits
     }
 
     fn reachable(self, player: &Player<'_>) -> bool {
@@ -171,7 +242,7 @@ impl View {
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
-        return BlockUseResult::Pass;
+        return controller::use_block(event);
     };
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
@@ -186,9 +257,15 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     }
-    if let Some(result) =
-        packing::pack(event, storage, &snapshot).or_else(|| tiers::apply(event, storage, &snapshot))
+    if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
+        && let Some(result) = packing::pack(event, storage, &snapshot)
     {
+        return result;
+    }
+    if let Some(result) = tiers::apply(event, storage, &snapshot) {
+        return result;
+    }
+    if let Some(result) = stack_upgrades::apply(event, storage, &snapshot) {
         return result;
     }
     if storage.is_limited()
@@ -212,64 +289,64 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::TryEmptyHand;
     }
 
-    if storage.family == Family::Chest && event.world.chest_blocked(event.position) != Some(false) {
+    let Some(container) = Container::load(event.world, event.position) else {
+        return BlockUseResult::Pass;
+    };
+    if container.blocked(event.world) {
         return BlockUseResult::Pass;
     }
     let Some(player) = event.player.and_then(|player| player.as_player()) else {
         return BlockUseResult::Fail;
     };
-    let view = View {
-        position: event.position,
-        incarnation: snapshot.incarnation,
-        page: 0,
-        reject_shulkers: storage.family == Family::Shulker,
-        multiplier: storage.multiplier,
-    };
-    if snapshot.state == event.state && open_view(event.world, &player, view, storage, &snapshot) {
+    let view = container.view(0);
+    if snapshot.state == event.state && open_view(event.world, &player, view, &container) {
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     }
 }
 
-fn open_view(
-    world: World<'_>,
-    player: &Player<'_>,
-    view: View,
-    storage: &Storage,
-    snapshot: &EntitySnapshot,
-) -> bool {
+fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Container) -> bool {
+    let storage = container.storage;
     let (Some(api), Some(&menu), Some(page)) = (
         API.get(),
         MENU.get(),
-        pages::Page::new(storage.slots, view.page),
+        pages::Page::new(container.slots(), view.page),
     ) else {
         return false;
     };
     let controls = page.controls(view.position);
-    if packing::is_packed_bytes(&snapshot.nbt) || !view.reachable(player) {
+    if !view.reachable(player) {
         return false;
     }
     let slots = ManagedSlots {
         world,
-        access: &page.access(),
+        access: &view.access(page),
         controls: &controls,
         context: &view.encode(),
     };
-    let title = page.title(storage.name);
-    let load = || page.stacks(&Inventory::read(&snapshot.nbt, storage.slots)?);
+    let name = names::menu_name(&container.snapshot.nbt);
+    let mut title = page.title(name.as_deref().unwrap_or(storage.name));
+    title.truncate(title.floor_char_boundary(256));
+    let load = || view.menu_stacks(page, &container.inventory()?);
     if storage.is_limited() {
-        api.menus.open_capacity(
+        api.menus.open_conversion(
             player,
             menu,
             view.menu_id(),
             &title,
             slots,
-            &page.limits(storage.multiplier),
-            |context, _, stack, native| {
-                View::decode(context)
-                    .map_or(native, |view| stack_limit(view.multiplier, stack, native))
+            &view.limits(page),
+            |context, slot, stack, native| {
+                View::decode(context).map_or(native, |view| {
+                    if view.upgrade_range().contains(&usize::from(slot)) {
+                        1
+                    } else {
+                        stack_limit(view.base_limit, stack, native)
+                    }
+                })
             },
+            stack_upgrades::convert,
             load,
         )
     } else {
@@ -283,15 +360,10 @@ fn valid_menu(event: Validity<'_>) -> bool {
         return false;
     };
     view.reachable(&event.player)
-        && event
-            .world
-            .entity_snapshot(view.position)
-            .is_some_and(|snapshot| {
-                snapshot.incarnation == view.incarnation
-                    && !packing::is_packed_bytes(&snapshot.nbt)
-                    && storage(snapshot.state)
-                        .is_some_and(|storage| pages::Page::new(storage.slots, view.page).is_some())
-            })
+        && Container::load(event.world, view.position).is_some_and(|container| {
+            container.view(view.page) == view
+                && pages::Page::new(container.slots(), view.page).is_some()
+        })
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
@@ -299,37 +371,50 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     let world = event.change.world;
-    let Some(snapshot) = world.entity_snapshot(view.position) else {
+    let Some(container) = Container::load(world, view.position) else {
         return;
     };
-    if snapshot.incarnation != view.incarnation || packing::is_packed_bytes(&snapshot.nbt) {
+    let current = container.view(view.page);
+    if current != view {
         return;
     }
-    let Some(storage) = storage(snapshot.state) else {
+    let Some(mut inventory) = container.inventory() else {
         return;
     };
-    let Some(mut inventory) = Inventory::read(&snapshot.nbt, storage.slots) else {
-        return;
-    };
-    let Some(before) = event.change.before_slots() else {
-        return;
-    };
-    let Some(page) = pages::Page::new(storage.slots, view.page) else {
-        return;
-    };
-    if !inventory.matches_page(page.range(), before.take(page.item_count()))
-        || event.change.slots().len() != page.menu_slots()
     {
-        return;
+        let Some(mut before) = event.change.before_slots() else {
+            return;
+        };
+        let Some(page) = pages::Page::new(container.slots(), view.page) else {
+            return;
+        };
+        if !inventory.matches_page(page.range(), before.by_ref().take(page.item_count()))
+            || event.change.slots().len() != page.menu_slots()
+            || inventory
+                .replace_page(page.range(), event.change.slots().take(page.item_count()))
+                .is_none()
+        {
+            return;
+        }
+        if view.upgrade_slots != 0
+            && stack_upgrades::change_menu(
+                container.storage,
+                &mut inventory,
+                before.take(usize::from(view.upgrade_slots)),
+                event
+                    .change
+                    .slots()
+                    .skip(usize::from(view.limited_slots))
+                    .take(usize::from(view.upgrade_slots)),
+            )
+            .is_none()
+        {
+            return;
+        }
     }
-    let Some(next) =
-        inventory.replace_page(page.range(), event.change.slots().take(page.item_count()))
-    else {
-        return;
-    };
-    if event.commit_block_entity(view.position, &snapshot, &next) {
-        world.update_comparator_output(view.position);
-        if storage.is_limited() {
+    if event.commit_external(|| container.commit(world, inventory)) {
+        container.update_comparators(world);
+        if container.storage.is_limited() {
             limited_visual::changed(world, view.position);
         }
     }
@@ -339,12 +424,22 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
     let filled = || {
         let api = API.get()?;
         let storage = storage(state)?;
-        let inventory = Inventory::read(&world.entity(pos)?, storage.slots)?;
+        let (inventory, slots) =
+            if storage.family == Family::Chest && double_chests::is_double(state) {
+                let container = Container::load(world, pos)?;
+                (container.inventory()?, container.slots())
+            } else {
+                (
+                    Inventory::read(&world.entity(pos)?, storage.slots)?,
+                    storage.slots,
+                )
+            };
         if storage.is_limited() {
             let mut fill = 0.0;
+            let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
             for (count, template) in inventory.batches() {
                 let info = api.stacks.info(&template)?;
-                let limit = storage.multiplier * info.max_count;
+                let limit = stack_limit(base_limit, &template, info.max_count);
                 fill += f64::from(count as f32 / limit as f32);
             }
             return Some(inventory::signal(fill, storage.slots));
@@ -354,7 +449,7 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             let info = api.stacks.info(stack)?;
             fill += f64::from(info.count as f32 / info.max_count as f32);
         }
-        Some(inventory::signal(fill, storage.slots))
+        Some(inventory::signal(fill, slots))
     };
     filled().unwrap_or_default()
 }
@@ -387,7 +482,9 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.z) + 0.5,
     ];
     if before.is_limited() {
-        drop_limited(world, origin, &inventory, before.multiplier);
+        let base_limit = stack_upgrades::base_limit(before, inventory.entity_data());
+        drop_limited(world, origin, &inventory, base_limit);
+        stack_upgrades::drop_installed(world, origin, before, &inventory);
         return;
     }
     let Some(stacks) = inventory.stacks() else {
@@ -404,7 +501,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     }
 }
 
-fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, multiplier: u32) {
+fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_limit: u32) {
     let Some(api) = API.get() else {
         return;
     };
@@ -412,7 +509,7 @@ fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, multi
         let Some(info) = api.stacks.info(&template) else {
             continue;
         };
-        if count > stack_limit(multiplier, &template, info.max_count) || info.max_count == 0 {
+        if count > stack_limit(base_limit, &template, info.max_count) || info.max_count == 0 {
             moddedmc_api::error("sophisticated-storage: invalid limited barrel item count");
             continue;
         }

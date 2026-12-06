@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["SCS", "PBP", "SCS"],
+  "key": {
+    "S": "#c:stones",
+    "C": "minecraft:comparator",
+    "P": "#minecraft:planks",
+    "B": "#sophisticatedstorage:base_tier_wooden_storage"
+  },
+  "result": {"id": "sophisticatedstorage:controller"}
+}

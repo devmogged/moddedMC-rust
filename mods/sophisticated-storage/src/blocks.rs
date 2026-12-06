@@ -4,7 +4,7 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
 };
 
-use crate::{API, shulkers, wood};
+use crate::{API, double_chests, shulkers, wood};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
@@ -17,6 +17,7 @@ pub(crate) struct Storage {
     pub(crate) id: &'static str,
     pub(crate) name: &'static str,
     pub(crate) slots: usize,
+    pub(crate) upgrade_slots: usize,
     pub(crate) family: Family,
     pub(crate) multiplier: u32,
 }
@@ -27,14 +28,29 @@ impl Storage {
             id,
             name,
             slots,
+            upgrade_slots: match slots {
+                27 | 45 => 1,
+                54 => 2,
+                81 => 3,
+                108 => 4,
+                132 => 5,
+                _ => 0,
+            },
             family,
             multiplier: 1,
         }
     }
 
-    const fn limited(id: &'static str, name: &'static str, slots: usize, multiplier: u32) -> Self {
+    const fn limited(
+        id: &'static str,
+        name: &'static str,
+        slots: usize,
+        multiplier: u32,
+        upgrade_slots: usize,
+    ) -> Self {
         Self {
             multiplier,
+            upgrade_slots,
             ..Self::new(id, name, slots, Family::Barrel)
         }
     }
@@ -45,12 +61,13 @@ impl Storage {
 }
 
 macro_rules! limited {
-    ($tier:literal, $title:literal, $size:literal, $roman:literal, $multiplier:literal) => {
+    ($tier:literal, $title:literal, $size:literal, $roman:literal, $multiplier:literal, $upgrade_slots:literal) => {
         Storage::limited(
             concat!("sophisticatedstorage:limited_", $tier, "barrel_", $size),
             concat!("Limited ", $title, "Barrel ", $roman),
             $size,
             $multiplier,
+            $upgrade_slots,
         )
     };
 }
@@ -154,30 +171,30 @@ pub(crate) const STORAGE: &[Storage] = &[
         132,
         Family::Shulker,
     ),
-    limited!("", "", 1, "I", 32),
-    limited!("", "", 2, "II", 16),
-    limited!("", "", 3, "III", 10),
-    limited!("", "", 4, "IV", 8),
-    limited!("copper_", "Copper ", 1, "I", 53),
-    limited!("copper_", "Copper ", 2, "II", 27),
-    limited!("copper_", "Copper ", 3, "III", 17),
-    limited!("copper_", "Copper ", 4, "IV", 13),
-    limited!("iron_", "Iron ", 1, "I", 64),
-    limited!("iron_", "Iron ", 2, "II", 32),
-    limited!("iron_", "Iron ", 3, "III", 20),
-    limited!("iron_", "Iron ", 4, "IV", 16),
-    limited!("gold_", "Gold ", 1, "I", 96),
-    limited!("gold_", "Gold ", 2, "II", 48),
-    limited!("gold_", "Gold ", 3, "III", 30),
-    limited!("gold_", "Gold ", 4, "IV", 24),
-    limited!("diamond_", "Diamond ", 1, "I", 128),
-    limited!("diamond_", "Diamond ", 2, "II", 64),
-    limited!("diamond_", "Diamond ", 3, "III", 40),
-    limited!("diamond_", "Diamond ", 4, "IV", 32),
-    limited!("netherite_", "Netherite ", 1, "I", 160),
-    limited!("netherite_", "Netherite ", 2, "II", 80),
-    limited!("netherite_", "Netherite ", 3, "III", 50),
-    limited!("netherite_", "Netherite ", 4, "IV", 40),
+    limited!("", "", 1, "I", 32, 1),
+    limited!("", "", 2, "II", 16, 1),
+    limited!("", "", 3, "III", 10, 1),
+    limited!("", "", 4, "IV", 8, 1),
+    limited!("copper_", "Copper ", 1, "I", 53, 1),
+    limited!("copper_", "Copper ", 2, "II", 27, 1),
+    limited!("copper_", "Copper ", 3, "III", 17, 1),
+    limited!("copper_", "Copper ", 4, "IV", 13, 1),
+    limited!("iron_", "Iron ", 1, "I", 64, 2),
+    limited!("iron_", "Iron ", 2, "II", 32, 2),
+    limited!("iron_", "Iron ", 3, "III", 20, 2),
+    limited!("iron_", "Iron ", 4, "IV", 16, 2),
+    limited!("gold_", "Gold ", 1, "I", 96, 3),
+    limited!("gold_", "Gold ", 2, "II", 48, 3),
+    limited!("gold_", "Gold ", 3, "III", 30, 3),
+    limited!("gold_", "Gold ", 4, "IV", 24, 3),
+    limited!("diamond_", "Diamond ", 1, "I", 128, 4),
+    limited!("diamond_", "Diamond ", 2, "II", 64, 4),
+    limited!("diamond_", "Diamond ", 3, "III", 40, 4),
+    limited!("diamond_", "Diamond ", 4, "IV", 32, 4),
+    limited!("netherite_", "Netherite ", 1, "I", 160, 5),
+    limited!("netherite_", "Netherite ", 2, "II", 80, 5),
+    limited!("netherite_", "Netherite ", 3, "III", 50, 5),
+    limited!("netherite_", "Netherite ", 4, "IV", 40, 5),
 ];
 
 pub(crate) const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {
@@ -187,7 +204,8 @@ pub(crate) const CHEST_SHAPE: &[ShapeBox] = &[ShapeBox {
 const CHEST_HARDNESS: f32 = 2.5;
 const NETHERITE_EXPLOSION_RESISTANCE: f32 = 1200.0;
 
-const HORIZONTAL: [(&str, i16); 4] = [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
+pub(crate) const HORIZONTAL: [(&str, i16); 4] =
+    [("north", 0), ("east", 90), ("south", 180), ("west", 270)];
 pub(crate) const FACES: [(&str, i16, i16); 6] = [
     ("down", 180, 0),
     ("up", 0, 0),
@@ -315,6 +333,27 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                     }),
             );
         }
+        if storage.family == Family::Chest {
+            for half in ["left", "right"] {
+                for (properties, physical, x, y) in &definitions {
+                    let properties = properties.replace("type=single", &format!("type={half}"));
+                    let physical = physical.replace("type=single", &format!("type={half}"));
+                    for wood in std::iter::once(None).chain(wood::TYPES.iter().copied().map(Some)) {
+                        let (properties, model) = match wood {
+                            Some(wood) => (
+                                format!("{properties},wood={wood}"),
+                                format!("sophisticatedstorage:block/{wood}_chest_{half}"),
+                            ),
+                            None => (
+                                properties.clone(),
+                                format!("sophisticatedstorage:block/chest_{half}"),
+                            ),
+                        };
+                        variants.push((properties, physical.clone(), model, *x, *y));
+                    }
+                }
+            }
+        }
         let mut states: Vec<_> = definitions
             .iter()
             .map(|(properties, physical, x, y)| State {
@@ -339,7 +378,11 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                     x: *x,
                     y: *y,
                     orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape,
+                    shape: if storage.family == Family::Chest {
+                        double_chests::shape(properties).unwrap_or(shape)
+                    } else {
+                        shape
+                    },
                 }),
         );
         content.add_block(
@@ -418,12 +461,18 @@ fn chest_properties(face: &str, wet: bool) -> String {
     format!("facing={face},type=single,waterlogged={wet}")
 }
 
-fn place(p: Placement<'_>) -> Option<u32> {
+pub(crate) fn horizontal_facing(yaw: f32) -> usize {
+    ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
+}
+
+pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
+    let Some(storage) = storage(p.state) else {
+        return crate::links::placement(p);
+    };
     if !p.pitch.is_finite() || !p.yaw.is_finite() {
         return None;
     }
-    let storage = storage(p.state)?;
-    let horizontal = HORIZONTAL[((p.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize].0;
+    let horizontal = HORIZONTAL[horizontal_facing(p.yaw)].0;
     let properties = match storage.family {
         Family::Barrel if storage.is_limited() => {
             let vertical = match barrel_face(p.yaw, p.pitch) {
@@ -440,6 +489,9 @@ fn place(p: Placement<'_>) -> Option<u32> {
         }
         Family::Chest => {
             let wet = p.world.fluid_id(p.position)?.as_str() == "minecraft:water";
+            if let Some(state) = double_chests::sneak_placement(&p, storage, wet) {
+                return Some(state);
+            }
             chest_properties(horizontal, wet)
         }
     };

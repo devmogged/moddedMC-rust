@@ -5,6 +5,7 @@ use super::{
     graph::{DiscoveredLocation, TrackGraph, TrackNodeLocation},
     math::Vec3,
     propagate::{self, PropagationError, TrackWorld},
+    runtime::ANDESITE,
     track::TrackShape,
 };
 use moddedmc_api::Pos;
@@ -12,7 +13,7 @@ use std::cell::Cell;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum RailCell {
-    Rail(TrackShape, Vec<CurveRecord>),
+    Rail(TrackShape, &'static str, Vec<CurveRecord>),
     Other,
     Unloaded,
     Unsupported,
@@ -50,6 +51,7 @@ where
         &self,
         pos: Pos,
         shape: TrackShape,
+        material: &str,
         curves: Vec<CurveRecord>,
         from: Option<&TrackNodeLocation>,
     ) -> Vec<DiscoveredLocation> {
@@ -77,23 +79,25 @@ where
                 TrackNodeLocation::from_world(self.dimension, center.plus(axis.scale(0.5)), 0);
             let second =
                 TrackNodeLocation::from_world(self.dimension, center.minus(axis.scale(0.5)), 0);
-            let make = |location| DiscoveredLocation {
+            let make = |location, sample: Vec3| DiscoveredLocation {
                 location,
                 direction: Some(axis.normalized()),
                 normal: shape.normal(),
-                material_a: "create:andesite".to_owned(),
-                material_b: "create:andesite".to_owned(),
+                material_a: material.to_owned(),
+                material_b: self.material_at(sample).to_owned(),
                 forced: false,
                 turn: None,
             };
+            let positive = center.plus(axis);
+            let negative = center.minus(axis);
             match from {
                 None => {
-                    result.push(make(first));
-                    result.push(make(second));
+                    result.push(make(first, positive));
+                    result.push(make(second, negative));
                 }
                 Some(node) if node == &first && node == &second => {}
-                Some(node) if node == &first => result.push(make(second)),
-                Some(node) if node == &second => result.push(make(first)),
+                Some(node) if node == &first => result.push(make(second, negative)),
+                Some(node) if node == &second => result.push(make(first, positive)),
                 Some(_) => {}
             }
         }
@@ -127,14 +131,27 @@ where
         result
     }
 
+    // ITrackBlock samples across each boundary before deciding where an edge ends.
+    fn material_at(&self, point: Vec3) -> &'static str {
+        let pos = Pos {
+            x: point.x.floor() as i32,
+            y: point.y.floor() as i32,
+            z: point.z.floor() as i32,
+        };
+        match self.cell(pos) {
+            RailCell::Rail(_, material, _) => material,
+            _ => ANDESITE,
+        }
+    }
+
     pub fn cell(&self, pos: Pos) -> RailCell {
         (self.read)(pos)
     }
 
     pub fn initial_ends(&self, pos: Pos) -> Result<Vec<DiscoveredLocation>, GraphReadError> {
         match (self.read)(pos) {
-            RailCell::Rail(shape, curves) => {
-                let ends = self.connected_from_block(pos, shape, curves, None);
+            RailCell::Rail(shape, material, curves) => {
+                let ends = self.connected_from_block(pos, shape, material, curves, None);
                 if self.unsupported.get() {
                     Err(GraphReadError::UnsupportedTurnOrPortal)
                 } else {
@@ -203,9 +220,8 @@ where
         for [x, y, z] in from.adjacent_blocks() {
             let pos = Pos { x, y, z };
             match (self.read)(pos) {
-                RailCell::Rail(shape, curves) => {
-                    result.extend(self.connected_from_block(pos, shape, curves, Some(from)))
-                }
+                RailCell::Rail(shape, material, curves) => result
+                    .extend(self.connected_from_block(pos, shape, material, curves, Some(from))),
                 RailCell::Unloaded => self.unknown.set(true),
                 RailCell::Unsupported => self.unsupported.set(true),
                 RailCell::Other => {}
@@ -241,7 +257,7 @@ mod tests {
             if self.unloaded.contains(&key) {
                 RailCell::Unloaded
             } else if let Some(shape) = self.tracks.get(&key) {
-                RailCell::Rail(*shape, Vec::new())
+                RailCell::Rail(*shape, ANDESITE, Vec::new())
             } else {
                 RailCell::Other
             }
@@ -283,6 +299,36 @@ mod tests {
                 .nodes
                 .keys()
                 .all(|loc| loc.dimension == "minecraft:the_nether")
+        );
+    }
+
+    #[test]
+    fn mixed_standard_track_joins_at_a_material_boundary() {
+        let world = RailWorld::new("minecraft:overworld", |pos: Pos| {
+            if pos.y != 64 || pos.z != 7 || !(4..=7).contains(&pos.x) {
+                return RailCell::Other;
+            }
+            let material = if pos.x < 6 { "railways:oak" } else { ANDESITE };
+            RailCell::Rail(TrackShape::XOrtho, material, Vec::new())
+        });
+        let graph = world.graph_at(p(5, 64, 7)).unwrap();
+        let boundary = TrackNodeLocation::from_world(
+            "minecraft:overworld",
+            Vec3 {
+                x: 6.0,
+                y: 64.0,
+                z: 7.5,
+            },
+            0,
+        );
+        let edges = &graph.connections[&boundary];
+        assert_eq!(edges.len(), 2);
+        assert_eq!(
+            edges
+                .values()
+                .map(|edge| edge.material.as_str())
+                .collect::<HashSet<_>>(),
+            HashSet::from(["railways:oak", ANDESITE])
         );
     }
 

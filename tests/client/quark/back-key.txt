@@ -1,0 +1,32 @@
+# Quark's Back key uses mouse button 5 by default and keeps local rebindings.
+seed 12345
+area -3 147 -4 5 156 9
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd fill -2 150 -2 3 155 8 minecraft:air
+cmd fill -2 149 -2 3 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,1.5],"yaw":0,"pitch":10}
+client wait_chunks
+client bind_key {"mapping":"quark.keybind.back","key":"key.mouse.5","expected":"key.mouse.5"}
+client open_screen {"screen":"inventory","expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client key_press {"mapping":"quark.keybind.back","ticks":1}
+client read_screen {"expected_class":null}
+client bind_key {"mapping":"quark.keybind.back","key":"key.keyboard.f9","expected":"key.mouse.5"}
+client open_screen {"screen":"pause","expected_class":"net.minecraft.client.gui.screens.PauseScreen"}
+client key_press {"mapping":"quark.keybind.back","ticks":1}
+client read_screen {"expected_class":null}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true}
+client bind_key {"mapping":"quark.keybind.back","key":"key.keyboard.f9","expected":"key.keyboard.f9"}
+client open_screen {"screen":"inventory","expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client key_press {"mapping":"quark.keybind.back","ticks":1}
+client read_screen {"expected_class":null}
+client assert_no_render_errors
+client disconnect
+stop
