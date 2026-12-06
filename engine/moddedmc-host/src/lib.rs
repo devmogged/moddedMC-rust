@@ -14,6 +14,7 @@ mod block_displays;
 mod block_entity_presentation;
 mod block_output;
 mod block_tooltips;
+mod brewing;
 mod client_presentation;
 mod companion;
 mod console;
@@ -242,6 +243,7 @@ pub struct Staging<'a> {
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
+    brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
     enchantment_support: Vec<enchantments::Support>,
 }
@@ -753,6 +755,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_weighted_entries,
         crafting_finishers,
         custom_effects,
+        brewing,
         trade_compost,
         enchantment_support,
     ) = {
@@ -814,6 +817,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
             custom_effects: Vec::new(),
+            brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
             enchantment_support: Vec::new(),
         };
@@ -873,6 +877,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_weighted_entries,
             staging.crafting_finishers,
             staging.custom_effects,
+            staging.brewing,
             staging.trade_compost,
             staging.enchantment_support,
         )
@@ -958,6 +963,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::commit_weighted_entries(loot_weighted_entries);
     crafting::register_finishers(module.id, crafting_finishers);
     custom_effects::commit(custom_effects);
+    brewing::commit(brewing);
     trade_compost::commit(trade_compost);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {

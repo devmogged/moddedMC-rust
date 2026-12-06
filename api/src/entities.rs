@@ -488,6 +488,7 @@ type ItemExplosionImmunity = fn(World<'_>, &[u8]) -> bool;
 static ITEM_EXPLOSION_IMMUNITY: OnceLock<ItemExplosionImmunity> = OnceLock::new();
 type DamageAccepted = fn(World<'_>, Entity<'_>, &str, f32, f32, f32);
 static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
+static ANY_DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
 type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
@@ -728,6 +729,53 @@ impl Entities {
                 abi::Str::new(kind.as_bytes()),
                 damage_accepted,
             )
+        })
+    }
+
+    /// Observe accepted health damage to living entities, including native mobs and players.
+    /// Requires a host that accepts the global "*" selector.
+    pub fn on_any_damage_accepted(
+        self,
+        reg: &mut Registry<'_>,
+        callback: DamageAccepted,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_damage_accepted))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let first = ANY_DAMAGE_ACCEPTED.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*first, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        unsafe extern "C" fn dispatch(
+            world: abi::WorldRef,
+            entity: abi::EntityRef,
+            damage: abi::Str,
+            amount: f32,
+            health_damage: f32,
+            absorbed_damage: f32,
+        ) {
+            guard("global damage accepted", (), || {
+                if let (Some(world), Some(entity), Some(callback)) = (
+                    World::borrowed(world),
+                    Entity::borrowed(entity),
+                    ANY_DAMAGE_ACCEPTED.get(),
+                ) {
+                    // SAFETY: the host borrows the damage ID for this call.
+                    callback(
+                        world,
+                        entity,
+                        unsafe { damage.str() },
+                        amount,
+                        health_damage,
+                        absorbed_damage,
+                    );
+                }
+            });
+        }
+        // SAFETY: the registration is borrowed and the field's presence was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_damage_accepted).read())(reg.reg, crate::s("*"), dispatch)
         })
     }
 

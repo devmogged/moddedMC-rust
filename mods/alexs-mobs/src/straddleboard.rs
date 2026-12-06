@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange},
     interaction::{ItemUse, ItemUseResult, ItemUseStagePhase, UseOnBlock, UseResult},
     items::{self, Item},
-    mob_ai::target_reason,
+    mob_ai::{self, target_reason},
     mobs,
     native_entity::{self, DamageEvent, Event, Phase},
     player_transactions, stacks,
@@ -285,9 +285,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?;
     stacks::require_displays()?;
     player_transactions::require_atomic_give()?;
+    mob_ai::require_target_veto()?.require_active_filter()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    mob_ai::require_target_veto()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_active_filter(reg, super::pack5::SERPENT, active_target_filter)?;
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
@@ -312,7 +316,11 @@ fn serpentfriend_filters(reason: u32) -> bool {
     )
 }
 
-pub(super) fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -> bool {
+fn active_target_filter(world: World<'_>, _: Entity<'_>, rider: Entity<'_>, reason: u32) -> bool {
+    !protects_rider(world, rider, reason)
+}
+
+fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -> bool {
     if !serpentfriend_filters(reason) {
         return false;
     }
@@ -323,12 +331,15 @@ pub(super) fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -
     ) else {
         return false;
     };
-    entities.with_entity(world, vehicle, |board| {
-        actors
-            .data(board)
+    entities.with_entity(world, vehicle, |board| serpentfriend_board(actors, board)) == Some(true)
+}
+
+pub(super) fn serpentfriend_board(actors: native_entity::Actors, entity: Entity<'_>) -> bool {
+    matches!(entity.type_id(), "interaction" | "minecraft:interaction")
+        && actors
+            .data(entity)
             .and_then(|data| serde_json::from_slice::<Board>(&data).ok())
             .is_some_and(|board| board.enchant("alexsmobs:serpentfriend") > 0)
-    }) == Some(true)
 }
 
 fn damage(event: DamageEvent<'_>) -> bool {

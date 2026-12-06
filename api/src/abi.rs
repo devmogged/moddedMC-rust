@@ -272,12 +272,15 @@ pub struct MobTargetVetoV1 {
     pub size: usize,
     /// One synchronous read-only filter per mod; false retains the prior target.
     pub register: unsafe extern "C" fn(Reg, TargetVetoCallback) -> i32,
+    /// Filter each proactive target candidate and an active goal's current target.
+    pub register_active_filter: unsafe extern "C" fn(Reg, Str, TargetVetoCallback) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
 const _: () = {
     assert!(std::mem::offset_of!(MobTargetVetoV1, register) == 8);
-    assert!(size_of::<MobTargetVetoV1>() == 16);
+    assert!(std::mem::offset_of!(MobTargetVetoV1, register_active_filter) == 16);
+    assert!(size_of::<MobTargetVetoV1>() == 24);
 };
 
 #[repr(C)]
@@ -5479,6 +5482,21 @@ pub struct BlockLightV1 {
 
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
+pub const BREWING: &str = "moddedmc:brewing";
+
+#[repr(C)]
+pub struct BrewingV1 {
+    pub size: usize,
+    pub add_recipe: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+    pub add_named_effect: unsafe extern "C" fn(Reg, Str, Str, i32, u8) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BrewingV1, add_recipe) == size_of::<usize>());
+    assert!(std::mem::offset_of!(BrewingV1, add_named_effect) == 2 * size_of::<usize>());
+    assert!(size_of::<BrewingV1>() == 3 * size_of::<usize>());
+};
+
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
 pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
 
@@ -5527,6 +5545,8 @@ pub struct ProjectileWorldV2 {
     pub arrow_post_hurt: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
     /// Dispatch the confirmed controlled block contact after caller arbitration.
     pub block_impact: unsafe extern "C" fn(EntityRef, Pos, Vec3) -> bool,
+    /// Apply the saved stack's firework burst damage from a loaded source entity.
+    pub firework_payload: unsafe extern "C" fn(WorldRef, i32, i32, i32, Str) -> bool,
 }
 
 const _: () = {
@@ -5544,6 +5564,7 @@ const _: () = {
         std::mem::offset_of!(ProjectileWorldV1, spawn_ownerless_controlled)
             == 3 * size_of::<usize>()
     );
+    assert!(std::mem::offset_of!(ProjectileWorldV2, firework_payload) == 8 * size_of::<usize>());
     assert!(size_of::<ProjectileWorldV1>() == 4 * size_of::<usize>());
 };
 

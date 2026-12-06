@@ -7,10 +7,13 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub struct ProjectileWorld(&'static abi::ProjectileWorldV1);
+pub struct ProjectileWorld(
+    crate::InterfacePrefix<abi::ProjectileWorldV1>,
+    Option<crate::InterfacePrefix<abi::ProjectileWorldV2>>,
+);
 
 #[derive(Clone, Copy)]
-pub struct ProjectileContext(&'static abi::ProjectileWorldV2);
+pub struct ProjectileContext(crate::InterfacePrefix<abi::ProjectileWorldV2>);
 
 #[derive(Clone, Copy)]
 pub struct NamedProjectiles(&'static abi::NamedProjectilesV1);
@@ -90,7 +93,14 @@ pub struct ArrowStacks {
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published version-two table.
-    unsafe { require_interface(abi::PROJECTILE_WORLD, 2) }.map(ProjectileContext)
+    unsafe {
+        crate::InterfacePrefix::require(
+            abi::PROJECTILE_WORLD,
+            2,
+            std::mem::offset_of!(abi::ProjectileWorldV2, firework_payload),
+        )
+    }
+    .map(ProjectileContext)
 }
 
 impl ProjectileContext {
@@ -98,7 +108,7 @@ impl ProjectileContext {
     /// non-border block contact from a controlled sweep with effects disabled.
     pub fn block_impact(self, projectile: Entity<'_>, block: Pos, point: [f64; 3]) -> bool {
         // SAFETY: the projectile is borrowed for the call.
-        unsafe { (self.0.block_impact)(projectile.raw(), block, abi::Vec3(point)) }
+        unsafe { ((&raw const (*self.0.ptr).block_impact).read())(projectile.raw(), block, abi::Vec3(point)) }
     }
 
     /// Read the original native arrow's saved ammunition and optional weapon.
@@ -116,7 +126,7 @@ impl ProjectileContext {
             put: collect,
         };
         // SAFETY: the arrow and sink are borrowed for the call.
-        if !unsafe { (self.0.arrow_stacks)(arrow.raw(), sink) } {
+        if !unsafe { ((&raw const (*self.0.ptr).arrow_stacks).read())(arrow.raw(), sink) } {
             return None;
         }
         let [ammunition, weapon] = fields;
@@ -130,7 +140,7 @@ impl ProjectileContext {
     /// This does not inflict the base damage, dispatch a second impact or remove the arrow.
     pub fn arrow_post_hurt(self, arrow: Entity<'_>, target: Entity<'_>) -> bool {
         // SAFETY: both entities are borrowed for the call.
-        unsafe { (self.0.arrow_post_hurt)(arrow.raw(), target.raw()) }
+        unsafe { ((&raw const (*self.0.ptr).arrow_post_hurt).read())(arrow.raw(), target.raw()) }
     }
     /// Spawn a leased arrow from native saved ammunition and weapon stacks.
     /// Empty ammunition selects a plain arrow. The caller still owns the inventory debit.
@@ -145,7 +155,7 @@ impl ProjectileContext {
     ) -> Option<i32> {
         // SAFETY: all handles and stack bytes are borrowed for the call.
         let id = unsafe {
-            (self.0.spawn_controlled_arrow)(
+            ((&raw const (*self.0.ptr).spawn_controlled_arrow).read())(
                 world.raw(),
                 owner.unwrap_or(-1),
                 abi::Vec3(position),
@@ -160,8 +170,25 @@ impl ProjectileContext {
 
 pub fn require() -> Result<ProjectileWorld, InterfaceUnavailable> {
     content::require()?;
-    // SAFETY: this is the published version-one table.
-    unsafe { require_interface(abi::PROJECTILE_WORLD, 1) }.map(ProjectileWorld)
+    // SAFETY: the original version-one table ends after spawn_ownerless_controlled.
+    unsafe {
+        crate::InterfacePrefix::require(
+            abi::PROJECTILE_WORLD,
+            1,
+            size_of::<abi::ProjectileWorldV1>(),
+        )
+    }
+    .map(|base| {
+        // SAFETY: this is the version-two table with the appended firework field.
+        let payload = unsafe {
+            crate::InterfacePrefix::lookup(
+                abi::PROJECTILE_WORLD,
+                2,
+                size_of::<abi::ProjectileWorldV2>(),
+            )
+        };
+        ProjectileWorld(base, payload)
+    })
 }
 
 /// A registered content item's dispenser action. The stack is an immutable saved stack.
@@ -195,7 +222,11 @@ impl ProjectileWorld {
         }
         // SAFETY: the registrar and ID are borrowed for the call; callback is static.
         RegistrationError::from_code(unsafe {
-            (self.0.register_dispense)(registry.reg, s(item), callback::<B>)
+            ((&raw const (*self.0.ptr).register_dispense).read())(
+                registry.reg,
+                s(item),
+                callback::<B>,
+            )
         })
     }
 
@@ -208,7 +239,45 @@ impl ProjectileWorld {
         igniter: Option<i32>,
     ) -> bool {
         // SAFETY: the world handle is borrowed from the current callback.
-        unsafe { (self.0.prime_tnt)(world.raw(), position, fuse, igniter.unwrap_or(-1)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).prime_tnt).read())(
+                world.raw(),
+                position,
+                fuse,
+                igniter.unwrap_or(-1),
+            )
+        }
+    }
+
+    pub fn require_firework_payload(self) -> Result<(), InterfaceUnavailable> {
+        self.1.map(|_| ()).ok_or(InterfaceUnavailable {
+            name: "moddedmc:projectile_world.firework_payload",
+            version: 2,
+        })
+    }
+
+    /// Apply a firework stack's native area damage and optional attached-entity damage.
+    pub fn firework_payload(
+        self,
+        world: World<'_>,
+        source: i32,
+        owner: Option<i32>,
+        attached: Option<i32>,
+        stack: &[u8],
+    ) -> bool {
+        let Some(api) = self.1 else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the world and stack are borrowed.
+        unsafe {
+            ((&raw const (*api.ptr).firework_payload).read())(
+                world.raw(),
+                source,
+                owner.unwrap_or(-1),
+                attached.unwrap_or(-1),
+                abi::Str::new(stack),
+            )
+        }
     }
 
     /// Spawn a leased native projectile with no owner, for dispenser-like sources.
@@ -221,7 +290,7 @@ impl ProjectileWorld {
     ) -> Option<i32> {
         // SAFETY: the world and kind are borrowed for the call.
         let id = unsafe {
-            (self.0.spawn_ownerless_controlled)(
+            ((&raw const (*self.0.ptr).spawn_ownerless_controlled).read())(
                 world.raw(),
                 s(kind),
                 abi::Vec3(position),

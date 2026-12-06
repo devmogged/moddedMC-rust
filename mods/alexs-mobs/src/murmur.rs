@@ -21,13 +21,39 @@ const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mu
 const HEIGHT: f64 = 1.45_f32 as f64;
 const KIMONO: &str = "alexsmobs:unsettling_kimono";
 
-fn item_target_veto(world: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, reason: u32) -> bool {
+fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
     let kind = mobs::require()
         .ok()
         .and_then(|m| m.kind(mob))
         .unwrap_or_else(|| mob.type_id());
-    if kind == "alexsmobs:bone_serpent"
-        && super::straddleboard::protects_rider(world, candidate, reason)
+    // Custom mobs may use a carrier outside the native arthropod tag.
+    let arthropod = if kind.starts_with("alexsmobs:") {
+        matches!(
+            kind,
+            "alexsmobs:endergrade"
+                | "alexsmobs:crimson_mosquito"
+                | "alexsmobs:centipede_head"
+                | "alexsmobs:centipede_body"
+                | "alexsmobs:centipede_tail"
+                | "alexsmobs:cockroach"
+                | "alexsmobs:mantis_shrimp"
+                | "alexsmobs:lobster"
+                | "alexsmobs:leafcutter_ant"
+                | "alexsmobs:tarantula_hawk"
+                | "alexsmobs:triops"
+                | "alexsmobs:fly"
+                | "alexsmobs:warped_mosco"
+        )
+    } else {
+        mob.is_arthropod() == Some(true)
+    };
+    if arthropod
+        && effects::require()
+            .is_ok_and(|fx| fx.has_effect(candidate, super::brewing::BUG_PHEROMONES) == Some(true))
+        && !mobs::require()
+            .ok()
+            .and_then(|m| m.last_hurt_by_mob(mob))
+            .is_some_and(|(id, _)| id == candidate.id())
     {
         return false;
     }

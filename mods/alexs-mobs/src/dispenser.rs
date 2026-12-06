@@ -15,7 +15,7 @@ const OOTHECA: &str = "alexsmobs:cockroach_ootheca";
 const ROCKET: &str = super::enderiophage_rocket::ITEM;
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
-    projectile_world::require().map(|_| ())
+    projectile_world::require()?.require_firework_payload()
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -38,7 +38,7 @@ impl DispenseBehaviour for Projectile {
         };
         let spawned = match super::pack2_items::item(stack).as_deref() {
             Some(DART) => super::pack3_capuchin_combat::dispense_dart(world, at, motion),
-            Some(ROCKET) => super::enderiophage_rocket::dispense(world, at, motion),
+            Some(ROCKET) => super::enderiophage_rocket::dispense(world, at, motion, stack),
             Some(EMU_EGG) => Egg::Emu.spawn(world, at, motion),
             Some(OOTHECA) => Egg::Cockroach.spawn(world, at, motion),
             _ => false,
