@@ -6,8 +6,11 @@ the literal builder subset used by the seven Small Ships 2.0.2 hull/sail models.
 import json
 import math
 import re
+import subprocess
 
 
+RELEASE_COMMIT = "628cb82ee0273a902409b80054d02392529272b1"
+RELEASE_PACKAGE = "common/src/main/java/com/talhanation/smallships"
 NUMBER = r"-?(?:\d+(?:\.\d*)?|\.\d+)[fF]?"
 PART = re.compile(
     r'PartDefinition\s+(\w+)\s*=\s*(\w+)\.addOrReplaceChild\("([^"]+)",'
@@ -143,18 +146,28 @@ def clips(source, geometry, sail):
     }}
 
 
+def release_source(checkout, path):
+    result = subprocess.run(
+        ["git", "-C", str(checkout), "show", f"{RELEASE_COMMIT}:{path}"],
+        capture_output=True, check=False,
+    )
+    if result.returncode:
+        raise ValueError(f"Missing {path} in the pinned Small Ships source commit {RELEASE_COMMIT}")
+    return result.stdout.decode("utf-8")
+
+
 def stage_rigs(source_root, jar, files, read, prefix, hulls, woods):
-    properties = (source_root / "gradle.properties").read_text(encoding="utf-8")
+    properties = release_source(source_root, "gradle.properties")
     if not re.search(r"(?m)^mod_version\s*=\s*2\.0\.2\s*$", properties):
         raise ValueError("Expected Small Ships 2.0.2 model sources")
-    model_dir = source_root / "common/src/main/java/com/talhanation/smallships/client/model"
     colors = "white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black".split()
     for hull in hulls:
         for sail in (False, True):
             part = "sail" if sail else "hull"
             identifier = f"rig_{hull}_{part}"
-            path = model_dir / ("sail" if sail else "") / (hull.capitalize() + ("Sail" if sail else "") + "Model.java")
-            source = path.read_text(encoding="utf-8")
+            directory = f"{RELEASE_PACKAGE}/client/model" + ("/sail" if sail else "")
+            model = hull.capitalize() + ("Sail" if sail else "") + "Model.java"
+            source = release_source(source_root, f"{directory}/{model}")
             geometry = parse_model(source, identifier)
             animations = clips(source, geometry, sail)
             textures = ({color: f"textures/entity/sail/{color}_sail.png" for color in colors}
@@ -168,7 +181,7 @@ def stage_rigs(source_root, jar, files, read, prefix, hulls, woods):
                     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
                         raise ValueError(f"Invalid texture: {asset}")
                     files[asset] = data
-            entity_source = (model_dir.parent.parent / "world/entity/ship" / (hull.capitalize() + "Entity.java")).read_text(encoding="utf-8")
+            entity_source = release_source(source_root, f"{RELEASE_PACKAGE}/world/entity/ship/{hull.capitalize()}Entity.java")
             height = re.search(r"float getRenderPoseHeight\(\)\s*\{\s*return\s+(" + NUMBER + r")\s*;", entity_source)
             if not height:
                 raise ValueError(f"Missing release render height: {hull}")
@@ -186,4 +199,6 @@ def stage_rigs(source_root, jar, files, read, prefix, hulls, woods):
                 (f"moddedmc/rigs/{identifier}.json", descriptor),
             ]:
                 files[prefix + filename] = json.dumps(data, separators=(",", ":")).encode("utf-8")
-    files[prefix + "moddedmc/small_ships_rigs.json"] = json.dumps({"release": "2.0.2", "hulls": hulls}).encode("utf-8")
+    files[prefix + "moddedmc/small_ships_rigs.json"] = json.dumps({
+        "release": "2.0.2", "artifact": "EVC4lV4p", "source": RELEASE_COMMIT, "hulls": hulls,
+    }).encode("utf-8")
