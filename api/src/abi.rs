@@ -8241,6 +8241,8 @@ pub const PRIVATE_DAMAGE: u32 = 2;
 pub const PRIVATE_VIEW: u32 = 3;
 pub const PRIVATE_TICK: u32 = 4;
 pub const PRIVATE_BREAK: u32 = 5;
+pub const PRIVATE_END_SHIP: u32 = 6;
+pub const PRIVATE_SELF_SUPPORT: u32 = 7;
 
 #[repr(C)]
 pub struct PrivateContainerEvent {
@@ -8305,6 +8307,14 @@ pub struct PrivateContainersV1Lifecycle {
         usize,
         *const OutputArchiveEdit,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct PrivateContainersV1Markers {
+    pub base: PrivateContainersV1Lifecycle,
+    /// A present provider can give the generated End-ship marker a vanilla
+    /// deferred chest table. An empty table marks the frame for admission.
+    pub end_ship_elytra: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

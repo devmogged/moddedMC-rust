@@ -767,8 +767,13 @@ table prefixes.
   Moving carts persist refresh and decay deadlines against the game clock.
   The native tick processes enabled background timers, and opening also
   checks for expiry. Cart removal, replacement with an empty vanilla cart
-  and private break drops use the recovery journal. Special End-ship
-  conversion remains open.
+  and private break drops use the recovery journal.
+  End-ship Elytra markers have their own conversion policy. By default they
+  admit private frames independently of `convert_structure_item_frames`.
+  Set `convert_elytras_to_item_frames=false` and
+  `convert_elytras_to_chests=true` to generate the Elytra chest instead.
+  `item_frames_self_support=true` keeps reserved frames attached when
+  their backing block is removed.
 - `enable_fake_player_break=true` lets native server-owned simulated players
   bypass Lootr's break setting. Source client-local settings and visual
   markers remain open. The port uses
@@ -794,9 +799,9 @@ table prefixes.
    `custom-map` and area conversion remains open.
 4. **Moving cart lifecycle.** Run the background refresh, decay and
    private break settlement scenarios on an integrated pack.
-5. **Frame conversion and support.** Implement the end-ship elytra settings
-   and the self-support setting. Verify per-viewer
-   tracking and invisibility after successful claims.
+5. **Frame conversion and support.** Verify generated End ships in frame
+   and chest modes, support loss, and per-viewer item visibility after a
+   successful claim on an integrated pack.
 6. **Locks and names.** Extend native lock checks to the remaining item
    subpredicates. Native item, count, exact component, custom-data subset and
    durability checks are available. Deferred conversion preserves locks on chests, barrels and

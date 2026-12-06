@@ -65,6 +65,9 @@ pub(crate) struct Config {
     pub brushables_self_support: bool,
     pub check_world_border: bool,
     pub convert_structure_item_frames: bool,
+    pub convert_elytras_to_item_frames: bool,
+    pub convert_elytras_to_chests: bool,
+    pub item_frames_self_support: bool,
     pub power_comparators: bool,
     pub custom_trapped: bool,
     pub team_loot: bool,
@@ -94,6 +97,9 @@ impl Default for Config {
             brushables_self_support: false,
             check_world_border: true,
             convert_structure_item_frames: true,
+            convert_elytras_to_item_frames: true,
+            convert_elytras_to_chests: false,
+            item_frames_self_support: false,
             power_comparators: true,
             custom_trapped: false,
             team_loot: false,
@@ -221,6 +227,18 @@ impl Config {
             }
             if key == "disable" {
                 config.disable_conversion = parse_bool(value)?;
+                continue;
+            }
+            if key == "convert_elytras_to_item_frames" {
+                config.convert_elytras_to_item_frames = parse_bool(value)?;
+                continue;
+            }
+            if key == "convert_elytras_to_chests" {
+                config.convert_elytras_to_chests = parse_bool(value)?;
+                continue;
+            }
+            if key == "item_frames_self_support" {
+                config.item_frames_self_support = parse_bool(value)?;
                 continue;
             }
             if key == "convert_structure_item_frames" {
@@ -487,6 +505,20 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn end_ship_and_frame_support_defaults_match_release() {
+        let defaults = Config::default();
+        assert!(defaults.convert_elytras_to_item_frames);
+        assert!(!defaults.convert_elytras_to_chests);
+        assert!(!defaults.item_frames_self_support);
+        let changed = Config::parse(
+            "convert_elytras_to_item_frames=false\nconvert_elytras_to_chests=true\nitem_frames_self_support=true",
+        ).unwrap();
+        assert!(!changed.convert_elytras_to_item_frames);
+        assert!(changed.convert_elytras_to_chests);
+        assert!(changed.item_frames_self_support);
+    }
 
     #[test]
     fn brushables_fall_by_default_and_can_self_support() {

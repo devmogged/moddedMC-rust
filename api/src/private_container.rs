@@ -6,7 +6,7 @@ use crate::{
 use std::{ffi::c_void, sync::OnceLock};
 
 #[derive(Clone, Copy)]
-pub struct PrivateContainers(InterfacePrefix<abi::PrivateContainersV1Lifecycle>);
+pub struct PrivateContainers(InterfacePrefix<abi::PrivateContainersV1Markers>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -32,6 +32,8 @@ pub enum Phase {
     View,
     Tick,
     Break,
+    EndShip,
+    SelfSupport,
 }
 
 #[derive(Clone, Copy)]
@@ -83,7 +85,7 @@ impl PrivateContainers {
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and the callback are live for this call.
         RegistrationError::from_code(unsafe {
-            ((&raw const (*self.0.ptr).base.base.register).read())(registry.reg, dispatch)
+            ((&raw const (*self.0.ptr).base.base.base.register).read())(registry.reg, dispatch)
         })
     }
 
@@ -115,7 +117,7 @@ impl PrivateContainers {
         }
         // SAFETY: checked field, borrowed world and identifiers.
         unsafe {
-            ((&raw const (*api).base.spawn_cart).read())(
+            ((&raw const (*api).base.base.spawn_cart).read())(
                 world.raw(),
                 pos,
                 yaw,
@@ -154,7 +156,7 @@ impl PrivateContainers {
         };
         // SAFETY: the table is size checked, and descriptors are borrowed until return.
         unsafe {
-            ((&raw const (*api).settle_cart).read())(
+            ((&raw const (*api).base.settle_cart).read())(
                 entity.raw(),
                 abi::Str::from(owner),
                 abi::Str::new(expected),
@@ -166,6 +168,28 @@ impl PrivateContainers {
         }
     }
 
+    /// Select an End-ship chest table or request a distinct proposal for its generated frame.
+    pub fn end_ship_elytra(
+        self,
+        registry: &mut Registry<'_>,
+        chest_table: Option<&str>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::PrivateContainersV1Markers,
+                end_ship_elytra
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: checked extension and synchronous borrowed registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).end_ship_elytra).read())(
+                registry.reg,
+                abi::Str::from(chest_table.unwrap_or("")),
+            )
+        })
+    }
+
     pub fn inspect(self, entity: Entity<'_>, owner: &str) -> Option<(Family, Vec<u8>)> {
         let mut output: Option<(Family, Vec<u8>)> = None;
         let sink = abi::Sink {
@@ -174,7 +198,7 @@ impl PrivateContainers {
         };
         // SAFETY: the handle, owner and output slot are borrowed synchronously.
         unsafe {
-            ((&raw const (*self.0.ptr).base.base.inspect).read())(
+            ((&raw const (*self.0.ptr).base.base.base.inspect).read())(
                 entity.raw(),
                 abi::Str::from(owner),
                 sink,
@@ -207,7 +231,7 @@ impl PrivateContainers {
         };
         // SAFETY: the entity and all descriptors are borrowed for this call.
         unsafe {
-            ((&raw const (*self.0.ptr).base.base.claim_drops).read())(
+            ((&raw const (*self.0.ptr).base.base.base.claim_drops).read())(
                 entity.raw(),
                 abi::Str::from(owner),
                 abi::Str::new(expected),
@@ -250,6 +274,8 @@ unsafe extern "C" fn dispatch(raw: *const abi::PrivateContainerEvent) -> bool {
             abi::PRIVATE_VIEW => Phase::View,
             abi::PRIVATE_TICK => Phase::Tick,
             abi::PRIVATE_BREAK => Phase::Break,
+            abi::PRIVATE_END_SHIP => Phase::EndShip,
+            abi::PRIVATE_SELF_SUPPORT => Phase::SelfSupport,
             _ => return false,
         };
         if !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&raw.nbt.len) {

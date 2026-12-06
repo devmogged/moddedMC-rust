@@ -214,7 +214,7 @@ pub struct Staging<'a> {
     hurt_cooldown: Option<abi::HurtCooldownFn>,
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
-    private_container: Option<abi::PrivateContainerCallback>,
+    private_container: Option<private_container::Registration>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,

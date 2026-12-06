@@ -16,22 +16,59 @@ use pumpkin_core::entity::{
 use pumpkin_data::damage::DamageType;
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 
-type Providers = BTreeMap<&'static str, abi::PrivateContainerCallback>;
+pub(crate) struct Registration {
+    callback: abi::PrivateContainerCallback,
+    marker: Option<pumpkin_world::generation::structure::structures::end_city::ElytraMarker>,
+}
+
+type Providers = BTreeMap<&'static str, Registration>;
 static PENDING: Mutex<Providers> = Mutex::new(BTreeMap::new());
 static PROVIDERS: OnceLock<Providers> = OnceLock::new();
 
-pub static TABLE: abi::PrivateContainersV1Lifecycle = abi::PrivateContainersV1Lifecycle {
-    base: abi::PrivateContainersV1Spawn {
-        base: abi::PrivateContainersV1 {
-            size: size_of::<abi::PrivateContainersV1Lifecycle>(),
-            register,
-            inspect,
-            claim_drops,
+pub static TABLE: abi::PrivateContainersV1Markers = abi::PrivateContainersV1Markers {
+    base: abi::PrivateContainersV1Lifecycle {
+        base: abi::PrivateContainersV1Spawn {
+            base: abi::PrivateContainersV1 {
+                size: size_of::<abi::PrivateContainersV1Markers>(),
+                register,
+                inspect,
+                claim_drops,
+            },
+            spawn_cart,
         },
-        spawn_cart,
+        settle_cart,
     },
-    settle_cart,
+    end_ship_elytra,
 };
+
+unsafe extern "C" fn end_ship_elytra(reg: Reg, table: Str) -> i32 {
+    use pumpkin_world::generation::structure::structures::end_city::ElytraMarker;
+    // SAFETY: registration is borrowed from the current transaction.
+    let Some(registration) = (unsafe { crate::native::staging(reg) })
+        .private_container
+        .as_mut()
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if registration.marker.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let marker = if table.len == 0 {
+        ElytraMarker::Frame
+    } else {
+        if table.len > 256 || table.ptr.is_null() {
+            return code::INVALID_DEFINITION;
+        }
+        // SAFETY: the table identifier is borrowed during registration.
+        let table = unsafe { table.str() };
+        if !crate::valid_resource_id(table) {
+            return code::INVALID_DEFINITION;
+        }
+        ElytraMarker::Chest(table.to_owned())
+    };
+    registration.marker = Some(marker);
+    code::OK
+}
 
 unsafe extern "C" fn spawn_cart(
     raw: abi::WorldRef,
@@ -78,20 +115,30 @@ unsafe extern "C" fn register(reg: Reg, callback: abi::PrivateContainerCallback)
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
-    *slot = Some(callback);
+    *slot = Some(Registration {
+        callback,
+        marker: None,
+    });
     code::OK
 }
 
-pub fn commit(owner: &'static str, callback: Option<abi::PrivateContainerCallback>) {
-    if let Some(callback) = callback {
-        crate::lock(&PENDING).insert(owner, callback);
+pub fn commit(owner: &'static str, registration: Option<Registration>) {
+    if let Some(registration) = registration {
+        crate::lock(&PENDING).insert(owner, registration);
     }
 }
 
 pub fn install() -> bool {
-    let providers = std::mem::take(&mut *crate::lock(&PENDING));
+    let mut providers = std::mem::take(&mut *crate::lock(&PENDING));
     if providers.is_empty() {
         return true;
+    }
+    if let Some(marker) = providers.values_mut().find_map(|entry| entry.marker.take())
+        && !pumpkin_world::generation::structure::structures::end_city::install_elytra_marker(
+            marker,
+        )
+    {
+        return false;
     }
     PROVIDERS.set(providers).is_ok()
         && private_container::install(private_container::Hooks {
@@ -101,6 +148,7 @@ pub fn install() -> bool {
             frame_visible,
             cart_tick,
             cart_break,
+            frame_self_support,
         })
 }
 
@@ -323,14 +371,24 @@ fn call(
 }
 
 fn propose(entity: &dyn EntityBase, source: &Source, structure: bool) -> Option<String> {
-    PROVIDERS.get()?.iter().find_map(|(&owner, &callback)| {
+    let phase = if structure
+        && entity
+            .cast_any()
+            .downcast_ref::<ItemFrameEntity>()
+            .is_some_and(ItemFrameEntity::is_end_ship_marker)
+    {
+        abi::PRIVATE_END_SHIP
+    } else {
+        abi::PRIVATE_PROPOSE
+    };
+    PROVIDERS.get()?.iter().find_map(|(&owner, registration)| {
         call(
-            callback,
+            registration.callback,
             entity,
             source,
             Dispatch {
                 structure,
-                ..Dispatch::phase(abi::PRIVATE_PROPOSE)
+                ..Dispatch::phase(phase)
             },
         )
         .then(|| owner.to_owned())
@@ -338,13 +396,13 @@ fn propose(entity: &dyn EntityBase, source: &Source, structure: bool) -> Option<
 }
 
 fn dispatch_owned(entity: &dyn EntityBase, owner: &str, dispatch: Dispatch<'_>) -> bool {
-    let Some(callback) = PROVIDERS.get().and_then(|providers| providers.get(owner)) else {
+    let Some(registration) = PROVIDERS.get().and_then(|providers| providers.get(owner)) else {
         return false;
     };
     let Some((actual, source)) = owned_source(entity) else {
         return false;
     };
-    actual == owner && call(*callback, entity, &source, dispatch)
+    actual == owner && call(registration.callback, entity, &source, dispatch)
 }
 
 fn interact(entity: &dyn EntityBase, owner: &str, player: &Arc<Player>, held: bool) -> bool {
@@ -416,4 +474,8 @@ fn cart_break(
             ..Dispatch::phase(abi::PRIVATE_BREAK)
         },
     )
+}
+
+fn frame_self_support(entity: &dyn EntityBase, owner: &str) -> bool {
+    dispatch_owned(entity, owner, Dispatch::phase(abi::PRIVATE_SELF_SUPPORT))
 }

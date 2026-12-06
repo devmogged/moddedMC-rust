@@ -2512,6 +2512,11 @@ journal decision. Settlement can leave the private cart intact, retire it
 without a vehicle drop, return it to an empty vanilla cart, or retire it with
 the ordinary vehicle item when entity drops are enabled.
 
+`end_ship_elytra` starts at byte 48. Register a deferred chest loot table
+for the generated End-ship marker, or pass an empty table to distinguish its
+frame proposal from ordinary structure frames. The self-support callback
+lets an owned frame remain without its backing block.
+
 ### `moddedmc:archive_drops`
 
 SDK `block_output::require_archive_drops()` exposes `spawn` at byte 8 in

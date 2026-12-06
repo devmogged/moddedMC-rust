@@ -196,10 +196,16 @@ pub(super) fn event(event: Event<'_>) -> bool {
             // Even a rejected settlement leaves the vanilla destruction path vetoed.
             false
         }
+        (Phase::EndShip, Family::Frame) => {
+            !policy.disable_conversion
+                && policy.convert_elytras_to_item_frames
+                && frame_stack(runtime, event.nbt)
+                    .is_some_and(|(item, _)| item == "minecraft:elytra")
+        }
+        (Phase::SelfSupport, Family::Frame) => policy.item_frames_self_support,
         (Phase::Propose, Family::Frame) => {
             !policy.disable_conversion
-                && policy.convert_structure_item_frames
-                && (event.structure
+                && ((event.structure && policy.convert_structure_item_frames)
                     || event
                         .entity
                         .has_scoreboard_tag("lootr:lootr_can_convert_item_frame"))

@@ -354,6 +354,13 @@ impl Mod for Lootr {
         }
         api.private_containers
             .register(registry, native_containers::event)?;
+        api.private_containers.end_ship_elytra(
+            registry,
+            (!policy.disable_conversion
+                && !policy.convert_elytras_to_item_frames
+                && policy.convert_elytras_to_chests)
+                .then_some("lootr:chests/elytra"),
+        )?;
         POLICY
             .set(policy)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
