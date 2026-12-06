@@ -9,7 +9,8 @@ botstart bob
 await 10 \[bot\] joined as bob
 cmd tp alice 1025.5 105 1024.5 0 0
 cmd tp bob 1024.5 105 1024.5 -20 0
-wait 2
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1031
 cmd fill 1022 105 1022 1029 108 1029 minecraft:air
 cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
 cmd gamemode survival alice

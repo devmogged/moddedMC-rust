@@ -5,7 +5,8 @@ await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
 cmd tp alice 1025.5 105 1024.5
-wait 2
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 105 1020 if loaded 1031 105 1031
 cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
 cmd fill 1023 105 1028 1028 107 1028 minecraft:stone
 cmd summon minecraft:item_frame 1024.5 105.5 1027.9 {Facing:2b,Item:{id:"minecraft:diamond",count:1},Tags:["lootr:lootr_can_convert_item_frame","lootr_test_tagged"]}
