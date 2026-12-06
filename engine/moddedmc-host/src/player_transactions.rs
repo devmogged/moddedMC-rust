@@ -2360,7 +2360,7 @@ fn player_spawn_transfer(
     player: Uuid,
     before: Vec<u8>,
     after: Vec<u8>,
-    outputs: impl IntoIterator<Item = TransferEdit>,
+    outputs: Vec<TransferEdit>,
 ) -> Transfer {
     let mut edits = vec![TransferEdit {
         target: Target::Player(player),

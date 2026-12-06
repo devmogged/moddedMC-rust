@@ -529,29 +529,6 @@ pub(super) fn spawn_sized_actor(
     )
 }
 
-pub(super) fn spawn_sized_actor_id(
-    world: World<'_>,
-    position: [f64; 3],
-    width: f32,
-    height: f32,
-    physics: bool,
-    data: &[u8],
-) -> Option<[u8; 16]> {
-    let uuid = new_actor_uuid();
-    spawn_configured_actor(
-        world,
-        &Spawn {
-            uuid,
-            position,
-            width,
-            height,
-            physics,
-            data,
-        },
-    )
-    .then_some(uuid)
-}
-
 pub(super) fn spawn_configured_actor(world: World<'_>, spawn: &Spawn<'_>) -> bool {
     let (Ok(actors), Some(kind)) = (native_entity::require(), actor_kind()) else {
         return false;
