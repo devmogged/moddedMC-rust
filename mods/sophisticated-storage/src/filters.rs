@@ -233,7 +233,12 @@ pub(crate) fn matches_filter(
     matched == flag(config, "is_allow_list")
 }
 
-fn matches_sample(config: &Compound, stack: &Compound, id: &str, sample: &Compound) -> bool {
+pub(crate) fn matches_sample(
+    config: &Compound,
+    stack: &Compound,
+    id: &str,
+    sample: &Compound,
+) -> bool {
     let Some(sample_id) = item_id(sample) else {
         return false;
     };
