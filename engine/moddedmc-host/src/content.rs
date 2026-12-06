@@ -2072,7 +2072,7 @@ struct Runtime {
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
-    protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
@@ -2120,7 +2120,7 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub projectile_resume: Option<abi::ProjectileResumeFn>,
     pub external_nbt_tick: bool,
-    pub protected_break: Option<abi::ProtectedBreakFn>,
+    pub protected_break: Option<ProtectedBreakHook>,
     piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
     pub player_break_output: Option<abi::PlayerBreakOutputFn>,
@@ -2154,7 +2154,7 @@ pub struct Hooks {
 struct Pending {
     blocks: Vec<(usize, Registration)>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
-    protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     items: Vec<(usize, ItemRegistration)>,
@@ -7890,7 +7890,24 @@ pub fn player_block_permission(
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum ProtectedBreakHook {
+    Legacy(abi::ProtectedBreakFn),
+    WithContext(abi::ProtectedBreakContextFn),
+}
+
 pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
+    stage_protected_break(reg, ProtectedBreakHook::Legacy(callback))
+}
+
+pub unsafe extern "C" fn protect_cells_with_context(
+    reg: Reg,
+    callback: abi::ProtectedBreakContextFn,
+) -> i32 {
+    stage_protected_break(reg, ProtectedBreakHook::WithContext(callback))
+}
+
+fn stage_protected_break(reg: Reg, hook: ProtectedBreakHook) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -7901,7 +7918,7 @@ pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
-    *slot = Some(callback);
+    *slot = Some(hook);
     code::OK
 }
 
@@ -7968,12 +7985,34 @@ pub fn protected_cell(state: BlockStateId) -> bool {
 }
 
 pub fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
+    protected_break_context(world, pos, state, None, true)
+}
+
+pub fn protected_break_context(
+    world: &World,
+    pos: BlockPos,
+    state: BlockStateId,
+    player: Option<&Arc<Player>>,
+    drop_items: bool,
+) -> bool {
     let Some(callback) = owner(state).and_then(|owner| RUNTIME.get()?.protected_breaks.get(&owner))
     else {
         return false;
     };
-    // SAFETY: the world remains borrowed until the synchronous callback returns.
-    unsafe { callback(ptr::from_ref(world).cast(), abi_pos(pos), state.as_u32()) }
+    let raw = ptr::from_ref(world).cast();
+    // SAFETY: the world and optional player are borrowed through the synchronous callback.
+    unsafe {
+        match callback {
+            ProtectedBreakHook::Legacy(callback) => callback(raw, abi_pos(pos), state.as_u32()),
+            ProtectedBreakHook::WithContext(callback) => callback(
+                raw,
+                abi_pos(pos),
+                state.as_u32(),
+                player.map_or(ptr::null(), native::player_ref),
+                drop_items,
+            ),
+        }
+    }
 }
 
 const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {
@@ -8968,9 +9007,18 @@ pub fn commit_content_entity_archive(
     cell: crate::menu_checkpoint::transfer::Edit,
     storage: &mut impl crate::menu_checkpoint::transfer::Storage,
 ) -> crate::saved_data::TransferOutcome {
+    commit_guarded_content_archive(path, archive, Some(cell), storage)
+}
+
+fn commit_guarded_content_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: Option<crate::menu_checkpoint::transfer::Edit>,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
     let transfer = crate::menu_checkpoint::transfer::Transfer {
         id: uuid::Uuid::new_v4(),
-        edits: vec![archive, cell],
+        edits: std::iter::once(archive).chain(cell).collect(),
     };
     crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
 }
@@ -9006,6 +9054,22 @@ fn journal_content_entity_archive(
     let path = saved_data::world_save_path(world);
     let gate = world.try_entity_checkpoint()?;
     let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let mut storage = BlockStorage {
+            server: &server,
+            root,
+        };
+        if before.entity.as_ref() == Some(&after) {
+            if checkpoint.snapshot().as_ref() != Some(&before) {
+                return None;
+            }
+            match commit_guarded_content_archive(&path, archive, None, &mut storage) {
+                TransferOutcome::Rejected(_) => return None,
+                TransferOutcome::Applied => return Some(()),
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("guarded archive compare requires recovery")
+                }
+            }
+        }
         let (mut storage, edit) = LiveCellStorage::prepare(
             &server,
             checkpoint,
@@ -9014,10 +9078,7 @@ fn journal_content_entity_archive(
             before,
             state,
             Some(after),
-            BlockStorage {
-                server: &server,
-                root,
-            },
+            storage,
         )?;
         match commit_content_entity_archive(&path, archive, edit?, &mut storage) {
             TransferOutcome::Rejected(_) => None,
@@ -11186,6 +11247,7 @@ mod tests {
             material: None,
             fire: None,
             item_alias: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,

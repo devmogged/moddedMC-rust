@@ -274,6 +274,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V5).cast()
         }
+        (abi::ARCHIVE_ITEM_TRANSFER, 6) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6).cast()
+        }
         (abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::EQUIPPED_ARCHIVE_TRANSACTIONS).cast()
         }
@@ -371,6 +374,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }
+        (abi::CONTAINER_ARCHIVE_INSERT, 2) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_SLOT_TRANSFER).cast()
+        }
         (abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_STACKED_INSERT).cast()
         }
@@ -420,8 +426,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
-        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
+        (abi::PLAYER_FOOD, 1 | 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base.base).cast(),
+        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 5) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),

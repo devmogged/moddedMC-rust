@@ -799,6 +799,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         | Target::PlayerExperience(id)
         | Target::PlayerArrival(id)
         | Target::PlayerLiving(id)
+        | Target::PlayerConsumption(id)
         | Target::PlayerFood(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
@@ -3569,9 +3570,14 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn potion_archive_recovers_player_health_and_effects_with_the_bottle() -> std::io::Result<()> {
-        use crate::menu_checkpoint::transfer::player::potion_image;
+        consumption_replays(false)?;
+        consumption_replays(true)
+    }
+
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn consumption_replays(food: bool) -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::consumption_image;
         let root = std::env::temp_dir().join(format!("mmc-potion-{}", Uuid::new_v4()));
         let path = root.join("data.nbt");
         let players = root.join("players");
@@ -3584,18 +3590,32 @@ mod tests {
         )?;
         let mut before = NbtCompound::new();
         before.put_float("Health", 11.0);
+        before.put_int("foodLevel", 11);
+        before.put_float("foodSaturationLevel", 1.0);
         before.put_int("Unrelated", 42);
         storage
             .save_menu_snapshot(&player, None, before.clone())
             .unwrap();
         let mut after = before.clone();
         after.put_float("Health", 15.0);
+        if food {
+            after.put_int("foodLevel", 16);
+            after.put_float("foodSaturationLevel", 5.0);
+        }
         let mut effect = NbtCompound::new();
         effect.put_string("id", "minecraft:speed".to_owned());
         effect.put_int("duration", 600);
         after.put_list("active_effects", vec![NbtTag::Compound(effect)]);
-        let image = |nbt| Nbt::from(potion_image(nbt)).write_canonical().to_vec();
-        let target = Target::PlayerLiving(player);
+        let image = |nbt| {
+            Nbt::from(consumption_image(nbt, food).unwrap())
+                .write_canonical()
+                .to_vec()
+        };
+        let target = if food {
+            Target::PlayerConsumption(player)
+        } else {
+            Target::PlayerLiving(player)
+        };
         let mut disk = DiskImages {
             values: HashMap::from([(target.clone(), image(&before))]),
             fail_after: Some(0),

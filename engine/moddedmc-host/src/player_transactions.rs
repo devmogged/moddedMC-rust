@@ -113,6 +113,12 @@ pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTra
     compare_placement: compare_archive_placement,
 };
 
+pub static ARCHIVE_TRANSFER_V6: abi::ArchiveItemTransferV6 = abi::ArchiveItemTransferV6 {
+    base: ARCHIVE_TRANSFER_V5,
+    compare_levels: compare_archive_levels,
+    compare_points: compare_archive_points,
+};
+
 pub static EQUIPPED_ARCHIVE_TRANSACTIONS: abi::EquippedArchiveTransactionV1 =
     abi::EquippedArchiveTransactionV1 {
         size: size_of::<abi::EquippedArchiveTransactionV1>(),
@@ -595,6 +601,7 @@ fn commit_archive_items(
     source: Option<ItemDebit<'_>>,
     cell: Option<ArchiveCell>,
     publications: Vec<TransferEdit>,
+    experience_edit: Option<ArchiveExperience>,
 ) -> Option<ArchiveCommit> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
@@ -701,6 +708,30 @@ fn commit_archive_items(
     }
     let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
     transfer.edits.extend(publications);
+    let experience = if let Some(experience) = experience_edit {
+        use menu_checkpoint::transfer::player::{experience_image, write_experience};
+        let before = experience_image(&persisted)?;
+        let balance = i32::from_le_bytes(before.as_slice().try_into().ok()?);
+        let after = match experience {
+            ArchiveExperience::Levels(levels) => {
+                level_debit(balance, persisted.get_int("XpLevel")?, levels)?
+            }
+            ArchiveExperience::Points {
+                expected,
+                replacement,
+            } if expected == balance => replacement,
+            ArchiveExperience::Points { .. } => return None,
+        };
+        write_experience(&mut nbt, after)?;
+        transfer.edits.push(TransferEdit {
+            target: Target::PlayerExperience(id),
+            before: Some(before),
+            after: Some(experience_image(&nbt)?),
+        });
+        Some((balance, after - balance))
+    } else {
+        None
+    };
     let path = saved_data::world_save_path(world);
     let publish = || {
         player.menu_checkpoint.store(metadata);
@@ -712,7 +743,8 @@ fn commit_archive_items(
         }
         drop(item_guard);
     };
-    let change = if let Some(cell) = cell {
+    let commit = || {
+        let change = if let Some(cell) = cell {
         let gate = gate.as_ref()?;
         let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
         let dimension = menu_checkpoint::dimension_key(world)?;
@@ -789,6 +821,20 @@ fn commit_archive_items(
         publish();
         None
     };
+        Some(change)
+    };
+    let change = if let Some((balance, delta)) = experience {
+        let mut change = None;
+        player
+            .compare_experience_balance_with(balance, delta, || {
+                change = commit();
+                change.is_some()
+            })
+            .then_some(())?;
+        change?
+    } else {
+        commit()?
+    };
     drop(mutation);
     if let Some(source) = source {
         source.item.finish_transfer_pickup(
@@ -804,6 +850,23 @@ fn commit_archive_items(
     Some(ArchiveCommit {
         cell_change: change,
     })
+}
+
+// Match Pumpkin's level debit, which scales the current progress to the new level.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn level_debit(balance: i32, level: i32, levels: i32) -> Option<i32> {
+    use pumpkin_util::math::experience::{checked_balance, points_in_level, points_to_level};
+    let next = level.checked_sub(levels).filter(|&next| next >= 0)?;
+    let points = balance.checked_sub(points_to_level(level))?;
+    let scale = points_in_level(next) as f32 / points_in_level(level) as f32;
+    checked_balance(next, (points as f32 * scale) as i32)
+}
+
+#[cfg(test)]
+#[test]
+fn archive_level_debit_scales_progress_and_rejects_shortfall() {
+    assert_eq!(level_debit(19, 2, 1), Some(9));
+    assert_eq!(level_debit(19, 2, 3), None);
 }
 
 unsafe extern "C" fn compare_archive(
@@ -886,6 +949,80 @@ fn archive_placement_requires_a_replaceable_cell_without_an_entity() {
     assert!(!archive_placement_cell(&cell));
 }
 
+#[derive(Clone, Copy)]
+enum ArchiveExperience {
+    Levels(i32),
+    Points { expected: i32, replacement: i32 },
+}
+
+unsafe extern "C" fn compare_archive_levels(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+    levels: i32,
+) -> bool {
+    if levels < 0 {
+        return false;
+    }
+    compare_archive_experience(raw, player, edit, cell, ArchiveExperience::Levels(levels))
+}
+
+unsafe extern "C" fn compare_archive_points(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+    expected: i32,
+    replacement: i32,
+) -> bool {
+    if expected < 0 || replacement < 0 || expected == replacement {
+        return false;
+    }
+    compare_archive_experience(
+        raw,
+        player,
+        edit,
+        cell,
+        ArchiveExperience::Points {
+            expected,
+            replacement,
+        },
+    )
+}
+
+fn compare_archive_experience(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    cell: *const abi::ArchiveCellEdit,
+    experience: ArchiveExperience,
+) -> bool {
+    // SAFETY: these optional descriptors are borrowed for the synchronous call.
+    if unsafe { edit.as_ref() }.is_none_or(|edit| !edit.item.is_null()) {
+        return false;
+    }
+    // SAFETY: when present, the descriptor is live for this call.
+    let cell = if let Some(cell) = unsafe { cell.as_ref() } {
+        let Some(cell) = parse_archive_cell(cell) else {
+            return false;
+        };
+        Some(cell)
+    } else {
+        None
+    };
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        cell,
+        false,
+        ArchiveHandMode::Reject,
+        Vec::new(),
+        Some(experience),
+    )
+}
+
 fn compare_archive_impl(
     raw: WorldRef,
     player: EntityRef,
@@ -901,6 +1038,7 @@ fn compare_archive_impl(
         allow_finite_delay,
         ArchiveHandMode::Reject,
         Vec::new(),
+        None,
     )
 }
 
@@ -928,6 +1066,7 @@ unsafe extern "C" fn compare_equipped_archive(
         false,
         ArchiveHandMode::Block,
         Vec::new(),
+        None,
     )
 }
 
@@ -955,6 +1094,7 @@ unsafe extern "C" fn compare_item_use_archive(
         false,
         ArchiveHandMode::Item,
         Vec::new(),
+        None,
     )
 }
 
@@ -1020,6 +1160,7 @@ pub unsafe extern "C" fn compare_borrowed_stack_archive(
             ArchiveHandMode::Block
         },
         Vec::new(),
+        None,
     )
 }
 
@@ -1070,6 +1211,7 @@ pub fn compare_held_archive_outputs(
         false,
         ArchiveHandMode::Block,
         publications,
+        None,
     )
 }
 
@@ -1102,6 +1244,7 @@ fn compare_archive_with_hand(
     allow_finite_delay: bool,
     hand_mode: ArchiveHandMode,
     publications: Vec<TransferEdit>,
+    experience: Option<ArchiveExperience>,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -1255,6 +1398,10 @@ fn compare_archive_with_hand(
                     source,
                     cell,
                     publications,
+                    experience.filter(|edit| match edit {
+                        ArchiveExperience::Levels(cost) => *cost != 0 && !player.is_creative(),
+                        ArchiveExperience::Points { .. } => true,
+                    }),
                 )?;
                 // The journal decision is durable and the live inventory has
                 // been published. Suppress the outer staged hand writeback.
@@ -3319,6 +3466,7 @@ unsafe fn durable_give_archive(
                     None,
                     None,
                     publications,
+                    None,
                 )?;
                 Some(edits)
             });
@@ -3888,6 +4036,7 @@ pub fn fixture_block_give_overflow_transfer(
         after,
         cell,
         publications,
+        None,
     ))
 }
 
@@ -4156,6 +4305,7 @@ unsafe extern "C" fn compare_actor_rider(
         None,
         None,
         Vec::new(),
+        None,
     )
     .is_some()
 }
@@ -4564,6 +4714,7 @@ unsafe fn actor_archive_publish(
         None,
         None,
         publications,
+        None,
     )
     .is_some()
 }
@@ -5796,6 +5947,7 @@ pub fn fixture_managed_mob_transfer(
         PayloadKind::Mob,
         Some(payload),
         Vec::new(),
+        None,
     );
     let after_record = actor_record_after(record, saved, &replacement)?;
     Some(Transfer {

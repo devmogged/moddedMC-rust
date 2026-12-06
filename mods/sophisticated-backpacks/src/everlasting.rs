@@ -51,9 +51,17 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         .entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0)
     {
         host.entities.with_entity(world, id, |entity| {
-            let Some(view) = entity.view().filter(|v| v.kind & abi::ENTITY_ITEM != 0) else {
+            let Some(view) = entity.view() else {
                 return;
             };
+            if view.kind & abi::ENTITY_ITEM == 0 {
+                if now.is_multiple_of(10)
+                    && (view.kind & (abi::ENTITY_PLAYER | abi::ENTITY_LIVING)) == abi::ENTITY_LIVING
+                {
+                    super::mob_backpacks::music_tick(world, entity, now);
+                }
+                return;
+            }
             let Some(raw) = host.stacks.entity_stack(entity) else {
                 return;
             };
@@ -104,6 +112,9 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 );
             }
         });
+    }
+    if now.is_multiple_of(20) {
+        super::mob_backpacks::retire_music(world);
     }
     // Placed backpacks are removed from the explosion's destruction list.
     // Ray propagation still uses the static block resistance.

@@ -7,6 +7,7 @@ use crate::{
 };
 
 pub mod carried_energy;
+pub mod carried_storage;
 pub mod corpse;
 pub mod create_arm;
 pub mod create_arm_io;
@@ -76,6 +77,17 @@ pub unsafe fn with_borrowed_world<R>(
         return None;
     }
     crate::content::World::borrowed(raw).map(call)
+}
+
+/// Reborrow the entity associated with a synchronous service call.
+///
+/// # Safety
+/// The handle must be a live entity borrowed by the host for this call.
+pub unsafe fn with_borrowed_entity<R>(
+    raw: abi::EntityRef,
+    call: impl for<'a> FnOnce(crate::entities::Entity<'a>) -> R,
+) -> Option<R> {
+    crate::entities::Entity::borrowed(raw).map(call)
 }
 
 /// Reborrow a registrar passed across a synchronous cross-mod service.

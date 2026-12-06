@@ -897,7 +897,8 @@ mod layout {
         assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_tag_rule), 32);
-        assert_eq!(size_of::<EnchantmentsV1>(), 40);
+        assert_eq!(offset_of!(EnchantmentsV1, apply_tagged), 40);
+        assert_eq!(size_of::<EnchantmentsV1>(), 48);
         assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
         assert_eq!(size_of::<EnchantmentMetadata>(), 36);
 
@@ -1509,6 +1510,12 @@ fn player_food_layout() {
         32
     );
     assert_eq!(size_of::<PlayerFoodV4>(), 40);
+    assert_eq!(std::mem::offset_of!(PlayerFoodV5, describe_consumable), 40);
+    assert_eq!(
+        std::mem::offset_of!(PlayerFoodV5, finish_consumable_archive),
+        48
+    );
+    assert_eq!(size_of::<PlayerFoodV5>(), 56);
 }
 
 /// Player food and potion operations with a journaled archive participant.
@@ -1517,6 +1524,15 @@ pub struct PlayerFoodV4 {
     pub base: PlayerFoodV3,
     /// Complete a side-effect-free vanilla potion projection with an exact archive edit.
     pub finish_potion_archive:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
+}
+
+#[repr(C)]
+pub struct PlayerFoodV5 {
+    pub base: PlayerFoodV4,
+    /// Return the native use duration and exact noncreative remainder of one supported item.
+    pub describe_consumable: unsafe extern "C" fn(Str, *mut u32, Sink) -> bool,
+    pub finish_consumable_archive:
         unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
 }
 
@@ -4106,6 +4122,8 @@ pub struct EffectsV1 {
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
     /// Play the given runtime block state's material break sound at a precise position.
     pub play_block_break_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
+    /// Whether the effective datapack tag contains the named status effect.
+    pub status_effect_in_tag: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
 }
 
 #[repr(C)]
@@ -4274,7 +4292,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, play_block_break_sound),
         projectile_prefix + 20 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 21 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, status_effect_in_tag),
+        projectile_prefix + 21 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 22 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -4512,12 +4534,23 @@ pub struct ItemInspectionV1Mending {
     pub mending_repair: unsafe extern "C" fn(Str, i32, Sink) -> i32,
 }
 
+#[repr(C)]
+pub struct ItemInspectionV1Mining {
+    pub base: ItemInspectionV1Mending,
+    /// Destroy progress for the exact loaded block and stack, in live or neutral player context.
+    pub mining_progress: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str, bool) -> f32,
+}
+
 #[test]
 fn item_inspection_mending_preserves_v1_prefix() {
     assert_eq!(std::mem::offset_of!(ItemInspectionV1Mending, base), 0);
     assert_eq!(
         std::mem::offset_of!(ItemInspectionV1Mending, mending_repair),
         std::mem::size_of::<ItemInspectionV1>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(ItemInspectionV1Mining, mining_progress),
+        std::mem::size_of::<ItemInspectionV1Mending>()
     );
 }
 
@@ -5001,6 +5034,8 @@ pub struct ContainersV1 {
     pub page: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, Sink) -> i32,
     /// Keep a loaded native chest (including both valid double-chest halves) open for bounded game ticks.
     pub open_chest_for: unsafe extern "C" fn(WorldRef, Pos, u16) -> bool,
+    /// Validate loaded position, player reach and native interaction permissions.
+    pub player_may_access: unsafe extern "C" fn(WorldRef, EntityRef, Pos) -> bool,
 }
 
 pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
@@ -5014,10 +5049,11 @@ fn containers_v1_heat_layout() {
     );
     assert_eq!(
         size_of::<ContainersV1>(),
-        offset_of!(ContainersV1, open_chest_for) + size_of::<usize>()
+        offset_of!(ContainersV1, player_may_access) + size_of::<usize>()
     );
     assert_eq!(offset_of!(ContainersV1, page), 64);
     assert_eq!(offset_of!(ContainersV1, open_chest_for), 72);
+    assert_eq!(offset_of!(ContainersV1, player_may_access), 80);
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 
@@ -5110,6 +5146,16 @@ pub struct ContainerArchiveInsertV1 {
         offered: Str,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct ContainerArchiveInsertV2 {
+    pub base: ContainerArchiveInsertV1,
+    /// Whether the loaded logical slot maps to a supported native checkpoint participant.
+    pub checkpointable: unsafe extern "C" fn(WorldRef, Pos, u8, u32) -> bool,
+    /// Debit an exact native slot together with one opaque saved archive replacement.
+    pub extract:
+        unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
 }
 
 pub const CONTAINER_MOB_EXTRACT: &str = "moddedmc:container_mob_extract";
@@ -5320,6 +5366,27 @@ pub struct ArchiveItemTransferV5 {
         EntityRef,
         *const ArchiveItemEdit,
         *const ArchiveCellEdit,
+    ) -> bool,
+}
+
+/// Journal a carried or placed archive update together with native experience.
+#[repr(C)]
+pub struct ArchiveItemTransferV6 {
+    pub base: ArchiveItemTransferV5,
+    pub compare_levels: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ArchiveItemEdit,
+        *const ArchiveCellEdit,
+        i32,
+    ) -> bool,
+    pub compare_points: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const ArchiveItemEdit,
+        *const ArchiveCellEdit,
+        i32,
+        i32,
     ) -> bool,
 }
 
@@ -5757,6 +5824,16 @@ pub struct BlockOutputV1PlayerBreak {
     ) -> bool,
 }
 
+pub type ProtectedBreakContextFn =
+    unsafe extern "C" fn(WorldRef, Pos, u32, PlayerRef, bool) -> bool;
+
+#[repr(C)]
+pub struct BlockOutputV1BreakContext {
+    pub base: BlockOutputV1PlayerBreak,
+    /// Reserve custom cells with the optional acting player and native drops policy.
+    pub protect_with_context: unsafe extern "C" fn(Reg, ProtectedBreakContextFn) -> i32,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -5780,6 +5857,10 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1PlayerBreak, break_drops_archive),
         size_of::<BlockOutputV1ItemAt>() + size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1BreakContext, protect_with_context),
+        size_of::<BlockOutputV1PlayerBreak>()
     );
 }
 
@@ -6435,6 +6516,8 @@ pub struct EnchantmentsV1 {
     pub add_enchantment_support: unsafe extern "C" fn(Reg, Str, Str, bool) -> i32,
     /// Add an item-scoped live tag rule: item, enchantment namespace, tag prefix, promote support.
     pub add_enchantment_tag_rule: unsafe extern "C" fn(Reg, Str, Str, Str, bool) -> i32,
+    /// Generate a saved stack using the native cost-based enchantment selector and a tag.
+    pub apply_tagged: unsafe extern "C" fn(Str, Str, i32, Sink) -> bool,
 }
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and
@@ -8570,6 +8653,12 @@ pub struct InventoryMenuAction {
 pub type InventoryMenuActionCallback = unsafe extern "C" fn(*const InventoryMenuAction);
 
 #[repr(C)]
+pub struct InventoryMenuActionClick {
+    pub base: InventoryMenuAction,
+    pub quick_move: bool,
+}
+
+#[repr(C)]
 pub struct InventoryMenuV1Actions {
     pub base: InventoryMenuV1,
     pub on_action: unsafe extern "C" fn(Reg, InventoryMenuActionCallback) -> i32,
@@ -8870,6 +8959,14 @@ pub struct InventoryMenuV1ComponentTitle {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct InventoryMenuV1ResultActions {
+    pub base: InventoryMenuV1ComponentTitle,
+    /// Enable left and quick-move clicks on the listed result controls.
+    pub allow_result_actions: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -8932,6 +9029,9 @@ fn inventory_menu_v1_managed_layout() {
         216
     );
     assert_eq!(size_of::<InventoryMenuV1ComponentTitle>(), 224);
+    assert_eq!(offset_of!(InventoryMenuV1ResultActions, allow_result_actions), 224);
+    assert_eq!(offset_of!(InventoryMenuV1ResultActions, action_quick_move), 232);
+    assert_eq!(size_of::<InventoryMenuV1ResultActions>(), 240);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
@@ -9892,10 +9992,15 @@ pub struct EquipmentV1 {
     pub regional_difficulty: unsafe extern "C" fn(EntityRef) -> f32,
     /// Register a block callback that can request a separate, source-less hit.
     pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
+    pub on_equipment_drop: unsafe extern "C" fn(Reg, Str, EquipmentDropChanceFn) -> i32,
+    pub on_equipment_conversion: unsafe extern "C" fn(Reg, Str, EquipmentConversionFn) -> i32,
+    pub inherit_max_health: unsafe extern "C" fn(EntityRef, EntityRef, Str) -> bool,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
 pub type EquipmentDropFn = unsafe extern "C" fn(Str, i32, bool, u32, SpawnRandom) -> i32;
+pub type EquipmentDropChanceFn = unsafe extern "C" fn(Str, bool, u32) -> f32;
+pub type EquipmentConversionFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
 
@@ -10013,7 +10118,10 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_death_drop), 224);
         assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 240);
-        assert_eq!(size_of::<EquipmentV1>(), 248);
+        assert_eq!(offset_of!(EquipmentV1, on_equipment_drop), 248);
+        assert_eq!(offset_of!(EquipmentV1, on_equipment_conversion), 256);
+        assert_eq!(offset_of!(EquipmentV1, inherit_max_health), 264);
+        assert_eq!(size_of::<EquipmentV1>(), 272);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

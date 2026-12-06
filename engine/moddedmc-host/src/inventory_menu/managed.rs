@@ -64,6 +64,20 @@ pub(super) fn accept_cursor_clicks(
     Some(matches && screen.accept_cursor_clicks(slots))
 }
 
+pub(super) fn allow_result_actions(
+    handler: &mut dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+    slots: u64,
+) -> bool {
+    if !is_open_view(handler, id) {
+        return false;
+    }
+    handler
+        .as_any_mut()
+        .downcast_mut::<ManagedScreen>()
+        .is_some_and(|screen| screen.allow_result_actions(slots))
+}
+
 fn view(id: InventoryId) -> View {
     let mut views = lock(&VIEWS);
     views.retain(|_, view| view.strong_count() != 0);
@@ -853,7 +867,7 @@ mod tests {
             &player,
             managed_view.clone(),
             Arc::new(|_| true),
-            vec![(0, Arc::new(|_| {})), (1, Arc::new(|_| {}))],
+            vec![(0, Arc::new(|_, _| {})), (1, Arc::new(|_, _| {}))],
             &accepts,
             Arc::new(|_| 0),
             &[0; 9],
@@ -892,6 +906,12 @@ mod tests {
         managed.on_slot_click(1, 0, SlotActionType::Pickup, &player);
         assert!(managed.take_slot_action().is_none());
         managed.on_slot_click(0, 0, SlotActionType::Pickup, &player);
+        assert!(managed.take_slot_action().is_some());
+        assert!(!super::allow_result_actions(&mut managed, wrong_id, 2));
+        assert!(super::allow_result_actions(&mut managed, managed_id, 2));
+        managed.on_slot_click(0, 0, SlotActionType::QuickMove, &player);
+        assert!(managed.take_slot_action().is_none());
+        managed.on_slot_click(1, 0, SlotActionType::QuickMove, &player);
         assert!(managed.take_slot_action().is_some());
         assert!(
             lookup(&managed, managed_id)

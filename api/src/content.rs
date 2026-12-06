@@ -3015,6 +3015,7 @@ impl World<'_> {
     /// Compare a custom entity and a registered saved-data owner in one durable decision.
     /// The caller accounts for items in both opaque images and must not write the archive again.
     /// Requires a persisted archive preimage and complete entity NBT.
+    /// An identical entity replacement uses the exact live cell as a guard on the archive edit.
     pub fn compare_entity_archive(
         self,
         pos: Pos,

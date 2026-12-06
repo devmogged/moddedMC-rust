@@ -1190,18 +1190,22 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
 
 mod potion_checkpoint;
 
-pub static PLAYER_FOOD: abi::PlayerFoodV4 = abi::PlayerFoodV4 {
-    base: abi::PlayerFoodV3 {
-        base: abi::PlayerFoodV2 {
-            base: abi::PlayerFoodV1 {
-                size: size_of::<abi::PlayerFoodV4>(),
-                eat: eat_food,
+pub static PLAYER_FOOD: abi::PlayerFoodV5 = abi::PlayerFoodV5 {
+    base: abi::PlayerFoodV4 {
+        base: abi::PlayerFoodV3 {
+            base: abi::PlayerFoodV2 {
+                base: abi::PlayerFoodV1 {
+                    size: size_of::<abi::PlayerFoodV5>(),
+                    eat: eat_food,
+                },
+                finish_consumable,
             },
-            finish_consumable,
+            finish_archive: crate::player_transactions::finish_food_archive,
         },
-        finish_archive: crate::player_transactions::finish_food_archive,
+        finish_potion_archive: potion_checkpoint::finish,
     },
-    finish_potion_archive: potion_checkpoint::finish,
+    describe_consumable: potion_checkpoint::describe,
+    finish_consumable_archive: potion_checkpoint::finish_consumable,
 };
 
 unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
