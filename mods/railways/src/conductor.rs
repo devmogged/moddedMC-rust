@@ -202,6 +202,9 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
     let Ok(item) = fastnbt::from_bytes::<ItemId>(&raw_item) else {
         return UseResult::Pass;
     };
+    if item.id == super::whistle::ID {
+        return super::whistle::bind(context, mob);
+    }
     let changed = if item.id == CASING {
         mobs::require()
             .ok()

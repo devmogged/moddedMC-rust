@@ -29,6 +29,7 @@ mod tape_visual;
 mod tiers;
 mod voiding;
 mod wood;
+mod xp_pump;
 
 use std::sync::OnceLock;
 
@@ -104,6 +105,7 @@ impl Mod for SophisticatedStorage {
         links::require(interaction)?;
         storage_tool::require()?;
         tanks::require()?;
+        xp_pump::require()?;
         let _ = API.set(Interfaces {
             content,
             interaction,
@@ -174,6 +176,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
     tanks::tick(world, events);
+    xp_pump::tick(world, time, events);
     compacting::tick(world);
     for event in events {
         if event.reason != content::UNLOADED {

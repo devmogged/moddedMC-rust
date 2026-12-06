@@ -19,12 +19,15 @@ mod manager;
 mod matrix;
 mod matrix_menu;
 mod mixed_export;
+mod mixed_fluid;
+mod mixed_import;
 mod monitor;
 mod network;
 mod player_storage;
 mod portable_grid;
 mod processing;
 mod regulator;
+mod relay;
 mod release_catalog;
 mod request;
 mod security_card;
@@ -86,6 +89,7 @@ const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const PORT_FUZZY: u64 = 517;
 const PORT_SCHEDULE: u64 = 519;
+const PORT_RESOURCE: u64 = 523;
 const PATTERN_FUZZY: u64 = 520;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
@@ -438,7 +442,6 @@ impl Mod for RefinedStorage {
         blocks::register(early.content, early.block_item_defaults, reg)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
-        portable_grid::register()?;
         wireless_energy::publish(reg)?;
         early.crafting.finish_recipes(
             reg,
@@ -846,8 +849,12 @@ fn storage_controls(
     for (index, filter) in policy.filters.iter().enumerate() {
         slots[9 + index] = if let Some(fluid) = &policy.fluid_filters[index] {
             let label = format!("Fluid: {}", fluid.id);
-            Stack::of(fluid_storage::bucket_item(fluid).unwrap_or("minecraft:bucket"))
-                .and_then(|item| decorated(&item, Some(&label), &[], false))
+            Stack::of(
+                fluid_storage::bucket_item(fluid)
+                    .as_deref()
+                    .unwrap_or("minecraft:bucket"),
+            )
+            .and_then(|item| decorated(&item, Some(&label), &[], false))
         } else if policy.legacy_bucket(index) {
             filter.as_ref().and_then(|item| {
                 decorated(
@@ -1094,13 +1101,7 @@ fn within_reach(player: &Player<'_>, dim: &str, at: Pos) -> bool {
 }
 fn raw_graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network::Error> {
     network::discover_with_bridges(
-        |at| {
-            let mut state = [content::UNLOADED_STATE];
-            if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
-                return Err(());
-            }
-            Ok(blocks::node(api.content, state[0]))
-        },
+        |at| loaded_node(api, world, at),
         start,
         &bridge::links(api, world),
     )
@@ -1390,6 +1391,14 @@ fn show_view(
             };
             title
         }
+        Role::Relay => {
+            let Some(title) =
+                relay::render(world, site, definition.label, &mut slots, &mut controls)
+            else {
+                return false;
+            };
+            title
+        }
         Role::NetworkTransmitter => {
             let Some(title) = bridge::render(api, world, site, &mut slots, &mut controls) else {
                 return false;
@@ -1467,7 +1476,14 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+                slots[index] = if let Some(fluid) = &policy.fluid_filters[index] {
+                    let name = format!("Fluid: {}", fluid.id);
+                    let icon = fluid_storage::bucket_item(fluid);
+                    Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))
+                        .and_then(|icon| decorated(&icon, Some(&name), &[], false))
+                } else {
+                    item.as_ref().and_then(|item| item.with_count(1))
+                };
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1513,6 +1529,27 @@ fn show_view(
                     tag: PORT_SCHEDULE,
                 });
             }
+            slots[48] = Stack::of(if policy.fluid_edit {
+                "minecraft:water_bucket"
+            } else {
+                "minecraft:bucket"
+            })
+            .and_then(|icon| {
+                decorated(
+                    &icon,
+                    Some(if policy.fluid_edit {
+                        "Ghost input: Fluid"
+                    } else {
+                        "Ghost input: Item"
+                    }),
+                    &[],
+                    false,
+                )
+            });
+            controls.push(Control {
+                slot: 48,
+                tag: PORT_RESOURCE,
+            });
             controls.extend([
                 Control {
                     slot: 45,
@@ -1531,11 +1568,16 @@ fn show_view(
                     tag: PORT_CLEAR,
                 },
             ]);
+            let rate = u64::from(policy.rate());
+            let amount = if policy.fluid_edit {
+                format!("{} mB", rate * fluid_storage::BUCKET)
+            } else {
+                format!("{rate} items")
+            };
+            let rule = if policy.allowlist { "Allow" } else { "Deny" };
             format!(
-                "{} - {} / {} items per {} ticks",
+                "{} - {rule} - {amount}/{}t",
                 definition.label,
-                if policy.allowlist { "Allow" } else { "Deny" },
-                policy.rate(),
                 policy.work_tick_rate()
             )
         }
@@ -1559,9 +1601,12 @@ fn show_view(
             };
             if let Some(resource) = &config.fluid {
                 let name = format!("Fluid: {}", resource.id);
-                slots[0] =
-                    Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
-                        .and_then(|icon| decorated(&icon, Some(&name), &[], false));
+                slots[0] = Stack::of(
+                    fluid_storage::bucket_item(resource)
+                        .as_deref()
+                        .unwrap_or("minecraft:bucket"),
+                )
+                .and_then(|icon| decorated(&icon, Some(&name), &[], false));
             } else if let Some(filter) = &config.filter {
                 slots[0] = filter.with_count(1);
             }
@@ -1647,9 +1692,12 @@ fn show_view(
             };
             if let Some(resource) = &config.fluid {
                 let label = format!("Fluid: {}", resource.id);
-                slots[0] =
-                    Stack::of(fluid_storage::bucket_item(resource).unwrap_or("minecraft:bucket"))
-                        .and_then(|item| decorated(&item, Some(&label), &[], false));
+                slots[0] = Stack::of(
+                    fluid_storage::bucket_item(resource)
+                        .as_deref()
+                        .unwrap_or("minecraft:bucket"),
+                )
+                .and_then(|item| decorated(&item, Some(&label), &[], false));
             } else if let Some(filter) = &config.filter {
                 slots[0] = filter.with_count(1);
             }
@@ -1750,11 +1798,9 @@ fn show_view(
             for (index, item) in config.filters.iter().enumerate() {
                 slots[index] = if let Some(fluid) = &config.fluid_filters[index] {
                     let label = format!("Fluid: {}", fluid.id);
-                    let native = api.fluid_registration.by_fluid(&fluid.id);
-                    let icon = fluid_storage::bucket_item(fluid)
-                        .or_else(|| native.as_ref().map(|identity| identity.bucket.as_str()))
-                        .unwrap_or("minecraft:bucket");
-                    Stack::of(icon).and_then(|item| decorated(&item, Some(&label), &[], false))
+                    let icon = fluid_storage::bucket_item(fluid);
+                    Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))
+                        .and_then(|item| decorated(&item, Some(&label), &[], false))
                 } else {
                     item.as_ref().and_then(|item| item.with_count(1))
                 };
@@ -3220,7 +3266,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
-        Role::Monitor | Role::AutocrafterManager => {
+        Role::Monitor | Role::AutocrafterManager | Role::Relay => {
             let _ = show(&player, ctx.world, ctx.position, 0, Opened::AtBlock);
             BlockUseResult::Success
         }
@@ -3909,6 +3955,11 @@ fn action(ctx: Action<'_>) {
     }
     match session.role {
         Role::AutocrafterManager => manager::select(&session, &ctx),
+        Role::Relay => {
+            if relay::action(&ctx, session.site) {
+                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+            }
+        }
         Role::Constructor => {
             if constructor::menu_action(api, &ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
@@ -4554,15 +4605,18 @@ fn action(ctx: Action<'_>) {
                     })
                 }
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
-                    port.filters.clear()
+                    port.clear_filters()
+                }),
+                PORT_RESOURCE => transfer::update(ctx.world, session.site, exporter, |port| {
+                    port.fluid_edit = !port.fluid_edit;
+                    true
                 }),
                 tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&tag) =>
                 {
                     cursor_ghost(&api, &ctx).is_some_and(|held| {
                         transfer::update(ctx.world, session.site, exporter, |port| {
-                            port.filters
-                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                            port.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
                         })
                     })
                 }
@@ -5090,7 +5144,12 @@ fn loaded_node(api: Runtime, world: World<'_>, at: Pos) -> Result<Option<network
     if !world.read(&[at], &mut state) || state[0] == content::UNLOADED_STATE {
         return Err(());
     }
-    Ok(blocks::node(api.content, state[0]))
+    Ok(blocks::node(api.content, state[0]).map(|mut node| {
+        if node.role == Role::Relay {
+            node.relay_open = relay::open(world, at);
+        }
+        node
+    }))
 }
 
 fn block_custom_name(nbt: &[u8]) -> Option<String> {
@@ -5882,6 +5941,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             | Role::Exporter
                             | Role::Autocrafter
                             | Role::AutocrafterManager
+                            | Role::Relay
                             | Role::Destructor
                             | Role::Constructor
                             | Role::Detector
@@ -5925,12 +5985,17 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Exporter
                 | Role::Autocrafter
                 | Role::AutocrafterManager
+                | Role::Relay
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
                 | Role::Constructor
                 | Role::NetworkTransmitter
         ) {
+            continue;
+        }
+        if definition.role == Role::Relay {
+            relay::refresh_active(api, world, site, state[0], definition.id);
             continue;
         }
         if definition.role == Role::AutocrafterManager {
@@ -6088,18 +6153,36 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         };
         let external = transfer::external_connections(world, net);
-        if external.is_empty() && definition.role == Role::Importer {
-            continue;
-        }
         let mut io = transfer::Live {
             containers: api.containers,
             transactions: api.transfers,
             world,
         };
         if definition.role == Role::Importer {
-            match waiting_tasks(world, net) {
-                None => {
-                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+            let moved = match waiting_tasks(world, net) {
+                None if net.drives.is_empty() && net.storage_blocks.is_empty() => {
+                    transfer::route_configured(&mut io, attached, &external, &policy, None) > 0
+                }
+                None => storage_policy::targets(api, world, net, true).is_some_and(|digital| {
+                    mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
+                        .is_some()
+                }),
+                Some(mut waiting) if external.is_empty() => {
+                    if let Some(digital) = storage_policy::targets(api, world, net, true)
+                        && let Some((item, amount)) = mixed_import::import(
+                            api, &mut io, attached, &external, &digital, &policy,
+                        )
+                    {
+                        waiting.notify(
+                            &autocrafting::Item(item),
+                            u64::from(amount),
+                            |task, item, left| task.after_insert(item, left),
+                        );
+                        waiting.save(world);
+                        true
+                    } else {
+                        false
+                    }
                 }
                 Some(mut waiting) => {
                     let mut io = Intercepting {
@@ -6107,9 +6190,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         api,
                         waiting: &mut waiting,
                     };
-                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                    let moved =
+                        transfer::route_configured(&mut io, attached, &external, &policy, None);
                     waiting.save(world);
+                    moved > 0
                 }
+            };
+            if !moved && let Some(targets) = storage_policy::targets(api, world, net, true) {
+                mixed_fluid::import(api, world, attached, &targets, &policy);
             }
         } else {
             let index = policy.index;

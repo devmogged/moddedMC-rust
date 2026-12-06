@@ -59,6 +59,10 @@ pub(super) struct Schedule {
     condition: Option<Progress>,
     #[serde(default = "unknown_transit_times")]
     transit_times: [i32; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) flag: Option<([i32; 3], u32)>,
+    #[serde(default)]
+    pub(super) automatic: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -220,6 +224,8 @@ impl Schedule {
             mail: None,
             condition: None,
             transit_times: unknown_transit_times(),
+            flag: None,
+            automatic: false,
         })
     }
 
@@ -247,7 +253,26 @@ impl Schedule {
             }),
             condition: None,
             transit_times: unknown_transit_times(),
+            flag: None,
+            automatic: false,
         })
+    }
+
+    pub(super) fn one_shot(mut self, flag: Option<([i32; 3], u32)>) -> Self {
+        self.waiting = 10;
+        self.cyclic = false;
+        self.flag = flag;
+        self.automatic = true;
+        self
+    }
+
+    pub(super) fn remove_flag(&mut self, world: World<'_>, content: Content) {
+        if let Some((position, state)) = self.flag
+            && let Some(air) = content.state("minecraft:air")
+            && world.compare_state(pos(position), state, air)
+        {
+            self.flag = None;
+        }
     }
 
     pub(super) fn active(&self) -> bool {
@@ -499,6 +524,8 @@ impl Route {
         lead: &TrackEdge,
         offset: f64,
         red: &[(&TrackEdge, f64)],
+        buffers: &[((), &TrackEdge, f64)],
+        buffer_room: f64,
     ) -> Option<(f64, f64, f64)> {
         let mut travelled = 0.0;
         let mut limit = f64::INFINITY;
@@ -521,6 +548,13 @@ impl Route {
             for &(red_edge, red_offset) in red {
                 if std::ptr::eq(edge, red_edge) && (start..=end).contains(&red_offset) {
                     limit = limit.min((travelled + red_offset - start - SIGNAL_CLEARANCE).max(0.0));
+                }
+            }
+            for &(_, buffer_edge, buffer_offset) in buffers {
+                if std::ptr::eq(edge, buffer_edge)
+                    && (start..=end + buffer_room).contains(&buffer_offset)
+                {
+                    limit = limit.min((travelled + buffer_offset - start - buffer_room).max(0.0));
                 }
             }
             travelled += end - start;
@@ -641,7 +675,8 @@ impl ScheduleRunner {
                 }
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
                 let route = Route::new(graph, wheel, edge, offset)?;
-                let (length, _, _) = route.distances(graph, leading, wheel.offset(), &[])?;
+                let (length, _, _) =
+                    route.distances(graph, leading, wheel.offset(), &[], &[], 0.0)?;
                 Some((length, candidate))
             })
             .min_by(|(a, first), (b, second)| {
@@ -720,7 +755,13 @@ impl ScheduleRunner {
                 return (false, false);
             }
             self.retry_at = time + RETRY_TICKS;
-            if !station::can_schedule(world, content, &destination) {
+            let has_destination = match train.schedule.as_ref().and_then(|schedule| schedule.flag) {
+                Some((position, state)) => {
+                    state_at(world, pos(position)).is_none_or(|current| current == state)
+                }
+                None => station::can_schedule(world, content, &destination),
+            };
+            if !has_destination {
                 if let Some(mail) = train
                     .schedule
                     .as_mut()
@@ -754,7 +795,15 @@ impl ScheduleRunner {
             return (false, false);
         };
         let red = signals.blocking(graph, train.id, true);
-        let Some((left, red, turn)) = route.distances(graph, edge, wheel.offset(), &red) else {
+        let buffers = super::buffer::points(world, network, graph);
+        let Some((left, red, turn)) = route.distances(
+            graph,
+            edge,
+            wheel.offset(),
+            &red,
+            &buffers,
+            train.buffer_room(true),
+        ) else {
             self.route = None;
             self.speed = 0.0;
             return (false, false);
@@ -766,6 +815,7 @@ impl ScheduleRunner {
                     schedule.record_transit(self.transit_ticks);
                 }
                 schedule.arrive();
+                schedule.remove_flag(world, content);
             }
             *self = Self::default();
             return (true, false);
@@ -793,7 +843,9 @@ impl ScheduleRunner {
             return (false, false);
         }
         // Keep the timetable running even with no player loading the carriage's chunk.
-        let moved = train.advance(None, graph, step, 0.0, |edge, _| route.next(graph, edge));
+        let moved = train.advance(world, false, graph, step, 0.0, |edge, _| {
+            route.next(graph, edge)
+        });
         if moved.is_none_or(|moved| (step - moved).abs() > EPSILON) || step >= stop {
             self.speed = 0.0;
         }

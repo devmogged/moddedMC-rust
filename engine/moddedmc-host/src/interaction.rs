@@ -104,6 +104,8 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     exchange_at_use_ray,
     capture_target_mob,
     restore_held_mob,
+    block_use_hand_side,
+    block_use_allowed,
 };
 
 fn timed_use_matches(
@@ -1188,18 +1190,22 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
 
 mod potion_checkpoint;
 
-pub static PLAYER_FOOD: abi::PlayerFoodV4 = abi::PlayerFoodV4 {
-    base: abi::PlayerFoodV3 {
-        base: abi::PlayerFoodV2 {
-            base: abi::PlayerFoodV1 {
-                size: size_of::<abi::PlayerFoodV4>(),
-                eat: eat_food,
+pub static PLAYER_FOOD: abi::PlayerFoodV5 = abi::PlayerFoodV5 {
+    base: abi::PlayerFoodV4 {
+        base: abi::PlayerFoodV3 {
+            base: abi::PlayerFoodV2 {
+                base: abi::PlayerFoodV1 {
+                    size: size_of::<abi::PlayerFoodV5>(),
+                    eat: eat_food,
+                },
+                finish_consumable,
             },
-            finish_consumable,
+            finish_archive: crate::player_transactions::finish_food_archive,
         },
-        finish_archive: crate::player_transactions::finish_food_archive,
+        finish_potion_archive: potion_checkpoint::finish,
     },
-    finish_potion_archive: potion_checkpoint::finish,
+    describe_consumable: potion_checkpoint::describe,
+    finish_consumable_archive: potion_checkpoint::finish_consumable,
 };
 
 unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {
@@ -2275,6 +2281,42 @@ unsafe extern "C" fn held_block_use_ticks(stack: abi::StackRef) -> u32 {
         .get()
         .filter(|used| ptr::eq(used.stack.cast(), stack))
         .map_or(0, |used| used.held_block_ticks)
+}
+
+unsafe extern "C" fn block_use_hand_side(stack: abi::StackRef) -> i32 {
+    let Some(used) = HAND_USE.get().filter(|used| {
+        ptr::eq(used.stack.cast(), stack)
+            && used
+                .transaction
+                .is_some_and(|tx| matches!(tx.target, HandTarget::Block(..)))
+    }) else {
+        return -1;
+    };
+    // SAFETY: the thread-local guard is installed only during a live player hand callback.
+    let player = unsafe { &*used.player };
+    let main_is_right = player.config.load().main_hand == Hand::Right;
+    i32::from(main_is_right == (used.hand == Hand::Right))
+}
+
+unsafe extern "C" fn block_use_allowed(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    pos: abi::Pos,
+    bypass_spawn_protection: bool,
+) -> bool {
+    // SAFETY: the world and player are borrowed for the call.
+    let (Some(world), Some(player)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+        )
+    }) else {
+        return false;
+    };
+    ptr::eq(world, player.world().as_ref())
+        && crate::lock(&world.worldborder).contains_block(pos.x, pos.z)
+        && (bypass_spawn_protection
+            || !world.is_in_spawn_protection(player, &crate::content::block_pos(pos)))
 }
 
 unsafe extern "C" fn start_held_block_use(raw: abi::EntityRef, stack: abi::StackRef) -> bool {

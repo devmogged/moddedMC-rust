@@ -575,14 +575,14 @@ pub(crate) fn retreat_if_needed(world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
-    let (Some(route), Some(ai), Some(mobs)) = (&state.route, MOB_AI.get(), MOBS.get()) else {
+    let (Some(route), Some(ai)) = (&state.route, MOB_AI.get()) else {
         return false;
     };
     if phase == goal_phase::STOP {
         ai.stop(mob);
         return false;
     }
-    if crate::upkeep::needs_visit(world, mob, state) {
+    if crate::captain::mounted(world, mob, state) || crate::upkeep::needs_visit(world, mob, state) {
         return false;
     }
     if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
@@ -615,30 +615,54 @@ pub(crate) fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
     } else {
         ai.stop(mob);
         if phase == goal_phase::TICK {
-            if begin_resupply(world, mob, state, position) {
-                return false;
-            }
-            let mut updated = state.clone();
-            if let Some(route) = updated.route.as_mut() {
-                if route.retreating && route.index == 0 {
-                    // Without a native upkeep chest, wait at base until
-                    // healed or explicitly reassigned rather than cycle back
-                    // into the fight on the very next tick.
-                    if !mobs
-                        .health(mob)
-                        .is_some_and(|(health, max)| health >= max * 0.25)
-                    {
-                        return false;
-                    }
-                    route.retreating = false;
-                } else {
-                    route.arrive();
-                }
-            }
-            let _ = mobs.set_state(mob, &updated.encode());
+            arrive(world, mob, state, position);
         }
     }
     false
+}
+
+pub(crate) fn captain_waypoint(
+    world: World<'_>,
+    captain: Entity<'_>,
+    state: &Recruit,
+    route: &ActiveRoute,
+    position: [f64; 3],
+) -> Option<[f64; 3]> {
+    if route.resupplying || crate::upkeep::needs_visit(world, captain, state) {
+        return None;
+    }
+    let [x, _, z] = route.points.get(route.index)?.position;
+    let target = [f64::from(x) + 0.5, position[1], f64::from(z) + 0.5];
+    if (target[0] - position[0]).powi(2) + (target[2] - position[2]).powi(2) <= 150. {
+        if tick_count().is_multiple_of(20) {
+            arrive(world, captain, state, position);
+        }
+        return None;
+    }
+    Some(target)
+}
+
+fn arrive(world: World<'_>, mob: Entity<'_>, state: &Recruit, position: [f64; 3]) {
+    let Some(mobs) = MOBS.get() else { return };
+    if begin_resupply(world, mob, state, position) {
+        return;
+    }
+    let mut updated = state.clone();
+    let Some(route) = updated.route.as_mut() else {
+        return;
+    };
+    if route.retreating && route.index == 0 {
+        if !mobs
+            .health(mob)
+            .is_some_and(|(health, max)| health >= max * 0.25)
+        {
+            return;
+        }
+        route.retreating = false;
+    } else {
+        route.arrive();
+    }
+    let _ = mobs.set_state(mob, &updated.encode());
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1464,7 +1488,7 @@ fn assign(
         .with_entity(world, id, |mob| {
             let mut state = ai::state(mob).ok_or("Select a patrol leader")?;
             if mobs.uuid(mob) != Some(selected)
-                || state.class != Class::PatrolLeader
+                || !matches!(state.class, Class::PatrolLeader | Class::Captain)
                 || state.owner != Some(owner)
                 || mob.flags() & ENTITY_ALIVE == 0
                 || state.original_villager.is_some()

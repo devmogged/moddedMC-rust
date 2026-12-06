@@ -102,6 +102,27 @@ impl Inventory {
         })
     }
 
+    pub fn find_player_item(&self, id: &str, window: i32) -> Result<i16, String> {
+        let item = Item::from_registry_key(id)
+            .ok_or_else(|| format!("expected a slot number or vanilla item ID, got {id}"))?;
+        let (slots, first) = if window == 0 {
+            (&self.player, 9)
+        } else if self.menu_slots >= 36 {
+            (&self.menu, self.menu_slots - 36)
+        } else {
+            return Err(format!(
+                "no player inventory slots received for menu {window}"
+            ));
+        };
+        (first..first + 36)
+            .find(|slot| {
+                slots
+                    .get(slot)
+                    .is_some_and(|stack| stack.item == item.registry_key && stack.count > 0)
+            })
+            .ok_or_else(|| format!("no {id} in the player's inventory"))
+    }
+
     pub fn close_menu(&mut self) {
         self.menu.clear();
         self.menu_slots = 0;
@@ -249,6 +270,25 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
 mod tests {
     use super::*;
     use pumpkin_data::data_component_impl::LodestoneTarget;
+
+    #[test]
+    fn item_click_targets_the_player_inventory_inside_a_menu() {
+        let mut inventory = Inventory {
+            menu_slots: 46,
+            ..Inventory::default()
+        };
+        let logs = Stack {
+            item: Item::OAK_LOG.registry_key,
+            count: 3,
+            tracker: None,
+        };
+        inventory.insert(2, 1, logs.clone());
+        assert!(inventory.find_player_item("minecraft:oak_log", 2).is_err());
+        inventory.insert(2, 39, logs.clone());
+        inventory.insert(2, 33, logs);
+        assert_eq!(inventory.find_player_item("minecraft:oak_log", 2), Ok(33));
+        assert_eq!(inventory.find_player_item("minecraft:oak_log", 0), Ok(32));
+    }
 
     #[test]
     fn tracker_assertions_require_exact_slot_dimension_position_and_untracked_flag() {

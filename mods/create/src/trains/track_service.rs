@@ -4,7 +4,7 @@ use moddedmc_api::{
     RegistrationError, Registry, abi, interaction,
     services::{
         self,
-        create_tracks::{Gauge, NAME, StandardTrack, Table, VERSION},
+        create_tracks::{Gauge, NAME, StandardTrack, Table, TrainDispatch, VERSION},
     },
 };
 
@@ -16,7 +16,112 @@ static TABLE: Table = Table {
     register_without_collision,
     register_mixed_crossing,
     register_gauged,
+    add_bogey,
+    add_buffer,
+    add_track_fixture,
+    bind_operator,
+    dispatch_train,
 };
+
+unsafe extern "C" fn bind_operator(
+    raw: abi::WorldRef,
+    owner: *const [u8; 16],
+    operator: *const [u8; 16],
+) -> i32 {
+    catch_unwind(|| {
+        // SAFETY: the SDK provides live borrowed UUIDs and a world handle.
+        unsafe {
+            let (Some(owner), Some(operator)) = (owner.as_ref(), operator.as_ref()) else {
+                return 0;
+            };
+            services::with_borrowed_world(raw, |world| {
+                super::station::bind_operator(world, *owner, *operator).unwrap_or(0)
+            })
+            .unwrap_or(0)
+        }
+    })
+    .unwrap_or(0)
+}
+
+unsafe extern "C" fn dispatch_train(raw: abi::WorldRef, request: *const TrainDispatch) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the SDK provides a live borrowed dispatch request and world handle.
+        unsafe {
+            let Some(request) = request.as_ref() else {
+                return false;
+            };
+            services::with_borrowed_world(raw, |world| {
+                super::station::dispatch_train(world, request).is_some()
+            })
+            .unwrap_or(false)
+        }
+    })
+    .unwrap_or(false)
+}
+
+static FIXTURE: std::sync::OnceLock<(abi::UseBlockFn, abi::ContentTick)> =
+    std::sync::OnceLock::new();
+
+unsafe extern "C" fn add_track_fixture(
+    use_block: abi::UseBlockFn,
+    events: abi::ContentTick,
+) -> bool {
+    FIXTURE.set((use_block, events)).is_ok()
+}
+
+pub(crate) fn use_fixture(
+    context: &mut interaction::UseBlock<'_>,
+) -> Option<interaction::BlockUseResult> {
+    use interaction::BlockUseResult as Result;
+    let (callback, _) = *FIXTURE.get()?;
+    // SAFETY: the registered provider uses the block-use ABI.
+    match unsafe { context.forward(callback) } {
+        abi::USE_SUCCESS => Some(Result::Success),
+        abi::USE_CONSUME => Some(Result::Consume),
+        abi::USE_FAIL => Some(Result::Fail),
+        abi::USE_TRY_EMPTY_HAND => Some(Result::TryEmptyHand),
+        _ => None,
+    }
+}
+
+pub(crate) fn fixture_events(
+    world: moddedmc_api::content::World<'_>,
+    tick: u64,
+    events: &[abi::ContentEvent],
+) {
+    if let Some(&(_, callback)) = FIXTURE.get() {
+        // SAFETY: the registered provider uses the content tick ABI.
+        unsafe { world.forward_events(tick, events, callback) };
+    }
+}
+
+unsafe extern "C" fn add_bogey(id: abi::Str, gauge: u8, spacing: f64) -> bool {
+    catch_unwind(|| {
+        let gauge = match gauge {
+            0 => Gauge::Standard,
+            1 => Gauge::Narrow,
+            2 => Gauge::Wide,
+            _ => return false,
+        };
+        if id.ptr.is_null() || !(1..=256).contains(&id.len) || !(0.5..=8.0).contains(&spacing) {
+            return false;
+        }
+        // SAFETY: the caller borrows the ID for the duration of this call.
+        super::bogey::add(unsafe { id.str() }, gauge, spacing)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn add_buffer(id: abi::Str) -> bool {
+    catch_unwind(|| {
+        if id.ptr.is_null() || !(1..=256).contains(&id.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the ID for the duration of this call.
+        super::buffer::add(unsafe { id.str() })
+    })
+    .unwrap_or(false)
+}
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -196,6 +301,7 @@ unsafe extern "C" fn events(
         unsafe {
             let events = std::slice::from_raw_parts(events, count);
             services::with_borrowed_world(world, |world| {
+                super::buffer::observe(world, content, events);
                 crate::with_world(world, |kinetics| {
                     kinetics.rail_updates.observe(world, content, events);
                 });

@@ -19,6 +19,9 @@ use pumpkin_world::block::BlockStateCodec;
 
 use crate::{content, lock, native, stacks};
 
+mod block_use;
+pub use block_use::{UseCart, tick};
+
 const DATA_NAMESPACE: &str = "moddedmc";
 const VARIANT_KEY: &str = "minecart_variant";
 const FLAT_RAIL_HEIGHT: f64 = 0.0625;
@@ -27,14 +30,16 @@ const ASCENDING_RAIL_HEIGHT: f64 = 0.5;
 pub struct Registration {
     id: String,
     display: BlockStateId,
+    block_use: bool,
 }
 
-static VARIANTS: LazyLock<Mutex<HashMap<String, BlockStateId>>> = LazyLock::new(Mutex::default);
+static VARIANTS: LazyLock<Mutex<HashMap<String, Registration>>> = LazyLock::new(Mutex::default);
 
 pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     size: size_of::<abi::NativeMinecartsV1>(),
     register: stage,
     place,
+    enable_block_use: stage_block_use,
 };
 
 unsafe extern "C" fn stage(reg: Reg, id: Str, display: Str) -> i32 {
@@ -54,7 +59,26 @@ unsafe extern "C" fn stage(reg: Reg, id: Str, display: Str) -> i32 {
     staging.native_minecarts.push(Registration {
         id: id.to_owned(),
         display: block.default_state.id,
+        block_use: false,
     });
+    code::OK
+}
+
+unsafe extern "C" fn stage_block_use(reg: Reg, id: Str) -> i32 {
+    // SAFETY: the registrar and identifier are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(entry) = staging
+        .native_minecarts
+        .iter_mut()
+        .find(|entry| entry.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let id = entry.display.to_block().id;
+    if id != Block::CRAFTING_TABLE.id && id != Block::JUKEBOX.id {
+        return code::INVALID_DEFINITION;
+    }
+    entry.block_use = true;
     code::OK
 }
 
@@ -62,7 +86,7 @@ pub fn commit(registrations: Vec<Registration>) {
     let mut variants = lock(&VARIANTS);
     for entry in registrations {
         tracing::info!("moddedmc: registered native minecart {}", entry.id);
-        variants.insert(entry.id, entry.display);
+        variants.insert(entry.id.clone(), entry);
     }
 }
 
@@ -81,7 +105,7 @@ unsafe extern "C" fn place(
     ) else {
         return false;
     };
-    let Some(display) = lock(&VARIANTS).get(id).copied() else {
+    let Some(display) = lock(&VARIANTS).get(id).map(|entry| entry.display) else {
         return false;
     };
     let position = content::block_pos(pos);

@@ -1,0 +1,40 @@
+# Native geometry changes must keep the altar distance and survive a restart.
+mods target/mods/alexscaves.mmc
+start
+expect-all registered content block alexscaves:abyssmarine_brick_slab \(180 states\) && registered content block alexscaves:abyssmarine_brick_stairs \(2400 states\) && registered content block alexscaves:abyssmarine_brick_wall \(9720 states\)
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1023 105 1026 alexscaves:abyssal_altar[active=true,waterlogged=false]
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+cmd tp mason 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival mason
+cmd item replace entity mason hotbar.0 with alexscaves:abyssmarine_brick_slab 2
+cmd item replace entity mason hotbar.1 with alexscaves:abyssmarine_brick_stairs 2
+cmd item replace entity mason hotbar.2 with alexscaves:abyssmarine_brick_wall 2
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:abyssmarine_brick_slab[active=true,distance=1,type=bottom]
+bot use 1024 105 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:abyssmarine_brick_slab[active=true,distance=1,type=double]
+bot hotbar 1
+bot use 1025 104 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:abyssmarine_brick_stairs[active=true,distance=2,shape=straight]
+bot hotbar 2
+bot use 1026 104 1026 up
+await-cmd 10 Test passed && execute if block 1026 105 1026 alexscaves:abyssmarine_brick_wall[active=true,distance=3,south=none]
+bot use 1026 104 1027 up
+await-cmd 10 Test passed && execute if block 1026 105 1026 alexscaves:abyssmarine_brick_wall[active=true,distance=3,south=low] if block 1026 105 1027 alexscaves:abyssmarine_brick_wall[active=true,distance=4,north=low]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:abyssmarine_brick_slab[active=true,distance=1,type=double] if block 1025 105 1026 alexscaves:abyssmarine_brick_stairs[active=true,distance=2,shape=straight] if block 1026 105 1026 alexscaves:abyssmarine_brick_wall[active=true,distance=3,south=low] if block 1026 105 1027 alexscaves:abyssmarine_brick_wall[active=true,distance=4,north=low]
+cmd setblock 1023 105 1026 minecraft:air
+await-cmd 15 Test passed && execute if block 1024 105 1026 alexscaves:abyssmarine_brick_slab[active=false,distance=15,type=double] if block 1026 105 1026 alexscaves:abyssmarine_brick_wall[active=false,distance=15,south=low]
+reject (?i)panicked|failed to load loot table|failed to register|\[bot\] error
+stop

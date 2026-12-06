@@ -10,6 +10,7 @@ pub const STATE_VERSION: u32 = 1;
 pub const CATAPULT_HEALTH: f32 = 600.0;
 pub const BALLISTA_HEALTH: f32 = 200.0;
 pub const BALLISTA_DRAW_TICKS: u16 = 100;
+const BOLT_MAX_AGE: u16 = 3200;
 pub const BALLISTA_SPEED: f64 = 3.5;
 pub const CATAPULT_MIN_SPEED: f64 = 1.5;
 pub const CATAPULT_MAX_SPEED: f64 = 3.5;
@@ -853,9 +854,7 @@ impl Machine {
         true
     }
 
-    /// Stock clients use sprint + lateral input for range because the release's
-    /// scroll-wheel packet is unavailable. Each adjustment uses its two-point
-    /// step without turning the chassis.
+    /// The stock client can also adjust range with sprint and lateral input.
     pub fn adjust_range_from_input(&mut self, flags: i32) -> Option<f32> {
         if flags & moddedmc_api::abi::PLAYER_INPUT_SPRINT == 0 {
             return None;
@@ -868,6 +867,10 @@ impl Machine {
             (false, true) => 2.0,
             _ => return None,
         };
+        self.adjust_range(delta)
+    }
+
+    pub fn adjust_range(&mut self, delta: f32) -> Option<f32> {
         let Weapon::Catapult { range, .. } = &mut self.weapon else {
             return None;
         };
@@ -916,6 +919,12 @@ pub struct EmbeddedBolt {
     pub block: [i32; 3],
     pub impact: [f64; 3],
     pub ticks: u16,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct PendingBlast {
+    pub center: [f64; 3],
+    pub power: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -974,6 +983,8 @@ pub struct Projectile {
     pub drop_pending: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignition: Option<PendingIgnition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_blast: Option<PendingBlast>,
 }
 
 impl Projectile {
@@ -1040,6 +1051,7 @@ impl Projectile {
             bolt_spent: false,
             drop_pending: false,
             ignition: None,
+            pending_blast: None,
         };
         projectile.validate().then_some(projectile)
     }
@@ -1119,7 +1131,7 @@ impl Projectile {
                     0
                 }
             && self.fire_radius == base_fire
-            && self.age <= 3200
+            && (self.ammunition != Ammunition::BallistaBolt || self.age <= BOLT_MAX_AGE)
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
             && (!self.recovered || self.embedded.is_some())
@@ -1129,6 +1141,14 @@ impl Projectile {
                     && self.embedded.is_none()
                     && !self.fresh_launch
                     && self.velocity.iter().map(|v| v * v).sum::<f64>() < 1e-7))
+            && self.pending_blast.is_none_or(|blast| {
+                matches!(
+                    self.ammunition,
+                    Ammunition::Cobble | Ammunition::ExplosivePot
+                ) && blast.power > 64.0
+                    && blast.power <= MAX_BLAST_POWER
+                    && blast.center.iter().all(|axis| axis.abs() <= 30_000_000.0)
+            })
             && self.ignition.as_ref().is_none_or(|ignition| {
                 self.ammunition == Ammunition::FirePot
                     && self.fire_radius > 8
@@ -1168,10 +1188,14 @@ impl Projectile {
         state.validate().then_some(state)
     }
 
+    pub fn flight_expired(&self) -> bool {
+        self.ammunition == Ammunition::BallistaBolt && self.age >= BOLT_MAX_AGE
+    }
+
     /// Integrate one tick. The caller must resolve the sweep before applying
     /// the release's underwater expiry; otherwise the final hit is lost.
     pub fn advance(&mut self, in_water: bool) -> bool {
-        if !self.validate() || self.embedded.is_some() || self.age >= 3200 {
+        if !self.validate() || self.embedded.is_some() || self.flight_expired() {
             return false;
         }
         self.fresh_launch = false;
@@ -1271,10 +1295,10 @@ impl Projectile {
         if !supported {
             self.embedded = None;
             self.velocity = self.velocity.map(|v| v * rand::random_range(0.0..0.2));
-            return self.age < 3200;
+            return !self.flight_expired();
         }
         embedded.ticks = embedded.ticks.saturating_add(1);
-        embedded.ticks < 1200 && self.age < 3200
+        embedded.ticks < 1200 && self.age < BOLT_MAX_AGE
     }
 
     /// Ballista bolts inherit vanilla critical arrow damage: speed times base

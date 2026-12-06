@@ -51,6 +51,7 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             .encode(&mut config)?;
         }
         Role::Detector => Detector::decode(root)?.encode(&mut config)?,
+        Role::Relay => crate::relay::Config::decode(root)?.encode(&mut config)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(root)?;
             state.fluid_edit = false;
@@ -137,6 +138,7 @@ fn apply(
             state.encode(root)?;
         }
         Role::Detector => Detector::decode(config)?.encode(root)?,
+        Role::Relay => crate::relay::Config::decode(config)?.encode(root)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(config)?;
             state.fluid_edit = crate::storage_monitor::Monitor::decode(root)?.fluid_edit;

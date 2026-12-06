@@ -29,6 +29,18 @@ bot expect slot 0 minecraft:wooden_sword 1
 wait 0.5
 expect expect inventory ok slot 0 wooden_sword 1
 bot inventory-close
+cmd tp alice 1027.5 100 1025.5
+wait 1
+bot cmd lootr barrel lootr:tests/does_not_exist
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 minecraft:air
+cmd execute positioned 1027 100 1025 run lootr barrel
+await-cmd 5 has the following block data: .*LootTable && data get block 1027 100 1025
+cmd execute positioned 1027 100 1025 run lootr force_chunk
+await 5 Queued 1 loaded chunks for Lootr conversion.
+cmd execute positioned 1027 100 1025 run lootr force_radius 1
+await 5 Queued [1-9][0-9]* loaded chunks for Lootr conversion.
+cmd lootr force_all
+await 5 Queued [1-9][0-9]* loaded chunks for Lootr conversion.
 reject \[bot\] error:|panicked
 bot quit
 stop

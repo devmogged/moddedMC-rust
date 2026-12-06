@@ -8,9 +8,9 @@
 /resources/assets/magistuarmory/moddedmc/local_client_assets.json
 /resources/assets/magistuarmory/moddedmc/local_equipment.json
 /resources/assets/magistuarmory/models/item/
-/resources/assets/magistuarmory/textures/entity/banner/
-/resources/assets/magistuarmory/textures/entity/equipment/
-/resources/assets/magistuarmory/textures/entity/shield/
+/resources/assets/magistuarmory/textures/entity/
+/resources/assets/magistuarmory/textures/models/armor/
+/resources/assets/magistuarmory/moddedmc/equipment_overlays.json
 /resources/assets/magistuarmory/textures/item/
 /resources/assets/magistuarmory/textures/mob_effect/
 /__pycache__/

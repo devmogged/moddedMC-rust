@@ -778,6 +778,34 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let options = new_stone_options();
+    if crate::module_enabled("spiral-spires.json") {
+        let dusky = BlockSpec {
+            path: "dusky_myalite",
+            display_name: "Dusky Myalite",
+            map_color: "terracotta_purple",
+            ..MYALITE.0
+        };
+        register_solid(content, physics, registry, &dusky)?;
+        let crystal = BlockSpec {
+            path: "myalite_crystal",
+            display_name: "Myalite Crystal",
+            physical: "minecraft:glass",
+            material_template: "minecraft:glass",
+            sound_from: "minecraft:glass",
+            map_color: "color_purple",
+            hardness: 0.5,
+            blast_resistance: 1200.0,
+            tool_required: true,
+            pillar: false,
+        };
+        register_solid(content, physics, registry, &crystal)?;
+        let id = "quark:myalite_crystal";
+        content.set_glass_render(registry, id, false)?;
+        tint_myalite(content, registry, id)?;
+        moddedmc_api::block_light::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .set_emission(registry, id, 14)?;
+    }
     for family in FAMILIES
         .iter()
         .chain(options.enable_myalite.then_some(&MYALITE_BRICKS))

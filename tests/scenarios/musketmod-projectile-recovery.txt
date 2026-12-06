@@ -1,0 +1,57 @@
+# A shot rolls back before its journal decision and recovers after it.
+mods target/mods/musketmod.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 150 1027
+cmd fill 1024 150 1024 1030 155 1030 minecraft:air
+cmd fill 1024 149 1024 1030 149 1030 minecraft:stone
+cmd setblock 1024 151 1027 minecraft:glass_pane
+cmd setblock 1024 151 1028 minecraft:stone
+botstart journal
+await 20 \[bot\] joined as journal
+cmd gamemode survival journal
+cmd tp journal 1024.5 150 1024.5 0 0
+await 10 \[bot\] teleported to
+cmd item replace entity journal hotbar.0 with musketmod:musket_with_scope[minecraft:custom_data={"moddedmc:data":[B;1b]}]
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+
+start-crash host_before_transfer_commit
+botstart journal
+await 20 \[bot\] joined as journal
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed$ && execute if block 1024 151 1027 minecraft:glass_pane
+botstart journal
+await 20 \[bot\] joined as journal
+await-cmd 10 entity data: \[B; 1B\]$ && data get entity journal Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+start
+botstart journal
+await 20 \[bot\] joined as journal
+await-cmd 20 ^Test passed$ && execute if block 1024 151 1027 minecraft:air if block 1024 151 1028 minecraft:stone
+await-cmd 10 entity data: 1$ && data get entity journal Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 Found no elements matching && data get entity journal Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop
+start
+botstart journal
+await 20 \[bot\] joined as journal
+await-cmd 10 ^Test passed$ && execute if block 1024 151 1027 minecraft:air
+await-cmd 10 entity data: 1$ && data get entity journal Inventory[{Slot:0b}].components."minecraft:damage"
+reject (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

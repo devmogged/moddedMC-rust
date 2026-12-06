@@ -1,0 +1,64 @@
+# A Spout fills a pitcher in complete 125 mB levels. An Item Drain recovers the same color after restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd setblock 2308 100 2317 create:depot
+cmd setblock 2308 102 2317 create:spout
+cmd setblock 2310 100 2317 create:item_drain
+cmd data merge block 2308 102 2317 {Tanks:[{TankContent:{Fluid:{id:"railways:paint",amount:251,components:{Color:"blue"}}}}]}
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:empty_paint_pitcher
+await 8 Replaced a slot on tester
+bot use 2308 100 2317 up
+await-cmd 12 block data: "railways:blue_paint_pitcher"$ && data get block 2308 100 2317 HeldItem.Item.id
+await-cmd 8 block data: 2$ && data get block 2308 100 2317 HeldItem.Item.components."minecraft:custom_data".FillLevel
+await-cmd 8 block data: 1$ && data get block 2308 102 2317 Tanks[0].TankContent.Fluid.amount
+cmd setblock 2309 100 2318 create:creative_fluid_tank
+cmd item replace entity tester weapon.mainhand with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2}]
+await 8 Replaced a slot on tester with \[Red Paint Pitcher\]
+bot use 2309 100 2318 up
+await-cmd 8 block data: "red"$ && data get block 2309 100 2318 TankContent.Fluid.components.Color
+await-cmd 8 Found 1 matching item && clear tester railways:empty_paint_pitcher 0
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 8 block data: 2$ && data get block 2308 100 2317 HeldItem.Item.components."minecraft:custom_data".FillLevel
+bot use 2308 100 2317 up
+await-cmd 8 Found 1 matching item && clear tester railways:blue_paint_pitcher 0
+bot use 2310 100 2317 up
+await-cmd 12 block data: 250$ && data get block 2310 100 2317 Tanks[0].TankContent.Fluid.amount
+await-cmd 8 block data: "blue"$ && data get block 2310 100 2317 Tanks[0].TankContent.Fluid.components.Color
+await-cmd 8 block data: "red"$ && data get block 2309 100 2318 TankContent.Fluid.components.Color
+cmd item replace entity tester weapon.mainhand with railways:empty_paint_pitcher
+await 8 Replaced a slot on tester with \[Empty Paint Pitcher\]
+bot use 2309 100 2318 up
+await-cmd 8 Found 1 matching item && clear tester railways:red_paint_pitcher 0
+await-cmd 8 entity data: 32$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".FillLevel
+await-cmd 8 Found no elements matching TankContent.Fluid && data get block 2309 100 2318 TankContent.Fluid
+cmd setblock 2311 100 2318 create:fluid_tank
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2}]
+await 8 Replaced a slot on tester with \[Red Paint Pitcher\]
+bot use 2311 100 2318 up
+await-cmd 8 block data: 250$ && data get block 2311 100 2318 TankContent.Fluid.amount
+await-cmd 8 entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".FillLevel
+bot use 2311 100 2318 up
+await-cmd 8 block data: 500$ && data get block 2311 100 2318 TankContent.Fluid.amount
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

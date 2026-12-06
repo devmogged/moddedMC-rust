@@ -332,12 +332,46 @@ unsafe extern "C" fn item_enchantability(item: Str) -> i32 {
         .map_or(0, |component| component.value)
 }
 
+unsafe extern "C" fn apply_tagged(stack: Str, tag: Str, cost: i32, out: abi::Sink) -> bool {
+    use pumpkin_data::enchantment_provider::EnchantmentProvider;
+
+    if !(1..=255).contains(&cost) || tag.len > 512 || tag.len == 0 || tag.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the tag identifier synchronously.
+    let Some(tag) = canonical(unsafe { tag.str() }.trim_start_matches('#')) else {
+        return false;
+    };
+    let (Some(server), Some(mut stack)) = (SERVER.get(), crate::stacks::read_stack(stack)) else {
+        return false;
+    };
+    let Some(values) = tags::resolve_with_manager(&server.datapack_manager, "enchantment", &tag)
+    else {
+        return false;
+    };
+    let entries: Vec<_> = values
+        .iter()
+        .filter_map(|id| Enchantment::from_name(id))
+        .collect();
+    for (enchantment, level) in EnchantmentProvider::select_by_cost(stack.item, &entries, cost) {
+        stack.enchant(enchantment, level);
+    }
+    let Some(nbt) = stack.to_nbt() else {
+        return false;
+    };
+    let bytes = Nbt::from(nbt).write_canonical();
+    // SAFETY: the sink borrows the serialized result synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
 pub static ENCHANTMENTS: abi::EnchantmentsV1 = abi::EnchantmentsV1 {
     size: size_of::<abi::EnchantmentsV1>(),
     snapshot,
     item_enchantability,
     add_enchantment_support,
     add_enchantment_tag_rule,
+    apply_tagged,
 };
 
 #[cfg(test)]

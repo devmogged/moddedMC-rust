@@ -67,7 +67,7 @@ impl DisplayState {
 }
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 45] = [
+const COSTS: [(&str, &str, i64); 46] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -113,6 +113,7 @@ const COSTS: [(&str, &str, i64); 45] = [
     ("upgrade", "autocraftingUpgradeRange", 8),
     ("upgrade", "regulatorUpgradeEnergyUsage", 16),
     ("autocrafterManager", "energyUsage", 16),
+    ("relay", "inputNetworkEnergyUsage", 8),
 ];
 
 struct Usage {
@@ -183,6 +184,7 @@ impl Usage {
         Some(match role {
             Role::Controller => 0,
             Role::Cable => c[0],
+            Role::Relay => c[45],
             Role::Importer | Role::Exporter => {
                 let port = transfer::load(world, pos, role == Role::Exporter)?;
                 if !port.enabled(world.has_neighbor_signal(pos)) {
@@ -360,7 +362,7 @@ pub fn usable(
     }
     let (stored, _) = status(api, world, net.controller).ok_or(crate::network::Error::Unpowered)?;
     let (mut active, _) = budget(api, world, &net, stored);
-    if !net.bridges.is_empty() {
+    if !net.bridges.is_empty() || net.nodes.values().any(|node| node.role == Role::Relay) {
         let reachable = crate::network::reachable_with_active_bridges(&net, &active);
         active.retain(|site| reachable.contains(site));
     }
@@ -694,7 +696,7 @@ fn access(world: World<'_>, site: Pos, face: u8) -> u8 {
     {
         RECEIVE
     } else {
-        0
+        crate::portable_grid::charge_access(world, site, face)
     }
 }
 
@@ -705,7 +707,7 @@ fn quote(world: World<'_>, site: Pos, face: u8, receive: bool) -> Option<StoreQu
     let api = RUNTIME.get().copied()?;
     let snapshot = world.entity_snapshot(site)?;
     if !ordinary_state(api, snapshot.state) {
-        return None;
+        return crate::portable_grid::charge_quote(world, site, face, receive);
     }
     let buffer = Buffer::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
     Some(StoreQuote {
@@ -723,8 +725,19 @@ fn transfer(
     receive: bool,
     simulate: bool,
 ) -> i64 {
-    if !receive || requested <= 0 || access(world, site, face) == 0 {
+    if !receive || requested <= 0 || face >= 6 {
         return 0;
+    }
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[site], &mut state) {
+        return 0;
+    }
+    if !RUNTIME
+        .get()
+        .copied()
+        .is_some_and(|api| ordinary_state(api, state[0]))
+    {
+        return crate::portable_grid::charged(world, site, face, requested, receive, simulate);
     }
     if simulate {
         return settings::load::<Buffer>(world, site)
@@ -754,8 +767,10 @@ fn transfer(
 /// pack Create is registered eagerly as a dependency of its add-ons.
 pub fn register() -> Result<(), RegistrationError> {
     if let Ok(service) = stationary_energy::require() {
-        if !service.declare_identified(CONTROLLER, access, transfer, quote) {
-            return Err(RegistrationError::InvalidDefinition);
+        for id in [CONTROLLER, crate::portable_grid::NORMAL] {
+            if !service.declare_identified(id, access, transfer, quote) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
         }
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");
     }

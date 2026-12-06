@@ -1,8 +1,8 @@
-﻿# Musket Mod 1.5.4 native port
+# Musket Mod 1.5.4 native port
 
 Source: ewewukek/mc-musketmod, NeoForge 1.21.1 tag 1.21.1-1.5.4, commit 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). Source license is retained. Original models, textures and audio are not redistributed; vanilla carriers and stock sound aliases are used by default.
 
-Release rechecked 2026-12-02: [original CurseForge project](https://www.curseforge.com/minecraft/mc-mods/ewewukeks-musket-mod/files/all) still lists 1.21.1-NeoForge-1.5.4 as its latest release.
+Release rechecked 2026-12-06: [original CurseForge project](https://www.curseforge.com/minecraft/mc-mods/ewewukeks-musket-mod/files/all) still lists 1.21.1-NeoForge-1.5.4 as its latest release.
 
 Implemented in code:
 - Seven items, five gun durability values, bayonet attributes, nine source recipes, enchantment and gameplay data.
@@ -42,16 +42,26 @@ Additional implemented mechanics:
 - Gun dispersion and mob combat decisions use native entity RNG. Pillagers draw when choosing a path or ready delay, and skeletons draw when choosing strafe changes or shot spread.
 - Controlled carriers save flight, water contact, owner clearance, Flame and cue state. Player trigger pulls journal the gun stack and complete pellet batch together. Mob and dispenser flight uses native entity saves.
 
-Client presentation
+## Client presentation
 
-- Hold Use with a ready scoped musket in first person to enter the scope. Press Attack while scoped to fire through the ordinary server item-use path. The companion applies scope FOV, recoil, scope sounds and slow movement while aiming.
+- Holding Use through reload keeps the gun ready until the next press. Hold Use with a ready scoped musket in first person to enter the scope. Press Attack while scoped to fire through the ordinary server item-use path. The companion applies scope FOV, recoil, scope sounds and slow movement while aiming.
 - The companion recognizes loaded, loading and aiming states for all five guns. It renders the first-person reload and cocking motion and applies charging and holding arm poses to pillagers and skeletons, including a gun held in the off hand. Bundled models use stock item textures.
 - Confirmed block impacts generate block-state debris and material break sounds, with a lava droplet for Flame. Water entry adds splash particles and submerged movement adds bubbles. Fly-by and water-hit sounds follow the authoritative server collision path. The client renders the resulting vanilla particle and sound packets.
 
-Real-client verification pending
+## Issue #191 verification
 
-1. Reload a scoped musket, hold Use, fire with Attack, then release Use. Check the overlay, zoom, movement, recoil and one shot. Repeat in third person, underwater and with the opposite dominant arm.
-2. Reload each gun, interrupt and resume a staged reload, and repeat with Quick Charge III. Check the item states, ramrod and cocking motion, and ready sound. Test the bayonet's melee swing and an offhand pistol.
+1. Previous-frame and multipart hits use native collision history. The [block impact scenario](../../tests/scenarios/musketmod-block-impact.txt) checks a near miss, glass debris and the material break sound.
+2. Native combat RNG drives the mob gun goals. The [mob gun scenario](../../tests/scenarios/musketmod-mob-guns.txt) exercises pillager and skeleton reload and firing, including an offhand pistol.
+3. Player launches use a journaled batch. An empty replacement requires one item at its final point of durability. The [recovery scenario](../../tests/scenarios/musketmod-projectile-recovery.txt) checks rollback before commit, a recovered impact after commit, and exactly one wear across a second restart.
+4. Enchantment admission uses the effective item tags. The [enchantment scenario](../../tests/scenarios/musketmod-enchantment-tags.txt) swaps Quick Charge admission from the pistol to the musket and back through datapack reload.
+5. The [26.3 client scenario](../../tests/client/musketmod-reload-and-scope.txt) checks a held reload, a fresh trigger press, a scoped shot, sound playback, impact particles and one point of wear. It captures the reload and scope overlay for review.
+
+The branch passed 116 companion unit tests with JDK 25, both Rust formatting checks, the ABI index check and the scenario runner self-test. The shared feature build slot was occupied. The integrated server build, Rust lint and tests, and headless and graphical scenario results are pending.
+
+## Real-client verification pending
+
+1. Review the scope overlay, FOV, movement and recoil. Repeat in third person, underwater and with the opposite dominant arm.
+2. Compare the five guns' loading, ready and aiming models and their ramrod and cocking animations. Interrupt and resume a reload, repeat with Quick Charge III, then check a bayonet swing and the offhand pistol.
 3. Watch armed pillagers and skeletons approach, reload and fire with their main and off hands. Check the pose transitions and muzzle origin.
 4. Fire across another player's view, into water, and at glass and stone. Check fly-by and entry sounds, bubbles, debris matching each surface and distinct impact sounds. Repeat with Flame and the optional authorized audio pack if available.
 

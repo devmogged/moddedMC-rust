@@ -14,7 +14,7 @@ use crate::{
     limited::Direction,
     magnets, open_view,
     pages::{Page, control_stack},
-    stack_upgrades, voiding,
+    stack_upgrades, tanks, voiding, xp_pump,
 };
 
 const MENU_FLAG: u64 = 1 << 63;
@@ -43,6 +43,8 @@ enum Kind {
     Hopper,
     Void,
     Magnet,
+    Pickup,
+    XpPump,
 }
 
 impl Kind {
@@ -53,6 +55,8 @@ impl Kind {
             2 => Some(Self::Hopper),
             3 => Some(Self::Void),
             4 => Some(Self::Magnet),
+            5 => Some(Self::Pickup),
+            6 => Some(Self::XpPump),
             _ => None,
         }
     }
@@ -158,10 +162,63 @@ pub(crate) fn open_from_storage(
     }
 }
 
+pub(crate) fn open_from_tank(world: World<'_>, player: &Player<'_>, position: Pos) -> bool {
+    (|| {
+        let (view, _, data) = tanks::upgrade_view(world, position)?;
+        let upgrades = stack_upgrades::read_slots(&data, usize::from(view.upgrade_slots))?;
+        let index = upgrades
+            .iter()
+            .position(|item| capacity(item.as_ref()).is_some())?;
+        let editor = Editor {
+            view,
+            upgrade: index as u8,
+            tag_page: 0,
+            kind: kind(upgrades[index].as_ref()),
+        };
+        Some(view.reachable(player) && open(world, player, editor, &upgrades))
+    })() == Some(true)
+}
+
+fn view_at(world: World<'_>, position: Pos, page: u8) -> Option<View> {
+    if page == u8::MAX {
+        return Some(tanks::upgrade_view(world, position)?.0);
+    }
+    let container = Container::load(world, position)?;
+    Some(container.view(container.page(page)?))
+}
+
+enum Backing {
+    Inventory(Container, crate::inventory::Inventory),
+    Tank(moddedmc_api::content::EntitySnapshot, Compound),
+}
+
+impl Backing {
+    fn commit(self, world: World<'_>, position: Pos, upgrades: Vec<Option<Compound>>) -> bool {
+        match self {
+            Self::Inventory(container, mut inventory) => {
+                stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
+                container.commit(world, inventory)
+            }
+            Self::Tank(saved, mut data) => {
+                stack_upgrades::write_slots(&mut data, upgrades);
+                fastnbt::to_bytes(&data)
+                    .is_ok_and(|replacement| world.compare_entity(position, &saved, &replacement))
+            }
+        }
+    }
+}
+
 fn capacity(stack: Option<&Compound>) -> Option<usize> {
     hopper(stack)
         .map(hopper_upgrades::Hopper::filter_slots)
-        .or_else(|| filters::slot_count(filters::item_id(stack?)?))
+        .or_else(|| {
+            let id = filters::item_id(stack?)?;
+            if id == xp_pump::ID {
+                Some(0)
+            } else {
+                filters::slot_count(id)
+            }
+        })
 }
 
 fn hopper(stack: Option<&Compound>) -> Option<hopper_upgrades::Hopper> {
@@ -180,31 +237,38 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if hopper_upgrades::kind(id).is_some() => Kind::Hopper,
         Some(id) if voiding::label(id).is_some() => Kind::Void,
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
+        Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
+        Some(xp_pump::ID) => Kind::XpPump,
         _ => Kind::Filter,
     }
 }
 
-fn load(
-    world: World<'_>,
-    editor: Editor,
-) -> Option<(
-    Container,
-    crate::inventory::Inventory,
-    Vec<Option<Compound>>,
-)> {
-    let container = Container::load(world, editor.view.position)?;
-    if container.view(container.page(editor.view.page)?) != editor.view {
+fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compound>>)> {
+    let (view, backing) = if editor.view.page == u8::MAX {
+        let (view, saved, data) = tanks::upgrade_view(world, editor.view.position)?;
+        (view, Backing::Tank(saved, data))
+    } else {
+        let container = Container::load(world, editor.view.position)?;
+        let view = container.view(container.page(editor.view.page)?);
+        let inventory = container.inventory()?;
+        (view, Backing::Inventory(container, inventory))
+    };
+    if view != editor.view {
         return None;
     }
-    let inventory = container.inventory()?;
-    let upgrades =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+    let (data, slots) = match &backing {
+        Backing::Inventory(container, inventory) => {
+            (inventory.entity_data(), container.storage.upgrade_slots)
+        }
+        Backing::Tank(_, data) => (data, usize::from(view.upgrade_slots)),
+    };
+    let upgrades = stack_upgrades::read_slots(data, slots)?;
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref();
     if kind(upgrade) != editor.kind {
         return None;
     }
     capacity(upgrade)?;
-    Some((container, inventory, upgrades))
+    Some((backing, upgrades))
 }
 
 fn open(
@@ -227,6 +291,8 @@ fn open(
             compacting::label(id)
                 .or_else(|| voiding::label(id))
                 .or_else(|| magnets::label(id))
+                .or_else(|| magnets::pickup_label(id))
+                .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
         })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
         .unwrap_or(if count > 9 {
@@ -279,15 +345,19 @@ fn render(
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
     let mut settings = filters::settings(upgrade).cloned().unwrap_or(defaults);
-    let void_storage = if editor.kind == Kind::Void {
-        let storage = Container::load(world, editor.view.position)?.storage;
+    let is_tank = editor.view.page == u8::MAX;
+    let void_mode = if editor.kind == Kind::Void {
+        let storage = if is_tank {
+            None
+        } else {
+            Some(Container::load(world, editor.view.position)?.storage)
+        };
         settings.entry("is_allow_list".into()).or_insert_with(|| {
-            Value::Byte(i8::from(filters::flag(
-                voiding::defaults(storage),
-                "is_allow_list",
-            )))
+            Value::Byte(i8::from(storage.is_none_or(|storage| {
+                filters::flag(voiding::defaults(storage), "is_allow_list")
+            })))
         });
-        Some(storage)
+        Some(storage.map_or("always", voiding::default_mode))
     } else {
         None
     };
@@ -304,7 +374,9 @@ fn render(
         Some(())
     };
 
-    button(RETURN, "minecraft:barrel", "Back to Storage")?;
+    if !is_tank {
+        button(RETURN, "minecraft:barrel", "Back to Storage")?;
+    }
     if upgrades
         .iter()
         .filter(|stack| capacity(stack.as_ref()).is_some())
@@ -313,6 +385,12 @@ fn render(
     {
         button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
         button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
+    }
+    if editor.kind == Kind::XpPump {
+        for (slot, item, title) in xp_pump::controls(settings) {
+            button(slot, item, &title)?;
+        }
+        return Some(stacks);
     }
     if let Some(hopper) = hopper(Some(upgrade)) {
         hopper_menu::render(
@@ -350,13 +428,14 @@ fn render(
                 "Compact During Automation"
             },
         )?;
-    } else if let Some(storage) = void_storage {
+    } else if let Some(default_mode) = void_mode {
         button(
             DIRECTION,
             "minecraft:lava_bucket",
-            match filters::string(settings, voiding::MODE, voiding::default_mode(storage)) {
+            match filters::string(settings, voiding::MODE, default_mode) {
                 "slot_overflow" => "Void Slot Overflow",
                 "storage_overflow" => "Void Storage Overflow",
+                _ if is_tank => "Void Matching Fluids",
                 _ => "Void Matching Items",
             },
         )?;
@@ -370,6 +449,17 @@ fn render(
             },
         )?;
     } else if editor.kind == Kind::Magnet {
+        if is_tank {
+            button(
+                DIRECTION,
+                "minecraft:experience_bottle",
+                if settings.get(magnets::PICKUP_XP) == Some(&Value::Byte(0)) {
+                    "Experience Pickup Off"
+                } else {
+                    "Experience Pickup On"
+                },
+            )?;
+        }
         button(
             GUI,
             "minecraft:hopper",
@@ -379,7 +469,7 @@ fn render(
                 "Item Pickup Enabled"
             },
         )?;
-    } else {
+    } else if editor.kind != Kind::Pickup {
         let direction = filters::string(settings, "direction", "both");
         let direction_text = match direction {
             "input" => "Input Only",
@@ -508,8 +598,7 @@ pub(crate) fn action(
         y: nearest(coordinate.y, (tag >> 8) as u8),
         z: nearest(coordinate.z, (tag >> 16) as u8),
     };
-    let container = Container::load(world, position)?;
-    let view = container.view(container.page((tag >> 24) as u8)?);
+    let view = view_at(world, position, (tag >> 24) as u8)?;
     let mut editor = Editor {
         view,
         upgrade: (tag >> 32) as u8,
@@ -524,9 +613,16 @@ pub(crate) fn action(
     let cursor = inventory_menu::require_cursor()
         .ok()?
         .get(player, menu, inventory)?;
-    let (container, mut loaded, mut upgrades) = load(world, editor)?;
+    let (backing, mut upgrades) = load(world, editor)?;
+    let storage = match &backing {
+        Backing::Inventory(container, _) => Some(container.storage),
+        Backing::Tank(..) => None,
+    };
     match slot {
         RETURN => {
+            let Backing::Inventory(container, _) = backing else {
+                return None;
+            };
             open_view(world, player, container.page(view.page)?, &container);
             return Some(());
         }
@@ -546,7 +642,7 @@ pub(crate) fn action(
             open(world, player, editor, &upgrades);
             return Some(());
         }
-        NEXT_TAG_PAGE if editor.kind != Kind::Hopper => {
+        NEXT_TAG_PAGE if !matches!(editor.kind, Kind::Hopper | Kind::XpPump) => {
             let settings = filters::settings(upgrades[usize::from(editor.upgrade)].as_ref()?)?;
             let pages = candidate_tags(settings).len().div_ceil(TAGS_PER_PAGE);
             if pages > 1 {
@@ -561,7 +657,12 @@ pub(crate) fn action(
     let count = capacity(Some(upgrade))?;
     let hopper = hopper(Some(upgrade));
     let settings = filters::settings_mut(upgrade)?;
-    if let Some(hopper) = hopper {
+    if editor.kind == Kind::XpPump {
+        if xp_pump::manual(world, position, player, settings, slot).is_some() {
+            return Some(());
+        }
+        xp_pump::change(settings, slot)?;
+    } else if let Some(hopper) = hopper {
         hopper_menu::change(
             settings,
             hopper,
@@ -572,16 +673,21 @@ pub(crate) fn action(
     } else {
         if editor.kind == Kind::Void {
             settings.entry("is_allow_list".into()).or_insert_with(|| {
-                Value::Byte(i8::from(filters::flag(
-                    voiding::defaults(container.storage),
-                    "is_allow_list",
-                )))
+                Value::Byte(i8::from(storage.is_none_or(|storage| {
+                    filters::flag(voiding::defaults(storage), "is_allow_list")
+                })))
             });
         }
-        change(settings, slot, count, &cursor, editor, container.storage)?;
+        change(
+            settings,
+            slot,
+            count,
+            &cursor,
+            editor,
+            storage.map_or("always", voiding::default_mode),
+        )?;
     }
     let projection = render(world, editor, &upgrades)?;
-    stack_upgrades::write_slots(loaded.entity_data_mut(), upgrades);
     let access = vec![
         Access {
             take: false,
@@ -591,14 +697,14 @@ pub(crate) fn action(
     ];
     api.menus
         .mutate(world, menu, inventory, &access, &projection, || {
-            container.commit(world, loaded)
+            backing.commit(world, position, upgrades)
         })
         .then_some(())?;
     if hopper.is_some() {
-        hopper_upgrades::changed(world, container.position);
+        hopper_upgrades::changed(world, position);
     }
-    if editor.kind == Kind::Magnet {
-        magnets::changed(world, container.position);
+    if matches!(editor.kind, Kind::Magnet | Kind::Pickup) {
+        magnets::changed(world, position);
     }
     Some(())
 }
@@ -609,7 +715,7 @@ fn change(
     count: usize,
     cursor: &[u8],
     editor: Editor,
-    storage: &crate::blocks::Storage,
+    default_void_mode: &str,
 ) -> Option<()> {
     let value = |data: bool| Value::Byte(i8::from(data));
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
@@ -629,7 +735,7 @@ fn change(
             return Some(());
         }
         MODE => {
-            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet);
+            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet | Kind::Pickup);
             let storage = filters::flag(settings, "filter_by_storage");
             let allow = filters::flag(settings, "is_allow_list");
             settings.insert(
@@ -656,7 +762,7 @@ fn change(
         DIRECTION if editor.kind == Kind::Void => (
             voiding::MODE,
             Value::String(
-                match filters::string(settings, voiding::MODE, voiding::default_mode(storage)) {
+                match filters::string(settings, voiding::MODE, default_void_mode) {
                     "always" => "slot_overflow",
                     "slot_overflow" => "storage_overflow",
                     _ => "always",
@@ -667,6 +773,10 @@ fn change(
         GUI if editor.kind == Kind::Void => (
             voiding::WORK_IN_GUI,
             value(!filters::flag(settings, voiding::WORK_IN_GUI)),
+        ),
+        DIRECTION if editor.kind == Kind::Magnet && editor.view.page == u8::MAX => (
+            magnets::PICKUP_XP,
+            value(settings.get(magnets::PICKUP_XP) == Some(&Value::Byte(0))),
         ),
         GUI if editor.kind == Kind::Magnet => (
             magnets::PICKUP_ITEMS,

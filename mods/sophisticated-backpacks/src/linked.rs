@@ -133,6 +133,19 @@ impl Store {
         Some(id)
     }
 
+    pub(super) fn rekey_endpoint(&mut self, old: u64, new: u64) -> Option<()> {
+        if let Some(view) = self.group_view(old, 0) {
+            let group = self.groups.get_mut(&view.group)?;
+            group.generation = group.generation.checked_add(1)?;
+            group.endpoints.remove(&old);
+            group.endpoints.insert(new);
+            if group.primary == old {
+                group.primary = new;
+            }
+        }
+        Some(())
+    }
+
     pub fn valid_groups(&self) -> bool {
         let mut seen = BTreeSet::new();
         self.groups.iter().all(|(&id, group)| {

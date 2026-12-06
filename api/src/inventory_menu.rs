@@ -33,11 +33,30 @@ pub struct Openers(&'static abi::InventoryMenuV1Openers);
 pub struct Catalogue(&'static abi::InventoryMenuV1Catalogue);
 
 #[derive(Clone, Copy)]
+pub struct ComponentTitles(&'static abi::InventoryMenuV1ComponentTitle);
+
+#[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 /// The cursor stack of a player's open menu view, for controls that take a held item.
 #[derive(Clone, Copy)]
 pub struct Cursor(InterfacePrefix<abi::InventoryMenuV1Managed>);
+
+#[derive(Clone, Copy)]
+pub struct ResultActions(&'static abi::InventoryMenuV1ResultActions);
+
+pub fn require_result_actions() -> Result<ResultActions, InterfaceUnavailable> {
+    // SAFETY: the complete result-action suffix is size checked.
+    unsafe { crate::require_interface(abi::INVENTORY_MENU, 1) }.map(ResultActions)
+}
+
+impl ResultActions {
+    /// Enable normal and shift clicks with any cursor on the listed managed control slots.
+    pub fn allow(self, player: &Player<'_>, kind: MenuKind, inventory: u64, slots: u64) -> bool {
+        // SAFETY: the player handle is borrowed for the call.
+        unsafe { (self.0.allow_result_actions)(player.raw, kind.0, inventory, slots) }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct MenuKind(pub(crate) u64);
@@ -78,6 +97,7 @@ pub struct Action<'a> {
     pub world: World<'a>,
     pub inventory: u64,
     pub tag: u64,
+    pub quick_move: bool,
 }
 
 /// Immutable per-view context for checking whether the backing inventory is still accessible.
@@ -316,6 +336,13 @@ pub fn require_catalogue() -> Result<Catalogue, InterfaceUnavailable> {
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Catalogue)
 }
 
+/// Require native component titles for validated stock menus.
+pub fn require_component_titles() -> Result<ComponentTitles, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: the table size includes the published component title suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(ComponentTitles)
+}
+
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the named v1 table; the required final field covers the full extension.
@@ -427,6 +454,16 @@ impl Cursor {
             )
         })
     }
+}
+
+/// Attach an optional companion layout to a stock managed menu title.
+/// Clients without the layout still show the user-facing title.
+pub fn layout_title(layout: &str, title: &str) -> String {
+    let prefix = format!("moddedmc:screen/{layout}|");
+    if prefix.len() + title.len() > 256 {
+        return title.to_owned();
+    }
+    prefix + title
 }
 
 impl Managed {
@@ -1216,6 +1253,48 @@ impl Openers {
     }
 }
 
+impl ComponentTitles {
+    /// Open with bounded text component NBT, plus a plain-text fallback.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: (&str, &[u8]),
+        slots: ValiditySlots<'_>,
+        anchor: Option<(crate::Pos, u64)>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        let (pos, incarnation) = anchor.unwrap_or((crate::Pos { x: 0, y: 0, z: 0 }, 0));
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title.0,
+            slots.access,
+            load,
+            |request| {
+                // SAFETY: the host borrows the request, context and component for this call.
+                unsafe {
+                    (self.0.open_component_title)(
+                        request,
+                        slots.world.raw(),
+                        abi::Str::new(slots.context),
+                        dispatch_validity,
+                        pos,
+                        incarnation,
+                        abi::Str::new(title.1),
+                    )
+                }
+            },
+        )
+    }
+}
+
 impl Ghost {
     /// Bind the read-only validity and deferred click handlers for this mod.
     /// The menu kind can be registered through the existing Menus API.
@@ -1544,6 +1623,10 @@ fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&
             world,
             inventory: raw.inventory,
             tag: raw.tag,
+            quick_move: require_result_actions().is_ok_and(|actions| {
+                // SAFETY: raw came from this host's live action callback.
+                unsafe { (actions.0.action_quick_move)(raw) }
+            }),
         });
     });
 }

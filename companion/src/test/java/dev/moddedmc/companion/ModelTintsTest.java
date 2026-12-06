@@ -105,11 +105,20 @@ class ModelTintsTest {
                 ModelTints.inventoryPosition(new BlockPos(0, 64, 0), null)));
         var catalog = ModelTints.parseItems("{\"test:stone\":{\"0\":{\"kind\":4,\"item_rgb\":1193046,\"position_noise\":" + noiseDefinition(1) + "},\"1\":{\"kind\":4,\"item_rgb\":1193046,\"position_noise\":" + noiseDefinition(0) + "}}}");
         var items = catalog.get(Identifier.parse("test:stone"));
-        assertEquals(0xff123456, ModelTints.itemColor(items.get(1), new BlockPos(0, 64, 0), null));
-        var noise = items.get(0);
+        assertEquals(0xff123456, ModelTints.itemColor(items.get(1).positionNoise(), new BlockPos(0, 64, 0), null));
+        var noise = items.get(0).positionNoise();
         assertEquals(expected, ModelTints.itemColor(noise, new BlockPos(0, 64, 0), new BlockPos(9, 70, 9)));
         assertEquals(expected, ModelTints.itemColor(noise, null, new BlockPos(0, 64, 0)));
         assertEquals(0xff123456, ModelTints.itemColor(noise, null, null));
+    }
+
+    @Test
+    void foliageItemTintKeepsItsWorldResolverAndInventoryFallback() throws IOException {
+        var catalog = ModelTints.parseItems("{\"test:hedge\":{\"0\":{\"kind\":2,\"rgb\":0,\"item_rgb\":4764952}}}");
+        var tint = catalog.get(Identifier.parse("test:hedge")).get(0);
+        assertEquals(2, tint.kind());
+        assertNull(tint.positionNoise());
+        assertEquals(0xff48b518, tint.colorInWorld(null, null, BlockPos.ZERO));
     }
 
     @Test

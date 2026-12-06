@@ -1,0 +1,61 @@
+# Split a saved roster and dismiss a subgroup while both members are unloaded.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1023.5 101 1023.5
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 2
+bot hotbar 0
+bot use 1025 101 1025
+await 15 Recruited a recruits:recruit for 4 minecraft:emerald
+bot cmd recruits hold
+await 15 Order hold: updated 1/1
+bot cmd recruits admin debugManager writeSpawnEgg @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+await 15 Wrote recruit to spawn egg
+bot cmd recruits admin debugManager spawnFromEgg 1
+await 15 Spawned 1 recruits from egg
+bot cmd recruits groups create scouts
+await 15 Groups saved
+bot cmd recruits group scouts assign
+await 15 Order assign: updated 2/2
+bot cmd recruits group scouts hold
+await 15 Order hold: updated 2/2
+cmd save-all flush
+await 60 Saved the game
+cmd tp alice 1536.5 160 1536.5
+cmd forceload remove 1020 1020 1036 1036
+await-cmd 45 Recruits are outside loaded chunks && execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run say Recruits are outside loaded chunks
+bot cmd recruits groups split scouts reserve
+await 15 Groups saved
+bot cmd recruits group scouts formation-follow line
+await 15 Formation line: updated 0, queued 1 for unloaded recruits
+bot cmd recruits group reserve disband
+await 15 Queued for 1 additional group members
+bot quit
+stop
+start
+botstart alice
+wait 3
+cmd forceload add 1020 1020 1036 1036
+cmd tp alice 1023.5 101 1023.5
+wait 6
+bot cmd recruits group scouts status
+await 15 Your 1 loaded recruits
+bot cmd recruits group reserve status
+await 15 Your 0 loaded recruits
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+reject (?i)panic|panicked|duplicate.*uuid
+bot quit
+stop

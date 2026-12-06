@@ -12,32 +12,23 @@ use crate::content::RegisteredState;
 pub const SIDES: [&str; 4] = ["north", "east", "south", "west"];
 pub const WALL_OVERLAY_SCALE: f32 = 1.001;
 
+pub fn wall_model_parts(model: &str) -> Option<(&str, &str)> {
+    let (stem, suffix) = model.rsplit_once("_wall_post")?;
+    (suffix.is_empty() || suffix.starts_with('_')).then_some((stem, suffix))
+}
+
 pub fn has_wall_overlay(states: &[RegisteredState]) -> bool {
-    states.first().is_some_and(|first| {
-        first.visual.model.ends_with("_wall_post")
-            && states.iter().all(|state| {
-                state.visual.model == first.visual.model && state.visual.rotating_model.is_empty()
-            })
-            && has_wall_shape(states)
-    })
+    states.iter().all(|state| {
+        wall_model_parts(&state.visual.model).is_some() && state.visual.rotating_model.is_empty()
+    }) && has_wall_shape(states)
 }
 
 pub fn has_wall_shape(states: &[RegisteredState]) -> bool {
-    states.len() == Block::COBBLESTONE_WALL.states.len()
-        && states.iter().all(|state| {
-            WallProperties::handles_block_id(state.physical.id.to_block().id)
-                && state.shape.is_empty()
-                && state.properties.len() == 6
-                && WallProperties::from_state_id(state.physical.id)
-                    .to_props()
-                    .iter()
-                    .all(|prop| {
-                        state
-                            .properties
-                            .get(prop.key_str())
-                            .is_some_and(|value| value == prop.value_str())
-                    })
-        })
+    crate::content::has_complete_geometry(states, Block::COBBLESTONE_WALL.states.len(), |state| {
+        (WallProperties::handles_block_id(state.physical.id.to_block().id)
+            && state.shape.is_empty())
+        .then(|| WallProperties::from_state_id(state.physical.id).to_props())
+    })
 }
 
 #[derive(Clone, Copy)]

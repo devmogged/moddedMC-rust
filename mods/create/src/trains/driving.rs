@@ -489,6 +489,12 @@ impl TrainRuntime {
                 changed_blocks.push(train.id);
             }
         }
+        for train in trains
+            .iter()
+            .filter(|train| reload || moved.contains(&train.id))
+        {
+            train.move_operator(world);
+        }
         if !dirty.is_empty()
             && !station::save_running_trains(
                 world,
@@ -674,7 +680,25 @@ fn tick_driver(
         .map(|(_, distance)| (distance - SIGNAL_CLEARANCE).max(0.0))
     };
     let red = red_ahead(forward);
-    let target = if red.is_some_and(|distance| distance <= braking_distance) {
+    let buffers = super::buffer::points(world, network, graph);
+    let buffer_ahead = |forward| {
+        let room = train.buffer_room(forward);
+        let at = braking_distance + room;
+        let departure = if train.dock().is_some() { 4.5 } else { 0.0 };
+        let lookahead = (at + 3.0 - at % 3.0).clamp(departure, 500.0);
+        scan_ahead(
+            graph,
+            train.end_wheel(forward)?,
+            forward,
+            steer,
+            lookahead.max(driver.speed.abs()),
+            &buffers,
+        )
+        .map(|(_, raw)| (raw, (raw - room).max(0.0) + 0.25))
+    };
+    let buffer = buffer_ahead(forward);
+    let reverse_buffer = buffer_ahead(!forward);
+    let mut target = if red.is_some_and(|distance| distance <= braking_distance) {
         0.0
     } else if jump {
         if stop
@@ -688,6 +712,23 @@ fn tick_driver(
     } else {
         throttle * top_speed
     };
+    let requested_forward = target > 0.0;
+    let requested_buffer = if requested_forward == forward {
+        buffer
+    } else {
+        reverse_buffer
+    };
+    if target != 0.0 && requested_buffer.is_some_and(|(_, distance)| distance < 3.0) {
+        target = 0.0;
+    }
+    if let Some((_, distance)) = buffer {
+        let slowdown = MANUAL_TOP_SPEED * distance / 10.0;
+        if distance < 10.0 && slowdown < driver.speed.abs() {
+            driver.speed += (slowdown - driver.speed.abs()) * 0.5 * driver.speed.signum();
+        } else if distance <= braking_distance {
+            target = 0.0;
+        }
+    }
     driver.accelerate(target);
     let mut distance = driver.speed;
     if let Some((_, to_stop)) = &stop
@@ -711,10 +752,21 @@ fn tick_driver(
         distance = if intended_forward { limit } else { -limit };
         driver.speed = 0.0;
     }
+    let physical_buffer = if intended_forward == forward {
+        buffer
+    } else {
+        reverse_buffer
+    };
+    if let Some((raw, _)) = physical_buffer
+        && distance.abs() >= raw
+    {
+        distance = if intended_forward { raw } else { -raw };
+        driver.speed = 0.0;
+    }
     if distance == 0.0 {
         return false;
     }
-    let Some(moved) = train.advance(Some(world), graph, distance, steer, |edge, forward| {
+    let Some(moved) = train.advance(world, true, graph, distance, steer, |edge, forward| {
         select_edge(graph, edge, forward, steer, None)
     }) else {
         driver.speed = 0.0;

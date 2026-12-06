@@ -101,6 +101,71 @@ fn load(actor: Entity<'_>) -> Option<Shields> {
     }
 }
 
+/// Original fore locations and lateral offsets, in left/right pairs.
+const ANCHORS: [[f32; 2]; 5] = [
+    [2.1, 1.0],
+    [0.9, 1.2],
+    [-0.3, 1.2],
+    [-1.5, 1.2],
+    [-3.0, 1.0],
+];
+
+#[derive(Default)]
+pub(crate) struct LiveShields {
+    observed: Option<Vec<u8>>,
+    stacks: [Option<Vec<u8>>; CAPACITY],
+    displays: [crate::banner::LiveBanner; CAPACITY],
+}
+
+impl LiveShields {
+    pub fn remove(&mut self, api: &Interfaces, world: World<'_>) {
+        for display in &mut self.displays {
+            display.remove(api.item_displays, world);
+        }
+    }
+
+    pub fn draw(
+        &mut self,
+        api: &Interfaces,
+        world: World<'_>,
+        actor: Entity<'_>,
+        ship: &crate::Ship,
+        position: [f64; 3],
+    ) {
+        if ship.kind != DRAKKAR {
+            return;
+        }
+        let saved = actor.data(KEY);
+        if saved != self.observed {
+            self.stacks = Default::default();
+            if let Some(shields) = saved.as_deref().and_then(decode) {
+                for (anchor, stack) in shields.anchors.into_iter().zip(shields.slots) {
+                    self.stacks[usize::from(anchor)] = fastnbt::to_bytes(&stack).ok();
+                }
+            }
+            self.observed = saved;
+        }
+        for (slot, display) in self.displays.iter_mut().enumerate() {
+            let [fore, beam] = ANCHORS[slot / 2];
+            let side = if slot.is_multiple_of(2) { -1. } else { 1. };
+            let mut frame = crate::banner::fitting_frame(
+                ship,
+                position,
+                [side * beam * 1.3, 1.04, -fore * 1.3],
+                side * 90.,
+                1.04,
+            );
+            frame.context = 8; // FIXED
+            display.show(
+                api.item_displays,
+                world,
+                self.stacks[slot].as_deref(),
+                frame,
+            );
+        }
+    }
+}
+
 pub(crate) fn mask(actor: Entity<'_>) -> Option<u16> {
     Some(
         load(actor)?
@@ -162,6 +227,10 @@ pub(crate) fn damage_factor(actor: Entity<'_>, kind: usize) -> f32 {
 }
 
 pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
+    match crate::ground_cannon::use_actor(ctx) {
+        UseResult::Pass => {}
+        result => return result,
+    }
     // Ship.java:1225-1236 handles leads and sail interactions before shields.
     match leash::use_actor(ctx) {
         UseResult::Pass => {}

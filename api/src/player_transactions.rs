@@ -267,6 +267,78 @@ impl MagnetTransfers {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ArchiveLevelTransfers(&'static abi::ArchiveItemTransferV6);
+
+pub fn require_archive_level_transfers() -> Result<ArchiveLevelTransfers, InterfaceUnavailable> {
+    // SAFETY: require the complete archive transfer v6 table.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 6) }.map(ArchiveLevelTransfers)
+}
+
+impl ArchiveLevelTransfers {
+    /// Durably debit native experience levels with the compared player and
+    /// archive edits and optional loaded cell. Creative players pay zero.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        levels: i32,
+    ) -> bool {
+        if edit.item.is_some() || levels < 0 {
+            return false;
+        }
+        Self::with_cell(edit, cell, |raw, cell| {
+            // SAFETY: all descriptors and both handles are live for the call.
+            unsafe { (self.0.compare_levels)(world.raw(), player.raw(), raw, cell, levels) }
+        })
+    }
+
+    /// Journal an exact point balance exchange with the same custody as a
+    /// level debit. Creative players use the supplied balances like any player.
+    pub fn compare_points(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        expected: i32,
+        replacement: i32,
+    ) -> bool {
+        if edit.item.is_some() || expected < 0 || replacement < 0 || expected == replacement {
+            return false;
+        }
+        Self::with_cell(edit, cell, |raw, cell| {
+            // SAFETY: all descriptors and both handles are live for the call.
+            unsafe {
+                (self.0.compare_points)(world.raw(), player.raw(), raw, cell, expected, replacement)
+            }
+        })
+    }
+
+    fn with_cell(
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        compare: impl FnOnce(*const abi::ArchiveItemEdit, *const abi::ArchiveCellEdit) -> bool,
+    ) -> bool {
+        let cell = cell.map(|cell| abi::ArchiveCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        });
+        with_raw_archive(edit, |raw| {
+            compare(
+                raw,
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        })
+    }
+}
+
 pub fn require_player_custody() -> Result<PlayerCustody, InterfaceUnavailable> {
     // SAFETY: require the entire published v3 table.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 3) }.map(PlayerCustody)

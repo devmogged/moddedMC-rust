@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock},
 };
 
@@ -7,7 +7,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, ContentEvent, World},
-    entities::{self, Entities},
+    effects::{self, Effects},
+    entities::{self, Entities, Entity},
     player_transactions::BlockEntityEdit,
     saved_data::{self, Key, SavedData},
     stacks::{self, GroundEntities, JournaledGroundPlaced},
@@ -20,27 +21,37 @@ use crate::{
     double_chests::Container,
     filters::{self, Transfer},
     inventory::{Compound, Inventory, decode_stack, stack_limit},
-    pages, shulkers, stack_upgrades, voiding,
+    pages, shulkers, stack_upgrades, tanks, voiding,
 };
 
 pub(crate) const BASIC: &str = "sophisticatedstorage:magnet_upgrade";
 pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_magnet_upgrade";
+pub(crate) const CONTACT: &str = "sophisticatedstorage:pickup_upgrade";
+pub(crate) const ADVANCED_CONTACT: &str = "sophisticatedstorage:advanced_pickup_upgrade";
 pub(crate) const PICKUP_ITEMS: &str = "pickup_items";
+pub(crate) const PICKUP_XP: &str = "pickup_xp";
 
 const COOLDOWN_TICKS: u64 = 10;
 const FULL_COOLDOWN_TICKS: u64 = 40;
+const CONTACT_EPSILON: f64 = 1.0e-4;
 
 struct Interfaces {
     ground: GroundEntities,
     ground_transfer: JournaledGroundPlaced,
     saved_data: SavedData,
     entities: Entities,
+    effects: Effects,
 }
 
 static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static JOURNAL: OnceLock<Key> = OnceLock::new();
-type Schedule = HashMap<usize, HashMap<Pos, u64>>;
-static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+#[derive(Default)]
+struct Schedule {
+    magnets: HashMap<Pos, u64>,
+    contacts: HashSet<Pos>,
+}
+static SCHEDULE: LazyLock<Mutex<HashMap<usize, Schedule>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -49,11 +60,14 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(entities::EntitiesExtension::Movement)?;
     entities.require_extension(entities::EntitiesExtension::ScoreboardTags)?;
     entities.require_extension(entities::EntitiesExtension::Data)?;
+    let effects = effects::require()?;
+    effects.require_orb_debit()?;
     let _ = INTERFACES.set(Interfaces {
         ground: stacks::require_ground_entities()?,
         ground_transfer: stacks::require_journaled_ground_placed()?,
         saved_data,
         entities,
+        effects,
     });
     Ok(())
 }
@@ -74,7 +88,39 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn active(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Compound)> {
+pub(crate) fn pickup_label(id: &str) -> Option<&'static str> {
+    match id {
+        CONTACT => Some("Pickup Upgrade"),
+        ADVANCED_CONTACT => Some("Advanced Pickup Upgrade"),
+        _ => None,
+    }
+}
+
+fn active(data: &Compound) -> impl Iterator<Item = (f64, usize, &Compound)> {
+    stack_upgrades::installed(data).iter().filter_map(|entry| {
+        let Value::Compound(upgrade) = entry else {
+            return None;
+        };
+        let id = filters::item_id(upgrade)?;
+        let radius = match id {
+            BASIC => 3.0,
+            ADVANCED => 5.0,
+            _ => return None,
+        };
+        let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
+        if settings.get("enabled") == Some(&Value::Byte(0)) {
+            return None;
+        }
+        Some((radius, filters::slot_count(id)?, settings))
+    })
+}
+
+fn item_magnets(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Compound)> {
+    active(inventory.entity_data())
+        .filter(|(_, _, settings)| settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)))
+}
+
+fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Compound)> {
     stack_upgrades::installed(inventory.entity_data())
         .iter()
         .filter_map(|entry| {
@@ -82,19 +128,29 @@ fn active(inventory: &Inventory) -> impl Iterator<Item = (f64, usize, &Compound)
                 return None;
             };
             let id = filters::item_id(upgrade)?;
-            let radius = match id {
-                BASIC => 3.0,
-                ADVANCED => 5.0,
-                _ => return None,
-            };
+            pickup_label(id)?;
             let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
-            if settings.get("enabled") == Some(&Value::Byte(0))
-                || settings.get(PICKUP_ITEMS) == Some(&Value::Byte(0))
-            {
-                return None;
-            }
-            Some((radius, filters::slot_count(id)?, settings))
+            (settings.get("enabled") != Some(&Value::Byte(0)))
+                .then_some((filters::slot_count(id)?, settings))
         })
+}
+
+pub(crate) fn xp_radius(data: &Compound) -> Option<f64> {
+    active(data)
+        .filter(|(_, _, settings)| settings.get(PICKUP_XP) != Some(&Value::Byte(0)))
+        .map(|(radius, ..)| radius)
+        .reduce(f64::max)
+}
+
+fn remote_allowed(entity: Entity<'_>) -> bool {
+    !(entity.has_scoreboard_tag("PreventRemoteMovement")
+        || entity
+            .data("sophisticatedcore:prevent_remote_movement")
+            .is_some())
+        || entity.has_scoreboard_tag("AllowMachineRemoteMovement")
+        || entity
+            .data("sophisticatedcore:allow_machine_remote_movement")
+            .is_some()
 }
 
 pub(crate) fn changed(world: World<'_>, position: Pos) {
@@ -103,20 +159,30 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         return;
     };
     let schedule = all.entry(world.id()).or_default();
+    schedule.contacts.remove(&position);
     if let Some(container) = container {
         if container.position != position {
-            schedule.remove(&position);
+            schedule.magnets.remove(&position);
         }
-        if container
-            .inventory()
-            .is_some_and(|inventory| active(&inventory).next().is_some())
+        let inventory = container.inventory();
+        if inventory
+            .as_ref()
+            .is_some_and(|inventory| contact_upgrades(inventory).next().is_some())
         {
-            schedule.entry(container.position).or_insert(0);
-        } else {
-            schedule.remove(&container.position);
+            schedule.contacts.insert(position);
         }
+        if inventory
+            .as_ref()
+            .is_some_and(|inventory| item_magnets(inventory).next().is_some())
+        {
+            schedule.magnets.entry(container.position).or_insert(0);
+        } else {
+            schedule.magnets.remove(&container.position);
+        }
+    } else if tanks::magnet_radius(world, position).is_some() {
+        schedule.magnets.entry(position).or_insert(0);
     } else {
-        schedule.remove(&position);
+        schedule.magnets.remove(&position);
     }
 }
 
@@ -126,39 +192,47 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             if let Ok(mut all) = SCHEDULE.lock()
                 && let Some(schedule) = all.get_mut(&world.id())
             {
-                schedule.remove(&event.position);
+                schedule.magnets.remove(&event.position);
+                schedule.contacts.remove(&event.position);
             }
-        } else if storage(event.state).is_some() {
+        } else if [event.state, event.previous]
+            .into_iter()
+            .any(|state| storage(state).is_some() || tanks::is_state(state))
+        {
             changed(world, event.position);
         }
     }
-    let due: Vec<_> = SCHEDULE
+    let (due, contacts) = SCHEDULE
         .lock()
         .ok()
         .and_then(|mut all| {
             let schedule = all.get_mut(&world.id())?;
-            Some(
-                schedule
-                    .iter_mut()
-                    .filter_map(|(&position, next)| {
-                        if *next > now {
-                            return None;
-                        }
-                        *next = now.saturating_add(COOLDOWN_TICKS);
-                        Some(position)
-                    })
-                    .collect(),
-            )
+            let due = schedule
+                .magnets
+                .iter_mut()
+                .filter_map(|(&position, next)| {
+                    if *next > now {
+                        return None;
+                    }
+                    *next = now.saturating_add(COOLDOWN_TICKS);
+                    Some(position)
+                })
+                .collect::<Vec<_>>();
+            Some((due, schedule.contacts.iter().copied().collect::<Vec<_>>()))
         })
         .unwrap_or_default();
     for position in due {
-        match collect(world, position) {
+        let collected = match tanks::magnet_radius(world, position) {
+            Some(radius) => collect_xp(world, position, radius),
+            None => collect_items(world, position),
+        };
+        match collected {
             None => changed(world, position),
             Some(false) => {
                 if let Ok(mut all) = SCHEDULE.lock()
                     && let Some(next) = all
                         .get_mut(&world.id())
-                        .and_then(|schedule| schedule.get_mut(&position))
+                        .and_then(|schedule| schedule.magnets.get_mut(&position))
                 {
                     *next = now.saturating_add(FULL_COOLDOWN_TICKS);
                 }
@@ -166,13 +240,84 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             Some(true) => {}
         }
     }
+    for position in contacts {
+        collect_contacts(world, position);
+    }
 }
 
-fn collect(world: World<'_>, position: Pos) -> Option<bool> {
+fn journal(world: World<'_>, api: &Interfaces, key: Key) -> Option<u64> {
+    match api.saved_data.read(&world, key) {
+        Some(bytes) => Some(u64::from_le_bytes(bytes.try_into().ok()?)),
+        None => api
+            .saved_data
+            .commit(&world, key, &0u64.to_le_bytes())?
+            .then_some(0),
+    }
+}
+
+fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
+    let api = INTERFACES.get()?;
+    let origin = [position.x, position.y, position.z].map(f64::from);
+    let ids = api.ground.query(
+        world,
+        origin.map(|coord| coord - radius),
+        origin.map(|coord| coord + 1.0 + radius),
+        true,
+    );
+    let mut moved = false;
+    for id in ids {
+        let collected = api
+            .entities
+            .with_entity(world, id, |entity| {
+                let transfer = || {
+                    if !remote_allowed(entity) {
+                        return None;
+                    }
+                    let orb = api.effects.experience_orb_snapshot(entity)?;
+                    let Some((expected, replacement, points)) =
+                        tanks::xp_insertion(world, position, orb.total)
+                    else {
+                        return Some(false);
+                    };
+                    let key = *JOURNAL.get()?;
+                    let before = journal(world, api, key)?;
+                    Some(api.ground_transfer.compare_experience(
+                        world,
+                        entity,
+                        BlockEntityEdit {
+                            position,
+                            expected: &expected,
+                            replacement: &replacement,
+                        },
+                        key,
+                        orb,
+                        points,
+                        &before.to_le_bytes(),
+                        &before.checked_add(points)?.to_le_bytes(),
+                    ))
+                };
+                transfer()
+            })
+            .flatten();
+        moved |= collected == Some(true);
+        if collected == Some(false) {
+            if moved {
+                tanks::refresh_contents(world, position);
+            }
+            return Some(false);
+        }
+    }
+    if moved {
+        tanks::refresh_contents(world, position);
+    }
+    Some(true)
+}
+
+fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     let api = INTERFACES.get()?;
     let container = Container::load(world, position)?;
     let inventory = container.inventory()?;
-    let radius = active(&inventory)
+    let radius = item_magnets(&inventory)
         .map(|(radius, ..)| radius)
         .reduce(f64::max)?;
     let origin = [
@@ -198,116 +343,118 @@ fn collect(world: World<'_>, position: Pos) -> Option<bool> {
     if empty {
         return Some(true);
     }
-    let key = *JOURNAL.get()?;
-    let mut journal = match api.saved_data.read(&world, key) {
-        Some(bytes) => u64::from_le_bytes(bytes.try_into().ok()?),
-        None => api
-            .saved_data
-            .commit(&world, key, &0u64.to_le_bytes())?
-            .then_some(0)?,
-    };
     let mut moved = false;
     for id in ids {
         moved |= api
             .entities
             .with_entity(world, id, |item| {
-                let mut result = || {
-                    let current = Container::load(world, position)?;
-                    let inventory = current.inventory()?;
-                    let stacks = API.get()?.stacks;
-                    let raw = stacks.entity_stack(item)?;
-                    let stack = decode_stack(&raw)?;
-                    let stack_id = filters::item_id(&stack)?;
-                    let info = stacks.info(&raw)?;
-                    let prevented = item.has_scoreboard_tag("PreventRemoteMovement")
-                        || item
-                            .data("sophisticatedcore:prevent_remote_movement")
-                            .is_some();
-                    let allowed = item.has_scoreboard_tag("AllowMachineRemoteMovement")
-                        || item
-                            .data("sophisticatedcore:allow_machine_remote_movement")
-                            .is_some();
-                    if prevented && !allowed
-                        || api.ground.pickup_delay(item)? == i32::from(i16::MAX)
-                    {
-                        return None;
-                    }
-                    if !active(&inventory).any(|(range, slots, settings)| {
+                if !remote_allowed(item)
+                    || !api
+                        .ground
+                        .pickup_delay(item)
+                        .is_some_and(|delay| delay != i32::from(i16::MAX))
+                {
+                    return false;
+                }
+                collect_item(world, position, item, |inventory, stack, stack_id| {
+                    item_magnets(inventory).any(|(range, slots, settings)| {
                         (range == radius || near.as_ref().is_some_and(|near| near.contains(&id)))
-                            && filters::matches_filter(
-                                slots, settings, &inventory, &stack, stack_id,
-                            )
-                    }) {
-                        return None;
-                    }
-                    let template = crate::limited::remainder(&raw, 1)?;
-                    for (target, saved) in std::iter::once((current.position, &current.snapshot))
-                        .chain(
-                            current
-                                .other
-                                .iter()
-                                .map(|(position, saved)| (*position, saved)),
-                        )
-                    {
-                        let mut destination = Inventory::read(&saved.nbt, current.storage.slots)?;
-                        let mut stored = false;
-                        let accepted = (0..info.count)
-                            .take_while(|_| {
-                                match insert(current.storage, &mut destination, &template) {
-                                    Some(voiding::Insertion::Stored(_)) => {
-                                        stored = true;
-                                        true
-                                    }
-                                    Some(voiding::Insertion::Voided) => true,
-                                    None => false,
-                                }
-                            })
-                            .count() as u32;
-                        if accepted == 0 {
-                            continue;
-                        }
-                        if stored {
-                            compacting::on_insert(
-                                world,
-                                current.storage,
-                                &mut destination,
-                                &template,
-                                false,
-                            );
-                        }
-                        let replacement = destination.encode()?;
-                        // The placed-item journal requires an archive transition with the ground and block edits.
-                        let next = journal.checked_add(u64::from(accepted))?;
-                        if api.ground_transfer.compare_item(
-                            world,
-                            item,
-                            BlockEntityEdit {
-                                position: target,
-                                expected: saved,
-                                replacement: &replacement,
-                            },
-                            key,
-                            &raw,
-                            accepted,
-                            &journal.to_le_bytes(),
-                            &next.to_le_bytes(),
-                        ) {
-                            journal = next;
-                            current.update_comparators(world);
-                            pages::schedule_refresh(world, current.position);
-                            if current.storage.is_limited() {
-                                crate::limited_visual::changed(world, current.position);
-                            }
-                            return Some(true);
-                        }
-                    }
-                    Some(false)
-                };
-                result().unwrap_or(false)
+                            && filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                    })
+                }) == Some(true)
             })
             .unwrap_or(false);
     }
     Some(empty || moved)
+}
+
+fn collect_contacts(world: World<'_>, position: Pos) {
+    let Some(api) = INTERFACES.get() else { return };
+    let min = [position.x, position.y, position.z].map(f64::from);
+    let mut max = min.map(|coord| coord + 1.0);
+    // The native inside callback misses item entities resting on the top face.
+    max[1] += CONTACT_EPSILON;
+    for id in api.ground.query(world, min, max, false) {
+        api.entities.with_entity(world, id, |item| {
+            collect_item(world, position, item, |inventory, stack, stack_id| {
+                contact_upgrades(inventory).any(|(slots, settings)| {
+                    filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                })
+            })
+        });
+    }
+}
+
+fn collect_item(
+    world: World<'_>,
+    position: Pos,
+    item: Entity<'_>,
+    admits: impl FnOnce(&Inventory, &Compound, &str) -> bool,
+) -> Option<bool> {
+    let api = INTERFACES.get()?;
+    let stacks = API.get()?.stacks;
+    let raw = stacks.entity_stack(item)?;
+    let current = Container::load(world, position)?;
+    let inventory = current.inventory()?;
+    let stack = decode_stack(&raw)?;
+    if !admits(&inventory, &stack, filters::item_id(&stack)?) {
+        return Some(false);
+    }
+    let template = crate::limited::remainder(&raw, 1)?;
+    let count = stacks.info(&raw)?.count;
+    for (target, saved) in std::iter::once((current.position, &current.snapshot)).chain(
+        current
+            .other
+            .iter()
+            .map(|(position, saved)| (*position, saved)),
+    ) {
+        let mut destination = Inventory::read(&saved.nbt, current.storage.slots)?;
+        let mut stored = false;
+        let accepted = (0..count)
+            .take_while(
+                |_| match insert(current.storage, &mut destination, &template) {
+                    Some(voiding::Insertion::Stored(_)) => {
+                        stored = true;
+                        true
+                    }
+                    Some(voiding::Insertion::Voided) => true,
+                    None => false,
+                },
+            )
+            .count() as u32;
+        if accepted == 0 {
+            continue;
+        }
+        if stored {
+            compacting::on_insert(world, current.storage, &mut destination, &template, false);
+        }
+        let replacement = destination.encode()?;
+        let key = *JOURNAL.get()?;
+        let journal = journal(world, api, key)?;
+        let next = journal.checked_add(u64::from(accepted))?;
+        if api.ground_transfer.compare_item(
+            world,
+            item,
+            BlockEntityEdit {
+                position: target,
+                expected: saved,
+                replacement: &replacement,
+            },
+            key,
+            &raw,
+            accepted,
+            &journal.to_le_bytes(),
+            &next.to_le_bytes(),
+        ) {
+            current.update_comparators(world);
+            pages::schedule_refresh(world, current.position);
+            if current.storage.is_limited() {
+                crate::limited_visual::changed(world, current.position);
+            }
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn insert(

@@ -1,0 +1,17 @@
+# Before starting, put {"catapultCobbleDestruction":1453} into
+# <run dir>/config/siege-weapons/server.json and omit -Fresh.
+# A stone on a blast ray more than 121 blocks from the impact is destroyed.
+mods target/mods/siege-weapons.mmc
+start
+cmd forceload add 1028 1028
+cmd forceload add 1150 1020
+await-cmd 60 ^Test passed$ && execute if loaded 1028 301 1028 if loaded 1150 293 1020
+cmd gamerule minecraft:mob_griefing true
+cmd setblock 1028 301 1028 minecraft:stone
+await 15 Changed the block
+cmd setblock 1150 293 1020 minecraft:stone
+await-cmd 15 ^Test passed$ && execute if block 1150 293 1020 minecraft:stone
+cmd summon siegeweapons:catapult_projectile 1028.5 303 1028.5
+await 15 Summoned.*siegeweapons:catapult_projectile
+await-cmd 80 ^Test passed$ && execute if block 1150 293 1020 minecraft:air
+stop

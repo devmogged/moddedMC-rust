@@ -1,13 +1,16 @@
-//! Save-global, fixed-prefix shards. Each menu transaction writes one key.
+//! Save-global UUID sections. Each menu transaction writes one registered key.
 use crate::state::{Archive, valid_id};
 use serde::{Deserialize, Serialize};
 
-pub const COUNT: usize = 64;
+pub const PREVIOUS_COUNT: usize = 64;
+pub const COUNT: usize = 256;
 const SHIFT: u32 = 56;
 pub const MAX_ID: i64 = (1_i64 << SHIFT) - 1;
-const VERSION: i32 = 2;
+const VERSION: i32 = 3;
 const MIGRATED: &[u8] = b"lootr:inventories/v2/migrated";
-const MANIFEST_PREFIX: &[u8] = b"lootr:inventories/v2/manifest\0";
+const MIGRATED_SECTION: &[u8] = b"lootr:inventories/v3/migrated";
+const PREVIOUS_MANIFEST: &[u8] = b"lootr:inventories/v2/manifest\0";
+const MANIFEST_PREFIX: &[u8] = b"lootr:inventories/v3/manifest\0";
 
 /// Detect accidental replacement or corruption of the immutable legacy
 /// source during partial migration. Older manifests lack this extension.
@@ -28,12 +31,53 @@ impl LegacyStamp {
     }
 }
 
-/// A durable directory distinguishes untouched shards from lost initialized
-/// shards. Writes are ordered shard -> directory -> legacy marker.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+struct Sections([u64; 4]);
+
+impl Sections {
+    fn decode(payload: &mut &[u8]) -> Option<Self> {
+        let mut words = [0; 4];
+        for word in &mut words {
+            *word = word_at(payload)?;
+        }
+        Some(Self(words))
+    }
+
+    fn encode(self, out: &mut Vec<u8>) {
+        for word in self.0 {
+            out.extend(word.to_be_bytes());
+        }
+    }
+
+    fn contains(self, index: usize) -> bool {
+        self.0[index / PREVIOUS_COUNT] & (1 << (index % PREVIOUS_COUNT)) != 0
+    }
+
+    fn insert(&mut self, index: usize) {
+        self.0[index / PREVIOUS_COUNT] |= 1 << (index % PREVIOUS_COUNT);
+    }
+
+    fn contains_all(self, required: Self) -> bool {
+        self.0
+            .into_iter()
+            .zip(required.0)
+            .all(|(own, need)| own & need == need)
+    }
+}
+
+fn word_at(payload: &mut &[u8]) -> Option<u64> {
+    let (word, rest) = payload.split_at_checked(8)?;
+    *payload = rest;
+    Some(u64::from_be_bytes(word.try_into().ok()?))
+}
+
+/// A durable directory distinguishes untouched sections from lost initialized
+/// sections. Writes are ordered section -> directory -> migration markers.
 #[derive(Clone, Copy, Default)]
 struct Manifest {
-    required: u64,
-    initialized: u64,
+    required: Sections,
+    initialized: Sections,
+    previous: u64,
     legacy_high_water: i64,
     compacted: bool,
     stamp: Option<LegacyStamp>,
@@ -41,20 +85,18 @@ struct Manifest {
 
 impl Manifest {
     fn decode(bytes: &[u8]) -> Option<Self> {
-        let payload = bytes.strip_prefix(MANIFEST_PREFIX)?;
-        let (required, payload) = payload.split_at_checked(8)?;
-        let required = u64::from_be_bytes(required.try_into().ok()?);
-        let (initialized, payload) = payload.split_at_checked(8)?;
-        let initialized = u64::from_be_bytes(initialized.try_into().ok()?);
-        let (high_water, payload) = payload.split_at_checked(8)?;
-        let legacy_high_water = i64::from_be_bytes(high_water.try_into().ok()?);
-        if !(0..=MAX_ID).contains(&legacy_high_water) {
+        let mut payload = bytes.strip_prefix(MANIFEST_PREFIX)?;
+        let required = Sections::decode(&mut payload)?;
+        let initialized = Sections::decode(&mut payload)?;
+        let previous = word_at(&mut payload)?;
+        let legacy_high_water = i64::try_from(word_at(&mut payload)?).ok()?;
+        if legacy_high_water > MAX_ID {
             return None;
         }
         let (compacted, extension) = payload.split_at_checked(1)?;
         let compacted = match compacted {
             [0] => false,
-            [1] if initialized & required == required => true,
+            [1] if initialized.contains_all(required) => true,
             _ => return None,
         };
         let stamp = if extension.is_empty() {
@@ -64,7 +106,7 @@ impl Manifest {
             let len = u64::from_be_bytes(len.try_into().ok()?);
             let crc = u32::from_be_bytes(crc.try_into().ok()?);
             if len > moddedmc_api::abi::MAX_SAVED_DATA_BYTES as u64
-                || (len == 0 && (crc != 0 || required != 0 || legacy_high_water != 0))
+                || (len == 0 && (crc != 0 || (previous == 0 && legacy_high_water != 0)))
             {
                 return None;
             }
@@ -73,6 +115,7 @@ impl Manifest {
         Some(Self {
             required,
             initialized,
+            previous,
             legacy_high_water,
             compacted,
             stamp,
@@ -81,8 +124,9 @@ impl Manifest {
 
     fn encode(self) -> Vec<u8> {
         let mut bytes = MANIFEST_PREFIX.to_vec();
-        bytes.extend(self.required.to_be_bytes());
-        bytes.extend(self.initialized.to_be_bytes());
+        self.required.encode(&mut bytes);
+        self.initialized.encode(&mut bytes);
+        bytes.extend(self.previous.to_be_bytes());
         bytes.extend(self.legacy_high_water.to_be_bytes());
         bytes.push(u8::from(self.compacted));
         if let Some(stamp) = self.stamp {
@@ -93,37 +137,70 @@ impl Manifest {
     }
 
     fn contains(self, index: usize) -> bool {
-        self.initialized & (1_u64 << index) != 0
+        self.initialized.contains(index)
     }
 
     fn requires_legacy(self, index: usize) -> bool {
-        self.required & (1_u64 << index) != 0
+        self.required.contains(index)
+    }
+
+    fn previous_bank(self, index: usize) -> bool {
+        self.previous & (1 << (index % PREVIOUS_COUNT)) != 0
     }
 
     fn ready_to_compact(self) -> bool {
-        self.initialized & self.required == self.required
+        self.initialized.contains_all(self.required)
+    }
+
+    fn bank_ready(self, store: &dyn Store, bank: usize) -> bool {
+        (bank..COUNT).step_by(PREVIOUS_COUNT).all(|index| {
+            !self.requires_legacy(index)
+                || (self.contains(index) && self.read_shard(store, index).is_some())
+        })
     }
 
     fn from_legacy(legacy: &Archive) -> Option<Self> {
-        let mut required = 0;
-        for id in legacy.container_ids() {
-            required |= 1_u64 << shard_for(id)?;
-        }
-        Some(Self {
-            required,
+        Self::from_sources(legacy, 0, [])
+    }
+
+    fn from_sources(
+        legacy: &Archive,
+        previous: u64,
+        banks: impl IntoIterator<Item = Shard>,
+    ) -> Option<Self> {
+        let mut manifest = Self {
+            previous,
             legacy_high_water: legacy.high_water(),
             ..Self::default()
-        })
+        };
+        for id in legacy.container_ids() {
+            let index = shard_for(id)?;
+            if !manifest.previous_bank(index) {
+                manifest.required.insert(index);
+            }
+        }
+        for old in banks {
+            manifest.legacy_high_water = manifest.legacy_high_water.max(old.archive.high_water());
+            for id in old.archive.container_ids() {
+                manifest.required.insert(shard_for(id)?);
+            }
+            if !old.progression.is_empty() {
+                manifest.required.insert(usize::try_from(old.index).ok()?);
+            }
+        }
+        Some(manifest)
     }
 
     fn matches_legacy(self, bytes: Option<&[u8]>, legacy: &Archive) -> bool {
-        Self::from_legacy(legacy).is_some_and(|expected| {
-            expected.required == self.required
-                && expected.legacy_high_water == self.legacy_high_water
-                && self
-                    .stamp
-                    .is_none_or(|stamp| stamp == LegacyStamp::of(bytes))
-        })
+        self.stamp.map_or_else(
+            || {
+                Self::from_legacy(legacy).is_some_and(|expected| {
+                    expected.required == self.required
+                        && expected.legacy_high_water == self.legacy_high_water
+                })
+            },
+            |expected| expected == LegacyStamp::of(bytes),
+        )
     }
 
     fn read_shard(self, store: &dyn Store, index: usize) -> Option<Shard> {
@@ -132,13 +209,35 @@ impl Manifest {
     }
 }
 
+fn previous_directory(store: &dyn Store) -> Option<u64> {
+    let Some(bytes) = store.previous_manifest() else {
+        return Some(0);
+    };
+    let mut payload = bytes.strip_prefix(PREVIOUS_MANIFEST)?;
+    let required = word_at(&mut payload)?;
+    let initialized = word_at(&mut payload)?;
+    let high_water = word_at(&mut payload)?;
+    let (compacted, remainder) = payload.split_at_checked(1)?;
+    if high_water > MAX_ID as u64
+        || !matches!(compacted, [0] | [1])
+        || (compacted == [1] && initialized & required != required)
+        || !matches!(remainder.len(), 0 | 12)
+    {
+        return None;
+    }
+    Some(initialized)
+}
+
 pub fn shard_for(container: &str) -> Option<usize> {
     if !valid_id(container) {
         return None;
     }
-    Some(usize::from(
-        u8::from_str_radix(&container[..2], 16).ok()? >> 2,
-    ))
+    let prefix = usize::from(u8::from_str_radix(&container[..2], 16).ok()?);
+    Some((prefix >> 2) + (prefix & 3) * PREVIOUS_COUNT)
+}
+
+pub(crate) fn section_prefix(index: usize) -> usize {
+    (index % PREVIOUS_COUNT) * 4 + index / PREVIOUS_COUNT
 }
 
 pub fn menu_id(shard: usize, local: i64) -> Option<u64> {
@@ -159,6 +258,8 @@ pub struct Shard {
     version: i32,
     index: i32,
     pub archive: Archive,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub progression: std::collections::BTreeMap<String, crate::progression::Credit>,
 }
 
 impl Shard {
@@ -167,23 +268,38 @@ impl Shard {
             version: VERSION,
             index: index as i32,
             archive,
+            progression: std::collections::BTreeMap::new(),
         }
     }
 
-    fn valid(&self, index: usize) -> bool {
+    fn valid(&self, index: usize, version: i32) -> bool {
         index < COUNT
-            && self.version == VERSION
+            && self.version == version
             && self.index == index as i32
             && self.archive.validate()
-            && self.archive.fits_id_space(MAX_ID)
             && self
-                .archive
-                .all_containers_match(|id| shard_for(id) == Some(index))
+                .progression
+                .iter()
+                .all(|(player, credit)| valid_id(player) && credit.valid())
+            && self.archive.fits_id_space(MAX_ID)
+            && self.archive.all_containers_match(|id| {
+                let section = shard_for(id);
+                if version == VERSION {
+                    section == Some(index)
+                } else {
+                    section.map(|section| section % PREVIOUS_COUNT) == Some(index)
+                }
+            })
     }
 
     pub fn decode(index: usize, bytes: &[u8]) -> Option<Self> {
         let shard: Self = fastnbt::from_bytes(bytes).ok()?;
-        shard.valid(index).then_some(shard)
+        shard.valid(index, VERSION).then_some(shard)
+    }
+
+    fn decode_previous(index: usize, bytes: &[u8]) -> Option<Self> {
+        let shard: Self = fastnbt::from_bytes(bytes).ok()?;
+        shard.valid(index, 2).then_some(shard)
     }
 
     pub fn encode(&self) -> Option<Vec<u8>> {
@@ -200,6 +316,32 @@ pub trait Store {
     fn read(&self, index: usize) -> Option<Vec<u8>>;
     fn write(&mut self, index: usize, bytes: &[u8]) -> bool;
     fn mark_migrated(&mut self, bytes: &[u8]) -> bool;
+    fn previous_manifest(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn read_previous(&self, _index: usize) -> Option<Vec<u8>> {
+        None
+    }
+    fn retire_previous(&mut self, _index: usize, _bytes: &[u8]) -> bool {
+        false
+    }
+}
+
+pub(crate) fn previous_credits(
+    store: &impl Store,
+    owner: &str,
+) -> Option<Vec<crate::progression::Credit>> {
+    let previous = previous_directory(store)?;
+    let mut credits = Vec::new();
+    for index in (0..PREVIOUS_COUNT).filter(|i| previous & (1 << i) != 0) {
+        let bytes = store.read_previous(index)?;
+        if bytes.as_slice() == MIGRATED_SECTION {
+            continue;
+        }
+        let shard = Shard::decode_previous(index, &bytes)?;
+        credits.extend(shard.progression.get(owner).copied());
+    }
+    Some(credits)
 }
 
 /// Clear only published or legacy-bearing shards. The callback commits each
@@ -276,8 +418,29 @@ pub(crate) fn native_claimed(
                     .has_owner_claim(container, owner),
             );
         }
+        store.read(index).is_none().then_some(())?;
+        if !manifest.requires_legacy(index) {
+            return Some(false);
+        }
+    } else {
+        store.read(index).is_none().then_some(())?;
     }
-    store.read(index).is_none().then_some(false)
+    let bank = index % PREVIOUS_COUNT;
+    let previous = previous_directory(store)?;
+    if previous & (1 << bank) != 0 {
+        let bytes = store.read_previous(bank)?;
+        return Some(
+            Shard::decode_previous(bank, &bytes)?
+                .archive
+                .has_owner_claim(container, owner),
+        );
+    }
+    match store.legacy() {
+        Some(bytes) if bytes.as_slice() != MIGRATED => {
+            Some(decode_legacy(&bytes)?.has_owner_claim(container, owner))
+        }
+        _ => Some(false),
+    }
 }
 
 /// Existing initialized shards are authoritative, even when empty. A missing
@@ -300,12 +463,18 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
                 return None;
             }
             let bytes = store.legacy();
+            let previous = previous_directory(store)?;
+            let mut sources = Vec::new();
+            for bank in (0..PREVIOUS_COUNT).filter(|i| previous & (1 << i) != 0) {
+                sources.push(Shard::decode_previous(bank, &store.read_previous(bank)?)?);
+            }
             let legacy = match bytes.as_deref() {
-                Some(bytes) => decode_legacy(bytes)?,
-                None => Archive::default(),
+                Some(bytes) if bytes != MIGRATED => decode_legacy(bytes)?,
+                _ => Archive::default(),
             };
-            let mut manifest = Manifest::from_legacy(&legacy)?;
-            manifest.stamp = Some(LegacyStamp::of(bytes.as_deref()));
+            let mut manifest = Manifest::from_sources(&legacy, previous, sources)?;
+            let retained = bytes.as_deref().filter(|bytes| *bytes != MIGRATED);
+            manifest.stamp = Some(LegacyStamp::of(retained));
             if !store.write_manifest(&manifest.encode()) {
                 return None;
             }
@@ -316,7 +485,11 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
     // Pin an older manifest's source only when it actually needs the
     // legacy archive. It cannot retroactively authenticate historical bytes.
     // Persist the pin before adopting or creating an unpublished shard.
-    if !manifest.contains(index) && manifest.requires_legacy(index) && initial_legacy.is_none() {
+    if !manifest.contains(index)
+        && manifest.requires_legacy(index)
+        && !manifest.previous_bank(index)
+        && initial_legacy.is_none()
+    {
         let bytes = store.legacy()?;
         let legacy = decode_legacy(&bytes)?;
         if !manifest.matches_legacy(Some(&bytes), &legacy) {
@@ -330,15 +503,27 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
         }
         initial_legacy = Some(legacy);
     }
-    let expected_initial = || -> Option<Shard> {
-        let legacy = if manifest.requires_legacy(index) {
-            initial_legacy
-                .as_ref()?
-                .partition(|id| shard_for(id) == Some(index))
+    let expected_initial = |store: &dyn Store| -> Option<Shard> {
+        if !manifest.requires_legacy(index) {
+            return Some(Shard::new(
+                index,
+                Archive::empty_at(manifest.legacy_high_water),
+            ));
+        }
+        let accepts = |id: &str| shard_for(id) == Some(index);
+        let mut shard = if manifest.previous_bank(index) {
+            let bank = index % PREVIOUS_COUNT;
+            let old = Shard::decode_previous(bank, &store.read_previous(bank)?)?;
+            let mut shard = Shard::new(index, old.archive.partition(accepts));
+            if index == bank {
+                shard.progression = old.progression;
+            }
+            shard
         } else {
-            Archive::empty_at(manifest.legacy_high_water)
+            Shard::new(index, initial_legacy.as_ref()?.partition(accepts))
         };
-        Some(Shard::new(index, legacy))
+        shard.archive.raise_high_water(manifest.legacy_high_water);
+        Some(shard)
     };
     let shard = match store.read(index) {
         Some(bytes) => {
@@ -349,14 +534,14 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
             // A shard written before a failed manifest update was never
             // exposed to a menu. Its normalized payload must match the
             // exact initial partition before adoption.
-            if !manifest.contains(index) && shard.encode()? != expected_initial()?.encode()? {
+            if !manifest.contains(index) && shard.encode()? != expected_initial(store)?.encode()? {
                 return None;
             }
             shard
         }
         None if manifest.contains(index) => return None,
         None => {
-            let shard = expected_initial()?;
+            let shard = expected_initial(store)?;
             if !store.write(index, &shard.encode()?) {
                 return None;
             }
@@ -365,20 +550,34 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
     };
     // A failed directory write may leave an initialized but unused shard.
     // Retry the directory write before exposing any claim or new loot.
-    if !manifest.contains(index) {
-        manifest.initialized |= 1_u64 << index;
+    let published = !manifest.contains(index);
+    if published {
+        manifest.initialized.insert(index);
         if !store.write_manifest(&manifest.encode()) {
             return None;
         }
     }
-    // Compact as soon as all legacy-bearing shards are initialized. Empty
-    // shards can still initialize after the legacy payload has been retired.
+    // Release each previous bank once every section it supplies is published.
+    // Holding every bank until the last visited section would duplicate most
+    // of a large existing archive against the host's total save budget.
+    let bank = index % PREVIOUS_COUNT;
+    if published
+        && !manifest.compacted
+        && manifest.previous_bank(bank)
+        && manifest.bank_ready(store, bank)
+    {
+        let _ = retire_bank(store, bank);
+    }
+    // Compact the old global source as soon as all inherited sections exist.
     if manifest.ready_to_compact()
         && !manifest.compacted
         && (0..COUNT)
             .filter(|&i| manifest.contains(i))
             .all(|i| manifest.read_shard(store, i).is_some())
         && retire_legacy(store, manifest)
+        && (0..PREVIOUS_COUNT)
+            .filter(|&bank| manifest.previous_bank(bank))
+            .all(|bank| retire_bank(store, bank))
     {
         // A missing unrelated shard prevents retirement of the legacy backup,
         // not use of this healthy shard. Never regenerate an initialized shard.
@@ -386,6 +585,12 @@ pub fn load_or_init(store: &mut impl Store, index: usize) -> Option<Shard> {
         let _ = store.write_manifest(&manifest.encode());
     }
     Some(shard)
+}
+
+fn retire_bank(store: &mut impl Store, bank: usize) -> bool {
+    store.read_previous(bank).is_some_and(|bytes| {
+        bytes.as_slice() == MIGRATED_SECTION || store.retire_previous(bank, MIGRATED_SECTION)
+    })
 }
 
 /// The marker may already be durable if the following manifest write failed.
@@ -427,9 +632,21 @@ mod tests {
         reject_write: bool,
         reject_manifest: bool,
         reject_marker: bool,
+        previous_manifest: Option<Vec<u8>>,
+        previous_sections: HashMap<usize, Vec<u8>>,
     }
 
     impl Store for Memory {
+        fn previous_manifest(&self) -> Option<Vec<u8>> {
+            self.previous_manifest.clone()
+        }
+        fn read_previous(&self, index: usize) -> Option<Vec<u8>> {
+            self.previous_sections.get(&index).cloned()
+        }
+        fn retire_previous(&mut self, index: usize, bytes: &[u8]) -> bool {
+            self.previous_sections.insert(index, bytes.to_vec());
+            true
+        }
         fn legacy(&self) -> Option<Vec<u8>> {
             self.legacy.clone()
         }
@@ -618,12 +835,60 @@ mod tests {
     }
 
     #[test]
+    fn previous_bank_splits_into_independent_sections_without_reissuing_claims() {
+        let alpha = format!("00{:030x}", 1);
+        let beta = format!("01{:030x}", 1);
+        let a = shard_for(&alpha).unwrap();
+        let b = shard_for(&beta).unwrap();
+        assert_eq!((a, b), (0, 64));
+
+        let mut archive = Archive::default();
+        let first = archive
+            .open(&alpha, [1; 16], 27, || Some(vec![None; 27]))
+            .unwrap();
+        let second = archive
+            .open(&beta, [2; 16], 27, || Some(vec![None; 27]))
+            .unwrap();
+        let mut bank = Shard::new(0, archive);
+        bank.version = 2;
+        let mut directory = PREVIOUS_MANIFEST.to_vec();
+        directory.extend(0_u64.to_be_bytes());
+        directory.extend(1_u64.to_be_bytes());
+        directory.extend(0_i64.to_be_bytes());
+        directory.push(1);
+        let mut store = Memory {
+            legacy: Some(MIGRATED.to_vec()),
+            previous_manifest: Some(directory),
+            previous_sections: HashMap::from([(0, bank.encode().unwrap())]),
+            ..Memory::default()
+        };
+        assert_eq!(native_claimed(&store, b, &beta, [2; 16]), Some(true));
+        let alpha = load_or_init(&mut store, a).unwrap();
+        assert!(alpha.archive.get(first, [1; 16]).is_some());
+        assert!(alpha.archive.get(second, [2; 16]).is_none());
+        assert_ne!(store.read_previous(0).as_deref(), Some(MIGRATED_SECTION));
+        let mut restarted = store.clone();
+        let mut beta_shard = load_or_init(&mut restarted, b).unwrap();
+        assert!(beta_shard.archive.get(second, [2; 16]).is_some());
+        assert_eq!(
+            restarted.read_previous(0).as_deref(),
+            Some(MIGRATED_SECTION)
+        );
+        let next = beta_shard
+            .archive
+            .open(&beta, [3; 16], 27, || Some(vec![None; 27]))
+            .unwrap();
+        assert!(next > second);
+        let mut missing = restarted;
+        missing.shards.remove(&a);
+        assert!(load_or_init(&mut missing, a).is_none());
+    }
+
+    #[test]
     fn routing_and_id_boundaries() {
         for i in 0..COUNT {
-            for suffix in 0..4 {
-                let chest = format!("{:02x}{:030x}", i * 4 + suffix, 1);
-                assert_eq!(shard_for(&chest), Some(i));
-            }
+            let chest = format!("{:02x}{:030x}", section_prefix(i), 1);
+            assert_eq!(shard_for(&chest), Some(i));
             for local in [1, MAX_ID] {
                 assert_eq!(split_menu(menu_id(i, local).unwrap()), Some((i, local)));
             }
@@ -631,7 +896,7 @@ mod tests {
         assert_eq!(menu_id(COUNT, 1), None);
         assert_eq!(menu_id(0, 0), None);
         assert_eq!(menu_id(0, MAX_ID + 1), None);
-        assert_eq!(split_menu(u64::MAX), None);
+        assert_eq!(split_menu(u64::MAX), Some((COUNT - 1, MAX_ID)));
         assert_eq!(shard_for("invalid"), None);
     }
 
@@ -811,13 +1076,18 @@ mod tests {
     #[test]
     fn completion_marker_prevents_legacy_fallback() {
         let (mut store, _, _, _) = fixture();
-        store.reject_marker = true;
-        assert!(load_or_init(&mut store, 0).is_some());
+        let first = shard_for(A).unwrap();
+        let last = shard_for(B).unwrap();
+        assert!(load_or_init(&mut store, first).is_some());
         assert!(load_or_init(&mut store, COUNT - 1).is_some());
+        assert_ne!(store.legacy.as_deref(), Some(MIGRATED));
+
+        store.reject_marker = true;
+        assert!(load_or_init(&mut store, last).is_some());
         assert_ne!(store.legacy.as_deref(), Some(MIGRATED));
         // Retry compaction without re-initializing an existing shard.
         store.reject_marker = false;
-        assert!(load_or_init(&mut store, COUNT - 1).is_some());
+        assert!(load_or_init(&mut store, last).is_some());
         assert_eq!(store.legacy.as_deref(), Some(MIGRATED));
         assert!(
             load_or_init(&mut store, 17)
@@ -826,8 +1096,8 @@ mod tests {
                 .records
                 .is_empty()
         );
-        store.shards.remove(&0);
-        assert!(load_or_init(&mut store, 0).is_none());
+        store.shards.remove(&first);
+        assert!(load_or_init(&mut store, first).is_none());
     }
 
     #[test]
@@ -1113,7 +1383,7 @@ mod tests {
         let mut archive = Archive::default();
         for prefix in 0..COUNT {
             for owner in 0..8u8 {
-                let chest = format!("{:02x}{:030x}", prefix * 4, 1);
+                let chest = format!("{:02x}{:030x}", section_prefix(prefix), 1);
                 archive
                     .open(&chest, [owner; 16], 27, || {
                         let mut slots = vec![None; 27];

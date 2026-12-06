@@ -1,4 +1,4 @@
-# Galley hold/player settlement across both sides of the durable decision.
+# Galley hold/player settlement across both sides of the durable decision with livestock aboard.
 mods target\mods\small-ships.mmc
 start
 botstart captain
@@ -17,9 +17,9 @@ cmd forceload add 1024 1008
 await 15 Marked chunk \[64, 63\]
 cmd forceload add 1024 1024
 await 15 Marked chunk \[64, 64\]
-await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1035 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
 cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
-await 30 Successfully filled 400 block
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1035 minecraft:stone
 cmd fill 1016 299 1016 1035 299 1035 minecraft:water
 await 30 Successfully filled 400 block
 cmd setblock 1025 300 1020 minecraft:stone
@@ -30,7 +30,8 @@ cmd gamemode survival captain
 await 15 Set captain's game mode to Survival Mode
 cmd item replace entity captain hotbar.0 with smallships:oak_galley 1
 await 15 Replaced a slot on captain with \[oak galley\]
-wait 1
+await-cmd 15 Found 1 matching item && clear captain smallships:oak_galley 0
+wait 3
 bot hotbar 0
 bot expect slot 36 minecraft:oak_boat 1
 await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
@@ -38,10 +39,12 @@ bot look 0 35
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
 wait 1
-bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+bot expect entity minecraft:interaction near 1025.5 299.4 1024.3 within 1 count 1
 await 15 \[bot\] expect entity ok
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
+cmd summon minecraft:pig 1025.5 300 1024.3 {NoAI:1b,PersistenceRequired:1b,Tags:["cargo_rider"]}
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
 cmd tp captain 1025.5 300.1 1023.5
 await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
 cmd item replace entity captain hotbar.0 with minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 7
@@ -52,6 +55,8 @@ start-crash host_before_transfer_commit
 botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+wait 5
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
@@ -68,6 +73,8 @@ start-crash host_after_transfer_commit
 botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+wait 5
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
@@ -87,6 +94,8 @@ start
 botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+wait 5
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
@@ -97,10 +106,11 @@ await 15 \[bot\] expect inventory ok slot 0 diamond 7
 bot expect slot 81 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 81 air 0
 bot inventory-click 0 shift-left
+await-cmd 15 Found 7 matching item && clear captain minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 0
+wait 1
 bot expect slot 0 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 0 air 0
 bot inventory-close
-await-cmd 15 Found 7 matching item && clear captain minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 0
 await-cmd 15 Found 7 matching item && clear captain minecraft:diamond 0
 bot quit
 stop
