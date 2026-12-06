@@ -10,6 +10,7 @@ use std::{
 struct Settings {
     super_secret_settings: bool,
     wandering_trader_offers: bool,
+    add_loot_to_chests: bool,
     limit_guster_spawns_to_weather: bool,
     raccoon_steal_from_chests: bool,
     acacia_blossoms_drop_from_leaves: bool,
@@ -77,6 +78,7 @@ impl Default for Settings {
         Self {
             super_secret_settings: false,
             wandering_trader_offers: true,
+            add_loot_to_chests: true,
             limit_guster_spawns_to_weather: true,
             raccoon_steal_from_chests: true,
             acacia_blossoms_drop_from_leaves: true,
@@ -277,6 +279,10 @@ pub fn limit_guster_spawns_to_weather() -> bool {
 
 pub fn raccoon_steal_from_chests() -> bool {
     with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn add_loot_to_chests() -> bool {
+    with_settings(|settings| settings.add_loot_to_chests)
 }
 
 pub fn bananas() -> (bool, u32) {
