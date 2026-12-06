@@ -625,10 +625,10 @@ async fn trim_inactive_chunk(
         return false;
     }
     if bounds.modified_at_or_before != 0
-        && !level
+        && level
             .saved_chunk_timestamp(pos)
             .await
-            .is_some_and(|time| time <= bounds.modified_at_or_before)
+            .is_none_or(|time| time > bounds.modified_at_or_before)
     {
         return false;
     }

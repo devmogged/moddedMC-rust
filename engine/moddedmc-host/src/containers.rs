@@ -43,7 +43,7 @@ use crate::{
 
 mod archive_insert;
 mod ground_insert;
-pub(crate) mod mixed;
+pub mod mixed;
 pub use archive_insert::JOURNALED_TRANSFER;
 pub use archive_insert::extract_to;
 #[cfg(test)]

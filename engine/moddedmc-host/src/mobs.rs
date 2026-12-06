@@ -2056,10 +2056,6 @@ fn prepare_mob_restore(
     Some((mob, saved))
 }
 
-pub(crate) fn durable_mob_type(id: &str) -> bool {
-    vanilla(id).is_some_and(|kind| !kind.attributes.is_empty() && *kind != EntityType::PLAYER)
-}
-
 pub fn restore_from_hand(
     player: &pumpkin_core::entity::player::Player,
     hands: crate::interaction::ItemHands,
@@ -3015,7 +3011,7 @@ pub fn create(
     create_with_uuid(kind, world, position, Uuid::new_v4())
 }
 
-pub(crate) fn create_with_uuid(
+pub fn create_with_uuid(
     kind: &str,
     world: &Arc<World>,
     position: Vector3<f64>,

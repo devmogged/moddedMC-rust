@@ -59,7 +59,7 @@ impl Storage for EntityContentStorage<'_, '_, '_> {
     }
 }
 
-pub(crate) fn into_hopper_entity(
+pub fn into_hopper_entity(
     args: &HopperTransferArgs<'_>,
     destination: &dyn EntityBase,
     source: ContentEntitySettlement,

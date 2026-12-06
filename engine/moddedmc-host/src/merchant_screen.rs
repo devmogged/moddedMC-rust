@@ -167,7 +167,7 @@ impl View {
         let Some(quotes) = Quotes::read(bytes).filter(|_| updated) else {
             return;
         };
-        *revision = quotes.revision.clone();
+        revision.clone_from(&quotes.revision);
         let mut handler = crate::lock(&screen);
         let window = handler.sync_id();
         if let Some(merchant) = handler.as_any_mut().downcast_mut::<MerchantScreenHandler>() {
@@ -182,6 +182,7 @@ unsafe extern "C" fn open(raw: *const abi::MerchantScreenOpen) -> bool {
     let Some(raw) = (unsafe { raw.as_ref() }) else {
         return false;
     };
+    // SAFETY: the descriptor lends the world, player and title through this call.
     let (Some(world), Some(player), title) = (unsafe {
         (
             crate::content::world(raw.world).and_then(crate::content::shared),
@@ -218,8 +219,8 @@ unsafe extern "C" fn open(raw: *const abi::MerchantScreenOpen) -> bool {
         if open.get(&key).is_some_and(|view| view.strong_count() > 0) {
             return false;
         }
-        open.insert(key, Arc::downgrade(&view));
-    }
+        open.insert(key, Arc::downgrade(&view))
+    };
     player.increment_screen_handler_sync_id();
     let window = player.screen_handler_sync_id.load(Ordering::Relaxed);
     let mut handler = MerchantScreenHandler::new(
@@ -240,7 +241,7 @@ unsafe extern "C" fn open(raw: *const abi::MerchantScreenOpen) -> bool {
     }));
     let action = Arc::clone(&view);
     handler.manage_offers(Arc::new(move |player, choice| {
-        action.change(player, choice)
+        action.change(player, choice);
     }));
     let screen: SharedScreenHandler = Arc::new(Mutex::new(handler));
     if view.screen.set(Arc::downgrade(&screen)).is_err() {

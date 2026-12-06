@@ -4592,8 +4592,10 @@ fn durable_actor_compare(
     let pos = actor.chunk_pos.load();
     let rider = if let PayloadKind::ActorRider(edit) = kind {
         let rider = edit.rider;
-        let mutation = rider.try_checkpoint_mutation()?;
-        if !actor.is_alive()
+        if !riders
+            .iter()
+            .any(|(parent, passenger)| *parent == id && std::ptr::eq(passenger.get_entity(), rider))
+            || !actor.is_alive()
             || !rider.is_alive()
             || rider.is_removed()
             || rider.has_passengers()
@@ -4605,7 +4607,7 @@ fn durable_actor_compare(
         {
             return None;
         }
-        Some((edit, mutation))
+        Some(edit)
     } else {
         None
     };
@@ -4685,7 +4687,7 @@ fn durable_actor_compare(
         &edits,
         || actor.is_removed(),
     )?;
-    let rider_state = if let Some((edit, _)) = &rider {
+    let rider_state = if let Some(edit) = rider {
         let current = edit.rider.custom_data.try_lock().ok()?;
         if !actor_matches(&current, PayloadKind::Mob, Some(&edit.state), &[]) {
             return None;

@@ -387,7 +387,7 @@ enum SavedStart {
 static SAVED_STARTS: LazyLock<Mutex<SavedStarts>> = LazyLock::new(Mutex::default);
 static SAVED_START_IO: Semaphore = Semaphore::const_new(SAVED_START_CONCURRENCY);
 
-pub(crate) fn invalidate_saved_starts(world: Uuid, x: i32, z: i32) {
+pub fn invalidate_saved_starts(world: Uuid, x: i32, z: i32) {
     let key = (world, x, z);
     let mut cache = crate::lock(&SAVED_STARTS);
     cache.ready.remove(&key);

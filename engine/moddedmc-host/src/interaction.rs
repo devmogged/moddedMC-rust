@@ -2840,7 +2840,7 @@ unsafe extern "C" fn compare_mob_hand(
     )
 }
 
-pub(crate) fn replacement_hand(
+pub fn replacement_hand(
     player: &Player,
     world: &World,
     stack: abi::StackRef,
@@ -2854,7 +2854,7 @@ pub(crate) fn replacement_hand(
     .then_some(hand)
 }
 
-pub(crate) fn matching_entity_hand(
+pub fn matching_entity_hand(
     player: &Player,
     world: &World,
     stack: abi::StackRef,
@@ -3010,6 +3010,7 @@ unsafe extern "C" fn restore_held_mob(
     };
     // SAFETY: the stack was matched to the live callback and is borrowed here.
     let before = unsafe { (&*stack.cast::<ItemStack>()).clone() };
+    // SAFETY: both descriptors are borrowed for the synchronous call.
     let (kind, saved) = unsafe { (kind.str(), saved.bytes()) };
     crate::mobs::restore_from_hand(player, hands, slot, before, kind, saved, at.0)
 }
