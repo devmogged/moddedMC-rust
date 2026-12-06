@@ -64,16 +64,6 @@ pub(super) fn accept_cursor_clicks(
     Some(matches && screen.accept_cursor_clicks(slots))
 }
 
-pub(super) unsafe extern "C" fn active(raw: abi::WorldRef, kind: u64, inventory: u64) -> bool {
-    // SAFETY: the mod borrows this world for the call.
-    let Some(world) = (unsafe { crate::content::world(raw) }) else {
-        return false;
-    };
-    lock(&VIEWS)
-        .get(&(world.uuid, kind, inventory))
-        .is_some_and(|view| view.strong_count() != 0)
-}
-
 fn view(id: InventoryId) -> View {
     let mut views = lock(&VIEWS);
     views.retain(|_, view| view.strong_count() != 0);

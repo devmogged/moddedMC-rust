@@ -295,7 +295,7 @@ pub(crate) fn refresh(world: World<'_>, position: Pos, state: u32, incarnation: 
     else {
         return;
     };
-    if !runtime.menus.is_active(world, menu, incarnation) {
+    if !runtime.menus.is_open(world, menu, incarnation) {
         return;
     }
     let view = View {

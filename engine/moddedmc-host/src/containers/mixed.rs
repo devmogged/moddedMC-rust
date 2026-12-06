@@ -1,7 +1,7 @@
 //! Exact native inventory deltas paired with registered content entity edits.
 use super::{
     Handler,
-    archive_insert::{self, NativeStorage, fill_trial, insert_trial, items, supported},
+    archive_insert::{self, NativeStorage, insert_delta, insert_trial, items, supported},
 };
 use crate::{
     content::{block_pos, world},
@@ -105,15 +105,15 @@ pub(crate) fn into_hopper_entity(
                 .container
                 .try_update_inventory(&mut |current, trial| {
                     if saved_items != items(current).as_slice()
-                        || fill_trial(
+                        || !insert_delta(
                             &handler,
                             args.hopper_slot,
                             args.expected,
                             args.item,
                             current,
                             trial,
+                            false,
                         )
-                        .is_none()
                     {
                         return false;
                     }
