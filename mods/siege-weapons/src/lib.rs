@@ -38,6 +38,7 @@ use moddedmc_api::{
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
+    text_localization::{self, TextLocalization},
 };
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +86,7 @@ struct Apis {
     table_transactions: moddedmc_api::player_transactions::Transactions,
     bolt_pickup: moddedmc_api::player_transactions::DurableGive,
     lifecycle: Lifecycle,
+    text: TextLocalization,
 }
 
 #[derive(Clone, Copy)]
@@ -144,6 +146,7 @@ impl Mod for SiegeWeapons {
         }
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         let mobs = mobs::require()?;
@@ -193,6 +196,7 @@ impl Mod for SiegeWeapons {
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
+            text: text_localization::require()?,
         });
         Ok(())
     }
@@ -325,6 +329,8 @@ impl Mod for SiegeWeapons {
         apis.content.on_tick(registry, siege_table::tick)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
+        apis.interaction
+            .on_block_item_placed(registry, siege_table::placed)?;
         let _ = RUNTIME.set(Runtime {
             apis,
             actor_kind,
