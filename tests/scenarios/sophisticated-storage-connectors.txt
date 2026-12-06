@@ -1,0 +1,31 @@
+# A connector bridges a controller and a remote barrel through restart.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 98 1020 1031 98 1031 minecraft:stone
+cmd fill 1020 99 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:cherry_storage_connector[opaque=true]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1028 100 1025 sophisticatedstorage:storage_output[opaque=true]
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:gold_ingot 3
+await-cmd 15 ^Test passed$ && execute if data block 1027 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]}
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd setblock 1028 99 1025 minecraft:hopper[facing=down]
+await-cmd 15 ^Test passed$ && execute if data block 1028 99 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:3}]}
+await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[0]
+cmd setblock 1026 100 1025 minecraft:air
+cmd item replace block 1025 101 1025 container.0 with minecraft:iron_ingot
+wait 3
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:1}]}
+await-cmd 5 ^Found no elements matching Items && data get block 1027 100 1025 Items[0]
+reject panicked
+stop
