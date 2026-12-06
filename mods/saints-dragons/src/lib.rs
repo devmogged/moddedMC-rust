@@ -170,7 +170,7 @@ impl Mod for SaintsDragons {
         spawners::require()?;
         content.require_comparator_output()?;
         content.require_block_material()?;
-        content.require_bred_animals()?;
+        content.require_bred_entities()?;
         let _ = CONTENT.set(content);
         combat_volitans::require_burrow_visuals()?;
         let effects = effects::require()?;

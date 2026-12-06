@@ -681,24 +681,27 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
     } else {
         ground_egg_center(mother_at, other)
     };
-    let born = if breeder.name == "nulljaw" {
-        crate::eggs::birth_nulljaw(
+    let child = if breeder.name == "nulljaw" {
+        let Some(child) = crate::eggs::birth_nulljaw(
             world,
             midpoint,
             taming::owner(mob).or_else(|| taming::owner(partner)),
             MOBS.get().and_then(|mobs| mobs.uuid(mother)),
-        )
+        ) else {
+            return;
+        };
+        Some(child)
     } else {
-        crate::eggs::lay(
+        if !crate::eggs::lay(
             world,
             [block(midpoint), block(mother_at)],
             breeder.name,
             taming::owner(mother),
-        )
+        ) {
+            return;
+        }
+        None
     };
-    if !born {
-        return;
-    }
     taming::feed_particles(world, mother, true);
     if let Some(mobs) = MOBS.get() {
         if mobs.boolean_gamerule(world, "minecraft:mob_drops") == Some(true) {
@@ -720,16 +723,19 @@ fn lay(world: World<'_>, mob: Entity<'_>, partner: Entity<'_>, breeder: &Breeder
                             "minecraft:animals_bred",
                             1,
                         );
-                        if let Some(content) = crate::CONTENT.get()
-                            && let Some(kind) = mobs.kind(mob)
-                            && let Some(other_kind) = mobs.kind(partner)
-                        {
-                            content.trigger_bred_animals(
-                                player,
-                                kind,
-                                other_kind,
-                                (breeder.name == "nulljaw").then_some(kind),
-                            );
+                        if let Some(content) = crate::CONTENT.get() {
+                            if let Some(child) = child {
+                                entities.with_entity(world, child, |child| {
+                                    content.trigger_bred_entities(
+                                        player,
+                                        mob,
+                                        partner,
+                                        Some(child),
+                                    );
+                                });
+                            } else {
+                                content.trigger_bred_entities(player, mob, partner, None);
+                            }
                         }
                         awarded
                     }) == Some(Some(true))

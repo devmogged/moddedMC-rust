@@ -2264,6 +2264,7 @@ struct NaturalSpawn {
     max_count: i32,
     location: SpawnLocation,
     carrier_rules: bool,
+    default_ground_placement: bool,
     check: abi::SpawnCheckFn,
 }
 
@@ -2591,7 +2592,9 @@ unsafe extern "C" fn add_spawn(
     };
     let location = match def.location {
         abi::spawn_location::UNRESTRICTED => SpawnLocation::Unrestricted,
-        abi::spawn_location::ON_GROUND => SpawnLocation::OnGround,
+        abi::spawn_location::ON_GROUND | abi::spawn_location::ON_GROUND_DEFAULT_MOB => {
+            SpawnLocation::OnGround
+        }
         abi::spawn_location::IN_WATER => SpawnLocation::InWater,
         abi::spawn_location::IN_LAVA => SpawnLocation::InLava,
         _ => return code::INVALID_DEFINITION,
@@ -2611,6 +2614,7 @@ unsafe extern "C" fn add_spawn(
         max_count: def.max_count,
         location,
         carrier_rules: def.carrier_rules,
+        default_ground_placement: def.location == abi::spawn_location::ON_GROUND_DEFAULT_MOB,
         check,
     });
     code::OK
@@ -2857,6 +2861,7 @@ fn spawn_entries(biome: &'static Biome, category: &'static MobCategory) -> Arc<[
                         min_count,
                         max_count,
                         carrier_rules: spawn.carrier_rules,
+                        default_ground_placement: spawn.default_ground_placement,
                     })
                 })
                 .collect::<Vec<_>>();

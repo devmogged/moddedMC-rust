@@ -115,6 +115,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_potted_plant,
     set_state_map_color,
     set_axe_stripped,
+    trigger_bred_entities,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -9026,6 +9027,30 @@ unsafe extern "C" fn trigger_bred_animals(
         partner_type: partner.to_owned(),
         child_type: (!child.is_empty()).then(|| child.to_owned()),
     });
+    true
+}
+
+unsafe extern "C" fn trigger_bred_entities(
+    player: abi::EntityRef,
+    parent: abi::EntityRef,
+    partner: abi::EntityRef,
+    child: abi::EntityRef,
+) -> bool {
+    // SAFETY: all non-null handles are borrowed for the duration of the call.
+    let (Some(player), Some(parent), Some(partner), child_entity) = (unsafe {
+        (
+            entity(player).and_then(EntityBase::get_player),
+            entity(parent),
+            entity(partner),
+            entity(child),
+        )
+    }) else {
+        return false;
+    };
+    if !child.is_null() && child_entity.is_none() {
+        return false;
+    }
+    player.trigger_bred_animals(parent, partner, child_entity);
     true
 }
 

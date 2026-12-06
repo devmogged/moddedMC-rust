@@ -1725,6 +1725,13 @@ pub struct ContentV1 {
     pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
     /// Bind a native axe stripping target to a staged block.
     pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
+    /// Evaluate breeding criteria with live participants. A null child represents egg-laying.
+    pub trigger_bred_entities: unsafe extern "C" fn(
+        player: EntityRef,
+        parent: EntityRef,
+        partner: EntityRef,
+        child: EntityRef,
+    ) -> bool,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -6045,6 +6052,8 @@ pub mod spawn_location {
     pub const ON_GROUND: u8 = 1;
     pub const IN_WATER: u8 = 2;
     pub const IN_LAVA: u8 = 3;
+    /// ON_GROUND with the default terrain rules of a newly registered, non-immune type.
+    pub const ON_GROUND_DEFAULT_MOB: u8 = 4;
 }
 
 /// One entry of the biome spawn pools.

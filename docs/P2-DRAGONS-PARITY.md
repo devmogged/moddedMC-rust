@@ -1302,8 +1302,11 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 10. **Spawning, Crucible and advancement context** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Cindervane counts enabled creature entries from other mods along with vanilla entries. The
     Crucible exposes the eleven unsided slots and their stack counts to cross-mod queries.
-    Transfers still use the host's one-item transaction. Remaining server work includes custom-entity
-    versus carrier placement and breeding predicate context beyond entity type and age.
+    Ground spawn entries use the default custom mob's terrain rules and chunk-generation heightmap,
+    with the registered body dimensions used for clearance. Breeding criteria now receive live parents
+    and the juvenile when Nulljaw gives birth, preserving custom identity and the host's supported
+    position and equipment checks. The focused native regressions and integrated use need validation.
+    Crucible transfers still use the host's one-item transaction.
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts

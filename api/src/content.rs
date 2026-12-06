@@ -1497,6 +1497,42 @@ impl Content {
         }
     }
 
+    /// Require breeding criteria with live participant context.
+    pub fn require_bred_entities(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_entities))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.trigger_bred_entities",
+                version: 1,
+            })
+    }
+
+    /// Evaluate breeding criteria with two adults and an optional live juvenile.
+    pub fn trigger_bred_entities(
+        self,
+        player: crate::entities::Entity<'_>,
+        parent: crate::entities::Entity<'_>,
+        partner: crate::entities::Entity<'_>,
+        child: Option<crate::entities::Entity<'_>>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_entities))
+        else {
+            return false;
+        };
+        // SAFETY: the table slot is size checked and all handles are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).trigger_bred_entities).read())(
+                player.raw(),
+                parent.raw(),
+                partner.raw(),
+                child.map_or(std::ptr::null(), |child| child.raw()),
+            )
+        }
+    }
+
     /// Require model tint registration before staging blocks.
     pub fn require_model_tint(self) -> Result<(), InterfaceUnavailable> {
         self.0

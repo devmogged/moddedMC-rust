@@ -19,7 +19,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 6,
         min_count: 1,
         max_count: 2,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
     Spawn {
@@ -39,7 +39,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 6,
         min_count: 1,
         max_count: 1,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
     Spawn {
@@ -49,7 +49,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 8,
         min_count: 1,
         max_count: 2,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
     Spawn {
@@ -59,7 +59,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 6,
         min_count: 1,
         max_count: 1,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
     // `Nulljaw.canSpawnHere`: monster darkness without the spider's additional floor rule.
@@ -91,7 +91,7 @@ const SPAWNS: &[Spawn<'static>] = &[
         weight: 10,
         min_count: 1,
         max_count: 2,
-        location: SpawnLocation::OnGround,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
 ];
