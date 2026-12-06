@@ -21,7 +21,7 @@ use crate::{
     links, shulkers,
 };
 
-const ID: &str = "sophisticatedstorage:controller";
+pub(crate) const ID: &str = "sophisticatedstorage:controller";
 const RANGE: u32 = 15;
 const DOUBLE_CLICK_TICKS: i64 = 10;
 const OFF_HAND_SLOT: u32 = 40;
@@ -102,7 +102,7 @@ fn neighbors(center: Pos) -> impl Iterator<Item = (Pos, bool)> {
     (0..DIRECTIONS.len()).map(move |direction| (relative(center, direction), true))
 }
 
-fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
+pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
     // shortcut: adjacent storage has one controller per network until automatic ownership is persisted.
     let mut seen = HashSet::from([origin]);
     let mut queue = neighbors(origin).collect::<VecDeque<_>>();
