@@ -66,6 +66,22 @@ Fluid defaults: seed oil viscosity 2000, density 1400; bioethanol viscosity
 2500, density 1600. Both have level decrease 2, tick rate 15, slope find
 distance 6, explosion resistance 100, one bucket per item stack.
 
+## Current main checkpoint — 2026-12-06
+
+The owner-approved logical block-state limit for this issue is 410 (issue
+comment 7439420953); this does not change stock-client carrier capacity or
+the ABI. The bioethanol native world-fluid implementation and its native and
+26.3 client scenarios are in PR #1955, now rebased onto current `main`. The
+current README reflects both native fluids and the 410-state budget.
+The first current-main changed-package check attempt exited 75 after all
+three build slots stayed busy for three minutes. A second attempt acquired a
+slot, but `scripts/check.ps1 -Changed` selected the entire workspace because
+it classifies `tests/client/createaddition-bioethanol-world.txt` as shared or
+unclassified. I interrupted that fallback before Cargo started; no current-main
+check or scenario is claimed. The native/client evidence below predates this
+rebase; exact integrated reruns and the required Check remain pending. Do not
+treat the prior-base evidence as current-main acceptance.
+
 ## Acceptance checklist
 
 - [x] Native kinetic service with cross-DLL world scenario and restart (PR #73).
@@ -81,7 +97,7 @@ distance 6, explosion resistance 100, one bucket per item stack.
 - [ ] Liquid burner, fuel recipes, heat and fluid storage, both fluid types.
 - [ ] Cakes, barbed wire, sandpaper, biomass fuel, digital adapter and integrations.
 - [ ] All registered content and required data files; original Java oracle,
-  native scenarios, 400-state budget, and full-pack coexistence.
+  native scenarios, owner-approved 410-state issue budget, and full-pack coexistence.
 
 ## Gameplay checkpoint (in progress)
 
@@ -2400,3 +2416,70 @@ Report and captures: `cache/ca-render-final/evidence/capacitor-gauge-v4/`.
 The subsequent rebase retains the ranged ABI prefix and includes unrelated
 Create Packager/board and Saints Dragons changes; fresh CI is required on
 the rebased branch. The configured client fixture remains open.
+
+Native bioethanol candidate (owner-approved issue state budget 410): the release
+CAFluids registration uses 2500 viscosity, 1600 density, 15-tick updates,
+two levels per step, slope distance six, resistance 100, white tint and no
+source conversion. Both fluids now have their own native source/flow levels
+and retain their existing bucket identities. This adds 16 states, bringing
+the port to 410 under the owner's approved issue-specific budget. The client
+carrier capacity and ABI are unchanged. No engine changes.
+
+Source base `1c6b03bb1`, content.rs blob
+`0432729b169c0e08dd21d1b34bb4a210cc07d869`; scoped changed-package gate
+passed rustfmt, strict Clippy and 102/102 Additions tests. Fresh dev DLL
+SHA256 `34A3D7F7192C7CEF4A0289F2990DB04081699945BF964AC83A94E73E4E6130B5`
+matches the DLL embedded in the candidate package. Resource files were
+unchanged from the previously validated release package and include both
+bioethanol textures. Candidate Additions SHA256
+`753CE7EA80EEA1D4A8B26DEEEDAB5ED59D09E44E62F6513CB54BE0131167EC75`,
+retained compatible Create `92953EC82E14EA922D62D944D864189C8A68AC15992901847DFB6CD542E5674B`,
+retained server `1E9CFC4A30CD629BA346B56160C322B89FC14274745A76854A6966FB92A71EA3`.
+
+Native `ws4-createaddition-bioethanol-world.txt` passed all assertions:
+dispenser exchange, levels 0/2/4/6, distinct seed oil control through restart
+and drainage, no infinite source conversion. Actual-client
+`createaddition-bioethanol-world.txt` v1 passed 50/50 steps, including
+survival placement/recovery, exact levels, source/flow model IDs, both
+resolved textures, white tint and restart. All three screenshots inspected:
+yellow translucent stepped levels before/after restart and dry floor with
+the recovered golden bucket. Continuous sloped surface parity remains
+#1907; restart changed daylight, so the frames are not a pixel comparison.
+Report `cache/ca-render-final/report-bioethanol-world-v1.json`, run
+`789aef8315bc114e3d951e538c165715/run-000001a242b3a409-fcd175240f1c4d00986e9af9b4200b8d`;
+compact evidence `cache/ca-render-final/evidence/bioethanol-world-v1/`.
+This is candidate gameplay evidence, not full-pack coexistence or release
+acceptance.
+
+Candidate refresh at `84cb342be` on `dfa2d0692`: gated SDK 148/148,
+Additions 111/111 and strict Clippy passed. A fresh matching DLL
+`A8CECFE5B5EEAE74314273B3526791B021F6497A800896FC5256BF6279183E94`
+was embedded into Additions package
+`B6376D8DF0DCD3E19ABD5E147488AEF442B070C54E4DA930BC2B45B232BF496E`,
+with both released fluid textures and retained Create
+`A03454624F8238B176B9967A11B24063E79F6CCBA75E3C7DB5ECD0CA9DD6EF0A`.
+The first native refresh used server
+`F17479E9FB984AEB3493B30D9B71B06F5D04D85FB895709DF1A70500A13D8243`
+and failed registration: `missing required interface moddedmc:items version 1`.
+Only Create loaded; the eight fluid assertion failures do not exercise the
+candidate. The item gauge now follows the existing ranged profile ABI field;
+the older retained server is incompatible with that current table layout.
+Failed run `run/additions-bioethanol-dfa2d069-v1/scenario.log`; use a matching
+current integrated server for the discriminating rerun. Cap remains 410/400.
+
+Matching integrated server build (Pumpkin `5390dc5ea8eb3505b17bc058378adce707d8748c`)
+passed on the same source; pack-dev SHA-256
+`FC2893A18C4B8FEE23FB75DB9A4E662AF7AB333773C7838ADF8A333680C71CD0`,
+bot SHA-256 `2D21D8F908D2123E9BCFFB0C5CDDCA8736886299E0DA126793CB8C18D22A2A57`.
+Native v2 passed all assertions, including dispenser placement, exact levels
+0/2/4/6, restart, bucket recovery, complete drainage, separate seed oil and
+non-renewable source behavior. Real-client v2 passed 50/50 on those exact
+server and package artifacts, using harness SHA-256
+`7E6331B92873FD54ED843FAC80322C4E5422A0552411230378070A2AF85924F1`.
+All three captures inspected: translucent yellow stepped fluid, same geometry
+after restart under darker daylight, and empty floor with recovered bucket.
+Report and captures `cache/ca-render-final/evidence/bioethanol-dfa2d069-v2/`.
+Native v3 repeated the pass with retained log
+`run/additions-bioethanol-dfa2d069-v3/scenario.log`.
+This resolves the stale ABI test-artifact failure, not the 410/400 cap or
+shared native-fluid slope rendering limitation (#1907).

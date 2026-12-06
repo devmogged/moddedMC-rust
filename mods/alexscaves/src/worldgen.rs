@@ -29,7 +29,7 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     for id in SURFACE_BLOCKS
         .into_iter()
-        .chain(["alexscaves:galena_iron_ore"])
+        .chain(["alexscaves:galena_iron_ore", "alexscaves:metal_swarf"])
     {
         content.set_block_entityless(registry, id)?;
     }
