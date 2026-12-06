@@ -450,7 +450,7 @@ fn complete_answer(
         None
     };
     let replacement = next.encode();
-    let commit = |archive| {
+    let commit = |archive: Option<moddedmc_api::block_output::ArchiveEdit<'_>>| {
         give.give(
             world,
             player,

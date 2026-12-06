@@ -1718,7 +1718,7 @@ pub(crate) fn library_click(player: &Player<'_>, action: &str) {
                 let (id, revision) = argument.split_once('/')?;
                 let index = find(&routes, id.parse().ok()?)?;
                 let route = &routes.routes[index];
-                if route_revision(route) != revision.parse().ok()? {
+                if route_revision(route) != revision.parse::<u64>().ok()? {
                     show_map(
                         player,
                         world,
