@@ -238,16 +238,20 @@ pub(crate) fn register_activator(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for (path, name) in [
-        ("scrap_metal", "Scrap Metal"),
-        ("scrap_metal_plate", "Scrap Metal Plate"),
+    for (path, name, model) in [
+        ("scrap_metal", "Scrap Metal", "scrap_metal_0"),
+        (
+            "scrap_metal_plate",
+            "Scrap Metal Plate",
+            "scrap_metal_plate",
+        ),
     ] {
         register_block(
             content,
             physics,
             registry,
             (path, name),
-            &[whole_block(path, IRON)],
+            &[whole_block(model, IRON)],
             None,
             SCRAP_METAL,
         )?;
