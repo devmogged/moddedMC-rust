@@ -4,6 +4,7 @@
 # <os>-<arch>.<ext> (windows-x86_64.dll, linux-x86_64.so, macos-aarch64.dylib), plus the crate's
 # resources\data\ and resources\assets\ as data\ and assets\. This script adds the library for the machine it runs on; add other
 # platforms' builds to the zip the same way.
+# Runtime dependencies default to mod-dependencies.psd1. -Dependencies replaces that package's list.
 param(
     [Parameter(Mandatory)] [string] $Crate,
     [string] $OutDir,  # default: target\mods
@@ -38,6 +39,10 @@ $arch = @{ AMD64 = 'x86_64'; ARM64 = 'aarch64' }[$env:PROCESSOR_ARCHITECTURE]
 $library = Join-Path $targetDir "$profile\$($Crate -replace '-', '_').dll"
 
 $metadata = @{ id = $Crate; version = $version; abi = [int]$abi }
+if (!$PSBoundParameters.ContainsKey('Dependencies')) {
+    $declaredDependencies = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'mod-dependencies.psd1')
+    $Dependencies = $declaredDependencies[$Crate]
+}
 $deps = [Collections.Generic.List[string]]::new()
 foreach ($group in $Dependencies) {
     foreach ($entry in $group.Split(',')) {
