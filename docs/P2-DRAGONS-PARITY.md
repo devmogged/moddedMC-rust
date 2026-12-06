@@ -26,8 +26,9 @@ particle, measured from the viewer's block center. Unit coverage checks the
 distance boundary.
 
 Ignivorus magma pillars now send a burst of 64 directional embers on the first
-active tick, at the released height, spread and normal particle range. The port
-uses the shared small-flame substitute for the custom ember sprite.
+active tick at the released height and spread. Asset packs render the released
+full-bright ember sprite with randomized lift, lifetime and size. Asset-free
+packs use small flame.
 Java: `IgnivorusMagmaPillarEntity.java:146-177`. In-game verification remains pending.
 
 Volitans renews the moving breath sound every 800 active ticks while the
@@ -102,6 +103,22 @@ The migration runs in memory. Unit coverage checks precedence and rejection of
 a malformed section. Java: `DragonAttributeConfig.merge` and
 `DragonAttributeConfigLoader.backfillExtraBooleans`. Live reload verification
 remains pending.
+
+Ignivorus bite, roar, body slam, wing swipe, stomp and leap impact now start
+their multipart animation clocks at the corresponding ability event. Wing
+and stomp keep the side selected at admission. Leap queues impact on the
+first close descent or on contact if the descent did not trigger it. The
+server stores simultaneous triggers independently by controller. Java:
+`IgnivorusCollisionState`, `Ignivorus.handleLeapMovement` and the matching
+ability classes. Fireball, Skyfall and some movement clips still use
+sampled state. Live collision and clip verification is pending.
+
+Landing scans start at the released heightmap/reference bound and stop at
+the first solid or fluid cell. The touchdown footprint requires sturdy dry
+support or two layers of source water with no fluid above. Java:
+`DragonFlightSpace.findLandingGround` and `DragonLandingSites.isWaterSurface`.
+Focused unit coverage checks height and fluid admission. Live landing
+scenarios remain pending.
 
 The reference is the official Minecraft 1.20.1 Fabric JAR from [Modrinth](https://modrinth.com/mod/saints-dragons/versions), SHA-256 `1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532`. REA archive evidence `ev_dbd7214a5094dcb802068d8f9430b4c66b34d51a471a6633edef19c6136ff959` identifies the package and enumerates its members. The matching MIT source revision is `13aeb2eb2c820fbd89b519946d4c3a7f563b7ad4`. The user confirmed Leon Saint's permission for this port to use the upstream assets.
 
