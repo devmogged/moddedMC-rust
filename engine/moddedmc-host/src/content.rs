@@ -267,6 +267,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     center_support,
     can_support_center,
     harvest_replant,
+    random_float,
+    random_gaussian,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -279,6 +281,16 @@ unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
 unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
     // SAFETY: the caller borrows the world for this call.
     unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_double)
+}
+
+unsafe extern "C" fn random_float(raw: WorldRef) -> f32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f32::NAN, World::next_gameplay_float)
+}
+
+unsafe extern "C" fn random_gaussian(raw: WorldRef) -> f64 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_gaussian)
 }
 
 unsafe extern "C" fn can_transform_block(raw: WorldRef, pos: Pos, face: u8, stack: Str) -> i32 {
@@ -2016,6 +2028,7 @@ struct Runtime {
 #[derive(Clone, Copy, Default)]
 pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
+    pub projectile_resume: Option<abi::ProjectileResumeFn>,
     pub external_nbt_tick: bool,
     pub protected_break: Option<abi::ProtectedBreakFn>,
     pub replaced: Option<abi::ContentReplaced>,
@@ -5155,6 +5168,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
+            experience: None,
             states,
         });
     }
@@ -8783,6 +8797,9 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     water_contact: entity_water_contact,
     on_item_loss: crate::entities::on_item_loss,
     player_activity: crate::entities::player_activity,
+    combat_random_int: crate::entities::combat_random_int,
+    combat_random_float: crate::entities::combat_random_float,
+    combat_random_gaussian: crate::entities::combat_random_gaussian,
     on_item_explosion_immunity: crate::entities::on_item_explosion_immunity,
     entity_horizontal_collision,
     entity_in_wall,
@@ -9538,6 +9555,7 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
@@ -9740,6 +9758,7 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],

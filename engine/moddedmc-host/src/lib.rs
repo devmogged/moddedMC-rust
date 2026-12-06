@@ -38,6 +38,7 @@ mod fluid_world;
 mod interaction;
 mod interfaces;
 mod inventory_menu;
+mod journaled_projectiles;
 mod live_stats;
 mod load_order;
 mod loaded_volume;
@@ -327,6 +328,9 @@ pub fn attach(server: &Arc<Server>) {
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     interaction::attach_pre_mine(server);
+    let _ = pumpkin_core::entity::projectile::install_controlled_projectile_resume(
+        projectile_world::resume,
+    );
     let _ = pumpkin_core::entity::item::install_item_destroyed_hook(entities::item_destroyed);
     let _ = pumpkin_core::entity::item::install_item_loss_veto(entities::item_loss);
     let _ = pumpkin_core::entity::item::install_item_explosion_immunity(
@@ -902,6 +906,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     if let Some(callback) = on_first_strike {
         effects::register_first_strike(callback);
     }
+    projectile_world::commit_resume(module.id, content_hooks.projectile_resume);
     content::register(mod_idx, definitions, content_items, content_hooks);
     mobs::register(module.id, mobs);
     mobs::register_villager_work(villager_work);

@@ -212,6 +212,39 @@ pub enum Change {
     Update(Progress, bool),
 }
 
+pub(crate) fn with_loaded(mut saved: fastnbt::Value, loaded: bool) -> Option<Vec<u8>> {
+    let fastnbt::Value::Compound(stack) = &mut saved else {
+        return None;
+    };
+    let fastnbt::Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| fastnbt::Value::Compound(std::collections::HashMap::new()))
+    else {
+        return None;
+    };
+    let fastnbt::Value::Compound(data) = components
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| fastnbt::Value::Compound(std::collections::HashMap::new()))
+    else {
+        return None;
+    };
+    if loaded {
+        data.insert(
+            "moddedmc:data".into(),
+            fastnbt::Value::ByteArray(fastnbt::ByteArray::new(vec![crate::LOADED.cast_signed()])),
+        );
+    } else {
+        data.remove("moddedmc:data");
+        if data.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
+        if components.is_empty() {
+            stack.remove("components");
+        }
+    }
+    fastnbt::to_bytes(&saved).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

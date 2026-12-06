@@ -760,7 +760,8 @@ mod layout {
         assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
         assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
-        assert_eq!(size_of::<EnchantmentsV1>(), 32);
+        assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_tag_rule), 32);
+        assert_eq!(size_of::<EnchantmentsV1>(), 40);
         assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
         assert_eq!(size_of::<EnchantmentMetadata>(), 36);
 
@@ -1060,7 +1061,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(size_of::<EntitiesV1>(), 776);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_int), 776);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_float), 784);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 792);
+        assert_eq!(size_of::<EntitiesV1>(), 800);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2065,6 +2069,10 @@ pub struct BlockWorldV1 {
     /// Harvest a loaded crop and reset it to another state of the same block.
     /// Uses the player's live hand, reserves one crop item and enforces block permissions.
     pub harvest_replant: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
+    /// World gameplay RNG in [0, 1) at native float precision.
+    pub random_float: unsafe extern "C" fn(WorldRef) -> f32,
+    /// Standard normal draw from the same world gameplay RNG, including its cached sample.
+    pub random_gaussian: unsafe extern "C" fn(WorldRef) -> f64,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2202,7 +2210,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, harvest_replant) + size_of::<usize>()
+            offset_of!(BlockWorldV1, random_gaussian) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2247,6 +2255,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, center_support), 720);
         assert_eq!(offset_of!(BlockWorldV1, can_support_center), 728);
         assert_eq!(offset_of!(BlockWorldV1, harvest_replant), 736);
+        assert_eq!(offset_of!(BlockWorldV1, random_float), 744);
+        assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 752);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -2774,6 +2784,12 @@ pub struct EntitiesV1 {
         *mut u8,
         *mut i32,
     ) -> i32,
+    /// Draw from the entity's native combat stream. -1 for an invalid bound/handle.
+    pub combat_random_int: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Native [0, 1) draw. NaN for an invalid handle.
+    pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
+    /// Native standard normal draw, with cached pair. NaN for an invalid handle.
+    pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
 }
 
 #[repr(C)]
@@ -5329,6 +5345,75 @@ pub struct BlockFireV1 {
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
 }
 
+pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ControlledProjectileSpawn {
+    pub uuid: [u8; 16],
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+}
+
+#[repr(C)]
+pub struct JournaledProjectileLaunchV1 {
+    pub size: usize,
+    /// Settle the exact staged item-use hand and queue one batch of native
+    /// controlled projectiles owned by the player. False means no decision.
+    pub compare_hand: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        shots: *const ControlledProjectileSpawn,
+        count: usize,
+    ) -> bool,
+}
+
+pub const PROJECTILE_STATE: &str = "moddedmc:projectile_state";
+pub const MAX_PROJECTILE_STATE: usize = 4096;
+pub const MAX_PROJECTILE_BATCH: usize = 255;
+pub type ProjectileResumeFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct StatefulProjectileSpawn {
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+    pub state: Str,
+}
+
+#[repr(C)]
+pub struct ProjectileStateV1 {
+    pub size: usize,
+    /// Stage one resume callback per mod, keyed by its stable mod ID.
+    pub register_resume: unsafe extern "C" fn(Reg, ProjectileResumeFn) -> i32,
+    /// Admit a controlled carrier with an owned save payload, optionally without a shooter.
+    pub spawn: unsafe extern "C" fn(WorldRef, Str, i32, *const StatefulProjectileSpawn) -> i32,
+    /// Replace an admitted carrier's state; the next native save includes the new bytes.
+    pub set_state: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Journal the player hand edit and publish a complete same-chunk projectile batch.
+    pub compare_hand: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        EntityRef,
+        StackRef,
+        Str,
+        Str,
+        *const StatefulProjectileSpawn,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ProjectileStateV1, register_resume) == size_of::<usize>());
+    assert!(std::mem::offset_of!(ProjectileStateV1, compare_hand) == 4 * size_of::<usize>());
+    assert!(size_of::<ProjectileStateV1>() == 5 * size_of::<usize>());
+};
+
 pub const BLOCK_PLACEMENT: &str = "moddedmc:block_placement";
 
 /// Player placement context. The hit coordinates are local to the original clicked block.
@@ -5485,6 +5570,8 @@ pub struct EnchantmentsV1 {
     pub item_enchantability: unsafe extern "C" fn(Str) -> i32,
     /// During registration, add supported (and optionally primary) admission for an owned item.
     pub add_enchantment_support: unsafe extern "C" fn(Reg, Str, Str, bool) -> i32,
+    /// Add an item-scoped live tag rule: item, enchantment namespace, tag prefix, promote support.
+    pub add_enchantment_tag_rule: unsafe extern "C" fn(Reg, Str, Str, Str, bool) -> i32,
 }
 
 /// Vanilla tags merged with every loaded datapack's, by id string so content mods' blocks and
@@ -5875,6 +5962,32 @@ pub struct MobsV1 {
     pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
     /// Native tame flag for the requested class: -1 if inapplicable, 0 wild, 1 tame.
     pub tame_status: unsafe extern "C" fn(EntityRef, u8) -> i32,
+    /// Sweep a leased projectile with explicit target-box inflation (0 through 1).
+    /// Includes native pickable entities and damageable mod actors. No impact effects.
+    pub step_controlled_projectile_with_margin: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f64,
+        *const c_void,
+        ProjectileFilter,
+        *mut ControlledProjectileContact,
+    ) -> i32,
+    /// Dispatch native block behavior for a confirmed impact at the carrier's current position.
+    pub controlled_projectile_block_callback: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Query native owner and world permission for a leased projectile to change a loaded block.
+    pub controlled_projectile_may_interact: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Read-only previous-frame hit before the current contact, bounded by the supplied segment.
+    /// Outputs the world-space hitbox and damage multiplier. Returns the target ID, or -1.
+    pub previous_projectile_hit: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        Vec3,
+        Vec3,
+        *const c_void,
+        ProjectileFilter,
+        *mut Vec3,
+        *mut MultipartRegion,
+    ) -> i32,
 }
 
 pub mod tame_family {
@@ -6456,8 +6569,24 @@ mod mobs_layout {
             offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_controlled_projectile_with_margin),
             offset_of!(MobsV1, tame_status) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, controlled_projectile_block_callback),
+            offset_of!(MobsV1, step_controlled_projectile_with_margin) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, controlled_projectile_may_interact),
+            offset_of!(MobsV1, controlled_projectile_block_callback) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, previous_projectile_hit),
+            offset_of!(MobsV1, controlled_projectile_may_interact) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, previous_projectile_hit) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

@@ -812,6 +812,10 @@ pub enum MobsExtension {
     EggLaying,
     OffspringInitialization,
     ControlledProjectileContact,
+    ControlledProjectileMargin,
+    ControlledProjectileBlockCallback,
+    ControlledProjectileBlockPermission,
+    PreviousProjectileHit,
     EffectProjectileContact,
     ProjectileImpactActions,
     DeathTicks,
@@ -1509,6 +1513,22 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_contact),
                 "moddedmc:mobs.controlled_projectile_contact",
             ),
+            MobsExtension::ControlledProjectileMargin => (
+                std::mem::offset_of!(abi::MobsV1, step_controlled_projectile_with_margin),
+                "moddedmc:mobs.controlled_projectile_margin",
+            ),
+            MobsExtension::ControlledProjectileBlockCallback => (
+                std::mem::offset_of!(abi::MobsV1, controlled_projectile_block_callback),
+                "moddedmc:mobs.controlled_projectile_block_callback",
+            ),
+            MobsExtension::PreviousProjectileHit => (
+                std::mem::offset_of!(abi::MobsV1, previous_projectile_hit),
+                "moddedmc:mobs.previous_projectile_hit",
+            ),
+            MobsExtension::ControlledProjectileBlockPermission => (
+                std::mem::offset_of!(abi::MobsV1, controlled_projectile_may_interact),
+                "moddedmc:mobs.controlled_projectile_may_interact",
+            ),
             MobsExtension::DeathTicks => (
                 std::mem::offset_of!(abi::MobsV1, on_death_tick),
                 "moddedmc:mobs.death_ticks",
@@ -2001,6 +2021,29 @@ impl Mobs {
         block_impact: bool,
         filter: F,
     ) -> Option<ProjectileContact> {
+        self.controlled_contact(projectile, velocity, block_impact, None, filter)
+    }
+
+    /// Sweep a leased projectile against native pickable entities and damageable
+    /// mod actors. Use a zero margin for exact hitboxes. Applies no impact effects.
+    pub fn step_controlled_projectile_with_margin<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        margin: f64,
+        filter: F,
+    ) -> Option<ProjectileContact> {
+        self.controlled_contact(projectile, velocity, false, Some(margin), filter)
+    }
+
+    fn controlled_contact<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        velocity: [f64; 3],
+        block_impact: bool,
+        margin: Option<f64>,
+        filter: F,
+    ) -> Option<ProjectileContact> {
         use std::ffi::c_void;
         unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
             context: *const c_void,
@@ -2012,10 +2055,6 @@ impl Mobs {
                 Entity::borrowed(raw).is_some_and(filter)
             })
         }
-        let api = self.0.upto(std::mem::offset_of!(
-            abi::MobsV1,
-            step_controlled_projectile_contact
-        ))?;
         let mut out = abi::ControlledProjectileContact {
             position: abi::Vec3([0.; 3]),
             target: -1,
@@ -2026,14 +2065,33 @@ impl Mobs {
         };
         // SAFETY: table size checked, filter and output borrowed synchronously.
         let result = unsafe {
-            ((&raw const (*api).step_controlled_projectile_contact).read())(
-                projectile.raw(),
-                abi::Vec3(velocity),
-                (&raw const filter).cast(),
-                accept::<F>,
-                block_impact,
-                &raw mut out,
-            )
+            if let Some(margin) = margin {
+                let api = self.0.upto(std::mem::offset_of!(
+                    abi::MobsV1,
+                    step_controlled_projectile_with_margin
+                ))?;
+                ((&raw const (*api).step_controlled_projectile_with_margin).read())(
+                    projectile.raw(),
+                    abi::Vec3(velocity),
+                    margin,
+                    (&raw const filter).cast(),
+                    accept::<F>,
+                    &raw mut out,
+                )
+            } else {
+                let api = self.0.upto(std::mem::offset_of!(
+                    abi::MobsV1,
+                    step_controlled_projectile_contact
+                ))?;
+                ((&raw const (*api).step_controlled_projectile_contact).read())(
+                    projectile.raw(),
+                    abi::Vec3(velocity),
+                    (&raw const filter).cast(),
+                    accept::<F>,
+                    block_impact,
+                    &raw mut out,
+                )
+            }
         };
         match result {
             0 => Some(ProjectileContact::Miss(out.position.0)),
@@ -2048,6 +2106,91 @@ impl Mobs {
                 multiplier: out.damage_multiplier,
             }),
             _ => None,
+        }
+    }
+
+    /// Dispatch native block behavior after the mod has confirmed a block hit.
+    /// The leased carrier must be at the exact contact point. The caller owns
+    /// the game event, damage and projectile removal.
+    pub fn controlled_projectile_block_callback(
+        self,
+        projectile: Entity<'_>,
+        block: abi::Pos,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            controlled_projectile_block_callback
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is present and the carrier is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).controlled_projectile_block_callback).read())(
+                projectile.raw(),
+                block,
+            )
+        }
+    }
+
+    /// Check the leased carrier's native permission before applying a custom
+    /// block effect. A missing interface, live carrier or loaded cell denies it.
+    pub fn previous_projectile_hit<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+        stop: [f64; 3],
+        filter: F,
+    ) -> Option<(i32, [f64; 3], abi::MultipartRegion)> {
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const std::ffi::c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host borrows the filter for this synchronous call.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("previous projectile collision filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, previous_projectile_hit))?;
+        let mut position = abi::Vec3([0.0; 3]);
+        let mut region = abi::MultipartRegion {
+            min: [0.0; 3],
+            max: [0.0; 3],
+            damage_multiplier: 1.0,
+        };
+        // SAFETY: the table is size checked, the filter and outputs are borrowed.
+        let id = unsafe {
+            ((&raw const (*api).previous_projectile_hit).read())(
+                projectile.raw(),
+                abi::Vec3(from),
+                abi::Vec3(to),
+                abi::Vec3(stop),
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut position,
+                &raw mut region,
+            )
+        };
+        (id >= 0).then_some((id, position.0, region))
+    }
+
+    pub fn controlled_projectile_may_interact(
+        self,
+        projectile: Entity<'_>,
+        block: abi::Pos,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            controlled_projectile_may_interact
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is present and the carrier is borrowed synchronously.
+        unsafe {
+            ((&raw const (*api).controlled_projectile_may_interact).read())(projectile.raw(), block)
         }
     }
 

@@ -657,6 +657,7 @@ pub enum WorldExtension {
     Random,
     SupportFaces,
     HarvestReplant,
+    RandomDistributions,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -926,6 +927,10 @@ impl WorldExtension {
             Self::Random => (
                 std::mem::offset_of!(abi::BlockWorldV1, random_double),
                 "moddedmc:block_world.random_double",
+            ),
+            Self::RandomDistributions => (
+                std::mem::offset_of!(abi::BlockWorldV1, random_gaussian),
+                "moddedmc:block_world.random_gaussian",
             ),
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
@@ -1958,6 +1963,26 @@ impl World<'_> {
         // SAFETY: the appended entries exist and the world is borrowed.
         let value = unsafe { ((&raw const (*self.api.ptr).random_double).read())(self.raw) };
         (0.0..1.0).contains(&value).then_some(value)
+    }
+
+    /// Draw a native uniform float in [0, 1) from the world gameplay stream.
+    pub fn random_float(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, random_float))?;
+        // SAFETY: the field is present and the world is borrowed.
+        let value = unsafe { ((&raw const (*api).random_float).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
+    }
+
+    /// Draw from the native cached standard normal sampler on the same stream.
+    pub fn random_gaussian(self) -> Option<f64> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, random_gaussian))?;
+        // SAFETY: the field is present and the world is borrowed.
+        let value = unsafe { ((&raw const (*api).random_gaussian).read())(self.raw) };
+        value.is_finite().then_some(value)
     }
 
     /// Minimum build Y, including non-vanilla dimension configurations.

@@ -1,4 +1,4 @@
-# A close-range shot breaks a tagged glass pane without affecting the stone behind it.
+# A close-range shot misses a husk just outside its path and breaks the tagged pane behind it.
 mods target\mods\musketmod.mmc
 start
 botstart glass
@@ -10,6 +10,8 @@ cmd fill 1020 100 1020 1030 100 1034 minecraft:stone
 cmd tp glass 1024.5 101 1024.5 0 0
 cmd setblock 1024 102 1027 minecraft:glass_pane
 cmd setblock 1024 102 1028 minecraft:stone
+# Its hitbox starts 0.18 blocks from the shot, inside the old 0.3-block margin.
+cmd summon minecraft:husk 1024.98 101 1026 {NoAI:1b,PersistenceRequired:1b,Tags:["musket_near_miss"]}
 cmd gamemode survival glass
 cmd item replace entity glass hotbar.0 with musketmod:musket_with_scope
 cmd item replace entity glass weapon.offhand with musketmod:cartridge 1
@@ -22,6 +24,7 @@ await-cmd 5 following entity data: \[B; 1B\] && data get entity glass Inventory[
 bot use-item main
 await-cmd 5 Test passed && execute if block 1024 102 1027 minecraft:air if block 1024 102 1028 minecraft:stone
 await-cmd 5 following entity data: 1$ && data get entity glass Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=musket_near_miss,limit=1] Health
 reject (?i)panic|panicked|\[bot\] error:
 bot quit
 stop
