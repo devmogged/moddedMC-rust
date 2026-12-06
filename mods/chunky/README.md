@@ -109,9 +109,10 @@ retained or loaded chunks and refuses to run over a saved generation
 checkpoint. The `inhabited=<min>..<max>` filter uses ticks by default and
 accepts `s`, `m`, `h` and `d`. Use `unmodified=<age>` to require an older
 per-chunk save timestamp. Chunks without a recorded timestamp are skipped
-when that filter is set. Anvil and Linear store per-chunk timestamps.
-Pumpkin's default Pump format lacks them. Trimming without the age filter
-works on Pump.
+when that filter is set. Anvil, Linear and Pump store per-chunk timestamps.
+Existing Pump chunks acquire a timestamp on their next terrain write. An age
+filter skips older records that have never been rewritten, even if neighboring
+chunks in the same region have timestamps.
 
 The optimized server and native package passed `chunky-selection.txt`
 (live border and spawn, unit suffixes, and a 35-position ellipse),
