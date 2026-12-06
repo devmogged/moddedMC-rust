@@ -1508,6 +1508,45 @@ impl Effects {
         }
     }
 
+    pub fn require_block_hit_sound(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, play_block_hit_sound))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.play_block_hit_sound",
+                version: 1,
+            })
+    }
+
+    /// Play the captured state's material hit sound even if the block has since changed.
+    pub fn play_block_hit_sound(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        state: u32,
+        source: u8,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, play_block_hit_sound))
+        else {
+            return false;
+        };
+        // SAFETY: the table field is size checked and the world is borrowed.
+        unsafe {
+            ((&raw const (*api).play_block_hit_sound).read())(
+                world.raw(),
+                abi::Vec3(position),
+                state,
+                source,
+                volume,
+                pitch,
+            )
+        }
+    }
+
     pub fn require_entity_sound(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EffectsV1, play_entity_sound))

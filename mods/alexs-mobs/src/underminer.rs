@@ -1,7 +1,7 @@
 //! Alex's Mobs 1.22.9: EntityUnderminer and its pretend-mining goal.
 use super::{config, random};
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, StructureBounds, World, WorldExtension},
     effects,
     entities::{self, Entity, EntityChange},
@@ -570,7 +570,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             s.stop_mining(random(200));
         }
         goal_phase::TICK => {
-            if let Some((p, _)) = s.target {
+            if let Some((p, state)) = s.target {
                 s.mining_time += 1;
                 let at = center(pos(p));
                 s.mining = distance2(v.position, at) < 6.5;
@@ -595,9 +595,17 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     {
                         eq.swing_living_arm(mob, true);
                     }
-                    if s.mining_time.is_multiple_of(10) {
-                        // The SDK does not expose a block's native hit sound.
-                        sound(world, v.position, "minecraft:block.stone.hit", 1., 1.);
+                    if s.mining_time.is_multiple_of(10)
+                        && let Ok(effects) = effects::require()
+                    {
+                        effects.play_block_hit_sound(
+                            world,
+                            v.position,
+                            state,
+                            abi::SOUND_NEUTRAL,
+                            1.,
+                            1.,
+                        );
                     }
                 } else {
                     ai.walk_to(mob, at, 1.);
@@ -705,6 +713,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_living_actions()?;
     stacks::require()?;
     tags::require()?;
+    effects::require()?.require_block_hit_sound()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
