@@ -56,8 +56,6 @@ fn durable(max: i32, rarity: &str) -> [(String, Value); 4] {
 
 fn register_carvers(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    // shortcut: opening a linked portal needs respawn location, world border,
-    // ticketed cross-dimension entity teleport and portal cooldown operations.
     for (id, display_name, max, rarity) in [
         (CARVER, "Dimensional Carver", 20, "epic"),
         (SHATTERED, "Shattered Dimensional Carver", 4, "rare"),

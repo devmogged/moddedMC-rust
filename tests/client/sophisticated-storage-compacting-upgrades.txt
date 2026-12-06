@@ -1,0 +1,46 @@
+# Open the Compacting Upgrade tab and enable irreversible recipes and GUI compaction.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compacting_upgrade
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compacting_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compacting Upgrade"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:chest"}
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:1b}}}}]}
+expect Test passed
+client screenshot {"name":"storage-compacting-settings"}
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+cmd item replace entity TestClient hotbar.1 with minecraft:clay_ball 4
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:clay"}
+client assert_no_render_errors
+stop

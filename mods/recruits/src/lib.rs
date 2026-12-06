@@ -140,6 +140,7 @@ impl Mod for Recruits {
             EntitiesExtension::EntityEvents,
             EntitiesExtension::DisplayName,
             EntitiesExtension::VillagerPoiRelease,
+            EntitiesExtension::MountedTeleport,
         ] {
             entities.require_extension(extension)?;
         }
