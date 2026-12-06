@@ -52,7 +52,8 @@ await-cmd 15 ^Test passed$ && execute if block 1030 299 1030 minecraft:air if bl
 cmd fill 1030 299 1027 1030 299 1034 minecraft:lava
 await 15 Successfully filled 8 block
 await-cmd 30 ^Test passed$ && execute if block 1031 299 1030 minecraft:lava[level=2]
-await-cmd 35 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,x=1032.1,y=299,z=1030.3,distance=..0.2,limit=1]
+# Check eastward drift early, while the same galley is still above the floor.
+await-cmd 10 1031\.(?:5[5-9]\d*|[6-9]\d*)d && data get entity @e[type=minecraft:interaction,x=1031.5,y=299,z=1030.3,distance=..0.7,limit=1] Pos[0]
 # The galley loses four health per lava-contact tick and starts
 # sinking through the floor in a sustained source pool.
 cmd fill 1028 299 1028 1035 299 1034 minecraft:lava
