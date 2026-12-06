@@ -2362,13 +2362,31 @@ pub static STAGED_ACTOR_SPAWN: abi::StagedActorSpawnV1 = abi::StagedActorSpawnV1
     compare_spawn: compare_staged_actor_spawn,
 };
 
-fn staged_spawn_edit(slot: usize, expected: Str, replacement: Str, creative: bool) -> Option<Edit> {
+pub static STAGED_ACTOR_PAIR: abi::StagedActorSpawnV2 = abi::StagedActorSpawnV2 {
+    size: size_of::<abi::StagedActorSpawnV2>(),
+    compare_spawn_pair: compare_staged_actor_pair,
+};
+
+fn staged_spawn_edit(
+    slot: usize,
+    expected: Str,
+    replacement: Str,
+    creative: bool,
+    allow_durability_outcomes: bool,
+) -> Option<Edit> {
     let expected = crate::stacks::read_exact_stack(expected)?;
+    if allow_durability_outcomes && replacement.len == 0 && !creative {
+        return (expected.item_count == 1 && expected.next_damage_will_break()).then_some(Edit {
+            slot,
+            expected,
+            replacement: ItemStack::EMPTY.clone(),
+        });
+    }
     let replacement = crate::stacks::read_exact_stack(replacement)?;
     (expected.item == replacement.item
         && expected.item_count == replacement.item_count
         && replacement.item_count <= replacement.get_max_stack_size()
-        && (creative || !same(&expected, &replacement)))
+        && (creative || allow_durability_outcomes || !same(&expected, &replacement)))
     .then_some(Edit {
         slot,
         expected,
@@ -2393,16 +2411,61 @@ unsafe extern "C" fn compare_staged_actor_spawn(
     let Some(hands) = crate::interaction::transaction_item_hands(player) else {
         return false;
     };
-    let Some(edit) = hands
-        .active_slot(stack)
-        .and_then(|slot| staged_spawn_edit(slot, expected, replacement, player.is_creative()))
-    else {
+    let Some(edit) = hands.active_slot(stack).and_then(|slot| {
+        staged_spawn_edit(slot, expected, replacement, player.is_creative(), false)
+    }) else {
         return false;
     };
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
     spawn_from_player(&world, player, &[edit], || Some(vec![output]), Some(hands)).is_some()
+}
+
+unsafe extern "C" fn compare_staged_actor_pair(
+    settings: *const [abi::NativeEntitySpawn; 2],
+    player: EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: both spawn descriptors and the player handle are borrowed during the call.
+    let (Some([source, sister]), Some(player)) = (
+        unsafe { settings.as_ref() },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    if source.uuid == sister.uuid {
+        return false;
+    }
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(edit) = hands.active_slot(stack).and_then(|slot| {
+        staged_spawn_edit(slot, expected, replacement, player.is_creative(), true)
+    }) else {
+        return false;
+    };
+    let (Some((world, server, first)), Some((destination, destination_server, second))) = (
+        prepare_journaled_actor(source),
+        prepare_journaled_actor(sister),
+    ) else {
+        return false;
+    };
+    if !std::sync::Arc::ptr_eq(&server, &destination_server)
+        || world.level.level_folder.root_folder != destination.level.level_folder.root_folder
+    {
+        return false;
+    }
+    spawn_from_player(
+        &world,
+        player,
+        &[edit],
+        || Some(vec![first, second]),
+        Some(hands),
+    )
+    .is_some()
 }
 
 fn player_spawn_transfer(
@@ -2434,7 +2497,7 @@ pub fn fixture_staged_actor_spawn(
     if slot != usize::from(image.selected) && slot != PlayerInventory::OFF_HAND_SLOT {
         return None;
     }
-    let edit = staged_spawn_edit(slot, stack.0, stack.1, creative)?;
+    let edit = staged_spawn_edit(slot, stack.0, stack.1, creative, false)?;
     let (before, after) = player_slot_images(&mut image, &[edit])?;
     Some(player_spawn_transfer(
         image.player,
@@ -2469,7 +2532,7 @@ fn staged_projectile_edit(
     creative: bool,
 ) -> Option<Edit> {
     if replacement.len != 0 {
-        return staged_spawn_edit(slot, expected, replacement, creative);
+        return staged_spawn_edit(slot, expected, replacement, creative, false);
     }
     let expected = crate::stacks::read_exact_stack(expected)?;
     (!creative && !expected.is_empty() && expected.item_count == 1).then_some(Edit {
@@ -5127,6 +5190,22 @@ mod tests {
 
     fn stack(count: u8) -> ItemStack {
         ItemStack::new(count, &Item::DIAMOND)
+    }
+
+    #[test]
+    fn actor_pair_accepts_last_durability_and_unbreaking_outcomes() {
+        let mut pickaxe = ItemStack::new(1, &Item::DIAMOND_PICKAXE);
+        let fresh = Nbt::from(pickaxe.to_nbt().unwrap()).write_canonical();
+        pickaxe.set_damage(pickaxe.get_max_damage().unwrap() - 1);
+        let worn = Nbt::from(pickaxe.to_nbt().unwrap()).write_canonical();
+        let empty = Str::new(&[]);
+
+        assert!(staged_spawn_edit(0, Str::new(&fresh), empty, false, true).is_none());
+        assert!(staged_spawn_edit(0, Str::new(&worn), empty, true, true).is_none());
+        assert!(staged_spawn_edit(0, Str::new(&worn), empty, false, false).is_none());
+        let edit = staged_spawn_edit(0, Str::new(&worn), empty, false, true).unwrap();
+        assert!(edit.replacement.is_empty());
+        assert!(staged_spawn_edit(0, Str::new(&worn), Str::new(&worn), false, true).is_some());
     }
 
     #[test]

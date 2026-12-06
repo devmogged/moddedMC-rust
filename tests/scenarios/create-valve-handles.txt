@@ -1,0 +1,66 @@
+# All 17 released valve handles, with Survival use and restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2403.5 151 2406.5
+await-cmd 20 Test passed && execute if loaded 2398 151 2404 if loaded 2409 151 2414
+cmd fill 2398 150 2404 2409 150 2414 minecraft:smooth_stone
+cmd fill 2398 151 2404 2409 155 2414 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2400 151 2410 create:copper_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2401 151 2410 create:black_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2402 151 2410 create:blue_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2403 151 2410 create:brown_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2404 151 2410 create:cyan_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2405 151 2410 create:gray_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2400 151 2411 create:green_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2401 151 2411 create:light_blue_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2402 151 2411 create:light_gray_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2403 151 2411 create:lime_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2404 151 2411 create:magenta_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2405 151 2411 create:orange_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2400 151 2412 create:pink_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2401 151 2412 create:purple_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2402 151 2412 create:red_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2403 151 2412 create:white_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2404 151 2412 create:yellow_valve_handle[facing=up,waterlogged=false]
+await-cmd 10 Test passed && execute if block 2400 151 2410 create:copper_valve_handle[facing=up,waterlogged=false] if block 2401 151 2410 create:black_valve_handle[facing=up,waterlogged=false] if block 2402 151 2410 create:blue_valve_handle[facing=up,waterlogged=false] if block 2403 151 2410 create:brown_valve_handle[facing=up,waterlogged=false] if block 2404 151 2410 create:cyan_valve_handle[facing=up,waterlogged=false] if block 2405 151 2410 create:gray_valve_handle[facing=up,waterlogged=false] if block 2400 151 2411 create:green_valve_handle[facing=up,waterlogged=false] if block 2401 151 2411 create:light_blue_valve_handle[facing=up,waterlogged=false] if block 2402 151 2411 create:light_gray_valve_handle[facing=up,waterlogged=false] if block 2403 151 2411 create:lime_valve_handle[facing=up,waterlogged=false] if block 2404 151 2411 create:magenta_valve_handle[facing=up,waterlogged=false] if block 2405 151 2411 create:orange_valve_handle[facing=up,waterlogged=false] if block 2400 151 2412 create:pink_valve_handle[facing=up,waterlogged=false] if block 2401 151 2412 create:purple_valve_handle[facing=up,waterlogged=false] if block 2402 151 2412 create:red_valve_handle[facing=up,waterlogged=false] if block 2403 151 2412 create:white_valve_handle[facing=up,waterlogged=false] if block 2404 151 2412 create:yellow_valve_handle[facing=up,waterlogged=false]
+cmd setblock 2402 151 2407 create:shaft[axis=x,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:copper_valve_handle
+wait 0.15
+bot place 2402 151 2407 east
+await-cmd 5 Test passed && execute if block 2403 151 2407 create:copper_valve_handle[facing=east,waterlogged=false]
+await-cmd 5 No items were found && clear tester create:copper_valve_handle 0
+bot use 2403 151 2407 north
+await-cmd 2 at 2402 151 2407 Speed=32 Stress=0 Capacity=256 && kinetics 2402 151 2407
+await-cmd 15 at 2402 151 2407 Speed=0 && kinetics 2402 151 2407
+await-cmd 3 block data: 7$ && data get block 2403 151 2407 TotalUseTicks
+cmd item replace entity tester weapon.mainhand with minecraft:red_dye
+wait 0.25
+bot use 2403 151 2407 north
+await-cmd 5 Test passed && execute if block 2403 151 2407 create:red_valve_handle[facing=east,waterlogged=false]
+await-cmd 5 Found 1 matching item && clear tester minecraft:red_dye 0
+await-cmd 5 block data: 45$ && data get block 2403 151 2407 ScrollValue
+cmd data modify block 2403 151 2407 ScrollValue set value -180
+await 5 Modified block data
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2403.5 151 2406.5
+await-cmd 10 Test passed && execute if block 2400 151 2410 create:copper_valve_handle[facing=up,waterlogged=false] if block 2401 151 2410 create:black_valve_handle[facing=up,waterlogged=false] if block 2402 151 2410 create:blue_valve_handle[facing=up,waterlogged=false] if block 2403 151 2410 create:brown_valve_handle[facing=up,waterlogged=false] if block 2404 151 2410 create:cyan_valve_handle[facing=up,waterlogged=false] if block 2405 151 2410 create:gray_valve_handle[facing=up,waterlogged=false] if block 2400 151 2411 create:green_valve_handle[facing=up,waterlogged=false] if block 2401 151 2411 create:light_blue_valve_handle[facing=up,waterlogged=false] if block 2402 151 2411 create:light_gray_valve_handle[facing=up,waterlogged=false] if block 2403 151 2411 create:lime_valve_handle[facing=up,waterlogged=false] if block 2404 151 2411 create:magenta_valve_handle[facing=up,waterlogged=false] if block 2405 151 2411 create:orange_valve_handle[facing=up,waterlogged=false] if block 2400 151 2412 create:pink_valve_handle[facing=up,waterlogged=false] if block 2401 151 2412 create:purple_valve_handle[facing=up,waterlogged=false] if block 2402 151 2412 create:red_valve_handle[facing=up,waterlogged=false] if block 2403 151 2412 create:white_valve_handle[facing=up,waterlogged=false] if block 2404 151 2412 create:yellow_valve_handle[facing=up,waterlogged=false]
+await-cmd 5 block data: -180$ && data get block 2403 151 2407 ScrollValue
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.25
+bot use 2403 151 2407 north
+await-cmd 2 at 2402 151 2407 Speed=-32 Stress=0 Capacity=256 && kinetics 2402 151 2407
+await-cmd 15 block data: 21$ && data get block 2403 151 2407 TotalUseTicks
+await-cmd 15 at 2402 151 2407 Speed=0 && kinetics 2402 151 2407
+cmd setblock 2402 151 2407 minecraft:air
+await-cmd 5 Test passed && execute if block 2403 151 2407 minecraft:air
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

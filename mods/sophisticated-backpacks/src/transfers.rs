@@ -1,9 +1,10 @@
 //! Automatic transfers are planned against a coherent physical inventory and
 //! an exact archive preimage. No local mutation escapes a rejected commit.
 use super::*;
+use moddedmc_api::Pos;
 use moddedmc_api::player_transactions::{
-    ArchiveEdit, BlockEntityEdit, BlockPickTransaction, DroppedItemEdit, InventorySnapshot,
-    StackEdit,
+    ArchiveEdit, BlockEntityEdit, BlockPickTransaction, CellEdit, DroppedItemEdit,
+    InventorySnapshot, StackEdit,
 };
 
 fn amount(raw: &[u8]) -> Option<u32> {
@@ -351,16 +352,23 @@ pub(super) fn extract(
     Some(moved)
 }
 
+#[derive(Clone, Copy)]
+enum CandidateMode {
+    CarriedPrimary,
+    Active,
+    ActivePrimary,
+}
+
 fn candidates(
     world: World<'_>,
     player: Entity<'_>,
     store: &Store,
     snapshot: &InventorySnapshot,
-    active_only: bool,
+    mode: CandidateMode,
 ) -> Option<Vec<u64>> {
     let active = ACTIVE.try_lock().ok()?;
     let roots: Vec<_> = active.keys().copied().collect();
-    candidate_ids(store, snapshot, active_only, &roots, |id| {
+    candidate_ids(store, snapshot, mode, &roots, |id| {
         no_foreign_carrier(world, Some(player.id()), id)
     })
 }
@@ -368,7 +376,7 @@ fn candidates(
 fn candidate_ids(
     store: &Store,
     snapshot: &InventorySnapshot,
-    active_only: bool,
+    mode: CandidateMode,
     active_roots: &[u64],
     foreign_clear: impl Fn(u64) -> bool,
 ) -> Option<Vec<u64>> {
@@ -377,13 +385,15 @@ fn candidate_ids(
     }
     let mut result = Vec::new();
     for index in [38, 40].into_iter().chain(0..36) {
-        if active_only && !nerfs::active_slot(index) {
+        if !matches!(mode, CandidateMode::CarriedPrimary) && !nerfs::active_slot(index) {
             continue;
         }
         let Some((id, tier)) = single_bag(snapshot.slots.get(index)?) else {
             continue;
         };
-        if store.root_lockout(id, tier).is_some()
+        let canonical = store.canonical(id);
+        if (!matches!(mode, CandidateMode::Active) && canonical != id)
+            || store.root_lockout(id, tier).is_some()
             || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
             || !foreign_clear(id)
             || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
@@ -391,7 +401,6 @@ fn candidate_ids(
         {
             continue;
         }
-        let canonical = store.canonical(id);
         if active_roots
             .iter()
             .any(|root| store.canonical(*root) == canonical)
@@ -460,12 +469,12 @@ fn commit_using(
     replacement: &[Vec<u8>],
     selected_after: Option<u8>,
     item: Option<DroppedItemEdit<'_>>,
-    transaction: Option<BlockPickTransaction<'_>>,
+    guard: Option<TransferGuard<'_>>,
 ) -> Option<bool> {
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
     }
-    let journaled_pick = transaction.is_some();
+    let journaled_pick = matches!(guard, Some(TransferGuard::BlockPick(_)));
     let bytes = store.encode()?;
     let slots: Vec<_> = snapshot
         .slots
@@ -492,10 +501,18 @@ fn commit_using(
         }),
         item,
     };
-    Some(match transaction {
-        Some(transaction) => transaction.compare(edit),
+    Some(match guard {
+        Some(TransferGuard::BlockPick(transaction)) => transaction.compare(edit),
+        Some(TransferGuard::Placed(cell)) => player_transactions::require_archive_cell_transfers()
+            .ok()?
+            .compare(world, player, edit, cell),
         None => host.transfers.compare(world, player, edit),
     })
+}
+
+enum TransferGuard<'a> {
+    BlockPick(BlockPickTransaction<'a>),
+    Placed(CellEdit<'a>),
 }
 
 fn held_slot(snapshot: &InventorySnapshot, raw: &[u8]) -> Option<u32> {
@@ -696,10 +713,9 @@ fn pickup_inner(
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    let custody = if remote.is_some() {
-        Some(host.ground_item_custody.snapshot(player)?)
-    } else {
-        None
+    let custody = match remote {
+        Some(_) => Some(host.ground_item_custody.snapshot(player)?),
+        None => None,
     };
     let contact_snapshot;
     let snapshot = if let Some(custody) = &custody {
@@ -708,7 +724,7 @@ fn pickup_inner(
         contact_snapshot = host.transfers.snapshot(player)?;
         &contact_snapshot
     };
-    let ids = candidates(world, player, &store, snapshot, true)?;
+    let ids = candidates(world, player, &store, snapshot, CandidateMode::Active)?;
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
@@ -913,7 +929,13 @@ fn pick_inner(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot, false)?;
+    let ids = candidates(
+        world,
+        player,
+        &store,
+        &snapshot,
+        CandidateMode::CarriedPrimary,
+    )?;
     let limit = host.stacks.info(raw)?.max_count;
     let selected = pick_slot(&snapshot, |stack| {
         host.stacks.component(stack, "minecraft:enchantments")
@@ -991,7 +1013,7 @@ fn pick_inner(
             &slots,
             Some(selected as u8),
             None,
-            Some(transaction),
+            Some(TransferGuard::BlockPick(transaction)),
         );
     }
     Some(false)
@@ -1082,64 +1104,83 @@ fn placed_refill_in_range(body: &moddedmc_api::abi::EntityBody, block: [i32; 3])
 }
 
 fn placed_refill_candidates(
-    world: World<'_>,
-    player: Entity<'_>,
     store: &Store,
+    root: u64,
     snapshot: &InventorySnapshot,
+    active: &[u64],
+    foreign_clear: impl Fn(u64) -> bool,
 ) -> Option<Vec<u64>> {
-    let dimension = world.dimension_id()?;
-    player.as_player()?;
-    let body = player.body()?;
-    let active = ACTIVE.try_lock().ok()?;
-    let mut result = Vec::new();
-    for (&id, placement) in &store.placed {
-        let Some((carrier, tier)) = single_bag(&placement.stack) else {
-            continue;
-        };
-        if carrier != id
-            || placement.dimension != dimension
-            || !placed_refill_in_range(&body, placement.position)
-            || store.group_view(id, tier).is_some()
-            || store.nested(id)
-            || !store
-                .bags
-                .get(&id)
-                .is_some_and(|bag| bag.valid() && bag.tier == tier)
-            || active.contains_key(&id)
-            || !pump::loaded_placement(world, placement)
-            || snapshot
-                .slots
-                .iter()
-                .chain(std::iter::once(&snapshot.cursor))
-                .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
-            || !no_foreign_carrier(world, None, id)
-        {
-            continue;
-        }
-        result.extend(
-            inception::held_members(store, id, snapshot)
-                .into_iter()
-                .filter(|member| {
-                    *member == id
-                        || (!active.contains_key(member)
-                            && no_foreign_carrier(world, None, *member))
-                }),
-        );
+    let (carrier, tier) = single_bag(&store.placed.get(&root)?.stack)?;
+    if carrier != root
+        || store.canonical(root) != root
+        || store.nested(root)
+        || !store
+            .bags
+            .get(&root)
+            .is_some_and(|bag| bag.valid() && bag.tier == tier)
+        || active.iter().any(|id| store.canonical(*id) == root)
+        || snapshot
+            .slots
+            .iter()
+            .chain(std::iter::once(&snapshot.cursor))
+            .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == root))
+        || !foreign_clear(root)
+    {
+        return None;
     }
-    Some(result)
+    Some(
+        inception::held_members(store, root, snapshot)
+            .into_iter()
+            .filter(|id| *id == root || (!active.contains(id) && foreign_clear(*id)))
+            .collect(),
+    )
 }
 
-fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
-    let _lock = STORE_LOCK.try_lock().ok()?;
+fn refill_filters(bag: &Bag) -> impl Iterator<Item = filters::Filter> + '_ {
+    bag.upgrades.iter().flatten().filter_map(|upgrade| {
+        if filters::kind(upgrade)?.0 != filters::Kind::Refill {
+            return None;
+        }
+        filters::Filter::read(upgrade).filter(|filter| filter.enabled)
+    })
+}
+
+fn refill(
+    world: World<'_>,
+    player: Entity<'_>,
+    placed: Option<u64>,
+    before: &[u8],
+    mut store: Store,
+) -> Option<bool> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
-    let before = host.transfers.read(world, key)??;
-    let mut store = Store::decode(&before)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let mut ids = candidates(world, player, &store, &snapshot, true)?;
-    if let Some(placed) = placed_refill_candidates(world, player, &store, &snapshot) {
-        ids.extend(placed);
-    }
+    let (ids, cell) = if let Some(id) = placed {
+        let placement = store.placed.get(&id)?;
+        let (_, tier) = single_bag(&placement.stack)?;
+        if !placed_refill_in_range(&player.body()?, placement.position) {
+            return Some(false);
+        }
+        let cell =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
+        let active: Vec<_> = ACTIVE.try_lock().ok()?.keys().copied().collect();
+        let ids = placed_refill_candidates(&store, id, &snapshot, &active, |id| {
+            no_foreign_carrier(world, None, id)
+        })?;
+        let [x, y, z] = placement.position;
+        (ids, Some((Pos { x, y, z }, cell)))
+    } else {
+        (
+            candidates(
+                world,
+                player,
+                &store,
+                &snapshot,
+                CandidateMode::ActivePrimary,
+            )?,
+            None,
+        )
+    };
     let mut slots = snapshot.slots.clone();
     let mut changed = false;
     for &id in &ids {
@@ -1147,17 +1188,7 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
             continue;
         }
         let bag = store.bags.get(&id)?;
-        let filters: Vec<_> = bag
-            .upgrades
-            .iter()
-            .flatten()
-            .filter_map(|upgrade| {
-                (filters::kind(upgrade)?.0 == filters::Kind::Refill)
-                    .then(|| filters::Filter::read(upgrade))
-                    .flatten()
-            })
-            .filter(|filter| filter.enabled)
-            .collect();
+        let filters: Vec<_> = refill_filters(bag).collect();
         for filter in filters {
             for (template, target) in filter.templates.iter().zip(filter.targets) {
                 let Some(raw) = template.as_deref() else {
@@ -1192,24 +1223,64 @@ fn refill(world: World<'_>, player: Entity<'_>) -> Option<bool> {
     if !changed {
         return Some(false);
     }
-    commit(
+    commit_using(
         world,
         player,
         host,
         key,
-        Some(&before),
+        Some(before),
         &store,
         &snapshot,
         &slots,
         None,
         None,
+        cell.as_ref().map(|(position, cell)| {
+            TransferGuard::Placed(CellEdit {
+                position: *position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: cell.state,
+                replacement: Some(&cell.nbt),
+            })
+        }),
     )
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host) {
+    let (Some(&key), Some(dimension)) = (KEY.get(), world.dimension_id()) else {
+        return;
+    };
     for player in host.entities.players(world) {
-        host.entities
-            .with_entity(world, player, |entity| refill(world, entity));
+        host.entities.with_entity(world, player, |entity| {
+            let _lock = STORE_LOCK.try_lock().ok()?;
+            let before = host.transfers.read(world, key)??;
+            let store = Store::decode(&before)?;
+            let mut nearby = Vec::new();
+            if let Some(body) = entity.body() {
+                for (&id, placement) in &store.placed {
+                    if placement.dimension == dimension
+                        && placed_refill_in_range(&body, placement.position)
+                        && store.canonical(id) == id
+                        && inception::upgrade_bags(&inception::members(&store, id)).any(|member| {
+                            store
+                                .bags
+                                .get(&member)
+                                .is_some_and(|bag| refill_filters(bag).next().is_some())
+                        })
+                    {
+                        nearby.push(id);
+                    }
+                }
+            }
+            refill(world, entity, None, &before, store);
+            for id in nearby {
+                let before = host.transfers.read(world, key)??;
+                let store = Store::decode(&before)?;
+                refill(world, entity, Some(id), &before, store);
+            }
+            Some(())
+        });
     }
 }
 
@@ -1242,7 +1313,7 @@ fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<
     let _lock = STORE_LOCK.try_lock().ok()?;
     let store = read(world)?;
     let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot, true)?;
+    let ids = candidates(world, player, &store, &snapshot, CandidateMode::Active)?;
     let mut jobs = Vec::new();
     for id in ids {
         if !inception::upgrades_enabled() && store.nested(id) {
@@ -1297,13 +1368,17 @@ fn placed_magnet_members(
     world: World<'_>,
     store: &Store,
     root: u64,
-) -> Option<(Vec<u64>, moddedmc_api::Pos, content::EntitySnapshot)> {
+) -> Option<(Vec<u64>, Pos, content::EntitySnapshot)> {
     let placement = store.placed.get(&root)?;
     let (_, tier) = single_bag(&placement.stack)?;
     if store.group_view(root, tier).is_some() {
         return None;
     }
-    let (pos, cell) = pump::live_endpoint_snapshot(world, store, root, placement)?;
+    let cell =
+        placed_transfer::live_carrier_snapshot(world, store, root, tier, placement.position)?;
+    if !no_foreign_carrier(world, None, root) {
+        return None;
+    }
     let mut members = inception::members(store, root);
     let views = ACTIVE.lock().ok()?;
     if members.iter().any(|id| views.contains_key(id)) {
@@ -1311,7 +1386,8 @@ fn placed_magnet_members(
     }
     drop(views);
     members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
-    Some((members, pos, cell))
+    let [x, y, z] = placement.position;
+    Some((members, Pos { x, y, z }, cell))
 }
 
 fn fill_orb_points(store: &mut Store, targets: &[u64], points: u32) -> Option<u32> {
@@ -1368,12 +1444,18 @@ fn magnet_xp_take(
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let store = Store::decode(&before)?;
-    let (members, position, snapshot, placed) = if let Some(player) = player {
+    let (members, position, custody, placed) = if let Some(player) = player {
         if !remote_allowed(entity) || (!inception::upgrades_enabled() && store.nested(id)) {
             return Some(false);
         }
         let custody = host.ground_custody.snapshot(player)?;
-        let members = candidates(world, player, &store, &custody.inventory, true)?;
+        let members = candidates(
+            world,
+            player,
+            &store,
+            &custody.inventory,
+            CandidateMode::Active,
+        )?;
         (members, player.view()?.position, Some(custody), None)
     } else {
         let root = root?;
@@ -1406,7 +1488,7 @@ fn magnet_xp_take(
         return Some(false);
     };
     let replacement = store.encode()?;
-    Some(match (player, snapshot, placed) {
+    Some(match (player, custody, placed) {
         (Some(player), Some(custody), None) => host.ground_custody.compare_experience(
             entity,
             player,
@@ -1606,12 +1688,12 @@ mod tests {
         };
         snapshot.slots[38] = raw.clone();
         let candidates = |snapshot: &InventorySnapshot, active: &[u64]| {
-            candidate_ids(&store, snapshot, true, active, |_| true).unwrap()
+            candidate_ids(&store, snapshot, CandidateMode::Active, active, |_| true).unwrap()
         };
         assert_eq!(candidates(&snapshot, &[]), vec![1]);
         assert!(candidates(&snapshot, &[1]).is_empty());
         assert!(
-            candidate_ids(&store, &snapshot, true, &[], |_| false)
+            candidate_ids(&store, &snapshot, CandidateMode::Active, &[], |_| false)
                 .unwrap()
                 .is_empty()
         );
@@ -1624,7 +1706,7 @@ mod tests {
         snapshot.slots[40].clear();
         assert!(candidates(&snapshot, &[]).is_empty());
         snapshot.selected = 9;
-        assert!(candidate_ids(&store, &snapshot, true, &[], |_| true).is_none());
+        assert!(candidate_ids(&store, &snapshot, CandidateMode::Active, &[], |_| true).is_none());
     }
 
     #[test]
@@ -1646,15 +1728,15 @@ mod tests {
         };
         snapshot.slots[38] = root;
         let candidates = |store: &Store, snapshot: &InventorySnapshot| {
-            candidate_ids(store, snapshot, true, &[], |_| true).unwrap()
+            candidate_ids(store, snapshot, CandidateMode::Active, &[], |_| true).unwrap()
         };
         assert_eq!(candidates(&store, &snapshot), vec![1, 2]);
         assert_eq!(
-            candidate_ids(&store, &snapshot, true, &[], |id| id != 2).unwrap(),
+            candidate_ids(&store, &snapshot, CandidateMode::Active, &[], |id| id != 2).unwrap(),
             vec![1]
         );
         assert_eq!(
-            candidate_ids(&store, &snapshot, true, &[2], |_| true).unwrap(),
+            candidate_ids(&store, &snapshot, CandidateMode::Active, &[2], |_| true).unwrap(),
             vec![1]
         );
         snapshot.cursor = child.clone();
@@ -2575,6 +2657,85 @@ mod tests {
             &body([10., 20., -5.9], [10.6, 21.8, -5.3]),
             block
         ));
+    }
+
+    #[test]
+    fn linked_refill_only_runs_at_the_primary_carrier() {
+        let mut store = Store::default();
+        let primary = store.reserve(0).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        let owner = [7; 16];
+        let token = marker(linked::LINKER);
+        store.bags.get_mut(&primary).unwrap().items[0] = token.clone();
+        store.link_slot(primary, owner, &token).unwrap();
+        let bound = store.bags.get_mut(&primary).unwrap().items[0].take();
+        store.bags.get_mut(&secondary).unwrap().items[0] = bound.clone();
+        store.link_slot(secondary, owner, &bound).unwrap();
+        let carrier = |id| {
+            with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), id).unwrap()
+        };
+        let mut inventory = InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            cursor: Vec::new(),
+            selected: 0,
+        };
+        inventory.slots[38] = carrier(secondary);
+        assert_eq!(
+            candidate_ids(
+                &store,
+                &inventory,
+                CandidateMode::ActivePrimary,
+                &[],
+                |_| true
+            ),
+            Some(vec![])
+        );
+        inventory.slots[38] = carrier(primary);
+        assert_eq!(
+            candidate_ids(
+                &store,
+                &inventory,
+                CandidateMode::ActivePrimary,
+                &[],
+                |_| true
+            ),
+            Some(vec![primary])
+        );
+        inventory.slots[38].clear();
+        for (id, x) in [(primary, 0), (secondary, 1)] {
+            store.placed.insert(
+                id,
+                PlacedCarrier {
+                    dimension: "minecraft:overworld".into(),
+                    position: [x, 64, 0],
+                    facing: HorizontalFacing::North,
+                    waterlogged: false,
+                    stack: carrier(id),
+                },
+            );
+        }
+        let store = Store::decode(&store.encode().unwrap()).unwrap();
+        assert_eq!(
+            placed_refill_candidates(&store, primary, &inventory, &[], |_| true),
+            Some(vec![primary])
+        );
+        assert_eq!(
+            placed_refill_candidates(&store, secondary, &inventory, &[], |_| true),
+            None
+        );
+        assert_eq!(
+            placed_refill_candidates(&store, primary, &inventory, &[secondary], |_| true),
+            None
+        );
+        assert_eq!(
+            placed_refill_candidates(&store, primary, &inventory, &[], |_| false),
+            None
+        );
+        inventory.cursor = carrier(primary);
+        assert_eq!(
+            placed_refill_candidates(&store, primary, &inventory, &[], |_| true),
+            None
+        );
     }
 
     #[test]

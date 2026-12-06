@@ -1,0 +1,59 @@
+# Craft a Locometal window in Survival and inspect the four released styles after restart.
+seed 20261126
+area -8 146 -8 12 157 12
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 12 155 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd fill 0 149 2 8 151 2 minecraft:lime_wool
+cmd setblock 0 149 0 minecraft:crafting_table
+cmd setblock 1 149 4 railways:round_pane_locometal_window
+cmd setblock 5 149 4 railways:orange_two_pane_locometal_window[axis=x]
+cmd setblock 7 149 4 railways:white_four_pane_locometal_window[axis=z]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:red_riveted_locometal
+cmd item replace entity TestClient hotbar.1 with minecraft:glass
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 8 slot_click {"slot":37,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client-step 8 slot_click {"slot":38,"button":0}
+client-step 8 slot_click {"slot":2,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Red Single Pane Locometal Window"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0}
+client-step 8 slot_click {"slot":37,"button":0}
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[3.5,149,7.5],"yaw":180,"pitch":28}
+client look_at {"pos":[3.5,149,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,148,4]}
+client-step 8 use
+cmd execute if block 3 149 4 railways:red_single_pane_locometal_window[axis=y]
+expect ^Test passed
+cmd setblock 3 150 4 railways:red_single_pane_locometal_window[axis=y]
+client camera {"pos":[4.5,149,9.5],"yaw":180,"pitch":9}
+client assert_model {"pos":[1,149,4],"expected":"railways:block/palettes/netherite/round_pane_locometal_window"}
+client assert_model {"pos":[3,149,4],"expected":"railways:block/palettes/red/single_pane_locometal_window"}
+client assert_model {"pos":[5,149,4],"expected":"railways:block/palettes/orange/two_pane_locometal_window_horizontal"}
+client assert_model {"pos":[7,149,4],"expected":"railways:block/palettes/white/four_pane_locometal_window_horizontal"}
+client screenshot {"name":"locometal-windows","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client assert_model {"pos":[3,149,4],"expected":"railways:block/palettes/red/single_pane_locometal_window"}
+client assert_no_render_errors
+stop

@@ -277,7 +277,10 @@ fn fits(inventory: &Inventory, base_limit: u32) -> bool {
 }
 
 fn supported(stack: &Compound) -> bool {
-    factor(stack).is_some() || item_id(stack).and_then(filters::slot_count).is_some()
+    factor(stack).is_some()
+        || item_id(stack).is_some_and(|id| {
+            filters::slot_count(id).is_some() || crate::hopper_upgrades::kind(id).is_some()
+        })
 }
 
 pub(crate) fn accepts(bytes: &[u8]) -> bool {
@@ -405,6 +408,7 @@ pub(crate) fn apply(
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &saved))
     };
     Some(if success() == Some(true) {
+        crate::hopper_upgrades::changed(event.world, event.position);
         event.world.update_comparator_output(event.position);
         if storage.is_limited() {
             crate::limited_visual::changed(event.world, event.position);

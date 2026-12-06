@@ -18,7 +18,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockTintSource;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -67,6 +69,7 @@ public final class Companion implements ClientModInitializer {
         PlayerActions.register();
         BlockDisplayUse.register();
         PackScreens.register();
+        NamedStatistics.register();
         LoopMusic.register();
         EntityAudio.register();
         CarrierDimensions.register();
@@ -186,6 +189,11 @@ public final class Companion implements ClientModInitializer {
     public static ChunkSectionLayer glassLayer(BlockState state) {
         var current = session;
         return current == null ? null : current.glassRendering.layer(state);
+    }
+
+    public static BakedQuad connectPillarGlass(BakedQuad quad, BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        var current = session;
+        return current == null ? quad : current.glassRendering.connectPillar(quad, level, pos, state);
     }
 
     public static Boolean glassSkipRendering(BlockState state, BlockState neighbor) {

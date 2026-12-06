@@ -55,14 +55,25 @@ pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationErr
             (&raw const TABLE_V2).cast(),
         )?;
     }
-    match insert_provider(
+    add_provider(
         MOTOR,
         "Speed",
         "Rotation speed",
         false,
         motor_read,
         motor_write,
-    ) {
+    )
+}
+
+pub(crate) fn add_provider(
+    block: &str,
+    key: &str,
+    label: &str,
+    requires_wrench: bool,
+    read: api::Read,
+    write: api::Write,
+) -> Result<(), RegistrationError> {
+    match insert_provider(block, key, label, requires_wrench, read, write) {
         abi::code::OK => Ok(()),
         abi::code::DUPLICATE_ID => Err(RegistrationError::DuplicateId),
         _ => Err(RegistrationError::InvalidDefinition),

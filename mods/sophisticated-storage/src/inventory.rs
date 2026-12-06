@@ -6,6 +6,7 @@ use crate::locking;
 
 pub(crate) type Compound = HashMap<String, Value>;
 
+#[derive(Clone)]
 pub(crate) struct Inventory {
     entity: Compound,
     slots: Vec<Option<Compound>>,
@@ -351,6 +352,37 @@ impl Inventory {
         Some(())
     }
 
+    pub(crate) fn count_matching(&self, template: &Compound) -> u64 {
+        self.slots
+            .iter()
+            .flatten()
+            .filter_map(|stored| matching_count(stored, template))
+            .map(u64::from)
+            .sum()
+    }
+
+    pub(crate) fn debit_matching(&mut self, template: &Compound, mut amount: u64) -> bool {
+        for slot in &mut self.slots {
+            let Some(stored) = slot.as_mut() else {
+                continue;
+            };
+            let Some(count) = matching_count(stored, template) else {
+                continue;
+            };
+            let taken = amount.min(u64::from(count)) as u32;
+            if taken == count {
+                *slot = None;
+            } else {
+                stored.insert("count".into(), Value::Int((count - taken) as i32));
+            }
+            amount -= u64::from(taken);
+            if amount == 0 {
+                return true;
+            }
+        }
+        false
+    }
+
     pub(crate) fn any_stack(&self, matcher: impl FnMut(&Compound) -> bool) -> bool {
         self.slots.iter().flatten().any(matcher)
     }
@@ -398,6 +430,18 @@ impl Inventory {
     pub(crate) fn entity_data_mut(&mut self) -> &mut Compound {
         &mut self.entity
     }
+}
+
+fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
+    let Value::Int(count) = *stored.get("count")? else {
+        return None;
+    };
+    (count > 0
+        && stored.len() == template.len()
+        && stored
+            .iter()
+            .all(|(key, value)| key == "count" || template.get(key) == Some(value)))
+    .then_some(count.cast_unsigned())
 }
 
 fn item_batch(stack: &Compound) -> Option<(u32, Vec<u8>)> {

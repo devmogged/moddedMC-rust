@@ -227,6 +227,7 @@ pub struct OverlayModel {
     pub id: String,
     pub orientation: [f32; 4],
     pub bounded: bool,
+    pub rescaled: bool,
     pub wall: Option<WallSelector>,
     pub body: Option<StaticBody>,
     pub position_tint: bool,
@@ -235,6 +236,7 @@ pub struct OverlayModel {
 pub struct StaticBody {
     pub id: String,
     pub orientation: [f32; 4],
+    pub rescaled: bool,
 }
 
 /// Match the Java blockstate baker's clockwise X rotation followed by Y.
@@ -655,21 +657,41 @@ fn build_pack(
             } else {
                 pack.model(&assets.model)
             };
-            record_carrier_model(&mut carrier_variants, carrier_block, key, model, assets);
-            if !assets.rotating_model.is_empty() {
+            let oversized = pack.half_size_models.contains(model);
+            let carrier_model = if oversized { EMPTY_MODEL } else { model };
+            record_carrier_model(
+                &mut carrier_variants,
+                carrier_block,
+                key,
+                carrier_model,
+                assets,
+            );
+            let static_display = oversized && assets.rotating_model.is_empty();
+            let display_model = if static_display {
+                model
+            } else {
+                &assets.rotating_model
+            };
+            if !display_model.is_empty() {
                 if let Some(carrier) = assets.block_display_carrier
                     && let Some(key) = block_variant(carrier.to_block(), carrier)
                 {
-                    let model = pack.model(if assets.overflow_body.is_empty() {
-                        &assets.rotating_model
+                    let carrier_display_model = pack.model(if assets.overflow_body.is_empty() {
+                        display_model
                     } else {
                         &assets.overflow_body
                     });
+                    let carrier_display_model =
+                        if pack.half_size_models.contains(carrier_display_model) {
+                            EMPTY_MODEL
+                        } else {
+                            carrier_display_model
+                        };
                     record_carrier_model(
                         &mut carrier_variants,
                         carrier.to_block(),
                         key,
-                        model,
+                        carrier_display_model,
                         assets,
                     );
                 }
@@ -684,20 +706,30 @@ fn build_pack(
                 {
                     [0.0, 0.0, 0.0, 1.0]
                 } else {
-                    pack.tinted_item(&item_path, &assets.rotating_model, &block.model_tints)?;
-                    assets.orientation
+                    pack.tinted_item(&item_path, display_model, &block.model_tints)?;
+                    if static_display {
+                        blockstate_orientation(assets.x, assets.y)
+                    } else {
+                        assets.orientation
+                    }
                 };
-                let body = if assets.overflow_body.is_empty() {
+                let body_model = if oversized && !static_display {
+                    model
+                } else {
+                    &assets.overflow_body
+                };
+                let body = if body_model.is_empty() {
                     None
                 } else {
                     let id = format!("{namespace}:moddedmc/display/{path}/{index}/body");
                     let item_path = format!(
                         "assets/{namespace}/items/moddedmc/display/{path}/{index}/body.json"
                     );
-                    pack.item(&item_path, &assets.overflow_body)?;
+                    pack.item(&item_path, body_model)?;
                     Some(StaticBody {
                         id,
                         orientation: blockstate_orientation(assets.x, assets.y),
+                        rescaled: pack.half_size_models.contains(body_model),
                     })
                 };
                 display_models.insert(
@@ -705,7 +737,8 @@ fn build_pack(
                     OverlayModel {
                         id: model_id,
                         orientation,
-                        bounded: assets.bounded,
+                        bounded: static_display || assets.bounded,
+                        rescaled: pack.half_size_models.contains(display_model),
                         wall: None,
                         body,
                         position_tint,
@@ -816,6 +849,7 @@ fn extend_pane_overlays(
                 id: ids[mask].clone(),
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
+                rescaled: false,
                 wall: None,
                 body: None,
                 position_tint: false,
@@ -838,6 +872,7 @@ fn extend_wall_overlays(
                 id: id.to_owned(),
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
+                rescaled: false,
                 wall: assets.wall,
                 body: None,
                 position_tint,
@@ -1015,6 +1050,8 @@ struct Pack {
     jars: HashMap<String, Option<ZipArchive<File>>>,
     missing: bool,
     visited: HashSet<String>,
+    model_scale_prefixes: HashMap<String, Vec<String>>,
+    half_size_models: HashSet<String>,
 }
 
 type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
@@ -1191,6 +1228,70 @@ fn fit_face_uvs(model: &mut Value) {
             }
         }
     }
+}
+
+fn fit_oversized_model(model: &mut Value) -> bool {
+    if model.get("display").is_some_and(|value| !value.is_object())
+        || model
+            .pointer("/display/fixed")
+            .is_some_and(|value| !value.is_object())
+    {
+        return false;
+    }
+    let Some(elements) = model.get_mut("elements").and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let Some(bounds) = elements
+        .iter()
+        .flat_map(|element| [&element["from"], &element["to"]])
+        .map(|position| serde_json::from_value::<[f64; 3]>(position.clone()).ok())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let mut coordinates = bounds.into_iter().flatten();
+    if !coordinates.clone().any(|v| !(-16.0..=32.0).contains(&v))
+        || !coordinates.all(|v| (-40.0..=56.0).contains(&v))
+    {
+        return false;
+    }
+
+    // Scale about the item's center. Fixed item displays apply the inverse
+    // scale after baking, so the original outline and explicit UVs stay intact.
+    let shrink = |position: &mut Value| {
+        if let Ok(coords) = serde_json::from_value::<[f64; 3]>(position.clone()) {
+            *position = json!(coords.map(|v| 8.0 + (v - 8.0) * 0.5));
+        }
+    };
+    for element in elements {
+        shrink(&mut element["from"]);
+        shrink(&mut element["to"]);
+        if let Some(origin) = element
+            .get_mut("rotation")
+            .and_then(|rotation| rotation.get_mut("origin"))
+        {
+            shrink(origin);
+        }
+    }
+    model["display"]["fixed"]["scale"] = json!([2, 2, 2]);
+    true
+}
+
+#[test]
+fn oversized_cuboid_retains_its_geometry_under_the_fixed_transform() {
+    let mut model = json!({"elements": [{
+        "from": [-21.95, 0, 0], "to": [37.95, 4, 16],
+        "rotation": {"axis": "y", "angle": 45, "origin": [6, 4, 8]},
+        "faces": {"up": {"uv": [0, 0, 16, 8], "texture": "#1"}}
+    }]});
+    assert!(fit_oversized_model(&mut model));
+    let element = &model["elements"][0];
+    assert_eq!(element["rotation"]["origin"], json!([7.0, 6.0, 8.0]));
+    assert_eq!(element["faces"]["up"]["uv"], json!([0, 0, 16, 8]));
+    assert_eq!(model["display"]["fixed"]["scale"], json!([2, 2, 2]));
+    let restored = |v: &Value| v.as_f64().map(|v| (v - 8.0) * 2.0 + 8.0);
+    assert!(restored(&element["from"][0]).is_some_and(|v| (v + 21.95).abs() < 1e-9));
+    assert!(restored(&element["to"][0]).is_some_and(|v| (v - 37.95).abs() < 1e-9));
 }
 
 impl Pack {
@@ -1450,6 +1551,18 @@ impl Pack {
             .iter()
             .filter_map(|id| id.split_once(':').map(|(namespace, _)| namespace))
             .collect();
+        for &namespace in &namespaces {
+            let path = format!("assets/{namespace}/moddedmc/oversized_models.json");
+            if let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) {
+                match serde_json::from_slice::<Vec<String>>(&bytes) {
+                    Ok(prefixes) => {
+                        self.model_scale_prefixes
+                            .insert(namespace.to_owned(), prefixes);
+                    }
+                    Err(error) => tracing::warn!("moddedmc: invalid {path}: {error}"),
+                }
+            }
+        }
         let mut entries = Vec::new();
         let mut seen = HashSet::new();
         for &namespace in &namespaces {
@@ -2392,6 +2505,32 @@ impl Pack {
         format!("{namespace}:{atlas_path}")
     }
 
+    fn fit_model_geometry(&mut self, namespace: &str, path: &str, model: &mut Value) -> bool {
+        fit_face_uvs(model);
+        let mut half_size = false;
+        if let Some(Value::String(parent)) = model.get_mut("parent")
+            && parent.contains(':')
+        {
+            let replacement = self.model(parent);
+            half_size = self.half_size_models.contains(replacement);
+            if replacement != parent {
+                *parent = replacement.to_owned();
+            }
+        }
+        if model.get("elements").is_some() {
+            half_size = self
+                .model_scale_prefixes
+                .get(namespace)
+                .is_some_and(|prefixes| {
+                    prefixes
+                        .iter()
+                        .any(|prefix| prefix.ends_with('/') && path.starts_with(prefix))
+                })
+                && fit_oversized_model(model);
+        }
+        half_size
+    }
+
     fn model<'a>(&mut self, id: &'a str) -> &'a str {
         if id.is_empty() || !valid_model(id) {
             return PLACEHOLDER;
@@ -2417,15 +2556,7 @@ impl Pack {
             self.missing = true;
             return PLACEHOLDER;
         };
-        fit_face_uvs(&mut model);
-        if let Some(Value::String(parent)) = model.get_mut("parent")
-            && parent.contains(':')
-        {
-            let replacement = self.model(parent);
-            if replacement != parent {
-                *parent = replacement.to_owned();
-            }
-        }
+        let half_size = self.fit_model_geometry(namespace, path, &mut model);
         if let Some(textures) = model.get_mut("textures").and_then(Value::as_object_mut) {
             // 26.3 cuboid models cannot mix the block and item atlases. Legacy
             // entity sprites are not in either atlas. Give these model-only
@@ -2478,6 +2609,9 @@ impl Pack {
         }
         self.ensure_model_particle(&mut model);
         if let Ok(bytes) = serde_json::to_vec(&model) {
+            if half_size {
+                self.half_size_models.insert(id.to_owned());
+            }
             self.files.insert(key, bytes);
             id
         } else {
@@ -2881,16 +3015,49 @@ impl Pack {
     fn glass_render_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut entries = BTreeMap::new();
         let mut cull_groups = BTreeMap::new();
+        let mut pillar_windows = BTreeMap::new();
+        let mut windows_by_namespace = HashMap::new();
         for block in blocks {
             let Some(registered) = Block::from_name(&block.id) else {
                 continue;
             };
+            if !block
+                .states
+                .iter()
+                .any(|state| state.glass_render.is_some())
+            {
+                continue;
+            }
+            let (namespace, path) = block.id.split_once(':').unwrap_or(("minecraft", &block.id));
+            let windows = windows_by_namespace.entry(namespace).or_insert_with(|| {
+                let file = format!("assets/{namespace}/moddedmc/pillar_glass.json");
+                shipped_asset(&file)
+                    .and_then(|file| read_shipped_asset(&file))
+                    .and_then(|data| serde_json::from_slice::<BTreeMap<String, String>>(&data).ok())
+                    .unwrap_or_default()
+            });
+            let window = windows.get(path).filter(|sprite| {
+                valid_model(sprite) && sprite.starts_with(&format!("{namespace}:block/"))
+            });
+            if let Some((source, sprite)) = window.and_then(|sprite| sprite.split_once(':')) {
+                self.include_connected_texture(source, sprite);
+            }
             let mut block_group = None;
             for (state, assets) in registered.states.iter().zip(&block.states) {
                 if let Some(render) = assets.glass_render {
                     let carrier = state.id.vanilla_view().as_u16();
                     entries.insert(carrier, u8::from(render != GlassRender::Cutout));
-                    if render != GlassRender::Fluid {
+                    if let Some(sprite) = window
+                        && let Some(axis) = registered.properties(state.id).and_then(|properties| {
+                            properties.to_props().iter().find_map(|entry| {
+                                let value = entry.value_str();
+                                (entry.key_str() == "axis" && matches!(value, "x" | "y" | "z"))
+                                    .then(|| value.to_owned())
+                            })
+                        })
+                    {
+                        pillar_windows.insert(carrier, json!([axis, sprite]));
+                    } else if render != GlassRender::Fluid {
                         let group = *block_group.get_or_insert(carrier);
                         if carrier != group {
                             cull_groups.insert(carrier, group);
@@ -2909,6 +3076,12 @@ impl Pack {
             self.json(
                 "assets/moddedmc/moddedmc/glass_cull_groups.json",
                 &serde_json::to_value(cull_groups)?,
+            )?;
+        }
+        if !pillar_windows.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/pillar_glass.json",
+                &serde_json::to_value(pillar_windows)?,
             )?;
         }
         Ok(())

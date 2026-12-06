@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " J ",
+    "IBI",
+    " R "
+  ],
+  "key": {
+    "B": "sophisticatedstorage:upgrade_base",
+    "I": "#c:ingots/iron",
+    "J": "minecraft:jukebox",
+    "R": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "sophisticatedstorage:jukebox_upgrade",
+    "count": 1
+  }
+}

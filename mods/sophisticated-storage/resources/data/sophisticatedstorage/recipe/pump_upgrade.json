@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GUG",
+    "PBS",
+    "GUG"
+  ],
+  "key": {
+    "B": "sophisticatedstorage:upgrade_base",
+    "G": "#c:glass_blocks",
+    "P": "minecraft:piston",
+    "S": "minecraft:sticky_piston",
+    "U": "minecraft:bucket"
+  },
+  "result": {
+    "id": "sophisticatedstorage:pump_upgrade",
+    "count": 1
+  }
+}

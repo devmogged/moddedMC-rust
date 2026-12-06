@@ -1,0 +1,206 @@
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    effects::{self, EffectCategory, EffectInstance, EffectModifier, EffectModifierOperation},
+    entities::Entity,
+    interaction::{self, InteractionExtension, ItemUse, ItemUseResult, ItemUseStagePhase},
+    items,
+};
+
+use crate::static_materials::register_item;
+
+const SUGAR_RUSH: &str = "alexscaves:sugar_rush";
+const SUGAR_RUSH_TICKS: i32 = 200;
+const FLOAT_RANDOM_RANGE: i32 = 1 << 24;
+const COLORS: [(&str, &str); 5] = [
+    ("red", "Red"),
+    ("green", "Green"),
+    ("yellow", "Yellow"),
+    ("blue", "Blue"),
+    ("pink", "Pink"),
+];
+
+struct Food {
+    path: &'static str,
+    name: &'static str,
+    nutrition: i32,
+    saturation: f32,
+    seconds: f32,
+    sugar_rush: f32,
+}
+
+const SWEETS: [Food; 4] = [
+    Food {
+        path: "peppermint_powder",
+        name: "Peppermint Powder",
+        nutrition: 1,
+        saturation: 0.1,
+        seconds: 0.8,
+        sugar_rush: 0.01,
+    },
+    Food {
+        path: "gumball_pile",
+        name: "Gumball Pile",
+        nutrition: 3,
+        saturation: 0.2,
+        seconds: 1.6,
+        sugar_rush: 0.01,
+    },
+    Food {
+        path: "caramel",
+        name: "Caramel",
+        nutrition: 2,
+        saturation: 0.3,
+        seconds: 1.6,
+        sugar_rush: 0.04,
+    },
+    Food {
+        path: "caramel_apple",
+        name: "Caramel Apple",
+        nutrition: 6,
+        saturation: 0.2,
+        seconds: 1.6,
+        sugar_rush: 0.02,
+    },
+];
+
+const COLORED_FOODS: [Food; 2] = [
+    Food {
+        path: "sweetish_fish",
+        name: "Sweetish Fish",
+        nutrition: 2,
+        saturation: 0.2,
+        seconds: 1.6,
+        sugar_rush: 0.01,
+    },
+    Food {
+        path: "gelatin",
+        name: "Gelatin",
+        nutrition: 3,
+        saturation: 0.25,
+        seconds: 1.6,
+        sugar_rush: 0.01,
+    },
+];
+
+impl Food {
+    fn components(&self) -> fastnbt::Value {
+        fastnbt::nbt!({
+            "minecraft:food": {
+                "nutrition": self.nutrition,
+                "saturation": self.nutrition as f32 * self.saturation * 2.0,
+            },
+            "minecraft:consumable": {
+                "animation": "eat",
+                "consume_seconds": self.seconds,
+                "has_consume_particles": 1i8,
+            },
+        })
+    }
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(WorldExtension::Random)?;
+    interaction::require()?.require_extension(InteractionExtension::ItemUseStages)?;
+    effects::require()?.require_custom_effects()
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for food in &SWEETS {
+        register_item(defaults, registry, food.path, food.name, food.components())?;
+    }
+    for food in &COLORED_FOODS {
+        for (color, label) in COLORS {
+            register_item(
+                defaults,
+                registry,
+                &format!("{}_{color}", food.path),
+                &format!("{label} {}", food.name),
+                food.components(),
+            )?;
+        }
+    }
+    effects::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_custom_effect(
+            registry,
+            SUGAR_RUSH,
+            EffectCategory::Beneficial,
+            0xffa4eb,
+            &[EffectModifier {
+                attribute: "minecraft:movement_speed",
+                id: SUGAR_RUSH,
+                amount: f64::from(0.7f32),
+                operation: EffectModifierOperation::AddMultipliedTotal,
+            }],
+            sugar_rush_tick,
+        )?;
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_item_use_stages(registry, use_stage)
+}
+
+fn sugar_rush_tick(_: World<'_>, _: Entity<'_>, _: EffectInstance) -> bool {
+    // shortcut: local time scaling and client feedback land with the Candy Cavity mechanics.
+    true
+}
+
+fn sugar_rush_chance(path: &str) -> Option<f32> {
+    if let Some(food) = SWEETS.iter().find(|food| path == food.path) {
+        return Some(food.sugar_rush);
+    }
+    if let Some((family, color)) = path.rsplit_once('_')
+        && COLORS.iter().any(|&(id, _)| id == color)
+        && let Some(food) = COLORED_FOODS.iter().find(|food| food.path == family)
+    {
+        return Some(food.sugar_rush);
+    }
+    let pastry = path.strip_prefix("frosted_").unwrap_or(path);
+    if matches!(
+        pastry,
+        "gingerbread_block"
+            | "gingerbread_stairs"
+            | "gingerbread_slab"
+            | "gingerbread_wall"
+            | "gingerbread_bricks"
+            | "gingerbread_brick_stairs"
+            | "gingerbread_brick_slab"
+            | "gingerbread_brick_wall"
+            | "gingerbread_crumbs"
+    ) || path.starts_with("rock_candy_")
+    {
+        return Some(0.01);
+    }
+    match path {
+        "block_of_frosting"
+        | "block_of_vanilla_frosting"
+        | "block_of_chocolate_frosting"
+        | "sweet_puff" => Some(0.02),
+        "block_of_polished_chocolate"
+        | "block_of_chiseled_chocolate"
+        | "cookie_block"
+        | "wafer_cookie_block"
+        | "wafer_cookie_stairs"
+        | "wafer_cookie_slab"
+        | "wafer_cookie_wall"
+        | "dough_block"
+        | "lollipop_bunch" => Some(0.01),
+        _ => None,
+    }
+}
+
+fn use_stage(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseResult {
+    if context.phase == ItemUseStagePhase::Finish
+        && let Some(player) = context.player
+        && let Some(chance) = context
+            .item
+            .strip_prefix("alexscaves:")
+            .and_then(sugar_rush_chance)
+        && let Some(roll) = context.world.random_int(FLOAT_RANDOM_RANGE)
+        && roll as f32 / (FLOAT_RANDOM_RANGE as f32) < chance
+    {
+        player.add_effect(SUGAR_RUSH, SUGAR_RUSH_TICKS, 0, false, true);
+    }
+    ItemUseResult::Pass
+}

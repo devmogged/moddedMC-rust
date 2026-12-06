@@ -27,7 +27,7 @@ const SLICES: [&str; 3] = [
     "farmersdelight:sweet_berry_cheesecake_slice",
     "farmersdelight:chocolate_pie_slice",
 ];
-const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+pub(super) const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const STEPS: [[f64; 2]; 4] = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
 const KNIVES: &str = "farmersdelight:tools/knives";
 const BITES: usize = 4;
@@ -130,7 +130,7 @@ fn variant(state: u32) -> Option<(usize, usize, usize)> {
     states()?.by_state.get(&state).copied()
 }
 
-fn rotate(mut shape: ShapeBox, facing: usize) -> ShapeBox {
+pub(super) fn rotate(mut shape: ShapeBox, facing: usize) -> ShapeBox {
     for _ in 0..facing {
         let [left, bottom, front] = shape.min;
         let [right, top, back] = shape.max;
@@ -198,7 +198,7 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
     Ok(())
 }
 
-fn direction(yaw: f32) -> usize {
+pub(super) fn direction(yaw: f32) -> usize {
     ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
 }
 

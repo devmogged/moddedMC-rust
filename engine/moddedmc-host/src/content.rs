@@ -24,7 +24,6 @@ use pumpkin_core::{
             candles::CandleBlock,
             falling::FallingBlock,
             iron_bars::IronBarsBlock,
-            ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
             slabs::SlabBlock,
             stairs::StairBlock,
@@ -266,6 +265,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     support_face_shape,
     center_support,
     can_support_center,
+    harvest_replant,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -6082,7 +6082,7 @@ impl BlockBehaviour for Behaviour {
             return content_doors::can_place_at(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
-            return LadderBlock.can_place_at(args);
+            return crate::content_ladders::can_place_at(args);
         }
         true
     }
@@ -6176,7 +6176,7 @@ impl BlockBehaviour for Behaviour {
             return IronBarsBlock.get_state_for_neighbor_update(args);
         }
         if block.ladder {
-            return LadderBlock.get_state_for_neighbor_update(args);
+            return crate::content_ladders::neighbor_update(args);
         }
         if block.scaffolding {
             return crate::content_scaffolding::neighbor_update(&args);
@@ -6242,7 +6242,7 @@ impl BlockBehaviour for Behaviour {
                 return IronBarsBlock.on_place(args);
             }
             if block.ladder {
-                return LadderBlock.on_place(args);
+                return crate::content_ladders::on_place(args);
             }
             return block
                 .slab
@@ -6264,7 +6264,7 @@ impl BlockBehaviour for Behaviour {
             .filter(|id| id.to_block().id == args.block.id)
             .unwrap_or_else(|| {
                 if block.ladder {
-                    LadderBlock.on_place(args)
+                    crate::content_ladders::on_place(args)
                 } else {
                     default
                 }
@@ -6839,12 +6839,14 @@ fn remove_overlay(world: &World, overlay: &Overlay) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn overlay_display(
     world: &Arc<World>,
     pos: BlockPos,
     id: &str,
     orientation: [f32; 4],
     bounded: bool,
+    rescaled: bool,
     wall: Option<content_walls::WallSelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -6885,11 +6887,16 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
+    if rescaled {
+        // The model's Fixed transform restores the original geometry size.
+        display.set_item_display_mode(8);
+    }
     if bounded {
         // Java anchors its culling box at the entity's lower Y.
         display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-        display.display.set_display_width(1.0);
-        display.display.set_display_height(1.0);
+        let extent = if rescaled { 6.0 } else { 1.0 };
+        display.display.set_display_width(extent);
+        display.display.set_display_height(extent);
         // New trackers receive the initial non-default metadata when they pair.
         display.get_entity().synched_data.clear_dirty();
     }
@@ -6938,12 +6945,21 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 &model.id,
                 model.orientation,
                 model.bounded,
+                model.rescaled,
                 model.wall,
                 model.position_tint,
             );
             let body = model.body.as_ref().map(|body| {
-                let display =
-                    overlay_display(world, pos, &body.id, body.orientation, true, None, false);
+                let display = overlay_display(
+                    world,
+                    pos,
+                    &body.id,
+                    body.orientation,
+                    true,
+                    body.rescaled,
+                    None,
+                    false,
+                );
                 world.spawn_entity_non_save(display.clone());
                 display
             });
@@ -7907,6 +7923,118 @@ unsafe extern "C" fn apply_block_transformer(
     .is_some()
 }
 
+unsafe extern "C" fn harvest_replant(
+    raw: WorldRef,
+    source: abi::EntityRef,
+    pos: Pos,
+    mature: u32,
+    replanted: u32,
+    main_hand: bool,
+) -> bool {
+    use pumpkin_core::{
+        plugin::api::events::player::player_harvest_block::PlayerHarvestBlockEvent,
+        world::game_event::GameEventContext,
+    };
+    use pumpkin_data::{game_event::GameEvent, world::WorldEvent};
+
+    // SAFETY: the world and actor are borrowed through this call.
+    let (Some(world), Some(player)) = (
+        unsafe { world(raw) }.and_then(shared),
+        unsafe { entity(source) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let (Some(mature), Some(replanted)) = (
+        BlockStateId::from_runtime_id(mature),
+        BlockStateId::from_runtime_id(replanted),
+    ) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    let crop = mature.to_block();
+    if mature == replanted
+        || crop != replanted.to_block()
+        || crop.is_air()
+        || mature.to_state().block_entity_type != u16::MAX
+        || replanted.to_state().block_entity_type != u16::MAX
+        || pumpkin_core::world::is_protected_cell(mature)
+        || !Arc::ptr_eq(&world, &player.world())
+        || player.is_spectator()
+        || !player.living_entity.is_alive()
+        || world.get_block_state_id_if_loaded(&pos) != Some(mature)
+        || world.is_in_spawn_protection(player, &pos)
+    {
+        return false;
+    }
+    if !world.worldborder.lock().is_ok_and(|border| {
+        let center = pos.to_centered_f64();
+        border.is_within_bounds(center.x, center.z, 0.0)
+    }) || !interaction::dispatch_global_block_permission(&world, player, pos, mature, false)
+        || !player_block_permission(&world, player, pos, mature, false)
+    {
+        return false;
+    }
+    let hand = if main_hand { Hand::Right } else { Hand::Left };
+    let tool = player.inventory().get_stack_in_hand(hand);
+    let params = LootContextParameters {
+        world: Some(world.as_ref()),
+        tool: Some(tool),
+        block_state: Some(mature.to_state()),
+        position: Some(pos.to_centered_f64()),
+        this_entity: Some(player),
+        ..Default::default()
+    };
+    let mut drops = pumpkin_core::block::collect_loot(&world, crop, &pos, &params);
+    if let Some(seed) = drops.iter_mut().find(|stack| stack.item.id == crop.item_id) {
+        seed.decrement(1);
+    }
+    let (Some(player_arc), Some(server)) = (
+        world.get_player_by_uuid(player.gameprofile.id),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    drops.retain(|stack| !stack.is_empty());
+    let event = server.plugin_manager.fire_blocking(
+        &server,
+        PlayerHarvestBlockEvent {
+            player: player_arc,
+            block_pos: pos,
+            harvested_items: drops,
+            cancelled: false,
+        },
+    );
+    if event.cancelled {
+        return false;
+    }
+    if world
+        .set_block_state_if(&pos, replanted, BlockFlags::NOTIFY_ALL, |current| {
+            current == mature
+        })
+        .is_none()
+    {
+        return false;
+    }
+    if world.level_info.load().game_rules.block_drops {
+        for stack in event.harvested_items {
+            world.drop_stack(&pos, stack);
+        }
+    }
+    world.sync_world_event(
+        WorldEvent::ParticlesDestroyBlock,
+        pos,
+        i32::from(replanted.vanilla_view().as_u16()),
+    );
+    world.emit_game_event_with_context(
+        GameEvent::BlockDestroy.name(),
+        pos.to_centered_f64(),
+        &GameEventContext {
+            source_entity: Some(player),
+        },
+    );
+    true
+}
+
 unsafe extern "C" fn block_drops(raw: WorldRef, pos: Pos, tool: Str, out: Sink) -> bool {
     // SAFETY: the world is borrowed for this call.
     unsafe { world(raw) }
@@ -8690,6 +8818,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_has_named_permission: crate::entities::player_has_named_permission,
     entity_vertical_collision,
     trace_motion,
+    seat_occupant: crate::entities::seat_occupant,
+    controlling_passenger: crate::entities::controlling_passenger,
     is_animal: crate::entities::is_animal,
     is_enemy: crate::entities::is_enemy,
     is_crouching: crate::entities::is_crouching,

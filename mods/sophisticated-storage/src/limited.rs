@@ -16,6 +16,8 @@ use moddedmc_api::{
 use crate::{
     API, automation,
     blocks::{FACES, Storage, storage},
+    compacting,
+    double_chests::Container,
     inventory::{Compound, Inventory, stack_limit},
     packing,
 };
@@ -75,6 +77,14 @@ impl Direction {
             horizontal: if horizontal < 2 { 2 } else { horizontal },
             front,
         })
+    }
+
+    pub(crate) fn bottom_top(self) -> (u8, u8) {
+        match self.front {
+            0 => (self.horizontal ^ 1, self.horizontal),
+            1 => (self.horizontal, self.horizontal ^ 1),
+            _ => (0, 1),
+        }
     }
 
     pub(crate) fn display(
@@ -173,6 +183,7 @@ fn deposit_front(
     let limit = stack_limit(base_limit, &hand, info.max_count);
     let remaining = inventory.insert_slot(slot, &hand, limit, false)?;
     let next = remainder(&hand, remaining)?;
+    crate::compacting::on_insert(event.world, storage, &mut inventory, &hand, false);
     automation::persist_with(
         event.world,
         event.position,
@@ -290,9 +301,8 @@ fn deposit_inventory(
             changes.push((player_slot, remainder(&stack, remaining)?, stack));
         }
     }
-    if changes.is_empty() {
-        return None;
-    }
+    let (_, _, last_stack) = changes.last()?;
+    crate::compacting::on_insert(event.world, storage, &mut inventory, last_stack, false);
     let edits = changes
         .iter()
         .map(|(slot, replacement, expected)| SlotEdit {
@@ -356,13 +366,20 @@ fn take_front(
         return None;
     }
     let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
+    let container = Container::from_snapshot(event.world, event.position, snapshot.clone())?;
     let seed = inventory.take_one(slot, None)?;
+    let retries = compacting::retries(
+        event.world,
+        &container,
+        &inventory,
+        compacting::extracted_id(&seed, None),
+    );
     let native = API.get()?.stacks.info(&seed)?.max_count;
     let count = if event.sneaking { native } else { 1 };
     let expected = inventory.take(slot, count, None)?;
     let taken = inventory.take(slot, count, Some(&expected))?;
     let transfer = player_transactions::require_durable_block_overflow_give().ok()?;
-    automation::persist_with(
+    let saved = automation::persist_with(
         event.world,
         event.position,
         &snapshot,
@@ -380,7 +397,11 @@ fn take_front(
                 },
             )
         },
-    )
+    )?;
+    if saved {
+        compacting::schedule(event.world, retries);
+    }
+    Some(saved)
 }
 
 fn attack_hit(event: &BlockAttackStart<'_>) -> Option<[f64; 3]> {

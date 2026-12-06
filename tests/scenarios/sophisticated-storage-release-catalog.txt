@@ -1,0 +1,188 @@
+# Register the release catalog, craft both Hopper tiers, and recover the catalog after restart.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1024 100 1025 minecraft:crafting_table
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_alchemy_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_feeding_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_hopper_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_jukebox_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_magnet_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_magnet_upgrade_from_basic
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_pickup_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_pump_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:advanced_void_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:alchemy_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:auto_blasting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:auto_blasting_upgrade_from_auto_smelting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:auto_smelting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:auto_smoking_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:auto_smoking_upgrade_from_auto_smelting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:basic_tier_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:blasting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:blasting_upgrade_from_smelting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:compression_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:crafting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:decoration_table
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:feeding_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:hopper_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:jukebox_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:magnet_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:paintbrush
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:pickup_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:pump_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:smelting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:smoking_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:smoking_upgrade_from_smelting_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:stonecutter_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:void_upgrade
+await-cmd 5 Unlocked 1 recipe && recipe give alice sophisticatedstorage:xp_pump_upgrade
+cmd item replace entity alice hotbar.0 with minecraft:hopper
+cmd item replace entity alice hotbar.1 with minecraft:iron_ingot 2
+cmd item replace entity alice hotbar.2 with sophisticatedstorage:upgrade_base
+cmd item replace entity alice hotbar.3 with minecraft:redstone 3
+bot use 1024 100 1025 north
+wait 2
+bot inventory-click 37 left
+wait 1
+bot inventory-click 2 right
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 4 right
+wait 1
+bot inventory-click 6 right
+wait 1
+bot inventory-click 39 left
+wait 1
+bot inventory-click 5 right
+wait 1
+bot inventory-click 40 left
+wait 1
+bot inventory-click 7 right
+wait 1
+bot inventory-click 8 right
+wait 1
+bot inventory-click 9 right
+await 10 \[bot\] did: inventory-click 9 right
+wait 2
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"sophisticatedstorage:hopper_upgrade",count:1}]
+cmd item replace entity alice hotbar.8 with minecraft:air
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 2
+cmd item replace entity alice hotbar.1 with minecraft:diamond
+cmd item replace entity alice hotbar.2 with sophisticatedstorage:hopper_upgrade[minecraft:custom_data={catalog_test:21}]
+cmd item replace entity alice hotbar.3 with minecraft:dropper
+cmd item replace entity alice hotbar.4 with minecraft:redstone 2
+bot use 1024 100 1025 north
+wait 2
+bot inventory-click 37 left
+wait 1
+bot inventory-click 4 right
+wait 1
+bot inventory-click 6 right
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 right
+wait 1
+bot inventory-click 39 left
+wait 1
+bot inventory-click 5 right
+wait 1
+bot inventory-click 40 left
+wait 1
+bot inventory-click 8 right
+wait 1
+bot inventory-click 41 left
+wait 1
+bot inventory-click 7 right
+wait 1
+bot inventory-click 9 right
+await 10 \[bot\] did: inventory-click 9 right
+wait 2
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{catalog_test:21}}}]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:decoration_table
+bot hotbar 0
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:decoration_table[facing=north]
+cmd give alice sophisticatedstorage:advanced_alchemy_upgrade
+cmd give alice sophisticatedstorage:advanced_feeding_upgrade
+cmd give alice sophisticatedstorage:advanced_hopper_upgrade
+cmd give alice sophisticatedstorage:advanced_jukebox_upgrade
+cmd give alice sophisticatedstorage:advanced_magnet_upgrade
+cmd give alice sophisticatedstorage:advanced_pickup_upgrade
+cmd give alice sophisticatedstorage:advanced_pump_upgrade
+cmd give alice sophisticatedstorage:advanced_void_upgrade
+cmd give alice sophisticatedstorage:alchemy_upgrade
+cmd give alice sophisticatedstorage:auto_blasting_upgrade
+cmd give alice sophisticatedstorage:auto_smelting_upgrade
+cmd give alice sophisticatedstorage:auto_smoking_upgrade
+cmd give alice sophisticatedstorage:basic_tier_upgrade
+cmd give alice sophisticatedstorage:blasting_upgrade
+cmd give alice sophisticatedstorage:compression_upgrade
+cmd give alice sophisticatedstorage:crafting_upgrade
+cmd give alice sophisticatedstorage:debug_tool
+cmd give alice sophisticatedstorage:feeding_upgrade
+cmd give alice sophisticatedstorage:hopper_upgrade
+cmd give alice sophisticatedstorage:inaccessible_slot
+cmd give alice sophisticatedstorage:infinity_upgrade
+cmd give alice sophisticatedstorage:jukebox_upgrade
+cmd give alice sophisticatedstorage:magnet_upgrade
+cmd give alice sophisticatedstorage:paintbrush
+cmd give alice sophisticatedstorage:pickup_upgrade
+cmd give alice sophisticatedstorage:pump_upgrade
+cmd give alice sophisticatedstorage:smelting_upgrade
+cmd give alice sophisticatedstorage:smoking_upgrade
+cmd give alice sophisticatedstorage:stonecutter_upgrade
+cmd give alice sophisticatedstorage:survival_infinity_upgrade
+cmd give alice sophisticatedstorage:void_upgrade
+cmd give alice sophisticatedstorage:xp_pump_upgrade
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1},{id:"sophisticatedstorage:advanced_feeding_upgrade",count:1},{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1},{id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1},{id:"sophisticatedstorage:advanced_magnet_upgrade",count:1},{id:"sophisticatedstorage:advanced_pickup_upgrade",count:1},{id:"sophisticatedstorage:advanced_pump_upgrade",count:1},{id:"sophisticatedstorage:advanced_void_upgrade",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:alchemy_upgrade",count:1},{id:"sophisticatedstorage:auto_blasting_upgrade",count:1},{id:"sophisticatedstorage:auto_smelting_upgrade",count:1},{id:"sophisticatedstorage:auto_smoking_upgrade",count:1},{id:"sophisticatedstorage:basic_tier_upgrade",count:1},{id:"sophisticatedstorage:blasting_upgrade",count:1},{id:"sophisticatedstorage:compression_upgrade",count:1},{id:"sophisticatedstorage:crafting_upgrade",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:debug_tool",count:1},{id:"sophisticatedstorage:feeding_upgrade",count:1},{id:"sophisticatedstorage:hopper_upgrade",count:1},{id:"sophisticatedstorage:inaccessible_slot",count:1},{id:"sophisticatedstorage:infinity_upgrade",count:1},{id:"sophisticatedstorage:jukebox_upgrade",count:1},{id:"sophisticatedstorage:magnet_upgrade",count:1},{id:"sophisticatedstorage:paintbrush",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:pickup_upgrade",count:1},{id:"sophisticatedstorage:pump_upgrade",count:1},{id:"sophisticatedstorage:smelting_upgrade",count:1},{id:"sophisticatedstorage:smoking_upgrade",count:1},{id:"sophisticatedstorage:stonecutter_upgrade",count:1},{id:"sophisticatedstorage:survival_infinity_upgrade",count:1},{id:"sophisticatedstorage:void_upgrade",count:1},{id:"sophisticatedstorage:xp_pump_upgrade",count:1}]}
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart alice
+await 15 \[bot\] joined as alice
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:decoration_table[facing=north]
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{catalog_test:21}}}]
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1},{id:"sophisticatedstorage:advanced_feeding_upgrade",count:1},{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1},{id:"sophisticatedstorage:advanced_jukebox_upgrade",count:1},{id:"sophisticatedstorage:advanced_magnet_upgrade",count:1},{id:"sophisticatedstorage:advanced_pickup_upgrade",count:1},{id:"sophisticatedstorage:advanced_pump_upgrade",count:1},{id:"sophisticatedstorage:advanced_void_upgrade",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:alchemy_upgrade",count:1},{id:"sophisticatedstorage:auto_blasting_upgrade",count:1},{id:"sophisticatedstorage:auto_smelting_upgrade",count:1},{id:"sophisticatedstorage:auto_smoking_upgrade",count:1},{id:"sophisticatedstorage:basic_tier_upgrade",count:1},{id:"sophisticatedstorage:blasting_upgrade",count:1},{id:"sophisticatedstorage:compression_upgrade",count:1},{id:"sophisticatedstorage:crafting_upgrade",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:debug_tool",count:1},{id:"sophisticatedstorage:feeding_upgrade",count:1},{id:"sophisticatedstorage:hopper_upgrade",count:1},{id:"sophisticatedstorage:inaccessible_slot",count:1},{id:"sophisticatedstorage:infinity_upgrade",count:1},{id:"sophisticatedstorage:jukebox_upgrade",count:1},{id:"sophisticatedstorage:magnet_upgrade",count:1},{id:"sophisticatedstorage:paintbrush",count:1}]}
+await-cmd 5 ^Test passed$ && execute if data entity alice {Inventory:[{id:"sophisticatedstorage:pickup_upgrade",count:1},{id:"sophisticatedstorage:pump_upgrade",count:1},{id:"sophisticatedstorage:smelting_upgrade",count:1},{id:"sophisticatedstorage:smoking_upgrade",count:1},{id:"sophisticatedstorage:stonecutter_upgrade",count:1},{id:"sophisticatedstorage:survival_infinity_upgrade",count:1},{id:"sophisticatedstorage:void_upgrade",count:1},{id:"sophisticatedstorage:xp_pump_upgrade",count:1}]}
+cmd item replace entity alice hotbar.8 with minecraft:iron_axe
+bot hotbar 8
+bot dig start 1025 100 1025 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..3,nbt={Item:{id:"sophisticatedstorage:decoration_table",count:1}}]
+reject \[bot\] error:|panicked
+bot quit
+stop

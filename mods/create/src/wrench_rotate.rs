@@ -178,7 +178,7 @@ fn rule(block: &str) -> Option<Rule> {
         "create:large_water_wheel" | "create:water_wheel_structure" | "create:metal_girder" => {
             Rule::Pass
         }
-        _ if DEFAULT.contains(&block) => Rule::Default,
+        _ if crate::valve_handle::is_handle(block) || DEFAULT.contains(&block) => Rule::Default,
         _ if DIRECTIONAL.contains(&block) => Rule::Directional,
         _ => {
             let name = block.strip_prefix("create:")?;

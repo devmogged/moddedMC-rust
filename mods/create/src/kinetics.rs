@@ -108,6 +108,7 @@ pub enum Kind {
     WaterWheel(u8),
     LargeWaterWheel(u8),
     HandCrank(u8),
+    ValveHandle(u8),
     Crafter(crate::crafter::CrafterBlock),
     DisplayBoard(u8),
     Gearbox(u8),
@@ -295,6 +296,7 @@ impl Kind {
             Self::Motor(facing)
             | Self::WaterWheel(facing)
             | Self::HandCrank(facing)
+            | Self::ValveHandle(facing)
             | Self::Fan(facing)
             | Self::Bearing(facing)
             | Self::Windmill(facing)
@@ -333,6 +335,7 @@ impl Kind {
             | Self::Arm(_) => false,
             Self::HosePulley(facing) => crate::fluids::hose_pulley::shaft_side(facing) == face,
             Self::HandCrank(facing)
+            | Self::ValveHandle(facing)
             | Self::Fan(facing)
             | Self::Bearing(facing)
             | Self::Windmill(facing)
@@ -403,7 +406,7 @@ impl Kind {
             Self::Motor(_) => 16384.0,
             Self::WaterWheel(_) => 32.0,
             Self::LargeWaterWheel(_) => 128.0,
-            Self::HandCrank(_) => 8.0,
+            Self::HandCrank(_) | Self::ValveHandle(_) => 8.0,
             Self::Windmill(_) => 512.0,
             _ => 0.0,
         }
@@ -415,6 +418,7 @@ impl Kind {
                 self,
                 Self::Motor(_)
                     | Self::HandCrank(_)
+                    | Self::ValveHandle(_)
                     | Self::Windmill(_)
                     | Self::PoweredShaft(_)
                     | Self::Addon {
@@ -422,6 +426,10 @@ impl Kind {
                         ..
                     }
             )
+    }
+
+    pub(crate) const fn is_crank(self) -> bool {
+        matches!(self, Self::HandCrank(_) | Self::ValveHandle(_))
     }
 
     pub const fn fluid_wheel(self) -> bool {
@@ -455,7 +463,8 @@ impl Kind {
             | (Self::Windmill(a), Self::Windmill(b))
             | (Self::Drill(a), Self::Drill(b))
             | (Self::HosePulley(a), Self::HosePulley(b))
-            | (Self::Clockwork(a), Self::Clockwork(b)) => a == b,
+            | (Self::Clockwork(a), Self::Clockwork(b))
+            | (Self::ValveHandle(a), Self::ValveHandle(b)) => a == b,
             (Self::Saw(a), Self::Saw(b)) => a.facing == b.facing,
             (Self::Piston(a), Self::Piston(b)) => a == b,
             (Self::GantryShaft(a), Self::GantryShaft(b)) => {
@@ -529,6 +538,7 @@ pub struct Be {
     pub speed: f32,
     pub(crate) sequence: Option<crate::sequenced_gearshift::Context>,
     pub(crate) gearshift: Option<Box<crate::sequenced_gearshift::Program>>,
+    pub(crate) valve_handle: Option<crate::valve_handle::Turn>,
     pub source: Option<Pos>,
     pub network: Option<i64>,
     pub capacity: f32,
@@ -587,6 +597,7 @@ impl Be {
             speed: 0.0,
             sequence: None,
             gearshift: matches!(kind, Kind::SequencedGearshift(_)).then(Box::default),
+            valve_handle: matches!(kind, Kind::ValveHandle(_)).then(Default::default),
             source: None,
             network: None,
             capacity: 0.0,
@@ -595,8 +606,7 @@ impl Be {
             overstressed: false,
             last_stress_applied: 0.0,
             last_capacity_provided: 0.0,
-            generated: if kind.fluid_wheel()
-                || matches!(kind, Kind::HandCrank(_) | Kind::Windmill(_))
+            generated: if kind.fluid_wheel() || kind.is_crank() || matches!(kind, Kind::Windmill(_))
             {
                 0
             } else if matches!(kind, Kind::SpeedController(_)) {
@@ -661,7 +671,7 @@ impl Be {
                 .powered_shaft
                 .as_ref()
                 .map_or(0.0, |shaft| shaft.output().0 as f32),
-            Kind::HandCrank(facing) => {
+            Kind::HandCrank(facing) | Kind::ValveHandle(facing) => {
                 let direction = if positive(facing) { 1 } else { -1 };
                 (self.generated.signum() * direction * crate::hand_crank::SPEED) as f32
             }
@@ -1326,14 +1336,23 @@ impl Kinetics {
             }
         }
         if let Some(be) = self.bes.get_mut(&pos)
-            && matches!(be.kind, Kind::HandCrank(_))
+            && be.kind.is_crank()
             && be.generated != 0
         {
             be.generated -= be.generated.signum();
             be.dirty = true;
             if be.generated == 0 {
+                if be.valve_handle.is_some() {
+                    be.sequence = None;
+                }
                 self.update_generated_rotation(level, pos);
             }
+        }
+        if let Some(be) = self.bes.get_mut(&pos)
+            && be.generated == 0
+            && let Some(turn) = &mut be.valve_handle
+        {
+            turn.cooldown = turn.cooldown.saturating_sub(1);
         }
         if matches!(self.kind(pos), Some(Kind::SequencedGearshift(_))) {
             self.tick_gearshift(level, pos);
@@ -1968,6 +1987,7 @@ impl Kinetics {
             (source_be.network, source_be.get_speed(), source_be.sequence);
         if let Some(be) = self.bes.get_mut(&pos)
             && be.gearshift.is_none()
+            && be.valve_handle.is_none()
         {
             be.sequence = sequence;
         }

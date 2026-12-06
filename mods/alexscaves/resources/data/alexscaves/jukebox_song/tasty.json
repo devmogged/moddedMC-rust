@@ -1,0 +1,11 @@
+{
+  "comparator_output": 14,
+  "description": {
+    "translate": "item.alexscaves.music_disc_tasty.desc",
+    "fallback": "Ninni - Tasty"
+  },
+  "length_in_seconds": 183,
+  "sound_event": {
+    "sound_id": "alexscaves:tasty_music_disc"
+  }
+}

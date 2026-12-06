@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "LLL",
+    "PBP",
+    "P P"
+  ],
+  "key": {
+    "B": "sophisticatedstorage:upgrade_base",
+    "L": "#minecraft:logs",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "sophisticatedstorage:decoration_table",
+    "count": 1
+  }
+}

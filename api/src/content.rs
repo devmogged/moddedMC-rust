@@ -656,6 +656,7 @@ pub enum WorldExtension {
     LoadedSafeLandingNear,
     Random,
     SupportFaces,
+    HarvestReplant,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -861,6 +862,10 @@ impl WorldExtension {
             Self::SafeLanding => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_y),
                 "moddedmc:block_world.safe_landing_y",
+            ),
+            Self::HarvestReplant => (
+                std::mem::offset_of!(abi::BlockWorldV1, harvest_replant),
+                "moddedmc:block_world.harvest_replant",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -3307,6 +3312,35 @@ impl World<'_> {
         // SAFETY: the field is size-checked and the world is borrowed.
         let y = unsafe { ((&raw const (*api).safe_landing_y_loaded).read())(self.raw, x, z) };
         (y != i32::MIN).then_some(y)
+    }
+
+    /// Harvest and replant an exact loaded crop using a player's live hand and permissions.
+    /// False if the crop, player or permissions changed or the host lacks the capability.
+    pub fn harvest_replant(
+        self,
+        player: crate::entities::Entity<'_>,
+        pos: Pos,
+        mature: u32,
+        replanted: u32,
+        main_hand: bool,
+    ) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, harvest_replant))
+        else {
+            return false;
+        };
+        // SAFETY: the appended callback is size-checked and both handles are borrowed.
+        unsafe {
+            ((&raw const (*api).harvest_replant).read())(
+                self.raw,
+                player.raw(),
+                pos,
+                mature,
+                replanted,
+                main_hand,
+            )
+        }
     }
 
     /// Find the nearest safe standing Y to a height hint without loading chunks.

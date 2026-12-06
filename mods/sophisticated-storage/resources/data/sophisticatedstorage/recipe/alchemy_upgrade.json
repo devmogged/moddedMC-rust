@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "TGF",
+    "IBI",
+    "RPR"
+  ],
+  "key": {
+    "B": "sophisticatedstorage:upgrade_base",
+    "F": "minecraft:fermented_spider_eye",
+    "G": "minecraft:glass_bottle",
+    "I": "#c:ingots/iron",
+    "P": "minecraft:ender_pearl",
+    "R": "minecraft:blaze_rod",
+    "T": "minecraft:ghast_tear"
+  },
+  "result": {
+    "id": "sophisticatedstorage:alchemy_upgrade",
+    "count": 1
+  }
+}

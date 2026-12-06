@@ -40,6 +40,7 @@ abstract class ConnectedTexturesMixin {
             BlockAndTintGetter level, BlockState state, BlockPos pos) {
         var layer = Companion.glassLayer(state);
         if (layer != null) {
+            quad = Companion.connectPillarGlass(quad, level, pos, state);
             var m = quad.materialInfo();
             if (m.layer() == layer) return quad;
             var material = new BakedQuad.MaterialInfo(m.sprite(), layer, m.itemRenderType(),

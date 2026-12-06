@@ -366,6 +366,13 @@ pub(crate) struct Context {
 }
 
 impl Context {
+    pub(crate) fn turn_angle(speed: i32, angle: i32) -> Self {
+        Self {
+            mode: Command::TurnAngle,
+            value: f64::from(angle) / f64::from(speed),
+        }
+    }
+
     fn effective(self, speed: f32) -> f64 {
         (self.value * f64::from(speed)).abs()
     }

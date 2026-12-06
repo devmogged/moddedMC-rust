@@ -1,0 +1,68 @@
+# Bowled portions and rolls, serving order, and exact servings across restart.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:rice_roll_medley_block
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 299 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with farmersdelight:roast_chicken_block
+await 8 Replaced a slot on tester with \[Roast Chicken\]
+cmd item replace entity tester hotbar.1 with minecraft:bowl 8
+await 8 Replaced a slot on tester with \[Bowl\]
+bot use 1025 299 1027 up
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:roast_chicken_block[facing=north,servings=4]
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:roast_chicken_block[servings=4]
+bot hotbar 1
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:roast_chicken_block[servings=3]
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:roast_chicken 0
+await-cmd 6 Found 7 matching item && clear tester minecraft:bowl 0
+cmd setblock 1026 300 1027 farmersdelight:rice_roll_medley_block[facing=north,servings=8]
+bot hotbar 0
+bot use 1026 300 1027 north
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:kelp_roll_slice 0
+await-cmd 6 Test passed && execute if block 1026 300 1027 farmersdelight:rice_roll_medley_block[servings=7]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:roast_chicken_block[servings=3]
+await-cmd 6 Test passed && execute if block 1026 300 1027 farmersdelight:rice_roll_medley_block[servings=7]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd setblock 1024 300 1027 farmersdelight:stuffed_pumpkin_block[facing=north,servings=1]
+cmd setblock 1024 300 1026 farmersdelight:honey_glazed_ham_block[facing=north,servings=4]
+cmd setblock 1026 300 1026 farmersdelight:shepherds_pie_block[facing=north,servings=4]
+cmd setblock 1025 300 1024 farmersdelight:gleaming_salad_block[facing=south,servings=4]
+bot hotbar 1
+bot use 1024 300 1027 north
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:stuffed_pumpkin 0
+await-cmd 6 Test passed && execute if block 1024 300 1027 minecraft:air
+bot use 1024 300 1026 east
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:honey_glazed_ham 0
+bot use 1026 300 1026 west
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:shepherds_pie 0
+bot use 1025 300 1024 south
+await-cmd 6 Found 1 matching item && clear tester farmersdelight:gleaming_salad 0
+bot use 1025 300 1027 north
+wait 0.4
+bot use 1025 300 1027 north
+wait 0.4
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:roast_chicken_block[servings=0]
+await-cmd 6 Found 4 matching item && clear tester farmersdelight:roast_chicken 0
+bot hotbar 0
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 minecraft:air
+await-cmd 6 Test passed && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1027.5,distance=..3,nbt={Item:{id:"minecraft:bone_meal"}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -156,32 +156,11 @@ pub(super) fn live_endpoint(
     id: u64,
     placement: &PlacedCarrier,
 ) -> bool {
-    live_endpoint_snapshot(world, store, id, placement).is_some()
-}
-
-pub(super) fn live_endpoint_snapshot(
-    world: World<'_>,
-    store: &Store,
-    id: u64,
-    placement: &PlacedCarrier,
-) -> Option<(Pos, content::EntitySnapshot)> {
-    let (_, tier) = single_bag(&placement.stack)?;
-    let [x, y, z] = placement.position;
-    let pos = Pos { x, y, z };
-    let observed = world.entity_snapshot(pos)?;
-    (placed_transfer::live_snapshot(
-        world,
-        store,
-        id,
-        tier,
-        placed_transfer::Session {
-            position: placement.position,
-            state: observed.state,
-            incarnation: observed.incarnation,
-        },
-        &observed,
-    ) && no_foreign_carrier(world, None, id))
-    .then_some((pos, observed))
+    let Some((_, tier)) = single_bag(&placement.stack) else {
+        return false;
+    };
+    placed_transfer::live_carrier_snapshot(world, store, id, tier, placement.position).is_some()
+        && no_foreign_carrier(world, None, id)
 }
 
 fn pumps(bag: &Bag, advanced: bool) -> Vec<(usize, Pump)> {

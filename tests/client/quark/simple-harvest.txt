@@ -1,0 +1,34 @@
+# Empty-hand harvest through the client's normal use binding and a server restart.
+seed 12345
+area -5 147 -6 7 157 8
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+start
+cmd time set noon
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -4 150 -5 6 156 7 minecraft:air
+cmd fill -4 149 -5 6 149 7 minecraft:smooth_stone
+cmd setblock 0 149 1 minecraft:farmland[moisture=7]
+cmd setblock 0 150 1 minecraft:wheat[age=7]
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":24}
+client wait_chunks
+client screenshot {"name":"mature-wheat"}
+client-step 15 use {"ticks":1}
+cmd execute if block 0 150 1 minecraft:wheat[age=0]
+expect ^Test passed$
+client screenshot {"name":"replanted-wheat"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd execute if block 0 150 1 minecraft:wheat[age=0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

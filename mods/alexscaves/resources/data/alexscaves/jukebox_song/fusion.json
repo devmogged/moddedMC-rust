@@ -1,0 +1,11 @@
+{
+  "comparator_output": 14,
+  "description": {
+    "translate": "item.alexscaves.music_disc_fusion.desc",
+    "fallback": "Ninni - Fusion"
+  },
+  "length_in_seconds": 237,
+  "sound_event": {
+    "sound_id": "alexscaves:fusion_music_disc"
+  }
+}

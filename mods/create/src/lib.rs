@@ -105,6 +105,7 @@ mod redstone_link;
 mod sequenced_gearshift;
 mod toolbox;
 mod value_settings;
+mod valve_handle;
 // WS-2 Create fluids
 mod addon_polishing;
 mod backtank;
@@ -377,6 +378,7 @@ impl Mod for Create {
         addon_mounted_energy::publish(registry)?;
         trains::schedule_conditions::publish(registry)?;
         trains::track_service::publish(registry)?;
+        metal_ladder::publish(registry)?;
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
@@ -442,6 +444,7 @@ impl Mod for Create {
         water_wheel::register(*content, registry)?;
         large_water_wheel::register(*content, registry)?;
         hand_crank::register(*content, registry)?;
+        valve_handle::register(*content, registry)?;
         speed_controller::register(*content, registry)?;
         encased_cogwheel::register(*content, registry)?;
         chain_drive::register(*content, registry)?;
@@ -1468,6 +1471,7 @@ fn states() -> Option<&'static StateIds> {
         water_wheel::add_states(content, &mut ids);
         large_water_wheel::add_states(content, &mut ids);
         hand_crank::add_states(content, &mut ids);
+        valve_handle::add_states(content, &mut ids);
         speed_controller::add_states(content, &mut ids);
         encased_cogwheel::add_states(content, &mut ids);
         chain_drive::add_states(content, &mut ids);
@@ -1540,7 +1544,7 @@ fn states() -> Option<&'static StateIds> {
 
 /// Each block's `getStateForPlacement`.
 fn placed_state(args: Placement<'_>) -> Option<u32> {
-    if let Some(state) = metal_ladder::assisted_state(&args) {
+    if let Some(state) = metal_ladder::assisted_state(args.position) {
         return Some(state);
     }
     if usize::from(args.face) >= FACES.len() {
@@ -1730,7 +1734,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
                 pillar_axis,
             );
         }
-        Some(Kind::HandCrank(_)) => {
+        Some(Kind::HandCrank(_) | Kind::ValveHandle(_)) => {
             let face = if args.sneak || preferred.is_none() {
                 args.face ^ 1
             } else {
@@ -1741,7 +1745,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             }
             format!(
                 "{}[facing={},waterlogged={wet}]",
-                hand_crank::ID,
+                placed.block,
                 DIRECTIONS[usize::from(face)]
             )
         }
@@ -2028,6 +2032,12 @@ struct KineticData {
     #[serde(skip_serializing_if = "Option::is_none")]
     scroll_value: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    total_use_ticks: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_angle: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target_angle: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     signal: Option<i32>,
     // BeltBlockEntity.write and read.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2091,6 +2101,25 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         } else {
             in_use
         };
+    }
+    if matches!(kind, Kind::ValveHandle(_)) {
+        let mut turn = valve_handle::Turn {
+            total_use_ticks: data.total_use_ticks.unwrap_or_default(),
+            target_angle: data.target_angle.unwrap_or_default(),
+            backwards: data.backwards.unwrap_or_default(),
+            ..Default::default()
+        };
+        if let Some(angle) = data.scroll_value {
+            turn.angle = angle;
+        }
+        turn.validate();
+        let in_use = data.in_use.unwrap_or(0).clamp(0, turn.total_use_ticks);
+        be.generated = if turn.backwards ^ (turn.angle < 0) {
+            -in_use
+        } else {
+            in_use
+        };
+        be.valve_handle = Some(turn);
     }
     if matches!(kind, Kind::PoweredShaft(_)) {
         be.powered_shaft = Some(Box::new(data.powered_shaft.unwrap_or_default()));
@@ -2184,7 +2213,7 @@ fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
         be.overstressed = be.capacity < be.stress;
     }
     if let Some(value) = data.scroll_value
-        && !matches!(kind, Kind::Windmill(_))
+        && !matches!(kind, Kind::Windmill(_) | Kind::ValveHandle(_))
     {
         be.generated = value.clamp(-MAX_SPEED, MAX_SPEED);
     }
@@ -2252,6 +2281,7 @@ fn save(pos: Pos, be: &Be) -> KineticData {
             .map(|_| i32::from(be.chain_signal)),
         scroll_value: match be.kind {
             Kind::Motor(_) | Kind::SpeedController(_) => Some(be.generated),
+            Kind::ValveHandle(_) => be.valve_handle.map(|turn| turn.angle),
             Kind::Windmill(_) => be
                 .bearing
                 .as_ref()
@@ -2259,8 +2289,14 @@ fn save(pos: Pos, be: &Be) -> KineticData {
             _ => None,
         },
         flow_score: be.kind.fluid_wheel().then_some(be.generated),
-        in_use: matches!(be.kind, Kind::HandCrank(_)).then_some(be.generated.abs()),
-        backwards: matches!(be.kind, Kind::HandCrank(_)).then_some(be.generated < 0),
+        in_use: be.kind.is_crank().then_some(be.generated.abs()),
+        backwards: be.kind.is_crank().then(|| {
+            be.valve_handle
+                .map_or(be.generated < 0, |turn| turn.backwards)
+        }),
+        total_use_ticks: be.valve_handle.map(|turn| turn.total_use_ticks),
+        start_angle: be.valve_handle.map(|_| 0),
+        target_angle: be.valve_handle.map(|turn| turn.target_angle),
         ..belt_data(pos, be)
     }
 }
@@ -2550,7 +2586,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 crafter::remove(world, kinetics, pos, block);
             }
             if matches!(event.reason, content::NEIGHBOR_CHANGED | content::LOADED)
-                && let Some(Kind::HandCrank(facing)) = after.or(before)
+                && let Some(Kind::HandCrank(facing) | Kind::ValveHandle(facing)) = after.or(before)
                 && hand_crank::supported(world, pos, facing) == Some(false)
             {
                 world.destroy(pos, true);
@@ -2663,6 +2699,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                                 Kind::Arm(_)
                                     | Kind::Saw(_)
                                     | Kind::Valve(_)
+                                    | Kind::ValveHandle(_)
                                     | Kind::SequencedGearshift(_)
                             ) && event.reason == content::MOVED_STATE_CHANGED
                             {
@@ -3115,7 +3152,8 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             | plough::ID
             | steam_engine::ID
             | steam_whistle::ID
-    ) {
+    ) || valve_handle::is_handle(context.item)
+    {
         return validate_kinetic_placement(context);
     }
     if context.item == large_water_wheel::STRUCTURE {
@@ -3317,6 +3355,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         Some(Kind::HandCrank(_))
     ) {
         return hand_crank::turn(context);
+    }
+    if let Some(states) = states()
+        && matches!(states.kind(context.state), Some(Kind::ValveHandle(_)))
+    {
+        return valve_handle::use_block(context, states);
     }
     if let Some(Kind::Deployer { facing, .. }) =
         states().and_then(|states| states.kind(context.state))
@@ -3565,6 +3608,8 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         kinetics.finish_save(pos, saved);
         let rpm = if matches!(be.kind, Kind::Crafter(_)) {
             0.0
+        } else if let Some(turn) = be.valve_handle {
+            turn.rendered_rpm(be.generated, be.get_speed())
         } else {
             be.get_speed()
         };

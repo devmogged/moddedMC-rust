@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DHD",
+    "RSH",
+    "GHG"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "G": "#c:ingots/gold",
+    "H": "minecraft:hopper",
+    "R": "#c:dusts/redstone",
+    "S": "sophisticatedstorage:blasting_upgrade"
+  },
+  "result": {
+    "id": "sophisticatedstorage:auto_blasting_upgrade",
+    "count": 1
+  }
+}

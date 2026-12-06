@@ -1,4 +1,4 @@
-//! Full-cube styles from CRPalettes and PalettesColor in Steam 'n' Rails 1.7.3.
+//! Full-cube panels and windows from CRPalettes in Steam 'n' Rails 1.7.3.
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
@@ -6,7 +6,7 @@ use moddedmc_api::{
 };
 
 // The first color uses unprefixed block IDs and the netherite model directory.
-const COLORS: &[(&str, &str, &str)] = &[
+pub(super) const COLORS: &[(&str, &str, &str)] = &[
     ("netherite", "", "color_black"),
     ("brown", "Brown", "color_brown"),
     ("maroon", "Maroon", "color_red"),
@@ -47,9 +47,10 @@ enum Orientation {
     Axis,
     Face,
     Horizontal,
+    Window,
 }
 
-use Orientation::{Axis, Face, Fixed, Horizontal};
+use Orientation::{Axis, Face, Fixed, Horizontal, Window};
 
 // Split the name around the color, as in the released English translation.
 const STYLES: &[(&str, &str, &str, Orientation)] = &[
@@ -121,10 +122,36 @@ const STYLES: &[(&str, &str, &str, Orientation)] = &[
         "on White Chevron",
         Horizontal,
     ),
+    (
+        "round_pane_locometal_window",
+        "",
+        "Round Pane Locometal Window",
+        Window,
+    ),
+    (
+        "single_pane_locometal_window",
+        "",
+        "Single Pane Locometal Window",
+        Window,
+    ),
+    (
+        "two_pane_locometal_window",
+        "",
+        "Two Pane Locometal Window",
+        Window,
+    ),
+    (
+        "four_pane_locometal_window",
+        "",
+        "Four Pane Locometal Window",
+        Window,
+    ),
 ];
 
 const GOLD: &str = "minecraft:gold_block";
 const NETHERITE: &str = "minecraft:netherite_block";
+const GLASS: &str = "minecraft:glass";
+const GLASS_STRENGTH: f32 = 0.3;
 const SOFT_METAL_HARDNESS: f32 = 3.0;
 const SOFT_METAL_RESISTANCE: f32 = 6.0;
 const AXES: [&str; 3] = ["axis=x", "axis=y", "axis=z"];
@@ -141,7 +168,7 @@ impl Orientation {
     fn variants(self) -> &'static [(&'static str, bool, i16, i16)] {
         match self {
             Fixed => &[("", false, 0, 0)],
-            Axis => &[
+            Axis | Window => &[
                 (AXES[1], false, 0, 0),
                 (AXES[0], true, 90, 90),
                 (AXES[2], true, 90, 0),
@@ -189,12 +216,14 @@ pub fn register(
             let id = format!("railways:{path}");
             let model = format!("railways:block/palettes/{color}/{style}");
             let horizontal = format!("{model}_horizontal");
+            let window = matches!(orientation, Window);
+            let physical = if window { GLASS } else { GOLD };
             let states: Vec<_> = orientation
                 .variants()
                 .iter()
                 .map(|&(properties, sideways, x, y)| State {
                     properties,
-                    physical: GOLD,
+                    physical,
                     model: if sideways { &horizontal } else { &model },
                     rotating_model: "",
                     x,
@@ -223,7 +252,7 @@ pub fn register(
                     registry,
                     &id,
                     &content::BlockMaterial {
-                        template: GOLD,
+                        template: physical,
                         hardness: None,
                         map_color: Some(map_color),
                     },
@@ -231,15 +260,16 @@ pub fn register(
                 .inspect_err(|error| {
                     moddedmc_api::warn(&format!("Could not set {id} block material: {error:?}"));
                 })?;
+            if window {
+                content.set_glass_render(registry, &id, false)?;
+            }
+            let (hardness, resistance, sound) = if window {
+                (GLASS_STRENGTH, GLASS_STRENGTH, GLASS)
+            } else {
+                (SOFT_METAL_HARDNESS, SOFT_METAL_RESISTANCE, NETHERITE)
+            };
             physics
-                .set(
-                    registry,
-                    &id,
-                    SOFT_METAL_HARDNESS,
-                    SOFT_METAL_RESISTANCE,
-                    true,
-                    NETHERITE,
-                )
+                .set(registry, &id, hardness, resistance, true, sound)
                 .inspect_err(|error| {
                     moddedmc_api::warn(&format!("Could not set {id} block physics: {error:?}"));
                 })?;
@@ -248,10 +278,13 @@ pub fn register(
     Ok(())
 }
 
-fn place(args: Placement<'_>) -> Option<u32> {
+pub(super) fn place(args: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let current = content.describe_state(args.state)?;
     let (block, state) = current.split_once('[')?;
+    if block.ends_with("_ladder") {
+        return super::ladders::assisted_state(args.position);
+    }
     let face = usize::from(args.face);
     let properties = if state.starts_with("axis=") {
         AXES[*[1, 1, 2, 2, 0, 0].get(face)?]

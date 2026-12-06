@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "III",
+    "ISI",
+    "TTT"
+  ],
+  "key": {
+    "I": "#c:ingots/iron",
+    "S": "sophisticatedstorage:auto_smelting_upgrade",
+    "T": "minecraft:smooth_stone"
+  },
+  "result": {
+    "id": "sophisticatedstorage:auto_blasting_upgrade",
+    "count": 1
+  }
+}

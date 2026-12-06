@@ -1,13 +1,17 @@
+mod bone;
 mod catalog;
 mod discovery;
+mod discs;
 mod galena;
 mod heart;
 mod magnet;
 mod magnetic_nodes;
 mod neodymium;
+mod paintings;
 mod plants;
 mod spire;
 mod static_materials;
+mod sweets;
 mod worldgen;
 
 use std::sync::OnceLock;
@@ -51,6 +55,7 @@ impl Mod for AlexsCaves {
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
+        sweets::require()?;
         items::require_defaults()?;
         items::require()?.require_crafting_remainder()?;
         items::require_block_defaults()?;
@@ -79,8 +84,12 @@ impl Mod for AlexsCaves {
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
+        paintings::register(content, physics, registry)?;
+        bone::register(content, physics, registry)?;
         plants::register(content, physics, registry)?;
+        discs::register(registry)?;
         static_materials::register(items, registry)?;
+        sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
@@ -124,8 +133,18 @@ fn place(placement: Placement<'_>) -> Option<u32> {
     } else if spire::handles_state(placement.state) {
         spire::place(placement)
     } else {
-        catalog::place_axis(&placement).or_else(|| galena::place(placement))
+        catalog::place_axis(&placement)
+            .or_else(|| paintings::place(&placement))
+            .or_else(|| galena::place(placement))
     }
+}
+
+fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
+    bone::select(&placement).or_else(|| neodymium::place(placement))
+}
+
+fn cannot_replace(_: content::placement::Context<'_>) -> bool {
+    false
 }
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {

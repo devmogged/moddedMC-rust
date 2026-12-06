@@ -1,0 +1,68 @@
+# Quark 4.1-489 Simple Harvest. A mature crop is harvested and reset without using a seed from hand.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1023.5 0 32
+await-cmd 45 ^Test passed$ && execute if loaded 1025 105 1026
+cmd fill 1022 105 1022 1032 110 1030 minecraft:air
+cmd fill 1022 104 1022 1032 104 1030 minecraft:smooth_stone
+cmd fill 1024 104 1026 1028 104 1026 minecraft:farmland[moisture=7]
+cmd setblock 1025 105 1026 minecraft:wheat[age=7]
+cmd setblock 1026 105 1026 minecraft:carrots[age=7]
+cmd setblock 1027 105 1026 minecraft:wheat[age=6]
+cmd setblock 1028 105 1026 minecraft:wheat[age=7]
+cmd clear tester
+wait 0.5
+bot use 1025 105 1026 north
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 minecraft:wheat[age=0] if block 1026 105 1026 minecraft:carrots[age=7]
+await-cmd 10 following entity data: 1$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wheat"}},limit=1] Item.count
+
+# Regular hoe harvests its neighboring columns, with no damage at default settings.
+cmd tp tester 1026.5 105 1023.5 0 32
+cmd item replace entity tester hotbar.0 with minecraft:iron_hoe[minecraft:damage=7]
+wait 0.5
+bot use 1026 105 1026 up main 0.5 0.5 0.5
+await-cmd 10 ^Test passed$ && execute if block 1026 105 1026 minecraft:carrots[age=0] if block 1027 105 1026 minecraft:wheat[age=6] if block 1028 105 1026 minecraft:wheat[age=7]
+await-cmd 5 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+
+# The high-tier hoe reaches two columns away from the clicked crop.
+cmd setblock 1026 105 1026 minecraft:carrots[age=7]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_hoe
+wait 0.5
+bot use 1026 105 1026 up main 0.5 0.5 0.5
+await-cmd 10 ^Test passed$ && execute if block 1026 105 1026 minecraft:carrots[age=0] if block 1027 105 1026 minecraft:wheat[age=6] if block 1028 105 1026 minecraft:wheat[age=0]
+
+# The three-bean cocoa loot roll leaves two drops and the same attachment face.
+cmd setblock 1024 106 1027 minecraft:jungle_log
+cmd setblock 1024 106 1026 minecraft:cocoa[age=2,facing=south]
+cmd tp tester 1024.5 105 1023.5 0 0
+cmd clear tester
+wait 0.5
+bot use 1024 106 1026 north
+await-cmd 10 ^Test passed$ && execute if block 1024 106 1026 minecraft:cocoa[age=0,facing=south]
+await-cmd 10 following entity data: 2$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cocoa_beans"}},limit=1] Item.count
+
+# Disabling block drops still resets the crop.
+cmd gamerule minecraft:block_drops false
+cmd setblock 1030 104 1026 minecraft:soul_sand
+cmd setblock 1030 105 1026 minecraft:nether_wart[age=3]
+cmd tp tester 1030.5 105 1023.5 0 32
+wait 0.5
+bot use 1030 105 1026 up main 0.5 0.8 0.5
+await-cmd 10 ^Test passed$ && execute if block 1030 105 1026 minecraft:nether_wart[age=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:nether_wart"}}]
+cmd gamerule minecraft:block_drops true
+
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1025 1026 1028 1026
+await-cmd 45 ^Test passed$ && execute if loaded 1025 105 1026
+await-cmd 10 ^Test passed$ && execute if block 1025 105 1026 minecraft:wheat[age=0] if block 1026 105 1026 minecraft:carrots[age=0] if block 1027 105 1026 minecraft:wheat[age=6] if block 1028 105 1026 minecraft:wheat[age=0] if block 1024 106 1026 minecraft:cocoa[age=0,facing=south]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "FFF",
+    "FFF",
+    "FFF"
+  ],
+  "key": {
+    "F": "alexscaves:disc_fragment_tasty"
+  },
+  "result": {
+    "id": "alexscaves:music_disc_tasty"
+  }
+}

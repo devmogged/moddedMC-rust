@@ -1,0 +1,33 @@
+# Supply the Alex's Caves 2.0.2 JAR via MODDEDMC_ASSET_JARS for models and audio.
+seed 12345
+area -3 145 -4 3 156 2
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -3 149 -4 3 149 2 minecraft:stone
+cmd fill -3 150 -4 3 153 2 minecraft:air
+cmd setblock 0 150 0 minecraft:jukebox
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:disc_fragment_fusion
+client assert_item_context {"slot":"hand","item":"alexscaves:disc_fragment_fusion","context":"gui","expected":"alexscaves:disc_fragment_fusion","different":"alexscaves:disc_fragment_tasty"}
+cmd item replace entity TestClient hotbar.0 with alexscaves:music_disc_fusion
+client assert_item_context {"slot":"hand","item":"alexscaves:music_disc_fusion","context":"gui","expected":"alexscaves:music_disc_fusion","different":"alexscaves:music_disc_tasty"}
+client look_at {"pos":[0.5,150.5,0.01]}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "alexscaves:music_disc_fusion"$
+client assert_sound {"id":"alexscaves:fusion_music_disc","since_tick":0}
+client-step 20 use {"ticks":4}
+cmd item replace entity TestClient hotbar.0 with alexscaves:music_disc_tasty
+client assert_item_context {"slot":"hand","item":"alexscaves:music_disc_tasty","context":"gui","expected":"alexscaves:music_disc_tasty","different":"alexscaves:music_disc_fusion"}
+client screenshot {"name":"tasty-record"}
+client-step 40 use {"ticks":4}
+cmd data get block 0 150 0 RecordItem.id
+expect following block data: "alexscaves:music_disc_tasty"$
+client assert_sound {"id":"alexscaves:tasty_music_disc","since_tick":0}
+client assert_no_render_errors
+stop
