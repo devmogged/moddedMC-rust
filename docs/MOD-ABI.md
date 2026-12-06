@@ -126,6 +126,7 @@ Calls are the functions in the newest version's table.
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
+| [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1) | v1 | `register`, `transfer` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2 | `discard` |
@@ -1960,6 +1961,24 @@ the normal drop path remains available. No interface layout changes are needed.
 
 `tests/scenarios/abi-player-death.txt` exercises accepted and declined
 claims, a failed write, keepInventory and saved data after a restart.
+
+## Actor hopper automation (`moddedmc:actor_hopper` v1)
+
+After registering a persistent actor kind, use
+`containers::require_actor_hopper` and `ActorHopper::register` to offer
+opaque actor inventories to native block hoppers. The callback receives
+the hopper position and direction when no native or custom block
+container supplies that transfer. Return `None` for actors without an
+inventory and `Some(false)` for a live inventory that cannot move an item.
+
+`ActorHopper::transfer` compares the exact actor payload and applies one
+native slot delta alongside an opaque saved archive replacement in the
+transfer journal. Push compares the entire native source stack and
+removes one item. Pull accepts one exact item and a native destination
+slot. The actor must still be alive and overlap the hopper's search cell.
+The borrowed transfer token belongs to the current callback and can
+settle only one move. Use `Managed::mutate` to publish changed slots to
+open views under their shared guard after the transfer succeeds.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

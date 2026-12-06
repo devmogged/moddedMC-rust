@@ -5061,6 +5061,31 @@ pub struct MixedItemTransferV2 {
     pub compare: MixedItemCompare,
 }
 
+pub const ACTOR_HOPPER: &str = "moddedmc:actor_hopper";
+
+#[repr(C)]
+pub struct ActorHopperEvent {
+    pub world: WorldRef,
+    pub actor: EntityRef,
+    pub hopper: Pos,
+    pub push: bool,
+    pub transaction: *const c_void,
+}
+
+/// Return 0 for a non-container actor, 1 for no movement, and 2 for success.
+pub type ActorHopperFn = unsafe extern "C" fn(*const ActorHopperEvent) -> u8;
+
+#[repr(C)]
+pub struct ActorHopperV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, ActorHopperFn) -> i32,
+    /// Move one item. For push, supply the exact native stack and its slot.
+    /// For pull, supply the single offered item and the native destination slot. The archive
+    /// comparison and the live actor payload guard belong to the same call.
+    pub transfer:
+        unsafe extern "C" fn(*const c_void, u32, Str, Str, *const OutputArchiveEdit) -> bool,
+}
+
 pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
 
 /// An exact debit from a loaded native container's logical slot.

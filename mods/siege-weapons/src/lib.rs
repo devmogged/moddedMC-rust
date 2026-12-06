@@ -92,6 +92,8 @@ struct Apis {
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     actor_publication: ActorPublication,
+    hoppers: moddedmc_api::containers::ActorHopper,
+    containers: moddedmc_api::containers::Containers,
     held_actor_transaction: ActorPlayerTransaction,
     staged_placement: StagedActorDebit,
     displays: BlockDisplays,
@@ -271,6 +273,8 @@ impl Mod for SiegeWeapons {
             archives: player_transactions::require_archive_transfers()?,
             cart_menus,
             table_transactions: moddedmc_api::player_transactions::require()?,
+            hoppers: moddedmc_api::containers::require_actor_hopper()?,
+            containers: moddedmc_api::containers::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
             bolt_drop: block_output::require_actor_discard_drop()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
@@ -304,6 +308,7 @@ impl Mod for SiegeWeapons {
             cart_inventory::action,
             cart_inventory::valid,
             cart_inventory::accepts,
+        apis.hoppers.register(registry, cart_inventory::hopper)?;
             cart_inventory::route,
         )?;
 
