@@ -1087,7 +1087,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(size_of::<EntitiesV1>(), 776);
+        assert_eq!(offset_of!(EntitiesV1, seat_occupant), 776);
+        assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
+        assert_eq!(size_of::<EntitiesV1>(), 792);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2797,6 +2799,10 @@ pub struct EntitiesV1 {
         *mut u8,
         *mut i32,
     ) -> i32,
+    /// Direct rider occupying the stable seat index, or -1 when vacant or unavailable.
+    pub seat_occupant: unsafe extern "C" fn(EntityRef, usize) -> i32,
+    /// The vehicle's native controlling passenger, or -1 when absent.
+    pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]

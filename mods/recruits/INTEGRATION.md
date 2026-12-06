@@ -610,7 +610,8 @@ Do not report any tests run until their actual output is inspected.
   within the source's 10-block search range, with a one-block step allowance.
   It checks sturdy ground, dry collision-free feet and head cells, and
   the navigator's zero-malus requirement. It ranks candidates using native
-  walk-target preference and probes the winning path before starting travel. Native water contact expands the search to 32 blocks
+  walk-target preference and tries them in order until the navigator finds a
+  reachable path. Native water contact expands the search to 32 blocks
   horizontally, samples elevations up to 16 blocks away and raises the
   leash to 150 blocks. If no dry candidate is reachable, the search permits
   water-filled cells over sturdy ground; collisions, lava and unknown cells
@@ -619,6 +620,8 @@ Do not report any tests run until their actual output is inspected.
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
   unsupported swimming destinations and captain
   sailing remain unimplemented.
+  The admin owner-teleport dismounts a recruit from its mount before relocation.
+  If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or
   with one strictly within squared distance 300 of the recruit
   (`RecruitWanderGoal.java:31–55`).

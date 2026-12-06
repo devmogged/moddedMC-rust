@@ -1234,8 +1234,7 @@ pub fn cannon_hit(
         return;
     }
     if let Some(helm) = impact_helm(ship.wreck, crate::dockyard::working(world, actor), || {
-        let passengers = api.mobs.passengers(actor);
-        crate::current_seats(api, world, actor, &passengers).and_then(|(_, driver)| driver)
+        crate::current_seats(api, world, actor).and_then(|(_, driver)| driver)
     }) && !api.effects.teams_allow_damage(world, owner.id(), helm)
     {
         return;
