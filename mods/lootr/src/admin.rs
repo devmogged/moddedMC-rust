@@ -147,8 +147,6 @@ fn custom_conversion(
     command: &Command<'_>,
 ) -> i32 {
     let conversion = runtime.api.conversion;
-    let queue =
-        |world, bounds| conversion.queue_populated(world, "lootr", bounds, reference_conversion);
     let queued = if tag == CUSTOM_MAP {
         commands
             .string(command, "dimension")
@@ -156,7 +154,9 @@ fn custom_conversion(
                 let dimension = table_id(&dimension)?;
                 content::loaded_worlds::require()
                     .ok()?
-                    .with_world(&dimension, |world| queue(world, None))
+                    .with_world(&dimension, |world| {
+                        conversion.queue_populated(world, "lootr", None, reference_conversion)
+                    })
             })
             .unwrap_or(false)
     } else {
@@ -191,8 +191,9 @@ fn custom_conversion(
         let (Some(x2), Some(y2), Some(z2)) = (coord(3), coord(4), coord(5)) else {
             return 0;
         };
-        queue(
+        conversion.queue_populated(
             world,
+            "lootr",
             Some([
                 Pos {
                     x: x.min(x2),
@@ -205,6 +206,7 @@ fn custom_conversion(
                     z: z.max(z2),
                 },
             ]),
+            reference_conversion,
         )
     };
     if queued {

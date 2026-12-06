@@ -366,14 +366,14 @@ impl Storage for PlayerStorage<'_> {
             return self.apply_consumption(id, edit);
         }
         if let Target::PlayerFood(id) | Target::PlayerMeal(id) = &edit.target {
-            let (image, write) = if matches!(&edit.target, Target::PlayerMeal(_)) {
-                (
-                    meal_image as fn(_, &_) -> _,
-                    write_meal as fn(_, &mut _, &_) -> _,
-                )
-            } else {
-                (food_image, write_food)
-            };
+            type ReadImage = fn(uuid::Uuid, &NbtCompound) -> Option<Vec<u8>>;
+            type WriteImage = fn(uuid::Uuid, &mut NbtCompound, &[u8]) -> Option<()>;
+            let (image, write): (ReadImage, WriteImage) =
+                if matches!(&edit.target, Target::PlayerMeal(_)) {
+                    (meal_image, write_meal)
+                } else {
+                    (food_image, write_food)
+                };
             let mut nbt = self
                 .0
                 .load_persisted_data(id)

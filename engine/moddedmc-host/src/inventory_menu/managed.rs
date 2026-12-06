@@ -819,6 +819,10 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "compare legacy and managed view lookup in one fixture"
+    )]
     fn cursor_lookup_requires_the_exact_legacy_or_managed_view() {
         use super::super::{INVENTORIES, LiveInventory, cursor_for_view, legacy_inventory};
         use super::{ManagedScreen, Rule, VIEWS, accept_cursor_clicks, view};
@@ -1159,7 +1163,7 @@ mod tests {
             Arc::new(|_| true),
             vec![(
                 1,
-                Arc::new(move |player| {
+                Arc::new(move |player, _| {
                     let player = player.as_any().downcast_ref::<Player>().unwrap();
                     let handler = player.current_screen_handler.try_lock().unwrap().clone();
                     assert!(handler.try_lock().is_ok());
@@ -1344,7 +1348,7 @@ mod tests {
                 player,
                 shared.clone(),
                 Arc::new(|_| true),
-                vec![(1, Arc::new(|_| {}))],
+                vec![(1, Arc::new(|_, _| {}))],
                 &accepts,
                 Arc::new(|_| 0),
                 &[0; 9],

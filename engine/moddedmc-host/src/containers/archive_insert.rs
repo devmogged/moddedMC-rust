@@ -361,10 +361,10 @@ unsafe extern "C" fn checkpointable(raw: WorldRef, position: Pos, face: u8, slot
             entity.write_internal(&mut tag);
             supported(&tag)
         })
-        && !world
+        && world
             .custom_block_entity_data
             .get(&physical)
-            .is_some_and(|data| !data.is_empty())
+            .is_none_or(|data| data.is_empty())
 }
 
 unsafe extern "C" fn extract(

@@ -8184,6 +8184,20 @@ mod tests {
         actors: Vec<PickupDisk>,
     }
 
+    fn staged_spawn_disks(root: &std::path::Path, transfer: &Transfer) -> Vec<PickupDisk> {
+        transfer
+            .edits
+            .iter()
+            .filter_map(|edit| match edit.target {
+                Target::Publication(id) => Some(PickupDisk {
+                    id,
+                    path: root.join(id.to_string()),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+
     impl Storage for StagedSpawnDisk<'_> {
         fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
             if matches!(target, Target::Player(_)) {

@@ -6547,13 +6547,15 @@ unsafe extern "C" fn convert_populated(
     let (Some(world), Some(runtime)) = (unsafe { world(raw) }, RUNTIME.get()) else {
         return -1;
     };
-    if !(1..=128).contains(&owner.len) {
+    if !(1..=128).contains(&owner.len) || owner.ptr.is_null() {
         return -1;
     }
-    let owner = unsafe { owner.str() };
-    if !runtime.conversion.contains_key(owner) {
+    // SAFETY: the owner string pointer and length were checked above.
+    let owner_name = unsafe { owner.str() };
+    let Some(owner) = conversion_owner(runtime, owner_name) else {
         return -1;
-    }
+    };
+    // SAFETY: a non-null bounds pointer borrows a readable pair for the call.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     let positions = if let Some((lo, hi)) = bounds
         && lo == hi
@@ -6569,9 +6571,17 @@ unsafe extern "C" fn convert_populated(
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 
+fn conversion_owner(runtime: &Runtime, id: &str) -> Option<usize> {
+    runtime
+        .conversion
+        .keys()
+        .copied()
+        .find(|&owner| crate::module(owner).is_some_and(|module| module.id == id))
+}
+
 fn populated_at(
     world: &World,
-    owner: &str,
+    owner: usize,
     pos: BlockPos,
     callback: abi::ContainerConversionFn,
 ) -> bool {
@@ -6607,6 +6617,7 @@ unsafe extern "C" fn queue_populated(
     bounds: *const [Pos; 2],
     callback: abi::ContainerConversionFn,
 ) -> bool {
+    static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     // SAFETY: world and descriptors are borrowed only for submission.
     let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
         return false;
@@ -6618,29 +6629,29 @@ unsafe extern "C" fn queue_populated(
         return false;
     }
     // SAFETY: both descriptors are checked or nullable and copied for the job.
-    let owner = unsafe { owner.str() };
-    if !runtime.conversion.contains_key(owner) {
+    let owner_name = unsafe { owner.str() };
+    let Some(owner) = conversion_owner(runtime, owner_name) else {
         return false;
-    }
+    };
+    // SAFETY: the optional bounds are borrowed through this call and then copied.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
-    static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let Ok(permit) = JOB.try_acquire() else {
         return false;
     };
-    let owner = owner.to_owned();
+    let owner_name = owner_name.to_owned();
     let stop = server.stop_token.clone();
     server.spawn_task(async move {
         let _permit = permit;
         let mut converted = 0usize;
         for pos in container_conversion::loaded_positions(&world, bounds) {
             if stop.is_cancelled() { return; }
-            converted += usize::from(populated_at(&world, &owner, pos, callback));
+            converted += usize::from(populated_at(&world, owner, pos, callback));
             tokio::task::yield_now().await;
         }
         let chunks = match world.level.saved_chunk_positions().await {
             Ok(chunks) => chunks,
             Err(error) => {
-                tracing::warn!(%owner, converted, %error, "could not finish populated container conversion");
+                tracing::warn!(owner = %owner_name, converted, %error, "could not finish populated container conversion");
                 return;
             }
         };
@@ -6658,7 +6669,7 @@ unsafe extern "C" fn queue_populated(
                 Ok(Some(positions)) if !positions.is_empty() => positions,
                 Ok(_) => continue,
                 Err(error) => {
-                    tracing::warn!(%owner, ?chunk, %error, "skipping unavailable container conversion chunk");
+                    tracing::warn!(owner = %owner_name, ?chunk, %error, "skipping unavailable container conversion chunk");
                     continue;
                 }
             };
@@ -6675,11 +6686,11 @@ unsafe extern "C" fn queue_populated(
                 }
             }
             for pos in positions {
-                converted += usize::from(populated_at(&world, &owner, pos, callback));
+                converted += usize::from(populated_at(&world, owner, pos, callback));
             }
             tokio::task::yield_now().await;
         }
-        tracing::info!(%owner, dimension = %world.dimension.minecraft_name, converted, "finished populated container conversion");
+        tracing::info!(owner = %owner_name, dimension = %world.dimension.minecraft_name, converted, "finished populated container conversion");
     });
     true
 }
@@ -8021,7 +8032,7 @@ pub fn protected_break_context(
                 raw,
                 abi_pos(pos),
                 state.as_u32(),
-                player.map_or(ptr::null(), native::player_ref),
+                player.map_or(abi::PlayerRef(ptr::null()), native::player_ref),
                 drop_items,
             ),
         }
@@ -11260,7 +11271,6 @@ mod tests {
             material: None,
             fire: None,
             item_alias: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,

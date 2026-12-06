@@ -32,6 +32,7 @@ use pumpkin_data::{
     data_component_impl::FoodImpl, effect::StatusEffect, item::Item, item_stack::ItemStack,
 };
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_util::math::vector3::Vector3;
 use uuid::Uuid;
 
 pub unsafe extern "C" fn finish(
@@ -72,11 +73,10 @@ pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -
     let remainder = remainder
         .to_nbt()
         .map_or_default(|saved| Nbt::from(saved).write_canonical());
-    // SAFETY: the writable duration and synchronous sink are borrowed for this call.
-    unsafe {
-        ticks.write(duration);
-        (out.put)(out.ctx, 0, Str::new(&remainder));
-    }
+    // SAFETY: the caller provides a writable duration output for this call.
+    unsafe { ticks.write(duration) };
+    // SAFETY: the sink is borrowed and the remainder lives through the call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&remainder)) };
     true
 }
 
@@ -222,7 +222,7 @@ fn commit_native_use(
     let world = content::shared(world)?;
     let mut record = prepare(&world, base, stack)?;
     if creative {
-        let splash = load_entity_from_nbt(&record, Default::default(), &world)?;
+        let splash = load_entity_from_nbt(&record, Vector3::default(), &world)?;
         return world.spawn_entity(splash).then_some(());
     }
     record.put_bool(DURABLE_ENTITY_MARKER, true);
@@ -260,6 +260,10 @@ fn settle(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep both settlement paths with the prepared potion"
+)]
 fn commit_potion(
     world: &World,
     base: &dyn EntityBase,

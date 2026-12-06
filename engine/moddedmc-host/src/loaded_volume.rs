@@ -120,8 +120,8 @@ unsafe extern "C" fn block_collisions(
                 out.add(index).write(CollisionBox {
                     min: [shape.min.x, shape.min.y, shape.min.z],
                     max: [shape.max.x, shape.max.y, shape.max.z],
-                })
-            };
+                });
+            }
         }
     }
     shapes.len()

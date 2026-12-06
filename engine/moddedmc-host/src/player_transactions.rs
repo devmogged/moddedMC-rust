@@ -99,22 +99,20 @@ pub static ARCHIVE_TRANSFER_V4: abi::ArchiveItemTransferV4 = abi::ArchiveItemTra
     compare_with_delay: compare_archive_with_delay,
 };
 
-pub static ARCHIVE_TRANSFER_V5: abi::ArchiveItemTransferV5 = abi::ArchiveItemTransferV5 {
-    base: abi::ArchiveItemTransferV4 {
-        base: abi::ArchiveItemTransferV3 {
-            base: abi::ArchiveItemTransferV2 {
-                size: size_of::<abi::ArchiveItemTransferV5>(),
-                ..ARCHIVE_TRANSFER_V2
-            },
-            foreign_player_clear,
-        },
-        compare_with_delay: compare_archive_with_delay,
-    },
-    compare_placement: compare_archive_placement,
-};
-
 pub static ARCHIVE_TRANSFER_V6: abi::ArchiveItemTransferV6 = abi::ArchiveItemTransferV6 {
-    base: ARCHIVE_TRANSFER_V5,
+    base: abi::ArchiveItemTransferV5 {
+        base: abi::ArchiveItemTransferV4 {
+            base: abi::ArchiveItemTransferV3 {
+                base: abi::ArchiveItemTransferV2 {
+                    size: size_of::<abi::ArchiveItemTransferV6>(),
+                    ..ARCHIVE_TRANSFER_V2
+                },
+                foreign_player_clear,
+            },
+            compare_with_delay: compare_archive_with_delay,
+        },
+        compare_placement: compare_archive_placement,
+    },
     compare_levels: compare_archive_levels,
     compare_points: compare_archive_points,
 };
@@ -1238,6 +1236,10 @@ enum ArchiveHandMode {
 }
 
 #[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "carry the caller's exact archive participants"
+)]
 fn compare_archive_with_hand(
     raw: WorldRef,
     player: EntityRef,
@@ -3493,6 +3495,10 @@ unsafe extern "C" fn food_archive_record(ctx: *mut std::ffi::c_void, key: u64, v
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "validate the ABI descriptor and prepare one settlement"
+)]
 pub unsafe extern "C" fn finish_food_archive(
     raw: WorldRef,
     player: EntityRef,
@@ -3610,6 +3616,10 @@ pub unsafe extern "C" fn finish_food_archive(
     1
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "compare and publish all participants under the same fences"
+)]
 fn commit_food_archive(
     world: &World,
     player: &Player,
@@ -4085,7 +4095,6 @@ pub fn fixture_block_give_overflow_transfer(
         after,
         cell,
         publications,
-        None,
     ))
 }
 
@@ -4354,7 +4363,6 @@ unsafe extern "C" fn compare_actor_rider(
         None,
         None,
         Vec::new(),
-        None,
     )
     .is_some()
 }
@@ -4763,7 +4771,6 @@ unsafe fn actor_archive_publish(
         None,
         None,
         publications,
-        None,
     )
     .is_some()
 }
@@ -5996,7 +6003,6 @@ pub fn fixture_managed_mob_transfer(
         PayloadKind::Mob,
         Some(payload),
         Vec::new(),
-        None,
     );
     let after_record = actor_record_after(record, saved, &replacement)?;
     Some(Transfer {

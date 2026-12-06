@@ -3103,7 +3103,7 @@ pub fn death_drop_transfer(
     })
 }
 
-pub(crate) struct DeathDropStorage<'a, S> {
+pub struct DeathDropStorage<'a, S> {
     pub id: Uuid,
     pub source: S,
     pub outputs: crate::block_output::OutputAbsence<'a>,
