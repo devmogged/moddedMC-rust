@@ -58,7 +58,9 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
         .entities
         .with_entity(world, player_id, |player| {
             if player.player_selected_slot() != Some(action.selected_slot)
-                || (action.mounted && player.vehicle() != Some(actor.entity.id()))
+                || (action.mounted
+                    && (player.vehicle() != Some(actor.entity.id())
+                        || actor.passenger_seat(player.id()) != Some(0)))
                 || !player
                     .view()
                     .is_some_and(|p| squared_distance(p.position, view.position) <= 64.0)
@@ -92,8 +94,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
             });
         return;
     }
-    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement) {
-        cache_insert(
+    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement)
+        && !cache_machine(
+            runtime,
+            world,
             uuid_key(&actor.uuid),
             MachineRecord {
                 dimension: world
@@ -103,10 +107,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
     }
     if let Some(kind) = action.loaded {
         let (sound, volume) = audio::loaded(kind);
@@ -408,10 +412,7 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
         _ => return false,
     };
     let outcome = destruction(dead, creative_crouching);
-    let small_horse_cart =
-        matches!(&data, ActorData::Cart(cart) if cart.kind == CartKind::SmallHorse);
-    if small_horse_cart
-        && outcome == Destruction::Discard
+    if outcome == Destruction::Discard
         && let ActorData::Cart(cart) = &mut data
     {
         cart.mark_creative_discard();
@@ -419,23 +420,27 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let Some(replacement) = encode_actor(&data) else {
         return false;
     };
-    // A hitched horse is saved inside the cart. The root actor transaction
-    // rejects that tree, so publish the damage-only payload for the serial
-    // dismount to checkpoint. No archive or inventory is changed here.
-    let hitched = small_horse_cart
-        && runtime
-            .apis
-            .mobs
-            .passengers(event.actor)
-            .into_iter()
-            .any(|id| {
-                runtime
-                    .apis
-                    .entities
-                    .with_entity(event.world, id, |rider| is_horse_type(rider.type_id()))
-                    .unwrap_or(false)
-            });
-    let accepted = if hitched {
+    // Serialized non-player passengers cannot participate in the root
+    // transaction. For damage-only state changes, preserve the existing live
+    // actor preimage and let the later root discard journal checkpoint it.
+    // No inventory transfer is performed on this path.
+    let has_npc_passenger = runtime
+        .apis
+        .mobs
+        .passengers(event.actor)
+        .into_iter()
+        .any(|id| {
+            runtime
+                .apis
+                .entities
+                .with_entity(event.world, id, |rider| {
+                    rider
+                        .view()
+                        .is_some_and(|view| view.kind & ENTITY_PLAYER == 0)
+                })
+                .unwrap_or(false)
+        });
+    let accepted = if has_npc_passenger {
         runtime.apis.actors.data(event.actor).as_deref() == Some(expected.as_slice())
             && runtime.apis.actors.set_data(event.actor, &replacement)
     } else {
@@ -455,8 +460,14 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     if !accepted {
         return false;
     }
-    if let ActorData::Machine(machine) = data {
-        cache_insert(
+    let cart_kind = match &data {
+        ActorData::Cart(cart) => Some(cart.kind),
+        _ => None,
+    };
+    if let ActorData::Machine(machine) = data
+        && !cache_machine(
+            runtime,
+            event.world,
             key,
             MachineRecord {
                 dimension: event
@@ -467,10 +478,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, event.world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
     }
     let _ = runtime.apis.effects.emit_game_event(
         event.world,
@@ -489,8 +500,12 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
         );
     }
     if outcome != Destruction::Survive {
-        if small_horse_cart {
-            cart_inventory::unloaded(event.world, uuid);
+        if let Some(kind) = cart_kind {
+            if kind == CartKind::SmallHorse {
+                cart_inventory::unloaded(event.world, uuid);
+            }
+            // The actor tick queues the saved zero-health state for disposal
+            // during the serial content tick.
         } else {
             event.actor.discard();
         }
@@ -549,6 +564,9 @@ pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> Item
         .apis
         .entities
         .with_entity(ctx.world, vehicle, |actor| {
+            if runtime.apis.actors.passenger_seat(actor, player.id()) != Some(0) {
+                return false;
+            }
             let (Some(expected), Some(uuid)) = (
                 runtime.apis.actors.data(actor),
                 runtime.apis.mobs.uuid(actor),

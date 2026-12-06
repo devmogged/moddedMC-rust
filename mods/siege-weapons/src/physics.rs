@@ -179,7 +179,8 @@ impl Cart {
         self.health == 0.0
     }
 
-    /// Keep creative removal pending across a rejected archive transaction or restart.
+    /// Keep creative removal pending across a rejected archive transaction or
+    /// restart, without converting it into a lethal inventory drop.
     pub fn mark_creative_discard(&mut self) {
         if self.health > 0.0 {
             self.health = 0.0;
@@ -2388,6 +2389,31 @@ mod tests {
         assert_eq!(cart.health, 0.0);
         assert!(!cart.damage(1.0));
         assert_eq!(cart.revision, revision + 2);
+    }
+
+    #[test]
+    fn cart_creative_discard_preserves_no_drop_disposition_after_reload() {
+        let mut cart = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert!(!cart.damage(1.0));
+        cart.mark_creative_discard();
+        let restored: Cart = serde_json::from_slice(&serde_json::to_vec(&cart).unwrap()).unwrap();
+        assert!(restored.validate());
+        assert_eq!(restored.health, 0.0);
+        assert!(restored.discard_without_drops);
+        assert!(!cart.repair(1));
+
+        let mut lethal = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert!(lethal.damage(250.0));
+        lethal.mark_creative_discard();
+        assert!(!lethal.discard_without_drops);
+        let mut legacy = serde_json::to_value(&lethal).unwrap();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("discard_without_drops");
+        let legacy: Cart = serde_json::from_value(legacy).unwrap();
+        assert!(legacy.validate());
+        assert!(!legacy.discard_without_drops);
     }
 
     #[test]

@@ -103,7 +103,7 @@ fn archive_valid(archive: &Archive) -> bool {
 fn read(runtime: Runtime, world: World<'_>) -> Option<Archive> {
     match runtime
         .apis
-        .cart_archives
+        .archives
         .read(world, runtime.cart_inventory_key)?
     {
         Some(bytes) => decode_archive(&bytes),
@@ -217,7 +217,7 @@ fn destroy(
     };
     let Some(expected) = runtime
         .apis
-        .cart_archives
+        .archives
         .read(world, runtime.cart_inventory_key)
     else {
         return false;
