@@ -1,10 +1,15 @@
 name: Progress site
 
 # Builds the progress page (site/) from docs/BACKLOG.md, docs/perf.json, the test tree, the GitHub API
-# and each port's measured content (site/coverage.js, plus the README's chart site/progress.svg), then publishes it to GitHub Pages. Runs hourly and on demand.
+# and each port's measured content (site/coverage.js, plus the README's chart site/progress.svg), then publishes it to GitHub Pages. Runs after each main CI run, hourly and on demand.
 on:
   schedule:
     - cron: '23 * * * *'
+  # GitHub often skips the hourly schedule here, so a finished main CI run also rebuilds the page.
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
