@@ -13,6 +13,7 @@ mod decor;
 mod drinks;
 pub mod food_values;
 mod knives;
+mod pies;
 mod pot;
 mod prepared_foods;
 mod skillet;
@@ -47,6 +48,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
         crops::ropes::ID => crops::ropes::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
+        id if pies::IDS.contains(&id) => pies::place(context),
         wild::RICE => wild::place_rice(context),
         id if cabinet::IDS.contains(&id) => cabinet::place(context),
         id if tatami::IDS.contains(&id) => tatami::place(context),
@@ -56,6 +58,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     soil::can_survive(world, pos, state)
+        .or_else(|| pies::can_survive(world, pos, state))
         .or_else(|| tatami::can_survive(world, pos, state))
         .or_else(|| wild::can_survive(world, pos, state))
         .unwrap_or_else(|| board::can_survive(world, pos, state))
@@ -73,6 +76,7 @@ fn comparator(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> u8 {
     pot::comparator(world, pos, state)
         .or_else(|| cabinet::comparator(world, pos, state))
         .or_else(|| soil::comparator(state))
+        .or_else(|| pies::comparator(state))
         .unwrap_or_else(|| board::comparator(world, pos, state))
 }
 
@@ -267,6 +271,7 @@ impl Mod for FarmersDelight {
         cabinet::start()?;
         chest_loot::start()?;
         comfort::start()?;
+        pies::start(content)?;
         pot::start()?;
         skillet::start()?;
         soil::start(content)?;
@@ -392,6 +397,7 @@ impl Mod for FarmersDelight {
         cabinet::register(*content, registry)?;
         chest_loot::register(registry)?;
         comfort::register(registry)?;
+        pies::register(*content, registry)?;
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;
         soil::register(*content, registry)?;
@@ -406,6 +412,7 @@ impl Mod for FarmersDelight {
             .collect();
         automation.register(registry, &inputs, receive)?;
         inputs.push(soil::COMPOST);
+        inputs.extend(pies::IDS);
         content.on_comparator_output(registry, &inputs, comparator)?;
         let outputs = [(board::ID, 1), (pot::ID, 9)]
             .into_iter()
