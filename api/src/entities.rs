@@ -441,6 +441,9 @@ pub enum EntitiesExtension {
     Pickable,
     VerticalCollision,
     MotionTrace,
+    AnimalClass,
+    EnemyClass,
+    CrouchingPose,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1040,6 +1043,18 @@ impl Entities {
             EntitiesExtension::MotionTrace => (
                 std::mem::offset_of!(abi::EntitiesV1, trace_motion),
                 "moddedmc:entities.trace_motion",
+            ),
+            EntitiesExtension::AnimalClass => (
+                std::mem::offset_of!(abi::EntitiesV1, is_animal),
+                "moddedmc:entities.is_animal",
+            ),
+            EntitiesExtension::EnemyClass => (
+                std::mem::offset_of!(abi::EntitiesV1, is_enemy),
+                "moddedmc:entities.is_enemy",
+            ),
+            EntitiesExtension::CrouchingPose => (
+                std::mem::offset_of!(abi::EntitiesV1, is_crouching),
+                "moddedmc:entities.is_crouching",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1755,6 +1770,45 @@ impl Entity<'_> {
         }
     }
 
+    /// Native Animal class of the carrier. None on older hosts.
+    pub fn is_animal(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_animal))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_animal).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Native Enemy classification of the carrier. None on older hosts.
+    pub fn is_enemy(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_enemy))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_enemy).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Actual crouching pose, independent of sneak input. None on older hosts.
+    pub fn is_crouching(self) -> Option<bool> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_crouching))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).is_crouching).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Native entity type membership in minecraft:arthropod.
     pub fn is_arthropod(self) -> Option<bool> {
         let api = self
@@ -2449,9 +2503,116 @@ impl Entities {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DimensionDestinations(&'static abi::DimensionDestinationsV1);
+
+pub fn require_dimension_destinations() -> Result<DimensionDestinations, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::DIMENSION_DESTINATIONS, 1) }.map(DimensionDestinations)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DimensionDestination {
+    pub shared_spawn: Pos,
+    pub min_y: i32,
+    /// Exclusive build height.
+    pub max_y: i32,
+    pub border: DimensionBorder,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DimensionBorder {
+    bounds: [f64; 4],
+}
+
+impl DimensionBorder {
+    /// West, north, east and south in block coordinates. East and south are exclusive.
+    pub const fn bounds(self) -> [f64; 4] {
+        self.bounds
+    }
+
+    /// Distance to the nearest edge. Negative outside the border.
+    pub fn distance(self, x: f64, z: f64) -> f64 {
+        let [west, north, east, south] = self.bounds;
+        (x - west).min(z - north).min(east - x).min(south - z)
+    }
+
+    /// Clamp X and Z inside the border, preserving Y.
+    pub fn clamp(self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let [west, north, east, south] = self.bounds;
+        [
+            x.clamp(west, east.next_down()),
+            y,
+            z.clamp(north, south.next_down()),
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonalRespawn {
+    pub dimension: String,
+    pub position: Pos,
+}
+
+impl DimensionDestinations {
+    /// Query an exact active dimension without loading any chunk.
+    pub fn destination(self, dimension: &str) -> Option<DimensionDestination> {
+        let mut info = abi::DimensionDestinationInfo::default();
+        // SAFETY: the identifier and output are borrowed for the call.
+        if !unsafe { (self.0.destination)(crate::s(dimension), &mut info) } {
+            return None;
+        }
+        let [west, north, east, south] = info.border;
+        if !(info.border.into_iter().all(f64::is_finite) && west < east && north < south) {
+            return None;
+        }
+        Some(DimensionDestination {
+            shared_spawn: info.shared_spawn,
+            min_y: info.min_y,
+            max_y: info.max_y,
+            border: DimensionBorder {
+                bounds: info.border,
+            },
+        })
+    }
+
+    /// Read the stored bed, anchor or forced point in an active dimension.
+    /// This does not load the chunk, search for an arrival position or use an anchor charge.
+    pub fn personal_respawn(self, player: crate::Player<'_>) -> Option<PersonalRespawn> {
+        let mut position = Pos::default();
+        let mut dimension = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut dimension).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the player, output and sink are borrowed for the call.
+        if !unsafe { (self.0.personal_respawn)(player.raw, &mut position, sink) } {
+            return None;
+        }
+        Some(PersonalRespawn {
+            dimension: String::from_utf8(dimension).ok()?,
+            position,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dimension_border_distance_and_clamp_respect_offset_exclusive_edges() {
+        let border = DimensionBorder {
+            bounds: [-10.0, 40.0, 10.0, 60.0],
+        };
+        assert_eq!(border.distance(0.0, 50.0), 10.0);
+        assert_eq!(border.distance(-12.0, 55.0), -2.0);
+        assert_eq!(border.clamp([-10.0, 70.0, 40.0]), [-10.0, 70.0, 40.0]);
+        let [x, y, z] = border.clamp([10.0, 70.0, 62.0]);
+        assert!(9.999 < x && x < 10.0);
+        assert!(59.999 < z && z < 60.0);
+        assert_eq!(y, 70.0);
+    }
 
     #[test]
     fn player_activity_requires_the_appended_field_and_preserves_flags() {
