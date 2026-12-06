@@ -808,7 +808,7 @@ table prefixes.
    decoration and wobble, shulker animation and pushing, and both arms for
    brushing. Reproduce the release's visuals with redistributable assets.
 
-Strict Clippy, 90 Lootr unit tests, 156 SDK unit tests and the SDK doctest
-passed on `678c7e21a` with Pumpkin `b62d97aaa`. The ABI index and scoped
-formatting checks also passed. The combined pack scenarios and Java client
-checks are pending.
+Strict Clippy, 93 Lootr unit tests, 156 SDK unit tests and the SDK doctest
+passed on `51bf98a51` with Pumpkin `8eaf1067b`. The ABI index, repository
+rules and scenario harness self-test passed. The pack gameplay and Java
+client checks are pending.
