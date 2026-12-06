@@ -1,4 +1,4 @@
-# Drain a foreign block provider into a carried backpack and withdraw it after restart.
+# Drain a foreign block provider at the durable transfer boundary and recover one bucket.
 mods target\mods\sophisticated-backpacks.mmc target\mods\sophisticated-storage.mmc
 start
 expect sophisticated_backpacks ready
@@ -15,7 +15,7 @@ cmd setblock 1025 100 1026 sophisticatedstorage:tank[facing=north]
 await-cmd 10 ^Test passed && execute if block 1025 100 1026 sophisticatedstorage:tank
 cmd data merge block 1025 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}}
 await-cmd 8 ^Test passed && execute if data block 1025 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}}
-cmd tp tester 1024.5 101 1026.5
+cmd tp tester 1022.5 100.9 1026.5
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade
@@ -31,9 +31,19 @@ wait 1
 bot inventory-click 83 shift-left
 wait 1
 bot inventory-close
-await-cmd 12 ^Found no elements matching tankFluid$ && data get block 1025 100 1026 tankFluid
+await-cmd 8 ^Test passed && execute if data block 1025 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}}
+cmd save-all flush
+await 15 Saved the game
 bot quit
 stop
+start-crash host_after_transfer_commit
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if data block 1025 100 1026 {tankFluid:{id:"minecraft:water",amount:1000}}
+cmd tp tester 1024.5 100.9 1026.5
+await-crash 30
+expect injected process termination at host_after_transfer_commit
 start
 expect sophisticated_backpacks ready
 botstart tester
