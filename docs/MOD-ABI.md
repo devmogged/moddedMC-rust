@@ -3203,8 +3203,9 @@ the context, world, or sink, and must not unwind across the ABI.
 ### Farmer's Delight heat providers
 
 `farmersdelight:heat` v1 accepts a read-only state resolver during registration.
-The resolver returns `-1` for an unrecognized state, `0` for a cold source or
-`1` for a hot source. Farmer's Delight consults the resolver only for blocks
+The resolver returns `-1` for an unrecognized state, `0` for a cold source, or
+the positive number of cooking ticks applied per game tick. `1` is ordinary
+heat. Farmer's Delight consults the resolver only for blocks
 in its heat-source tag, either directly below cookware or below a conductor.
 The registered callback is borrowed for the lifetime of the process.
 

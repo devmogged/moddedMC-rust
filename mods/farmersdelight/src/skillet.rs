@@ -389,7 +389,7 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
     let (facing, _, wet) = variant(snapshot.state)?;
     let mut skillet = Skillet::read(&snapshot.nbt)?;
     let previous = skillet.progress;
-    let hot = crate::pot::heated(world, pos);
+    let ticks = crate::pot::heat_ticks(world, pos);
     let mut dropped = None;
     if wet == 1 {
         dropped = skillet
@@ -397,8 +397,8 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
             .items
             .pop()
             .map(|item| (item.stack, [0.0, 0.125, 0.0]));
-    } else if hot {
-        skillet.progress = skillet.progress.saturating_add(1);
+    } else if ticks > 0 {
+        skillet.progress = skillet.progress.saturating_add(ticks);
         if skillet.progress >= skillet.total
             && let Some(ingredient) = skillet.ingredient()
             && let Some(recipe) = campfire_recipe(host.resources, host.tags, &ingredient.id)
@@ -427,7 +427,7 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
         if skillet.ingredient().is_none() {
             update(world, pos, facing, None);
         }
-    } else if hot && rand::rng().random_range(0..10) == 0 {
+    } else if ticks > 0 && rand::rng().random_range(0..10) == 0 {
         host.effects.play_sound(
             world,
             position(pos),
