@@ -25,6 +25,7 @@ use uuid::Uuid;
 use crate::{lock, native, saved_data::Transaction, stacks};
 
 pub mod managed;
+pub mod openers;
 
 #[derive(Clone, Copy)]
 struct Kind {
@@ -66,7 +67,7 @@ fn invoke_callback<T>(call: impl FnOnce() -> T) -> T {
     result
 }
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
+const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     base: abi::InventoryMenuV1JournalReplacement {
         base: abi::InventoryMenuV1Conversion {
             base: abi::InventoryMenuV1Capacity {
@@ -78,7 +79,7 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1Ghost>(),
+                                                size: size_of::<abi::InventoryMenuV1Openers>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -112,6 +113,12 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost
         replace_journaled: managed::replace_journaled,
     },
     open_ghost,
+};
+
+pub static INVENTORY_MENU: abi::InventoryMenuV1Openers = abi::InventoryMenuV1Openers {
+    base: GHOST_MENU,
+    open_tracked,
+    opener_count: openers::count,
 };
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
@@ -225,7 +232,8 @@ const fn decode_access(access: u8) -> Option<SlotAccess> {
 
 unsafe extern "C" fn open(request: *const abi::InventoryMenuOpen) -> bool {
     // SAFETY: the caller borrows the request for the duration of this call.
-    unsafe { request.as_ref() }.is_some_and(|request| open_menu(request, None, &[], None, None))
+    unsafe { request.as_ref() }
+        .is_some_and(|request| open_menu(request, None, &[], None, None, None))
 }
 
 unsafe extern "C" fn open_with_actions(
@@ -245,7 +253,7 @@ unsafe extern "C" fn open_with_actions(
     };
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, Some(world), controls, None, None))
+        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None))
 }
 
 unsafe extern "C" fn open_validated(
@@ -253,6 +261,27 @@ unsafe extern "C" fn open_validated(
     world: abi::WorldRef,
     context: Str,
     callback: abi::InventoryMenuValidityCallback,
+) -> bool {
+    open_with_validation(request, world, context, callback, None)
+}
+
+unsafe extern "C" fn open_tracked(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    callback: abi::InventoryMenuValidityCallback,
+    pos: abi::Pos,
+    incarnation: u64,
+) -> bool {
+    open_with_validation(request, world, context, callback, Some((pos, incarnation)))
+}
+
+fn open_with_validation(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    callback: abi::InventoryMenuValidityCallback,
+    anchor: Option<(abi::Pos, u64)>,
 ) -> bool {
     if world.is_null() || context.len > abi::MAX_MENU_VALIDITY_CONTEXT || IN_CALLBACK.get() {
         return false;
@@ -263,7 +292,14 @@ unsafe extern "C" fn open_validated(
     };
     // SAFETY: as above.
     let context = unsafe { context.bytes() }.to_vec();
-    open_menu(request, Some(world), &[], Some((context, callback)), None)
+    open_menu(
+        request,
+        Some(world),
+        &[],
+        Some((context, callback)),
+        None,
+        anchor,
+    )
 }
 
 struct GhostOptions {
@@ -299,6 +335,7 @@ unsafe extern "C" fn open_ghost(
             context,
             callback,
         }),
+        None,
     )
 }
 
@@ -309,6 +346,7 @@ fn open_menu(
     controls: &[abi::InventoryMenuControl],
     validation: Option<(Vec<u8>, abi::InventoryMenuValidityCallback)>,
     ghost: Option<GhostOptions>,
+    anchor: Option<(abi::Pos, u64)>,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -409,6 +447,16 @@ fn open_menu(
     if expected_world.is_some() && !Arc::ptr_eq(&world, &player.world()) {
         return false;
     }
+    let tracked = match anchor {
+        Some((pos, incarnation)) => {
+            let Some(viewer) = openers::track(&world, pos, incarnation, player.gameprofile.id)
+            else {
+                return false;
+            };
+            Some(viewer)
+        }
+        None => None,
+    };
     player.increment_screen_handler_sync_id();
     let Some(mut menu) = NativeMenu::new(
         player.screen_handler_sync_id.load(Ordering::Relaxed),
@@ -416,7 +464,7 @@ fn open_menu(
         inventory,
         access,
         Arc::new(move |player, transfer| {
-            let _keep_view_alive = &view;
+            let _keep_view_alive = (&view, &tracked);
             persist(kind, id, player, transfer)
         }),
     ) else {

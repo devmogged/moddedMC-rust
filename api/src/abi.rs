@@ -498,6 +498,27 @@ pub struct TravelArrivalParticipants {
     pub archive: *const OutputArchiveEdit,
 }
 
+pub const PORTAL_TRAVEL: &str = "moddedmc:portal_travel";
+
+/// Borrowed source contact and resolved exit. The mod owns the link and its lifetime.
+#[repr(C)]
+pub struct PortalContact {
+    pub world: WorldRef,
+    pub min: Vec3,
+    pub max: Vec3,
+    pub dimension: Str,
+    pub position: Vec3,
+}
+
+/// Ticketed travel through a mod-owned portal with native contact and cooldown checks.
+#[repr(C)]
+pub struct PortalTravelV1 {
+    pub size: usize,
+    /// Submit travel for a live entity intersecting the portal while off cooldown.
+    pub enter:
+        unsafe extern "C" fn(EntityRef, *const PortalContact, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -871,7 +892,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
         assert_eq!(offset_of!(CraftingV1, register_native_serializer), 160);
-        assert_eq!(size_of::<CraftingV1>(), 168);
+        assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 168);
+        assert_eq!(size_of::<CraftingV1>(), 176);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -1075,7 +1097,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_animal), 776);
         assert_eq!(offset_of!(EntitiesV1, is_enemy), 784);
         assert_eq!(offset_of!(EntitiesV1, is_crouching), 792);
-        assert_eq!(size_of::<EntitiesV1>(), 800);
+        assert_eq!(offset_of!(EntitiesV1, seat_occupant), 800);
+        assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 808);
+        assert_eq!(size_of::<EntitiesV1>(), 816);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2843,6 +2867,10 @@ pub struct EntitiesV1 {
     pub is_enemy: unsafe extern "C" fn(EntityRef) -> i32,
     /// Actual crouching pose, independent of sneak input. -1 when unavailable.
     pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Direct rider occupying the stable seat index, or -1 when vacant or unavailable.
+    pub seat_occupant: unsafe extern "C" fn(EntityRef, usize) -> i32,
+    /// The vehicle's native controlling passenger, or -1 when absent.
+    pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -4406,6 +4434,8 @@ pub struct CraftingV1 {
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
     /// Register a native datapack serializer with an optional required item ID.
     pub register_native_serializer: unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
+    /// Live server recipe admission when a menu's filter has no world handle.
+    pub smithing_menu_ingredient: unsafe extern "C" fn(u8, Str) -> bool,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
@@ -7118,11 +7148,25 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+/// Journal two actor publications with one exact staged item-use stack replacement.
+#[repr(C)]
+pub struct StagedActorSpawnV2 {
+    pub size: usize,
+    /// Journal one staged stack replacement and a pair of actor publications.
+    pub compare_spawn_pair:
+        unsafe extern "C" fn(*const [NativeEntitySpawn; 2], EntityRef, StackRef, Str, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn staged_actor_spawn_v1_layout() {
     assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
     assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(StagedActorSpawnV2, compare_spawn_pair),
+        8
+    );
+    assert_eq!(size_of::<StagedActorSpawnV2>(), 16);
 }
 
 #[repr(C)]
@@ -7730,6 +7774,24 @@ pub struct InventoryMenuV1Ghost {
     ) -> bool,
 }
 
+/// Counts validated stock menu viewers at a live custom block entity.
+#[repr(C)]
+pub struct InventoryMenuV1Openers {
+    /// Previously published menu operations.
+    pub base: InventoryMenuV1Ghost,
+    /// Open a validated view anchored to the given block-entity incarnation.
+    pub open_tracked: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        Pos,
+        u64,
+    ) -> bool,
+    /// Count distinct viewers of the current loaded block entity at this position.
+    pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7777,6 +7839,9 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
     assert_eq!(offset_of!(InventoryMenuV1Ghost, open_ghost), 176);
     assert_eq!(size_of::<InventoryMenuV1Ghost>(), 184);
+    assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
+    assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
+    assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);

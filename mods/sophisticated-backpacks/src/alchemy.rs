@@ -360,7 +360,6 @@ struct Drink {
     uuid: [u8; 16],
     slot: usize,
     original: Vec<u8>,
-    effects: Vec<PotionEffect>,
     upgrade: Vec<u8>,
 }
 
@@ -393,16 +392,14 @@ fn ordinary_potion(raw: &[u8]) -> bool {
     if item_id(raw).as_deref() != Some("minecraft:potion") || !processing::safe_stack(raw) {
         return false;
     }
-    // shortcut: needs host native finish-consuming a stack (custom use
-    // duration, remainder, duration scale, effect flags and consume effects).
-    // Base vanilla potions all have a 32-tick use time and one glass bottle.
+    // shortcut: admit vanilla drink timing and remainder until the native
+    // inspection API can describe custom consumable components.
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
     match fields.get("components") {
         Some(Value::Compound(components)) => components.iter().all(|(key, value)| {
-            key == "minecraft:potion_contents"
-                && matches!(value, Value::Compound(contents) if !contents.contains_key("custom_effects"))
+            key == "minecraft:potion_contents" && matches!(value, Value::Compound(_))
         }),
         None => true,
         _ => false,
@@ -464,8 +461,9 @@ fn candidate<'a>(
     sources: &[u64],
     inspect: impl Fn(&[u8]) -> Option<Vec<PotionEffect>>,
     native: &impl Native,
+    needs_bottle_space: bool,
     mut matches: impl FnMut(&[u8], &[PotionEffect]) -> bool,
-) -> Option<(u64, usize, &'a [u8], Vec<PotionEffect>)> {
+) -> Option<(u64, usize, &'a [u8])> {
     sources.iter().find_map(|&source| {
         let bag = store.bags.get(&source).filter(|bag| bag.infinity() == 0)?;
         bag.items.iter().enumerate().find_map(|(slot, raw)| {
@@ -475,21 +473,12 @@ fn candidate<'a>(
             }
             let one = filters::ghost(raw)?;
             let effects = inspect(&one)?;
-            (matches(&one, &effects) && exchange(bag, slot, native).is_some())
-                .then_some((source, slot, raw, effects))
+            (!effects.is_empty()
+                && matches(&one, &effects)
+                && (!needs_bottle_space || exchange(bag, slot, native).is_some()))
+            .then_some((source, slot, raw))
         })
     })
-}
-
-fn applies_to_target(effects: &[PotionEffect], player: bool) -> bool {
-    !effects.is_empty()
-        && effects.iter().all(|effect| {
-            (effect.duration > 0 || effect.duration == -1)
-                // shortcut: native instant application is needed for harming and
-                // for non-player targets with inverted healing.
-                && effect.id != "minecraft:instant_damage"
-                && (player || effect.id != "minecraft:instant_health")
-        })
 }
 
 fn matches_potion(
@@ -560,7 +549,8 @@ fn select_route(
             .active_effects(entity)
             .is_some_and(|effects| effects.iter().any(|(category, _)| *category == 1));
     }
-    let (source, slot, raw, effects) =
+    let needs_bottle_space = host.mobs.game_mode(entity) != Some(1);
+    let (source, slot, raw) =
         filter
             .templates
             .iter()
@@ -580,16 +570,16 @@ fn select_route(
                     sources,
                     |raw| inspect.potion_effects(raw),
                     &host.stacks,
+                    needs_bottle_space,
                     |candidate, effects| {
-                        applies_to_target(effects, player)
-                            && matches_potion(
-                                settings.matching,
-                                &host.stacks,
-                                candidate,
-                                effects,
-                                template,
-                                &wanted,
-                            )
+                        matches_potion(
+                            settings.matching,
+                            &host.stacks,
+                            candidate,
+                            effects,
+                            template,
+                            &wanted,
+                        )
                     },
                 )
             })?;
@@ -602,7 +592,6 @@ fn select_route(
         uuid: host.mobs.uuid(entity)?,
         slot,
         original: raw.to_vec(),
-        effects,
         upgrade: upgrade.to_vec(),
     })
 }
@@ -776,6 +765,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
     if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
         return;
     }
+    let Ok(finish) = interaction::require_consumable_finish() else {
+        return;
+    };
     host.entities.with_entity(world, drink.target, |entity| {
         if host.mobs.uuid(entity) != Some(drink.uuid) || living_state(host, entity).is_none() {
             return;
@@ -821,7 +813,10 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                     p.position == position
                         && world.dimension_id() == Some(p.dimension.as_str())
                         && single_bag(&p.stack) == Some((drink.root, drink.tier))
-                }) || !loaded(world, position)
+                }) || placed_transfer::live_carrier_snapshot(
+                    world, &store, drink.root, drink.tier, position,
+                )
+                .is_none()
                 {
                     return;
                 }
@@ -846,40 +841,75 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         else {
             return;
         };
-        if !same_stack(
-            &bag.items.get(drink.slot).cloned().unwrap_or_default(),
-            &Some(drink.original),
-        ) {
+        if !ordinary_potion(&drink.original)
+            || !same_stack(
+                &bag.items.get(drink.slot).cloned().unwrap_or_default(),
+                &Some(drink.original.clone()),
+            )
+        {
             return;
         }
-        let Some(trial) = exchange(bag, drink.slot, &host.stacks) else {
+        if host.mobs.game_mode(entity) != Some(1)
+            && exchange(bag, drink.slot, &host.stacks).is_none()
+        {
+            return;
+        }
+        let (Some(consumed), Some(debited), Some(bottle)) = (
+            filters::ghost(&drink.original),
+            transfers::deposit_debit(bag, drink.slot, 1),
+            marker("minecraft:glass_bottle"),
+        ) else {
             return;
         };
-        let Some(original) = store.bags.insert(drink.source, trial) else {
+        let Some(original) = store.bags.insert(drink.source, debited) else {
             return;
         };
         // shortcut: needs host atomic compare-and-commit of archive and native
-        // consumption. Debit and return bottle together before granting any
-        // effects; defer debit until the drink completes to survive unload.
+        // consumption. Persist the debit before applying any effects.
         if !write(world, &store) {
             return;
         }
-        let mut applied = false;
-        for effect in drink.effects {
-            applied |= if effect.id == "minecraft:instant_health" {
-                host.mobs.heal(
-                    entity,
-                    4i32.wrapping_shl(u32::from(effect.amplifier)).max(0) as f32,
-                )
-            } else {
-                entity.add_effect(&effect.id, effect.duration, effect.amplifier, false, true)
-            };
-        }
-        if !applied {
+        let Some(remainder) = finish.finish(entity, &consumed) else {
             store.bags.insert(drink.source, original);
             if !write(world, &store) {
                 moddedmc_api::error("Alchemy upgrade could not restore rejected potion debit");
             }
+            return;
+        };
+        // Core explicitly returns a bottle for a mob after native finish-use.
+        let remainder = if entity.as_player().is_some() {
+            remainder
+        } else {
+            bottle
+        };
+        if remainder.is_empty() {
+            return;
+        }
+        if let Some((trial, _)) = host.stacks.info(&remainder).and_then(|info| {
+            transfers::tool_swap_plan(
+                &original,
+                drink.slot,
+                &remainder,
+                info.max_count,
+                &host.stacks,
+            )
+        }) {
+            store.bags.insert(drink.source, trial);
+            if write(world, &store) {
+                return;
+            }
+        }
+        if entity.as_player().is_some()
+            && interaction::require().is_ok_and(|api| api.give(entity, &remainder))
+        {
+            return;
+        }
+        if entity.view().is_none_or(|view| {
+            host.stacks
+                .spawn(world, view.position, [0.0; 3], &remainder)
+                .is_none()
+        }) {
+            moddedmc_api::error("Alchemy upgrade could not deliver the native potion remainder");
         }
     });
 }
@@ -1210,10 +1240,10 @@ mod tests {
             }
         };
         let pick = |store: &Store, matching| {
-            candidate(store, &[1], inspect, &Exact, |raw, effects| {
+            candidate(store, &[1], inspect, &Exact, true, |raw, effects| {
                 matches_potion(matching, &Exact, raw, effects, &template, &template_effects)
             })
-            .map(|(_, slot, _, _)| slot)
+            .map(|(_, slot, _)| slot)
         };
         assert_eq!(pick(&store, PotionMatch::default()), None);
         let matching = PotionMatch {
@@ -1225,6 +1255,12 @@ mod tests {
         bag.items.fill(marker("minecraft:stone"));
         bag.items[1] = Some(potion("long_strength", 2));
         assert_eq!(pick(&store, matching), None);
+        assert!(
+            candidate(&store, &[1], inspect, &Exact, false, |raw, effects| {
+                matches_potion(matching, &Exact, raw, effects, &template, &template_effects)
+            })
+            .is_some()
+        );
         store.bags.get_mut(&1).unwrap().items[2] = Some(template.clone());
         assert_eq!(pick(&store, PotionMatch::default()), Some(2));
     }
@@ -1238,5 +1274,26 @@ mod tests {
         assert!(!ordinary_potion(
             &marker("minecraft:lingering_potion").unwrap()
         ));
+    }
+
+    #[test]
+    fn standard_drink_accepts_custom_effect_flags_but_not_custom_use_timing() {
+        let mut fields = stack_fields(&marker("minecraft:potion").unwrap()).unwrap();
+        let mut components = HashMap::from([(
+            "minecraft:potion_contents".into(),
+            fastnbt::nbt!({
+                "custom_effects": [{"id": "minecraft:night_vision", "duration": 2400,
+                    "show_particles": 0i8, "show_icon": 0i8}]
+            }),
+        )]);
+        fields.insert("components".into(), Value::Compound(components.clone()));
+        assert!(ordinary_potion(&fastnbt::to_bytes(&fields).unwrap()));
+
+        components.insert(
+            "minecraft:consumable".into(),
+            fastnbt::nbt!({"consume_seconds": 1f32}),
+        );
+        fields.insert("components".into(), Value::Compound(components));
+        assert!(!ordinary_potion(&fastnbt::to_bytes(&fields).unwrap()));
     }
 }

@@ -427,7 +427,9 @@ fn direction(from: [f64; 3], to: [f64; 3]) -> &'static str {
 }
 
 fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
-    let (Some(mobs), Some(entities), Some(view)) = (MOBS.get(), ENTITIES.get(), mob.view()) else {
+    let (Some(mobs), Some(entities), Some(ai), Some(view)) =
+        (MOBS.get(), ENTITIES.get(), crate::MOB_AI.get(), mob.view())
+    else {
         return;
     };
     let Some(owner_id) = mobs.by_uuid(world, &owner) else {
@@ -438,7 +440,6 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
     }
     let factions = std::cell::OnceCell::new();
     let center = view.position;
-    let eye = [center[0], center[1] + 1.5, center[2]];
     let mut players = BTreeMap::new();
     let mut troops = BTreeMap::new();
     for id in entities.entities_matching(
@@ -479,7 +480,7 @@ fn report(world: World<'_>, mob: Entity<'_>, state: &Recruit, owner: [u8; 16]) {
                 return;
             };
             let p = v.position;
-            if !ai::line_of_sight(world, eye, [p[0], p[1] + 1.5, p[2]]) {
+            if !ai.can_see(mob, e) {
                 return;
             }
             if is_player {

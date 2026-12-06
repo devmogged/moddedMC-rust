@@ -1,0 +1,45 @@
+# A captured villager survives restart with its exact UUID and saved experience.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1029 180 5
+wait 3
+cmd fill 1020 99 1020 1031 99 1032 minecraft:stone
+cmd fill 1020 100 1020 1031 106 1032 minecraft:air
+cmd tp tester 1025.5 100 1029 180 5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:advanced_mob_catcher_upgrade
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-close
+wait 0.5
+cmd summon minecraft:villager 1025.5 100 1026.5 {UUID:[I;123,456,789,2308],Tags:["backpack_capture_test"],NoAI:1b,Xp:93}
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:villager,tag=backpack_capture_test,nbt={UUID:[I;123,456,789,2308],Xp:93}]
+bot action sophisticatedbackpacks:capture_mob pressed
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:villager,tag=backpack_capture_test]
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1029 180 35
+wait 3
+await-cmd 5 ^Test passed && execute if loaded 1025 100 1026 unless entity @e[type=minecraft:villager,tag=backpack_capture_test]
+bot hotbar 0
+bot input sneak
+bot use 1025 99 1026 up
+bot input none
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:villager,tag=backpack_capture_test,nbt={UUID:[I;123,456,789,2308],Xp:93}]
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

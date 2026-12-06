@@ -571,16 +571,22 @@ fn in_reach(at: [f64; 3], water: [f64; 3], reach: f64) -> bool {
     (at[0] - water[0]).hypot(at[2] - water[2]) <= reach && (at[1] - water[1]).abs() <= 2.5
 }
 
-/// DragonDrinkBehaviour.findSites: source water within 12 horizontal and four vertical blocks.
-/// shortcut: the host provides vanilla walk_to but no path endpoint preview or node limit.
-/// Find a dry nearby stance and reject a failed approach after 240 ticks.
-fn drink_site(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Option<DrinkSite> {
-    let view = mob.view()?;
-    let body = mob.body()?;
+/// DragonDrinkBehaviour.findSites: search loaded source water and keep a bounded
+/// set of dry stances before asking the native navigator to preview a route.
+fn drink_sites(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Vec<DrinkSite> {
+    let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
+        return Vec::new();
+    };
     let origin = flight::cell(view.position);
     let downward = 4.max((body.max[1] - body.min[1]).ceil() as i32 + 2);
-    let stance_distance = if reach > 4.5 { 7 } else { 3 };
-    let diagonal = if reach > 4.5 { 5 } else { 2 };
+    let stance_distance = if reach > 4.5 { reach.floor() as i32 } else { 3 };
+    let diagonal = if reach > 4.5 {
+        (reach / std::f64::consts::SQRT_2).floor() as i32
+    } else {
+        2
+    };
+    let already_dry = dry(world, view.position);
+    let mut sites = Vec::new();
     for r in 0_i32..=radius {
         for dx in -r..=r {
             for dz in -r..=r {
@@ -597,11 +603,11 @@ fn drink_site(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Opt
                         continue;
                     }
                     let surface = water_surface(water);
-                    if dry(world, view.position) && in_reach(view.position, surface, reach) {
-                        return Some(DrinkSite {
+                    if already_dry && in_reach(view.position, surface, reach) {
+                        return vec![DrinkSite {
                             water,
                             stance: view.position,
-                        });
+                        }];
                     }
                     for (x, z) in [
                         (stance_distance, 0),
@@ -619,14 +625,18 @@ fn drink_site(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Opt
                                 surface[1] + f64::from(y),
                                 surface[2] + f64::from(z),
                             ];
-                            if dry(world, stance)
+                            if in_reach(stance, surface, reach)
+                                && dry(world, stance)
                                 && flight::clear_body(
                                     world,
                                     body,
                                     flight::offset(stance, view.position),
                                 )
                             {
-                                return Some(DrinkSite { water, stance });
+                                sites.push(DrinkSite { water, stance });
+                                if sites.len() == 12 {
+                                    return sites;
+                                }
                             }
                         }
                     }
@@ -634,7 +644,17 @@ fn drink_site(world: World<'_>, mob: Entity<'_>, reach: f64, radius: i32) -> Opt
             }
         }
     }
-    None
+    sites
+}
+
+fn reachable_drink_site(
+    sites: impl IntoIterator<Item = DrinkSite>,
+    current: [f64; 3],
+    mut path_reaches: impl FnMut([f64; 3]) -> bool,
+) -> Option<DrinkSite> {
+    sites
+        .into_iter()
+        .find(|site| site.stance == current || path_reaches(site.stance))
 }
 
 /// DragonDrinkBehaviour: approach at .65, align 15 ticks, play the 80-tick drinking clip,
@@ -675,7 +695,11 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && !eggs::water_at(world, flight::cell(view.position));
     let result = match phase {
         goal_phase::CAN_START if eligible && view.on_ground && now >= state.next => {
-            state.site = drink_site(world, mob, reach, radius);
+            state.site = reachable_drink_site(
+                drink_sites(world, mob, reach, radius),
+                view.position,
+                |stance| ai.navigation_reaches(mob, stance, 0.) == Some(true),
+            );
             state.next = now + 100;
             state.site.is_some()
         }
@@ -752,6 +776,30 @@ pub fn drink(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drinking_skips_an_unreachable_bank_and_uses_the_current_stance_without_a_path() {
+        let water = moddedmc_api::Pos { x: 0, y: 63, z: 0 };
+        let near = DrinkSite {
+            water,
+            stance: [2.5, 64., 0.5],
+        };
+        let far = DrinkSite {
+            water,
+            stance: [4.5, 64., 0.5],
+        };
+        let current = [0.5, 64., 0.5];
+
+        let selected = reachable_drink_site([near, far], current, |stance| stance == far.stance);
+        assert_eq!(selected.map(|site| site.stance), Some(far.stance));
+
+        let here = DrinkSite {
+            water,
+            stance: current,
+        };
+        let selected = reachable_drink_site([here], current, |_| panic!("already at the bank"));
+        assert_eq!(selected.map(|site| site.stance), Some(current));
+    }
 
     fn m(id: u8, hp: f32, leader: Option<u8>) -> Member {
         Member {

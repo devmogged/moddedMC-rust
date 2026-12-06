@@ -1,0 +1,38 @@
+# Reciprocal saved portal actors admit ordinary entities and players.
+# Seed deterministic endpoints instead of waiting for the boss to choose a portal.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await 30 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd summon minecraft:interaction 1027.5 105.5 1028.5 {UUID:[I;0,0,0,81],Tags:["portal_entry"],width:0.5f,height:0.5f,data:{moddedmc:{native_actor:"alexs-mobs",native_actor_physics:0b,native_actor_data:[B;123b,34b,118b,111b,105b,100b,95b,112b,111b,114b,116b,97b,108b,95b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,91b,49b,48b,51b,54b,46b,53b,44b,49b,48b,53b,46b,53b,44b,49b,48b,50b,56b,46b,53b,93b,44b,34b,97b,120b,105b,115b,34b,58b,48b,44b,34b,97b,103b,101b,34b,58b,48b,44b,34b,108b,105b,110b,107b,34b,58b,123b,34b,115b,105b,115b,116b,101b,114b,34b,58b,91b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,56b,50b,93b,44b,34b,100b,105b,114b,101b,99b,116b,105b,111b,110b,34b,58b,91b,49b,44b,48b,44b,48b,93b,125b,125b]}}}
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:interaction,tag=portal_entry]
+cmd summon minecraft:interaction 1036.5 105.5 1028.5 {UUID:[I;0,0,0,82],Tags:["portal_exit"],width:0.5f,height:0.5f,data:{moddedmc:{native_actor:"alexs-mobs",native_actor_physics:0b,native_actor_data:[B;123b,34b,118b,111b,105b,100b,95b,112b,111b,114b,116b,97b,108b,95b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,34b,58b,91b,49b,48b,50b,55b,46b,53b,44b,49b,48b,53b,46b,53b,44b,49b,48b,50b,56b,46b,53b,93b,44b,34b,97b,120b,105b,115b,34b,58b,48b,44b,34b,97b,103b,101b,34b,58b,48b,44b,34b,108b,105b,110b,107b,34b,58b,123b,34b,115b,105b,115b,116b,101b,114b,34b,58b,91b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,48b,44b,56b,49b,93b,44b,34b,100b,105b,114b,101b,99b,116b,105b,111b,110b,34b,58b,91b,45b,49b,44b,48b,44b,48b,93b,125b,125b]}}}
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:interaction,tag=portal_exit]
+wait 2
+cmd summon minecraft:pig 1027.5 105 1028.5 {Tags:["portal_mob"],NoAI:1b,NoGravity:1b}
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:pig,tag=portal_mob,x=1038.5,y=105.5,z=1028.5,distance=..1]
+cmd tp @e[tag=portal_mob,limit=1] 1027.5 105 1028.5
+wait 2
+await-cmd 5 ^Test passed && execute if entity @e[tag=portal_mob,x=1027.5,y=105,z=1028.5,distance=..1]
+cmd summon minecraft:end_crystal 1027.5 105.5 1028.5 {Tags:["portal_ignored"],ShowBottom:0b}
+wait 2
+await-cmd 5 ^Test passed && execute if entity @e[tag=portal_ignored,x=1027.5,y=105.5,z=1028.5,distance=..1]
+cmd tp tester 1027.5 105 1028.5
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,x=1038.5,y=105,z=1028.5,distance=..1]
+cmd kill @e[tag=portal_exit,limit=1]
+await 15 Killed
+cmd summon minecraft:pig 1027.5 105 1028.5 {Tags:["portal_dangling"],NoAI:1b,NoGravity:1b}
+wait 2
+await-cmd 5 ^Test passed && execute if entity @e[tag=portal_dangling,x=1027.5,y=105,z=1028.5,distance=..1]
+reject (?i)panic|failed to register
+bot quit
+stop

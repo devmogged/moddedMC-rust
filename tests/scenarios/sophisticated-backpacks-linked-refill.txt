@@ -1,0 +1,71 @@
+# A placed linked primary refills a nearby survival player from its saved inventory.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 35
+wait 3
+cmd fill 1020 99 1020 1031 99 1036 minecraft:stone
+cmd fill 1020 100 1020 1031 106 1036 minecraft:air
+cmd tp tester 1025.5 100 1028.5 180 35
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:refill_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedcore:ender_linker
+cmd item replace entity tester hotbar.3 with minecraft:diamond 7
+cmd item replace entity tester hotbar.4 with minecraft:diamond
+cmd item replace entity tester weapon.offhand with minecraft:diamond 64
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 83 shift-left
+bot expect slot 0 sophisticatedcore:ender_linker 1
+await 5 expect inventory ok slot 0 ender_linker 1
+bot inventory-click 45 left
+wait 1
+bot inventory-click 0 left
+bot inventory-click 83 left
+await-cmd 5 ^Test passed && execute if data entity tester Inventory[{id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 83 shift-left
+wait 0.5
+bot inventory-click 84 shift-left
+bot expect slot 1 minecraft:diamond 7
+await 5 expect inventory ok slot 1 diamond 7
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 20 left
+wait 1
+bot inventory-click 85 left
+wait 0.5
+bot inventory-click 0 left
+bot expect slot 0 minecraft:diamond 1
+await 5 expect inventory ok slot 0 diamond 1
+bot inventory-click 85 left
+wait 0.5
+bot inventory-close
+wait 0.5
+bot input sneak
+bot place 1025 99 1026 up
+bot input none
+await-cmd 5 ^Test passed && execute if block 1025 100 1026 sophisticatedbackpacks:netherite_backpack_block
+cmd tp tester 1025.5 100 1034.5
+cmd clear tester minecraft:diamond
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1028.5 180 35
+await-cmd 10 Found 7 matching item && clear tester minecraft:diamond 0
+bot use 1025 100 1026 south
+wait 1
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

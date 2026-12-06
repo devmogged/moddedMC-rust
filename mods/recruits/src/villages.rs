@@ -203,7 +203,7 @@ pub(crate) fn tick(world: World<'_>) {
             if ready {
                 let (villagers, nobles, _) = counts(world, at, 100.);
                 if villagers >= 7 && nobles == 0 {
-                    let state = Recruit::new(Class::Noble, at);
+                    let state = Recruit::new_in_world(Class::Noble, at, world);
                     let _ =
                         units::spawn_natural_replacement(world, id, uuid, state, snapshot, true);
                 }
@@ -219,7 +219,7 @@ pub(crate) fn tick(world: World<'_>) {
                     }
                 });
             } else {
-                let mut state = Recruit::new(defender_class(uuid[0]), at);
+                let mut state = Recruit::new_in_world(defender_class(uuid[0]), at, world);
                 state.village_guard = true;
                 state.order = Order::HoldHere;
                 if let Some(bread) = stack("minecraft:bread") {

@@ -173,8 +173,7 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
     }
     if !can_attach(observed, saved(ship))
         || api.mobs.game_mode(player) == Some(3)
-        || current_seats(api, ctx.world, ship, &api.mobs.passengers(ship))
-            .is_none_or(|(_, driver)| driver.is_some())
+        || current_seats(api, ctx.world, ship).is_none_or(|(_, driver)| driver.is_some())
     {
         return UseResult::Pass;
     }

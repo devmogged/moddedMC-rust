@@ -2769,8 +2769,8 @@ fn plan_receive(
     None
 }
 
-/// Keep the complete output in the station if the player has no room. No
-/// compensating write or drop can accidentally target a replacement station.
+/// Withdraw a whole output. The Viewer can drop its resident as an atomic
+/// cell-to-item transfer if the player has no room.
 pub(crate) fn withdraw_to_player(
     ctx: &UseBlock<'_>,
     snapshot: &content::EntitySnapshot,
@@ -2801,28 +2801,45 @@ pub(crate) fn withdraw_to_player(
     } else {
         None
     };
-    let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) else {
-        ctx.action_bar("Make room in your inventory before extracting");
-        return BlockUseResult::Success;
-    };
-    let slots: Vec<_> = edits
-        .iter()
-        .map(|edit| SlotEdit {
-            slot: edit.slot,
-            expected: &edit.before,
-            replacement: &edit.after,
-        })
-        .collect();
-    if runtime.transactions.compare(
-        ctx.world,
-        player,
-        &slots,
-        Some(BlockEntityEdit {
-            position: ctx.position,
-            expected: snapshot,
-            replacement: next,
-        }),
-    ) {
+    let committed =
+        if let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) {
+            let slots: Vec<_> = edits
+                .iter()
+                .map(|edit| SlotEdit {
+                    slot: edit.slot,
+                    expected: &edit.before,
+                    replacement: &edit.after,
+                })
+                .collect();
+            runtime.transactions.compare(
+                ctx.world,
+                player,
+                &slots,
+                Some(BlockEntityEdit {
+                    position: ctx.position,
+                    expected: snapshot,
+                    replacement: next,
+                }),
+            )
+        } else if from_state(ctx.state) == Some(Kind::InventoryViewer) {
+            runtime.block_output.item(
+                ctx.world,
+                moddedmc_api::block_output::CellEdit {
+                    position: ctx.position,
+                    state: snapshot.state,
+                    incarnation: snapshot.incarnation,
+                    expected: Some(&snapshot.nbt),
+                    replacement_state: snapshot.state,
+                    replacement: Some(next),
+                },
+                None,
+                item,
+            )
+        } else {
+            ctx.action_bar("Make room in your inventory before extracting");
+            return BlockUseResult::Success;
+        };
+    if committed {
         if let Some(cue) = cue {
             crate::sound::play(ctx.world, ctx.position, cue);
         }

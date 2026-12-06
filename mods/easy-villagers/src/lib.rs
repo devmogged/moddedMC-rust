@@ -2,8 +2,7 @@
 //! utility stations, manual trading and automated trading.
 //!
 //! The dedicated vanilla-villager interaction and mob-storage host hooks are
-//! mandatory. Capture only uses an empty main hand, so it never silently drops
-//! a full villager capsule when the player's inventory is full.
+//! mandatory. Capture requires room for the capsule in the hand or inventory.
 
 pub mod capsule;
 mod config;
@@ -28,7 +27,7 @@ use moddedmc_api::{
     item_input::{self, ItemInput},
     items::{self, Item, ItemDefaults},
     mobs::{self, MobIdentity, MobLookup, MobStorage, Mobs, MobsExtension},
-    player_transactions::{self, Transactions},
+    player_transactions::{self, SlotEdit, Transactions},
     projectile_world::{self, DispenseBehaviour, ProjectileWorld},
     stacks::{self, ItemStacks},
     worldgen_lookup::{self, WorldgenLookup},
@@ -41,6 +40,7 @@ struct Runtime {
     interaction: Interaction,
     defaults: ItemDefaults,
     content: Content,
+    block_output: moddedmc_api::block_output::BlockOutputs,
     storage: MobStorage,
     mob_lookup: MobLookup,
     input: ItemInput,
@@ -134,6 +134,7 @@ impl Mod for EasyVillagers {
             interaction,
             defaults: items::require_defaults()?,
             content,
+            block_output: moddedmc_api::block_output::require()?,
             storage: mobs::require_storage()?,
             mob_lookup: mobs::require_lookup()?,
             input,
@@ -352,19 +353,13 @@ fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
     if !ctx.sneaking || !ctx.main_hand {
         return UseResult::Pass;
     }
-    // The original allows adding the item to inventory if the hand is held.
-    // We currently require an empty hand to avoid overflow and uncertain
-    // hand/inventory rollback during cross-entity transfers.
-    if ctx.stack.count() != 0 {
-        return UseResult::Pass;
-    }
     let Ok(mut captured) = CAPTURED.lock() else {
         return UseResult::Fail;
     };
     let Some(runtime) = RUNTIME.get() else {
         return UseResult::Fail;
     };
-    let Some(mob) = ctx.mob else {
+    let (Some(mob), Some(player)) = (ctx.mob, ctx.player) else {
         return UseResult::Fail;
     };
     if !matches!(mob.type_id(), "villager" | VILLAGER) || mob.flags() & ENTITY_ALIVE == 0 {
@@ -394,15 +389,45 @@ fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
     let Ok(item) = capsule::encode_item(&saved) else {
         return UseResult::Fail;
     };
-    // Save first, validate the prospective stack and write to the borrowed
-    // held slot; if discard rejects the mob the item is immediately reverted.
-    // The engine's UUID-aware restore rejects duplicate villagers, and an
-    // atomic durable entity/inventory transaction is still an upstream need.
-    if !ctx.stack.write(&item) {
+    let inventory_slot = if ctx.stack.count() == 0 {
+        None
+    } else {
+        let Some(selected) = player.player_selected_slot() else {
+            return UseResult::Fail;
+        };
+        let Some(slot) =
+            (0..36).find(|&slot| slot != selected && player.player_inventory_stack(slot).is_none())
+        else {
+            return UseResult::Fail;
+        };
+        Some(slot)
+    };
+    let edit_inventory = |slot, expected, replacement| {
+        runtime.transactions.compare(
+            ctx.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected,
+                replacement,
+            }],
+            None,
+        )
+    };
+    // Revert the exact credit if discard rejects. The player and entity
+    // still need a common journal for crash recovery.
+    let credited = match inventory_slot {
+        None => ctx.stack.write(&item),
+        Some(slot) => edit_inventory(slot, &[], &item),
+    };
+    if !credited {
         return UseResult::Fail;
     }
     if !mob.discard() {
-        let restored = ctx.stack.write(&[]);
+        let restored = match inventory_slot {
+            None => ctx.stack.write(&[]),
+            Some(slot) => edit_inventory(slot, &item, &[]),
+        };
         if !restored {
             moddedmc_api::error("easy_villagers: capture rollback failed");
         }
