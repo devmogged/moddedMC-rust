@@ -92,7 +92,13 @@ pub(crate) fn register(
             None,
         )?;
         content.set_block_entityless(registry, &id)?;
-        placement.set(registry, &id, place, |_| false, node)?;
+        placement.set(
+            registry,
+            &id,
+            crate::native_place,
+            crate::cannot_replace,
+            node,
+        )?;
         content.set_block_material(
             registry,
             &id,
@@ -186,7 +192,7 @@ fn has_support(world: World<'_>, pos: Pos, face: usize) -> bool {
     world.face_sturdy(relative(pos, face ^ 1), face as u8)
 }
 
-fn place(placement: placement::Context<'_>) -> Option<u32> {
+pub(crate) fn place(placement: placement::Context<'_>) -> Option<u32> {
     let hit = placement.hit;
     let (block, _) = identify(hit.default_state)?;
     let face = usize::from(hit.clicked_face);
