@@ -1,0 +1,47 @@
+# See both products from one world press stroke, then pick them up after reconnecting.
+seed 20261126
+area 3 147 3 13 157 13
+gamerules deterministic
+properties save-player-data=true
+world-file ../fixtures/create-press-ground-outputs/pack.mcmeta datapacks/press-ground-outputs/pack.mcmeta
+world-file ../fixtures/create-press-ground-outputs/data/press_test/recipe/ground_outputs.json datapacks/press-ground-outputs/data/press_test/recipe/ground_outputs.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 4 151 4 12 155 12 minecraft:air
+cmd fill 4 150 4 12 150 12 minecraft:smooth_stone
+cmd setblock 7 152 8 create:creative_motor[facing=east]
+cmd setblock 8 152 8 create:mechanical_press[facing=east]
+tick 10
+cmd kinetics 7 152 8 128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[9.5,151,6.5],"yaw":25,"pitch":26}
+cmd summon minecraft:item 8.5 151.02 8.5 {Tags:["press_input"],Item:{id:"minecraft:stick",count:1}}
+client-step 60 wait_ticks {"ticks":60}
+cmd execute if entity @e[type=minecraft:item,tag=press_input,nbt={Item:{id:"minecraft:paper",count:2}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:3}}]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[8.5,151.2,8.5]}
+client screenshot {"name":"ground-press-products","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute as @e[type=minecraft:item,tag=press_input,limit=1] at @s run tp TestClient ~ ~ ~
+tick 6
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:3}},limit=1] at @s run tp TestClient ~ ~ ~
+tick 12
+cmd clear TestClient minecraft:paper 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:honeycomb 0
+expect Found 3 matching item
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"ground-press-picked-up"}
+client close_screen
+client assert_no_render_errors
+stop

@@ -6,10 +6,12 @@ use moddedmc_api::{
     block_light::BlockLight,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, NeighborShape, Place, Placement, State, World},
+    interaction::RedstoneQuery,
     items::{Item, Items},
 };
 
 const DEEPSLATE: &str = "minecraft:deepslate";
+const IRON: &str = "minecraft:iron_block";
 const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const AXES: [&str; 3] = ["x", "y", "z"];
 const PILLAR: &str = "galena_pillar";
@@ -45,11 +47,19 @@ const GALENA_IRON_ORE: Material = Material {
 };
 
 const NEODYMIUM: Material = Material {
-    template: "minecraft:iron_block",
+    template: IRON,
     hardness: 3.5,
     blast_resistance: 10.0,
     map_color: Some("snow"),
-    sound_from: "minecraft:iron_block",
+    sound_from: IRON,
+};
+
+const SCRAP_METAL: Material = Material {
+    template: IRON,
+    hardness: 5.0,
+    blast_resistance: 15.0,
+    map_color: None,
+    sound_from: IRON,
 };
 
 struct Variant {
@@ -122,7 +132,7 @@ pub(crate) fn register(
         registry,
         (PILLAR, "Galena Pillar"),
         &pillar_variants(),
-        Some(place_pillar),
+        Some(crate::place),
         GALENA,
     )?;
     content.on_neighbor_shape(registry, update_pillar)
@@ -210,6 +220,130 @@ pub(crate) fn register_strata(
         light.set_emission(registry, &format!("alexscaves:{path}"), 3)?;
     }
     Ok(())
+}
+
+const MAGNETIC_ACTIVATOR: &str = "magnetic_activator";
+const ACTIVATOR_FACES: [(&str, i16, i16); 6] = [
+    ("down", 180, 0),
+    ("up", 0, 0),
+    ("north", 90, 0),
+    ("south", 270, 0),
+    ("west", 90, 270),
+    ("east", 90, 90),
+];
+static ACTIVATOR_STATES: OnceLock<[u32; 6]> = OnceLock::new();
+
+pub(crate) fn register_activator(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for (path, name, model) in [
+        ("scrap_metal", "Scrap Metal", "scrap_metal_0"),
+        (
+            "scrap_metal_plate",
+            "Scrap Metal Plate",
+            "scrap_metal_plate",
+        ),
+    ] {
+        register_block(
+            content,
+            physics,
+            registry,
+            (path, name),
+            &[whole_block(model, IRON)],
+            None,
+            SCRAP_METAL,
+        )?;
+    }
+    let variants: Vec<_> = [3, 0, 1, 2, 4, 5]
+        .into_iter()
+        .map(|direction| {
+            let (face, x, y) = ACTIVATOR_FACES[direction];
+            Variant {
+                properties: format!("facing={face}"),
+                x,
+                y,
+                ..whole_block(MAGNETIC_ACTIVATOR, IRON)
+            }
+        })
+        .collect();
+    register_block(
+        content,
+        physics,
+        registry,
+        (MAGNETIC_ACTIVATOR, "Magnetic Activator"),
+        &variants,
+        Some(crate::place),
+        SCRAP_METAL,
+    )
+}
+
+fn activator_ids() -> Option<&'static [u32; 6]> {
+    let content = *crate::CONTENT.get()?;
+    Some(ACTIVATOR_STATES.get_or_init(|| {
+        ACTIVATOR_FACES.map(|(face, _, _)| {
+            content
+                .state(&format!("alexscaves:{MAGNETIC_ACTIVATOR}[facing={face}]"))
+                .unwrap_or(UNLOADED_STATE)
+        })
+    }))
+}
+
+fn activator_direction(state: u32) -> Option<u8> {
+    if state == UNLOADED_STATE {
+        return None;
+    }
+    activator_ids()?
+        .iter()
+        .position(|&id| id == state)
+        .and_then(|direction| u8::try_from(direction).ok())
+}
+
+fn is_activator(state: u32) -> bool {
+    activator_direction(state).is_some()
+}
+
+pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
+    if is_activator(placement.state) {
+        place_activator(placement)
+    } else {
+        place_pillar(placement)
+    }
+}
+
+fn place_activator(placement: Placement<'_>) -> Option<u32> {
+    let (sin_pitch, cos_pitch) = placement.pitch.to_radians().sin_cos();
+    let (sin_yaw, cos_yaw) = placement.yaw.to_radians().sin_cos();
+    let x = -sin_yaw * cos_pitch;
+    let y = -sin_pitch;
+    let z = cos_yaw * cos_pitch;
+    // The block faces back toward the player, along the nearest look axis.
+    let direction = if x.abs() > z.abs() && x.abs() >= y.abs() {
+        if x > 0.0 { 4 } else { 5 }
+    } else if z.abs() >= y.abs() {
+        if z > 0.0 { 2 } else { 3 }
+    } else if y > 0.0 {
+        0
+    } else {
+        1
+    };
+    let state = activator_ids()?[direction];
+    (state != UNLOADED_STATE).then_some(state)
+}
+
+pub(crate) fn activator_signal(query: &RedstoneQuery<'_>) -> u8 {
+    if !query.direct
+        && activator_direction(query.state).is_some_and(|face| face ^ 1 == query.direction)
+    {
+        15
+    } else {
+        0
+    }
+}
+
+pub(crate) fn activator_connects(state: u32, _: u8) -> bool {
+    is_activator(state)
 }
 
 fn whole_block(path: &str, physical: &str) -> Variant {

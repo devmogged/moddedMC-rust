@@ -1,0 +1,27 @@
+# Directional power and the original magnetic machine palette in Java 26.3.
+seed 12345
+area -8 145 -8 8 158 8
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 156 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -2 150 0 alexscaves:scrap_metal
+cmd setblock -1 150 0 alexscaves:scrap_metal_plate
+cmd setblock 1 150 0 minecraft:redstone_lamp
+cmd setblock 0 150 0 alexscaves:magnetic_activator[facing=east]
+tick 10
+cmd execute if block 1 150 0 minecraft:redstone_lamp[lit=true]
+expect Test passed
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.75],"yaw":0,"pitch":12}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:block/scrap_metal_0"}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/scrap_metal_plate"}
+client assert_model {"pos":[0,150,0],"expected":"alexscaves:block/magnetic_activator"}
+client screenshot {"name":"magnetic-activator","hide_hud":true}
+client assert_no_render_errors
+stop

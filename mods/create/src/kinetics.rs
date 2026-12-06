@@ -112,6 +112,7 @@ pub enum Kind {
     DisplayBoard(u8),
     Gearbox(u8),
     Gauge(crate::kinetic_gauge::Gauge),
+    CuckooClock(u8),
     SpeedController(u8),
     ChainDrive(Drive),
     ChainConveyor,
@@ -286,7 +287,7 @@ impl Kind {
                 along_first,
             } => directional_shaft_axis(facing, along_first),
             Self::Pump(facing) => face_axis(facing),
-            Self::DisplayBoard(facing) => face_axis(facing),
+            Self::DisplayBoard(facing) | Self::CuckooClock(facing) => face_axis(facing),
             Self::Saw(block) => block.axis(),
             Self::Gauge(gauge) => gauge.axis(),
             Self::Crafter(crafter) => face_axis(crafter.facing),
@@ -336,7 +337,8 @@ impl Kind {
             | Self::Bearing(facing)
             | Self::Windmill(facing)
             | Self::Drill(facing)
-            | Self::Clockwork(facing) => facing ^ 1 == face,
+            | Self::Clockwork(facing)
+            | Self::CuckooClock(facing) => facing ^ 1 == face,
             Self::Saw(block) if block.horizontal() => block.facing ^ 1 == face,
             Self::Gearbox(axis) => face_axis(face) != axis,
             Self::Turntable | Self::Millstone => face == DOWN,
@@ -390,7 +392,7 @@ impl Kind {
             | Self::Elevator(_) => 4.0,
             Self::Press(_) | Self::Wheel(_) => 8.0,
             Self::Fan(_) | Self::Crafter(_) | Self::Arm(_) => 2.0,
-            Self::ChainConveyor => 1.0,
+            Self::ChainConveyor | Self::CuckooClock(_) => 1.0,
             _ => 0.0,
         }
     }
@@ -831,6 +833,7 @@ pub struct Kinetics {
     pub(crate) steam_whistles: HashMap<Pos, crate::steam_whistle::Whistle>,
     pub(crate) backtanks: crate::backtank::Runtime,
     pub(crate) kinetic_gauges: crate::kinetic_gauge_visual::Visuals,
+    pub(crate) cuckoo_clocks: crate::cuckoo_clock::Clocks,
     pub chutes: crate::chute::Chutes,
     pub funnels: crate::funnel::Funnels,
     pub(crate) tunnels: HashMap<Pos, crate::belt_tunnel::Tunnel>,

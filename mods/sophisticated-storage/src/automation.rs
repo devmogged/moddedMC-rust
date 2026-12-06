@@ -8,6 +8,7 @@ use crate::{
     API, MENU, View,
     blocks::{Family, STORAGE, storage},
     inventory::Inventory,
+    packing,
     pages::Page,
     shulkers,
 };
@@ -37,7 +38,7 @@ pub(crate) fn register(
 fn snapshot(world: World<'_>, pos: Pos, state: u32) -> Option<(EntitySnapshot, Inventory)> {
     let storage = storage(state)?;
     let snapshot = world.entity_snapshot(pos)?;
-    if snapshot.state != state {
+    if snapshot.state != state || packing::is_packed_bytes(&snapshot.nbt) {
         return None;
     }
     let inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
@@ -50,9 +51,12 @@ fn receive(offer: Offer<'_>) -> u32 {
         if !shulkers::accepts(storage(offer.state)?, offer.stack) {
             return None;
         }
-        let capacity = api.stacks.info(offer.stack)?.max_count;
+        let info = api.stacks.info(offer.stack)?;
+        if info.count != 1 {
+            return None;
+        }
         let (snapshot, mut inventory) = snapshot(offer.world, offer.position, offer.state)?;
-        let slot = inventory.insert_one(offer.stack, capacity)?;
+        let slot = inventory.insert(offer.stack, info.max_count)?;
         Some(offer.simulate || persist(offer.world, offer.position, &snapshot, inventory, slot)?)
     };
     u32::from(accept().unwrap_or(false))

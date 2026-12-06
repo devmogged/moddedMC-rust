@@ -93,4 +93,38 @@ class MobModelsTest {
                 MODEL.replace("\"markings\":\"example:textures/entity/variant.png\"",
                         "\"markings\":\"example:textures/entity/missing.png\"")).getAsJsonObject()));
     }
+
+    @Test void interpolatesPartScaleAndRestoresItAfterTheClip() {
+        var json = JsonParser.parseString(MODEL).getAsJsonObject();
+        var transforms = json.getAsJsonObject("keyframes").getAsJsonArray("bite").get(0)
+                .getAsJsonObject().getAsJsonArray("transforms");
+        var scale = JsonParser.parseString("""
+                {"operation":"scale","part":"head","value":[0,2,1]}
+                """);
+        transforms.add(scale);
+        var definition = MobModels.parse(json);
+        var model = definition.model();
+        var root = model.root().getChild("root");
+        var head = root.getChild("head");
+        var kind = Identifier.parse("example:mob");
+
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "bite", 5, 0, 0, 0, 0,
+                false, kind, ""));
+        assertEquals(0f, head.xScale);
+        assertEquals(2f, head.yScale);
+        assertEquals(1f, head.zScale);
+        assertEquals(1f, root.yScale);
+
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "bite", 7.5f, 0, 0, 0, 0,
+                false, kind, ""));
+        assertEquals(0.70710677f, head.xScale, 0.0001f);
+        assertEquals(1.2928932f, head.yScale, 0.0001f);
+
+        model.setupAnim(new MobModels.Frame(definition, definition.texture(), null, "", 0, 0, 0, 0, 0,
+                false, kind, ""));
+        assertEquals(1f, head.xScale);
+        assertEquals(1f, head.yScale);
+        transforms.add(scale);
+        assertThrows(IllegalArgumentException.class, () -> MobModels.parse(json));
+    }
 }

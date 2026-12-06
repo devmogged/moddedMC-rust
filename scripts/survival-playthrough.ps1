@@ -9,12 +9,12 @@ param(
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
-        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city')]
+        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city', 'journey')]
     [string[]]$Stage = @('pack-smoke', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
         'villager-job', 'villager-trade', 'villager-breeding', 'raid',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
-        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city'),
+        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city', 'journey'),
     [switch]$Client,
     [ValidateRange(1024, 65534)] [int]$ClientPort = 27460,
     [ValidateRange(1024, 65534)] [int]$RestartPort = 27462,
@@ -71,6 +71,7 @@ $scenarios = @{
 $clientScenarios = @{
     'first-night' = 'survival-crafting.txt'
     'end-arena' = 'survival-end-entry.txt'
+    'dragon-victory' = 'survival-dragon-victory.txt'
     'enchanting' = 'survival-enchanting.txt'
 }
 $restartScenarios = @{
@@ -86,6 +87,7 @@ $restartScenarios = @{
     'dragon-victory' = 'survival-dragon-victory.txt'
     'end-gateway' = 'survival-end-gateway.txt'
     'end-city' = 'survival-end-city.txt'
+    'journey' = 'survival-journey.txt'
 }
 if ($packages.Name -contains 'corpse.mmc') { $restartScenarios['respawn'] = 'corpse-history.txt' }
 $keepArgs = @()
@@ -107,7 +109,7 @@ try {
             $steps = foreach ($line in Get-Content -LiteralPath $scenario) {
                 if ($line -match '^mods\s') { continue }
                 $line
-                if ($name -eq 'pack-smoke' -and $packages.Count -and $line -eq 'start') {
+                if (($name -in 'pack-smoke', 'journey') -and $packages.Count -and $line -eq 'start') {
                     "await 10 moddedmc: loaded $($packages.Count) mods in"
                 }
             }

@@ -3,6 +3,11 @@
   "values": [
     "alexscaves:galena_iron_ore",
     "alexscaves:block_of_scarlet_neodymium",
-    "alexscaves:block_of_azure_neodymium"
+    "alexscaves:block_of_azure_neodymium",
+    "alexscaves:scrap_metal",
+    "alexscaves:scrap_metal_plate",
+    "alexscaves:magnetic_activator",
+    "alexscaves:azure_magnet",
+    "alexscaves:scarlet_magnet"
   ]
 }

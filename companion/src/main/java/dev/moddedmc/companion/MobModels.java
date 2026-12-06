@@ -41,7 +41,8 @@ public final class MobModels {
     public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant) {}
-    private record Transform(String part, boolean rotate, float[] value) {}
+    private enum Operation { ROTATE, MOVE, SCALE }
+    private record Transform(String part, Operation operation, float[] value) {}
     private record Keyframe(int ticks, List<Transform> transforms) {}
     private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes) {}
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
@@ -198,15 +199,25 @@ public final class MobModels {
                 if (ticks < 1 || ticks > 1200 || (total += ticks) > 12000)
                     throw new IllegalArgumentException("keyframe duration");
                 var transforms = new ArrayList<Transform>();
+                var scaledParts = new HashSet<String>();
                 for (var transformValue : frame.getAsJsonArray("transforms")) {
                     var transform = transformValue.getAsJsonObject();
                     var part = transform.get("part").getAsString();
-                    var operation = transform.get("operation").getAsString();
-                    if (!models.containsKey(part) || !(operation.equals("rotate") || operation.equals("move"))
-                            || transforms.size() >= 1024)
+                    var operation = switch (transform.get("operation").getAsString()) {
+                        case "rotate" -> Operation.ROTATE;
+                        case "move" -> Operation.MOVE;
+                        case "scale" -> Operation.SCALE;
+                        default -> throw new IllegalArgumentException("keyframe transform operation");
+                    };
+                    if (!models.containsKey(part) || transforms.size() >= 1024)
                         throw new IllegalArgumentException("keyframe transform");
-                    transforms.add(new Transform(part, operation.equals("rotate"),
-                            vector(transform.getAsJsonArray("value"), 3)));
+                    var value = vector(transform.getAsJsonArray("value"), 3);
+                    if (operation == Operation.SCALE) {
+                        if (!scaledParts.add(part)) throw new IllegalArgumentException("duplicate part scale");
+                        for (float factor : value)
+                            if (factor < 0 || factor > 16) throw new IllegalArgumentException("part scale");
+                    }
+                    transforms.add(new Transform(part, operation, value));
                 }
                 frames.add(new Keyframe(ticks, List.copyOf(transforms)));
             }
@@ -305,14 +316,22 @@ public final class MobModels {
             for (var transform : transforms) {
                 var part = parts.get(transform.part());
                 var value = transform.value();
-                if (transform.rotate()) {
-                    part.xRot += value[0] * weight;
-                    part.yRot += value[1] * weight;
-                    part.zRot += value[2] * weight;
-                } else {
-                    part.x += value[0] * weight;
-                    part.y += value[1] * weight;
-                    part.z += value[2] * weight;
+                switch (transform.operation()) {
+                    case ROTATE -> {
+                        part.xRot += value[0] * weight;
+                        part.yRot += value[1] * weight;
+                        part.zRot += value[2] * weight;
+                    }
+                    case MOVE -> {
+                        part.x += value[0] * weight;
+                        part.y += value[1] * weight;
+                        part.z += value[2] * weight;
+                    }
+                    case SCALE -> {
+                        part.xScale += (value[0] - 1) * weight;
+                        part.yScale += (value[1] - 1) * weight;
+                        part.zScale += (value[2] - 1) * weight;
+                    }
                 }
             }
         }
