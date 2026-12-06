@@ -385,36 +385,38 @@ unsafe extern "C" fn add_native_goal(
         }
         native_goal::REVENGE => me.add_target_goal(priority, RevengeGoal::new(true)),
         native_goal::ACTIVE_TARGET => {
-            // SAFETY: the string is borrowed for the call.
-            let name = unsafe { target_type.str() };
-            let (filter, logical_target) = if name.is_empty() {
-                (TargetMatch::Any, None)
-            } else if let Some((kind, carrier)) = mobs::target_carrier(name) {
-                (TargetMatch::Type(carrier), Some(kind))
-            } else {
-                let Some(kind) = pumpkin_data::entity::EntityType::from_name(
-                    name.strip_prefix("minecraft:").unwrap_or(name),
-                ) else {
-                    return false;
-                };
-                (TargetMatch::Type(kind), None)
+            // SAFETY: the target type string is borrowed for the call.
+            let Some(goal) = native_active_target(mob, unsafe { target_type.str() }) else {
+                return false;
             };
-            let callback = mobs::registered_kind(mob)
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.active_target_filter));
-            let mut goal = ActiveTargetGoal::with_default(me, filter, true);
-            if logical_target.is_some() || callback.is_some() {
-                goal = goal.filtering(move |mob, candidate, reason| {
-                    logical_target.is_none_or(|kind| mobs::registered_kind(candidate) == Some(kind))
-                        && callback.is_none_or(|callback| {
-                            filter_target([callback], mob, candidate, reason)
-                        })
-                });
-            }
             me.target_selector.add_goal(priority, goal);
         }
         _ => return false,
     }
     true
+}
+
+fn native_active_target(mob: &dyn Mob, name: &str) -> Option<Box<ActiveTargetGoal>> {
+    let (filter, logical_target) = if name.is_empty() {
+        (TargetMatch::Any, None)
+    } else if let Some((kind, carrier)) = mobs::target_carrier(name) {
+        (TargetMatch::Type(carrier), Some(kind))
+    } else {
+        let kind = pumpkin_data::entity::EntityType::from_name(
+            name.strip_prefix("minecraft:").unwrap_or(name),
+        )?;
+        (TargetMatch::Type(kind), None)
+    };
+    let callback = mobs::registered_kind(mob)
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.active_target_filter));
+    let mut goal = ActiveTargetGoal::with_default(mob.get_mob_entity(), filter, true);
+    if logical_target.is_some() || callback.is_some() {
+        goal = goal.filtering(move |mob, candidate, reason| {
+            logical_target.is_none_or(|kind| mobs::registered_kind(candidate) == Some(kind))
+                && callback.is_none_or(|callback| filter_target([callback], mob, candidate, reason))
+        });
+    }
+    Some(goal)
 }
 
 unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32) -> usize {
