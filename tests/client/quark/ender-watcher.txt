@@ -1,0 +1,24 @@
+# The observed eye changes texture and emits red dust while a player looks at it.
+seed 12345
+area -6 148 -7 7 155 7
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd fill -6 150 -7 7 154 7 minecraft:air
+cmd fill -6 149 -7 7 149 7 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:ender_watcher
+cmd setblock 1 150 0 minecraft:redstone_wire
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":180,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"quark:block/ender_watcher"}
+client look_at {"pos":[0.5,150.5,0.01]}
+tick 5
+client assert_model {"pos":[0,150,0],"expected":"quark:block/ender_watcher_on"}
+client-step 15 assert_particle {"id":"minecraft:dust","timeout_ms":8000}
+client screenshot {"name":"quark-ender-watcher-powered","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

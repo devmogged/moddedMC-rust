@@ -1,0 +1,35 @@
+# Looking at the center, edge, and through an obstruction gives the released signal strengths.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+cmd setblock 132 150 132 quark:ender_watcher
+cmd setblock 133 150 132 minecraft:redstone_wire
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 180 0
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=false,power=0]
+cmd tp tester 132.5 150 129.5 0 24.13
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=true,power=15] if block 133 150 132 minecraft:redstone_wire[power=15]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={quark:content/watcher_center=true}]
+cmd tp tester 132.8 150 129.5 0 24.13
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=true,power=9]
+cmd item replace entity tester armor.head with minecraft:carved_pumpkin
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=false,power=0]
+cmd item replace entity tester armor.head with minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=true,power=9]
+cmd setblock 132 150 131 minecraft:stone
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=false,power=0]
+cmd setblock 132 150 131 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=true,power=9]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:ender_watcher[watched=false,power=0]
+stop

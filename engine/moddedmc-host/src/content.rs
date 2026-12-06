@@ -3834,6 +3834,7 @@ pub static BLOCK_TICKS: abi::BlockTicksV1 = abi::BlockTicksV1 {
     register: register_scheduled_block_tick,
     schedule: schedule_content_block_tick,
     register_neighbor: register_scheduled_block_neighbor,
+    schedule_with_priority: schedule_content_block_tick_with_priority,
 };
 
 unsafe extern "C" fn register_scheduled_block_tick(
@@ -3890,8 +3891,22 @@ unsafe extern "C" fn register_scheduled_block_neighbor(
 }
 
 unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay: u32) -> bool {
+    // SAFETY: both callbacks borrow the same synchronous world handle.
+    unsafe { schedule_content_block_tick_with_priority(raw, pos, delay, 0) }
+}
+
+unsafe extern "C" fn schedule_content_block_tick_with_priority(
+    raw: WorldRef,
+    pos: Pos,
+    delay: u32,
+    priority: i32,
+) -> bool {
     // SAFETY: the world is borrowed until this synchronous call returns.
-    let (Some(world), Ok(delay)) = (unsafe { world(raw) }, i32::try_from(delay)) else {
+    let (Some(world), Ok(delay), Ok(priority)) = (
+        unsafe { world(raw) },
+        i32::try_from(delay),
+        pumpkin_world::tick::TickPriority::try_from(priority),
+    ) else {
         return false;
     };
     let pos = block_pos(pos);
@@ -3902,12 +3917,7 @@ unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay:
     if runtime_block(block.id).is_none_or(|block| block.scheduled_tick.is_none()) {
         return false;
     }
-    world.schedule_block_tick_with_delay(
-        block,
-        pos,
-        delay,
-        pumpkin_world::tick::TickPriority::Normal,
-    )
+    world.schedule_block_tick_with_delay(block, pos, delay, priority)
 }
 
 unsafe extern "C" fn set_multipart_model(reg: Reg, id: Str) -> i32 {
