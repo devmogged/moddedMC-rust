@@ -17,10 +17,16 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, Reg, Sink, Str, WorldRef, code};
-use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava, tag::NbtTag};
+use pumpkin_nbt::{
+    BYTE_ARRAY_ID, COMPOUND_ID, END_ID, Nbt,
+    compound::NbtCompound,
+    deserializer::{NbtReadHelper, NbtReadHelperJava},
+    tag::NbtTag,
+};
 
 use crate::menu_checkpoint::transfer::{
-    Edit as TransferEdit, ReplayError, Storage, Target, Transfer,
+    Edit as TransferEdit, MAX_TRANSFER_BYTES, ReplayError, Storage, Target, Transfer,
+    read_bounded_byte_array,
 };
 use crate::menu_checkpoint::{self, DropPlan, Journal, Pending};
 use crate::{content, native};
@@ -500,32 +506,42 @@ fn decode(bytes: &[u8]) -> Result<HashMap<String, Vec<u8>>, String> {
     if bytes.len() > MAX_TOTAL_BYTES {
         return Err("saved data exceeds maximum file size".into());
     }
-    let mut cursor = Cursor::new(bytes);
-    let nbt = Nbt::read(&mut NbtReadHelperJava::new(&mut cursor))
-        .map_err(|e| format!("cannot parse saved data: {e}"))?;
-    if cursor.position() != bytes.len() as u64 {
-        return Err("trailing bytes in saved data".into());
+    // SavedData is a flat NBT compound whose byte arrays use host-specific limits.
+    let mut reader = NbtReadHelperJava::new(Cursor::new(bytes));
+    let parse_error = |error| format!("cannot parse saved data: {error}");
+    if reader.get_u8().map_err(parse_error)? != COMPOUND_ID {
+        return Err("invalid saved data root tag".into());
     }
-    if nbt.root_tag.child_tags.len() > MAX_KEYS {
-        return Err("too many saved data keys".into());
-    }
+    reader.get_string().map_err(parse_error)?;
     let mut values = HashMap::new();
-    let mut total = 0usize;
-    for (key, tag) in nbt.root_tag.child_tags {
-        let NbtTag::ByteArray(data) = tag else {
+    loop {
+        let tag = reader.get_u8().map_err(parse_error)?;
+        if tag == END_ID {
+            break;
+        }
+        let key = reader.get_string().map_err(parse_error)?;
+        if tag != BYTE_ARRAY_ID {
             return Err(format!("invalid saved data tag for {key}"));
+        }
+        if values.len() == MAX_KEYS {
+            return Err("too many saved data keys".into());
+        }
+        let limit = if let Some(suffix) = key.strip_prefix(TRANSFER_PREFIX) {
+            if Uuid::parse_str(suffix).is_ok_and(|id| id.to_string() == suffix) {
+                MAX_TRANSFER_BYTES
+            } else {
+                return Err(format!("invalid saved data transfer key {key}"));
+            }
+        } else {
+            abi::MAX_SAVED_DATA_BYTES
         };
-        if data.len() > abi::MAX_SAVED_DATA_BYTES {
-            return Err(format!("oversized saved data key {key}"));
+        let data = read_bounded_byte_array(&mut reader, limit).map_err(parse_error)?;
+        if values.insert(key.into_owned(), data).is_some() {
+            return Err("duplicate saved data key".into());
         }
-        total += data.len();
-        if total > MAX_TOTAL_BYTES {
-            return Err("saved data exceeds total capacity".into());
-        }
-        values.insert(
-            key.into_string(),
-            data.into_iter().map(|b| b as u8).collect(),
-        );
+    }
+    if reader.reader().position() != bytes.len() as u64 {
+        return Err("trailing bytes in saved data".into());
     }
     Ok(values)
 }
@@ -1025,7 +1041,7 @@ fn commit_transfer_inner(
         return TransferOutcome::Rejected(ReplayError::Unavailable);
     };
     if require_persisted_archive && save.dirty {
-        let Some(durable) = std::fs::read(path)
+        let Some(durable) = read_bounded(path)
             .ok()
             .and_then(|bytes| decode(&bytes).ok())
         else {
@@ -1755,6 +1771,138 @@ mod tests {
     struct DeathDropDisk<'a> {
         root: &'a Path,
         source: Uuid,
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn large_archive_cart_discard_recovers_without_losing_other_rows() -> std::io::Result<()> {
+        let limit = moddedmc_api::abi::MAX_SAVED_DATA_BYTES;
+        let mut rows = NbtCompound::new();
+        for index in 0..32_i8 {
+            rows.put(
+                &format!("unrelated_{index:02}"),
+                NbtTag::ByteArray(vec![index; limit / 32 - 64].into()),
+            );
+        }
+        rows.put("cart", NbtTag::ByteArray(vec![1, 2, 3].into()));
+        rows.put("padding", NbtTag::ByteArray(Box::new([])));
+        let padding = limit - Nbt::from(rows.clone()).write_canonical().len();
+        rows.put("padding", NbtTag::ByteArray(vec![0; padding].into()));
+        let before = Nbt::from(rows.clone()).write_canonical().to_vec();
+        rows.child_tags.remove("cart");
+        let after = Nbt::from(rows).write_canonical().to_vec();
+        assert_eq!(before.len(), limit);
+        assert!(after.len() > limit / 2);
+
+        let source = Uuid::new_v4();
+        let owner = "fixture:cart_claims";
+        let root = std::env::temp_dir().join(format!("mmc-large-claims-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let (journal, _, _) = crate::menu_checkpoint::fixture_drop_journal(Uuid::new_v4());
+        let plan = &journal.pending.drops[0];
+        let mut cart = NbtCompound::new();
+        cart.put_uuid("UUID", source);
+        cart.put_string("id", "minecraft:chest_minecart".into());
+        cart.put(
+            "Items",
+            NbtTag::List(vec![NbtTag::Compound(
+                plan.record.get_compound("Item").unwrap().clone(),
+            )]),
+        );
+        let cart =
+            crate::menu_checkpoint::transfer::entity::encode("world", source, &cart).unwrap();
+        let transfer = crate::entities::discard_drop_transfer(
+            TransferEdit {
+                target: Target::Archive(owner.into()),
+                before: Some(before.clone()),
+                after: Some(after.clone()),
+            },
+            source,
+            cart.clone(),
+            std::slice::from_ref(plan),
+        )
+        .unwrap();
+        assert!(transfer.encode().unwrap().len() > 2 * limit);
+        persist(&path, &HashMap::from([(owner.into(), before)]))?;
+        std::fs::write(root.join(source.to_string()), &cart)?;
+        let mut disk = DeathDropDisk {
+            root: &root,
+            source,
+        };
+
+        // Simulate stopping after the archive and decision hit disk, before touching the cart.
+        let super::Loaded::Ready(mut save) = super::load(&path) else {
+            return Err(std::io::Error::other("could not load large claims fixture"));
+        };
+        save.values.get_mut(owner).unwrap()[limit / 2] ^= 1;
+        assert_eq!(
+            super::stage_transfer(&mut save, &path, &transfer, &mut disk),
+            Err(ReplayError::Stale)
+        );
+        save.values.get_mut(owner).unwrap()[limit / 2] ^= 1;
+        super::stage_transfer(&mut save, &path, &transfer, &mut disk).unwrap();
+        drop(save);
+        let output = super::drop_key(plan.id().unwrap());
+        let staged = decode(&std::fs::read(&path)?).unwrap();
+        assert_eq!(staged[owner], after);
+        assert!(staged.contains_key(&super::transfer_key(transfer.id)));
+        assert!(!staged.contains_key(&output));
+        assert_eq!(disk.read(&Target::Entity(source)), Ok(Some(cart)));
+        drop(staged);
+
+        let settled = HashMap::from([(owner.into(), after), (output, plan.encode().unwrap())]);
+        for _ in 0..2 {
+            saves().remove(&path);
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap(), settled);
+            assert_eq!(disk.read(&Target::Entity(source)), Ok(None));
+        }
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn large_archive_journal_reader_recovers_legacy_v1() -> std::io::Result<()> {
+        // A v1 record with an archive already committed and an entity still present.
+        let mut encoded = b"\x0a\0\0\x09\0\x05edits\x0a\0\0\0\x02\
+            \x07\0\x05after\0\0\0\x01\x02\x07\0\x06before\0\0\0\x01\x01\
+            \x0a\0\x06target\x08\0\x03key\0\x0dfixture:claim\x08\0\x04kind\0\x07archive\0\0\
+            \x07\0\x06before\0\0\0\x01\x03\x0a\0\x06target\
+            \x0b\0\x02id\0\0\0\x04\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x02\
+            \x08\0\x04kind\0\x06entity\0\0\
+            \x0b\0\x02id\0\0\0\x04\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x01\
+            \x03\0\x07version\0\0\0\x01\0"
+            .to_vec();
+        encoded.extend_from_slice(&crate::menu_checkpoint::digest(&encoded));
+        let root = std::env::temp_dir().join(format!("mmc-legacy-claims-{}", Uuid::new_v4()));
+        let path = root.join("data.nbt");
+        let mut values = HashMap::from([("fixture:claim".into(), vec![2])]);
+        values.insert(super::transfer_key(Uuid::from_u128(1)), encoded);
+        persist(&path, &values)?;
+        let mut disk = DiskImages {
+            values: HashMap::from([(Target::Entity(Uuid::from_u128(2)), vec![3])]),
+            ..DiskImages::default()
+        };
+        for _ in 0..2 {
+            saves().remove(&path);
+            super::recover_transfers(&path, &mut disk).unwrap();
+            assert_eq!(disk.writes, 1);
+            assert!(disk.values.is_empty());
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([("fixture:claim".into(), vec![2])])
+            );
+        }
+        saves().remove(&path);
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn large_archive_oversized_ordinary_value_is_rejected() {
+        let limit = moddedmc_api::abi::MAX_SAVED_DATA_BYTES;
+        let values = HashMap::from([("fixture:claims".into(), vec![0; limit + 1])]);
+        assert!(decode(&encode(&values)).is_err());
     }
 
     impl Storage for DeathDropDisk<'_> {
