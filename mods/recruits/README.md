@@ -84,8 +84,9 @@ Owned Scouts can start or stop one-minute scouting reports with
 `/recruits scout <recruit> start` and `/recruits scout <recruit> stop`.
 Neutral scouts report enemy factions; Aggressive and Raid scouts also report
 neutral targets, subject to faction and treaty protections. Reports include
-visible loaded players and troops within a 200-block search box, faction,
-direction and distance. Passive scouts do not report targets.
+visible loaded players and troops with their faction, direction and
+distance. Scouts scan a 200-block search box and use native sight, which
+is limited to 128 blocks. Passive scouts do not report targets.
 
 Use `/recruits messenger <recruit> send <player> "message"` to deliver a
 private chat message to another player in the current dimension. Sneak-click

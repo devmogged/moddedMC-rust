@@ -849,35 +849,6 @@ pub(crate) fn apply_morale_effects(mob: Entity<'_>, state: &Recruit) {
     }
 }
 
-pub(crate) fn line_of_sight(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
-    let delta = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
-    let distance = delta.iter().map(|value| value * value).sum::<f64>().sqrt();
-    let steps = (distance * 4.0).ceil() as usize;
-    if steps <= 1 {
-        return true;
-    }
-    let mut previous = None;
-    for step in 1..steps {
-        let fraction = step as f64 / steps as f64;
-        let position = Pos {
-            x: (from[0] + delta[0] * fraction).floor() as i32,
-            y: (from[1] + delta[1] * fraction).floor() as i32,
-            z: (from[2] + delta[2] * fraction).floor() as i32,
-        };
-        if previous == Some(position) {
-            continue;
-        }
-        previous = Some(position);
-        if world
-            .collision_shape(position)
-            .is_none_or(|shape| !shape.is_empty())
-        {
-            return false;
-        }
-    }
-    true
-}
-
 fn target_range(state: &Recruit) -> f64 {
     if state.is_ranged_weapon() {
         state.class.profile().follow_range
@@ -895,24 +866,17 @@ fn target_retention(state: &Recruit) -> f64 {
 }
 
 fn visible_target(world: World<'_>, mob: Entity<'_>, state: &Recruit, id: i32) -> bool {
-    let Some(mut eyes) = mob.view().map(|view| view.position) else {
+    let (Some(entities), Some(ai)) = (ENTITIES.get(), MOB_AI.get()) else {
         return false;
     };
-    eyes[1] += mob.eye_height().unwrap_or(1.62);
-    ENTITIES.get().is_some_and(|entities| {
-        entities
-            .with_entity(world, id, |enemy| {
-                let Some(mut target_eyes) = enemy.view().map(|view| view.position) else {
-                    return false;
-                };
-                if !within_melee_post(state, target_eyes) {
-                    return false;
-                }
-                target_eyes[1] += enemy.eye_height().unwrap_or(1.62);
-                line_of_sight(world, eyes, target_eyes)
-            })
-            .unwrap_or(false)
-    })
+    entities
+        .with_entity(world, id, |enemy| {
+            enemy
+                .view()
+                .is_some_and(|view| within_melee_post(state, view.position))
+                && ai.can_see(mob, enemy)
+        })
+        .unwrap_or(false)
 }
 
 fn target_candidate(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<i32> {
@@ -1823,15 +1787,14 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     let Some(pos) = mob.view().map(|v| v.position) else {
         return false;
     };
-    let enemy_pos = ENTITIES.get().and_then(|entities| {
+    let enemy = ENTITIES.get().and_then(|entities| {
         entities
             .with_entity(world, target, |e| {
-                e.view()
-                    .map(|v| (v.position, e.eye_height().unwrap_or(1.62)))
+                e.view().map(|v| (v.position, ai.can_see(mob, e)))
             })
             .flatten()
     });
-    let Some((enemy, enemy_eye)) = enemy_pos else {
+    let Some((enemy, visible)) = enemy else {
         return false;
     };
     if !within_melee_post(state, enemy) {
@@ -1856,13 +1819,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
     if !combat_allowed(state, ranged_attack) || !ranged_move_attack_allowed(state, pos, distance) {
         return false;
     }
-    let mut eyes = pos;
-    eyes[1] += mob.eye_height().unwrap_or(1.62);
-    let mut target_eyes = enemy;
-    target_eyes[1] += enemy_eye;
     // Source bow, crossbow and melee goals drop occluded targets instead of
     // chasing them or dealing melee damage through solid blocks.
-    if !line_of_sight(world, eyes, target_eyes) {
+    if !visible {
         let _ = ai.set_target(world, mob, None);
         if phase == goal_phase::TICK {
             ai.stop(mob);

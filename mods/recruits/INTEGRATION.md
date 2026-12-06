@@ -553,9 +553,10 @@ Do not report any tests run until their actual output is inspected.
   targets instead of pursuing them. The guard also rechecks retained targets
   every ten ticks, staggered by entity ID, and clears occluded targets even
   when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
-  The schedule uses server ticks instead of entity age. The collision check remains a conservative
-  cell-based approximation to the source's ray, and targeting range and
-  search geometry differs from the source's area scan.
+  The schedule uses server ticks instead of entity age. Combat and scout
+  reports use native per-tick sensing and trace actual block shapes between
+  entity eye positions. Targeting range and search geometry still differ
+  from the source's area scan.
   Idle target searches run every 20 server ticks, staggered by entity ID
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
   retained valid target rescan every 60 ticks, staggered by entity ID,
