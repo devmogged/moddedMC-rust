@@ -13,6 +13,8 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Player,
     abi::{ENTITY_PLAYER, MAX_SAVED_DATA_BYTES, MAX_STACK_BYTES},
+    block_output::ArchiveEdit,
+    containers::{ActorHopperEvent, NO_FACE},
     content::World,
     entities::Entity,
     inventory_menu::{Access, Action, ManagedChange, ManagedSlots, Validity},
@@ -21,6 +23,10 @@ use moddedmc_api::{
 use crate::{ActorData, Cart, CartKind, RUNTIME, Runtime, uuid_key};
 
 const SLOTS: usize = 54;
+const ACCESS: [Access; SLOTS] = [Access {
+    take: true,
+    insert: true,
+}; SLOTS];
 type Archive = BTreeMap<String, Vec<ByteArray>>;
 type PendingDiscards = BTreeMap<String, BTreeMap<[u8; 16], Vec<u8>>>;
 
@@ -330,17 +336,18 @@ pub fn open(
         return false;
     }
     let title = name.and_then(|json| runtime.apis.text.resolve(json));
+    let title = moddedmc_api::inventory_menu::layout_title(
+        "siegeweapons:cart",
+        title.as_deref().unwrap_or("Small Horse Cart"),
+    );
     runtime.apis.cart_menus.open(
         player,
         runtime.cart_menu,
         inventory,
-        title.as_deref().unwrap_or("Small Horse Cart"),
+        &title,
         ManagedSlots {
             world,
-            access: &[Access {
-                take: true,
-                insert: true,
-            }; SLOTS],
+            access: &ACCESS,
             controls: &[],
             context: &uuid,
         },
@@ -354,6 +361,155 @@ pub fn open(
                 .then_some(contents)
         },
     )
+}
+
+pub fn hopper(event: ActorHopperEvent<'_>) -> Option<bool> {
+    let runtime = *RUNTIME.get()?;
+    let payload = runtime.apis.actors.data(event.actor)?;
+    let ActorData::Cart(cart) = serde_json::from_slice(&payload).ok()? else {
+        return None;
+    };
+    if cart.kind != CartKind::SmallHorse || !cart.validate() || cart.health <= 0.0 {
+        return None;
+    }
+    let uuid = runtime.apis.mobs.uuid(event.actor)?;
+    let inventory = current(event.world, &uuid)?;
+    let Some(hopper) = runtime
+        .apis
+        .containers
+        .at(event.world, event.hopper, NO_FACE)
+    else {
+        return Some(false);
+    };
+    let expected = runtime
+        .apis
+        .archives
+        .read(event.world, runtime.cart_inventory_key)?;
+    let mut archive = match expected.as_deref() {
+        Some(bytes) => decode_archive(bytes)?,
+        None => Archive::new(),
+    };
+    let contents = slots(&archive, &uuid);
+    let native_slots = hopper.slots()?;
+    let change = if event.push {
+        (0..native_slots).find_map(|native_slot| {
+            let stack = hopper.stack(native_slot)?;
+            let (slot, replacement) = insertion(
+                &contents,
+                &stack,
+                runtime.apis.stacks.info(&stack)?.max_count,
+            )?;
+            Some((native_slot, stack, slot, Some(replacement)))
+        })
+    } else {
+        contents.iter().enumerate().find_map(|(slot, stack)| {
+            let stack = stack.as_deref()?;
+            let info = runtime.apis.stacks.info(stack)?;
+            let (item, _) = stack_parts(stack)?;
+            let offered = counted(item.clone(), 1)?;
+            let native_slot = (0..native_slots).find(|&native_slot| {
+                hopper
+                    .insert(native_slot, &offered, true)
+                    .is_some_and(|leftover| leftover.is_empty())
+            })?;
+            let replacement = if info.count > 1 {
+                Some(counted(item, info.count - 1)?)
+            } else {
+                None
+            };
+            Some((native_slot, offered, slot, replacement))
+        })
+    };
+    let Some((native_slot, stack, cart_slot, replacement)) = change else {
+        return Some(false);
+    };
+    let mut contents = contents;
+    contents[cart_slot] = replacement;
+    update_row(&mut archive, uuid_key(&uuid), &contents);
+    let replacement = fastnbt::to_bytes(&archive).ok()?;
+    if replacement.len() > MAX_SAVED_DATA_BYTES {
+        return Some(false);
+    }
+
+    // The shared view lock also serializes clicks. Publish it only once the
+    // native slot and exact archive preimage have retired from the journal.
+    Some(runtime.apis.cart_menus.mutate(
+        event.world,
+        runtime.cart_menu,
+        inventory,
+        &ACCESS,
+        &contents,
+        || {
+            let Ok(_guard) = ARCHIVE_LOCK.lock() else {
+                return false;
+            };
+            runtime.apis.hoppers.transfer(
+                &event,
+                native_slot,
+                &stack,
+                &payload,
+                ArchiveEdit {
+                    key: runtime.cart_inventory_key,
+                    expected: expected.as_deref(),
+                    replacement: &replacement,
+                },
+            )
+        },
+    ))
+}
+
+fn update_row(archive: &mut Archive, key: String, contents: &[Option<Vec<u8>>]) {
+    if contents.iter().all(Option::is_none) {
+        archive.remove(&key);
+    } else {
+        archive.insert(
+            key,
+            contents
+                .iter()
+                .map(|slot| {
+                    ByteArray::new(
+                        slot.as_deref()
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|b| b.cast_signed())
+                            .collect(),
+                    )
+                })
+                .collect(),
+        );
+    }
+}
+
+fn stack_parts(bytes: &[u8]) -> Option<(BTreeMap<String, Value>, u32)> {
+    let mut nbt: BTreeMap<_, _> = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Int(count) = nbt.remove("count")? else {
+        return None;
+    };
+    u32::try_from(count)
+        .ok()
+        .filter(|count| *count > 0)
+        .map(|count| (nbt, count))
+}
+
+fn counted(mut item: BTreeMap<String, Value>, count: u32) -> Option<Vec<u8>> {
+    item.insert("count".to_owned(), Value::Int(i32::try_from(count).ok()?));
+    fastnbt::to_bytes(&item).ok()
+}
+
+fn insertion(contents: &[Option<Vec<u8>>], stack: &[u8], limit: u32) -> Option<(usize, Vec<u8>)> {
+    let (item, _) = stack_parts(stack)?;
+    for (slot, current) in contents.iter().enumerate() {
+        let Some(current) = current else {
+            return Some((slot, counted(item, 1)?));
+        };
+        if let Some((stored, count)) = stack_parts(current)
+            && stored == item
+            && count < limit
+        {
+            return Some((slot, counted(item, count + 1)?));
+        }
+    }
+    None
 }
 
 pub fn valid(event: Validity<'_>) -> bool {
@@ -424,14 +580,7 @@ pub fn changed(mut event: ManagedChange<'_>) {
     let proposed: Vec<_> = event
         .change
         .slots()
-        .map(|slot| {
-            ByteArray::new(
-                slot.unwrap_or_default()
-                    .iter()
-                    .map(|&byte| byte as i8)
-                    .collect(),
-            )
-        })
+        .map(|slot| slot.map(<[u8]>::to_vec))
         .collect();
     let Ok(_guard) = ARCHIVE_LOCK.lock() else {
         return;
@@ -446,12 +595,13 @@ pub fn changed(mut event: ManagedChange<'_>) {
     let Some(mut archive) = read(runtime, world) else {
         return;
     };
-    let key = uuid_key(&uuid);
-    if proposed.iter().all(|stack| stack.is_empty()) {
-        archive.remove(&key);
-    } else {
-        archive.insert(key, proposed);
+    let Some(before_slots) = event.change.before_slots() else {
+        return;
+    };
+    if !before_slots.eq(slots(&archive, &uuid).iter().map(Option::as_deref)) {
+        return;
     }
+    update_row(&mut archive, uuid_key(&uuid), &proposed);
     if !archive_valid(&archive) {
         return;
     }
@@ -467,6 +617,32 @@ pub fn changed(mut event: ManagedChange<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hopper_inserts_one_exact_item_in_first_eligible_cart_slot() {
+        let item = |name: &str, count| {
+            fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": count,
+                "components": {"minecraft:custom_name": name},
+            }))
+            .unwrap()
+        };
+        let stack = item("delivery", 5_i32);
+        let slots = [
+            Some(item("other", 2)),
+            Some(item("delivery", 64)),
+            Some(item("delivery", 4)),
+            None,
+        ];
+        let (slot, after) = insertion(&slots, &stack, 64).unwrap();
+        assert_eq!(slot, 2);
+        assert_eq!(stack_parts(&after).unwrap(), stack_parts(&stack).unwrap());
+        let (slot, after) = insertion(&[None, Some(stack.clone())], &stack, 64).unwrap();
+        assert_eq!(slot, 0);
+        assert_eq!(stack_parts(&after).unwrap().1, 1);
+        assert!(insertion(&slots[..2], &stack, 64).is_none());
+    }
 
     #[test]
     fn destruction_plans_exact_stacks_and_preserves_other_claims() {

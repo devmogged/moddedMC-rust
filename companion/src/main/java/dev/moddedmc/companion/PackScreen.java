@@ -41,6 +41,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     public static final String PREFIX = "moddedmc:screen/";
     private final ScreenLayout layout;
     private final Identifier texture;
+    private final Component namedTitle;
     private DisplayRigs.Preview preview;
 
     public static ScreenLayout load(Minecraft client, Identifier id) {
@@ -52,14 +53,17 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             if (bytes.length > 256 * 1024) return null;
             var layout = ScreenLayout.parse(new String(bytes, StandardCharsets.UTF_8), id.getPath());
             if (layout == null || manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture())).isEmpty()) return null;
+            if (layout.atlases() != null && layout.atlases().values().stream().anyMatch(atlas ->
+                    manager.getResource(Identifier.fromNamespaceAndPath(id.getNamespace(), atlas.texture())).isEmpty())) return null;
             return layout;
         } catch (IOException | RuntimeException ignored) {
             return null;
         }
     }
 
-    public PackScreen(ChestMenu menu, Inventory inventory, Identifier id, ScreenLayout layout) {
-        super(menu, inventory, Component.literal(layout.title()), layout.width(), layout.height());
+    public PackScreen(ChestMenu menu, Inventory inventory, Identifier id, ScreenLayout layout, Component namedTitle) {
+        super(menu, inventory, namedTitle == null ? Component.literal(layout.title()) : namedTitle, layout.width(), layout.height());
+        this.namedTitle = namedTitle;
         this.layout = layout;
         this.texture = Identifier.fromNamespaceAndPath(id.getNamespace(), layout.texture());
         var positions = new HashMap<Integer, ScreenLayout.Position>();
@@ -91,6 +95,7 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     private CompoundTag state() {
+        if (layout.stateSlot() < 0) return new CompoundTag();
         var data = menu.slots.get(layout.stateSlot()).getItem().get(DataComponents.CUSTOM_DATA);
         return data == null ? new CompoundTag() : data.copyTag().getCompoundOrEmpty("moddedmc:screen_state");
     }
@@ -218,8 +223,14 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
-        for (var label : layout.labels()) graphics.text(font, Component.literal(label.text()),
-                label.x(), label.y(), label.color(), false);
+        if (namedTitle != null) {
+            graphics.text(font, Component.literal(font.plainSubstrByWidth(namedTitle.getString(), layout.width() - 24)),
+                    12, 8, 0xfff2e6c9, false);
+        }
+        for (var label : layout.labels()) {
+            int x = label.centered() ? label.x() - font.width(label.text()) / 2 : label.x();
+            graphics.text(font, Component.literal(label.text()), x, label.y(), label.color(), false);
+        }
     }
 
     private void blit(GuiGraphicsExtractor graphics, int x, int y, int u, int v, int w, int h, int color) {
@@ -229,18 +240,23 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
     private final class TextureButton extends AbstractWidget {
         private final ScreenLayout.Button definition;
+        private final ScreenLayout.Atlas atlas;
+        private final Identifier atlasTexture;
         private boolean pressed;
 
         TextureButton(ScreenLayout.Button definition) {
             super(leftPos + definition.x(), topPos + definition.y(), definition.width(), definition.height(),
                     Component.literal(definition.label()));
             this.definition = definition;
+            atlas = layout.buttonAtlas(definition);
+            atlasTexture = Identifier.fromNamespaceAndPath(texture.getNamespace(), atlas.texture());
         }
 
         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mx, int my, float partialTick) {
             active = enabled(definition);
             int v = !active ? definition.v() : pressed ? definition.pressedV() : isHovered() ? definition.hoverV() : definition.v();
-            blit(graphics, getX(), getY(), definition.u(), v, getWidth(), getHeight(), active ? 0xffffffff : 0xff737373);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, atlasTexture, getX(), getY(), definition.u(), v,
+                    getWidth(), getHeight(), atlas.width(), atlas.height(), active ? 0xffffffff : 0xff737373);
         }
 
         @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {

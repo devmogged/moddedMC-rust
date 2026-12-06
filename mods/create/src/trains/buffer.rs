@@ -1,14 +1,23 @@
 use std::{
-    collections::HashSet,
-    sync::{LazyLock, RwLock},
+    collections::{BTreeSet, HashSet},
+    sync::{LazyLock, OnceLock, RwLock},
 };
 
 use moddedmc_api::{
-    Pos,
-    content::{Content, World},
+    Pos, RegistrationError, Registry,
+    content::{self, Content, ContentEvent, World},
+    saved_data::{Key, SavedData},
 };
 
-use super::{graph::TrackEdge, math::Vec3, runtime, targeting::state_at};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    graph::{TrackEdge, TrackGraph},
+    math::Vec3,
+    runtime,
+    save::RailwayData,
+    targeting::{Selection, coords, locate, state_at},
+};
 
 static BLOCKS: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(|| RwLock::new(HashSet::new()));
 
@@ -73,4 +82,145 @@ pub(super) fn limit(
                 .then_some(stop)
         })
         .min_by(|a, b| ((a - from) * direction).total_cmp(&((b - from) * direction)))
+}
+
+static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
+
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+struct Buffer {
+    position: [i32; 3],
+    target: Selection,
+    axis: [i8; 3],
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Buffers {
+    #[serde(rename = "Buffers")]
+    buffers: Vec<Buffer>,
+}
+
+pub(super) fn register(
+    saved: SavedData,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let key = saved.register(registry, "create_train_buffers")?;
+    SAVE.set((saved, key))
+        .map_err(|_| RegistrationError::DuplicateId)
+}
+
+fn read(world: World<'_>) -> Option<Buffers> {
+    let &(saved, key) = SAVE.get()?;
+    match saved.read(&world, key) {
+        Some(bytes) => fastnbt::from_bytes(&bytes).ok(),
+        None => Some(Buffers::default()),
+    }
+}
+
+fn buffer_state(content: Content, state: u32) -> Option<String> {
+    let selector = content.describe_state(state)?;
+    let block = selector.split('[').next()?;
+    BLOCKS.read().ok()?.contains(block).then_some(selector)
+}
+
+fn bound(
+    world: World<'_>,
+    content: Content,
+    position: Pos,
+    dimension: &str,
+    selector: &str,
+) -> Option<Buffer> {
+    let above = selector
+        .strip_suffix(']')
+        .and_then(|text| text.split_once('['))
+        .is_some_and(|(_, properties)| properties.split(',').any(|p| p == "upside_down=true"));
+    let track = Pos {
+        y: position.y.checked_add(if above { 1 } else { -1 })?,
+        ..position
+    };
+    let (shape, _) = runtime::track_state(content, state_at(world, track)?)?;
+    let [axis] = shape.axes() else { return None };
+    if axis.y != 0.0 {
+        return None;
+    }
+    Some(Buffer {
+        position: coords(position),
+        target: Selection {
+            dimension: dimension.to_owned(),
+            target: coords(track),
+            front: false,
+            curve: None,
+        },
+        axis: [axis.x as i8, axis.y as i8, axis.z as i8],
+    })
+}
+
+pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent]) {
+    let positions: BTreeSet<_> = events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event.reason,
+                content::LOADED
+                    | content::STATE_CHANGED
+                    | content::MOVED_STATE_CHANGED
+                    | content::NEIGHBOR_CHANGED
+            ) && (buffer_state(content, event.previous).is_some()
+                || buffer_state(content, event.state).is_some())
+        })
+        .map(|event| coords(event.position))
+        .collect();
+    if positions.is_empty() {
+        return;
+    }
+    let (Some(dimension), Some(mut data), Some(&(saved, key))) =
+        (world.dimension_id(), read(world), SAVE.get())
+    else {
+        return;
+    };
+    let mut changed = false;
+    for coordinate in positions {
+        let position = super::targeting::pos(coordinate);
+        let Some(state) = state_at(world, position) else {
+            continue;
+        };
+        let next = buffer_state(content, state)
+            .and_then(|selector| bound(world, content, position, dimension, &selector));
+        let previous = data.buffers.iter().position(|buffer| {
+            buffer.position == coordinate && buffer.target.dimension == dimension
+        });
+        if previous.and_then(|index| data.buffers.get(index)) == next.as_ref() {
+            continue;
+        }
+        if let Some(index) = previous {
+            data.buffers.swap_remove(index);
+        }
+        data.buffers.extend(next);
+        changed = true;
+    }
+    if changed && let Ok(bytes) = fastnbt::to_bytes(&data) {
+        let _ = saved.write(&world, key, &bytes);
+    }
+}
+
+pub(super) fn points<'a>(
+    world: World<'_>,
+    network: &'a RailwayData,
+    graph: &'a TrackGraph,
+) -> Vec<((), &'a TrackEdge, f64)> {
+    let (Some(dimension), Some(data)) = (world.dimension_id(), read(world)) else {
+        return Vec::new();
+    };
+    data.buffers
+        .into_iter()
+        .filter(|buffer| buffer.target.dimension == dimension)
+        .flat_map(|mut buffer| {
+            let [x, y, z] = buffer.axis.map(f64::from);
+            let axis = Vec3 { x, y, z };
+            [false, true].into_iter().filter_map(move |front| {
+                buffer.target.front = front;
+                let (edge, offset) = locate(network, &buffer.target, axis)?;
+                std::ptr::eq(graph.edge(&edge.from, &edge.to)?, edge).then_some(((), edge, offset))
+            })
+        })
+        .collect()
 }

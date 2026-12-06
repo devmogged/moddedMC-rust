@@ -16,7 +16,7 @@ use pumpkin_inventory::{
         GhostAction, GhostClickKind, MenuInventory, MenuTransfer, NativeMenu, SlotAccess,
         ValidateMenu,
     },
-    screen_handler::{InventoryPlayer, MenuAction, ScreenHandler},
+    screen_handler::{InventoryPlayer, ScreenHandler},
 };
 use pumpkin_nbt::Nbt;
 use pumpkin_util::text::TextComponent;
@@ -46,6 +46,7 @@ pub struct Registration {
 }
 
 type InventoryId = (Uuid, u64, u64);
+type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, bool) + Send + Sync>;
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
 struct LiveInventory {
@@ -80,7 +81,8 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1ManagedView>(),
+                                                size: size_of::<abi::InventoryMenuV1ResultActions>(
+                                                ),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -116,17 +118,37 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1ManagedView = abi::InventoryMenuV1ManagedView {
-    base: abi::InventoryMenuV1Catalogue {
-        base: abi::InventoryMenuV1Openers {
-            base: GHOST_MENU,
-            open_tracked,
-            opener_count: openers::count,
+pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1ResultActions {
+    base: abi::InventoryMenuV1ComponentTitle {
+        base: abi::InventoryMenuV1ManagedView {
+            base: abi::InventoryMenuV1Catalogue {
+                base: abi::InventoryMenuV1Openers {
+                    base: GHOST_MENU,
+                    open_tracked,
+                    opener_count: openers::count,
+                },
+                open_catalogue,
+            },
+            managed_view_open: managed::view_open,
         },
-        open_catalogue,
+        open_component_title,
     },
-    managed_view_open: managed::view_open,
+    allow_result_actions,
+    action_quick_move,
 };
+
+fn menu_title(title: &str) -> TextComponent {
+    const SCREEN: &str = "moddedmc:screen/";
+    if let Some((layout, label)) = title
+        .strip_prefix(SCREEN)
+        .and_then(|value| value.split_once('|'))
+        && crate::content_pack::valid_model(layout)
+        && !label.is_empty()
+    {
+        return TextComponent::text(label.to_owned()).insertion(format!("{SCREEN}{layout}"));
+    }
+    TextComponent::text(title.to_owned())
+}
 
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
     player
@@ -240,7 +262,7 @@ const fn decode_access(access: u8) -> Option<SlotAccess> {
 unsafe extern "C" fn open(request: *const abi::InventoryMenuOpen) -> bool {
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, None, &[], None, None, None))
+        .is_some_and(|request| open_menu(request, None, &[], None, None, None, None))
 }
 
 unsafe extern "C" fn open_with_actions(
@@ -260,7 +282,7 @@ unsafe extern "C" fn open_with_actions(
     };
     // SAFETY: the caller borrows the request for the duration of this call.
     unsafe { request.as_ref() }
-        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None))
+        .is_some_and(|request| open_menu(request, Some(world), controls, None, None, None, None))
 }
 
 unsafe extern "C" fn open_validated(
@@ -269,7 +291,7 @@ unsafe extern "C" fn open_validated(
     context: Str,
     callback: abi::InventoryMenuValidityCallback,
 ) -> bool {
-    open_with_validation(request, world, context, callback, None)
+    open_with_validation(request, world, context, callback, None, None)
 }
 
 unsafe extern "C" fn open_tracked(
@@ -280,7 +302,37 @@ unsafe extern "C" fn open_tracked(
     pos: abi::Pos,
     incarnation: u64,
 ) -> bool {
-    open_with_validation(request, world, context, callback, Some((pos, incarnation)))
+    open_with_validation(
+        request,
+        world,
+        context,
+        callback,
+        Some((pos, incarnation)),
+        None,
+    )
+}
+
+unsafe extern "C" fn open_component_title(
+    request: *const abi::InventoryMenuOpen,
+    world: abi::WorldRef,
+    context: Str,
+    callback: abi::InventoryMenuValidityCallback,
+    pos: abi::Pos,
+    incarnation: u64,
+    title: Str,
+) -> bool {
+    if title.len > abi::MAX_MENU_VALIDITY_CONTEXT || (title.len > 0 && title.ptr.is_null()) {
+        return false;
+    }
+    let title = if title.len == 0 {
+        None
+    } else {
+        // SAFETY: bounded NBT bytes are borrowed until this call returns.
+        crate::content::read_nbt(unsafe { title.bytes() })
+            .and_then(|nbt| nbt.get("title").map(TextComponent::from_nbt))
+    };
+    let anchor = (incarnation != 0).then_some((pos, incarnation));
+    open_with_validation(request, world, context, callback, anchor, title)
 }
 
 fn open_with_validation(
@@ -289,6 +341,7 @@ fn open_with_validation(
     context: Str,
     callback: abi::InventoryMenuValidityCallback,
     anchor: Option<(abi::Pos, u64)>,
+    title: Option<TextComponent>,
 ) -> bool {
     if world.is_null() || context.len > abi::MAX_MENU_VALIDITY_CONTEXT || IN_CALLBACK.get() {
         return false;
@@ -306,6 +359,7 @@ fn open_with_validation(
         Some((context, callback)),
         None,
         anchor,
+        title,
     )
 }
 
@@ -370,6 +424,7 @@ unsafe fn open_sample_view(
             callback,
         }),
         None,
+        None,
     )
 }
 
@@ -381,6 +436,7 @@ fn open_menu(
     validation: Option<(Vec<u8>, abi::InventoryMenuValidityCallback)>,
     ghost: Option<GhostOptions>,
     anchor: Option<(abi::Pos, u64)>,
+    title: Option<TextComponent>,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -508,7 +564,7 @@ fn open_menu(
         menu.set_validity(validity);
     }
     for (index, action) in actions {
-        if !menu.set_slot_action(index, action) {
+        if !menu.set_slot_action(index, Arc::new(move |player| action(player, false))) {
             return false;
         }
     }
@@ -523,8 +579,10 @@ fn open_menu(
             return false;
         }
     }
-    // SAFETY: the title bytes are borrowed from the caller through this call.
-    let title = TextComponent::text(unsafe { request.title.str() }.to_owned());
+    let title = title.unwrap_or_else(|| {
+        // SAFETY: the fallback title bytes are borrowed through this call.
+        menu_title(unsafe { request.title.str() })
+    });
     carry_cursor(player);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
@@ -577,7 +635,7 @@ fn menu_actions(
     id: InventoryId,
     access: &[SlotAccess],
     controls: &[abi::InventoryMenuControl],
-) -> Option<Vec<(usize, MenuAction)>> {
+) -> Option<Vec<(usize, ControlAction)>> {
     let mut seen = [false; 54];
     controls
         .iter()
@@ -589,7 +647,7 @@ fn menu_actions(
             }
             let callback = kind.action?;
             let tag = control.tag;
-            let action: MenuAction = Arc::new(move |player| {
+            let action: ControlAction = Arc::new(move |player, quick_move| {
                 let Some(player) = player.as_any().downcast_ref::<Player>() else {
                     return;
                 };
@@ -597,18 +655,27 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let action = abi::InventoryMenuAction {
-                    player: abi::PlayerRef(ptr::from_ref(player).cast()),
-                    world: ptr::from_ref(world.as_ref()).cast(),
-                    inventory: id.2,
-                    tag,
+                let action = abi::InventoryMenuActionClick {
+                    base: abi::InventoryMenuAction {
+                        player: abi::PlayerRef(ptr::from_ref(player).cast()),
+                        world: ptr::from_ref(world.as_ref()).cast(),
+                        inventory: id.2,
+                        tag,
+                    },
+                    quick_move,
                 };
                 // SAFETY: player, world and action context live through this synchronous callback.
-                unsafe { callback(&raw const action) };
+                unsafe { callback(&raw const action.base) };
             });
             Some((index, action))
         })
         .collect()
+}
+
+unsafe extern "C" fn action_quick_move(raw: *const abi::InventoryMenuAction) -> bool {
+    // SAFETY: every action this host hands to the SDK has the extended context.
+    unsafe { raw.cast::<abi::InventoryMenuActionClick>().as_ref() }
+        .is_some_and(|action| action.quick_move)
 }
 
 fn ghost_action(
@@ -636,6 +703,7 @@ fn ghost_action(
                 GhostClickKind::Pickup | GhostClickKind::SelectOne => abi::MENU_GHOST_PICKUP,
                 GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
                 GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
+                // Select-one is reserved for native catalogue controls.
             },
             slot: click
                 .slot
@@ -786,6 +854,20 @@ unsafe extern "C" fn accept_cursor(
             menu.accept_cursor_clicks(slots)
         })
     })
+}
+
+unsafe extern "C" fn allow_result_actions(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    managed::allow_result_actions(&mut *lock(&handler), id, slots)
 }
 
 unsafe extern "C" fn cursor(

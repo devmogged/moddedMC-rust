@@ -1,0 +1,1 @@
+{"type":"create:mixing","heatRequirement":"heated","ingredients":[{"item":"create:limestone"},{"tag":"railways:binding_agents"},{"amount":1000,"fluid":"minecraft:water","type":"fluid_stack"}],"results":[{"amount":1000,"id":"railways:paint","components":{"Color":"limestone"}}]}

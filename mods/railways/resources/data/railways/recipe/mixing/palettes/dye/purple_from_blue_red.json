@@ -1,0 +1,1 @@
+{"type":"create:mixing","ingredients":[{"fluid":"railways:paint","amount":125,"type":"fluid_stack","components":{"Color":"blue"}},{"fluid":"railways:paint","amount":125,"type":"fluid_stack","components":{"Color":"red"}}],"results":[{"amount":250,"id":"railways:paint","components":{"Color":"purple"}}]}

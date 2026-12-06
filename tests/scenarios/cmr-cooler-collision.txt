@@ -1,0 +1,19 @@
+# Create's heater shape starts one pixel in from each side of the cooler.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start
+cmd forceload add 2240 2240
+await-cmd 20 Test passed && execute if loaded 2250 100 2250
+cmd fill 2248 99 2249 2251 99 2251 minecraft:stone
+cmd fill 2248 100 2249 2251 102 2251 minecraft:air
+cmd setblock 2250 100 2250 cmr:snowman_cooler
+cmd summon minecraft:item 2249.9 102 2250.5 {Tags:["cmr_edge"],Item:{id:"minecraft:iron_nugget",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2250.5 102 2250.5 {Tags:["cmr_center"],Item:{id:"minecraft:gold_nugget",count:1},PickupDelay:32767s}
+await-cmd 10 Test passed && execute positioned 2249.9 100 2250.5 if entity @e[type=minecraft:item,tag=cmr_edge,distance=..0.08]
+await-cmd 10 Test passed && execute positioned 2250.5 100.875 2250.5 if entity @e[type=minecraft:item,tag=cmr_center,distance=..0.08]
+cmd save-all flush
+stop
+start
+await-cmd 20 Test passed && execute if loaded 2250 100 2250
+await-cmd 10 Test passed && execute positioned 2249.9 100 2250.5 if entity @e[type=minecraft:item,tag=cmr_edge,distance=..0.08]
+await-cmd 10 Test passed && execute positioned 2250.5 100.875 2250.5 if entity @e[type=minecraft:item,tag=cmr_center,distance=..0.08]
+stop

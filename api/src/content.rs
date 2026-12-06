@@ -128,6 +128,7 @@ mod extension_tests {
         assert!(!WorldExtension::WeatherControl.available(api));
         assert!(!WorldExtension::Raycast.available(api));
         assert_eq!(world.weather_state(), None);
+        assert_eq!(world.raining_at(Pos { x: 0, y: 64, z: 0 }), None);
         assert_eq!(world.set_weather_state(WeatherState::default()), None);
         assert!(!WorldExtension::WeatherState.available(api));
         assert_eq!(world.signal(Pos::default(), 0), 0);
@@ -645,6 +646,7 @@ pub enum WorldExtension {
     WeatherControl,
     Raycast,
     WeatherState,
+    RainExposure,
     /// `signal` and `update_neighbors`.
     Signal,
     CompareState,
@@ -812,6 +814,10 @@ impl WorldExtension {
             Self::Raycast => (
                 std::mem::offset_of!(abi::BlockWorldV1, raycast),
                 "moddedmc:block_world.raycast",
+            ),
+            Self::RainExposure => (
+                std::mem::offset_of!(abi::BlockWorldV1, raining_at),
+                "moddedmc:block_world.raining_at",
             ),
             Self::WeatherState => (
                 std::mem::offset_of!(abi::BlockWorldV1, set_weather_state),
@@ -3070,6 +3076,7 @@ impl World<'_> {
     /// Compare a custom entity and a registered saved-data owner in one durable decision.
     /// The caller accounts for items in both opaque images and must not write the archive again.
     /// Requires a persisted archive preimage and complete entity NBT.
+    /// An identical entity replacement uses the exact live cell as a guard on the archive edit.
     pub fn compare_entity_archive(
         self,
         pos: Pos,

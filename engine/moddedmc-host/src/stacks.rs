@@ -1627,16 +1627,68 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     registry_name,
 };
 
-pub static ITEM_INSPECTION: abi::ItemInspectionV1Mending = abi::ItemInspectionV1Mending {
-    base: abi::ItemInspectionV1 {
-        size: size_of::<abi::ItemInspectionV1Mending>(),
-        food: inspect_food,
-        hunger: inspect_hunger,
-        tool: inspect_tool,
-        potion_effects: inspect_potion,
+pub static ITEM_INSPECTION: abi::ItemInspectionV1Mining = abi::ItemInspectionV1Mining {
+    base: abi::ItemInspectionV1Mending {
+        base: abi::ItemInspectionV1 {
+            size: size_of::<abi::ItemInspectionV1Mining>(),
+            food: inspect_food,
+            hunger: inspect_hunger,
+            tool: inspect_tool,
+            potion_effects: inspect_potion,
+        },
+        mending_repair,
     },
-    mending_repair,
+    mining_progress,
 };
+
+unsafe extern "C" fn mining_progress(
+    raw: WorldRef,
+    player: EntityRef,
+    pos: abi::Pos,
+    expected: u32,
+    stack: Str,
+    neutral: bool,
+) -> f32 {
+    // SAFETY: the world, player and saved stack are borrowed for the call.
+    let (Some(world), Some(player), Some(stack)) = (
+        unsafe { world(raw) },
+        unsafe { entity(player) }.and_then(EntityBase::get_player),
+        read_stack(stack),
+    ) else {
+        return f32::NAN;
+    };
+    let Some(state) = world.get_block_state_id_if_loaded(&crate::content::block_pos(pos)) else {
+        return f32::NAN;
+    };
+    if state.as_u32() != expected || !std::ptr::eq(world, player.world().as_ref()) {
+        return f32::NAN;
+    }
+    let block = state.to_block();
+    let state = state.to_state();
+    if !neutral && !stack.are_equal(&player.inventory().held_item()) {
+        return f32::NAN;
+    }
+    if state.hardness < 0.0 {
+        return 0.0;
+    }
+    if state.hardness == 0.0 {
+        return 1.0;
+    }
+    if !neutral {
+        return pumpkin_core::block::calc_block_breaking(player, state, block);
+    }
+    let mut speed = stack.get_speed(block);
+    let efficiency = stack.get_enchantment_level(&pumpkin_data::Enchantment::EFFICIENCY);
+    if speed > 1.0 && efficiency > 0 {
+        speed += (efficiency * efficiency + 1) as f32;
+    }
+    let divisor = if !state.tool_required() || stack.is_correct_for_drops(block) {
+        30.0
+    } else {
+        100.0
+    };
+    speed / state.hardness / divisor
+}
 
 unsafe extern "C" fn mending_repair(raw: Str, max_damage: i32, out: Sink) -> i32 {
     if !(1..=1024).contains(&max_damage) {

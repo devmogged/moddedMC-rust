@@ -95,7 +95,7 @@ use crate::{
     load_mods, lock, native,
 };
 
-const MAX_STATES_PER_BLOCK: usize = 8_192;
+const MAX_STATES_PER_BLOCK: usize = 16_384;
 const FIXED_DISPLAY_CONTEXT: u8 = 8;
 
 pub static WEATHERING_COPPER: abi::WeatheringCopperV1 = abi::WeatheringCopperV1 {
@@ -293,8 +293,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_float,
     random_gaussian,
     outline_with_fluids,
-    clip_colliders,
     raining_at,
+    clip_colliders,
     harvest_beehive,
 };
 
@@ -2173,6 +2173,79 @@ pub struct RegisteredState {
     pub(crate) visual: content_pack::StateAssets,
 }
 
+/// Each combination of extra properties must supply every state of the template geometry.
+pub fn has_complete_geometry(
+    states: &[RegisteredState],
+    expected: usize,
+    shape: impl Fn(&RegisteredState) -> Option<Vec<pumpkin_data::Property>>,
+) -> bool {
+    if states.is_empty() || !states.len().is_multiple_of(expected) {
+        return false;
+    }
+    let mut groups = HashMap::<Vec<(&str, &str)>, HashSet<_>>::new();
+    for state in states {
+        let Some(shape) = shape(state) else {
+            return false;
+        };
+        if shape.iter().any(|property| {
+            state
+                .properties
+                .get(property.key_str())
+                .is_none_or(|value| value != property.value_str())
+        }) {
+            return false;
+        }
+        let extra = state
+            .properties
+            .iter()
+            .filter(|(key, _)| {
+                !shape
+                    .iter()
+                    .any(|property| property.key_str() == key.as_str())
+            })
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        if !groups.entry(extra).or_default().insert(shape) {
+            return false;
+        }
+    }
+    groups.values().all(|group| group.len() == expected)
+}
+
+const STAIR_GEOMETRY_PROPERTIES: usize = 4;
+const WALL_GEOMETRY_PROPERTIES: usize = 6;
+
+fn shape_template(block: &RuntimeBlock) -> Option<(&'static dyn BlockBehaviour, usize)> {
+    if block.stairs {
+        Some((&StairBlock, STAIR_GEOMETRY_PROPERTIES))
+    } else if block.wall {
+        Some((&WallBlock, WALL_GEOMETRY_PROPERTIES))
+    } else {
+        None
+    }
+}
+
+fn apply_shape_template(
+    block: &Block,
+    state: BlockStateId,
+    geometry_properties: usize,
+    update: impl FnOnce(&Block, BlockStateId) -> BlockStateId,
+) -> BlockStateId {
+    let Some(template) = content::state(state.as_u32())
+        .filter(|entry| entry.properties.len() > geometry_properties)
+        .map(|entry| entry.physical_state)
+    else {
+        return update(block, state);
+    };
+    let shaped = update(template.to_block(), template);
+    shaped
+        .to_block()
+        .property_values(shaped)
+        .fold(state, |current, property| {
+            block.with_property(current, property).unwrap_or(current)
+        })
+}
+
 #[cfg_attr(test, derive(Default))]
 struct RuntimeBlock {
     owner: usize,
@@ -2223,7 +2296,8 @@ struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
-    protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
+    protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
@@ -2271,9 +2345,10 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub projectile_resume: Option<abi::ProjectileResumeFn>,
     pub external_nbt_tick: bool,
-    pub protected_break: Option<abi::ProtectedBreakFn>,
+    pub protected_break: Option<ProtectedBreakHook>,
     piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
+    pub player_break_output: Option<abi::PlayerBreakOutputFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub content_block_loot: Option<abi::ContentBlockLootFn>,
@@ -2303,7 +2378,8 @@ pub struct Hooks {
 #[derive(Default)]
 struct Pending {
     blocks: Vec<(usize, Registration)>,
-    protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
+    protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     items: Vec<(usize, ItemRegistration)>,
@@ -2336,6 +2412,7 @@ struct Pending {
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    player_break_outputs: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     piston_block_entity_policies: Vec::new(),
     piston_connection_policies: Vec::new(),
@@ -5635,6 +5712,9 @@ pub fn register(
     if let Some(policy) = hooks.piston_connection_policy {
         pending.piston_connection_policies.push(policy);
     }
+    if let Some(callback) = hooks.player_break_output {
+        pending.player_break_outputs.insert(owner, callback);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -6022,7 +6102,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 }
             });
         let slab = crate::content_slab::template(&block.states);
-        let slab_carrier = slab.and_then(|_| slab_carriers.next());
+        let slab_carrier = slab
+            .filter(|template| block.states.len() == template.states.len())
+            .and_then(|_| slab_carriers.next());
         let pane = content_panes::has_pane_shape(&block.states);
         let pane_carrier = (pane && block.states[0].visual.rotating_model.is_empty())
             .then(|| pane_carriers.next())
@@ -6033,8 +6115,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .states
                 .iter()
                 .all(|state| state.visual.rotating_model.is_empty());
-        let straights = stairs.then(|| straight_carriers.next()).flatten();
-        let corners = (stairs && crate::content_stairs::corners_share_models(&block.states))
+        let stock_stairs = stairs && block.states.len() == Block::STONE_STAIRS.states.len();
+        let straights = stock_stairs.then(|| straight_carriers.next()).flatten();
+        let corners = (stock_stairs && crate::content_stairs::corners_share_models(&block.states))
             .then(|| corner_carriers.next())
             .flatten();
         let sign_carrier = match block.entity.as_str() {
@@ -6394,6 +6477,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     load_mods();
     let Pending {
         mut blocks,
+        player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -6518,6 +6602,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         blocks: HashMap::new(),
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
+        player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -6922,7 +7007,181 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     register: register_container_conversion,
     extended_families: conversion_extended_families,
     register_ignoring_world_border: register_conversion_ignoring_world_border,
+    queue_loaded: queue_loaded_conversion,
+    convert_populated,
+    queue_populated,
 };
+
+unsafe extern "C" fn convert_populated(
+    raw: WorldRef,
+    owner: Str,
+    bounds: *const [Pos; 2],
+    callback: abi::ContainerConversionFn,
+) -> i32 {
+    // SAFETY: the caller borrows the world, owner string and optional corners.
+    let (Some(world), Some(runtime)) = (unsafe { world(raw) }, RUNTIME.get()) else {
+        return -1;
+    };
+    if !(1..=128).contains(&owner.len) || owner.ptr.is_null() {
+        return -1;
+    }
+    // SAFETY: the owner string pointer and length were checked above.
+    let owner_name = unsafe { owner.str() };
+    let Some(owner) = conversion_owner(runtime, owner_name) else {
+        return -1;
+    };
+    // SAFETY: a non-null bounds pointer borrows a readable pair for the call.
+    let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
+    let positions = if let Some((lo, hi)) = bounds
+        && lo == hi
+    {
+        vec![lo]
+    } else {
+        container_conversion::loaded_positions(world, bounds)
+    };
+    let count = positions
+        .into_iter()
+        .filter(|pos| populated_at(world, owner, *pos, callback))
+        .count();
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+fn conversion_owner(runtime: &Runtime, id: &str) -> Option<usize> {
+    runtime
+        .conversion
+        .keys()
+        .copied()
+        .find(|&owner| crate::module(owner).is_some_and(|module| module.id == id))
+}
+
+fn populated_at(
+    world: &World,
+    owner: usize,
+    pos: BlockPos,
+    callback: abi::ContainerConversionFn,
+) -> bool {
+    container_conversion::populated(world, pos, |state, source| {
+        let bytes = Nbt::from(source.clone()).write_canonical();
+        if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+            return None;
+        }
+        let candidate = abi::ConversionCandidate {
+            world: ptr::from_ref(world).cast(),
+            position: abi_pos(pos),
+            state: state.as_u32(),
+            nbt: Str::new(&bytes),
+        };
+        let mut output: Result<Option<(BlockStateId, NbtCompound)>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut output).cast(),
+            put: collect_container_conversion,
+        };
+        // SAFETY: the descriptors borrow the source and output for this call.
+        if unsafe { callback(&raw const candidate, sink) } != abi::CONVERSION_REPLACE {
+            return None;
+        }
+        output.ok().flatten().filter(|(state, _)| {
+            runtime_block(state.to_block().id).is_some_and(|block| block.owner == owner)
+        })
+    })
+}
+
+unsafe extern "C" fn queue_populated(
+    raw: WorldRef,
+    owner: Str,
+    bounds: *const [Pos; 2],
+    callback: abi::ContainerConversionFn,
+) -> bool {
+    static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    // SAFETY: world and descriptors are borrowed only for submission.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let (Some(server), Some(runtime)) = (world.server.upgrade(), RUNTIME.get()) else {
+        return false;
+    };
+    if !(1..=128).contains(&owner.len) || owner.ptr.is_null() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    // SAFETY: both descriptors are checked or nullable and copied for the job.
+    let owner_name = unsafe { owner.str() };
+    let Some(owner) = conversion_owner(runtime, owner_name) else {
+        return false;
+    };
+    // SAFETY: the optional bounds are borrowed through this call and then copied.
+    let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
+    let Ok(permit) = JOB.try_acquire() else {
+        return false;
+    };
+    let owner_name = owner_name.to_owned();
+    let stop = server.stop_token.clone();
+    server.spawn_task(async move {
+        let _permit = permit;
+        let mut converted = 0usize;
+        for pos in container_conversion::loaded_positions(&world, bounds) {
+            if stop.is_cancelled() { return; }
+            converted += usize::from(populated_at(&world, owner, pos, callback));
+            tokio::task::yield_now().await;
+        }
+        let chunks = match world.level.saved_chunk_positions().await {
+            Ok(chunks) => chunks,
+            Err(error) => {
+                tracing::warn!(owner = %owner_name, converted, %error, "could not finish populated container conversion");
+                return;
+            }
+        };
+        for chunk in chunks {
+            if stop.is_cancelled() { return; }
+            if bounds.is_some_and(|(lo, hi)| {
+                let (lo, hi) = (lo.chunk_position(), hi.chunk_position());
+                !(lo.x..=hi.x).contains(&chunk.x) || !(lo.y..=hi.y).contains(&chunk.y)
+            }) {
+                continue;
+            }
+            let positions = match world.level.read_chunk_snapshot(chunk, |data, _| {
+                container_conversion::saved_populated_positions(data, bounds)
+            }).await {
+                Ok(Some(positions)) if !positions.is_empty() => positions,
+                Ok(_) => continue,
+                Err(error) => {
+                    tracing::warn!(owner = %owner_name, ?chunk, %error, "skipping unavailable container conversion chunk");
+                    continue;
+                }
+            };
+            let _ticket = world.chunk_load_ticket(chunk, false);
+            let ready = async {
+                while !world.level.read_chunk_sync(&chunk, |chunk| !chunk.has_pending_post_processing()).unwrap_or(false) {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            };
+            tokio::select! {
+                () = stop.cancelled() => return,
+                result = tokio::time::timeout(std::time::Duration::from_secs(4), ready) => {
+                    if result.is_err() { continue; }
+                }
+            }
+            for pos in positions {
+                converted += usize::from(populated_at(&world, owner, pos, callback));
+            }
+            tokio::task::yield_now().await;
+        }
+        tracing::info!(owner = %owner_name, dimension = %world.dimension.minecraft_name, converted, "finished populated container conversion");
+    });
+    true
+}
+
+unsafe extern "C" fn queue_loaded_conversion(raw: WorldRef, pos: Pos, radius: i32) -> i32 {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let area = match radius {
+        -1 => None,
+        0.. => Some((block_pos(pos).chunk_position(), radius as u32)),
+        _ => return -1,
+    };
+    i32::try_from(world.queue_loaded_block_entity_migrations(area)).unwrap_or(i32::MAX)
+}
 
 const unsafe extern "C" fn conversion_extended_families() -> bool {
     true
@@ -7643,11 +7902,19 @@ impl BlockBehaviour for Behaviour {
         {
             return state;
         }
-        if block.stairs {
-            return StairBlock.get_state_for_neighbor_update(args);
-        }
-        if block.wall {
-            return WallBlock.get_state_for_neighbor_update(args);
+        if let Some((behavior, properties)) = shape_template(block) {
+            return apply_shape_template(
+                args.block,
+                args.state_id,
+                properties,
+                |block, state_id| {
+                    behavior.get_state_for_neighbor_update(GetStateForNeighborUpdateArgs {
+                        block,
+                        state_id,
+                        ..args
+                    })
+                },
+            );
         }
         if block.pane {
             return IronBarsBlock.get_state_for_neighbor_update(args);
@@ -7743,11 +8010,10 @@ impl BlockBehaviour for Behaviour {
             if block.trapdoor {
                 return crate::content_trapdoors::on_place(&args);
             }
-            if block.stairs {
-                return StairBlock.on_place(args);
-            }
-            if block.wall {
-                return WallBlock.on_place(args);
+            if let Some((behavior, properties)) = shape_template(block) {
+                return apply_shape_template(args.block, default, properties, |block, _| {
+                    behavior.on_place(OnPlaceArgs { block, ..args })
+                });
             }
             if block.pane {
                 return IronBarsBlock.on_place(args);
@@ -8315,7 +8581,24 @@ pub fn player_block_permission(
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum ProtectedBreakHook {
+    Legacy(abi::ProtectedBreakFn),
+    WithContext(abi::ProtectedBreakContextFn),
+}
+
 pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn) -> i32 {
+    stage_protected_break(reg, ProtectedBreakHook::Legacy(callback))
+}
+
+pub unsafe extern "C" fn protect_cells_with_context(
+    reg: Reg,
+    callback: abi::ProtectedBreakContextFn,
+) -> i32 {
+    stage_protected_break(reg, ProtectedBreakHook::WithContext(callback))
+}
+
+fn stage_protected_break(reg: Reg, hook: ProtectedBreakHook) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -8326,8 +8609,62 @@ pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn
     if slot.is_some() {
         return code::DUPLICATE_ID;
     }
+    *slot = Some(hook);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_player_break_output(
+    reg: Reg,
+    callback: abi::PlayerBreakOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .player_break_output;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
     *slot = Some(callback);
     code::OK
+}
+
+pub fn has_player_break_output(state: BlockStateId) -> bool {
+    owner(state).is_some_and(|owner| {
+        RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.player_break_outputs.contains_key(&owner))
+    })
+}
+
+pub fn player_break_output(
+    args: &pumpkin_core::world::PlayerBreakRequest<'_>,
+) -> pumpkin_core::world::PlayerBreakOutcome {
+    use pumpkin_core::world::PlayerBreakOutcome;
+    let Some(callback) =
+        owner(args.state).and_then(|owner| RUNTIME.get()?.player_break_outputs.get(&owner))
+    else {
+        return PlayerBreakOutcome::Pass;
+    };
+    let player: &dyn EntityBase = args.player;
+    // SAFETY: world and player handles are borrowed through the synchronous callback.
+    match unsafe {
+        callback(
+            ptr::from_ref(args.world).cast(),
+            ptr::from_ref(&player).cast(),
+            abi_pos(args.position),
+            args.state.as_u32(),
+            args.allowed,
+            args.drop,
+            args.player.get_entity().is_sneaking(),
+        )
+    } {
+        abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
+        abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
+        _ => PlayerBreakOutcome::Denied,
+    }
 }
 
 pub fn protected_cell(state: BlockStateId) -> bool {
@@ -8339,12 +8676,34 @@ pub fn protected_cell(state: BlockStateId) -> bool {
 }
 
 pub fn protected_break(world: &World, pos: BlockPos, state: BlockStateId) -> bool {
+    protected_break_context(world, pos, state, None, true)
+}
+
+pub fn protected_break_context(
+    world: &World,
+    pos: BlockPos,
+    state: BlockStateId,
+    player: Option<&Arc<Player>>,
+    drop_items: bool,
+) -> bool {
     let Some(callback) = owner(state).and_then(|owner| RUNTIME.get()?.protected_breaks.get(&owner))
     else {
         return false;
     };
-    // SAFETY: the world remains borrowed until the synchronous callback returns.
-    unsafe { callback(ptr::from_ref(world).cast(), abi_pos(pos), state.as_u32()) }
+    let raw = ptr::from_ref(world).cast();
+    // SAFETY: the world and optional player are borrowed through the synchronous callback.
+    unsafe {
+        match callback {
+            ProtectedBreakHook::Legacy(callback) => callback(raw, abi_pos(pos), state.as_u32()),
+            ProtectedBreakHook::WithContext(callback) => callback(
+                raw,
+                abi_pos(pos),
+                state.as_u32(),
+                player.map_or(abi::PlayerRef(ptr::null()), native::player_ref),
+                drop_items,
+            ),
+        }
+    }
 }
 
 const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) -> ContentEvent {
@@ -9355,9 +9714,18 @@ pub fn commit_content_entity_archive(
     cell: crate::menu_checkpoint::transfer::Edit,
     storage: &mut impl crate::menu_checkpoint::transfer::Storage,
 ) -> crate::saved_data::TransferOutcome {
+    commit_guarded_content_archive(path, archive, Some(cell), storage)
+}
+
+fn commit_guarded_content_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: Option<crate::menu_checkpoint::transfer::Edit>,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
     let transfer = crate::menu_checkpoint::transfer::Transfer {
         id: uuid::Uuid::new_v4(),
-        edits: vec![archive, cell],
+        edits: std::iter::once(archive).chain(cell).collect(),
     };
     crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
 }
@@ -9393,6 +9761,22 @@ fn journal_content_entity_archive(
     let path = saved_data::world_save_path(world);
     let gate = world.try_entity_checkpoint()?;
     let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let mut storage = BlockStorage {
+            server: &server,
+            root,
+        };
+        if before.entity.as_ref() == Some(&after) {
+            if checkpoint.snapshot().as_ref() != Some(&before) {
+                return None;
+            }
+            match commit_guarded_content_archive(&path, archive, None, &mut storage) {
+                TransferOutcome::Rejected(_) => return None,
+                TransferOutcome::Applied => return Some(()),
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("guarded archive compare requires recovery")
+                }
+            }
+        }
         let (mut storage, edit) = LiveCellStorage::prepare(
             &server,
             checkpoint,
@@ -9401,10 +9785,7 @@ fn journal_content_entity_archive(
             before,
             state,
             Some(after),
-            BlockStorage {
-                server: &server,
-                root,
-            },
+            storage,
         )?;
         match commit_content_entity_archive(&path, archive, edit?, &mut storage) {
             TransferOutcome::Rejected(_) => None,
@@ -10674,6 +11055,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_equine: crate::entities::is_equine,
     equine_control: crate::entities::equine_control,
     notify_arrow_hit: crate::entities::notify_arrow_hit,
+    is_simulated_player: crate::entities::is_simulated_player,
+    launch_from_vehicle: crate::entities::launch_from_vehicle,
     item_frame: crate::entities::item_frame,
     damage_blocking_item: crate::entities::damage_blocking_item,
     registry_id: entity_registry_id,
@@ -11615,11 +11998,11 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -11818,12 +12201,12 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,

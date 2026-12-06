@@ -72,6 +72,9 @@ pub(crate) fn bucket_fluid(item: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
+    if let Some(result) = super::item_fluid::drain(item, u32::MAX) {
+        return Some(result);
+    }
     if let Some(result) =
         crate::processing_recipes::current().and_then(|book| book.empty_item(item))
     {
@@ -201,8 +204,10 @@ impl ItemDrain {
     fn advance(&mut self, world: World<'_>, pos: Pos) {
         let next = self.processing_ticks - 1;
         if next >= EMPTY_TICK {
-            let Some((fluid, output)) = self.held.as_ref().and_then(|held| emptying(&held.item))
-            else {
+            let Some(held) = self.held.as_ref() else {
+                return;
+            };
+            let Some((mut fluid, mut output)) = emptying(&held.item) else {
                 self.processing_ticks = 0;
                 self.dirty = true;
                 return;
@@ -210,7 +215,14 @@ impl ItemDrain {
             let Some(mut tank) = load(world, pos) else {
                 return;
             };
-            if tank.fill(&fluid, true) != fluid.amount {
+            let accepted = tank.fill(&fluid, true);
+            if accepted < fluid.amount
+                && let Some((partial, next)) = super::item_fluid::drain(&held.item, accepted)
+            {
+                fluid = partial;
+                output = next;
+            }
+            if accepted < fluid.amount {
                 self.dirty |= self.processing_ticks != FILLING_TIME;
                 self.processing_ticks = FILLING_TIME;
                 return;

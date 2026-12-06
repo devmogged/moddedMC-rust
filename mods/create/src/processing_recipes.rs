@@ -227,9 +227,15 @@ struct BasinRecipe {
     process: BasinProcess,
     minimum_heat: Heat,
     items: Vec<HashSet<String>>,
-    fluids: Vec<(HashSet<String>, u32)>,
+    fluids: Vec<BasinFluidIngredient>,
     fluid_results: Vec<FluidStack>,
     recipe: Recipe,
+}
+
+struct BasinFluidIngredient {
+    ids: HashSet<String>,
+    amount: u32,
+    components: Option<Value>,
 }
 
 impl BasinRecipe {
@@ -237,10 +243,18 @@ impl BasinRecipe {
         self.items
             .iter()
             .all(|items| basin.consume(|item| items.contains(item)))
-            && self
-                .fluids
-                .iter()
-                .all(|(ids, amount)| basin.consume_fluid(|fluid| ids.contains(&fluid.id), *amount))
+            && self.fluids.iter().all(|ingredient| {
+                basin.consume_fluid(
+                    |fluid| {
+                        ingredient.ids.contains(&fluid.id)
+                            && ingredient
+                                .components
+                                .as_ref()
+                                .is_none_or(|exact| fluid.components.as_ref() == Some(exact))
+                    },
+                    ingredient.amount,
+                )
+            })
     }
 
     fn store_results(&self, basin: &mut Basin, items: &[Value]) -> bool {
@@ -479,10 +493,17 @@ impl RecipeBook {
                 kind,
                 Some("neoforge:single" | "neoforge:tag" | "fluid_stack" | "fluid_tag")
             ) {
-                let Some(fluid) = read_fluid_ingredient(ingredient, tag_api) else {
+                let Some((ids, amount)) = read_fluid_ingredient(ingredient, tag_api) else {
                     return;
                 };
-                fluids.push(fluid);
+                let Some(components) = fluid_components(ingredient.get("components")) else {
+                    return;
+                };
+                fluids.push(BasinFluidIngredient {
+                    ids,
+                    amount,
+                    components,
+                });
                 continue;
             }
             let mut accepted = HashSet::new();
@@ -506,13 +527,16 @@ impl RecipeBook {
         let mut fluid_results = Vec::new();
         for result in raw.results {
             if let Some(amount) = result.amount {
-                if amount == 0 || result.components.is_some() {
+                if amount == 0 {
                     return;
                 }
+                let Some(components) = fluid_components(result.components.as_ref()) else {
+                    return;
+                };
                 fluid_results.push(FluidStack {
                     id: canonical_id(&result.id),
                     amount,
-                    components: None,
+                    components,
                 });
             } else {
                 chances.push(result.chance);
@@ -901,6 +925,16 @@ fn is_registered_output(output: &Value) -> bool {
 
 fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<(HashSet<String>, u32)> {
     parse_fluid_ingredient(ingredient, |tag| tags.values("fluid", tag))
+}
+
+fn fluid_components(components: Option<&Json>) -> Option<Option<Value>> {
+    let Some(components) = components else {
+        return Some(None);
+    };
+    let Value::Compound(fields) = fastnbt::to_value(components).ok()? else {
+        return None;
+    };
+    Some((!fields.is_empty()).then_some(Value::Compound(fields)))
 }
 
 fn parse_fluid_ingredient(

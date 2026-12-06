@@ -800,7 +800,10 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         | Target::PlayerInventoryExperience(id)
         | Target::PlayerArrival(id)
         | Target::PlayerLiving(id)
-        | Target::PlayerFood(id) => {
+        | Target::PlayerVitals(id)
+        | Target::PlayerConsumption(id)
+        | Target::PlayerFood(id)
+        | Target::PlayerMeal(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
         Target::Entity(id) | Target::Publication(id) => {
@@ -3496,6 +3499,92 @@ mod tests {
 
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn meal_archive_replays_dismount_destination_and_vitals_once() -> std::io::Result<()> {
+        use crate::menu_checkpoint::{fixture_journal, transfer::player::meal_image};
+
+        struct Interrupted<'a>(PlayerStorage<'a>);
+        impl Storage for Interrupted<'_> {
+            fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+                self.0.read(target)
+            }
+            fn apply(&mut self, _: &TransferEdit) -> Result<(), ReplayError> {
+                Err(ReplayError::Unavailable)
+            }
+        }
+
+        let root = std::env::temp_dir().join(format!("mmc-meal-transfer-{}", Uuid::new_v4()));
+        let path = root.join("moddedmc").join("saved_data.nbt");
+        let player_path = root.join("players").join("data");
+        let player = Uuid::new_v4();
+        let storage = ServerPlayerData::new(player_path.clone(), Duration::from_secs(60), true);
+        let (journal, mut before) = fixture_journal(player, "fixture:meal", b"new");
+        before.put_int("foodLevel", 12);
+        before.put_float("foodSaturationLevel", 2.0);
+        before.put_float("Health", 20.0);
+        before.put_string("Dimension", "minecraft:overworld".into());
+        before.put_double("fall_distance", 1.0);
+        before.put_list("Pos", vec![NbtTag::Double(0.0); 3]);
+        let mut vehicle = NbtCompound::new();
+        vehicle.put_uuid("Attach", Uuid::new_v4());
+        before.put_compound("RootVehicle", vehicle);
+        let mut after = before.clone();
+        Image::decode(player, &journal.pending.after)
+            .unwrap()
+            .write_nbt(&mut after)
+            .unwrap();
+        after.put_int("foodLevel", 17);
+        after.put_float("Health", 14.0);
+        after.put_int("invulnerable_time", 20);
+        after.put_double("fall_distance", 0.0);
+        after.put_list("Pos", vec![NbtTag::Double(5.0); 3]);
+        after.child_tags.remove("RootVehicle");
+        storage
+            .save_menu_snapshot(&player, None, before.clone())
+            .unwrap();
+        let target = Target::PlayerMeal(player);
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                TransferEdit {
+                    target: Target::Archive("fixture:meal".into()),
+                    before: None,
+                    after: Some(vec![1]),
+                },
+                TransferEdit {
+                    target: target.clone(),
+                    before: meal_image(player, &before),
+                    after: meal_image(player, &after),
+                },
+            ],
+        };
+        assert_eq!(
+            super::commit_transfer(&path, &transfer, &mut Interrupted(PlayerStorage(&storage))),
+            TransferOutcome::CommittedPending(ReplayError::Unavailable)
+        );
+        saves().remove(&path);
+        drop(storage);
+
+        let storage = ServerPlayerData::new(player_path, Duration::from_secs(60), true);
+        let mut adapter = PlayerStorage(&storage);
+        for _ in 0..2 {
+            assert_eq!(super::recover_transfers(&path, &mut adapter), Ok(()));
+            assert_eq!(adapter.read(&target), Ok(transfer.edits[1].after.clone()));
+            let values = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(values.get("fixture:meal"), transfer.edits[0].after.as_ref());
+            assert!(!values.contains_key(&super::transfer_key(transfer.id)));
+            saves().remove(&path);
+        }
+        let saved = storage.load_persisted_data(&player).unwrap().unwrap();
+        assert!(saved.get("RootVehicle").is_none());
+        assert_eq!(saved.get_float("Health"), Some(14.0));
+        assert_eq!(saved.get_int("invulnerable_time"), Some(20));
+        assert_eq!(saved.get_list("Pos"), after.get_list("Pos"));
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn experience_archive_replays_once_after_restart() -> std::io::Result<()> {
         use crate::menu_checkpoint::transfer::player::write_experience;
         struct Interrupted<'a>(PlayerStorage<'a>);
@@ -3570,9 +3659,14 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn potion_archive_recovers_player_health_and_effects_with_the_bottle() -> std::io::Result<()> {
-        use crate::menu_checkpoint::transfer::player::potion_image;
+        consumption_replays(false)?;
+        consumption_replays(true)
+    }
+
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn consumption_replays(food: bool) -> std::io::Result<()> {
+        use crate::menu_checkpoint::transfer::player::consumption_image;
         let root = std::env::temp_dir().join(format!("mmc-potion-{}", Uuid::new_v4()));
         let path = root.join("data.nbt");
         let players = root.join("players");
@@ -3585,18 +3679,32 @@ mod tests {
         )?;
         let mut before = NbtCompound::new();
         before.put_float("Health", 11.0);
+        before.put_int("foodLevel", 11);
+        before.put_float("foodSaturationLevel", 1.0);
         before.put_int("Unrelated", 42);
         storage
             .save_menu_snapshot(&player, None, before.clone())
             .unwrap();
         let mut after = before.clone();
         after.put_float("Health", 15.0);
+        if food {
+            after.put_int("foodLevel", 16);
+            after.put_float("foodSaturationLevel", 5.0);
+        }
         let mut effect = NbtCompound::new();
         effect.put_string("id", "minecraft:speed".to_owned());
         effect.put_int("duration", 600);
         after.put_list("active_effects", vec![NbtTag::Compound(effect)]);
-        let image = |nbt| Nbt::from(potion_image(nbt)).write_canonical().to_vec();
-        let target = Target::PlayerLiving(player);
+        let image = |nbt| {
+            Nbt::from(consumption_image(nbt, food).unwrap())
+                .write_canonical()
+                .to_vec()
+        };
+        let target = if food {
+            Target::PlayerConsumption(player)
+        } else {
+            Target::PlayerLiving(player)
+        };
         let mut disk = DiskImages {
             values: HashMap::from([(target.clone(), image(&before))]),
             fail_after: Some(0),
@@ -8077,6 +8185,20 @@ mod tests {
         actors: Vec<PickupDisk>,
     }
 
+    fn staged_spawn_disks(root: &std::path::Path, transfer: &Transfer) -> Vec<PickupDisk> {
+        transfer
+            .edits
+            .iter()
+            .filter_map(|edit| match edit.target {
+                Target::Publication(id) => Some(PickupDisk {
+                    id,
+                    path: root.join(id.to_string()),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+
     impl Storage for StagedSpawnDisk<'_> {
         fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
             if matches!(target, Target::Player(_)) {
@@ -8110,20 +8232,6 @@ mod tests {
         };
         let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
         std::process::exit(17);
-    }
-
-    fn staged_spawn_disks(root: &Path, transfer: &Transfer) -> Vec<PickupDisk> {
-        transfer
-            .edits
-            .iter()
-            .filter_map(|edit| match edit.target {
-                Target::Publication(id) => Some(PickupDisk {
-                    id,
-                    path: root.join(id.to_string()),
-                }),
-                _ => None,
-            })
-            .collect()
     }
 
     #[test]
@@ -8271,6 +8379,19 @@ mod tests {
 
         let mut held = ItemStack::new(1, &Item::DIAMOND_SWORD);
         held.set_data_component(pumpkin_data::data_component_impl::DamageImpl { damage: 1560 });
+        let mut still_usable = held.clone();
+        still_usable
+            .set_data_component(pumpkin_data::data_component_impl::DamageImpl { damage: 1559 });
+        let player = Uuid::new_v4();
+        let (_, nbt) = fixture_journal(player, "fixture:projectile_launch", b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        image.selected = 0;
+        image.slots[0] = still_usable.clone();
+        let premature = Nbt::from(still_usable.to_nbt().unwrap()).write_canonical();
+        assert!(
+            fixture_staged_projectile_launch(image, Str::new(&[]), Str::new(&premature), &[])
+                .is_none()
+        );
         let expected = Nbt::from(held.to_nbt().unwrap()).write_canonical();
         for (boundary, committed) in [
             ("host_before_transfer_commit", false),

@@ -57,21 +57,11 @@ pub fn corner_aliases() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
 
 /// A complete stair state set with the stock shape for every selector.
 pub fn has_stair_shape(states: &[RegisteredState]) -> bool {
-    states.len() == Block::STONE_STAIRS.states.len()
-        && states.iter().all(|state| {
-            StairsProperties::handles_block_id(state.physical.id.to_block().id)
-                && state.shape.is_empty()
-                && state.properties.len() == 4
-                && StairsProperties::from_state_id(state.physical.id)
-                    .to_props()
-                    .iter()
-                    .all(|prop| {
-                        state
-                            .properties
-                            .get(prop.key_str())
-                            .is_some_and(|value| value == prop.value_str())
-                    })
-        })
+    crate::content::has_complete_geometry(states, Block::STONE_STAIRS.states.len(), |state| {
+        (StairsProperties::handles_block_id(state.physical.id.to_block().id)
+            && state.shape.is_empty())
+        .then(|| StairsProperties::from_state_id(state.physical.id).to_props())
+    })
 }
 
 pub fn allocate(

@@ -50,6 +50,20 @@ The host publishes each `equipment/<path>.json` with its referenced
 `textures/entity/equipment/<layer>/<texture>.png` files. Equipped stacks
 select a definition through `minecraft:equippable.asset_id`.
 
+A local manifest can set `equipment_overlays` to include
+`assets/<namespace>/moddedmc/equipment_overlays.json` and list that catalog's
+textures in the same manifest. The companion uses the equipped stack's item
+model to select worn geometry. A catalog can also read saved attachments from
+its named custom-data compound and use the native base color and banner
+pattern components to draw heraldry in layer order.
+
+Standalone item definitions may use `minecraft:special` with a
+`moddedmc:layered_shield` renderer. Its base is an ordinary item model that
+supplies the hand and GUI transforms. The renderer uses the supplied model
+parts for the handle and plate and reads banner components from the stack at
+render time. Use a vanilla `using_item` condition to supply separate
+resting and blocking definitions.
+
 ## Native item gauges
 
 The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered
@@ -136,6 +150,16 @@ mount transform, clips the short camera displacement at visual block shapes,
 and applies the view only while the declared binding is held and both vehicle
 identifiers still match. The lease expires after 12 client ticks.
 
+A pointer-capable companion sends `[1, 12]` on `moddedmc:player_actions`
+after negotiating actions. For a registered mounted-pointer binding, the
+host then sends the same view lease with version byte 2. The companion
+captures mouse movement and wheel input only while that binding is held,
+the mount matches and no screen or overlay is active. It aggregates movement
+to one frame per client tick. A pointer frame on `moddedmc:player_actions`
+contains `[1, 13]`, the i32 mount ID, 16-byte UUID, two network-order f32
+deltas bounded to ?1024, and an i8 wheel direction from ?1 to 1. The host
+requires a matching lease sent within 500 ms and rate-limits input.
+
 ## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation
@@ -219,8 +243,10 @@ Each catalog entry is keyed by the screen path and declares:
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
+  A button may name an additional `atlas` declared in the layout's `atlases` map.
+  Each atlas declares a namespace-relative PNG `texture` and its `width` and `height`.
 - `labels` (literal `text`, `x`, `y`, ARGB integer `color`). All coordinates
-  are relative to the panel.
+  are relative to the panel. Set `centered` to center the text around `x`.
 
 State is an NBT compound named `moddedmc:screen_state` in the
 reserved stack's `minecraft:custom_data`. Missing keys read as zero. A managed
@@ -746,3 +772,16 @@ villager appearances. Each entry has namespaced `type` and `profession` IDs
 and boolean `baby` and `zombified` fields. The companion positions
 non-interactive vanilla villager models above the block and discards them
 with the rest of the projection on chunk unload, dimension change or clear.
+Managed stock menus may publish a pack screen with a plain title through
+`inventory_menu::layout_title`. A missing layout falls back to the stock
+screen. A layout without a hidden state slot uses `stateSlot: -1`.
+
+A server can advertise scoped actions with the `moddedmc:mount_control`
+binding. An item display identifies the mount by entity ID and UUID and
+routes the controlling passenger's use key and optional scroll actions.
+The companion stops routing when the rider dismounts, changes worlds or
+opens another screen. The server validates the controlling seat for
+every action. Scroll detents use the same action rate limit as key presses.
+The chase and sight camera modes show a fading control guide with the
+player's actual key names. The sight mode hides first-person hands while
+aiming.

@@ -9,6 +9,28 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Equipment(InterfacePrefix<abi::EquipmentV1>);
 
+pub type EquipmentConversionHandler = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
+static EQUIPMENT_CONVERSION: OnceLock<EquipmentConversionHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_converted(
+    world: abi::WorldRef,
+    source: abi::EntityRef,
+    target: abi::EntityRef,
+    stack: abi::Str,
+) {
+    guard("equipment conversion", (), || {
+        if let (Some(world), Some(source), Some(target), Some(handler)) = (
+            World::borrowed(world),
+            Entity::borrowed(source),
+            Entity::borrowed(target),
+            EQUIPMENT_CONVERSION.get(),
+        ) {
+            // SAFETY: the host lends complete saved equipment bytes synchronously.
+            handler(world, source, target, unsafe { stack.bytes() });
+        }
+    });
+}
+
 /// The damage a player wearing `item` takes. `armor` is the head, chest, legs and feet item ids.
 /// Return a negative value to cancel the hit.
 pub type WornHurt = fn(
@@ -981,6 +1003,71 @@ impl Equipment {
         })
     }
 
+    /// Register a read-only chance rule for this mod's own equipment item.
+    pub fn on_equipment_drop(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentDropChanceHandler,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, on_equipment_drop))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP_CHANCE.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and item are borrowed and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_equipment_drop).read())(reg.reg, s(item), equipment_drop_chance)
+        })
+    }
+
+    /// Observe a converted mob that retained this mod's registered equipment.
+    pub fn on_equipment_conversion(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        handler: EquipmentConversionHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                on_equipment_conversion
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_CONVERSION.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the appended field and borrowed registration are valid.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_equipment_conversion).read())(
+                reg.reg,
+                s(item),
+                equipment_converted,
+            )
+        })
+    }
+
+    /// Preserve a named permanent maximum-health modifier and fractional health.
+    pub fn inherit_max_health(self, source: Entity<'_>, target: Entity<'_>, id: &str) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::EquipmentV1, inherit_max_health))
+            .is_some_and(|api| {
+                // SAFETY: both entities and the modifier identifier are borrowed.
+                unsafe {
+                    ((&raw const (*api).inherit_max_health).read())(
+                        source.raw(),
+                        target.raw(),
+                        s(id),
+                    )
+                }
+            })
+    }
+
     /// Observe spawn equipment for a vanilla mob type. The roll is in [0, 1).
     /// The SDK uses one handler per mod for all staged types.
     pub fn on_spawn_equipment(
@@ -1035,6 +1122,23 @@ impl Equipment {
 
 pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
 pub use abi::vanilla_spawn_reason;
+
+pub type EquipmentDropChanceHandler = fn(&[u8], bool, u32) -> Option<f32>;
+static EQUIPMENT_DROP_CHANCE: OnceLock<EquipmentDropChanceHandler> = OnceLock::new();
+
+unsafe extern "C" fn equipment_drop_chance(
+    stack: abi::Str,
+    player_kill: bool,
+    looting: u32,
+) -> f32 {
+    guard("equipment drop", f32::NAN, || {
+        // SAFETY: the mod borrows the canonical stack only during this callback.
+        EQUIPMENT_DROP_CHANCE
+            .get()
+            .and_then(|handle| handle(unsafe { stack.bytes() }, player_kill, looting))
+            .unwrap_or(f32::NAN)
+    })
+}
 
 /// Draw values from the spawning mob's native RNG, only during its callback.
 pub struct SpawnRandom<'a>(pub(crate) &'a mut abi::SpawnRandom);

@@ -339,6 +339,20 @@ fn visit_item_definition<'a>(
             }
             models.push(id);
         }
+        "minecraft:special" if object.len() == 3 => {
+            let base = object.get("base")?.as_str()?;
+            let model = object.get("model")?.as_object()?;
+            if base.is_empty()
+                || base.len() > 256
+                || !valid_model(base)
+                || model.len() != 2
+                || model.get("type")?.as_str()? != "moddedmc:layered_shield"
+                || !model.get("definition")?.is_object()
+            {
+                return None;
+            }
+            models.push(base);
+        }
         "minecraft:condition" => {
             match object.get("property")?.as_str()? {
                 "minecraft:using_item" if object.len() == 4 => (),
@@ -351,7 +365,12 @@ fn visit_item_definition<'a>(
         }
         "minecraft:range_dispatch" => {
             if object.len() != 5
-                || object.get("property")?.as_str()? != "minecraft:use_duration"
+                || !matches!(
+                    object.get("property")?.as_str()?,
+                    "minecraft:use_duration"
+                        | "minecraft:crossbow/pull"
+                        | "moddedmc:configured_draw"
+                )
                 || !object.get("scale")?.as_f64()?.is_sign_positive()
             {
                 return None;
@@ -673,6 +692,8 @@ fn build_pack(
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
     let mut item_tints = BTreeMap::new();
+    let mut display_visibility = BTreeMap::new();
+    let mut reveal_catalogs = HashMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -681,6 +702,19 @@ fn build_pack(
         let Some((namespace, path)) = block.id.split_once(':') else {
             continue;
         };
+        let reveal = reveal_catalogs
+            .entry(namespace)
+            .or_insert_with(|| {
+                let path = format!("assets/{namespace}/moddedmc/held_item_visibility.json");
+                shipped_asset(&path)
+                    .and_then(|asset| read_shipped_asset(&asset))
+                    .and_then(|bytes| {
+                        serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes).ok()
+                    })
+                    .unwrap_or_default()
+            })
+            .get(path)
+            .filter(|items| !items.is_empty() && items.iter().all(|item| valid_model(item)));
         if block.has_item {
             pack.tinted_item(
                 &format!("assets/{namespace}/items/{path}.json"),
@@ -715,19 +749,48 @@ fn build_pack(
             }
             continue;
         }
-        if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
-            let id = pack.wall_item(namespace, path, &first.model, &block.model_tints)?;
+        if block
+            .states
+            .first()
+            .is_some_and(|assets| assets.wall.is_some())
+        {
             let position_tint = !block.model_tints.is_empty();
-            if position_tint {
-                item_tints.insert(id.clone(), &block.model_tints);
+            let mut items = HashMap::<&str, String>::new();
+            for (state, assets) in registered.states.iter().zip(&block.states) {
+                let slot = items.len();
+                let id = match items.entry(&assets.model) {
+                    std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        let item_path = if slot == 0 {
+                            path.to_owned()
+                        } else {
+                            format!("{path}/variant_{slot}")
+                        };
+                        let id = pack.wall_item(
+                            namespace,
+                            &item_path,
+                            &assets.model,
+                            &block.model_tints,
+                        )?;
+                        if position_tint {
+                            item_tints.insert(id.clone(), &block.model_tints);
+                        }
+                        entry.insert(id)
+                    }
+                };
+                display_models.insert(
+                    state.id.as_u32(),
+                    OverlayModel {
+                        id: id.clone(),
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: true,
+                        rescaled: false,
+                        selector: assets.wall.map(OverlaySelector::Wall),
+                        body: None,
+                        position_tint,
+                    },
+                );
             }
-            extend_wall_overlays(
-                &mut display_models,
-                registered,
-                &block.states,
-                &id,
-                position_tint,
-            );
             continue;
         }
         if block.states.first().is_some_and(|assets| assets.pane) {
@@ -752,7 +815,11 @@ fn build_pack(
                 pack.model(&assets.model)
             };
             let oversized = pack.half_size_models.contains(model);
-            let carrier_model = if oversized { EMPTY_MODEL } else { model };
+            let carrier_model = if oversized || reveal.is_some() {
+                EMPTY_MODEL
+            } else {
+                model
+            };
             record_carrier_model(
                 &mut carrier_variants,
                 carrier_block,
@@ -760,7 +827,8 @@ fn build_pack(
                 carrier_model,
                 assets,
             );
-            let static_display = oversized && assets.rotating_model.is_empty();
+            let static_display =
+                (oversized || reveal.is_some()) && assets.rotating_model.is_empty();
             let display_model = if static_display {
                 model
             } else {
@@ -775,12 +843,13 @@ fn build_pack(
                     } else {
                         &assets.overflow_body
                     });
-                    let carrier_display_model =
-                        if pack.half_size_models.contains(carrier_display_model) {
-                            EMPTY_MODEL
-                        } else {
-                            carrier_display_model
-                        };
+                    let carrier_display_model = if reveal.is_some()
+                        || pack.half_size_models.contains(carrier_display_model)
+                    {
+                        EMPTY_MODEL
+                    } else {
+                        carrier_display_model
+                    };
                     record_carrier_model(
                         &mut carrier_variants,
                         carrier.to_block(),
@@ -790,6 +859,9 @@ fn build_pack(
                     );
                 }
                 let model_id = format!("{namespace}:moddedmc/display/{path}/{index}");
+                if let Some(items) = reveal {
+                    display_visibility.insert(model_id.clone(), items.clone());
+                }
                 let item_path = overlay_item_path(&mut pack, namespace, path, index);
                 let position_tint = !block.model_tints.is_empty();
                 if position_tint {
@@ -843,6 +915,12 @@ fn build_pack(
     }
     pack.model_tint_catalog(blocks, item_tints)?;
     pack.chest_material_catalog(blocks)?;
+    if !display_visibility.is_empty() {
+        pack.json(
+            "assets/moddedmc/moddedmc/display_visibility.json",
+            &json!(display_visibility),
+        )?;
+    }
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;
@@ -949,29 +1027,6 @@ fn extend_pane_overlays(
                 selector: None,
                 body: None,
                 position_tint: false,
-            },
-        )
-    }));
-}
-
-fn extend_wall_overlays(
-    models: &mut HashMap<u32, OverlayModel>,
-    block: &Block,
-    assets: &[StateAssets],
-    id: &str,
-    position_tint: bool,
-) {
-    models.extend(block.states.iter().zip(assets).map(|(state, assets)| {
-        (
-            state.id.as_u32(),
-            OverlayModel {
-                id: id.to_owned(),
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                bounded: true,
-                rescaled: false,
-                selector: assets.wall.map(OverlaySelector::Wall),
-                body: None,
-                position_tint,
             },
         )
     }));
@@ -1674,8 +1729,8 @@ impl Pack {
         let arm_prefix = format!("{namespace}:moddedmc/wall/{path}");
         for (shape, top, suffix) in [("low", 14, "_side"), ("tall", 16, "_side_tall")] {
             // Models with explicit geometry can define separate textures for each wall face.
-            let source = post.strip_suffix("_post").and_then(|stem| {
-                let id = format!("{stem}{suffix}");
+            let source = content_walls::wall_model_parts(post).and_then(|(stem, variant)| {
+                let id = format!("{stem}_wall{suffix}{variant}");
                 let (source_namespace, source_path) = id.split_once(':')?;
                 let key = format!("assets/{source_namespace}/models/{source_path}.json");
                 let bytes = self
@@ -2085,6 +2140,8 @@ impl Pack {
             texture_aliases: BTreeMap<String, String>,
             #[serde(default)]
             translations: BTreeSet<String>,
+            #[serde(default)]
+            equipment_overlays: bool,
         }
 
         let path = format!("assets/{namespace}/moddedmc/local_client_assets.json");
@@ -2095,6 +2152,7 @@ impl Pack {
             textures,
             texture_aliases,
             translations,
+            equipment_overlays,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
@@ -2107,7 +2165,8 @@ impl Pack {
                     .is_some_and(|ext| ext == "png")
                 && valid_model(&format!("{namespace}:{texture}"))
         };
-        if textures.len().saturating_add(texture_aliases.len()) > 256
+        if textures.len() > 2048
+            || texture_aliases.len() > 256
             || translations.len() > 256
             || textures.iter().any(|texture| !valid_texture(texture))
             || texture_aliases
@@ -2131,6 +2190,15 @@ impl Pack {
             if let Some(bytes) = self.read_asset(namespace, &key) {
                 self.files
                     .insert(format!("assets/{namespace}/{target}"), bytes);
+            }
+        }
+        if equipment_overlays {
+            let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
+            if let Some(bytes) =
+                shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
+                && bytes.len() <= 256 * 1024
+            {
+                self.files.insert(descriptor, bytes);
             }
         }
         self.translations(
@@ -3868,6 +3936,22 @@ mod item_definition_tests {
     }
 
     #[test]
+    fn layered_shield_only_resolves_its_registered_base_model() {
+        let definition = json!({"model": {
+            "type": "minecraft:special",
+            "base": "example:item/shield_blocking",
+            "model": {"type": "moddedmc:layered_shield", "definition": {}}
+        }});
+        assert_eq!(
+            super::item_definition_models(&definition),
+            Some(vec!["example:item/shield_blocking"])
+        );
+        let mut invalid = definition;
+        invalid["model"]["model"]["type"] = json!("example:external_renderer");
+        assert!(super::item_definition_models(&invalid).is_none());
+    }
+
+    #[test]
     fn registered_definition_resolves_all_branches_and_keeps_fallbacks() -> std::io::Result<()> {
         let namespace = format!("context_item_test_{}", uuid::Uuid::new_v4().simple());
         let root = std::env::temp_dir().join(&namespace);
@@ -4480,8 +4564,11 @@ mod sound_volume_tests {
                 "textures": ["textures/misc/tile.png"],
                 "texture_aliases": {"textures/block/tile.png": "textures/misc/tile.png"},
                 "translations": [&biome],
+                "equipment_overlays": true,
             }))?,
         )?;
+        let overlays = format!("{prefix}/moddedmc/equipment_overlays.json");
+        fs::write(root.join(&overlays), b"{}")?;
         let mut pack = Pack::default();
         pack.jars.insert(
             namespace.clone(),
@@ -4496,6 +4583,7 @@ mod sound_volume_tests {
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
+        assert_eq!(pack.files[&overlays], b"{}");
         assert_eq!(
             pack.files[&format!("{prefix}/textures/block/tile.png")],
             super::TRANSPARENT_PNG

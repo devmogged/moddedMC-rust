@@ -639,6 +639,29 @@ static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> =
 static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceLock::new();
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
 static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
+static PASSENGER_SEATS: OnceLock<&'static abi::NativeEntitiesV1PassengerSeats> = OnceLock::new();
+static PASSENGER_SEAT_CALLBACK: OnceLock<PassengerSeats> = OnceLock::new();
+
+/// Read-only native seat admission. Bit zero denotes the first stable seat.
+pub type PassengerSeats = fn(World<'_>, Entity<'_>, Entity<'_>) -> u64;
+
+unsafe extern "C" fn passenger_seats(
+    world: abi::WorldRef,
+    actor: abi::EntityRef,
+    rider: abi::EntityRef,
+) -> u64 {
+    crate::guard("native passenger seats", 0, || {
+        let (Some(world), Some(actor), Some(rider), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(actor),
+            Entity::borrowed(rider),
+            PASSENGER_SEAT_CALLBACK.get(),
+        ) else {
+            return 0;
+        };
+        callback(world, actor, rider)
+    })
+}
 
 pub use abi::{SeatPolicy, seat_rider};
 static ITEM_SPAWN_CALLBACK: OnceLock<OnItemSpawn> = OnceLock::new();
@@ -1149,6 +1172,32 @@ impl Actors {
         }
     }
 
+    pub fn require_passenger_seats(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: require_interface checks the full appended table size.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = PASSENGER_SEATS.set(table);
+        Ok(())
+    }
+
+    /// Register after the actor kind. The callback may read state when a
+    /// rider mounts or changes seats. It must not mutate riding state.
+    pub fn on_passenger_seats(
+        self,
+        registry: &mut Registry<'_>,
+        callback: PassengerSeats,
+    ) -> Result<(), RegistrationError> {
+        let table = PASSENGER_SEATS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PASSENGER_SEAT_CALLBACK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the registration is active and the callback lives with the mod.
+        RegistrationError::from_code(unsafe {
+            (table.on_passenger_seats)(registry.reg, passenger_seats)
+        })
+    }
+
     /// Read the exact click in either an actor event or held-item use callback.
     pub fn clicked_hit(self, actor: Entity<'_>) -> Option<[f64; 3]> {
         let table = SEATS.get()?;
@@ -1162,6 +1211,15 @@ impl Actors {
         let table = SEATS.get()?;
         // SAFETY: the actor is borrowed for this call.
         usize::try_from(unsafe { (table.passenger_seat)(actor.raw(), passenger_id) }).ok()
+    }
+
+    /// Switch a direct passenger to a vacant stable seat from an action callback.
+    pub fn switch_seat(self, actor: Entity<'_>, passenger_id: i32, seat: usize) -> bool {
+        let Some(table) = SEATS.get() else {
+            return false;
+        };
+        // SAFETY: the actor is borrowed for this call.
+        unsafe { (table.switch_seat)(actor.raw(), passenger_id, seat) }
     }
 
     /// Read a native actor's saved payload from a borrowed entity, including in

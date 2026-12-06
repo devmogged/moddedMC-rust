@@ -39,10 +39,14 @@ type Flights = HashMap<&'static str, Vec<Shot>>;
 static FLIGHTS: OnceLock<Mutex<Flights>> = OnceLock::new();
 
 static RECOVERY: OnceLock<ArrowRecovery> = OnceLock::new();
+static ARROW_DAMAGE: OnceLock<moddedmc_api::arrow_recovery::ArrowDamage> = OnceLock::new();
 
 pub(crate) fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     if crate::config::require_arrows() {
         let _ = RECOVERY.set(arrow_recovery::require()?);
+    }
+    if let Ok(damage) = moddedmc_api::arrow_recovery::require_damage() {
+        let _ = ARROW_DAMAGE.set(damage);
     }
     Ok(())
 }
@@ -571,12 +575,18 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         }
                         let victim = entities
                             .with_entity(world, target, |enemy| {
+                                let base = ARROW_DAMAGE
+                                    .get()
+                                    .and_then(|damage| {
+                                        damage.modify(arrow, enemy, shot.base_damage)
+                                    })
+                                    .unwrap_or(shot.base_damage);
                                 let accepted = mobs.hurt_from(
                                     enemy,
                                     arrow,
                                     shooter,
                                     "minecraft:arrow",
-                                    impact_damage(shot.base_damage, shot.velocity) * multiplier,
+                                    impact_damage(base, shot.velocity) * multiplier,
                                 ) == Some(true);
                                 if accepted {
                                     if let Some(projectiles) = ammo::PROJECTILES.get() {

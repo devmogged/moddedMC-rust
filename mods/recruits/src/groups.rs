@@ -1,8 +1,11 @@
 //! Named owner groups and merge redirects for stock-client commands.
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use moddedmc_api::{
-    Command, InterfaceUnavailable, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Pos, RegistrationError, Registry,
     commands::{Argument, Commands, Node},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
@@ -10,7 +13,11 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{ENTITIES, MOBS, ai, model::Recruit, units};
+use crate::{
+    ENTITIES, MOBS, ai,
+    model::{Aggression, Order, Recruit},
+    units,
+};
 
 type Id = [u8; 16];
 const FIRST: u64 = 1220;
@@ -19,6 +26,7 @@ const MAX_ALIASES: usize = 1024;
 static SAVED: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
 static EDIT: Mutex<()> = Mutex::new(());
+static ROSTER: Mutex<Option<BTreeMap<String, Member>>> = Mutex::new(None);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Selection {
@@ -76,6 +84,309 @@ struct Groups {
     groups: Vec<Group>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     centers: Vec<FormationCenter>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    members: BTreeMap<String, Member>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Member {
+    owner: Id,
+    epoch: u64,
+    dimension: String,
+    group: Id,
+    // The chunk can still contain this group after a split or a merge.
+    previous_group: Option<Id>,
+    orders: [Option<ArmyOrder>; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dismiss_keep_team: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    formation_index: Option<u16>,
+}
+
+impl Member {
+    fn from_state(world: World<'_>, state: &Recruit) -> Option<Self> {
+        Some(Self {
+            owner: state.owner?,
+            epoch: state.ownership_epoch,
+            dimension: world.dimension_id()?.to_owned(),
+            group: state.group?,
+            previous_group: None,
+            orders: [None; 3],
+            dismiss_keep_team: None,
+            formation_index: state.formation_index,
+        })
+    }
+
+    fn matches(&self, state: &Self) -> bool {
+        self.owner == state.owner
+            && self.epoch == state.epoch
+            && (self.group == state.group || self.previous_group == Some(state.group))
+    }
+
+    fn queue(&mut self, order: ArmyOrder) {
+        if let ArmyOrder::Disband { keep_team } = order {
+            self.dismiss_keep_team = Some(keep_team);
+            return;
+        }
+        let mut pending = self
+            .orders
+            .into_iter()
+            .flatten()
+            .filter(|previous| previous.slot() != order.slot())
+            .chain(std::iter::once(order));
+        self.orders = std::array::from_fn(|_| pending.next());
+    }
+
+    fn move_to(&mut self, group: Id) {
+        if self.group != group {
+            self.previous_group = self.previous_group.or(Some(self.group));
+            self.group = group;
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum ArmyOrder {
+    Movement {
+        kind: u8,
+        center: [f64; 3],
+    },
+    Aggression(u8),
+    Advance {
+        distance: f64,
+        yaw: f32,
+        pitch: f32,
+    },
+    Move([i32; 3]),
+    Face(f32),
+    Shield(bool),
+    Ungroup,
+    Disband {
+        keep_team: bool,
+    },
+    Protect(Id),
+    StrategicFire(Option<[i32; 3]>),
+    Dismount,
+    Remount,
+    Formation {
+        anchor: [f64; 3],
+        follow: bool,
+        index: Option<u16>,
+        face: Option<f32>,
+    },
+}
+
+impl ArmyOrder {
+    fn slot(self) -> usize {
+        match self {
+            Self::Aggression(_) => 1,
+            Self::Shield(_) => 2,
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn new(
+        order: Option<Order>,
+        aggression: Option<Aggression>,
+        advance: Option<f64>,
+        target: Option<[i32; 3]>,
+        requested: &str,
+        center: [f64; 3],
+        [yaw, pitch]: [f32; 2],
+    ) -> Option<Self> {
+        match requested {
+            "ungroup" => Some(Self::Ungroup),
+            "disband" | "disband-keep-team" => Some(Self::Disband {
+                keep_team: requested == "disband-keep-team",
+            }),
+            "face" if yaw.is_finite() => Some(Self::Face(yaw)),
+            "shields-up" | "shields-down" => Some(Self::Shield(requested == "shields-up")),
+            _ => {
+                if let Some(order) = order {
+                    return Some(Self::Movement {
+                        kind: order.encode(),
+                        center,
+                    });
+                }
+                if let Some(aggression) = aggression {
+                    return Some(Self::Aggression(aggression.encode()));
+                }
+                if let Some(distance) = advance {
+                    return Some(Self::Advance {
+                        distance,
+                        yaw,
+                        pitch,
+                    });
+                }
+                target.map(Self::Move)
+            }
+        }
+    }
+
+    pub(crate) fn apply(self, world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> bool {
+        let Some(clear_target) = self.update(world, mob, state) else {
+            return false;
+        };
+        if !units::write_state(mob, state) {
+            return false;
+        }
+        self.finish(world, mob, state, clear_target);
+        true
+    }
+
+    fn update(self, world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> Option<bool> {
+        if crate::special::delivering(state)
+            || (state.army_leader.is_some() && !matches!(self, Self::Ungroup))
+        {
+            return None;
+        }
+        match self {
+            Self::Movement { kind, center } => {
+                units::apply_movement(state, Order::decode(kind)?, mob.view()?.position, center);
+            }
+            Self::Aggression(kind) => return Some(state.set_aggression(Aggression::decode(kind)?)),
+            Self::Move(target) => state.move_to(target),
+            Self::Protect(target) => {
+                if MOBS.get()?.uuid(mob) == Some(target) {
+                    return None;
+                }
+                crate::orders::apply(
+                    state,
+                    crate::orders::TargetOrder::Protect(target),
+                    mob.view()?.position,
+                );
+            }
+            Self::StrategicFire(Some(target)) => {
+                if !(crate::orders::can_fire(state)
+                    || crate::captain::mounted(world, mob, state)
+                    || crate::siege::mounted(world, mob, state))
+                {
+                    return None;
+                }
+                crate::orders::apply(
+                    state,
+                    crate::orders::TargetOrder::Fire(target),
+                    mob.view()?.position,
+                );
+                return Some(false);
+            }
+            Self::StrategicFire(None) => {
+                if !matches!(
+                    state.target_order,
+                    Some(crate::orders::TargetOrder::Fire(_))
+                ) {
+                    return None;
+                }
+                state.target_order = None;
+                return Some(false);
+            }
+            Self::Dismount => {
+                if mob.vehicle().is_none() {
+                    state.remembered_mount = None;
+                }
+                if matches!(
+                    state.target_order,
+                    Some(crate::orders::TargetOrder::Mount(..))
+                ) {
+                    state.target_order = None;
+                }
+                return Some(false);
+            }
+            Self::Remount => {
+                if mob.vehicle().is_some() {
+                    return None;
+                }
+                let target = crate::orders::remembered_mount(state)?;
+                // The mount itself may load after the recruit. The mount goal
+                // validates its class, ownership and distance when it appears.
+                crate::orders::apply(
+                    state,
+                    crate::orders::TargetOrder::Mount(target, 10),
+                    mob.view()?.position,
+                );
+            }
+            Self::Formation {
+                anchor,
+                follow,
+                index,
+                ..
+            } => {
+                units::set_formation_post(state, anchor, follow, index);
+            }
+            Self::Disband { .. } => return None,
+            Self::Ungroup => {
+                state.group = None;
+                state.color = 0;
+                return Some(false);
+            }
+            Self::Shield(raised) => {
+                state.force_shield = raised;
+                return Some(false);
+            }
+            Self::Face(_) => {
+                units::set_hold_post(state, mob.view()?.position);
+                return Some(false);
+            }
+            Self::Advance {
+                distance,
+                yaw,
+                pitch,
+            } => {
+                let content = moddedmc_api::content::require().ok()?;
+                let air = [
+                    content.state("minecraft:air")?,
+                    content.state("minecraft:cave_air")?,
+                    content.state("minecraft:void_air")?,
+                ];
+                let anchor = units::advance_post(
+                    mob.view()?.position,
+                    yaw,
+                    pitch,
+                    distance / 10. * units::advance_distance(world, mob, state),
+                    |pos| {
+                        let mut state = [0];
+                        world.read(&[pos], &mut state) && air.contains(&state[0])
+                    },
+                    |pos: Pos| {
+                        world
+                            .collision_shape(pos)
+                            .is_some_and(|shape| shape.is_empty())
+                    },
+                    |x, z| world.surface_height(x, z, moddedmc_api::abi::heightmap::WORLD_SURFACE),
+                )?;
+                units::set_hold_post(state, anchor);
+            }
+        }
+        Some(true)
+    }
+
+    fn finish(self, world: World<'_>, mob: Entity<'_>, state: &Recruit, clear_target: bool) {
+        if let Self::Face(yaw) = self {
+            ai::request_face(world, mob, state, yaw);
+        }
+        if let Self::Formation {
+            face: Some(yaw), ..
+        } = self
+        {
+            ai::request_face(world, mob, state, yaw);
+        }
+        if matches!(self, Self::Remount) {
+            ai::cancel_dismount(mob.id());
+        }
+        if matches!(
+            self,
+            Self::Protect(_) | Self::StrategicFire(_) | Self::Dismount
+        ) && let Some(ai) = crate::MOB_AI.get()
+        {
+            ai.stop(mob);
+        }
+        if matches!(self, Self::Dismount) && mob.vehicle().is_some() && mob.stop_riding() {
+            ai::begin_dismount(mob.id(), state);
+        }
+        if clear_target {
+            units::clear_movement_target(world, mob);
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -188,7 +499,253 @@ fn save(world: World<'_>, groups: &Groups) -> bool {
     else {
         return false;
     };
-    saved.write(&world, *key, &bytes)
+    if saved.commit(&world, *key, &bytes) != Some(true) {
+        return false;
+    }
+    cache(groups);
+    true
+}
+
+fn cache(groups: &Groups) {
+    *ROSTER.lock().unwrap_or_else(PoisonError::into_inner) = Some(groups.members.clone());
+}
+
+fn member_key(mob: Entity<'_>) -> Option<String> {
+    MOBS.get()?.uuid(mob).map(crate::unit_counts::id)
+}
+
+pub(crate) fn queue_order(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+    order: ArmyOrder,
+    nearby: &[Id],
+) -> Option<usize> {
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut groups = load(world)?;
+    let dimension = world.dimension_id()?;
+    let nearby: std::collections::BTreeSet<_> =
+        nearby.iter().copied().map(crate::unit_counts::id).collect();
+    let mut queued = 0;
+    for (uuid, member) in &mut groups.members {
+        if member.owner == owner
+            && selection.contains(member.group)
+            && member.dimension == dimension
+        {
+            if nearby.contains(uuid) {
+                continue;
+            }
+            member.queue(order);
+            queued += 1;
+        }
+    }
+    (queued == 0 || save(world, &groups)).then_some(queued)
+}
+
+pub(crate) fn formation_members(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+) -> Option<Vec<(Id, Option<u16>)>> {
+    let dimension = world.dimension_id()?;
+    let mobs = MOBS.get()?;
+    Some(
+        load(world)?
+            .members
+            .into_iter()
+            .filter(|(_, member)| {
+                member.owner == owner
+                    && member.dimension == dimension
+                    && selection.contains(member.group)
+                    && member.dismiss_keep_team.is_none()
+            })
+            .filter_map(|(key, member)| {
+                let uuid = crate::unit_counts::parse_id(&key)?;
+                if mobs.by_uuid(world, &uuid).is_some() {
+                    return None;
+                }
+                let index = member
+                    .orders
+                    .iter()
+                    .flatten()
+                    .find_map(|order| match order {
+                        ArmyOrder::Formation { index, .. } => *index,
+                        _ => None,
+                    });
+                Some((uuid, index.or(member.formation_index)))
+            })
+            .collect(),
+    )
+}
+
+pub(crate) fn queue_formation(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+    orders: &[(Id, ArmyOrder)],
+) -> Option<usize> {
+    if orders.is_empty() {
+        return Some(0);
+    }
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut groups = load(world)?;
+    let dimension = world.dimension_id()?;
+    let mut queued = 0;
+    for (uuid, order) in orders {
+        if let Some(member) = groups.members.get_mut(&crate::unit_counts::id(*uuid))
+            && member.owner == owner
+            && member.dimension == dimension
+            && selection.contains(member.group)
+            && member.dismiss_keep_team.is_none()
+        {
+            member.queue(*order);
+            queued += 1;
+        }
+    }
+    (queued == 0 || save(world, &groups)).then_some(queued)
+}
+
+pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let Some(key) = member_key(mob) else {
+        return false;
+    };
+    let roster = ROSTER.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(roster) = roster.as_ref() else {
+        return state.owner.is_some() && state.group.is_some();
+    };
+    match (roster.get(&key), state.owner.zip(state.group)) {
+        (Some(member), Some((owner, group))) => {
+            member.owner != owner
+                || member.group != group
+                || member.epoch != state.ownership_epoch
+                || member.formation_index != state.formation_index
+                || world.dimension_id() != Some(member.dimension.as_str())
+                || member.dismiss_keep_team.is_some()
+                || member.orders.iter().any(Option::is_some)
+        }
+        (None, None) => false,
+        _ => true,
+    }
+}
+
+pub(crate) fn observe(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
+    let Some(key) = member_key(mob) else { return };
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut groups) = load(world) else {
+        return;
+    };
+    if record(&mut groups, key, Member::from_state(world, state)) && !save(world, &groups) {
+        moddedmc_api::error("recruits: failed to save group membership");
+    }
+}
+
+pub(crate) fn forget(world: World<'_>, mob: Entity<'_>) {
+    let Some(key) = member_key(mob) else { return };
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(mut groups) = load(world)
+        && record(&mut groups, key, None)
+        && !save(world, &groups)
+    {
+        moddedmc_api::error("recruits: failed to remove group membership");
+    }
+}
+
+fn record(groups: &mut Groups, key: String, member: Option<Member>) -> bool {
+    if groups.members.get(&key) == member.as_ref() {
+        return false;
+    }
+    if let Some(member) = member {
+        groups.members.insert(key, member);
+    } else {
+        groups.members.remove(&key);
+    }
+    true
+}
+
+pub(crate) fn reconcile(world: World<'_>, mob: Entity<'_>) {
+    let Some(mut state) = ai::state(mob) else {
+        return;
+    };
+    if mob.flags() & ENTITY_ALIVE == 0 || !needs_reconcile(world, mob, &state) {
+        return;
+    }
+    let (Some(mobs), Some(saved), Some(key), Some(uuid)) =
+        (MOBS.get(), SAVED.get(), KEY.get(), member_key(mob))
+    else {
+        return;
+    };
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let before = saved.read(&world, *key);
+    let Some(mut groups) = before.as_ref().map_or_else(
+        || Some(Groups::default()),
+        |bytes| serde_json::from_slice::<Groups>(bytes).ok(),
+    ) else {
+        return;
+    };
+    let current = Member::from_state(world, &state);
+    let pending = groups
+        .members
+        .get(&uuid)
+        .zip(current.as_ref())
+        .filter(|(record, current)| record.matches(current))
+        .map(|(record, _)| record.clone());
+    let Some(pending) = pending else {
+        if !record(&mut groups, uuid, current) {
+            cache(&groups);
+        } else {
+            let _ = save(world, &groups);
+        }
+        return;
+    };
+    if let Some(keep_team) = pending.dismiss_keep_team
+        && current
+            .as_ref()
+            .is_some_and(|member| member.dimension == pending.dimension)
+    {
+        if crate::special::delivering(&state) {
+            return;
+        }
+        let faction = if keep_team {
+            let Some(factions) = crate::factions::load(world) else {
+                return;
+            };
+            factions.team_of(pending.owner).map(str::to_owned)
+        } else {
+            None
+        };
+        if units::disband_with_faction(world, mob, &state, faction) {
+            record(&mut groups, uuid, None);
+            let _ = save(world, &groups);
+        }
+        return;
+    }
+    let Some(expected) = mobs.state(mob) else {
+        return;
+    };
+    if pending.group != state.group.unwrap_or_default() {
+        state.group = Some(pending.group);
+        state.color = 0;
+    }
+    let mut effects = Vec::new();
+    if current
+        .as_ref()
+        .is_some_and(|member| member.dimension == pending.dimension)
+    {
+        for order in pending.orders.into_iter().flatten() {
+            if let Some(clear_target) = order.update(world, mob, &mut state) {
+                effects.push((order, clear_target));
+            }
+        }
+    }
+    if !record(&mut groups, uuid, Member::from_state(world, &state)) {
+        cache(&groups);
+        return;
+    }
+    if commit_state(world, mob, &groups, &state, &expected, before.as_deref()) {
+        for (order, clear_target) in effects {
+            order.finish(world, mob, &state, clear_target);
+        }
+    }
 }
 
 pub(crate) fn formation_center(world: World<'_>, owner: Id) -> Option<[f64; 3]> {
@@ -333,36 +890,10 @@ fn members(
     Some(members)
 }
 
-fn move_members(
-    world: World<'_>,
-    owner: Id,
-    source: &Selection,
-    destination: &Selection,
-    members: impl Iterator<Item = (Id, i32)>,
-) -> usize {
-    let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
-        return 0;
-    };
-    members
-        .filter(|(uuid, id)| {
-            entities
-                .with_entity(world, *id, |mob| {
-                    let Some(mut state) = ai::state(mob) else {
-                        return false;
-                    };
-                    mobs.uuid(mob) == Some(*uuid)
-                        && mob.flags() & ENTITY_ALIVE != 0
-                        && source.matches(&state, owner)
-                        && destination.assign(&mut state, owner)
-                        && mobs.set_state(mob, &state.encode())
-                })
-                .unwrap_or(false)
-        })
-        .count()
-}
-
-fn split_members(members: Vec<(Id, i32)>) -> Vec<(Id, i32)> {
-    members.into_iter().step_by(2).collect()
+fn entities_member(world: World<'_>, id: i32) -> Option<Member> {
+    ENTITIES
+        .get()?
+        .with_entity(world, id, |mob| Member::from_state(world, &ai::state(mob)?))?
 }
 
 fn assign_one(
@@ -399,9 +930,55 @@ fn assign_one(
             mobs.uuid(mob) == Some(selected)
                 && mob.flags() & ENTITY_ALIVE != 0
                 && group.assign(&mut state, owner)
-                && mobs.set_state(mob, &state.encode())
+                && load(world).is_some_and(|mut groups| {
+                    let changed = record(
+                        &mut groups,
+                        crate::unit_counts::id(selected),
+                        Member::from_state(world, &state),
+                    );
+                    if !changed {
+                        return mobs.set_state(mob, &state.encode());
+                    }
+                    let (Some(expected), Some(saved), Some(key)) =
+                        (mobs.state(mob), SAVED.get(), KEY.get())
+                    else {
+                        return false;
+                    };
+                    let before = saved.read(&world, *key);
+                    commit_state(world, mob, &groups, &state, &expected, before.as_deref())
+                })
         })
         .unwrap_or(false)
+}
+
+fn commit_state(
+    world: World<'_>,
+    mob: Entity<'_>,
+    groups: &Groups,
+    state: &Recruit,
+    expected: &[u8],
+    before: Option<&[u8]>,
+) -> bool {
+    let (Some(mobs), Some(saved), Some(key)) = (MOBS.get(), SAVED.get(), KEY.get()) else {
+        return false;
+    };
+    let next = state.encode();
+    if expected == next {
+        return save(world, groups);
+    }
+    let empty = br#"{"next":0,"groups":[]}"#;
+    let before = match before {
+        Some(before) => before,
+        None if saved.commit(&world, *key, empty) == Some(true) => empty,
+        None => return false,
+    };
+    if let Ok(after) = serde_json::to_vec(groups)
+        && mobs.compare_state_archive(mob, expected, &next, *key, before, &after)
+    {
+        cache(groups);
+        return true;
+    }
+    false
 }
 
 pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
@@ -436,7 +1013,6 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let Some(mut groups) = load(world) else {
                 return Some(Err("Saved groups are unreadable"));
             };
-            let mut changed = None;
             match tag - FIRST {
                 0 => {
                     let names: Vec<_> = groups
@@ -458,41 +1034,59 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                         return Some(Err("Unknown group or invalid new name"));
                     }
                 }
-                3 => {
+                3 | 4 => {
                     let Some(source) = groups.get(owner, &name).map(Selection::named) else {
                         return Some(Err("Unknown owned group"));
                     };
-                    let list = members(world, sender, owner, &source)?;
-                    if list.len() < 2 {
-                        return Some(Err(
-                            "Split requires at least two nearby loaded group members",
-                        ));
+                    let loaded = members(world, sender, owner, &source)?;
+                    for (uuid, entity) in loaded {
+                        let key = crate::unit_counts::id(uuid);
+                        let fresh = entities_member(world, entity);
+                        let pending = groups
+                            .members
+                            .get(&key)
+                            .zip(fresh.as_ref())
+                            .is_some_and(|(saved, current)| saved.matches(current));
+                        if !pending {
+                            record(&mut groups, key, fresh);
+                        }
                     }
-                    let Some(destination) = groups.create(owner, &new) else {
-                        return Some(Err("Invalid or duplicate new group name"));
+                    let roster = groups
+                        .members
+                        .iter()
+                        .filter(|(_, member)| {
+                            member.owner == owner && source.contains(member.group)
+                        })
+                        .map(|(key, _)| key.clone())
+                        .collect::<Vec<_>>();
+                    let split = tag - FIRST == 3;
+                    let destination = if split {
+                        if roster.len() < 2 {
+                            return Some(Err("Split requires at least two recorded group members"));
+                        }
+                        let Some(group) = groups.create(owner, &new) else {
+                            return Some(Err("Invalid or duplicate new group name"));
+                        };
+                        group
+                    } else {
+                        let Some(group) = groups.merge(owner, &name, &new) else {
+                            return Some(Err("Cannot merge these groups"));
+                        };
+                        group
                     };
-                    changed = Some((source, destination, split_members(list)));
-                }
-                4 => {
-                    let Some(source) = groups.get(owner, &name).map(Selection::named) else {
-                        return Some(Err("Unknown owned group"));
-                    };
-                    let list = members(world, sender, owner, &source)?;
-                    let Some(destination) = groups.merge(owner, &name, &new) else {
-                        return Some(Err("Cannot merge these groups"));
-                    };
-                    changed = Some((source, destination, list));
+                    for id in roster.iter().step_by(if split { 2 } else { 1 }) {
+                        if let Some(member) = groups.members.get_mut(id) {
+                            member.move_to(destination.id);
+                        }
+                    }
                 }
                 _ => return None,
             }
             if !save(world, &groups) {
                 return Some(Err("Could not save groups"));
             }
-            if let Some((source, destination, list)) = changed {
-                let count = list.len();
-                let updated = move_members(world, owner, &source, &destination, list.into_iter());
-                command.reply(&format!("Updated {updated}/{count} loaded group members"));
-            }
+            // The world maintenance callback updates live and newly loaded
+            // members from the same durable roster.
             command.reply("Groups saved");
             Some(Ok(()))
         })
@@ -541,17 +1135,79 @@ mod tests {
     }
 
     #[test]
-    fn split_moves_alternating_sorted_members() {
-        let members = vec![
-            ([1; 16], 10),
-            ([2; 16], 11),
-            ([3; 16], 12),
-            ([4; 16], 13),
-            ([5; 16], 14),
-        ];
+    fn split_redirects_survive_roundtrip_and_verify_ownership_epoch() {
+        let mut member = Member {
+            owner: [1; 16],
+            epoch: 7,
+            dimension: "minecraft:overworld".into(),
+            group: [2; 16],
+            previous_group: None,
+            orders: [None, None, Some(ArmyOrder::Shield(true))],
+            dismiss_keep_team: None,
+            formation_index: None,
+        };
+        member.queue(ArmyOrder::Movement {
+            kind: Order::Follow.encode(),
+            center: [0.; 3],
+        });
+        member.queue(ArmyOrder::Aggression(Aggression::Raid.encode()));
+        member.queue(ArmyOrder::Movement {
+            kind: Order::Hold.encode(),
+            center: [0.; 3],
+        });
+        assert!(matches!(
+            member.orders,
+            [
+                Some(ArmyOrder::Shield(true)),
+                Some(ArmyOrder::Aggression(_)),
+                Some(ArmyOrder::Movement { .. })
+            ]
+        ));
+        let original = member.clone();
+        member.move_to([3; 16]);
+        member.move_to([4; 16]);
+        let restored: Member =
+            serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
+        assert!(restored.matches(&original));
+        assert_eq!(restored.group, [4; 16]);
+        assert_eq!(restored.orders, original.orders);
+        assert!(!restored.matches(&Member {
+            epoch: 8,
+            ..original
+        }));
+    }
+
+    #[test]
+    fn saved_formation_and_remount_orders_use_the_movement_slot() {
+        let mut member: Member = serde_json::from_str(
+            r#"{"owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"epoch":7,
+               "dimension":"minecraft:overworld","group":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
+               "previous_group":null,"orders":[null,null,null]}"#,
+        )
+        .unwrap();
+        assert_eq!(member.formation_index, None);
+        let formation = ArmyOrder::Formation {
+            anchor: [5., 0., 8.],
+            follow: true,
+            index: Some(3),
+            face: None,
+        };
+        member.queue(ArmyOrder::Shield(true));
+        member.queue(formation);
+        let mut restored: Member =
+            serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
         assert_eq!(
-            split_members(members),
-            vec![([1; 16], 10), ([3; 16], 12), ([5; 16], 14)]
+            restored.orders,
+            [Some(ArmyOrder::Shield(true)), Some(formation), None]
+        );
+        restored.queue(ArmyOrder::Remount);
+        assert_eq!(
+            restored.orders,
+            [
+                Some(ArmyOrder::Shield(true)),
+                Some(ArmyOrder::Remount),
+                None
+            ]
         );
     }
 }

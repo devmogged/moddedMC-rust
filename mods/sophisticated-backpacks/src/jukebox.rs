@@ -522,43 +522,99 @@ impl Jukebox {
     }
 }
 
-/// The physical carrier of a playing upgrade, independent of the menu and
-/// the inventory slot from which it was opened.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct CarriedAnchor {
-    owner: Owner,
-    root: (u64, u8),
+enum Location {
+    Carried(Owner),
+    Placed(crate::placed_transfer::Session),
 }
 
-impl CarriedAnchor {
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PlaybackAnchor {
+    location: Location,
+    root: (u64, u8),
+    link: Option<crate::linked::View>,
+}
+
+impl PlaybackAnchor {
     fn from_context(context: Context) -> Self {
         Self {
-            owner: context.owner,
+            location: context
+                .placed
+                .map_or(Location::Carried(context.owner), Location::Placed),
             root: context.root(),
+            link: context.link,
         }
     }
 
     fn storage_present(self, store: &Store, bag: u64) -> bool {
         let (root, tier) = self.root;
-        store.root_lockout(root, tier).is_none()
-            && store.bags.get(&root).is_some_and(|b| b.tier == tier)
-            && store.group_view(root, tier).is_none()
-            && (root == bag
-                || inception::upgrade_bags(&inception::members(store, root)).any(|id| id == bag))
+        let physical = match self.location {
+            Location::Carried(_) => {
+                store.root_lockout(root, tier).is_none()
+                    && store.bags.get(&root).is_some_and(|bag| bag.tier == tier)
+            }
+            Location::Placed(cell) => store.placed.get(&root).is_some_and(|carrier| {
+                carrier.position == cell.position
+                    && super::single_bag(&carrier.stack) == Some(self.root)
+            }),
+        };
+        physical
+            && store.group_view(root, tier) == self.link
+            && (self.link.map_or(root, |view| view.canonical) == bag
+                || self.link.is_none()
+                    && inception::upgrade_bags(&inception::members(store, root))
+                        .any(|id| id == bag))
     }
 
-    fn carrier_present(self, entity: Entity<'_>) -> bool {
+    fn carrier_present(self, entity: Entity<'_>, owner: Owner) -> bool {
         let Some(host) = HOST.get() else { return false };
-        self.owner.matches(entity)
+        owner.matches(entity)
             && entity.flags() & ENTITY_ALIVE != 0
             && host.mobs.game_mode(entity) != Some(3)
             && has_bag(entity, self.root.0, self.root.1)
+    }
+
+    fn present(self, world: World<'_>, store: &Store) -> bool {
+        let Some(host) = HOST.get() else { return false };
+        match self.location {
+            Location::Carried(owner) => host
+                .entities
+                .with_entity(world, owner.entity, |entity| {
+                    self.carrier_present(entity, owner)
+                        && super::has_unique_loaded_carrier(world, entity, self.root.0, self.root.1)
+                })
+                .unwrap_or(false),
+            Location::Placed(cell) => {
+                crate::placed_transfer::live_session(world, store, self.root.0, self.root.1, cell)
+            }
+        }
+    }
+
+    fn emitter(self, world: World<'_>) -> Option<i32> {
+        match self.location {
+            Location::Carried(owner) => Some(owner.entity),
+            Location::Placed(cell) => {
+                let position = cell.position.map(|part| f64::from(part) + 0.5);
+                moddedmc_api::stacks::require_displays().ok()?.spawn_item(
+                    world,
+                    &super::marker("minecraft:paper")?,
+                    &moddedmc_api::abi::ItemDisplay {
+                        position,
+                        scale: 0.0,
+                        rotation: [0.0, 0.0, 0.0, 1.0],
+                        context: 0,
+                        interpolation: 0,
+                    },
+                )
+            }
+        }
     }
 }
 
 #[derive(Clone)]
 struct Session {
-    anchor: CarriedAnchor,
+    anchor: PlaybackAnchor,
+    emitter: i32,
     song: Song,
     index: usize,
     until: u64,
@@ -572,12 +628,14 @@ static SESSIONS: LazyLock<Mutex<HashMap<SessionKey, Session>>> =
 fn retired_sessions(
     sessions: &HashMap<SessionKey, Session>,
     key: SessionKey,
-    owner_uuid: [u8; 16],
+    location: Location,
 ) -> Option<Vec<SessionKey>> {
     let mut retired = Vec::new();
     for (other, session) in sessions {
         if other.0 != key.0 && other.1 == key.1 && other.2 == key.2 {
-            if session.anchor.owner.uuid != owner_uuid {
+            if !matches!((session.anchor.location, location),
+                (Location::Carried(previous), Location::Carried(current)) if previous.uuid == current.uuid)
+            {
                 return None;
             }
             retired.push(*other);
@@ -610,20 +668,14 @@ impl Session {
                 == Some(&self.song)
     }
 
-    fn owner_present(&self, world: World<'_>) -> bool {
-        let Some(host) = HOST.get() else { return false };
-        host.entities
-            .with_entity(world, self.anchor.owner.entity, |entity| {
-                self.anchor.carrier_present(entity)
-            })
-            .unwrap_or(false)
-    }
-
     fn keep_alive_admitted(&self, world: World<'_>) -> bool {
         let Some(host) = HOST.get() else { return false };
+        let Location::Carried(owner) = self.anchor.location else {
+            return true;
+        };
         host.entities
-            .with_entity(world, self.anchor.owner.entity, |entity| {
-                self.anchor.owner.matches(entity)
+            .with_entity(world, owner.entity, |entity| {
+                owner.matches(entity)
                     && super::nerfs::jukebox_keep_alive(
                         entity,
                         self.anchor.root.0,
@@ -633,42 +685,59 @@ impl Session {
             .unwrap_or(false)
     }
 
-    fn silence(&self, world: World<'_>) {
+    fn stop_sound(&self, world: World<'_>) {
         if let Some(host) = HOST.get() {
-            host.entities
-                .with_entity(world, self.anchor.owner.entity, |entity| {
-                    if self.anchor.owner.matches(entity) {
-                        host.effects
-                            .stop_entity_audio(world, entity.id(), &self.song.sound);
-                    }
-                });
+            host.effects
+                .stop_entity_audio(world, self.emitter, &self.song.sound);
+        }
+    }
+
+    fn silence(&self, world: World<'_>) {
+        self.stop_sound(world);
+        if matches!(self.anchor.location, Location::Placed(_))
+            && let Ok(displays) = moddedmc_api::stacks::require_displays()
+        {
+            displays.remove(world, self.emitter);
         }
     }
 
     fn note(&self, world: World<'_>) {
         if let Some(host) = HOST.get() {
-            host.entities
-                .with_entity(world, self.anchor.owner.entity, |entity| {
-                    if !self.anchor.owner.matches(entity)
-                        || entity
-                            .player_inventory_stack(38)
-                            .as_deref()
-                            .and_then(super::single_bag)
-                            != Some(self.anchor.root)
-                    {
-                        return;
-                    }
-                    if let Some(view) = entity.view() {
-                        host.effects.particles(
-                            world,
-                            "minecraft:note",
-                            note_position(view.position, view.body_yaw),
-                            [0.12, 0.08, 0.12],
-                            0.0,
-                            1,
-                        );
-                    }
-                });
+            let Location::Carried(owner) = self.anchor.location else {
+                if let Location::Placed(cell) = self.anchor.location {
+                    let [x, y, z] = cell.position.map(f64::from);
+                    host.effects.particles(
+                        world,
+                        "minecraft:note",
+                        [x + 0.5, y + 1.15, z + 0.5],
+                        [0.0; 3],
+                        0.0,
+                        1,
+                    );
+                }
+                return;
+            };
+            host.entities.with_entity(world, owner.entity, |entity| {
+                if !owner.matches(entity)
+                    || entity
+                        .player_inventory_stack(38)
+                        .as_deref()
+                        .and_then(super::single_bag)
+                        != Some(self.anchor.root)
+                {
+                    return;
+                }
+                if let Some(view) = entity.view() {
+                    host.effects.particles(
+                        world,
+                        "minecraft:note",
+                        note_position(view.position, view.body_yaw),
+                        [0.12, 0.08, 0.12],
+                        0.0,
+                        1,
+                    );
+                }
+            });
         }
     }
 }
@@ -702,20 +771,18 @@ pub(super) fn transport(
     let (Some(slot), Ok(mut sessions)) = (context.jukebox_slot(), SESSIONS.lock()) else {
         return false;
     };
-    // shortcut: placed playback needs a placed menu and a stoppable,
-    // position-anchored record sound in the host. Do not substitute a sound
-    // following the player who happens to open the block.
-    let key = (world.id(), context.bag, slot);
-    let anchor = CarriedAnchor::from_context(context);
-    if !store.valid_context(context)
-        || !anchor.storage_present(store, context.bag)
-        || !anchor.carrier_present(entity)
+    let key = (world.id(), store.canonical(context.bag), slot);
+    let anchor = PlaybackAnchor::from_context(context);
+    if !context.owner.matches(entity)
+        || !store.live_context(world, context)
+        || !anchor.storage_present(store, key.1)
+        || !anchor.present(world, store)
     {
         return false;
     }
     // The old dimension may not be ticking. Retire its session only after
     // a successful transition by the same verified carrier owner.
-    let Some(retired) = retired_sessions(&sessions, key, anchor.owner.uuid) else {
+    let Some(retired) = retired_sessions(&sessions, key, anchor.location) else {
         return false;
     };
     if !retired.is_empty() && matches!(control, Control::Next | Control::Previous) {
@@ -732,7 +799,7 @@ pub(super) fn transport(
 
 fn transition(
     world: World<'_>,
-    anchor: CarriedAnchor,
+    anchor: PlaybackAnchor,
     store: &mut Store,
     control: Control,
     now: u64,
@@ -806,7 +873,7 @@ fn transition(
         sessions.iter().any(|(other, s)| {
             *other != key
                 && other.0 == world.id()
-                && s.anchor.owner == anchor.owner
+                && s.anchor.location == anchor.location
                 && s.song.sound == song.sound
         })
     }) {
@@ -823,16 +890,29 @@ fn transition(
         return false;
     }
     if let Some(song) = new_song {
-        if !host.effects.start_entity_audio(
-            world,
-            anchor.owner.entity,
-            &song.sound,
-            SOUND_RECORDS,
-            2.0,
-            1.0,
-            song.ticks,
-            false,
-        ) {
+        let emitter = current
+            .as_ref()
+            .map(|session| session.emitter)
+            .or_else(|| anchor.emitter(world));
+        if emitter.is_none_or(|emitter| {
+            !host.effects.start_entity_audio(
+                world,
+                emitter,
+                &song.sound,
+                SOUND_RECORDS,
+                2.0,
+                1.0,
+                song.ticks,
+                false,
+            )
+        }) {
+            if current.is_none()
+                && matches!(anchor.location, Location::Placed(_))
+                && let (Some(emitter), Ok(displays)) =
+                    (emitter, moddedmc_api::stacks::require_displays())
+            {
+                displays.remove(world, emitter);
+            }
             if let Some(raw) = upgrade(store, key) {
                 *raw = previous;
             }
@@ -842,12 +922,13 @@ fn transition(
         if let Some(old) = current
             && old.song.sound != song.sound
         {
-            old.silence(world);
+            old.stop_sound(world);
         }
         sessions.insert(
             key,
             Session {
                 anchor,
+                emitter: emitter.expect("successful playback has an emitter"),
                 index: state.active.expect("start selects a disc"),
                 until: now.saturating_add(u64::from(song.ticks)),
                 last_keep_alive: now,
@@ -890,7 +971,8 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         let Some(session) = sessions.get(&key).cloned() else {
             continue;
         };
-        let valid = session.anchor.storage_present(&store, key.1) && session.owner_present(world);
+        let valid =
+            session.anchor.storage_present(&store, key.1) && session.anchor.present(world, &store);
         let state = upgrade(&mut store, key).and_then(|raw| Jukebox::load(raw));
         let matches = state.as_ref().is_some_and(|state| session.matches(state));
         let admitted = valid && matches && session.keep_alive_admitted(world);
@@ -945,13 +1027,14 @@ mod tests {
         with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), id).unwrap()
     }
 
-    fn anchor(root: u64, tier: u8) -> CarriedAnchor {
-        CarriedAnchor {
-            owner: Owner {
+    fn anchor(root: u64, tier: u8) -> PlaybackAnchor {
+        PlaybackAnchor {
+            location: Location::Carried(Owner {
                 entity: 11,
                 uuid: [1; 16],
-            },
+            }),
             root: (root, tier),
+            link: None,
         }
     }
 
@@ -1116,13 +1199,8 @@ mod tests {
         let (_, mut state) = playlist();
         let track = state.start(0).unwrap();
         let session = Session {
-            anchor: CarriedAnchor {
-                owner: Owner {
-                    entity: 11,
-                    uuid: [1; 16],
-                },
-                root: (7, 0),
-            },
+            anchor: anchor(7, 0),
+            emitter: 11,
             song: track,
             index: 0,
             until: 100,
@@ -1135,15 +1213,16 @@ mod tests {
         assert!(session.matches(&state));
         let key = (1, 7, 0);
         let sessions = HashMap::from([(key, session.clone())]);
+        let other = Location::Carried(Owner {
+            entity: 12,
+            uuid: [2; 16],
+        });
         assert_eq!(
-            retired_sessions(&sessions, (2, 7, 0), [1; 16]),
+            retired_sessions(&sessions, (2, 7, 0), session.anchor.location),
             Some(vec![key])
         );
-        assert!(retired_sessions(&sessions, (2, 7, 0), [2; 16]).is_none());
-        assert_eq!(
-            retired_sessions(&sessions, (2, 8, 0), [2; 16]),
-            Some(vec![])
-        );
+        assert!(retired_sessions(&sessions, (2, 7, 0), other).is_none());
+        assert_eq!(retired_sessions(&sessions, (2, 8, 0), other), Some(vec![]));
         let mut slots = state.discs.clone();
         slots[0] = marker("minecraft:music_disc_stal");
         assert!(state.replace_discs(&slots));

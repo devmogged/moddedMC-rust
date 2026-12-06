@@ -4,7 +4,7 @@ use crate::{
     ammo::AmmoStock,
     cannons, cargo,
     construction::{self, HullChoice},
-    ship::{TYPES, WOODS, profile},
+    ship::{Ship, TYPES, WOODS, profile},
 };
 use moddedmc_api::{
     Menu, MenuButton, Player, Pos, RegistrationError, Registry,
@@ -52,12 +52,24 @@ struct BuildJob {
     kind: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     addon_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    geometry: Option<crate::ship::HullGeometry>,
     wood: usize,
     site: [i32; 3],
     remaining: u32,
     #[serde(default)]
     elapsed: u32,
     uuid: [u8; 16],
+}
+
+impl BuildJob {
+    fn ship(&self) -> Option<crate::Ship> {
+        let mut ship = crate::Ship::new(self.wood, self.kind, 0.)?;
+        ship.addon_id.clone_from(&self.addon_id);
+        ship.geometry.clone_from(&self.geometry);
+        ship.sail_health = Some(ship.max_sail_hp());
+        ship.valid().then_some(ship)
+    }
 }
 
 type Compound = HashMap<String, fastnbt::Value>;
@@ -74,6 +86,10 @@ fn job(snapshot: &EntitySnapshot) -> Option<(Compound, Option<BuildJob>)> {
                 .addon_id
                 .as_deref()
                 .is_none_or(construction::addon_id_valid)
+                || build
+                    .geometry
+                    .as_ref()
+                    .is_some_and(|geometry| build.addon_id.is_none() || !geometry.valid())
             {
                 return None;
             }
@@ -508,7 +524,7 @@ fn service_quote(
             let hull = (!matches!(operation, Service::Sail))
                 .then(|| hull_repair(ship.health, ship.saved_hull_max()))
                 .flatten();
-            let missing = crate::damage::sail_max_health(ship.kind) - ship.sail_hp();
+            let missing = ship.max_sail_hp() - ship.sail_hp();
             let sails = !matches!(operation, Service::Hull) && missing > 0.;
             if hull.is_none() && !sails {
                 return None;
@@ -570,7 +586,7 @@ fn apply_service(ship: &mut crate::Ship, operation: Service) -> Option<()> {
                 ship.hull_damage = Some(0.);
             }
             if !matches!(operation, Service::Hull) {
-                ship.sail_health = Some(crate::damage::sail_max_health(ship.kind));
+                ship.sail_health = Some(ship.max_sail_hp());
             }
         }
         Service::Upgrade { index, install } => {
@@ -745,7 +761,7 @@ fn rename_at_yard(
             return None;
         }
         let view = actor.view()?;
-        hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
+        hull_distance(ship.hull_parts(), view.position, view.yaw, center(yard))?;
         ship.custom_name = name;
         let after = serde_json::to_vec(&ship).ok()?;
         if !api.transactions.compare_with_block(
@@ -810,7 +826,7 @@ fn start_service(
         let before = api.actors.data(actor)?;
         let mut ship = service_target(&before, false)?;
         let view = actor.view()?;
-        hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
+        hull_distance(ship.hull_parts(), view.position, view.yaw, center(yard))?;
         ship.refresh_hull(&crate::config::get());
         let stock = construction::snapshot(rider)?;
         let mut costs = Costs::new();
@@ -1242,11 +1258,13 @@ fn start_build(
     } else {
         crate::supplies::plan(rider, &costs)?
     };
-    let site = crate::water_site::find(world, yard, hull.kind, None)?;
+    let ship = construction::ship_for_build(wood, &hull)?;
+    let site = crate::water_site::find(world, yard, &ship, None)?;
     let pending = BuildJob {
         wood,
         kind: hull.kind,
         addon_id: hull.addon_id,
+        geometry: ship.geometry,
         site: [site.x, site.y, site.z],
         remaining: if creative { 0 } else { ticks },
         elapsed: 0,
@@ -1329,7 +1347,8 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
     let previous =
         (x.abs_diff(yard.x) <= 24 && z.abs_diff(yard.z) <= 24 && y.abs_diff(yard.y) <= 4)
             .then_some(Pos { x, y, z });
-    let site = crate::water_site::find(world, yard, build.kind, previous);
+    let mut ship = build.ship()?;
+    let site = crate::water_site::find(world, yard, &ship, previous);
     let Some(site) = site else {
         // Keep the paid job; retry when the harbour is clear again.
         build.remaining = 100;
@@ -1342,9 +1361,8 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
     let yaw = (-f64::from(site.x - yard.x))
         .atan2(f64::from(site.z - yard.z))
         .to_degrees() as f32;
-    let mut ship = crate::Ship::new(build.wood, build.kind, yaw)?;
-    ship.addon_id = build.addon_id;
-    let pr = profile(build.kind)?;
+    ship.yaw = yaw;
+    let width = ship.physical_carrier_width() as f32;
     let data = serde_json::to_vec(&ship).ok()?;
     let replacement = job_image(fields, None)?;
     let position = [
@@ -1360,8 +1378,8 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
         &Spawn {
             uuid: build.uuid,
             position,
-            width: pr.width,
-            height: 1.5,
+            width,
+            height: crate::boat_physics::HEIGHT as f32,
             physics: false,
             data: &data,
         },
@@ -1597,13 +1615,13 @@ pub(crate) fn hull_parts(kind: usize) -> &'static [[f64; 5]] {
     }
 }
 
-fn hull_distance(kind: usize, ship: [f64; 3], yaw: f32, center: [f64; 3]) -> Option<f64> {
+fn hull_distance(parts: &[[f64; 5]], ship: [f64; 3], yaw: f32, center: [f64; 3]) -> Option<f64> {
     if !yaw.is_finite() || !ship.iter().chain(&center).all(|v| v.is_finite()) {
         return None;
     }
     let angle = f64::from(yaw).to_radians();
     let (sin, cos) = angle.sin_cos();
-    hull_parts(kind)
+    parts
         .iter()
         .filter_map(|&[fore, vertical, lateral, width, height]| {
             let p = [
@@ -1685,11 +1703,12 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
     let center = center(yard);
     // Expand the query to cover a hull whose stern/bow is in range but whose
     // stock interaction carrier is not. Check exact actor UUID in this world.
-    let candidates = api.entities.entities_in(
+    let candidates = api.entities.entities_matching(
         world,
         center.map(|v| v - 25.),
         center.map(|v| v + 25.),
         except,
+        0,
     );
     let mut working = false;
     let mut ships: Vec<_> = candidates
@@ -1720,7 +1739,8 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
                     if !saved.valid() {
                         return None;
                     }
-                    let distance = hull_distance(kind, view.position, view.yaw, center)?;
+                    let distance =
+                        hull_distance(saved.hull_parts(), view.position, view.yaw, center)?;
                     let capacity = profile(kind)?.cannons;
                     let mut guns = cannons(ship)?;
                     if !guns.normalize(capacity) {
@@ -1992,7 +2012,16 @@ fn construction_preview(
         buttons.push(MenuButton {
             label: format!("{name} water site"),
             tooltip: "Inspect loaded water, overhead air and observed vessels.".into(),
-            action: quote_action(yard, incarnation, dimension, WOODS.len() + kind),
+            action: if let Some(id) = &hull.addon_id {
+                construction_action(
+                    yard,
+                    incarnation,
+                    dimension,
+                    format!("v{wood}.{}", hex(id.as_bytes())),
+                )
+            } else {
+                quote_action(yard, incarnation, dimension, WOODS.len() + kind)
+            },
         });
     }
     player.show_menu(&Menu {
@@ -2483,8 +2512,27 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Consume
 }
 
+fn show_water_site(
+    player: &Player<'_>,
+    world: World<'_>,
+    yard: Pos,
+    name: &str,
+    ship: &Ship,
+    except: i32,
+) {
+    player.show_menu(&Menu {
+        title: "Water site preview".into(),
+        body: crate::water_site::preview(world, yard, name, ship, except),
+        buttons: vec![MenuButton {
+            label: "Close".into(),
+            tooltip: String::new(),
+            action: "smallships:dockyard/close".into(),
+        }],
+    });
+}
+
 fn parse_addon_action(direction: &str) -> Option<(usize, String)> {
-    let (wood, encoded) = direction.strip_prefix('a')?.split_once('.')?;
+    let (wood, encoded) = direction.strip_prefix(['a', 'v'])?.split_once('.')?;
     let wood: usize = wood.parse().ok()?;
     if wood >= WOODS.len()
         || encoded.len() > 160
@@ -2550,6 +2598,7 @@ pub fn click(player: Player<'_>, action: &str) {
     } else {
         None
     };
+    let addon_preview = direction.starts_with('v');
     let addon_build = parse_addon_action(direction);
     let direction = if addon_build.is_some() {
         ADDON_BUILD_ACTION
@@ -2717,6 +2766,17 @@ pub fn click(player: Player<'_>, action: &str) {
                     },
                 ))
             };
+            if addon_preview {
+                if let Some((wood, hull)) = selection
+                    && construction::buildable(&hull)
+                    && let Some(ship) = construction::ship_for_build(wood, &hull)
+                {
+                    show_water_site(&player, world, yard, hull.name(), &ship, rider.id());
+                } else {
+                    player.action_bar("Water site preview unavailable.");
+                }
+                return;
+            }
             let result = selection
                 .and_then(|(wood, hull)| start_build(world, rider, yard, incarnation, wood, hull));
             player.action_bar(if result.is_some() {
@@ -2729,20 +2789,10 @@ pub fn click(player: Player<'_>, action: &str) {
         if direction >= 2 {
             let selection = (direction - 2) as usize;
             if selection >= WOODS.len() {
-                player.show_menu(&Menu {
-                    title: "Water site preview".into(),
-                    body: crate::water_site::preview(
-                        world,
-                        yard,
-                        selection - WOODS.len(),
-                        rider.id(),
-                    ),
-                    buttons: vec![MenuButton {
-                        label: "Close".into(),
-                        tooltip: String::new(),
-                        action: "smallships:dockyard/close".into(),
-                    }],
-                });
+                let kind = selection - WOODS.len();
+                if let Some(ship) = Ship::new(0, kind, 0.) {
+                    show_water_site(&player, world, yard, TYPES[kind], &ship, rider.id());
+                }
                 return;
             }
             construction_preview(&player, world, rider, yard, incarnation, selection);
@@ -2806,6 +2856,11 @@ mod tests {
         let build = BuildJob {
             kind: 1,
             addon_id: Some("addon:longship".into()),
+            geometry: Some(crate::ship::HullGeometry {
+                carrier_width: 1.75,
+                hull_parts: vec![[0., -2., 0., 1., 3.]],
+                mast_parts: vec![[0., 0., 0., 0.2, 3.]],
+            }),
             wood: 4,
             site: [2, 64, -3],
             remaining: 123,
@@ -2825,6 +2880,11 @@ mod tests {
         assert_eq!(restored.uuid, build.uuid);
         assert_eq!(restored.kind, build.kind);
         assert_eq!(restored.addon_id, build.addon_id);
+        assert_eq!(restored.geometry, build.geometry);
+        let ship = restored.ship().unwrap();
+        assert_eq!(ship.physical_carrier_width(), 1.75);
+        assert_eq!(ship.hull_parts(), [[0., -2., 0., 1., 3.]]);
+        assert_eq!(ship.max_sail_hp(), 100.);
         assert_eq!(
             parse_addon_action(&format!("a4.{}", hex(b"addon:longship"))),
             Some((4, "addon:longship".into()))
@@ -2893,11 +2953,11 @@ mod tests {
     fn selection_uses_the_hull_instead_of_its_center() {
         let yard = [0., 0., 0.];
         // A galleon's bow enters the search volume while its center does not.
-        assert!(hull_distance(6, [0., 0., -22.], 0., yard).is_some());
-        assert!(hull_distance(6, [0., 0., -22.], 90., yard).is_none());
-        assert!(hull_distance(6, [0., 0., -30.], 0., yard).is_none());
+        assert!(hull_distance(hull_parts(6), [0., 0., -22.], 0., yard).is_some());
+        assert!(hull_distance(hull_parts(6), [0., 0., -22.], 90., yard).is_none());
+        assert!(hull_distance(hull_parts(6), [0., 0., -30.], 0., yard).is_none());
         for kind in 0..7 {
-            assert!(hull_distance(kind, yard, 0., yard).is_some());
+            assert!(hull_distance(hull_parts(kind), yard, 0., yard).is_some());
         }
     }
 
@@ -3041,7 +3101,7 @@ mod tests {
         assert_eq!(ship.hull_damage, Some(0.));
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
-        assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+        assert_eq!(ship.sail_hp(), ship.max_sail_hp());
     }
 
     #[test]
@@ -3078,7 +3138,7 @@ mod tests {
         let max = ship.saved_hull_max();
         ship.health = max - 11.;
         ship.hull_damage = Some(11.);
-        ship.sail_health = Some(crate::damage::sail_max_health(ship.kind) - 6.);
+        ship.sail_health = Some(ship.max_sail_hp() - 6.);
         let stock = HashMap::from([
             (format!("minecraft:{}_planks", WOODS[ship.wood]), 8),
             ("minecraft:iron_nugget".into(), 2),
@@ -3094,7 +3154,7 @@ mod tests {
         apply_service(&mut ship, Service::RepairBoth).unwrap();
         assert_eq!(ship.health, max);
         assert_eq!(ship.hull_damage, Some(0.));
-        assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+        assert_eq!(ship.sail_hp(), ship.max_sail_hp());
     }
 
     #[test]

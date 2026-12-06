@@ -25,6 +25,7 @@ struct Identity {
 struct Request {
     identity: Identity,
     periodic: bool,
+    groups: bool,
     supply_visit: bool,
 }
 
@@ -32,6 +33,20 @@ static REQUESTS: LazyLock<Mutex<HashMap<usize, BTreeMap<i32, Request>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) fn enqueue(world: World<'_>, mob: Entity<'_>, state: &Recruit, periodic: bool) {
+    enqueue_action(world, mob, state, periodic, false);
+}
+
+pub(crate) fn enqueue_groups(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
+    enqueue_action(world, mob, state, false, true);
+}
+
+fn enqueue_action(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    periodic: bool,
+    groups: bool,
+) {
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
         return;
     };
@@ -47,17 +62,20 @@ pub(crate) fn enqueue(world: World<'_>, mob: Entity<'_>, state: &Recruit, period
     let request = requests.entry(mob.id()).or_insert(Request {
         identity,
         periodic: false,
+        groups: false,
         supply_visit: false,
     });
     if request.identity != identity {
         *request = Request {
             identity,
             periodic: false,
+            groups: false,
             supply_visit: false,
         };
     }
     request.periodic |= periodic;
-    request.supply_visit |= !periodic;
+    request.groups |= groups;
+    request.supply_visit |= !periodic && !groups;
 }
 
 pub(crate) fn tick(world: World<'_>) {
@@ -75,6 +93,9 @@ pub(crate) fn tick(world: World<'_>) {
         let _ = entities.with_entity(world, id, |mob| {
             if mobs.uuid(mob) != Some(request.identity.uuid) || mob.flags() & ENTITY_ALIVE == 0 {
                 return;
+            }
+            if request.groups {
+                crate::groups::reconcile(world, mob);
             }
             let Some(state) = ai::state(mob).filter(|state| {
                 state.owner == request.identity.owner

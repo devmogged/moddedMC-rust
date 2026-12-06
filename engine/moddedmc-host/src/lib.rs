@@ -227,7 +227,7 @@ pub struct Staging<'a> {
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
     native_minecarts: Vec<native_minecarts::Registration>,
-    private_container: Option<abi::PrivateContainerCallback>,
+    private_container: Option<private_container::Registration>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,
@@ -339,10 +339,15 @@ pub fn attach(server: &Arc<Server>) {
     console::register_reload_command(server);
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
     let _ = pumpkin_core::world::install_durable_entity_pending_hook(saved_data::drop_pending);
+    let _ = pumpkin_core::world::install_player_break_hook(
+        content::has_player_break_output,
+        content::player_break_output,
+    );
     let _ = pumpkin_core::world::install_protected_cell_hook(
         content::protected_cell,
         content::protected_break,
     );
+    let _ = pumpkin_core::world::install_protected_break_context(content::protected_break_context);
     companion::attach(server, HAS_MODS.load(Ordering::Relaxed));
     player_actions::attach(server);
     interaction::attach_pre_mine(server);
@@ -477,6 +482,11 @@ pub fn attach(server: &Arc<Server>) {
     );
     pm.register_blocking::<PlayerInteractEntityEvent, _>(
         Arc::new(mob_ai::UseMobHandler),
+        EventPriority::Normal,
+        None,
+    );
+    pm.register_blocking::<PlayerInteractEntityEvent, _>(
+        Arc::new(native_minecarts::UseCart),
         EventPriority::Normal,
         None,
     );
@@ -682,6 +692,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             if server.tick_rate_manager.runs_game_elements() {
                 containers::tick_chest_viewers();
                 inventory_menu::openers::tick();
+                native_minecarts::tick();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);

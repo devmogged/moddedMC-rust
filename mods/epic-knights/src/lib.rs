@@ -335,6 +335,10 @@ fn ranged_components(durability: i32, pull_ticks: i32, speed: f32) -> HashMap<St
     HashMap::from([
         ("minecraft:max_damage".into(), Value::Int(durability)),
         ("minecraft:max_stack_size".into(), Value::Int(1)),
+        (
+            "minecraft:custom_data".into(),
+            map([("moddedmc:draw_ticks", Value::Int(pull_ticks))]),
+        ),
         // ModItemsProvider.java:185,194 does not register either weapon as fuel.
         ("!minecraft:cooking_fuel".into(), map([])),
         (
@@ -1205,6 +1209,15 @@ mod weapon_release_tests;
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn ranged_defaults_publish_configured_draw_ticks() {
+        let components = ranged_components(500, 65, 4.3);
+        let Value::Compound(data) = &components["minecraft:custom_data"] else {
+            panic!("missing draw profile");
+        };
+        assert_eq!(data.get("moddedmc:draw_ticks"), Some(&Value::Int(65)));
+    }
 
     #[test]
     fn jousting_armor_has_release_display_names() {

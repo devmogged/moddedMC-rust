@@ -524,6 +524,8 @@ impl Route {
         lead: &TrackEdge,
         offset: f64,
         red: &[(&TrackEdge, f64)],
+        buffers: &[((), &TrackEdge, f64)],
+        buffer_room: f64,
     ) -> Option<(f64, f64, f64)> {
         let mut travelled = 0.0;
         let mut limit = f64::INFINITY;
@@ -546,6 +548,13 @@ impl Route {
             for &(red_edge, red_offset) in red {
                 if std::ptr::eq(edge, red_edge) && (start..=end).contains(&red_offset) {
                     limit = limit.min((travelled + red_offset - start - SIGNAL_CLEARANCE).max(0.0));
+                }
+            }
+            for &(_, buffer_edge, buffer_offset) in buffers {
+                if std::ptr::eq(edge, buffer_edge)
+                    && (start..=end + buffer_room).contains(&buffer_offset)
+                {
+                    limit = limit.min((travelled + buffer_offset - start - buffer_room).max(0.0));
                 }
             }
             travelled += end - start;
@@ -666,7 +675,8 @@ impl ScheduleRunner {
                 }
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
                 let route = Route::new(graph, wheel, edge, offset)?;
-                let (length, _, _) = route.distances(graph, leading, wheel.offset(), &[])?;
+                let (length, _, _) =
+                    route.distances(graph, leading, wheel.offset(), &[], &[], 0.0)?;
                 Some((length, candidate))
             })
             .min_by(|(a, first), (b, second)| {
@@ -785,7 +795,15 @@ impl ScheduleRunner {
             return (false, false);
         };
         let red = signals.blocking(graph, train.id, true);
-        let Some((left, red, turn)) = route.distances(graph, edge, wheel.offset(), &red) else {
+        let buffers = super::buffer::points(world, network, graph);
+        let Some((left, red, turn)) = route.distances(
+            graph,
+            edge,
+            wheel.offset(),
+            &red,
+            &buffers,
+            train.buffer_room(true),
+        ) else {
             self.route = None;
             self.speed = 0.0;
             return (false, false);

@@ -91,6 +91,7 @@ impl Spout {
         };
         let recipes = crate::processing_recipes::current();
         if !matches!(id, "minecraft:bucket" | "minecraft:glass_bottle")
+            && !super::item_fluid::supported(&item.item)
             && !recipes
                 .as_ref()
                 .is_some_and(|recipes| recipes.can_fill(&item.item))
@@ -106,9 +107,18 @@ impl Spout {
         let Some(fluid) = tank.fluid() else {
             return Hold;
         };
-        let Some((amount, output)) = recipes
-            .as_ref()
-            .and_then(|recipes| recipes.fill(&item.item, fluid))
+        let Some((amount, output)) = super::item_fluid::fill(&item.item, fluid)
+            .map(|(amount, output)| {
+                (
+                    amount,
+                    crate::processing_recipes::FillingResult::Item(output),
+                )
+            })
+            .or_else(|| {
+                recipes
+                    .as_ref()
+                    .and_then(|recipes| recipes.fill(&item.item, fluid))
+            })
             .or_else(|| {
                 filled_container(id, fluid).map(|(amount, output)| {
                     (

@@ -3,20 +3,36 @@ use crate::{
     block_output::archive_edit,
     content,
     menu_checkpoint::{
-        self,
+        self, DropPlan,
         transfer::{
             Edit, Storage, Target, Transfer,
             block::wait,
             entity::{self, LiveEntityStorage},
-            player::{PlayerStorage, potion_image, write_potion_image},
+            player::{
+                PlayerStorage, consumption_image, potion_image, vitals_image, write_potion_image,
+            },
         },
     },
     saved_data::{self, TransferOutcome},
 };
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
-use pumpkin_core::{entity::EntityBase, world::World};
-use pumpkin_data::item_stack::ItemStack;
-use pumpkin_nbt::Nbt;
+use pumpkin_core::{
+    entity::{
+        EntityBase,
+        interaction::InteractionEntity,
+        living::{ConsumptionFeedback, LivingEntity},
+        mob::zombie::zombie_villager::ZombieVillagerEntity,
+        projectile::splash_potion::SplashPotionEntity,
+        r#type::load_entity_from_nbt,
+    },
+    item::potion::PotionContents,
+    world::{DURABLE_ENTITY_MARKER, World},
+};
+use pumpkin_data::{
+    data_component_impl::FoodImpl, effect::StatusEffect, item::Item, item_stack::ItemStack,
+};
+use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_util::math::vector3::Vector3;
 use uuid::Uuid;
 
 pub unsafe extern "C" fn finish(
@@ -25,6 +41,52 @@ pub unsafe extern "C" fn finish(
     stack: Str,
     creative: bool,
     archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: this entry point forwards the original call's borrowed inputs.
+    unsafe { finish_inner(raw_world, raw, stack, creative, archive, true) }
+}
+
+pub unsafe extern "C" fn finish_consumable(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    creative: bool,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: this entry point forwards the original call's borrowed inputs.
+    unsafe { finish_inner(raw_world, raw, stack, creative, archive, false) }
+}
+
+pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -> bool {
+    let Some((duration, remainder)) = crate::stacks::read_stack(stack).as_ref().and_then(|stack| {
+        if stack.item == &Item::SPLASH_POTION && stack.item_count == 1 {
+            Some((1, ItemStack::EMPTY.clone()))
+        } else {
+            LivingEntity::checkpointed_consumable_info(stack)
+        }
+    }) else {
+        return false;
+    };
+    if ticks.is_null() {
+        return false;
+    }
+    let remainder = remainder
+        .to_nbt()
+        .map_or_default(|saved| Nbt::from(saved).write_canonical());
+    // SAFETY: the caller provides a writable duration output for this call.
+    unsafe { ticks.write(duration) };
+    // SAFETY: the sink is borrowed and the remainder lives through the call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&remainder)) };
+    true
+}
+
+unsafe fn finish_inner(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    creative: bool,
+    archive: *const abi::OutputArchiveEdit,
+    potion_only: bool,
 ) -> bool {
     if stack.len == 0
         || stack.ptr.is_null()
@@ -70,13 +132,105 @@ pub unsafe extern "C" fn finish(
         };
         Some(edit)
     };
-    if commit_potion(world, base, &stack, creative, archive).is_none() {
-        return false;
+    if !potion_only && stack.item == &Item::SPLASH_POTION {
+        return commit_native_use(
+            world,
+            base,
+            stack,
+            creative,
+            archive,
+            SplashPotionEntity::fixed_impact_record,
+        )
+        .is_some();
     }
+    if !potion_only
+        && stack.item == &Item::GOLDEN_APPLE
+        && let Some(villager) = base.cast_any().downcast_ref::<ZombieVillagerEntity>()
+    {
+        return villager.can_cure()
+            && commit_native_use(
+                world,
+                base,
+                stack,
+                creative,
+                archive,
+                InteractionEntity::queued_consumption_record,
+            )
+            .is_some();
+    }
+    if !potion_only
+        && (needs_native_damage(base, &stack) || LivingEntity::consumable_uses_world(&stack))
+    {
+        if let (Some(player), Some(food)) =
+            (base.get_player(), stack.get_data_component::<FoodImpl>())
+            && !player.can_eat(food.can_always_eat)
+        {
+            return false;
+        }
+        return commit_native_use(
+            world,
+            base,
+            stack,
+            creative,
+            archive,
+            InteractionEntity::queued_consumption_record,
+        )
+        .is_some();
+    }
+    let Some(feedback) = commit_potion(world, base, &stack, creative, archive, potion_only) else {
+        return false;
+    };
     if let Some(living) = base.get_living_entity() {
+        living.publish_consumption_feedback(base, feedback);
         living.notify_checkpointed_potion(base, &stack);
     }
     true
+}
+
+fn needs_native_damage(base: &dyn EntityBase, item: &ItemStack) -> bool {
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let inverted = living.is_inverted_heal_and_harm();
+    PotionContents::read_potion_effects(item)
+        .iter()
+        .any(|(effect, ..)| {
+            *effect
+                == if inverted {
+                    &StatusEffect::INSTANT_HEALTH
+                } else {
+                    &StatusEffect::INSTANT_DAMAGE
+                }
+        })
+}
+
+fn commit_native_use(
+    world: &World,
+    base: &dyn EntityBase,
+    stack: ItemStack,
+    creative: bool,
+    archive: Option<Edit>,
+    prepare: impl FnOnce(&std::sync::Arc<World>, &dyn EntityBase, ItemStack) -> Option<NbtCompound>,
+) -> Option<()> {
+    if creative
+        != base
+            .get_player()
+            .is_some_and(pumpkin_core::entity::player::Player::is_creative)
+    {
+        return None;
+    }
+    let world = content::shared(world)?;
+    let mut record = prepare(&world, base, stack)?;
+    if creative {
+        let splash = load_entity_from_nbt(&record, Vector3::default(), &world)?;
+        return world.spawn_entity(splash).then_some(());
+    }
+    record.put_bool(DURABLE_ENTITY_MARKER, true);
+    let plan = DropPlan {
+        dimension: menu_checkpoint::dimension_key(&world)?,
+        record,
+    };
+    crate::block_output::commit_archive_drop(&world, archive?, &plan)
 }
 
 fn settle(
@@ -106,16 +260,29 @@ fn settle(
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep both settlement paths with the prepared potion"
+)]
 fn commit_potion(
     world: &World,
     base: &dyn EntityBase,
     stack: &ItemStack,
     creative: bool,
     archive: Option<Edit>,
-) -> Option<()> {
+    potion_only: bool,
+) -> Option<ConsumptionFeedback> {
     let server = world.server.upgrade()?;
     let living = base.get_living_entity()?;
     let actor = base.get_entity();
+    if actor.is_removed() || !std::ptr::eq(world, actor.world.load().as_ref()) {
+        return None;
+    }
+    let prepared = if potion_only {
+        living.prepare_potion_checkpoint(base, stack)?
+    } else {
+        living.prepare_checkpointed_consumable(base, stack)?
+    };
     if actor.is_removed() || !std::ptr::eq(world, actor.world.load().as_ref()) {
         return None;
     }
@@ -125,36 +292,49 @@ fn commit_potion(
             return None;
         }
         let id = player.gameprofile.id;
+        let food = !potion_only && stack.get_data_component::<FoodImpl>().is_some();
+        let image = |nbt: &NbtCompound| {
+            if food {
+                consumption_image(nbt, true)
+            } else {
+                Some(vitals_image(nbt))
+            }
+        };
         return data.with_transfer_save(player, |save| {
-            living
-                .with_potion_checkpoint(base, stack, |before, after, actual_creative| {
-                    if creative != actual_creative
-                        || potion_image(&save.nbt) != potion_image(before)
+            living.with_consumption_checkpoint(base, prepared, |before, after, actual_creative| {
+                if creative != actual_creative || image(&save.nbt) != image(before) {
+                    return false;
+                }
+                let (Some(before), Some(after)) = (image(before), image(after)) else {
+                    return false;
+                };
+                let before = Nbt::from(before).write_canonical();
+                let after = Nbt::from(after).write_canonical();
+                let actor = if before == after {
+                    None
+                } else {
+                    let Ok(saved) =
+                        data.save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                    else {
+                        return false;
+                    };
+                    if image(&saved)
+                        .is_none_or(|saved| Nbt::from(saved).write_canonical() != before)
                     {
                         return false;
                     }
-                    let before = Nbt::from(potion_image(before)).write_canonical();
-                    let after = Nbt::from(potion_image(after)).write_canonical();
-                    let actor = if before == after {
-                        None
-                    } else {
-                        let Ok(saved) =
-                            data.save_menu_preimage(&id, save.before_order, save.nbt.clone())
-                        else {
-                            return false;
-                        };
-                        if Nbt::from(potion_image(&saved)).write_canonical() != before {
-                            return false;
-                        }
-                        Some(Edit {
-                            target: Target::PlayerLiving(id),
-                            before: Some(before.to_vec()),
-                            after: Some(after.to_vec()),
-                        })
-                    };
-                    settle(world, archive, actor, &mut PlayerStorage(data))
-                })
-                .then_some(())
+                    Some(Edit {
+                        target: if food {
+                            Target::PlayerConsumption(id)
+                        } else {
+                            Target::PlayerVitals(id)
+                        },
+                        before: Some(before.to_vec()),
+                        after: Some(after.to_vec()),
+                    })
+                };
+                settle(world, archive, actor, &mut PlayerStorage(data))
+            })
         });
     }
     if creative || actor.get_vehicle().is_some() || actor.has_passengers() {
@@ -171,36 +351,34 @@ fn commit_potion(
         id,
         dimension: menu_checkpoint::dimension_key(world)?,
     };
-    living
-        .with_potion_checkpoint(base, stack, |before, after, _| {
-            let attempt = || {
-                let local = [pos];
-                for level in server.worlds.load().iter() {
-                    let (live, dormant) = level.entity_uuid_locations(id)?;
-                    let expected = if std::ptr::eq(world, level.as_ref()) {
-                        &local[..]
-                    } else {
-                        &[]
-                    };
-                    if !dormant.is_empty() || live != expected {
-                        return None;
-                    }
-                }
-                wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
-                let record = world.checkpointed_entity_record(&gate, pos, id)?;
-                if potion_image(&record) != potion_image(before) {
+    living.with_consumption_checkpoint(base, prepared, |before, after, _| {
+        let attempt = || {
+            let local = [pos];
+            for level in server.worlds.load().iter() {
+                let (live, dormant) = level.entity_uuid_locations(id)?;
+                let expected = if std::ptr::eq(world, level.as_ref()) {
+                    &local[..]
+                } else {
+                    &[]
+                };
+                if !dormant.is_empty() || live != expected {
                     return None;
                 }
-                let mut next = record.clone();
-                write_potion_image(&mut next, &potion_image(after));
-                let actor = (potion_image(before) != potion_image(after)).then_some(Edit {
-                    target: Target::Entity(id),
-                    before: Some(entity::encode(&storage.dimension, id, &record)?),
-                    after: Some(entity::encode(&storage.dimension, id, &next)?),
-                });
-                Some(settle(world, archive, actor, &mut storage))
-            };
-            attempt().unwrap_or(false)
-        })
-        .then_some(())
+            }
+            wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
+            let record = world.checkpointed_entity_record(&gate, pos, id)?;
+            if potion_image(&record) != potion_image(before) {
+                return None;
+            }
+            let mut next = record.clone();
+            write_potion_image(&mut next, &potion_image(after));
+            let actor = (potion_image(before) != potion_image(after)).then_some(Edit {
+                target: Target::Entity(id),
+                before: Some(entity::encode(&storage.dimension, id, &record)?),
+                after: Some(entity::encode(&storage.dimension, id, &next)?),
+            });
+            Some(settle(world, archive, actor, &mut storage))
+        };
+        attempt().unwrap_or(false)
+    })
 }

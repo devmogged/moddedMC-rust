@@ -242,31 +242,6 @@ pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 #[derive(Clone, Copy)]
 pub struct MagnetTransfers(&'static abi::ArchiveItemTransferV4);
 
-#[derive(Clone, Copy)]
-pub struct LevelTransfers(&'static abi::ArchiveItemTransferV6);
-
-pub fn require_level_transfers() -> Result<LevelTransfers, InterfaceUnavailable> {
-    // SAFETY: require the full published v6 table.
-    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 6) }.map(LevelTransfers)
-}
-
-impl LevelTransfers {
-    /// Settle exact slots, the mod archive and the level cost in one journaled
-    /// transfer. Creative can spend down to zero. Zero levels leaves XP alone.
-    pub fn compare(
-        self,
-        world: World<'_>,
-        player: Entity<'_>,
-        edit: ArchiveEdit<'_>,
-        levels: u32,
-    ) -> bool {
-        with_raw_archive(edit, |raw| {
-            // SAFETY: the request and borrowed descriptors live for the call.
-            unsafe { (self.0.compare_levels)(world.raw(), player.raw(), raw, levels) }
-        })
-    }
-}
-
 pub fn require_magnet_transfers() -> Result<MagnetTransfers, InterfaceUnavailable> {
     // SAFETY: the entire published v4 table is required.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 4) }.map(MagnetTransfers)
@@ -288,6 +263,78 @@ impl MagnetTransfers {
             unsafe {
                 (self.0.compare_with_delay)(world.raw(), player.raw(), raw, allow_finite_delay)
             }
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ArchiveLevelTransfers(&'static abi::ArchiveItemTransferV6);
+
+pub fn require_archive_level_transfers() -> Result<ArchiveLevelTransfers, InterfaceUnavailable> {
+    // SAFETY: require the complete archive transfer v6 table.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 6) }.map(ArchiveLevelTransfers)
+}
+
+impl ArchiveLevelTransfers {
+    /// Durably debit native experience levels with the compared player and
+    /// archive edits and optional loaded cell. Creative players pay zero.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        levels: i32,
+    ) -> bool {
+        if edit.item.is_some() || levels < 0 {
+            return false;
+        }
+        Self::with_cell(edit, cell, |raw, cell| {
+            // SAFETY: all descriptors and both handles are live for the call.
+            unsafe { (self.0.compare_levels)(world.raw(), player.raw(), raw, cell, levels) }
+        })
+    }
+
+    /// Journal an exact point balance exchange with the same custody as a
+    /// level debit. Creative players use the supplied balances like any player.
+    pub fn compare_points(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        expected: i32,
+        replacement: i32,
+    ) -> bool {
+        if edit.item.is_some() || expected < 0 || replacement < 0 || expected == replacement {
+            return false;
+        }
+        Self::with_cell(edit, cell, |raw, cell| {
+            // SAFETY: all descriptors and both handles are live for the call.
+            unsafe {
+                (self.0.compare_points)(world.raw(), player.raw(), raw, cell, expected, replacement)
+            }
+        })
+    }
+
+    fn with_cell(
+        edit: ArchiveEdit<'_>,
+        cell: Option<CellEdit<'_>>,
+        compare: impl FnOnce(*const abi::ArchiveItemEdit, *const abi::ArchiveCellEdit) -> bool,
+    ) -> bool {
+        let cell = cell.map(|cell| abi::ArchiveCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        });
+        with_raw_archive(edit, |raw| {
+            compare(
+                raw,
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
         })
     }
 }

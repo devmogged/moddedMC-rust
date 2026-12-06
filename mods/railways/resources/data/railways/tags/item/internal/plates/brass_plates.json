@@ -1,1 +1,1 @@
-{"replace":false,"values":[{"id":"#c:brass_plates","required":false},{"id":"#forge:plates/brass","required":false}]}
+{"replace":false,"values":[{"id":"#c:plates/brass","required":false},{"id":"#c:brass_plates","required":false},{"id":"#forge:plates/brass","required":false}]}

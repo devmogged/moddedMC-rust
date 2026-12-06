@@ -1,1 +1,4 @@
-{"key.smallships.ship_sail":"Raise or lower sails"}
+{
+  "key.smallships.ship_sail": "Raise or lower sails",
+  "key.smallships.cannon_barrel_enter": "Enter cannon barrel"
+}

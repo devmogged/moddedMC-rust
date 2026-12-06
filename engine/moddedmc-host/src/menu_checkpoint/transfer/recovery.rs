@@ -24,7 +24,10 @@ impl Storage for StartupStorage<'_> {
             | Target::PlayerInventoryExperience(_)
             | Target::PlayerArrival(_)
             | Target::PlayerLiving(_)
-            | Target::PlayerFood(_) => PlayerStorage(&self.server.player_data_storage).read(target),
+            | Target::PlayerVitals(_)
+            | Target::PlayerConsumption(_)
+            | Target::PlayerFood(_)
+            | Target::PlayerMeal(_) => PlayerStorage(&self.server.player_data_storage).read(target),
             Target::Block { .. } => BlockStorage {
                 server: self.server,
                 root: self.root,
@@ -56,7 +59,10 @@ impl Storage for StartupStorage<'_> {
             | Target::PlayerInventoryExperience(_)
             | Target::PlayerArrival(_)
             | Target::PlayerLiving(_)
-            | Target::PlayerFood(_) => PlayerStorage(&self.server.player_data_storage).apply(edit),
+            | Target::PlayerVitals(_)
+            | Target::PlayerConsumption(_)
+            | Target::PlayerFood(_)
+            | Target::PlayerMeal(_) => PlayerStorage(&self.server.player_data_storage).apply(edit),
             Target::Block { .. } => BlockStorage {
                 server: self.server,
                 root: self.root,

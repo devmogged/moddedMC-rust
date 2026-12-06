@@ -39,6 +39,10 @@ bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
 await-crash
 expect injected process termination at host_after_transfer_commit
+
+# Replay the same committed record twice before letting recovery retire it.
+recover-crash host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
 start
 cmd forceload add 1020 1020 1033 1033
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
@@ -81,6 +85,10 @@ await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
 bot use 1025 100 1024 up
 await-crash
 expect injected process termination at host_after_transfer_commit
+
+# Replay the same committed record twice before letting recovery retire it.
+recover-crash host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
 
 start
 cmd forceload add 1020 1020 1033 1033
@@ -133,6 +141,10 @@ wait 1
 cmd setblock 1026 101 1023 minecraft:redstone_block
 await-crash
 expect injected process termination at host_after_transfer_commit
+
+# Replay the same committed record twice before letting recovery retire it.
+recover-crash host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
 
 start
 cmd forceload add 1020 1020 1033 1033

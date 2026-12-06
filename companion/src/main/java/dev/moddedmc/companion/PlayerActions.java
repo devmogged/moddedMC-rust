@@ -23,15 +23,23 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.ImageButton;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -43,6 +51,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
@@ -66,11 +75,25 @@ public final class PlayerActions {
     private static final Map<Identifier, Definition> itemAttack = new HashMap<>();
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
+    private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
+    private static final Identifier CYCLE_TEXTURE =
+            Identifier.fromNamespaceAndPath("easy_villagers", "textures/gui/container/arrow_button.png");
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final Map<ItemAttack, Definition> passengerAttack = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
+    private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
+    private static final String MOUNTED_JUMP_KEY = "moddedmc:mounted_jump";
     private static final MountedInput mountedInput = new MountedInput();
+    private static final Map<String, Definition> mountControls = new HashMap<>();
+    private static final MountedInput scopedInput = new MountedInput();
+    private static Entity scopedMount;
+    private static ItemDisplay scopedMarker;
+    private static int markerRetry;
+    private static int mountTipsUntil;
+    private static int scopedScroll;
+    private static boolean scopedAiming, scopedClick;
+    private static CameraType savedCamera;
     private static int queriedVehicle;
     private static boolean confirmedVehicle;
     private static boolean mountReplyReceived;
@@ -103,6 +126,7 @@ public final class PlayerActions {
             if (enabled) {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 9})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 12})));
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
@@ -155,6 +179,16 @@ public final class PlayerActions {
         });
         ClientTickEvents.START_CLIENT_TICK.register(PlayerActions::tickMounted);
         ClientTickEvents.END_CLIENT_TICK.register(PlayerActions::tick);
+    }
+
+    /** Send one aggregated pointer frame for the current leased vehicle. */
+    public static void sendMountedPointer(Minecraft client, Entity mount, float x, float y, int wheel) {
+        if (!enabled || client.getConnection() == null) return;
+        UUID uuid = mount.getUUID();
+        var data = ByteBuffer.allocate(31).put((byte) VERSION).put((byte) 13)
+                .putInt(mount.getId()).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits())
+                .putFloat(x).putFloat(y).put((byte) wheel);
+        client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
     }
 
     private record Definition(String id, String translation, String key, int phases, boolean targeted) {}
@@ -346,6 +380,10 @@ public final class PlayerActions {
                 if (button != null) inventoryButtons.add(button);
                 continue;
             }
+            if (action.key.equals("moddedmc:mount_control")) {
+                if (!action.targeted) mountControls.put(action.id, action);
+                continue;
+            }
             if (action.key.equals(BUILTIN_KEY)) {
                 if (action.id.equals(ATTACK) || action.id.equals(USE) || action.id.equals(INVENTORY)
                         || Arrays.stream(DIRECTIONS).anyMatch(dir -> action.id.equals("moddedmc:double_tap/" + dir))) {
@@ -355,6 +393,11 @@ public final class PlayerActions {
             }
             boolean merchant = action.key.startsWith(MERCHANT_KEY);
             if (merchant && (action.targeted || action.phases != PRESSED)) continue;
+            if (action.key.equals(MOUNTED_USE_KEY) || action.key.equals(MOUNTED_JUMP_KEY)) {
+                var mapping = action.key.equals(MOUNTED_USE_KEY) ? client.options.keyUse : client.options.keyJump;
+                active.put(action.id, new Binding(action, mapping, false, false, true));
+                continue;
+            }
             boolean ctrl = action.key.startsWith("ctrl+");
             boolean alt = action.key.startsWith("alt+");
             String keyName = merchant ? action.key.substring(MERCHANT_KEY.length())
@@ -363,7 +406,7 @@ public final class PlayerActions {
             if (mapping == null) continue;
             if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
             else if (action.id.equals(BackKey.ACTION)) BackKey.bind(mapping);
-            else active.put(action.id, new Binding(action, mapping, ctrl, alt));
+            else active.put(action.id, new Binding(action, mapping, ctrl, alt, false));
         }
         ((OptionsAccessor) client.options).moddedmc$setKeyMappings(mappings.toArray(KeyMapping[]::new));
         KeyMapping.resetMapping();
@@ -382,6 +425,7 @@ public final class PlayerActions {
         inventoryButtons.clear();
         itemScroll.clear();
         itemAttack.clear();
+        mountControls.clear();
         passengerAttack.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
@@ -391,6 +435,7 @@ public final class PlayerActions {
 
     private static void resetMounted() {
         mounted.clear();
+        clearScoped(Minecraft.getInstance());
         queriedVehicle = 0;
         confirmedVehicle = false;
         mountReplyReceived = false;
@@ -448,7 +493,176 @@ public final class PlayerActions {
     }
 
     public static boolean suppressUse(Minecraft client) {
-        return mountedEligible(client) && mounted.containsKey(USE);
+        if (scopedUse(client) != null) {
+            scopedClick = true;
+            return true;
+        }
+        if (mountedEligible(client) && mounted.containsKey(USE)) return true;
+        if (!enabled || client.getConnection() == null) return false;
+        var binding = active.get(dev.moddedmc.companion.rig.MountedView.offeredUse(client));
+        if (binding == null || !binding.eligible(client)) return false;
+        // Vanilla can dispatch a click that started and ended before the
+        // action tick. Capture it once, then let the action tick release it.
+        if (!binding.down) {
+            send(client, binding.definition, PRESSED);
+            binding.down = true;
+            binding.ticks = 0;
+        }
+        return true;
+    }
+
+    private static CompoundTag controlTag(Entity vehicle, ItemDisplay marker) {
+        if (vehicle == null || marker == null || marker.isRemoved()
+                || marker.level() != vehicle.level() || marker.itemRenderState() == null) return null;
+        var data = marker.itemRenderState().itemStack().get(DataComponents.CUSTOM_DATA);
+        if (data == null) return null;
+        var tag = data.copyTag();
+        return tag.getIntOr("moddedmc:control_mount", -1) == vehicle.getId()
+                && tag.getStringOr("moddedmc:control_uuid", "")
+                    .equals(vehicle.getUUID().toString().replace("-", "")) ? tag : null;
+    }
+
+    private static CompoundTag scopedTag(Minecraft client) {
+        var rider = client.player;
+        if (!enabled || client.gui.screen() != null || rider == null || !rider.isAlive()
+                || scopedMount == null || rider.getVehicle() != scopedMount
+                || scopedMount.getFirstPassenger() != rider) return null;
+        return controlTag(scopedMount, scopedMarker);
+    }
+
+    private static Definition scopedUse(Minecraft client) {
+        var tag = scopedTag(client);
+        return tag == null ? null : mountControls.get(tag.getStringOr("moddedmc:mount_use", ""));
+    }
+
+    private static void clearScoped(Minecraft client) {
+        if (savedCamera != null && client.options.getCameraType() == CameraType.THIRD_PERSON_BACK) {
+            client.options.setCameraType(savedCamera);
+        }
+        savedCamera = null;
+        scopedMount = null;
+        scopedMarker = null;
+        markerRetry = 0;
+        mountTipsUntil = 0;
+        scopedScroll = 0;
+        scopedAiming = false;
+        scopedClick = false;
+        scopedInput.reset();
+    }
+
+    private static void tickScoped(Minecraft client) {
+        var rider = client.player;
+        var vehicle = rider.getVehicle();
+        if (scopedMount != vehicle) {
+            clearScoped(client);
+            scopedMount = vehicle;
+        }
+        if (vehicle == null || client.level == null || mountControls.isEmpty()) return;
+        if (controlTag(vehicle, scopedMarker) == null && markerRetry++ % 5 == 0) {
+            scopedMarker = null;
+            for (Entity entity : client.level.entitiesForRendering()) {
+                if (entity instanceof ItemDisplay display && controlTag(vehicle, display) != null) {
+                    scopedMarker = display;
+                    break;
+                }
+            }
+        }
+        var use = scopedUse(client);
+        var tag = scopedTag(client);
+        if (use == null || tag == null) {
+            scopedAiming = false;
+            scopedScroll = 0;
+            scopedInput.reset();
+            return;
+        }
+        if (mountTipsUntil == 0) {
+            mountTipsUntil = rider.tickCount + 200;
+            if ("chase".equals(tag.getStringOr("moddedmc:mount_camera", ""))) {
+                savedCamera = client.options.getCameraType();
+                client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            }
+        }
+        var key = client.options.keyUse;
+        boolean clicked = key.consumeClick() || scopedClick;
+        scopedClick = false;
+        while (key.consumeClick()) {}
+        scopedInput.mouse(1, key.isDown(), clicked, phase -> {
+            if (phase == PRESSED) {
+                var held = rider.getMainHandItem().get(DataComponents.ITEM_MODEL);
+                scopedAiming = held == null || !held.toString().equals(tag.getStringOr("moddedmc:mount_load_item", ""));
+                send(client, use, phase);
+            } else if (phase == HELD && scopedAiming) {
+                send(client, use, phase);
+            } else if (phase == RELEASED) scopedAiming = false;
+        });
+        // Send at most one detent each tick to respect the server's action limiter.
+        int step = Integer.signum(scopedScroll);
+        var scroll = scrollAction(tag, step);
+        if (step != 0 && scroll != null) {
+            send(client, scroll, PRESSED);
+            scopedScroll -= step;
+        }
+    }
+
+    public static boolean scrollMounted(double delta) {
+        if (!scopedAiming || !Double.isFinite(delta) || delta == 0) return false;
+        var client = Minecraft.getInstance();
+        var tag = scopedTag(client);
+        if (tag == null || !client.options.keyUse.isDown() || client.getConnection() == null
+                || scrollAction(tag, delta) == null) return false;
+        scopedScroll = Math.clamp(scopedScroll + (int) Math.clamp(delta, -50, 50), -50, 50);
+        return true;
+    }
+
+    private static Definition scrollAction(CompoundTag tag, double step) {
+        return mountControls.get(tag.getStringOr(step > 0 ? "moddedmc:mount_scroll_up" : "moddedmc:mount_scroll_down", ""));
+    }
+
+    public record AimCamera(Vec3 position, float yaw, float pitch) {}
+
+    private static boolean useSight(Minecraft client) {
+        if (!scopedAiming || !client.options.keyUse.isDown()) return false;
+        var tag = scopedTag(client);
+        return tag != null && "aim".equals(tag.getStringOr("moddedmc:mount_camera", ""));
+    }
+
+    public static boolean hideMountHands() {
+        return useSight(Minecraft.getInstance());
+    }
+
+    public static void drawMountTips(GuiGraphicsExtractor graphics) {
+        var client = Minecraft.getInstance();
+        if (mountTipsUntil == 0 || client.player == null || client.gui.hud.isHidden()) return;
+        int remaining = mountTipsUntil - client.player.tickCount;
+        if (remaining <= 0) return;
+        var tag = scopedTag(client);
+        if (tag == null) return;
+        String camera = tag.getStringOr("moddedmc:mount_camera", "");
+        var aim = client.options.keyUse.getTranslatedKeyMessage();
+        var fire = client.options.keyJump.getTranslatedKeyMessage();
+        Component special = switch (camera) {
+            case "chase" -> Component.translatable("moddedmc.mount.adjust_range", aim);
+            case "aim" -> Component.translatable("moddedmc.mount.load_bolt", aim);
+            default -> null;
+        };
+        if (special == null) return;
+        int color = ((255 * Math.min(remaining, 40) / 40) << 24) | 0xFFFFFF;
+        int x = Math.max(6, graphics.guiWidth() / 2 - 90);
+        int height = graphics.guiHeight();
+        int y = Math.min(height * 4 / 5, height - 83);
+        graphics.text(client.font, special, x, y, color, true);
+        graphics.text(client.font, Component.translatable("moddedmc.mount.draw_or_fire", fire), x, y - 11, color, true);
+        graphics.text(client.font, Component.translatable("moddedmc.mount.aim", aim), x, y - 22, color, true);
+    }
+
+    public static AimCamera aimCamera(Entity rider, float partial) {
+        var client = Minecraft.getInstance();
+        if (rider != client.player || !useSight(client)) return null;
+        float yaw = rider.getViewYRot(partial);
+        float pitch = Math.clamp(rider.getViewXRot(partial), -40, 40);
+        double radians = Math.toRadians(yaw);
+        Vec3 position = scopedMount.getPosition(partial).add(-Math.sin(radians) * .15, 1.6, Math.cos(radians) * .15);
+        return new AimCamera(position, yaw, pitch);
     }
 
     private static void tickMounted(Minecraft client) {
@@ -487,7 +701,7 @@ public final class PlayerActions {
         var attack = mounted.get(ATTACK);
         var use = mounted.get(USE);
         if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible);
-        if (use != null) mouse(client, use, client.options.keyUse, 1, eligible);
+        if (use != null) mouse(client, use, client.options.keyUse, 1, eligible && scopedUse(client) == null);
         if (!eligible) {
             mountedInput.resetDirections();
             return;
@@ -509,21 +723,78 @@ public final class PlayerActions {
 
     public static boolean holding(Minecraft client, String id) {
         var binding = active.get(id);
-        return enabled && binding != null && client.gui.screen() == null
-                && client.player != null && client.player.isAlive()
-                && binding.mapping.isDown() && (!binding.ctrl || client.hasControlDown())
-                && (!binding.alt || client.hasAltDown());
+        return enabled && binding != null && binding.eligible(client) && binding.mapping.isDown();
+    }
+
+    public static boolean isMountedUse(String id) {
+        var binding = active.get(id);
+        return binding != null && binding.definition.key.equals(MOUNTED_USE_KEY);
     }
 
     private static final class Binding {
         final Definition definition;
         final KeyMapping mapping;
-        final boolean ctrl, alt;
+        final boolean ctrl, alt, sharedMapping;
         boolean down;
         int ticks;
-        Binding(Definition definition, KeyMapping mapping, boolean ctrl, boolean alt) {
-            this.definition = definition; this.mapping = mapping; this.ctrl = ctrl; this.alt = alt;
+
+        Binding(Definition definition, KeyMapping mapping, boolean ctrl, boolean alt, boolean sharedMapping) {
+            this.definition = definition;
+            this.mapping = mapping;
+            this.ctrl = ctrl;
+            this.alt = alt;
+            this.sharedMapping = sharedMapping;
         }
+
+        boolean eligible(Minecraft client) {
+            if (client.gui.screen() != null || client.player == null || !client.player.isAlive()
+                    || (ctrl && !client.hasControlDown()) || (alt && !client.hasAltDown())) return false;
+            if (!sharedMapping) return true;
+            if (client.player.getVehicle() == null) return false;
+            return !definition.key.equals(MOUNTED_USE_KEY)
+                    || (client.player.getMainHandItem().getUseAnimation() == ItemUseAnimation.NONE
+                     && client.player.getOffhandItem().getUseAnimation() == ItemUseAnimation.NONE);
+        }
+    }
+
+    public static AbstractButton merchantCycleButton(Screen screen) {
+        var client = Minecraft.getInstance();
+        var binding = active.get(CYCLE_TRADES);
+        String location = saved.getProperty("easy_villagers:cycle_trades_button_location", "top_left");
+        if (!enabled || binding == null || !(screen instanceof MerchantScreen merchant)
+                || location.equals("none") || client.getResourceManager().getResource(CYCLE_TEXTURE).isEmpty()) {
+            return null;
+        }
+        var panel = (InventoryWidgetPosition) (Object) merchant;
+        int x = panel.moddedmc$left() + (location.equals("top_right") ? 250 : 107);
+        return new AbstractButton(x, panel.moddedmc$top() + 8, 18, 14, Component.literal("Cycle Trades")) {
+            {
+                setTooltip(Tooltip.create(getMessage()));
+            }
+
+            @Override public void extractContents(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+                active = eligible();
+                if (!active) return;
+                graphics.blit(RenderPipelines.GUI_TEXTURED, CYCLE_TEXTURE, getX(), getY(),
+                        0, isHoveredOrFocused() ? 14 : 0, getWidth(), getHeight(), 32, 32);
+            }
+
+            @Override public void onPress(InputWithModifiers input) {
+                if (eligible() && client.getConnection() != null && client.gui.screen() == merchant) {
+                    send(client, binding.definition, PRESSED);
+                }
+            }
+
+            private boolean eligible() {
+                var menu = merchant.getMenu();
+                return enabled && PlayerActions.active.get(CYCLE_TRADES) == binding
+                        && menu.showProgressBar() && menu.getTraderXp() <= 0;
+            }
+
+            @Override protected void updateWidgetNarration(NarrationElementOutput output) {
+                defaultButtonNarrationText(output);
+            }
+        };
     }
 
     public static boolean merchantKey(Screen screen, KeyEvent event) {
@@ -541,6 +812,7 @@ public final class PlayerActions {
 
     private static void tick(Minecraft client) {
         if (!enabled || client.getConnection() == null || client.player == null) return;
+        tickScoped(client);
         if (boostTicks > 0 && !client.isPaused()) {
             var player = client.player;
             if (!player.isAlive() || player.isSpectator() || player.isPassenger()
@@ -561,12 +833,11 @@ public final class PlayerActions {
         if (sneakAction != null && sneakAction.vehicle() != client.player.getVehicle()) sneakAction = null;
         String sneak = client.player.input.keyPresses.shift() ? mountedSneakAction(client.player) : "";
         for (var binding : active.values()) {
-            boolean clicked = binding.mapping.consumeClick();
-            while (binding.mapping.consumeClick()) {}
-            boolean eligible = !binding.definition.key.startsWith(MERCHANT_KEY)
-                    && client.gui.screen() == null && client.player.isAlive()
-                    && (!binding.ctrl || client.hasControlDown())
-                    && (!binding.alt || client.hasAltDown());
+            boolean clicked = !binding.sharedMapping && binding.mapping.consumeClick();
+            if (!binding.sharedMapping) {
+                while (binding.mapping.consumeClick()) {}
+            }
+            boolean eligible = !binding.definition.key.startsWith(MERCHANT_KEY) && binding.eligible(client);
             boolean down = eligible && (binding.mapping.isDown() || binding.definition.id.equals(sneak));
             if (!binding.down && (down || (eligible && clicked))) {
                 send(client, binding.definition, PRESSED);

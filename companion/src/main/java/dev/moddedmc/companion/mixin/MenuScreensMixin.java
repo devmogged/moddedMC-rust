@@ -19,7 +19,9 @@ public abstract class MenuScreensMixin {
     @Inject(method = "create", at = @At("HEAD"), cancellable = true)
     private static void moddedmc$create(MenuType<?> type, Minecraft client, int syncId, Component title, CallbackInfo ci) {
         WideMenuCounts.clear();
-        String name = title.getString();
+        String insertion = title.getStyle().getInsertion();
+        boolean optional = insertion != null && insertion.startsWith(PackScreen.PREFIX);
+        String name = optional ? insertion : title.getString();
         if (!Companion.negotiated() || !name.startsWith(PackScreen.PREFIX) || client.player == null) return;
         if (type != MenuType.GENERIC_9x1 && type != MenuType.GENERIC_9x2 && type != MenuType.GENERIC_9x3
                 && type != MenuType.GENERIC_9x4 && type != MenuType.GENERIC_9x5 && type != MenuType.GENERIC_9x6) return;
@@ -27,6 +29,7 @@ public abstract class MenuScreensMixin {
         var inventory = client.player.getInventory();
         var menu = (ChestMenu) type.create(syncId, inventory);
         var layout = id == null ? null : PackScreen.load(client, id);
+        if (optional && (layout == null || menu.getRowCount() * 9 != layout.containerSlots())) return;
         client.player.containerMenu = menu;
         ci.cancel();
         if (layout == null || menu.getRowCount() * 9 != layout.containerSlots()) {
@@ -34,6 +37,6 @@ public abstract class MenuScreensMixin {
             client.player.sendSystemMessage(Component.literal("Missing or invalid moddedMC screen: " + name));
             return;
         }
-        client.gui.setScreen(new PackScreen(menu, inventory, id, layout));
+        client.gui.setScreen(new PackScreen(menu, inventory, id, layout, optional ? title : null));
     }
 }

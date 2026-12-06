@@ -36,6 +36,15 @@ pub static ARCHIVE_INSERT: abi::ContainerArchiveInsertV1 = abi::ContainerArchive
     insert,
 };
 
+pub static ARCHIVE_SLOT_TRANSFER: abi::ContainerArchiveInsertV2 = abi::ContainerArchiveInsertV2 {
+    base: abi::ContainerArchiveInsertV1 {
+        size: size_of::<abi::ContainerArchiveInsertV2>(),
+        insert,
+    },
+    checkpointable,
+    extract,
+};
+
 pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
     abi::ContainerArchiveStackedInsertV1 {
         size: size_of::<abi::ContainerArchiveStackedInsertV1>(),
@@ -336,6 +345,85 @@ unsafe extern "C" fn insert_stacked(
     unsafe { insert_native(raw, position, face, None, offered, archive) }
 }
 
+unsafe extern "C" fn checkpointable(raw: WorldRef, position: Pos, face: u8, slot: u32) -> bool {
+    // SAFETY: the world is borrowed for this read-only call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let Some((physical, state, _)) = physical_slot(world, pos, Some(slot)) else {
+        return false;
+    };
+    (face == NO_FACE || face < 6)
+        && world.get_block_state_id_if_loaded(&physical) == Some(state)
+        && world.get_block_entity(&physical).is_some_and(|entity| {
+            let mut tag = NbtCompound::new();
+            entity.write_internal(&mut tag);
+            supported(&tag)
+        })
+        && world
+            .custom_block_entity_data
+            .get(&physical)
+            .is_none_or(|data| data.is_empty())
+}
+
+unsafe extern "C" fn extract(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    slot: u32,
+    expected: Str,
+    amount: u8,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if amount == 0 || expected.len == 0 || expected.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the caller borrows the world and descriptor for the call.
+    let (Some(world), Some(archive), Some(stack)) = (
+        unsafe { world(raw) },
+        unsafe { archive.as_ref() }.and_then(archive_edit),
+        read_stack(expected),
+    ) else {
+        return false;
+    };
+    if !crate::content::in_world_tick(raw) || stack.item_count < amount {
+        return false;
+    }
+    let (Some(server), Some(gate)) = (world.server.upgrade(), world.try_entity_checkpoint()) else {
+        return false;
+    };
+    let mut other = BlockStorage {
+        server: &server,
+        root: &world.level.level_folder.root_folder,
+    };
+    extract_to(
+        world, &server, &gate, pos, face, slot, stack, amount, archive, &mut other,
+    )
+}
+
+fn physical_slot(
+    world: &pumpkin_core::world::World,
+    mut pos: BlockPos,
+    mut slot: Option<u32>,
+) -> Option<(BlockPos, pumpkin_data::BlockStateId, Option<u32>)> {
+    let mut state = world.get_block_state_id_if_loaded(&pos)?;
+    let block = Block::from_state_id(state);
+    if ChestLikeProperties::handles_block_id(block.id)
+        && ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
+    {
+        let index = slot.as_mut()?;
+        let positions = super::chest_positions(world, pos)?;
+        if positions.len() != 2 || *index >= 54 {
+            return None;
+        }
+        pos = positions[(*index / 27) as usize];
+        *index %= 27;
+        state = world.get_block_state_id_if_loaded(&pos)?;
+    }
+    Some((pos, state, slot))
+}
+
 #[allow(clippy::too_many_lines)]
 unsafe fn insert_native(
     raw: WorldRef,
@@ -436,36 +524,16 @@ fn change_native(
     } else {
         return false;
     };
-    let mut pos = block_pos(position);
     let Some(dimension) = dimension_key(world) else {
         return false;
     };
-    let Some(mut state) = world.get_block_state_id_if_loaded(&pos) else {
+    let Some((pos, state, slot)) = physical_slot(
+        world,
+        block_pos(position),
+        exact.as_ref().map(|(slot, _)| *slot),
+    ) else {
         return false;
     };
-    let block = Block::from_state_id(state);
-    let mut exact = exact;
-    if ChestLikeProperties::handles_block_id(block.id)
-        && ChestLikeProperties::from_state_id(state).r#type != ChestType::Single
-    {
-        // An exact slot changes one physical half, so a single block
-        // checkpoint can journal it without a multi-block transaction.
-        let Some((slot, _)) = exact.as_mut() else {
-            return false;
-        };
-        let Some(positions) = super::chest_positions(world, pos) else {
-            return false;
-        };
-        if positions.len() != 2 || *slot >= 54 {
-            return false;
-        }
-        pos = positions[(*slot / 27) as usize];
-        *slot %= 27;
-        let Some(physical_state) = world.get_block_state_id_if_loaded(&pos) else {
-            return false;
-        };
-        state = physical_state;
-    }
     let Some(entity) = world.get_block_entity(&pos) else {
         return false;
     };
@@ -473,7 +541,7 @@ fn change_native(
         return false;
     };
     let handler = Handler { container, side };
-    let exact = if let Some((slot, expected)) = exact {
+    let exact = if let Some((slot, (_, expected))) = slot.zip(exact) {
         let Some(slot) = handler.slot(slot) else {
             return false;
         };

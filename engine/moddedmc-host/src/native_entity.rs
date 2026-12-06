@@ -52,9 +52,11 @@ struct Kind {
     id: u64,
     owner: &'static str,
     callback: abi::NativeEntityCallback,
+    hopper: Option<abi::ActorHopperFn>,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
+    passenger_seats: Option<abi::NativePassengerSeatsFn>,
     shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
@@ -64,7 +66,9 @@ pub struct Registration {
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
+    passenger_seats: Option<abi::NativePassengerSeatsFn>,
     named_projectiles: Vec<(String, NamedProjectile)>,
+    hopper: Option<abi::ActorHopperFn>,
     pub(super) shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
@@ -116,61 +120,64 @@ pub static NAMED_PROJECTILE_COMMANDS: abi::NamedProjectilesV2 = abi::NamedProjec
 
 mod persistent_dismount;
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PersistentDismount =
-    abi::NativeEntitiesV1PersistentDismount {
-        base: abi::NativeEntitiesV1HorizontalVisual {
-            base: abi::NativeEntitiesV1PlayerSpawn {
-                base: abi::NativeEntitiesV1DamageRegion {
-                    base: abi::NativeEntitiesV1Riding {
-                        base: abi::NativeEntitiesV1ItemSpawn {
-                            base: abi::NativeEntitiesV1JournaledSpawn {
-                                base: abi::NativeEntitiesV1JournaledData {
-                                    base: abi::NativeEntitiesV1DamageDetails {
-                                        base: abi::NativeEntitiesV1Combat {
-                                            base: abi::NativeEntitiesV1Seats {
-                                                visual: abi::NativeEntitiesV1Visual {
-                                                    base: abi::NativeEntitiesV1 {
-                                                        size: size_of::<
-                                                            abi::NativeEntitiesV1PersistentDismount,
-                                                        >(
-                                                        ),
-                                                        register: stage,
-                                                        spawn,
-                                                        data,
-                                                        set_data,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerSeats =
+    abi::NativeEntitiesV1PassengerSeats {
+        base: abi::NativeEntitiesV1PersistentDismount {
+            base: abi::NativeEntitiesV1HorizontalVisual {
+                base: abi::NativeEntitiesV1PlayerSpawn {
+                    base: abi::NativeEntitiesV1DamageRegion {
+                        base: abi::NativeEntitiesV1Riding {
+                            base: abi::NativeEntitiesV1ItemSpawn {
+                                base: abi::NativeEntitiesV1JournaledSpawn {
+                                    base: abi::NativeEntitiesV1JournaledData {
+                                        base: abi::NativeEntitiesV1DamageDetails {
+                                            base: abi::NativeEntitiesV1Combat {
+                                                base: abi::NativeEntitiesV1Seats {
+                                                    visual: abi::NativeEntitiesV1Visual {
+                                                        base: abi::NativeEntitiesV1 {
+                                                            size: size_of::<
+                                                                abi::NativeEntitiesV1PassengerSeats,
+                                                            >(
+                                                            ),
+                                                            register: stage,
+                                                            spawn,
+                                                            data,
+                                                            set_data,
+                                                        },
+                                                        player_profile:
+                                                            crate::actor_visual::player_profile,
+                                                        show_sleeping:
+                                                            crate::actor_visual::show_sleeping,
                                                     },
-                                                    player_profile:
-                                                        crate::actor_visual::player_profile,
-                                                    show_sleeping:
-                                                        crate::actor_visual::show_sleeping,
+                                                    configure_seats,
+                                                    mount_seat,
+                                                    passenger_seat,
+                                                    switch_seat,
+                                                    seat_dismounts,
+                                                    clicked_hit,
                                                 },
-                                                configure_seats,
-                                                mount_seat,
-                                                passenger_seat,
-                                                switch_seat,
-                                                seat_dismounts,
-                                                clicked_hit,
+                                                on_damage,
                                             },
-                                            on_damage,
+                                            on_damage_details,
                                         },
-                                        on_damage_details,
+                                        set_data_journaled:
+                                            crate::player_transactions::set_actor_data_journaled,
                                     },
-                                    set_data_journaled:
-                                        crate::player_transactions::set_actor_data_journaled,
+                                    spawn_journaled: crate::player_transactions::spawn_journaled,
                                 },
-                                spawn_journaled: crate::player_transactions::spawn_journaled,
+                                on_item_spawn,
                             },
-                            on_item_spawn,
+                            seat_policies,
                         },
-                        seat_policies,
+                        on_damage_region,
                     },
-                    on_damage_region,
+                    spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
                 },
-                spawn_player_journaled: crate::player_transactions::spawn_player_journaled,
+                show_horizontal: crate::actor_visual::show_horizontal,
             },
-            show_horizontal: crate::actor_visual::show_horizontal,
+            dismount_persistent: persistent_dismount::dismount_persistent,
         },
-        dismount_persistent: persistent_dismount::dismount_persistent,
+        on_passenger_seats,
     };
 
 unsafe extern "C" fn seat_policies(
@@ -408,7 +415,9 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         use_item: None,
         damage: None,
         item_spawn: None,
+        passenger_seats: None,
         named_projectiles: Vec::new(),
+        hopper: None,
         shear: None,
     });
     // SAFETY: the registration borrows the output for this call.
@@ -423,7 +432,9 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         use_item,
         damage,
         item_spawn,
+        passenger_seats,
         named_projectiles,
+        hopper,
         shear,
     }) = binding
     {
@@ -433,12 +444,19 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
                 id,
                 owner,
                 callback,
+                hopper,
                 use_item,
                 damage,
                 item_spawn,
+                passenger_seats,
                 shear,
             },
         );
+        if hopper.is_some() {
+            let _ = pumpkin_core::block::entities::hopper::install_actor_transfer(
+                crate::containers::actor_hopper::move_item,
+            );
+        }
         if item_spawn.is_some() {
             let _ = pumpkin_core::world::install_item_spawn_replacement(replace_item_spawn);
         }
@@ -846,6 +864,18 @@ unsafe extern "C" fn on_damage_region(reg: Reg, callback: abi::NativeEntityDamag
     unsafe { register_damage(reg, DamageCallback::Region(callback)) }
 }
 
+unsafe extern "C" fn on_passenger_seats(reg: Reg, callback: abi::NativePassengerSeatsFn) -> i32 {
+    // SAFETY: reg is the current registration.
+    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if actor.passenger_seats.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    actor.passenger_seats = Some(callback);
+    code::OK
+}
+
 const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     // SAFETY: reg is the active registration.
     let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
@@ -858,8 +888,54 @@ const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     code::OK
 }
 
+pub fn projectile_carrier(entity: &dyn EntityBase) -> Option<&InteractionEntity> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if !carrier.entity.no_physics.load(Ordering::Relaxed)
+        || !carrier.entity.is_alive()
+        || !matches!(
+            carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+            Some(NbtTag::String(_))
+        )
+    {
+        return None;
+    }
+    Some(carrier)
+}
+
 pub fn damageable(entity: &dyn EntityBase) -> bool {
     entity.cast_any().is::<InteractionEntity>() && entity.can_be_hit_by_projectile()
+}
+
+pub unsafe extern "C" fn stage_hopper(reg: Reg, callback: abi::ActorHopperFn) -> i32 {
+    // SAFETY: the registry is borrowed for the registration callback.
+    let Some(registration) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if registration.hopper.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    registration.hopper = Some(callback);
+    code::OK
+}
+
+pub fn hopper_callback(entity: &dyn EntityBase) -> Option<abi::ActorHopperFn> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if !carrier.entity.is_alive() {
+        return None;
+    }
+    let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
+        return None;
+    };
+    lock(&KINDS).get(owner.as_ref())?.hopper
+}
+
+pub fn payload_matches(entity: &Entity, expected: &[u8]) -> bool {
+    let Some(NbtTag::ByteArray(data)) = entity.get_custom_data(DATA_NAMESPACE, DATA_KEY) else {
+        return false;
+    };
+    data.iter()
+        .map(|byte| byte.cast_unsigned())
+        .eq(expected.iter().copied())
 }
 
 pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
@@ -942,6 +1018,20 @@ impl Kind {
 }
 
 impl InteractionBehavior for Kind {
+    fn passenger_seats(&self, carrier: &InteractionEntity, rider: &dyn EntityBase) -> Option<u64> {
+        let callback = self.passenger_seats?;
+        let world = carrier.entity.world.load();
+        let actor: &dyn EntityBase = carrier;
+        // SAFETY: the world and both entities are borrowed through the callback.
+        Some(unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                ptr::from_ref(&actor).cast(),
+                ptr::from_ref(&rider).cast(),
+            )
+        })
+    }
+
     fn accepts_damage(&self) -> bool {
         self.damage.is_some()
     }

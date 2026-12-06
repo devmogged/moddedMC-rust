@@ -25,12 +25,15 @@ abstract class InventoryWidgetMixin {
     @Inject(method = {"init(II)V", "rebuildWidgets"}, at = @At("TAIL"))
     private void moddedmc$addInventoryWidgets(CallbackInfo ci) {
         if (moddedmc$inventoryWidgets == null) {
-            moddedmc$inventoryWidgets = PlayerActions.inventoryWidgets((Screen) (Object) this);
+            var screen = (Screen) (Object) this;
+            moddedmc$inventoryWidgets = PlayerActions.inventoryWidgets(screen);
             moddedmc$inventoryWidgets.forEach(this::addRenderableWidget);
             moddedmc$recipeChoice = RecipeChoiceButton.create((Screen) (Object) this);
             if (moddedmc$recipeChoice != null) {
                 addRenderableWidget(moddedmc$recipeChoice.button());
             }
+            var merchantButton = PlayerActions.merchantCycleButton(screen);
+            if (merchantButton != null) addRenderableWidget(merchantButton);
         }
     }
 

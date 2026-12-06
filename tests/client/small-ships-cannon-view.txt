@@ -1,0 +1,34 @@
+# Run with the Small Ships pack as the subject mod.
+seed 198
+area -4 148 -4 6 154 14
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd fill -4 149 -4 6 149 14 minecraft:stone
+cmd fill -4 150 -4 6 154 14 minecraft:air
+client join
+client wait_resource_pack
+cmd tp TestClient 0.5 150 0.5 0 0
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with smallships:cannon
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:interaction,name="Ground Cannon",x=0.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+client look_at {"pos":[0.5,150.4,3.5]}
+client-step 12 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:interaction,name="Ground Cannon"]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.1 with smallships:cannon_ball 2
+client assert_private_mesh {"key":"smallships:trajectory/10","count":0}
+client-step 12 key_press {"mapping":"key.use","phase":"hold"}
+client assert_private_mesh {"key":"smallships:trajectory/10","count":1,"expected":{"mesh":{"texture":"minecraft:textures/block/white_concrete.png"}}}
+client screenshot {"name":"ground-cannon-aim"}
+client-step 12 key_press {"mapping":"key.use","phase":"release"}
+client assert_private_mesh {"key":"smallships:trajectory/10","count":0}
+client-step 12 key_press {"mapping":"key.jump","phase":"hold"}
+client-step 4 key_press {"mapping":"key.jump","phase":"release"}
+cmd clear TestClient smallships:cannon_ball 0
+expect Found 1 matching item
+stop

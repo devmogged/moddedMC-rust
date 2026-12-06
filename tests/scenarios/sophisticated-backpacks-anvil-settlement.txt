@@ -1,0 +1,52 @@
+# Repair in survival, reject a level shortfall, then settle one normal result click.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:anvil_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:iron_pickaxe[minecraft:damage=1]
+cmd item replace entity tester hotbar.3 with minecraft:iron_ingot 2
+cmd experience set tester 0 levels
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 8 expect inventory ok slot 0 paper 1
+bot inventory-click 10 left
+wait 1
+bot inventory-click 83 left
+bot inventory-click 0 left
+wait 1
+bot inventory-click 84 left
+bot inventory-click 1 left
+wait 1
+bot inventory-click 2 left
+wait 1
+bot expect slot 0 minecraft:iron_pickaxe 1
+await 8 expect inventory ok slot 0 iron_pickaxe 1
+cmd experience set tester 5 levels
+bot inventory-click 2 left
+wait 1
+bot inventory-click 83 left
+await-cmd 8 ^Test passed && execute if items entity tester hotbar.2 minecraft:iron_pickaxe[minecraft:damage=0] if entity tester[level=4]
+bot expect slot 0 minecraft:air 0
+await 8 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:iron_ingot 1
+await 8 expect inventory ok slot 1 iron_ingot 1
+bot inventory-close
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if items entity tester hotbar.2 minecraft:iron_pickaxe[minecraft:damage=0] if entity tester[level=4]
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
