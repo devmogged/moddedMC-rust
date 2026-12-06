@@ -1274,7 +1274,7 @@ pub fn cannon_hit(
     );
 }
 
-fn fire_step(ticks: u16, lava: bool, water: bool) -> (u16, f32) {
+fn fire_step(ticks: u16, lava: bool, wet: bool) -> (u16, f32) {
     // Entity.baseTick: lava ignites for 15 seconds and deals four points
     // each tick. The residual fire ticks on whole seconds outside lava.
     if lava {
@@ -1285,7 +1285,7 @@ fn fire_step(ticks: u16, lava: bool, water: bool) -> (u16, f32) {
     } else {
         0.
     };
-    (if water { 0 } else { ticks.saturating_sub(1) }, amount)
+    (if wet { 0 } else { ticks.saturating_sub(1) }, amount)
 }
 
 pub(crate) fn tick_fire(
@@ -1295,11 +1295,17 @@ pub(crate) fn tick_fire(
     ship: &mut Ship,
     currents: crate::boat_physics::Currents,
 ) -> bool {
-    let (ticks, amount) = fire_step(
-        ship.hull_fire_ticks,
-        currents.lava.is_some(),
-        currents.water.is_some(),
-    );
+    let lava = currents.lava.is_some();
+    let wet = currents.water.is_some()
+        || (ship.hull_fire_ticks > 0
+            && !lava
+            && actor.view().is_some_and(|view| {
+                let [x, bottom, z] = view.position;
+                [bottom, bottom + crate::boat_physics::HEIGHT]
+                    .into_iter()
+                    .any(|y| world.raining_at(crate::block_pos([x, y, z])) == Some(true))
+            }));
+    let (ticks, amount) = fire_step(ship.hull_fire_ticks, lava, wet);
     if ticks == ship.hull_fire_ticks && amount == 0. {
         return true;
     }

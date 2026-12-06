@@ -171,6 +171,7 @@ impl Mod for SmallShips {
             WorldExtension::Dimension,
             WorldExtension::GameTime,
             WorldExtension::WeatherState,
+            WorldExtension::RainExposure,
             WorldExtension::Raycast,
             WorldExtension::BiomeWaterColor,
             WorldExtension::ContentEntityTransaction,
@@ -758,6 +759,7 @@ fn actor_event(event: Event<'_>) -> bool {
         None
     };
     let mut helm = None;
+    let mut occupied = false;
     if matches!(event.phase, Phase::Tick) {
         if let Some(currents) = currents
             && !damage::tick_fire(api, event.world, actor.entity, &mut ship, currents)
@@ -947,6 +949,7 @@ fn actor_event(event: Event<'_>) -> bool {
             let old_sail = ship.sail;
             let old_yaw = ship.yaw;
             let passengers = api.mobs.passengers(actor.entity);
+            occupied = !passengers.is_empty();
             let config = config::get();
             for &passenger in &passengers {
                 api.entities.with_entity(event.world, passenger, |rider| {
@@ -1307,21 +1310,21 @@ fn actor_event(event: Event<'_>) -> bool {
                 .draw_sail(api.item_displays, event.world, &ship, view.position);
             live.shield_visuals
                 .draw(api, event.world, actor.entity, &ship, view.position);
-            if live.rig.draw(
-                event.world,
-                visuals::Mount {
-                    id,
-                    uuid: actor.uuid,
-                    helm,
-                },
-                &ship,
-                view.position,
-                &live.cargo_fills,
-            ) {
+            let mount = visuals::Mount {
+                id,
+                uuid: actor.uuid,
+                helm,
+            };
+            if live
+                .rig
+                .draw(event.world, mount, &ship, view.position, &live.cargo_fills)
+            {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);
                 }
             } else {
+                live.rig
+                    .fallback_camera(event.world, occupied.then_some(mount), view.position);
                 draw(api, event.world, &ship, view.position, live);
             }
         }

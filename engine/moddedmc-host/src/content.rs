@@ -275,6 +275,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     center_support,
     can_support_center,
     harvest_replant,
+    raining_at,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1831,6 +1832,18 @@ mod landing_tests {
             None
         );
     }
+}
+
+unsafe extern "C" fn raining_at(raw: WorldRef, pos: Pos) -> i32 {
+    // SAFETY: the caller borrows the world for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    if world.get_block_state_id_if_loaded(&pos).is_none() {
+        return -1;
+    }
+    i32::from(world.is_raining_at(&pos))
 }
 
 unsafe extern "C" fn can_see_sky(raw: WorldRef, pos: Pos) -> bool {
