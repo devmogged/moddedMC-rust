@@ -5,8 +5,8 @@ use super::{
     driving::TrainRuntime,
     railway, runtime, schedule, signal,
     targeting::{
-        Selection, TargetUse, coords, directed_edge, place_block, placement, pos, sound, state_at,
-        use_target,
+        Selection, TargetUse, coords, directed_edge, front_from_yaw, place_block, placement, pos,
+        sound, state_at, use_target,
     },
     track::TrackShape,
 };
@@ -636,7 +636,6 @@ pub(super) fn dispatch_train(
         } else {
             let (shape, _) = runtime::track_state(content, state_at(world, request.destination)?)?;
             let [axis] = shape.axes() else { return None };
-            let (sin, cos) = f64::from(request.yaw).to_radians().sin_cos();
             let air = content.state("minecraft:air")?;
             flag_site = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 1, 0]]
                 .into_iter()
@@ -647,7 +646,7 @@ pub(super) fn dispatch_train(
             Selection {
                 dimension: dimension.into(),
                 target: coords(request.destination),
-                front: -sin * axis.x + cos * axis.z > 0.0,
+                front: front_from_yaw(*axis, request.yaw),
                 curve: None,
             }
         };
@@ -665,18 +664,19 @@ pub(super) fn dispatch_train(
             return None;
         }
         let origin = train.dock().unwrap_or(&train.station).clone();
-        let flag = flag_site.map(|(position, _)| (coords(position), request.flag_state));
+        let flag = flag_site.map(|(position, _)| schedule::WhistleFlag {
+            position: coords(position),
+            state: request.flag_state,
+        });
         let next =
             schedule::Schedule::new(world, content, train, origin, destination)?.one_shot(flag);
         if let Some((position, air)) = flag_site {
-            world
-                .compare_state(position, air, request.flag_state)
-                .then_some(())?;
+            schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;
         }
         let mut previous = train.schedule.replace(next);
         if !write(world, &data) {
             if let Some((position, air)) = flag_site {
-                world.compare_state(position, request.flag_state, air);
+                schedule::replace_flag(world, position, request.flag_state, air);
             }
             return None;
         }

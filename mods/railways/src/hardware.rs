@@ -234,6 +234,26 @@ pub(super) fn register(
             )?;
         }
     }
+    use moddedmc_api::services::create_tracks::Gauge;
+    let tracks = super::TRACKS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    for (gauge, small, large) in [
+        (
+            Gauge::Narrow,
+            "railways:narrow_small_bogey",
+            "railways:narrow_scotch_bogey",
+        ),
+        (
+            Gauge::Wide,
+            "railways:wide_doubleaxle_bogey",
+            "railways:wide_scotch_bogey",
+        ),
+    ] {
+        if !tracks.add_bogey_sizes(gauge, small, large) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+    }
     Ok(())
 }
 
@@ -308,10 +328,15 @@ pub(super) fn cycle_bogey(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         .nth(1)
         .or_else(|| styles().next())?;
     let state = content.state(&format!("{}[{properties}]", next.id))?;
+    let update = content::BlockUpdate {
+        position: context.position,
+        state,
+        flags: content::UPDATE_ALL,
+    };
     Some(
         if context
             .world
-            .compare_state(context.position, context.state, state)
+            .compare_transition(update, context.state, None)
         {
             BlockUseResult::Success
         } else {
