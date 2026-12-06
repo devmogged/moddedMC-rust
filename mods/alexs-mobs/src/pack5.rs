@@ -710,6 +710,8 @@ fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
 
 const PET: &str = "alexsmobs:pack5_pet";
 const BREED: &str = "alexsmobs:komodo_breed";
+const KOMODO_RIDDEN_SPEED: &str = "alexsmobs:komodo_ridden_speed";
+const KOMODO_RIDER_BITE: &str = "alexsmobs:komodo_rider_bite";
 const PASSIVE: &str = "alexsmobs:anaconda_passive";
 
 fn counter(mob: Entity<'_>, key: &str) -> u32 {
@@ -791,6 +793,118 @@ fn pet(mob: Entity<'_>) -> Option<Pet> {
 
 pub(crate) fn is_tamed(mob: Entity<'_>) -> bool {
     pet(mob).is_some()
+}
+
+fn komodo_travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    let state = pet(mob)?;
+    let entities = entities::require().ok()?;
+    let mobs = mobs::require().ok()?;
+    let ai = mob_ai::require().ok()?;
+    let riding = mob.seat_occupant(0).and_then(|rider| {
+        entities.with_entity(world, rider, |player| {
+            if player.as_player().is_none() || mobs.uuid(player) != Some(state.owner) {
+                return None;
+            }
+            let view = player.view()?;
+            let keys = mobs.player_input(player)?;
+            let input = super::pack3_elephant::ridden_input(keys);
+            if keys
+                & (mobs::PLAYER_INPUT_FORWARD
+                    | mobs::PLAYER_INPUT_BACKWARD
+                    | mobs::PLAYER_INPUT_LEFT
+                    | mobs::PLAYER_INPUT_RIGHT)
+                != 0
+            {
+                mob.change(&EntityChange {
+                    mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+                    yaw: view.yaw,
+                    body_yaw: view.yaw,
+                    head_yaw: view.yaw,
+                    ..Default::default()
+                });
+                mob.set_pitch(view.pitch * 0.25);
+                mob.set_step_height(1.);
+                ai.stop(mob);
+                ai.set_target(world, mob, None);
+            }
+            ai.set_sprinting(mob, input[2] != 0.);
+            Some(input)
+        })?
+    });
+    let had_rider = mob.opaque_data(KOMODO_RIDDEN_SPEED).is_some();
+    if let Ok(modifiers) = mobs::require_attribute_modifiers() {
+        if riding.is_some() && (!had_rider || mob.age() == Some(1)) {
+            if modifiers.set(
+                mob,
+                "minecraft:movement_speed",
+                KOMODO_RIDDEN_SPEED,
+                1.,
+                mobs::AttributeOperation::AddMultipliedTotal,
+                false,
+            ) {
+                mob.set_opaque_data(KOMODO_RIDDEN_SPEED, &[1]);
+            }
+        } else if riding.is_none() && had_rider {
+            modifiers.remove(mob, "minecraft:movement_speed", KOMODO_RIDDEN_SPEED);
+            mob.set_opaque_data(KOMODO_RIDDEN_SPEED, &[]);
+            ai.set_sprinting(mob, false);
+        }
+    }
+    riding.or_else(|| (state.command == 2).then_some([0.; 3]))
+}
+
+fn komodo_rider_attack(world: World<'_>, mob: Entity<'_>) {
+    let (Some(rider), Some(now), Some(view), Ok(entities), Ok(mobs), Ok(ai)) = (
+        mob.seat_occupant(0),
+        world.game_time(),
+        mob.view(),
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+    ) else {
+        return;
+    };
+    if read_bytes(mob, KOMODO_RIDER_BITE)
+        .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+        .is_some_and(|bytes| i64::from_le_bytes(bytes) > now)
+    {
+        return;
+    }
+    let Some(state) = pet(mob) else {
+        return;
+    };
+    entities.with_entity(world, rider, |player| {
+        if player.as_player().is_none() || mobs.uuid(player) != Some(state.owner) {
+            return;
+        }
+        let Some((target, _)) = mobs.last_hurt_mob(player).filter(|(id, _)| *id != mob.id()) else {
+            return;
+        };
+        entities.with_entity(world, target, |prey| {
+            let Some(prey_view) = prey.view() else {
+                return;
+            };
+            let reach = mob.body().map_or(1.25, |body| body.max[0] - body.min[0]) + 3.;
+            if super::pack2_items::distance(view.position, prey_view.position) >= reach
+                || mobs.uuid(prey) == Some(state.owner)
+                || pet(prey).is_some_and(|other| other.owner == state.owner)
+                || mobs.allied(mob, prey)
+                || mobs.allied(player, prey)
+            {
+                return;
+            }
+            let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
+            if ai.attack(world, mob, target, damage) {
+                let duration = match world.difficulty() {
+                    Some(content::Difficulty::Normal) => 200,
+                    Some(content::Difficulty::Hard) => 400,
+                    _ => 100,
+                };
+                prey.add_effect("minecraft:poison", duration, 0, false, true);
+            }
+            write_bytes(mob, KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
+        });
+    });
 }
 
 fn komodo_tames(count: u32, roll: u64) -> bool {
@@ -1871,6 +1985,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 }
             }
             spit_tick(world, mob);
+            komodo_rider_attack(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
         Some(HAWK) => hawk_tick(world, mob),
@@ -1921,7 +2036,8 @@ pub(super) fn lifecycle_travel(
         {
             Some([0.; 3])
         }
-        KOMODO | TOAD | HAWK
+        KOMODO => komodo_travel(world, mob),
+        TOAD | HAWK
             if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() =>
         {
             Some([0.; 3])

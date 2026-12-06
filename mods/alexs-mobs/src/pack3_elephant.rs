@@ -37,7 +37,7 @@ pub fn mount(click: &UseMob<'_>, item: &str) -> UseResult {
     }
 }
 
-fn ridden_input(keys: i32) -> [f64; 3] {
+pub(super) fn ridden_input(keys: i32) -> [f64; 3] {
     let axis = |positive, negative| {
         f64::from(i32::from(keys & positive != 0) - i32::from(keys & negative != 0))
     };
