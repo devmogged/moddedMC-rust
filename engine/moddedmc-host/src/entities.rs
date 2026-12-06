@@ -2884,9 +2884,7 @@ pub unsafe extern "C" fn discard_actor_drop(
     // SAFETY: the descriptors were checked and are borrowed for this call.
     let (expected, stack) = unsafe { (expected.bytes(), stack.bytes()) };
     journal_discard(world, actor.get_entity(), None, |record| {
-        (record
-            .get_list("Passengers")
-            .is_none_or(|list| list.is_empty())
+        (record.get_list("Passengers").is_none_or(<[_]>::is_empty)
             && crate::native_entity::checkpoint_matches(&record, expected))
         .then(|| DiscardPlan {
             stacks: vec![stack.to_vec()],

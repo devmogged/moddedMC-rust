@@ -1434,6 +1434,7 @@ unsafe extern "C" fn outline_with_fluids(
     unsafe { outline_impl(raw, from, to, None, OutlineFluids::Any, out) }
 }
 
+#[derive(Clone, Copy)]
 enum OutlineFluids {
     None,
     Source,
@@ -10876,9 +10877,9 @@ mod tests {
             // SAFETY: all buffers are owned by the caller for this synchronous test.
             unsafe {
                 (out.put)(out.ctx, 0, stack);
-                (out.put)(out.ctx, 1, entity)
-            };
-            true
+                (out.put)(out.ctx, 1, entity);
+                true
+            }
         }
         let original = ItemStack::new(1, &Item::BARREL);
         let additional = ItemStack::new(4, &Item::BREAD);

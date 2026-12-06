@@ -23,7 +23,7 @@ enum Medium {
 }
 
 impl Medium {
-    fn water(self) -> bool {
+    const fn water(self) -> bool {
         matches!(self, Self::Surface(_) | Self::Source | Self::Flowing)
     }
 
@@ -96,10 +96,12 @@ fn step_loaded(
     let top = body.max[1] + EPSILON;
     let medium = if let Some(medium) = submerged(plane(top)?, top) {
         medium
-    } else if let Some(surface) = bottom_surface(body.min[1], plane)? {
+    } else if let Some(surface) = bottom_surface(body.min[1], plane).ok()? {
         Medium::Surface(surface - body.min[1])
     } else {
-        ground_friction(world, body)?.map_or(Medium::Air, Medium::Ground)
+        ground_friction(world, body)
+            .ok()?
+            .map_or(Medium::Air, Medium::Ground)
     };
     let (motion, entry) = if was_airborne && medium.water() {
         let surface = water_above(body, velocity[1], fluid)?;
@@ -112,7 +114,9 @@ fn step_loaded(
     };
     let [x, y, z] = eye;
     let eye_submerged = medium.water()
-        && fluid(BlockPos::floored_v(Vector3::new(x, y, z)))?.is_some_and(|(height, _)| height > y);
+        && fluid(BlockPos::floored_v(Vector3::new(x, y, z)))
+            .ok()?
+            .is_some_and(|(height, _)| height > y);
     Some(BoatPhysicsStep {
         motion: Vec3(motion),
         entry,
@@ -121,16 +125,20 @@ fn step_loaded(
     })
 }
 
-fn water(world: &World, pos: BlockPos) -> Option<Option<(f64, bool)>> {
+#[derive(Debug, PartialEq, Eq)]
+struct Unloaded;
+
+fn water(world: &World, pos: BlockPos) -> Result<Option<(f64, bool)>, Unloaded> {
     if pos.0.y < world.get_bottom_y() || pos.0.y > world.get_top_y() {
-        return Some(None);
+        return Ok(None);
     }
-    let (fluid, state) = Fluid::fluid_state_of(world.get_block_state_id_if_loaded(&pos)?);
+    let (fluid, state) =
+        Fluid::fluid_state_of(world.get_block_state_id_if_loaded(&pos).ok_or(Unloaded)?);
     if state.is_empty || !fluid.matches_type(&Fluid::WATER) {
-        return Some(None);
+        return Ok(None);
     }
     let height = world.get_fluid_height(&pos, fluid, &state);
-    Some(Some((
+    Ok(Some((
         f64::from(pos.0.y) + f64::from(height),
         state.is_source,
     )))
@@ -150,12 +158,12 @@ fn submerged(plane: (f64, f64), top: f64) -> Option<Medium> {
 fn water_plane(
     body: CollisionBox,
     y: f64,
-    read: impl Fn(BlockPos) -> Option<Option<(f64, bool)>>,
+    read: impl Fn(BlockPos) -> Result<Option<(f64, bool)>, Unloaded>,
 ) -> Option<(f64, f64)> {
     let mut result = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     for x in (body.min[0].floor() as i32)..(body.max[0].ceil() as i32) {
         for z in (body.min[2].floor() as i32)..(body.max[2].ceil() as i32) {
-            if let Some((surface, still)) = read(BlockPos::new(x, y.floor() as i32, z))? {
+            if let Some((surface, still)) = read(BlockPos::new(x, y.floor() as i32, z)).ok()? {
                 if still {
                     result.0 = result.0.max(surface);
                 } else {
@@ -167,19 +175,22 @@ fn water_plane(
     Some(result)
 }
 
-fn bottom_surface(bottom: f64, plane: impl Fn(f64) -> Option<(f64, f64)>) -> Option<Option<f64>> {
+fn bottom_surface(
+    bottom: f64,
+    plane: impl Fn(f64) -> Option<(f64, f64)>,
+) -> Result<Option<f64>, Unloaded> {
     let mut surface = f64::NEG_INFINITY;
     for y in (bottom.floor() as i32)..((bottom + EPSILON).ceil() as i32) {
-        let (source, flow) = plane(f64::from(y))?;
+        let (source, flow) = plane(f64::from(y)).ok_or(Unloaded)?;
         surface = surface.max(source).max(flow);
     }
-    Some((surface > bottom).then_some(surface))
+    Ok((surface > bottom).then_some(surface))
 }
 
 fn water_above(
     body: CollisionBox,
     last_y: f64,
-    read: impl Fn(BlockPos) -> Option<Option<(f64, bool)>>,
+    read: impl Fn(BlockPos) -> Result<Option<(f64, bool)>, Unloaded>,
 ) -> Option<f64> {
     let top = body.max[1];
     let end = (top - last_y).ceil() as i32;
@@ -193,7 +204,7 @@ fn water_above(
     Some(f64::from(end + 1))
 }
 
-fn ground_friction(world: &World, body: CollisionBox) -> Option<Option<f32>> {
+fn ground_friction(world: &World, body: CollisionBox) -> Result<Option<f32>, Unloaded> {
     let [x0, y, z0] = body.min;
     let [x1, _, z1] = body.max;
     let bounds = BoundingBox {
@@ -214,7 +225,7 @@ fn ground_friction(world: &World, body: CollisionBox) -> Option<Option<f32>> {
             let top = (hi[1] - i32::from(edges)).min(world.get_top_y());
             for y in bottom..=top {
                 let pos = BlockPos::new(x, y, z);
-                let state = world.get_block_state_if_loaded(&pos)?;
+                let state = world.get_block_state_if_loaded(&pos).ok_or(Unloaded)?;
                 let block = Block::from_state_id(state.id);
                 if block != &Block::LILY_PAD
                     && state
@@ -227,7 +238,7 @@ fn ground_friction(world: &World, body: CollisionBox) -> Option<Option<f32>> {
             }
         }
     }
-    Some((count != 0).then(|| total / f32::from(count)))
+    Ok((count != 0).then(|| total / f32::from(count)))
 }
 
 #[cfg(test)]
@@ -235,28 +246,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn surface_contact_distinguishes_flowing_and_source_columns() {
+    fn surface_contact_distinguishes_flowing_and_source_columns() -> Result<(), &'static str> {
         let body = CollisionBox {
             min: [-1.75, 20.5, -1.75],
             max: [1.75, 21.75, 1.75],
         };
         let plane = water_plane(body, 21.751, |pos| {
-            Some(if pos.0.x == -1 {
+            Ok(if pos.0.x == -1 {
                 Some((21.82, true))
             } else {
                 Some((21.74, false))
             })
         })
-        .unwrap();
+        .ok_or("fixture water plane must be loaded")?;
         assert_eq!(submerged(plane, 21.751), Some(Medium::Source));
         assert_eq!(submerged(plane, 21.73), Some(Medium::Flowing));
         assert_eq!(submerged(plane, 21.82), None);
-        assert_eq!(bottom_surface(20.5, |_| Some((20.5, 20.45))), Some(None));
+        assert_eq!(bottom_surface(20.5, |_| Some((20.5, 20.45))), Ok(None));
         assert_eq!(
             bottom_surface(20.5, |_| Some((20.6, 20.68))),
-            Some(Some(20.68))
+            Ok(Some(20.68))
         );
-        assert_eq!(water_plane(body, 21.751, |_| None), None);
+        assert_eq!(water_plane(body, 21.751, |_| Err(Unloaded)), None);
+        Ok(())
     }
 
     #[test]
