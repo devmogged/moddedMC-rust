@@ -237,6 +237,8 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLACEMENT_PRESENTATION, 1) => {
             ptr::from_ref(&crate::placement_presentation::TABLE).cast()
         }
+        (abi::PRIVATE_MESH, 2) => ptr::from_ref(&crate::private_mesh::TABLE_V2).cast(),
+        (abi::PRIVATE_MESH, 3) => ptr::from_ref(&crate::private_mesh::TABLE_V3).cast(),
         (abi::LIGHTNING, 1) => ptr::from_ref(&crate::effects::LIGHTNING).cast(),
         (abi::MOBS, 1) => ptr::from_ref(&crate::mobs::MOBS).cast(),
         (abi::FISH_BUCKETS, 1) => ptr::from_ref(&crate::content::FISH_BUCKETS).cast(),
@@ -378,6 +380,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_CONFIGURED_FEATURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_configured_features::TABLE).cast()
+        }
+        (abi::WORLDGEN_PROCEDURAL_STRUCTURES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_procedural_structures::TABLE).cast()
         }
         (abi::WORLDGEN_STRUCTURE_REPLACEMENTS, 1) => {
             native::request_pre_world();

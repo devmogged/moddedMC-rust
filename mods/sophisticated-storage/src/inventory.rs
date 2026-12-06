@@ -272,6 +272,89 @@ impl Inventory {
         Some(count - moved)
     }
 
+    pub(crate) fn sort<K: Ord>(
+        &mut self,
+        evaluate: impl Fn(&str, &[u8], u64) -> Option<(K, u32)>,
+    ) -> Option<()> {
+        struct Group {
+            id: String,
+            template: Compound,
+            total: u64,
+        }
+
+        let sortable = |index| locking::reserved(&self.entity, index).is_none();
+        let mut groups: Vec<Group> = Vec::new();
+        for (index, saved) in self.slots.iter().enumerate() {
+            let Some(stack) = saved.as_ref().filter(|_| sortable(index)) else {
+                continue;
+            };
+            let Value::Int(count) = *stack.get("count")? else {
+                return None;
+            };
+            let count = u64::try_from(count).ok().filter(|&count| count > 0)?;
+            let mut template = stack.clone();
+            template.insert("count".into(), Value::Int(1));
+            if let Some(group) = groups.iter_mut().find(|group| group.template == template) {
+                group.total += count;
+            } else {
+                let Value::String(id) = stack.get("id")? else {
+                    return None;
+                };
+                groups.push(Group {
+                    id: id.clone(),
+                    template,
+                    total: count,
+                });
+            }
+        }
+        let mut sorted = groups
+            .into_iter()
+            .map(|group| {
+                let bytes = fastnbt::to_bytes(&group.template).ok()?;
+                let (key, limit) = evaluate(&group.id, &bytes, group.total)?;
+                Some((key, u64::from(limit).min(i32::MAX as u64), group))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+
+        let available = (0..self.slots.len())
+            .filter(|&index| sortable(index))
+            .count();
+        let mut ordered = Vec::with_capacity(available);
+        for (
+            _,
+            limit,
+            Group {
+                template,
+                mut total,
+                ..
+            },
+        ) in sorted
+        {
+            if limit == 0 || total.div_ceil(limit) > (available - ordered.len()) as u64 {
+                return None;
+            }
+            while total > 0 {
+                let count = total.min(limit);
+                let mut stack = template.clone();
+                stack.insert("count".into(), Value::Int(count as i32));
+                ordered.push(stack);
+                total -= count;
+            }
+        }
+        let mut ordered = ordered.into_iter();
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            if sortable(index) {
+                *slot = ordered.next();
+            }
+        }
+        Some(())
+    }
+
+    pub(crate) fn any_stack(&self, matcher: impl FnMut(&Compound) -> bool) -> bool {
+        self.slots.iter().flatten().any(matcher)
+    }
+
     pub(crate) fn has_stack(&self, bytes: &[u8]) -> bool {
         let Some(mut offered) = decode_stack(bytes) else {
             return false;
@@ -371,6 +454,55 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn count_sort_compacts_identical_items_and_preserves_components() {
+        let stack = |id: &str, count: i32, marker: Option<i32>| {
+            let mut stack = Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+            ]);
+            if let Some(marker) = marker {
+                let data = Value::Compound(Compound::from([("marker".into(), Value::Int(marker))]));
+                stack.insert(
+                    "components".into(),
+                    Value::Compound(Compound::from([("minecraft:custom_data".into(), data)])),
+                );
+            }
+            stack
+        };
+        let gold = stack("minecraft:gold_ingot", 17, None);
+        let marked = stack("minecraft:diamond", 7, Some(42));
+        let mut inventory = Inventory {
+            entity: Compound::new(),
+            slots: vec![
+                Some(gold.clone()),
+                Some(stack("minecraft:diamond", 11, None)),
+                None,
+                Some(marked.clone()),
+                Some(stack("minecraft:diamond", 9, None)),
+            ],
+        };
+        let before = inventory.slots.clone();
+        assert_eq!(inventory.sort(|_, _, _| Some(((), 1))), None);
+        assert_eq!(inventory.slots, before);
+
+        inventory
+            .sort(|id, _, count| Some(((std::cmp::Reverse(count), id.to_owned()), 16)))
+            .expect("items fit");
+        let mut gold_full = gold.clone();
+        gold_full.insert("count".into(), Value::Int(16));
+        assert_eq!(
+            inventory.slots,
+            [
+                Some(stack("minecraft:diamond", 16, None)),
+                Some(stack("minecraft:diamond", 4, None)),
+                Some(gold_full),
+                Some(stack("minecraft:gold_ingot", 1, None)),
+                Some(marked),
+            ],
+        );
+    }
 
     #[test]
     fn a_default_component_patch_matches_an_omitted_patch() {

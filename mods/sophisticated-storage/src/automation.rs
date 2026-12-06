@@ -10,6 +10,7 @@ use crate::{
     blocks::{Family, STORAGE, storage},
     controller,
     double_chests::Container,
+    filters::{self, Transfer},
     inventory::{Compound, Inventory, stack_limit},
     pages::Page,
     shulkers, storage_io,
@@ -84,6 +85,9 @@ fn receive(offer: Offer<'_>) -> u32 {
         }
         let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
+        if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            return None;
+        }
         let base_limit = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
         let limit = stack_limit(base_limit, offer.stack, info.max_count);
         let slot = inventory.insert(offer.stack, limit)?;
@@ -100,6 +104,10 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
         (container(take.world, take.position, take.state)?, slot)
     };
     let mut inventory = container.inventory()?;
+    let (_, resource) = inventory.preview(slot)?;
+    if !filters::allows(&inventory, &resource, Transfer::Output) {
+        return None;
+    }
     let item = inventory.take_one(slot, take.expected)?;
     if take.expected.is_some() && !persist(take.world, &container, inventory, slot)? {
         return None;
@@ -257,6 +265,9 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             let Some(mut inventory) = container.inventory() else {
                 continue;
             };
+            if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+                continue;
+            }
             let priority = if inventory.has_stack(offer.stack) {
                 0
             } else if inventory.has_item(id) {
@@ -308,26 +319,15 @@ pub(crate) fn persist_inventory(
     slot: usize,
     commit: impl FnOnce(Inventory) -> bool,
 ) -> Option<bool> {
-    let (api, &menu) = (API.get()?, MENU.get()?);
-    let page = Page::containing(container.slots(), container.storage.menu_upgrades(), slot)?;
+    let page = Page::containing(
+        container.slots(),
+        container.storage.menu_upgrades(),
+        !container.storage.is_limited(),
+        slot,
+    )?;
     let view = container.view(page);
     let stacks = view.menu_stacks(page, &inventory)?;
-    let access = view.access(page);
-    let persist = || commit(inventory);
-    let ok = if view.upgrade_slots != 0 {
-        api.menus.mutate_wide(
-            world,
-            menu,
-            view.menu_id(),
-            &access,
-            &stacks,
-            &view.limits(page),
-            persist,
-        )
-    } else {
-        api.menus
-            .mutate(world, menu, view.menu_id(), &access, &stacks, persist)
-    };
+    let ok = refresh_page(world, view, page, &stacks, || commit(inventory))?;
     if ok {
         container.update_comparators(world);
         if container.storage.is_limited() {
@@ -345,9 +345,13 @@ pub(crate) fn persist_with(
     slot: usize,
     commit: impl FnOnce(&[u8]) -> bool,
 ) -> Option<bool> {
-    let (api, &menu) = (API.get()?, MENU.get()?);
     let storage = storage(snapshot.state)?;
-    let page = Page::containing(storage.slots, storage.menu_upgrades(), slot)?;
+    let page = Page::containing(
+        storage.slots,
+        storage.menu_upgrades(),
+        !storage.is_limited(),
+        slot,
+    )?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
@@ -361,22 +365,7 @@ pub(crate) fn persist_with(
     let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let persist = || commit(&saved);
-    let access = view.access(page);
-    let ok = if view.upgrade_slots != 0 {
-        api.menus.mutate_wide(
-            world,
-            menu,
-            view.menu_id(),
-            &access,
-            &stacks,
-            &view.limits(page),
-            persist,
-        )
-    } else {
-        api.menus
-            .mutate(world, menu, view.menu_id(), &access, &stacks, persist)
-    };
+    let ok = refresh_page(world, view, page, &stacks, || commit(&saved))?;
     if ok {
         world.update_comparator_output(pos);
         if storage.is_limited() {
@@ -384,4 +373,29 @@ pub(crate) fn persist_with(
         }
     }
     Some(ok)
+}
+
+pub(crate) fn refresh_page(
+    world: World<'_>,
+    view: View,
+    page: Page,
+    stacks: &[Option<Vec<u8>>],
+    persist: impl FnOnce() -> bool,
+) -> Option<bool> {
+    let (api, &menu) = (API.get()?, MENU.get()?);
+    let access = view.access(page);
+    Some(if view.upgrade_slots != 0 {
+        api.menus.mutate_wide(
+            world,
+            menu,
+            view.menu_id(),
+            &access,
+            stacks,
+            &view.limits(page),
+            persist,
+        )
+    } else {
+        api.menus
+            .mutate(world, menu, view.menu_id(), &access, stacks, persist)
+    })
 }

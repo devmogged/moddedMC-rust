@@ -1,0 +1,27 @@
+# Launch with these config/quark modules disabled: azalea-wood, vertical-planks,
+# vertical-slabs, variant-bookshelves and variant-ladders.
+mods target/mods/quark.mmc
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd setblock 132 150 131 quark:azalea_planks
+await 5 Unknown block type 'quark:azalea_planks'
+cmd setblock 132 150 131 quark:vertical_ancient_planks
+await 5 Unknown block type 'quark:vertical_ancient_planks'
+cmd setblock 132 150 131 quark:vertical_oak_planks
+await 5 Unknown block type 'quark:vertical_oak_planks'
+cmd setblock 132 150 131 quark:ancient_planks_vertical_slab
+await 5 Unknown block type 'quark:ancient_planks_vertical_slab'
+cmd setblock 132 150 131 quark:oak_vertical_slab
+await 5 Unknown block type 'quark:oak_vertical_slab'
+cmd setblock 132 150 131 quark:ancient_bookshelf
+await 5 Unknown block type 'quark:ancient_bookshelf'
+cmd setblock 132 150 131 quark:ancient_ladder
+await 5 Unknown block type 'quark:ancient_ladder'
+cmd setblock 132 150 131 quark:ancient_planks
+await-cmd 5 ^Test passed$ && execute if block 132 150 131 quark:ancient_planks
+cmd setblock 132 150 132 minecraft:stone
+cmd setblock 132 150 131 quark:iron_ladder[facing=north]
+await-cmd 5 ^Test passed$ && execute if block 132 150 131 quark:iron_ladder
+reject quark failed to register
+stop

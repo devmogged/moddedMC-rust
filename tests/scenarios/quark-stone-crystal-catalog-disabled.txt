@@ -1,0 +1,13 @@
+# Launch with corundum.json {"enabled":false} and new-stone-types.json {"enableMyalite":false}.
+mods target/mods/quark.mmc
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd setblock 132 150 131 quark:myalite
+await 5 Unknown block type 'quark:myalite'
+cmd setblock 132 150 131 quark:blue_corundum
+await 5 Unknown block type 'quark:blue_corundum'
+cmd setblock 132 150 131 quark:limestone
+await-cmd 5 ^Test passed$ && execute if block 132 150 131 quark:limestone
+reject quark failed to register
+stop

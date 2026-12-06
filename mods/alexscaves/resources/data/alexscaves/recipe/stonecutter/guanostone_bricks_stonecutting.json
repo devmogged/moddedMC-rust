@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:guanostone",
+  "result": {"id": "alexscaves:guanostone_bricks", "count": 1}
+}

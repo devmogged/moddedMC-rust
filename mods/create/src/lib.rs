@@ -91,6 +91,7 @@ mod encased_cogwheel;
 mod experience_materials;
 mod fan;
 mod filtering;
+mod food;
 mod funnel;
 mod item_hatch;
 mod item_vault;
@@ -271,7 +272,12 @@ impl Mod for Create {
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         content.require_replaced()?;
         content.require_block_material()?;
+        content.require_block_itemless()?;
+        content.require_block_entityless()?;
+        content.require_comparator_output()?;
+        content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
+        food::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -345,6 +351,7 @@ impl Mod for Create {
         let item_stacks = stacks::require()?;
         item_stacks.require_extension(stacks::StacksExtension::Component)?;
         item_stacks.require_extension(stacks::StacksExtension::Fuel)?;
+        item_stacks.require_damage()?;
         let _ = STACKS.set(item_stacks);
         let crafting = crafting::require()?;
         crafting.require_discover_recipe()?;
@@ -442,6 +449,7 @@ impl Mod for Create {
         zinc::register(*content, registry)?;
         experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
+        food::register(registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
             ("sturdy_sheet", "Sturdy Sheet"),
@@ -3012,6 +3020,7 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     display_link::pre_use(context)
         .or_else(|| clipboard::pre_use(context))
         .or_else(|| value_settings::pre_use(context))
+        .or_else(|| arm::pre_use(context))
         .unwrap_or_else(|| lectern_controller::pre_use(context))
 }
 
@@ -3357,6 +3366,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Success;
     }
     if let Some(result) = fluids::runtime::use_item_on(context) {
+        return result;
+    }
+    if let Some(result) = blaze_burner::use_lit(context) {
         return result;
     }
     if blaze_burner::is_burner(context.state) {

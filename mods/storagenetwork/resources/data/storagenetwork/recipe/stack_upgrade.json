@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " c ",
+    "gig",
+    " c "
+  ],
+  "key": {
+    "c": "#c:dusts/redstone",
+    "i": "storagenetwork:kabel",
+    "g": "minecraft:blaze_powder"
+  },
+  "result": {
+    "id": "storagenetwork:stack_upgrade"
+  }
+}

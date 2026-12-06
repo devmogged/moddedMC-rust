@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:relays",
+    "minecraft:black_dye"
+  ],
+  "result": {
+    "id": "refinedstorage:black_relay",
+    "count": 1
+  }
+}

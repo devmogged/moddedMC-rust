@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "iki",
+    "kck",
+    "iki"
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "c": "#c:chests/wooden",
+    "i": "#c:nuggets/iron"
+  },
+  "result": {
+    "id": "storagenetwork:cradle"
+  }
+}

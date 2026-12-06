@@ -13,6 +13,8 @@ mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
 mod compressed_properties;
+mod corundum;
+mod crab_items;
 mod double_doors;
 mod endermosh;
 mod framed_glass;
@@ -322,12 +324,35 @@ const STONE_BRICK_LAMP: BlockSpec = BlockSpec {
     ..STONE_LAMP
 };
 
+fn module_enabled(file: &str) -> bool {
+    use std::{fs, io::ErrorKind};
+
+    let path = moddedmc_api::data_dir().join(file);
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|config| config.get("enabled")?.as_bool())
+            .unwrap_or_else(|| {
+                moddedmc_api::error(&format!("quark: invalid {file}; using release default"));
+                true
+            }),
+        Err(err) if err.kind() == ErrorKind::NotFound => true,
+        Err(err) => {
+            moddedmc_api::error(&format!(
+                "quark: cannot read {file}: {err}; using release default"
+            ));
+            true
+        }
+    }
+}
+
 struct Quark;
 
 impl Mod for Quark {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         content.require_block_material()?;
+        content.require_model_position_noise_tint()?;
         content.require_extension(content::WorldExtension::FluidId)?;
         content.require_extension(content::WorldExtension::Destroy)?;
         let physics = block_physics::require()?;
@@ -353,6 +378,7 @@ impl Mod for Quark {
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
+        corundum::require(content)?;
         Ok(())
     }
 
@@ -392,10 +418,15 @@ impl Mod for Quark {
         }
         compressed_properties::register(registry)?;
         utility_items::register(registry)?;
-        vertical_planks::register(content, registry)?;
+        if module_enabled("vertical-planks.json") {
+            vertical_planks::register(content, registry)?;
+        }
         stone_palette::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
+        corundum::register(content, physics, registry)?;
+        crab_items::register(registry)?;
+        content.on_can_survive(registry, can_survive)?;
         vertical_slabs::register(content, registry)?;
         thatch_landing::register(registry)?;
         paper_decor::register(content, physics, registry)?;
@@ -420,6 +451,10 @@ impl Mod for Quark {
         double_doors::register(registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
+}
+
+fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
+    leaf_carpets::can_survive(world, pos, state) && corundum::can_survive(world, pos, state)
 }
 
 fn vanilla_use_on_block(
@@ -553,15 +588,7 @@ fn register_pane_with_template(
     let post = format!("quark:block/{path}_post");
     let item_model = format!("quark:item/{path}");
     let variants: [(String, String); 32] = std::array::from_fn(|index| {
-        let flag = |bit: usize| index & (1 << bit) != 0;
-        let properties = format!(
-            "east={},north={},south={},waterlogged={},west={}",
-            flag(1),
-            flag(0),
-            flag(2),
-            flag(4),
-            flag(3)
-        );
+        let properties = pane_properties(index);
         let physical = format!("{physical_template}[{properties}]");
         (properties, physical)
     });
@@ -589,6 +616,18 @@ fn register_pane_with_template(
     configure_block(content, physics, registry, &id, spec)
 }
 
+fn pane_properties(index: usize) -> String {
+    let flag = |bit: usize| ((index >> bit) & 1) == 1;
+    format!(
+        "east={},north={},south={},waterlogged={},west={}",
+        flag(1),
+        flag(0),
+        flag(2),
+        flag(4),
+        flag(3)
+    )
+}
+
 fn configure_block(
     content: Content,
     physics: BlockPhysics,
@@ -612,7 +651,18 @@ fn configure_block(
         spec.blast_resistance,
         spec.tool_required,
         spec.sound_from,
-    )
+    )?;
+    if matches!(
+        spec.path,
+        "myalite"
+            | "polished_myalite"
+            | "myalite_bricks"
+            | "chiseled_myalite_bricks"
+            | "myalite_pillar"
+    ) {
+        stone_palette::tint_myalite(content, registry, id)?;
+    }
+    Ok(())
 }
 
 fn place_block(placement: Placement<'_>) -> Option<u32> {

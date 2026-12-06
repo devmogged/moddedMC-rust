@@ -67,7 +67,7 @@ use pumpkin_data::{
     sound::Sound,
     tag::{self, Taggable},
 };
-use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_protocol::java::server::play::SUseItemOn;
 use pumpkin_util::{
     Hand,
@@ -263,6 +263,9 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_int,
     random_double,
     can_transform_block,
+    support_face_shape,
+    center_support,
+    can_support_center,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -5090,21 +5093,38 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 return Err(io::Error::other("beacon color requires a reserved carrier"));
             }
             check_beacon_carrier(&mut beacon_carriers, carrier, visual.beacon_color)?;
-            if !block.model_tints.is_empty()
-                && (carrier == replacement
-                    || visual.model.is_empty()
-                    || !visual.rotating_model.is_empty()
-                    || visual.pane
-                    || visual.wall.is_some())
-            {
-                return Err(io::Error::other(
-                    "model tint requires a reserved block-model carrier",
-                ));
+            let model_carrier = carrier != replacement
+                && !visual.model.is_empty()
+                && visual.rotating_model.is_empty()
+                && !visual.pane
+                && visual.wall.is_none();
+            if !block.model_tints.is_empty() && !model_carrier {
+                let position_tinted_display = !visual.pane
+                    && (visual.wall.is_some()
+                        || (visual.bounded
+                            && !visual.rotating_model.is_empty()
+                            && visual.overflow_body.is_empty()))
+                    && block
+                        .model_tints
+                        .values()
+                        .all(|tint| tint.position_noise.is_some());
+                if !position_tinted_display {
+                    return Err(io::Error::other(format!(
+                        "{} requires a reserved block-model carrier for its tint",
+                        block.id
+                    )));
+                }
             }
+            let empty_tints = BTreeMap::new();
+            let carrier_tints = if model_carrier {
+                &block.model_tints
+            } else {
+                &empty_tints
+            };
             if model_tint_carriers
                 .entry(carrier)
-                .or_insert_with(|| block.model_tints.clone())
-                != &block.model_tints
+                .or_insert_with(|| carrier_tints.clone())
+                != carrier_tints
             {
                 return Err(io::Error::other(
                     "custom model tints exceed distinct carrier slots",
@@ -6826,6 +6846,7 @@ fn overlay_display(
     orientation: [f32; 4],
     bounded: bool,
     wall: Option<content_walls::WallSelector>,
+    position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
     let y_offset = if bounded { 0.0 } else { 0.5 };
     let center = Vector3::new(
@@ -6846,6 +6867,12 @@ fn overlay_display(
     // Sample the surrounding world light rather than forcing full brightness.
     let mut custom = NbtCompound::new();
     custom.put_bool("moddedmc:display_light_exterior", true);
+    if position_tint {
+        custom.put(
+            "moddedmc:block_tint_pos",
+            NbtTag::IntArray(vec![pos.0.x, pos.0.y, pos.0.z]),
+        );
+    }
     stack.set_data_component(CustomDataImpl::new(custom));
     if let Some(wall) = wall {
         stack.set_data_component(wall.component());
@@ -6912,9 +6939,11 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 model.orientation,
                 model.bounded,
                 model.wall,
+                model.position_tint,
             );
             let body = model.body.as_ref().map(|body| {
-                let display = overlay_display(world, pos, &body.id, body.orientation, true, None);
+                let display =
+                    overlay_display(world, pos, &body.id, body.orientation, true, None, false);
                 world.spawn_entity_non_save(display.clone());
                 display
             });
@@ -8227,6 +8256,66 @@ unsafe extern "C" fn collision_shape(
         count += 1;
     }
     i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+unsafe extern "C" fn support_face_shape(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    out: *mut abi::CollisionBox,
+    capacity: usize,
+) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(boxes) = world.support_face_shape_if_loaded(&pos, face) else {
+        return -1;
+    };
+    if !out.is_null() {
+        for (index, shape) in boxes.iter().take(capacity).enumerate() {
+            // SAFETY: the caller supplies capacity writable boxes.
+            unsafe {
+                out.add(index).write(abi::CollisionBox {
+                    min: [shape.min.x, shape.min.y, shape.min.z],
+                    max: [shape.max.x, shape.max.y, shape.max.z],
+                });
+            }
+        }
+    }
+    i32::try_from(boxes.len()).unwrap_or(i32::MAX)
+}
+
+unsafe extern "C" fn center_support(raw: WorldRef, pos: Pos, face: u8) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    world
+        .center_support_if_loaded(&pos, face, false)
+        .map_or(-1, i32::from)
+}
+
+unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    world
+        .center_support_if_loaded(&pos, face, true)
+        .map_or(-1, i32::from)
 }
 
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla

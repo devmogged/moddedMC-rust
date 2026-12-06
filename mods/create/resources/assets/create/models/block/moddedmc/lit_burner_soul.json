@@ -1,0 +1,7 @@
+{
+  "parent": "create:block/moddedmc/lit_burner_regular",
+  "textures": {
+    "cage": "create:block/blaze_heater_brazier_soul",
+    "fire": "minecraft:block/soul_campfire_fire"
+  }
+}

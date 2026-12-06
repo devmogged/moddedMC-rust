@@ -22,6 +22,7 @@ mod stove;
 mod tatami;
 mod trades;
 mod wild;
+mod wild_generation;
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -276,6 +277,7 @@ impl Mod for FarmersDelight {
         skillet::start()?;
         soil::start(content)?;
         wild::start(content)?;
+        wild_generation::start()?;
         stove::start(content)?;
         decor::start()?;
         tatami::start()?;
@@ -395,6 +397,7 @@ impl Mod for FarmersDelight {
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
+        board::publish(registry)?;
         cabinet::register(*content, registry)?;
         chest_loot::register(registry)?;
         comfort::register(registry)?;
@@ -403,6 +406,7 @@ impl Mod for FarmersDelight {
         skillet::register(*content, registry)?;
         soil::register(*content, registry)?;
         wild::register(*content, registry)?;
+        wild_generation::register(registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
         content.on_can_survive(registry, can_survive)?;

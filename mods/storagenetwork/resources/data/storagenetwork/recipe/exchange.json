@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "dkd",
+    "kck",
+    "dkd"
+  ],
+  "key": {
+    "k": "storagenetwork:stack_upgrade",
+    "d": "#c:nuggets/iron",
+    "c": "storagenetwork:inventory"
+  },
+  "result": {
+    "id": "storagenetwork:exchange"
+  }
+}

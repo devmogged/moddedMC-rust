@@ -1,0 +1,501 @@
+use fastnbt::Value;
+use moddedmc_api::{
+    Player, Pos,
+    content::World,
+    inventory_menu::{self, Access, Control, ManagedSlots, Validity},
+    tags,
+};
+
+use crate::{
+    API, MENU, View,
+    double_chests::Container,
+    filters,
+    inventory::{Compound, decode_stack},
+    open_view,
+    pages::{Page, control_stack},
+    stack_upgrades,
+};
+
+const MENU_FLAG: u64 = 1 << 63;
+const ROWS: usize = 5;
+const SLOTS: usize = ROWS * 9;
+const FIRST_TAG: usize = 18;
+const TAGS_PER_PAGE: usize = 18;
+const RETURN: usize = 36;
+const PREVIOUS_FILTER: usize = 37;
+const NEXT_FILTER: usize = 38;
+const MODE: usize = 39;
+const DIRECTION: usize = 40;
+const ENABLED: usize = 41;
+const PRIMARY: usize = 42;
+const COMPONENTS: usize = 43;
+const DURABILITY: usize = 44;
+const TAG_MODE: usize = 16;
+const NEXT_TAG_PAGE: usize = 17;
+const PAGE_STRIDE: u64 = 256;
+
+#[derive(Clone, Copy)]
+struct Editor {
+    view: View,
+    upgrade: u8,
+    tag_page: u8,
+}
+
+impl Editor {
+    fn encode(self) -> [u8; View::CONTEXT_LEN + 2] {
+        let mut context = [0; View::CONTEXT_LEN + 2];
+        context[..View::CONTEXT_LEN].copy_from_slice(&self.view.encode());
+        context[View::CONTEXT_LEN] = self.upgrade;
+        context[View::CONTEXT_LEN + 1] = self.tag_page;
+        context
+    }
+
+    fn decode(context: &[u8]) -> Option<Self> {
+        let (view, tail) = context.split_at_checked(View::CONTEXT_LEN)?;
+        let &[upgrade, tag_page] = tail else {
+            return None;
+        };
+        Some(Self {
+            view: View::decode(view)?,
+            upgrade,
+            tag_page,
+        })
+    }
+
+    fn inventory(self) -> u64 {
+        MENU_FLAG
+            | (self.view.menu_id() * PAGE_STRIDE
+                + (u64::from(self.tag_page) << 4)
+                + u64::from(self.upgrade))
+    }
+
+    fn tag(self, slot: usize) -> u64 {
+        let p = self.view.position;
+        u64::from(p.x as u8)
+            | (u64::from(p.y as u8) << 8)
+            | (u64::from(p.z as u8) << 16)
+            | (u64::from(self.view.page) << 24)
+            | (u64::from(self.upgrade) << 32)
+            | (u64::from(self.tag_page) << 40)
+            | ((slot as u64) << 48)
+    }
+}
+
+pub(crate) fn is_editor(inventory: u64) -> bool {
+    inventory & MENU_FLAG != 0
+}
+
+pub(crate) fn valid_menu(event: &Validity<'_>) -> bool {
+    let Some(editor) = Editor::decode(event.context) else {
+        return false;
+    };
+    editor.inventory() == event.inventory
+        && editor.view.reachable(&event.player)
+        && load(event.world, editor).is_some()
+}
+
+pub(crate) fn open_from_storage(
+    world: World<'_>,
+    player: &Player<'_>,
+    container: &Container,
+    page: Page,
+) {
+    let open_editor = || {
+        let inventory = container.inventory()?;
+        let upgrades =
+            stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+        let index = upgrades
+            .iter()
+            .position(|item| capacity(item.as_ref()).is_some())?;
+        let editor = Editor {
+            view: container.view(page),
+            upgrade: index as u8,
+            tag_page: 0,
+        };
+        Some(open(world, player, editor, &upgrades))
+    };
+    if open_editor() != Some(true) {
+        player.action_bar("Install a Filter Upgrade to configure its settings.");
+    }
+}
+
+fn capacity(stack: Option<&Compound>) -> Option<usize> {
+    filters::slot_count(filters::item_id(stack?)?)
+}
+
+fn load(
+    world: World<'_>,
+    editor: Editor,
+) -> Option<(
+    Container,
+    crate::inventory::Inventory,
+    Vec<Option<Compound>>,
+)> {
+    let container = Container::load(world, editor.view.position)?;
+    if container.view(container.page(editor.view.page)?) != editor.view {
+        return None;
+    }
+    let inventory = container.inventory()?;
+    let upgrades =
+        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+    capacity(upgrades.get(usize::from(editor.upgrade))?.as_ref())?;
+    Some((container, inventory, upgrades))
+}
+
+fn open(
+    world: World<'_>,
+    player: &Player<'_>,
+    editor: Editor,
+    upgrades: &[Option<Compound>],
+) -> bool {
+    let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
+        return false;
+    };
+    let Some(stacks) = render(editor, upgrades) else {
+        return false;
+    };
+    let upgrade = upgrades[usize::from(editor.upgrade)].as_ref();
+    let count = capacity(upgrade).unwrap_or(0);
+    let title = if count > 9 {
+        "Advanced Filter Upgrade"
+    } else {
+        "Filter Upgrade"
+    };
+    // Keeping slot actions fixed lets the host refresh the projection in place.
+    let controls = (0..SLOTS)
+        .map(|slot| Control {
+            slot: slot as u8,
+            tag: editor.tag(slot),
+        })
+        .collect::<Vec<_>>();
+    let context = editor.encode();
+    let access = [Access {
+        take: false,
+        insert: false,
+    }; SLOTS];
+    let opened = api.menus.open(
+        player,
+        menu,
+        editor.inventory(),
+        title,
+        ManagedSlots {
+            world,
+            access: &access,
+            context: &context,
+            controls: &controls,
+        },
+        || Some(stacks),
+    );
+    if opened && let Ok(cursor) = inventory_menu::require_cursor() {
+        cursor.accept(player, menu, editor.inventory(), (1 << count) - 1);
+    }
+    opened
+}
+
+fn render(editor: Editor, upgrades: &[Option<Compound>]) -> Option<Vec<Option<Vec<u8>>>> {
+    let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
+    let count = capacity(Some(upgrade))?;
+    let mut stacks = vec![None; SLOTS];
+    let defaults = Compound::new();
+    let settings = filters::settings(upgrade).unwrap_or(&defaults);
+    let samples = filters::compound(settings, "filter_items");
+
+    for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
+        if let Some(sample) = samples.and_then(|data| filters::compound(data, &slot.to_string())) {
+            *visible = Some(fastnbt::to_bytes(sample).ok()?);
+        }
+    }
+    let mut button = |slot: usize, item, title: &str| -> Option<()> {
+        stacks[slot] = Some(control_stack(item, title)?);
+        Some(())
+    };
+
+    button(RETURN, "minecraft:barrel", "Back to Storage")?;
+    if upgrades
+        .iter()
+        .filter(|stack| capacity(stack.as_ref()).is_some())
+        .count()
+        > 1
+    {
+        button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
+        button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
+    }
+    let (mode_item, mode_text) = if filters::flag(settings, "filter_by_storage") {
+        ("minecraft:chest", "Filter by Storage")
+    } else if filters::flag(settings, "is_allow_list") {
+        ("minecraft:lime_dye", "Allow List")
+    } else {
+        ("minecraft:red_dye", "Block List")
+    };
+    button(MODE, mode_item, mode_text)?;
+    let direction = filters::string(settings, "direction", "both");
+    let direction_text = match direction {
+        "input" => "Input Only",
+        "output" => "Output Only",
+        _ => "Input and Output",
+    };
+    button(DIRECTION, "minecraft:hopper", direction_text)?;
+    let enabled = settings.get("enabled") != Some(&Value::Byte(0));
+    button(
+        ENABLED,
+        "minecraft:redstone",
+        if enabled { "Enabled" } else { "Disabled" },
+    )?;
+    if count > 9 {
+        let primary = filters::string(settings, "primary_match", "item");
+        button(
+            PRIMARY,
+            "minecraft:comparator",
+            match primary {
+                "mod" => "Match Mod",
+                "tags" => "Match Tags",
+                _ => "Match Item",
+            },
+        )?;
+        button(
+            COMPONENTS,
+            "minecraft:paper",
+            if filters::flag(settings, "match_components") {
+                "Match Components"
+            } else {
+                "Ignore Components"
+            },
+        )?;
+        button(
+            DURABILITY,
+            "minecraft:iron_pickaxe",
+            if filters::flag(settings, "match_durability") {
+                "Match Durability"
+            } else {
+                "Ignore Durability"
+            },
+        )?;
+        if primary == "tags" {
+            let candidates = candidate_tags(settings);
+            let selected = filters::tag_keys(settings);
+            let offset = usize::from(editor.tag_page) * TAGS_PER_PAGE;
+            for (slot, tag) in candidates
+                .iter()
+                .skip(offset)
+                .take(TAGS_PER_PAGE)
+                .enumerate()
+            {
+                let mark = selected
+                    .iter()
+                    .any(|found| matches!(found, Value::String(value) if value == tag));
+                button(
+                    FIRST_TAG + slot,
+                    if mark {
+                        "minecraft:lime_dye"
+                    } else {
+                        "minecraft:name_tag"
+                    },
+                    tag,
+                )?;
+            }
+            button(
+                TAG_MODE,
+                "minecraft:comparator",
+                if filters::any_tag(settings) {
+                    "Match Any Tag"
+                } else {
+                    "Match All Tags"
+                },
+            )?;
+            if candidates.len() > TAGS_PER_PAGE {
+                button(NEXT_TAG_PAGE, "minecraft:arrow", "Next Tags")?;
+            }
+        }
+    }
+    Some(stacks)
+}
+
+fn candidate_tags(settings: &Compound) -> Vec<String> {
+    let Some(tags) = tags::require().ok() else {
+        return Vec::new();
+    };
+    let mut keys = filters::compound(settings, "filter_items")
+        .into_iter()
+        .flat_map(Compound::values)
+        .filter_map(|sample| match sample {
+            Value::Compound(sample) => filters::item_id(sample),
+            _ => None,
+        })
+        .flat_map(|id| tags.memberships("item", id).unwrap_or_default())
+        .chain(
+            filters::tag_keys(settings)
+                .iter()
+                .filter_map(|key| match key {
+                    Value::String(tag) => Some(tag.clone()),
+                    _ => None,
+                }),
+        )
+        .collect::<Vec<_>>();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.truncate(256);
+    keys
+}
+
+fn nearest(value: f64, low: u8) -> i32 {
+    let pivot = value.floor() as i32;
+    let offset = (i32::from(low) - pivot.rem_euclid(256) + 128).rem_euclid(256) - 128;
+    pivot.saturating_add(offset)
+}
+
+pub(crate) fn action(
+    world: World<'_>,
+    player: &Player<'_>,
+    tag: u64,
+    inventory: u64,
+) -> Option<()> {
+    let coordinate = player.position();
+    let position = Pos {
+        x: nearest(coordinate.x, tag as u8),
+        y: nearest(coordinate.y, (tag >> 8) as u8),
+        z: nearest(coordinate.z, (tag >> 16) as u8),
+    };
+    let container = Container::load(world, position)?;
+    let view = container.view(container.page((tag >> 24) as u8)?);
+    let mut editor = Editor {
+        view,
+        upgrade: (tag >> 32) as u8,
+        tag_page: (tag >> 40) as u8,
+    };
+    let slot = usize::from((tag >> 48) as u8);
+    if editor.inventory() != inventory || !editor.view.reachable(player) {
+        return None;
+    }
+    let (api, &menu) = (API.get()?, MENU.get()?);
+    let cursor = inventory_menu::require_cursor()
+        .ok()?
+        .get(player, menu, inventory)?;
+    let (container, mut loaded, mut upgrades) = load(world, editor)?;
+    match slot {
+        RETURN => {
+            open_view(world, player, container.page(view.page)?, &container);
+            return Some(());
+        }
+        PREVIOUS_FILTER | NEXT_FILTER => {
+            let start = usize::from(editor.upgrade);
+            let step = if slot == NEXT_FILTER {
+                1
+            } else {
+                upgrades.len() - 1
+            };
+            let next = (1..upgrades.len())
+                .map(|offset| (start + offset * step) % upgrades.len())
+                .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
+            editor.upgrade = next as u8;
+            editor.tag_page = 0;
+            open(world, player, editor, &upgrades);
+            return Some(());
+        }
+        NEXT_TAG_PAGE => {
+            let settings = filters::settings(upgrades[usize::from(editor.upgrade)].as_ref()?)?;
+            let pages = candidate_tags(settings).len().div_ceil(TAGS_PER_PAGE);
+            if pages > 1 {
+                editor.tag_page = ((usize::from(editor.tag_page) + 1) % pages) as u8;
+                open(world, player, editor, &upgrades);
+            }
+            return Some(());
+        }
+        _ => {}
+    }
+    let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
+    let count = capacity(Some(upgrade))?;
+    let settings = filters::settings_mut(upgrade)?;
+    change(settings, slot, count, &cursor, editor.tag_page)?;
+    let projection = render(editor, &upgrades)?;
+    stack_upgrades::write_slots(loaded.entity_data_mut(), upgrades);
+    let access = [Access {
+        take: false,
+        insert: false,
+    }; SLOTS];
+    api.menus
+        .mutate(world, menu, inventory, &access, &projection, || {
+            container.commit(world, loaded)
+        })
+        .then_some(())
+}
+
+fn change(
+    settings: &mut Compound,
+    slot: usize,
+    count: usize,
+    cursor: &[u8],
+    tag_page: u8,
+) -> Option<()> {
+    let value = |data: bool| Value::Byte(i8::from(data));
+    let enabled = settings.get("enabled") != Some(&Value::Byte(0));
+    let mode = filters::string(settings, "direction", "both");
+    let primary = filters::string(settings, "primary_match", "item");
+    let all_tags = !filters::any_tag(settings);
+    let cycle = match slot {
+        s if s < count => {
+            let entries = filters::make_compound(settings, "filter_items")?;
+            if cursor.is_empty() {
+                entries.remove(&s.to_string());
+            } else {
+                let mut stack = decode_stack(cursor)?;
+                stack.insert("count".into(), Value::Int(1));
+                entries.insert(s.to_string(), Value::Compound(stack));
+            }
+            return Some(());
+        }
+        MODE => {
+            let storage = filters::flag(settings, "filter_by_storage");
+            let allow = filters::flag(settings, "is_allow_list");
+            settings.insert("filter_by_storage".into(), value(!allow && !storage));
+            settings.insert("is_allow_list".into(), value(storage));
+            return Some(());
+        }
+        DIRECTION => (
+            "direction",
+            Value::String(
+                match mode {
+                    "input" => "output",
+                    "output" => "both",
+                    _ => "input",
+                }
+                .into(),
+            ),
+        ),
+        ENABLED => ("enabled", value(!enabled)),
+        PRIMARY if count > 9 => (
+            "primary_match",
+            Value::String(
+                match primary {
+                    "mod" => "tags",
+                    "tags" => "item",
+                    _ => "mod",
+                }
+                .into(),
+            ),
+        ),
+        COMPONENTS if count > 9 => (
+            "match_components",
+            value(!filters::flag(settings, "match_components")),
+        ),
+        DURABILITY if count > 9 => (
+            "match_durability",
+            value(!filters::flag(settings, "match_durability")),
+        ),
+        TAG_MODE if count > 9 && primary == "tags" => ("match_any_tag", value(all_tags)),
+        s if (FIRST_TAG..RETURN).contains(&s) && count > 9 && primary == "tags" => {
+            let tags = candidate_tags(settings);
+            let tag = tags.get(usize::from(tag_page) * TAGS_PER_PAGE + s - FIRST_TAG)?;
+            let mut selected = filters::tag_keys(settings).to_vec();
+            let key = Value::String(tag.clone());
+            if let Some(index) = selected.iter().position(|value| value == &key) {
+                selected.remove(index);
+            } else {
+                selected.push(key);
+            }
+            ("tag_keys", Value::List(selected))
+        }
+        _ => return None,
+    };
+    settings.insert(cycle.0.into(), cycle.1);
+    Some(())
+}

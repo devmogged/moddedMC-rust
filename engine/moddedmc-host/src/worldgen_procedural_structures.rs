@@ -1,0 +1,200 @@
+use std::{ffi::c_void, sync::Mutex};
+
+use moddedmc_api::abi::{self, Pos, Reg, Str, code};
+use pumpkin_util::{
+    math::{block_box::BlockBox, position::BlockPos, vector3::Vector3},
+    random::RandomImpl,
+};
+use pumpkin_world::generation::structure::native::{self, Context, Handler, Pieces, Region};
+
+pub static TABLE: abi::WorldgenProceduralStructuresV1 = abi::WorldgenProceduralStructuresV1 {
+    size: size_of::<abi::WorldgenProceduralStructuresV1>(),
+    register,
+    start_biome,
+    start_ocean_floor,
+    start_next_int,
+    add_piece,
+    read,
+    replace,
+    has_fluid,
+    next_int,
+};
+
+static PENDING: Mutex<native::Registry> = Mutex::new(native::Registry::new());
+
+struct Callback {
+    tag: u64,
+    find: abi::FindProceduralStructureFn,
+    place: abi::PlaceProceduralStructureFn,
+}
+
+struct Start<'a, 'generator, 'noise> {
+    context: &'a mut Context<'generator, 'noise>,
+    pieces: &'a mut Pieces,
+}
+
+impl Handler for Callback {
+    fn start(&self, context: &mut Context<'_, '_>, pieces: &mut Pieces) -> Option<BlockPos> {
+        let g = &context.generation;
+        let args = abi::ProceduralStructureStart {
+            seed: g.seed.cast_unsigned(),
+            chunk_x: g.chunk_x,
+            chunk_z: g.chunk_z,
+            bottom_y: g.min_y,
+            top_y: g.min_y + i32::from(g.height),
+            sea_level: g.sea_level,
+            tag: self.tag,
+        };
+        let mut output = Pos { x: 0, y: 0, z: 0 };
+        let mut borrowed = Start { context, pieces };
+        // SAFETY: the context and output stay live throughout the callback.
+        unsafe {
+            (self.find)(
+                std::ptr::from_mut(&mut borrowed).cast(),
+                args,
+                &raw mut output,
+            )
+        }
+        .then(|| BlockPos(vector(output)))
+    }
+
+    fn place(&self, region: &mut Region<'_>, payload: &[u8]) {
+        let args = abi::ProceduralStructurePiece {
+            seed: region.seed.cast_unsigned(),
+            bounds: positions(region.bounds),
+            chunk_bounds: positions(region.chunk_box),
+            tag: self.tag,
+            payload: Str::new(payload),
+        };
+        // SAFETY: the region and payload stay live throughout the callback.
+        unsafe { (self.place)(std::ptr::from_mut(region).cast(), args) }
+    }
+}
+
+pub fn commit(structures: native::Registry) {
+    crate::lock(&PENDING).extend(structures);
+}
+
+pub fn install() {
+    let structures = std::mem::take(&mut *crate::lock(&PENDING));
+    if let Err(error) = native::install(structures) {
+        tracing::error!("moddedmc: could not install procedural structure handlers: {error}");
+    }
+}
+
+unsafe extern "C" fn register(
+    reg: Reg,
+    id: Str,
+    tag: u64,
+    find: abi::FindProceduralStructureFn,
+    place: abi::PlaceProceduralStructureFn,
+) -> i32 {
+    if crate::native::SERVER.get().is_some() || id.len > 256 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and ID are borrowed from a live registration.
+    let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
+    if !crate::valid_id(id)
+        || !id.split_once(':').is_some_and(|(ns, _)| {
+            ns != "minecraft"
+                && crate::module(staging.mod_idx).is_some_and(|module| module.id == ns)
+        })
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if staging.procedural_structures.contains_key(id) || crate::lock(&PENDING).contains_key(id) {
+        return code::DUPLICATE_ID;
+    }
+    staging
+        .procedural_structures
+        .insert(id.to_owned(), Box::new(Callback { tag, find, place }));
+    code::OK
+}
+
+const fn vector(pos: Pos) -> Vector3<i32> {
+    Vector3::new(pos.x, pos.y, pos.z)
+}
+
+fn positions(bounds: BlockBox) -> [Pos; 2] {
+    [bounds.min, bounds.max].map(|p| Pos {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+    })
+}
+
+unsafe extern "C" fn start_biome(raw: *mut c_void, pos: Pos) -> Str {
+    // SAFETY: this call borrows the start context.
+    unsafe { raw.cast::<Start<'_, '_, '_>>().as_mut() }
+        .and_then(|start| start.context.biome_at([pos.x, pos.y, pos.z]))
+        .map_or(Str::EMPTY, |biome| Str::from(biome.registry_id))
+}
+
+unsafe extern "C" fn start_ocean_floor(raw: *mut c_void, x: i32, z: i32) -> i32 {
+    const MAX_SAMPLE_RADIUS: u32 = 128;
+    // SAFETY: this call borrows the start context.
+    let Some(start) = (unsafe { raw.cast::<Start<'_, '_, '_>>().as_mut() }) else {
+        return i32::MIN;
+    };
+    let generation = &mut start.context.generation;
+    if x.abs_diff(generation.chunk_x << 4) > MAX_SAMPLE_RADIUS
+        || z.abs_diff(generation.chunk_z << 4) > MAX_SAMPLE_RADIUS
+    {
+        return i32::MIN;
+    }
+    generation
+        .height_sampler
+        .as_deref_mut()
+        .map_or(i32::MIN, |sampler| {
+            sampler.estimate_ocean_floor_height(x, z)
+        })
+}
+
+unsafe extern "C" fn start_next_int(raw: *mut c_void, exclusive: i32) -> i32 {
+    if exclusive <= 0 {
+        return -1;
+    }
+    // SAFETY: this call borrows the start context.
+    unsafe { raw.cast::<Start<'_, '_, '_>>().as_mut() }.map_or(-1, |start| {
+        start.context.generation.random.next_bounded_i32(exclusive)
+    })
+}
+
+unsafe extern "C" fn add_piece(raw: *mut c_void, min: Pos, max: Pos, payload: Str) -> bool {
+    if payload.len > 4096 || (payload.len != 0 && payload.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: the engine lends the start context for this callback.
+    let Some(start) = (unsafe { raw.cast::<Start<'_, '_, '_>>().as_mut() }) else {
+        return false;
+    };
+    let bounds = BlockBox::new(min.x, min.y, min.z, max.x, max.y, max.z);
+    // SAFETY: the caller supplies payload bytes valid through this copying call.
+    let payload = unsafe { payload.bytes() };
+    start.pieces.add(bounds, payload)
+}
+
+unsafe extern "C" fn read(raw: *mut c_void, pos: Pos) -> u32 {
+    // SAFETY: this call borrows the placement region.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.read(vector(pos)))
+        .map_or(abi::UNLOADED_STATE, pumpkin_data::BlockStateId::as_u32)
+}
+
+unsafe extern "C" fn replace(raw: *mut c_void, pos: Pos, expected: u32, next: u32) -> bool {
+    // SAFETY: this call borrows the placement region.
+    unsafe { raw.cast::<Region<'_>>().as_mut() }
+        .is_some_and(|region| region.replace(vector(pos), expected, next))
+}
+
+unsafe extern "C" fn has_fluid(raw: *mut c_void, pos: Pos) -> bool {
+    // SAFETY: this call borrows the placement region.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }.is_some_and(|region| region.has_fluid(vector(pos)))
+}
+
+unsafe extern "C" fn next_int(raw: *mut c_void, exclusive: i32) -> i32 {
+    // SAFETY: this call borrows the placement region.
+    unsafe { raw.cast::<Region<'_>>().as_mut() }
+        .and_then(|region| region.next_int(exclusive))
+        .unwrap_or(-1)
+}

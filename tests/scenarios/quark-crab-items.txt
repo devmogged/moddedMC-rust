@@ -1,0 +1,58 @@
+# A survival player cooks the release's crab legs and uses their food components after restart.
+mods target/mods/quark.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 149 128 136 153 136 minecraft:air
+cmd fill 128 149 128 136 149 136 minecraft:stone
+cmd setblock 131 150 130 minecraft:furnace
+cmd setblock 133 150 130 minecraft:smoker
+cmd setblock 133 150 132 minecraft:campfire
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5
+wait 2
+cmd item replace entity tester hotbar.0 with quark:crab_leg
+await 5 Replaced a slot on tester with .*Raw Crab Leg
+bot use 131 150 130 north
+wait 0.5
+bot inventory-click 30 left
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-close
+cmd item replace block 131 150 130 container.1 with minecraft:coal
+cmd item replace block 133 150 130 container.0 with quark:crab_leg
+cmd item replace block 133 150 130 container.1 with minecraft:coal
+cmd item replace entity tester hotbar.0 with quark:crab_leg
+await 5 Replaced a slot on tester with .*Raw Crab Leg
+bot use 133 150 132 north
+await-cmd 10 block data: "quark:crab_leg" && data get block 133 150 132 Items[0].id
+await-cmd 10 ^Test passed$ && execute if block 133 150 130 minecraft:smoker[lit=true]
+bot quit
+stop
+start
+await-cmd 30 block data: "quark:cooked_crab_leg" && data get block 131 150 130 Items[{Slot:2b}].id
+await-cmd 30 block data: "quark:cooked_crab_leg" && data get block 133 150 130 Items[{Slot:2b}].id
+await-cmd 90 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=133.5,y=150.5,z=132.5,distance=..3,nbt={Item:{id:"quark:cooked_crab_leg",count:1}}]
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 132.5 150 128.5
+cmd effect give tester minecraft:hunger 3 255 true
+wait 6
+await-cmd 8 entity data: 6$ && data get entity tester foodLevel
+cmd item replace entity tester hotbar.0 with quark:crab_leg
+await 5 Replaced a slot on tester with .*Raw Crab Leg
+bot use-item main
+await-cmd 6 ^No items were found && clear tester quark:crab_leg 0
+await-cmd 6 entity data: 7$ && data get entity tester foodLevel
+cmd item replace entity tester hotbar.0 with quark:cooked_crab_leg
+await 5 Replaced a slot on tester with .*Cooked Crab Leg
+bot use-item main
+await-cmd 6 ^No items were found && clear tester quark:cooked_crab_leg 0
+await-cmd 6 entity data: 15$ && data get entity tester foodLevel
+bot quit
+stop

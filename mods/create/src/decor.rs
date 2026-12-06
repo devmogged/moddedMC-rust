@@ -13,17 +13,20 @@ mod slab_data;
 mod copper_roof_data;
 
 use std::{
+    collections::HashMap,
     hash::{BuildHasher, RandomState},
     sync::OnceLock,
 };
 
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    block_physics::{self, BlockPhysics},
+    block_fire::{self, BlockFire},
+    block_physics::{self, BlockPhysics, SoundProfile},
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
     effects::SOUND_BLOCKS,
     interaction::{UseOnBlock, UseResult},
-    items::Item,
+    items::{self, BlockItemDefaults, Item},
     weathering_copper::{self, WeatheringCopper},
 };
 
@@ -35,16 +38,26 @@ use crate::{
 
 static WEATHERING: OnceLock<WeatheringCopper> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
+static FIRE: OnceLock<BlockFire> = OnceLock::new();
+static BLOCK_DEFAULTS: OnceLock<BlockItemDefaults> = OnceLock::new();
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = WEATHERING.set(weathering_copper::require()?);
-    let _ = PHYSICS.set(block_physics::require()?);
+    let physics = block_physics::require()?;
+    physics.require_sound_profile()?;
+    let _ = PHYSICS.set(physics);
+    let _ = FIRE.set(block_fire::require()?);
+    let _ = BLOCK_DEFAULTS.set(items::require_block_defaults()?);
     Ok(())
 }
 
 const AXES: [&str; 3] = ["x", "y", "z"];
 const AXIS_PROPERTIES: [&str; 3] = ["axis=x", "axis=y", "axis=z"];
 const VERTICAL: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+const CARDBOARD: [(&str, &str); 2] = [
+    ("create:cardboard_block", "Block of Cardboard"),
+    ("create:bound_cardboard_block", "Bound Block of Cardboard"),
+];
 
 pub(crate) fn is_copper_roof(id: &str) -> bool {
     id.strip_prefix("create:").is_some_and(|path| {
@@ -113,6 +126,7 @@ fn stone_material(path: &str) -> Option<BlockMaterial<'static>> {
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    register_cardboard(content, registry)?;
     for &(path, name, physical, model) in data::BLOCKS {
         let mut state = state("", physical, model, 0, 0);
         // The stock leaf carrier draws cutout, so use a display for transparent glass.
@@ -610,9 +624,76 @@ fn register_wall(
     content.set_block_material(registry, &id, material)
 }
 
+fn register_cardboard(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let fire = FIRE.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let defaults = BLOCK_DEFAULTS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    let material = "minecraft:mushroom_stem";
+    let components = Value::Compound(HashMap::from([(
+        "minecraft:cooking_fuel".into(),
+        Value::Compound(HashMap::from([("burn_time".into(), Value::Int(4000))])),
+    )]));
+    let fuel = fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String("minecraft:paper".into())),
+        ("count", Value::Int(1)),
+        ("components", components),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (id, display_name) in CARDBOARD {
+        let path = &id["create:".len()..];
+        let model = format!("create:block/{path}");
+        let states = [
+            state("axis=x", material, &model, 0, 90),
+            state("axis=z", material, &model, 0, 0),
+        ];
+        content.add_block(
+            registry,
+            &Block {
+                id,
+                display_name,
+                entity: "",
+                item_model: &format!("create:item/{path}"),
+                states: &states,
+            },
+            Some(crate::placed_state),
+        )?;
+        content.set_block_material(
+            registry,
+            id,
+            &BlockMaterial {
+                template: material,
+                hardness: None,
+                map_color: Some("color_brown"),
+            },
+        )?;
+        let profile = SoundProfile {
+            break_sound: "minecraft:block.chiseled_bookshelf.break",
+            step_sound: "minecraft:block.chiseled_bookshelf.step",
+            place_sound: "minecraft:block.chiseled_bookshelf.place",
+            hit_sound: "minecraft:block.chiseled_bookshelf.hit",
+            fall_sound: "minecraft:block.chiseled_bookshelf.fall",
+            volume: 1.0,
+            pitch: 1.0,
+        };
+        physics.set_sound_profile(registry, id, profile)?;
+        fire.set(registry, id, 100, 20, true, false)?;
+        defaults.set(registry, id, &fuel)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32> {
     let default = content.describe_state(args.state)?;
     let (name, _) = default.split_once('[')?;
+    if CARDBOARD.iter().any(|(id, _)| *id == name) {
+        let axis = face_axis(crate::nearest_looking_direction(args.yaw, 0.0));
+        return content.state(&format!("{name}[{}]", AXIS_PROPERTIES[usize::from(axis)]));
+    }
     let path = name.strip_prefix("create:")?;
     data::PILLARS
         .binary_search_by_key(&path, |entry| entry.0)

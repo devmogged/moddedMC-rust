@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{LazyLock, Mutex, OnceLock, PoisonError, RwLock},
 };
 
@@ -16,6 +17,7 @@ use moddedmc_api::{
     item_input::{self, Offer, Take},
     player_transactions::{self, BlockEntityEdit, DurableBlockOverflowGive},
     resources::{self, Resources},
+    services::{self, farmersdelight_board},
     stacks::{self, Displays, ItemStacks, StacksExtension},
 };
 use rand::Rng;
@@ -457,10 +459,78 @@ fn result_bytes(host: &Host, result: ResultItem) -> Option<Vec<u8>> {
 }
 
 pub(super) fn receive(offer: Offer<'_>) -> u32 {
-    u32::from(accept(offer).is_some())
+    accept(offer, 1).unwrap_or(0)
 }
 
-fn accept(offer: Offer<'_>) -> Option<()> {
+pub(super) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    static TABLE: farmersdelight_board::Table = farmersdelight_board::Table {
+        size: size_of::<farmersdelight_board::Table>(),
+        offer: recipe_offer,
+    };
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: TABLE is an immutable process-lifetime C service table.
+    unsafe {
+        host.publish(
+            registry,
+            farmersdelight_board::NAME,
+            farmersdelight_board::VERSION,
+            (&raw const TABLE).cast(),
+        )
+    }
+}
+
+unsafe extern "C" fn recipe_offer(
+    raw: moddedmc_api::abi::WorldRef,
+    position: Pos,
+    bytes: moddedmc_api::abi::Str,
+    simulate: bool,
+) -> u32 {
+    if !(1..=moddedmc_api::abi::MAX_STACK_BYTES).contains(&bytes.len) {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller lends world and stack for this synchronous offer.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                recipe_offer_in_world(world, position, bytes.bytes(), simulate)
+            })
+        }
+        .flatten()
+        .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+fn recipe_offer_in_world(
+    world: World<'_>,
+    position: Pos,
+    stack: &[u8],
+    simulate: bool,
+) -> Option<u32> {
+    let state = crate::crops::at(world, position)?;
+    facing(state)?;
+    let host = HOST.get()?;
+    let input = Stack::from_bytes(stack)?;
+    with_recipes(host, |recipes| {
+        recipes
+            .iter()
+            .any(|recipe| recipe.matches_input(&input.id, |id, tag| in_tag(host, stack, id, tag)))
+    })
+    .then_some(())?;
+    accept(
+        Offer {
+            world,
+            position,
+            state,
+            face: 1,
+            stack,
+            simulate,
+        },
+        input.count,
+    )
+}
+
+fn accept(offer: Offer<'_>, maximum: u32) -> Option<u32> {
     let host = HOST.get()?;
     let facing = facing(offer.state)?;
     let snapshot = offer.world.entity_snapshot(offer.position)?;
@@ -470,7 +540,14 @@ fn accept(offer: Offer<'_>) -> Option<()> {
     let board = Board::load(&snapshot.nbt)?;
     let mut offered = Stack::from_bytes(offer.stack)?;
     let count = board.stored().map_or(0, |stack| stack.count);
-    if count >= host.stacks.info(offer.stack)?.max_count.min(64) {
+    let capacity = host
+        .stacks
+        .info(offer.stack)?
+        .max_count
+        .min(64)
+        .saturating_sub(count);
+    let accepted = offered.count.min(maximum).min(capacity);
+    if accepted == 0 || board.carved {
         return None;
     }
     if let Some(stored) = board.stored() {
@@ -483,9 +560,9 @@ fn accept(offer: Offer<'_>) -> Option<()> {
         }
     }
     if offer.simulate {
-        return Some(());
+        return Some(accepted);
     }
-    offered.count = count + 1;
+    offered.count = count + accepted;
     let next = Board::with_item(offered, board.carved);
     let bytes = next.encode(&snapshot)?;
     if !offer
@@ -495,7 +572,7 @@ fn accept(offer: Offer<'_>) -> Option<()> {
         return None;
     }
     changed(offer.world, offer.position, facing, &next);
-    Some(())
+    Some(accepted)
 }
 
 pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {

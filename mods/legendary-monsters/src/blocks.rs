@@ -1,8 +1,9 @@
 //! Decorative materials with source-derived physical properties and loot.
 use moddedmc_api::{
     RegistrationError, Registry,
+    abi::{CollisionBox, ShapeBox},
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, CollisionBox, Content, Placement, State},
+    content::{Block, BlockMaterial, Content, Placement, State},
 };
 
 // These are RotatedPillarBlock constructors in the released ModBlocks bytecode,
@@ -45,11 +46,20 @@ const PILLARS: &[(&str, &str, &str, f32, bool)] = &[
     ),
 ];
 
-pub(crate) fn place_pillar(placement: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     if let Some(state) = crate::somber_trapdoor::place(&placement) {
         return Some(state);
     }
     let content = *crate::CONTENT.get()?;
+    if content.state("legendary_monsters:swinging_axe[axe_circling=false,facing=north]")
+        == Some(placement.state)
+    {
+        let facing = ["west", "north", "east", "south"]
+            [((placement.yaw / 90.0).round() as i32).rem_euclid(4) as usize];
+        return content.state(&format!(
+            "{SWINGING_AXE}[axe_circling=false,facing={facing}]"
+        ));
+    }
     let axis = match placement.face {
         0 | 1 => 'y',
         2 | 3 => 'z',
@@ -279,6 +289,258 @@ fn register_stairs_and_walls(
             None,
         )?;
         physics.set(registry, &id, strength, strength, true, sound)?;
+    }
+    Ok(())
+}
+
+// Storage and physical states used by the 2.2.4 encounter blocks.
+const EGG_SHAPE: &[ShapeBox] = &[ShapeBox {
+    min: [2, 0, 2],
+    max: [14, 16, 14],
+}];
+const SPIKE_BASE: ShapeBox = ShapeBox {
+    min: [0, 0, 0],
+    max: [16, 2, 16],
+};
+const SPIKE_LOWER: &[ShapeBox] = &[
+    SPIKE_BASE,
+    ShapeBox {
+        min: [4, 0, 4],
+        max: [12, 14, 12],
+    },
+];
+const SPIKE_UPPER: &[ShapeBox] = &[ShapeBox {
+    min: [4, -2, 4],
+    max: [12, 12, 12],
+}];
+const SWINGING_AXE: &str = "legendary_monsters:swinging_axe";
+
+fn encounter_state<'a>(
+    properties: &'a str,
+    physical: &'a str,
+    model: &'a str,
+    shape: &'a [ShapeBox],
+) -> State<'a> {
+    State {
+        properties,
+        physical,
+        model,
+        rotating_model: "",
+        x: 0,
+        y: 0,
+        orientation: [0., 0., 0., 1.],
+        shape,
+    }
+}
+
+fn register_encounter_blocks(
+    content: Content,
+    physics: BlockPhysics,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let egg = "legendary_monsters:skeletosaurus_egg";
+    content.add_block(
+        registry,
+        &Block {
+            id: egg,
+            display_name: "Skeletosaurus Egg",
+            entity: "",
+            item_model: "legendary_monsters:item/skeletosaurus_egg",
+            states: &[
+                (
+                    "hatch=0",
+                    "legendary_monsters:block/skeletosaurus_egg_not_cracked",
+                ),
+                (
+                    "hatch=1",
+                    "legendary_monsters:block/skeletosaurus_egg_slightly_cracked",
+                ),
+                (
+                    "hatch=2",
+                    "legendary_monsters:block/skeletosaurus_egg_very_cracked",
+                ),
+            ]
+            .map(|(properties, model)| {
+                encounter_state(properties, "minecraft:glass", model, EGG_SHAPE)
+            }),
+        },
+        None,
+    )?;
+    content.set_block_material(
+        registry,
+        egg,
+        &BlockMaterial {
+            template: "minecraft:iron_block",
+            map_color: Some("color_red"),
+            hardness: None,
+        },
+    )?;
+    physics.set(registry, egg, 0.5, 0.5, false, "minecraft:iron_block")?;
+
+    let anchor = "legendary_monsters:ender_anchor";
+    let charges = std::array::from_fn::<_, 5, _>(|charge| {
+        (
+            format!("charges={charge}"),
+            format!("minecraft:respawn_anchor[charges={charge}]"),
+            format!("legendary_monsters:block/ender_anchor_{charge}"),
+        )
+    });
+    content.add_block(
+        registry,
+        &Block {
+            id: anchor,
+            display_name: "Ender Anchor",
+            entity: "",
+            item_model: "legendary_monsters:item/ender_anchor",
+            states: &charges.each_ref().map(|(properties, physical, model)| {
+                encounter_state(properties, physical, model, &[])
+            }),
+        },
+        None,
+    )?;
+    physics.set(
+        registry,
+        anchor,
+        50.0,
+        1200.0,
+        true,
+        "minecraft:netherite_block",
+    )?;
+
+    let machine = "legendary_monsters:teleport_machine";
+    content.add_block(
+        registry,
+        &Block {
+            id: machine,
+            display_name: "Teleport Machine",
+            entity: "",
+            item_model: "legendary_monsters:item/teleport_machine",
+            states: &[encounter_state(
+                "",
+                "minecraft:glass",
+                "legendary_monsters:block/teleport_machine",
+                &[],
+            )],
+        },
+        None,
+    )?;
+    physics.set(
+        registry,
+        machine,
+        -1.0,
+        3_600_000.0,
+        false,
+        "minecraft:netherite_block",
+    )?;
+
+    let axe_properties: Vec<_> = ["north", "east", "south", "west"]
+        .into_iter()
+        .flat_map(|facing| {
+            [false, true].map(|circling| format!("axe_circling={circling},facing={facing}"))
+        })
+        .collect();
+    let axe_states: Vec<_> = axe_properties
+        .iter()
+        .map(|properties| {
+            encounter_state(
+                properties,
+                "minecraft:structure_void",
+                "legendary_monsters:block/swinging_axe",
+                &[],
+            )
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: SWINGING_AXE,
+            display_name: "Swinging Axe",
+            entity: "",
+            item_model: "legendary_monsters:item/swinging_axe",
+            states: &axe_states,
+        },
+        Some(place),
+    )?;
+    for properties in &axe_properties {
+        content.set_state_shapes(
+            registry,
+            &format!("{SWINGING_AXE}[{properties}]"),
+            &[],
+            &[CollisionBox {
+                min: [0.0; 3],
+                max: [1.0; 3],
+            }],
+            None,
+        )?;
+    }
+    physics.set(
+        registry,
+        SWINGING_AXE,
+        -1.0,
+        3_600_000.0,
+        false,
+        "minecraft:netherite_block",
+    )?;
+
+    for (id, display_name, halves) in [
+        (
+            "small_spike_trap_block",
+            "Small Spike Trap Block",
+            &[None][..],
+        ),
+        (
+            "big_spike_trap_block",
+            "Big Spike Trap Block",
+            &[Some("lower"), Some("upper")][..],
+        ),
+    ] {
+        let mut definitions = Vec::new();
+        for &half in halves {
+            for powered in [false, true] {
+                let (suffix, physical, shape) = match (half, powered) {
+                    (None, false) => ("", "minecraft:acacia_wood", &[SPIKE_BASE][..]),
+                    (None, true) => ("_on", "minecraft:acacia_wood", &[SPIKE_BASE][..]),
+                    (Some("lower"), false) => {
+                        ("_bottom", "minecraft:acacia_wood", &[SPIKE_BASE][..])
+                    }
+                    (Some("lower"), true) => ("_bottom_on", "minecraft:acacia_wood", SPIKE_LOWER),
+                    (Some(_), false) => ("_top_off", "minecraft:structure_void", &[][..]),
+                    (Some(_), true) => ("_top_on", "minecraft:acacia_wood", SPIKE_UPPER),
+                };
+                for step in [false, true] {
+                    let mut properties = format!("power_on_step={step},powered={powered}");
+                    if let Some(half) = half {
+                        properties = format!("half={half},{properties}");
+                    }
+                    definitions.push((
+                        properties,
+                        physical,
+                        format!("legendary_monsters:block/{id}{suffix}"),
+                        shape,
+                    ));
+                }
+            }
+        }
+        let states: Vec<_> = definitions
+            .iter()
+            .map(|(properties, physical, model, shape)| {
+                encounter_state(properties, physical, model, shape)
+            })
+            .collect();
+        let item_model = format!("legendary_monsters:item/{id}");
+        let id = format!("legendary_monsters:{id}");
+        content.add_block(
+            registry,
+            &Block {
+                id: &id,
+                display_name,
+                entity: "",
+                item_model: &item_model,
+                states: &states,
+            },
+            None,
+        )?;
+        physics.set(registry, &id, 2.0, 2.0, false, "minecraft:oak_planks")?;
     }
     Ok(())
 }
@@ -572,7 +834,7 @@ pub fn register(
                 item_model: &item_model,
                 states: &states,
             },
-            Some(place_pillar),
+            Some(place),
         )?;
         physics.set(
             registry,
@@ -583,6 +845,7 @@ pub fn register(
             "minecraft:stone",
         )?;
     }
+    register_encounter_blocks(content, physics, registry)?;
     register_slabs(content, physics, registry)?;
     register_stairs_and_walls(content, physics, registry)?;
     register_soul_candle(content, registry)
@@ -592,6 +855,33 @@ pub fn register(
 mod shape_tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn released_shape_families_have_complete_unique_states() {
+        let walls = wall_variants();
+        assert_eq!(walls.len(), 324);
+        assert_eq!(
+            walls.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
+            324
+        );
+        for &(base, ..) in SLABS {
+            let stairs = stair_variants(base);
+            assert_eq!(stairs.len(), 80);
+            assert_eq!(
+                stairs.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
+                80
+            );
+            let outer = stairs
+                .iter()
+                .find(|s| s.0 == "facing=north,half=top,shape=outer_right,waterlogged=true")
+                .unwrap();
+            assert_eq!((outer.3, outer.4), (180, 0));
+            assert_eq!(
+                outer.2,
+                format!("legendary_monsters:block/{base}_stairs_outer")
+            );
+        }
+    }
 
     #[test]
     fn soul_candle_registers_all_states_with_matching_physics_and_models() {
@@ -630,33 +920,6 @@ mod shape_tests {
                     assert_eq!((bounds.min, bounds.max), (min, max));
                 }
             }
-        }
-    }
-
-    #[test]
-    fn released_shape_families_have_complete_unique_states() {
-        let walls = wall_variants();
-        assert_eq!(walls.len(), 324);
-        assert_eq!(
-            walls.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
-            324
-        );
-        for &(base, ..) in SLABS {
-            let stairs = stair_variants(base);
-            assert_eq!(stairs.len(), 80);
-            assert_eq!(
-                stairs.iter().map(|s| &s.0).collect::<HashSet<_>>().len(),
-                80
-            );
-            let outer = stairs
-                .iter()
-                .find(|s| s.0 == "facing=north,half=top,shape=outer_right,waterlogged=true")
-                .unwrap();
-            assert_eq!((outer.3, outer.4), (180, 0));
-            assert_eq!(
-                outer.2,
-                format!("legendary_monsters:block/{base}_stairs_outer")
-            );
         }
     }
 }

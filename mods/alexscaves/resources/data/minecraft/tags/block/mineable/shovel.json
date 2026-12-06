@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "alexscaves:dough_block",
+    "alexscaves:dough_block",
+    "alexscaves:gingerbread_block",
+    "alexscaves:gingerbread_stairs",
+    "alexscaves:gingerbread_slab",
+    "alexscaves:gingerbread_wall",
+    "alexscaves:gingerbread_bricks",
+    "alexscaves:gingerbread_brick_wall",
+    "alexscaves:gingerbread_brick_stairs",
+    "alexscaves:gingerbread_brick_slab",
+    "alexscaves:frosted_gingerbread_block",
+    "alexscaves:frosted_gingerbread_stairs",
+    "alexscaves:frosted_gingerbread_slab",
+    "alexscaves:frosted_gingerbread_wall",
+    "alexscaves:frosted_gingerbread_bricks",
+    "alexscaves:frosted_gingerbread_brick_wall",
+    "alexscaves:frosted_gingerbread_brick_stairs",
+    "alexscaves:frosted_gingerbread_brick_slab"
+  ]
+}

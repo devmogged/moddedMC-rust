@@ -1,0 +1,60 @@
+# An arm rejects items with no cutting recipe, then deposits a tagged stack and saves the board.
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2052.5 105 2012.5
+await-cmd 30 Test passed && execute if loaded 2045 99 2005 if loaded 2056 109 2020
+cmd fill 2045 100 2005 2056 109 2020 minecraft:air
+cmd fill 2045 99 2005 2056 99 2020 minecraft:stone
+cmd tp tester 2052.5 100 2012.5
+cmd gamemode survival tester
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2051 100 2013 farmersdelight:cutting_board[facing=north,waterlogged=false]
+await-cmd 5 Test passed && execute if block 2051 100 2013 farmersdelight:cutting_board
+cmd kinetics 2049 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+wait 0.5
+bot use 2049 100 2013 up
+await 5 Take items here
+bot use 2051 100 2013 up
+await 5 Deposit items here
+bot use 2050 99 2012 up
+await-cmd 5 Test passed && execute if block 2050 100 2012 create:mechanical_arm
+
+cmd item replace entity tester hotbar.0 with minecraft:dirt 3
+wait 0.5
+bot use 2049 100 2013 up
+wait 5
+await-cmd 5 block data: "minecraft:dirt" && data get block 2049 100 2013 HeldItem.Item.id
+await-cmd 5 block data: 3$ && data get block 2049 100 2013 HeldItem.Item.count
+await-cmd 5 ^Found no elements matching Inventory$ && data get block 2051 100 2013 Inventory
+bot use 2049 100 2013 up
+await-cmd 5 Found 3 matching item && clear tester minecraft:dirt 0
+
+cmd item replace entity tester hotbar.0 with minecraft:beef[minecraft:custom_data={Marker:71}] 3
+wait 0.5
+bot use 2049 100 2013 up
+await-cmd 15 block data: 3$ && data get block 2051 100 2013 Inventory.Items[0].count
+await-cmd 5 block data: "minecraft:beef" && data get block 2051 100 2013 Inventory.Items[0].id
+await-cmd 5 block data: 71$ && data get block 2051 100 2013 Inventory.Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 ^Found no elements matching HeldItem$ && data get block 2049 100 2013 HeldItem
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 block data: 3$ && data get block 2051 100 2013 Inventory.Items[0].count
+await-cmd 5 block data: 71$ && data get block 2051 100 2013 Inventory.Items[0].components."minecraft:custom_data".Marker
+bot use 2051 100 2013 up
+await-cmd 5 Found 3 matching item && clear tester minecraft:beef 0
+await-cmd 5 ^Found no elements matching Inventory$ && data get block 2051 100 2013 Inventory
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

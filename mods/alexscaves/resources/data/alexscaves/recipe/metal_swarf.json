@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["alexscaves:ferrouslime_ball", "#forge:raw_materials/iron", "#forge:gravel", "#forge:gravel"],
+  "result": {"id": "alexscaves:metal_swarf", "count": 2}
+}

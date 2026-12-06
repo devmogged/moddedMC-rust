@@ -1,0 +1,62 @@
+# Fifteen sail colors and both cardboard blocks with Survival interaction and restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2304.5 151 2305.5 0 0
+await-cmd 20 Test passed && execute if loaded 2304 151 2304 if loaded 2309 151 2311
+cmd fill 2300 150 2300 2312 150 2314 minecraft:smooth_stone
+cmd fill 2300 151 2300 2312 155 2314 minecraft:air
+cmd tp tester 2304.5 151 2305.5 0 0
+cmd gamemode survival tester
+cmd setblock 2302 151 2310 create:black_sail[facing=north]
+cmd setblock 2303 151 2310 create:blue_sail[facing=north]
+cmd setblock 2304 151 2310 create:brown_sail[facing=north]
+cmd setblock 2305 151 2310 create:cyan_sail[facing=north]
+cmd setblock 2306 151 2310 create:gray_sail[facing=north]
+cmd setblock 2302 152 2310 create:green_sail[facing=north]
+cmd setblock 2303 152 2310 create:light_blue_sail[facing=north]
+cmd setblock 2304 152 2310 create:light_gray_sail[facing=north]
+cmd setblock 2305 152 2310 create:lime_sail[facing=north]
+cmd setblock 2306 152 2310 create:magenta_sail[facing=north]
+cmd setblock 2302 153 2310 create:orange_sail[facing=north]
+cmd setblock 2303 153 2310 create:pink_sail[facing=north]
+cmd setblock 2304 153 2310 create:purple_sail[facing=north]
+cmd setblock 2305 153 2310 create:red_sail[facing=north]
+cmd setblock 2306 153 2310 create:yellow_sail[facing=north]
+await-cmd 10 Test passed && execute if block 2302 151 2310 create:black_sail[facing=north] if block 2303 151 2310 create:blue_sail[facing=north] if block 2304 151 2310 create:brown_sail[facing=north] if block 2305 151 2310 create:cyan_sail[facing=north] if block 2306 151 2310 create:gray_sail[facing=north] if block 2302 152 2310 create:green_sail[facing=north] if block 2303 152 2310 create:light_blue_sail[facing=north] if block 2304 152 2310 create:light_gray_sail[facing=north] if block 2305 152 2310 create:lime_sail[facing=north] if block 2306 152 2310 create:magenta_sail[facing=north] if block 2302 153 2310 create:orange_sail[facing=north] if block 2303 153 2310 create:pink_sail[facing=north] if block 2304 153 2310 create:purple_sail[facing=north] if block 2305 153 2310 create:red_sail[facing=north] if block 2306 153 2310 create:yellow_sail[facing=north]
+cmd setblock 2303 151 2307 create:white_sail[facing=north]
+cmd setblock 2304 151 2307 create:white_sail[facing=north]
+cmd item replace entity tester weapon.mainhand with minecraft:red_dye
+wait 0.5
+bot use 2304 151 2307 north
+await-cmd 5 Test passed && execute if block 2304 151 2307 create:red_sail[facing=north]
+bot use 2304 151 2307 north
+await-cmd 5 Test passed && execute if block 2303 151 2307 create:red_sail[facing=north]
+await-cmd 5 Found 1 matching item && clear tester minecraft:red_dye 0
+cmd item replace entity tester weapon.mainhand with minecraft:shears
+wait 0.5
+bot use 2304 151 2307 north
+await-cmd 5 Test passed && execute if block 2304 151 2307 create:sail_frame[facing=north]
+cmd setblock 2307 151 2307 create:cardboard_block[axis=x]
+cmd setblock 2308 151 2307 create:bound_cardboard_block[axis=z]
+cmd setblock 2309 151 2307 minecraft:furnace
+cmd data merge block 2309 151 2307 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:1},{Slot:1b,id:"create:bound_cardboard_block",count:1}]}
+await-cmd 10 block data: 4000s$ && data get block 2309 151 2307 lit_total_time
+cmd recipe take tester create:crafting/materials/cardboard_block
+cmd recipe take tester create:crafting/materials/bound_cardboard_block
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/materials/cardboard_block
+await-cmd 5 Unlocked 1 recipe && recipe give tester create:crafting/materials/bound_cardboard_block
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2304.5 151 2305.5
+await-cmd 15 Test passed && execute if block 2302 151 2310 create:black_sail[facing=north] if block 2303 151 2310 create:blue_sail[facing=north] if block 2304 151 2310 create:brown_sail[facing=north] if block 2305 151 2310 create:cyan_sail[facing=north] if block 2306 151 2310 create:gray_sail[facing=north] if block 2302 152 2310 create:green_sail[facing=north] if block 2303 152 2310 create:light_blue_sail[facing=north] if block 2304 152 2310 create:light_gray_sail[facing=north] if block 2305 152 2310 create:lime_sail[facing=north] if block 2306 152 2310 create:magenta_sail[facing=north] if block 2302 153 2310 create:orange_sail[facing=north] if block 2303 153 2310 create:pink_sail[facing=north] if block 2304 153 2310 create:purple_sail[facing=north] if block 2305 153 2310 create:red_sail[facing=north] if block 2306 153 2310 create:yellow_sail[facing=north]
+await-cmd 5 Test passed && execute if block 2307 151 2307 create:cardboard_block[axis=x] if block 2308 151 2307 create:bound_cardboard_block[axis=z] if block 2304 151 2307 create:sail_frame[facing=north]
+await-cmd 5 block data: 4000s$ && data get block 2309 151 2307 lit_total_time
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

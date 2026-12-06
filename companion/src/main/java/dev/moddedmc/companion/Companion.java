@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
@@ -84,6 +85,7 @@ public final class Companion implements ClientModInitializer {
         ScreenShake.register();
         DragonDebug.register();
         PlayerAfterimages.register();
+        CustomEffects.register();
         PrivateMeshes.register();
         PlacementPresentations.register();
         BlockTooltips.register();
@@ -94,6 +96,7 @@ public final class Companion implements ClientModInitializer {
         SoundVolumes.register();
         GlidingIndicator.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
+        ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> CustomEffects.request());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         PayloadTypeRegistry.clientboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
@@ -118,11 +121,16 @@ public final class Companion implements ClientModInitializer {
         session = null;
         negotiated = false;
         capabilities = 0;
+        CustomEffects.clear();
         MeasurementTools.clear();
     }
 
     public static boolean negotiated() {
         return negotiated;
+    }
+
+    static boolean customEffectsNegotiated() {
+        return negotiated && (capabilities & Protocol.CUSTOM_EFFECTS) != 0;
     }
 
     public static boolean canUsePreUseRay() {
@@ -198,7 +206,13 @@ public final class Companion implements ClientModInitializer {
         var tints = current.itemModelTints.get(id);
         if (tints == null) return null;
         var tint = tints.get(index);
-        return tint == null ? null : ModelTints.itemColor(tint);
+        if (tint == null) return null;
+        var custom = stack.get(DataComponents.CUSTOM_DATA);
+        int[] pos = custom == null ? null : custom.copyTag().getIntArray("moddedmc:block_tint_pos").orElse(null);
+        if (pos != null && pos.length == 3) {
+            return 0xff000000 | tint.color(new BlockPos(pos[0], pos[1], pos[2]));
+        }
+        return ModelTints.itemColor(tint);
     }
 
     public static ItemGauges.Gauge itemGauge(ItemStack stack) {

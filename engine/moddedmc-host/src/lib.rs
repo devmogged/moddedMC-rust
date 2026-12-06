@@ -76,6 +76,7 @@ mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
+mod worldgen_procedural_structures;
 mod worldgen_structure_replacements;
 
 use std::{
@@ -232,6 +233,7 @@ pub struct Staging<'a> {
     configured_features: worldgen_configured_features::Types,
     worldgen_biome_selectors: Vec<pumpkin_world::generation::native_biomes::Selector>,
     worldgen_surface_rules: Vec<pumpkin_world::generation::native_biomes::SurfaceRule>,
+    procedural_structures: pumpkin_world::generation::structure::native::Registry,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -303,6 +305,7 @@ pub fn load_mods() {
         worldgen_features::install();
         worldgen_configured_features::install();
         worldgen_biomes::install();
+        worldgen_procedural_structures::install();
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -353,6 +356,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     let _ = pumpkin_core::item::items::bone_meal::install_bonemeal_hook(content::dispatch_bonemeal);
     pack_screen::attach(server);
+    custom_effects::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
@@ -654,6 +658,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
                 beam_wires::tick(server);
             }
             effects::tick_display(event.tick as u64);
+            custom_effects::project(server, event.tick as u64);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
         })
@@ -735,6 +740,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         configured_features,
         worldgen_biome_selectors,
         worldgen_surface_rules,
+        procedural_structures,
         structure_replacements,
         loot_pools,
         loot_tables,
@@ -796,6 +802,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             configured_features: worldgen_configured_features::Types::new(),
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
+            procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -855,6 +862,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.configured_features,
             staging.worldgen_biome_selectors,
             staging.worldgen_surface_rules,
+            staging.procedural_structures,
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
@@ -940,6 +948,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_features::commit(worldgen_features, worldgen_pools);
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
+    worldgen_procedural_structures::commit(procedural_structures);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);

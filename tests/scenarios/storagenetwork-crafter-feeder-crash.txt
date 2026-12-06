@@ -1,0 +1,130 @@
+# The Crafter feeder must recover exact positional transfers if the process
+# terminates after a committed source-to-Crafter slot transaction. Two
+# consecutive crashes exercise partial pattern recovery and idempotent replay.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd setblock -3 150 0 minecraft:barrel
+cmd item replace block -3 150 0 container.0 with minecraft:oak_planks 3
+cmd item replace block -3 150 0 container.1 with minecraft:stick 2
+cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,north=inventory]
+cmd setblock 0 150 -1 minecraft:crafter[orientation=up_north]
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 0.5 151 3.5
+wait 2
+# Enable Crafter mode and configure a shaped wooden-pickaxe pattern.
+bot use 0 150 0
+wait 0.5
+bot inventory-click 47 left
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 3
+bot hotbar 0
+bot use 0 150 0
+bot use 0 150 0
+bot use 0 150 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0
+wait 0.5
+bot inventory-click 48 left
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:stick 2
+bot hotbar 0
+bot use 0 150 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0
+wait 0.5
+bot inventory-click 48 left
+bot inventory-click 48 left
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:stick 2
+bot hotbar 0
+bot use 0 150 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0
+wait 0.5
+bot inventory-close
+stop
+
+# Arm termination only after the mode and recipe are durably configured, so
+# menu setup cannot consume the crash hook before the first network transfer.
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 151 3.5
+wait 2
+bot use 0 150 0
+bot inventory-click 41 left
+bot inventory-close
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+# Recovery resumes from the actual Crafter slots. Crash after the next
+# committed ingredient move, before the rest of the pattern can be staged.
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+# A clean cold start completes the exact shaped grid without replaying either
+# recovered transfer. No redstone pulse is sent, so vanilla keeps the inputs.
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+wait 4
+cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded
+expect 1b
+cmd data get block 0 150 -1 Items[{Slot:0b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:1b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:2b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:3b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:4b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:4b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:5b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:6b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:7b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:7b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:8b}]
+expect Found no elements matching Items
+cmd data get block -3 150 0 Items
+expect Found no elements matching Items
+
+# Repeated cold recovery leaves every destination and source count unchanged.
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+wait 2
+cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded
+expect 1b
+cmd data get block 0 150 -1 Items[{Slot:0b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:1b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:2b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:4b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:7b}].count
+expect 1
+cmd data get block -3 150 0 Items
+expect Found no elements matching Items
+reject (?i)panicked|failed to commit|malformed.*process|could not be restored|\[bot\] error
+stop

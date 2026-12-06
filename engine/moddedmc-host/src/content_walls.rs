@@ -86,7 +86,7 @@ impl WallSelector {
     }
 }
 
-pub fn arm_model(parent: &str, side: usize, top: u8) -> Value {
+pub fn arm_model(parent: &str, side: usize, top: u8, tint_index: Option<u8>) -> Value {
     // Preorient the boxes so the model's default UVs preserve the multipart model's UV lock.
     let (from, to, inner) = [
         ([5, 0, 0], [11, top, 8], "south"),
@@ -98,7 +98,13 @@ pub fn arm_model(parent: &str, side: usize, top: u8) -> Value {
         .into_iter()
         .chain(["up", "down"])
         .filter(|&face| face != inner)
-        .map(|face| (face.to_owned(), json!({"texture": "#wall"})))
+        .map(|face| {
+            let mut model = json!({"texture": "#wall"});
+            if let Some(index) = tint_index {
+                model["tintindex"] = json!(index);
+            }
+            (face.to_owned(), model)
+        })
         .collect::<serde_json::Map<_, _>>();
     json!({
         "parent": parent,
@@ -106,8 +112,14 @@ pub fn arm_model(parent: &str, side: usize, top: u8) -> Value {
     })
 }
 
-pub fn item_model(post: &str, arm_prefix: &str) -> Value {
-    let model = |id: &str| json!({"type": "minecraft:model", "model": id});
+pub fn item_model(post: &str, arm_prefix: &str, tints: &[Value]) -> Value {
+    let model = |id: &str| {
+        let mut model = json!({"type": "minecraft:model", "model": id});
+        if !tints.is_empty() {
+            model["tints"] = json!(tints);
+        }
+        model
+    };
     let empty = json!({"type": "minecraft:empty"});
     let post = json!({
         "type": "minecraft:condition",

@@ -1661,7 +1661,10 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 - **[review]** With ordinary XP and the Blaze Enchanter facing west, select level 30 using the settings plate, insert an unenchanted diamond pickaxe and retrieve the result into an empty hand. Use a pickaxe as the non-consuming ghost sample, insert a blank enchanting template from a stack of two, and inspect the filled template's stored enchantments and glint. Headless seeded scenario verifies the Efficiency IV result, exact 321 mB debit, paused operation across restart, retrieval, ghost sample, template persistence and held-item drop. Check actual interaction hit area, dialog, item rendering, animation, sounds and tooltip; the original Create scroll UI remains pending. Effective tag/cap reload, refusal of an ineligible sword and frozen result across two restarts pass in [registry scenario](../tests/scenarios/cei-modern-registry.txt).
 
-- **[review]** Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result. Empty-hand retrieval fails on both previous and new packages on cached engine ffe2dafc9c4c (#1261). Check the super template's presentation separately; uncovered lightning behavior remains #883.
+- **[review]** Fuel the Blaze Enchanter with special XP and put a solid roof above it. Select level 60, insert a blank pickaxe, and compare the seething appearance, curse indication, animation, sound and over-level enchantment tooltip with Fabric 2.5.4. Headless seed 7 yields Efficiency VI, Unbreaking IV and Curse of Vanishing with a 2157 mB special debit, ordinary tank untouched, and persisted result. The earlier empty-hand retrieval rejection (#1261) is covered by the separate regression below; check the super template's presentation and covered processing in the actual client.
+- **[review]** [Rod-assisted exposed lightning](../tests/client/cei-machine-lightning.txt) passed 84/84 real-client checks, with frozen cost across restart, actual thunder and completion sounds, XP-block conversion, exact special debit (2157/72 mB), unchanged ordinary fuel and no penalty curse. [Headless scenario](../tests/scenarios/cei-machine-lightning.txt) also verifies Classic's 1160 mB cost. Three inspected screenshots show the charged XP block and the floating marked output, but missing machine cages and adjacent floor faces remain #1387/#1472. Final integrated acceptance remains pending #1264.
+- **[review]** [Unredirected lightning](../tests/client/cei-machine-lightning-failure.txt) passed 72/72 real-client checks on the #1808 preview: normal-timer survival insertion, exact pending cost, thunder, replacement with the released 42-quad regular lit burner, no unpaid output or machine loot, and persistence after restart. All three frames inspected. The pre-strike cage and floor still have the #1387/#1472 defects. [Headless Enchanter](../tests/scenarios/cei-machine-lightning-failure.txt) and [Forger/Classic](../tests/scenarios/cei-machine-lightning-failure-forger-classic.txt) verify ordinary lightning damage to the dropped items. The [interrupted publication](../tests/scenarios/cei-machine-lightning-publication-crash.txt) recovery preserved exactly one original unpaid input in a separate same-world recovery run; the single-command Windows abort test remains #1902.
+- **[review]** [Multi-enchantment retrieval](../tests/client/cei-multi-enchantment-retrieval.txt) passed 99/99 actual-client checks on the #1853 preview with player saving enabled. Applied Efficiency VI/Unbreaking IV/Marker 101 and stored Efficiency VI/Mending I/Marker 102 transfer into the empty hand and persist through separate restarts, with no held machine duplicates. Three frames inspected; glinting outputs are visible, while machine geometry and floor defects remain #1387/#1472. Final integrated acceptance remains pending #1264.
 
 ## CEI Blaze Forger (issue #69; pending manual execution)
 
@@ -1677,7 +1680,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## CEI Classic Blaze Enchanter (issue #69; pending manual execution)
 
-- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 301 mB ordinary XP, pause and restart below 300 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Exposed lightning and client presentation are not verified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
+- **[review]** Start with the default config and check that a placed Classic Enchanter refuses fuel and filter interaction. Restart with `config/create-enchantment-industry/classic.json` containing `{"classicBlazeEnchanter":true}`. Set a filled Efficiency IV template on the ghost filter, insert an unenchanted diamond pickaxe, and verify that the template is not consumed. Supply 301 mB ordinary XP, pause and restart below 300 mB, refill, and retrieve the result with 1 mB left. Repeat with belt input and arm output, checking arm selection, held-item rendering, ghost filter, cage/heat models, goggles, sound and particles against the released Fabric client. Headless scenarios pass the enabled and disabled interactions, belt admission, extraction refusal before completion and restart. Exposed lightning now has headless rod-assisted and unredirected scenario evidence; Classic-specific real-client presentation is still unverified. [Manual scenario](../tests/scenarios/cei-classic-enchanter.txt), [Transport scenario](../tests/scenarios/cei-classic-enchanter-transport.txt), [Default-off scenario](../tests/scenarios/cei-classic-enchanter-disabled.txt).
 - **[review]** Block both adjacent depots, finish an enchantment, and restart; the output remains inside without a loose item. Clear one depot and expect one marked result. Place a powered pulling funnel above with a chest behind it and an empty adjacent depot; the completed item must remain inside until the funnel is unpowered, then enter only the chest. Compare transfer animations and funnel orientation with the release. [Automatic output scenario](../tests/scenarios/cei-classic-enchanter-output.txt).
 - **[review]** Fuel by hand with ordinary experience blocks and a super-experience cake slice; check heat, consumption, partial fill, full rejection and creative cake cycling. Pump from below, reverse extraction, reject water and top insertion. For covered super enchanting with curse probability 1.0, test the frozen 1160 mB cost and Efficiency V to IV downgrade across restart. Compare fluid fittings, heat, ghost template, sound, particles and curse feedback with the original client. [Fuel](../tests/scenarios/cei-classic-fuel.txt), [Pipes](../tests/scenarios/cei-classic-pipes.txt), [Covered super](../tests/scenarios/cei-classic-super-covered.txt).
 - **[review]** Enable Classic with the [nondefault configuration](../tests/fixtures/cei-classic-enchanter/classic-nondefault.json). Headless fresh/restart scenarios verified 6000 mB capacity, 6350 mB exact reverse extraction and the doubled 600 mB ordinary enchanting cost, preserving the marked output. Compare goggles capacity/fuel readout and heat/processing feedback with the release in the actual client. [Capacity](../tests/scenarios/cei-classic-capacity.txt), [Settings](../tests/scenarios/cei-classic-settings.txt).
@@ -1774,3 +1777,44 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   `0142AE7C6B421D1BE6B706C3CA2EC8AF310C3EBC0141108464A822918236D97A`
   and report `4761FB2698F0B4DCBAFD1176431B7A7D62BD33536DFB37151A58CCA07827D713`.
   The report is under `cache/sol-quark-back-key-client-01` in the Sol Quark worktree.
+
+## Create Additions servo wrench orientation
+
+- **[review]** In Survival, use a wrench on each of the six servo face orientations. Confirm the facing advances according to the clicked face and the roll value cycles through four positions; restart and confirm each saved orientation remains. [Scenario](../tests/client/createaddition-servo-wrench.txt)
+
+## Quark stone, crystal and wood catalog (issue #2092)
+
+- **[auto]** The [Myalite and Corundum survival scenario](../tests/scenarios/quark-stone-crystal-catalog.txt)
+  checked placement, pickaxe loot, cluster support and saved states. The [Java 26.3 scenario](../tests/client/quark/stone-crystal-catalog.txt)
+  passed 64/64 steps. Both captures show the tinted Myalite stair and wall, Corundum sheets and the wall-mounted cluster.
+  The archive SHA-256 was `0FEDD6E05BA7FCF92335294A9B679E5836FE7BE1882B3B03154124688ECA69E8`.
+  The report SHA-256 was `F7F5D4F68335324A8779C8F024121235E3F931D89125CD2BD562FC6733F6040F`.
+- **[auto]** The [wood survival scenario](../tests/scenarios/quark-wood-plank-catalog.txt)
+  checked recipe availability, placement and persistence for all 21 Ashen, Azalea and Trumpet blocks.
+  Representative axe drops, the saved waterlogged ladder and support loss passed. The
+  [opt-out scenario](../tests/scenarios/quark-wood-catalog-disabled.txt) verified that removing the
+  woodset and variant modules leaves independent content available. Archive SHA-256
+  `B31B05912F31999D6B5433A7B5D5E803B77B99A5B0AF7CE59B435A380C4140BA`.
+- **[auto]** The [Java 26.3 wood plank scenario](../tests/client/quark/wood-plank-catalog.txt)
+  passed 67/67 steps. It checked the original baked models and bounded displays for the planks, slabs and
+  stairs before and after restart. The report SHA-256 was
+  `C279045757D7375F82EA1A477CE0D95CCC0D4D7A42B7F5DC97B05FE44D7AFFC5`.
+- **[auto]** The [Java 26.3 wood decor scenario](../tests/client/quark/woodset-decor.txt)
+  passed 53/53 steps before and after restart, including a survival client climbing the Ashen ladder.
+  The inspected captures show the white Ashen, green Azalea and reddish-brown Trumpet ladders and bookshelves.
+  The report SHA-256 was `2FBB136BDBA5E063DB18A58270397F98CD941451916E8265C40BC905F546CFA1`.
+- Both used server SHA-256 `1AEDCBE86A9CA68260EAE45A38B496BA5F5ABEE12C5D634C6038356171B80BA9`.
+  Report files are in `cache/sol-quark-reference/verified-logs` in the Sol Quark worktree.
+
+## Quark crab items (issue #2092)
+
+- **[auto]** The [survival scenario](../tests/scenarios/quark-crab-items.txt) cooked legs in a furnace,
+  smoker and campfire. The outputs survived restart, and eating raw and cooked legs raised the player's
+  food level from 6 to 7 to 15.
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark/crab-items.txt) passed 52/52 steps.
+  It verified the raw leg and shell tooltips, cooked the leg and reopened the furnace after restart.
+  The captures show the release's red raw leg, shell and brown cooked leg in the corresponding slots.
+  The server SHA-256 was `1AEDCBE86A9CA68260EAE45A38B496BA5F5ABEE12C5D634C6038356171B80BA9`,
+  the archive SHA-256 was `169664A26C98EC907838E0E489291EFC1276817B1BDC4A0B010C1DB8F422577F` and
+  the report SHA-256 was `69C28F21D4D5B95BAE5A4323A090E4F19C55122592139A21911FC7C788E21A1C`.
+  Evidence is under `cache/sol-quark-static-client-crab-items-02` in the Sol Quark worktree.

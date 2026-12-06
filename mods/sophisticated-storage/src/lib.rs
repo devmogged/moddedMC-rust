@@ -3,6 +3,8 @@ mod blocks;
 mod connectors;
 mod controller;
 mod double_chests;
+mod filter_menu;
+mod filters;
 mod inventory;
 mod limited;
 mod limited_visual;
@@ -13,6 +15,7 @@ mod names;
 mod packing;
 mod pages;
 mod shulkers;
+mod sort_order;
 mod stack_upgrades;
 mod storage_io;
 mod storage_tool;
@@ -114,6 +117,7 @@ impl Mod for SophisticatedStorage {
         packing::register(registry)?;
         tiers::register(registry)?;
         stack_upgrades::register(registry)?;
+        filters::register(registry)?;
         api.interaction.on_block_item_placed(registry, |event| {
             names::placed(event);
             wood::placed(event);
@@ -177,8 +181,10 @@ struct View {
 }
 
 impl View {
-    fn encode(self) -> [u8; 36] {
-        let mut context = [0; 36];
+    const CONTEXT_LEN: usize = 36;
+
+    fn encode(self) -> [u8; Self::CONTEXT_LEN] {
+        let mut context = [0; Self::CONTEXT_LEN];
         context[..4].copy_from_slice(&self.position.x.to_le_bytes());
         context[4..8].copy_from_slice(&self.position.y.to_le_bytes());
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
@@ -193,6 +199,9 @@ impl View {
     }
 
     fn decode(context: &[u8]) -> Option<Self> {
+        if context.len() != Self::CONTEXT_LEN {
+            return None;
+        }
         Some(Self {
             position: Pos {
                 x: i32::from_le_bytes(context.get(..4)?.try_into().ok()?),
@@ -376,6 +385,9 @@ fn open_view(
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if filter_menu::is_editor(event.inventory) {
+        return filter_menu::valid_menu(&event);
+    }
     let Some(view) = View::decode(event.context) else {
         return false;
     };

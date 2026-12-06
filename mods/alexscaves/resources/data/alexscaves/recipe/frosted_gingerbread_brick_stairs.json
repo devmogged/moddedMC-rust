@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["A  ", "AA ", "AAA"],
+  "key": {"A": "alexscaves:frosted_gingerbread_bricks"},
+  "result": {"id": "alexscaves:frosted_gingerbread_brick_stairs", "count": 4}
+}

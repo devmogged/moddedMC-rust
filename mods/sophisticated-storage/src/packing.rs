@@ -110,6 +110,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             "sophisticatedstorage:iron_chest_from_copper_chest",
             "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
             "sophisticatedstorage:iron_tank_from_copper_tank",
+            crate::filters::ADVANCED_FILTER,
         ])
         .collect::<Vec<_>>();
     let limited_iron_conversions = [1, 2, 3, 4].map(|size| {
@@ -268,6 +269,9 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if recipe.recipe == crate::filters::ADVANCED_FILTER {
+        return crate::filters::advanced_recipe(recipe);
+    }
     if recipe.recipe.starts_with(crate::wood::FLAT_RECIPE_PREFIX) {
         return crate::wood::toggle_flat_top(recipe);
     }

@@ -5,6 +5,7 @@ use crate::network::{Node, Role};
 use moddedmc_api::{
     RegistrationError, Registry,
     content::{Block, BlockMaterial, Content, Placement, State},
+    items::BlockItemDefaults,
 };
 use std::sync::OnceLock;
 
@@ -276,12 +277,18 @@ pub fn controller_state(
 
 fn placed(ctx: Placement<'_>) -> Option<u32> {
     let runtime = crate::RUNTIME.get()?;
-    let def = kind(runtime.content, ctx.state)?.0;
+    let Some((def, _)) = kind(runtime.content, ctx.state) else {
+        return crate::release_catalog::placed(runtime.content, &ctx);
+    };
     let face = crate::network::placement_face(def.role, ctx.face, ctx.yaw, ctx.pitch)?;
     state(runtime.content, &def, face, false)
 }
 
-pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub fn register(
+    content: Content,
+    item_defaults: BlockItemDefaults,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
     for def in BLOCKS {
         let variants = variants(def);
         // A target is a client-side signal source, so dust connects to a Detector.
@@ -361,7 +368,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
         )?;
     }
-    Ok(())
+    crate::release_catalog::register(content, item_defaults, registry, placed)
 }
 
 #[derive(Clone, Copy)]

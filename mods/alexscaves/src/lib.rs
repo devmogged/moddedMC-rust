@@ -1,10 +1,13 @@
+mod catalog;
 mod discovery;
 mod galena;
 mod heart;
 mod magnet;
 mod magnetic_nodes;
 mod neodymium;
+mod plants;
 mod spire;
+mod static_materials;
 mod worldgen;
 
 use std::sync::OnceLock;
@@ -19,6 +22,7 @@ use moddedmc_api::{
     items::{self, Items},
     worldgen_biomes::{self, Biomes},
     worldgen_configured_features::{self, ConfiguredFeatures},
+    worldgen_procedural_structures::{self, Structures},
 };
 
 const WATER: &str = "minecraft:water";
@@ -30,6 +34,7 @@ static FLUIDS: OnceLock<FluidWorld> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static BIOMES: OnceLock<Biomes> = OnceLock::new();
 static CONFIGURED_FEATURES: OnceLock<ConfiguredFeatures> = OnceLock::new();
+static STRUCTURES: OnceLock<Structures> = OnceLock::new();
 
 struct AlexsCaves;
 
@@ -40,11 +45,17 @@ impl Mod for AlexsCaves {
         content.require_block_material()?;
         content.require_neighbor_shape()?;
         content.require_can_survive()?;
+        content.require_state_shapes()?;
+        content.require_glass_render()?;
         content::placement::require()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
+        items::require_defaults()?;
+        items::require()?.require_crafting_remainder()?;
+        items::require_block_defaults()?;
         content.require_extension(WorldExtension::FaceSturdy)?;
+        content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
         let _ = FLUIDS.set(fluid_world::require()?);
 
@@ -57,6 +68,7 @@ impl Mod for AlexsCaves {
         let _ = ITEMS.set(items::require()?);
         let _ = BIOMES.set(worldgen_biomes::require()?);
         let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
+        let _ = STRUCTURES.set(worldgen_procedural_structures::require()?);
         Ok(())
     }
 
@@ -66,6 +78,10 @@ impl Mod for AlexsCaves {
         let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
+        catalog::register(content, physics, light, items, registry)?;
+        plants::register(content, physics, registry)?;
+        static_materials::register(items, registry)?;
+        content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
         magnet::register(content, physics, light, registry)?;
@@ -87,6 +103,10 @@ impl Mod for AlexsCaves {
             .ok_or(RegistrationError::InvalidDefinition)?;
         magnetic_nodes::register(features, registry)?;
         let biomes = *BIOMES.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let structures = *STRUCTURES
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        worldgen::ferrocave::register(structures, registry)?;
         worldgen::register(content, biomes, registry)
     }
 }
@@ -104,14 +124,19 @@ fn place(placement: Placement<'_>) -> Option<u32> {
     } else if spire::handles_state(placement.state) {
         spire::place(placement)
     } else {
-        galena::place(placement)
+        catalog::place_axis(&placement).or_else(|| galena::place(placement))
     }
+}
+
+fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
+    plants::survives(world, pos, state).unwrap_or_else(|| spire::can_survive(world, pos, state))
 }
 
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     heart::update_shape(&update);
     neodymium::update(&update)
         .or_else(|| spire::update_shape(&update))
+        .or_else(|| plants::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
 }
 

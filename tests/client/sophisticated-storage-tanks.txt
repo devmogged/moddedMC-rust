@@ -39,4 +39,33 @@ cmd execute if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:7000}}
 expect Test passed
 client screenshot {"name":"storage-tank-upgraded"}
 client assert_no_render_errors
+
+cmd clear TestClient
+cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:1000}}
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket 2
+cmd give TestClient minecraft:cobblestone 2240
+expect Gave 2240
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if entity @e[type=minecraft:item,x=0.5,y=149,z=-2.5,distance=..8,nbt={Item:{id:"minecraft:water_bucket",count:1}}]
+expect Test passed
+cmd data get block 0 149 0 tankFluid
+expect Found no elements matching tankFluid
+client screenshot {"name":"storage-tank-full-inventory-exchange"}
+cmd kill @e[type=minecraft:item,x=0.5,y=149,z=-2.5,distance=..8]
+cmd clear TestClient
+cmd gamemode creative TestClient
+cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:2000}}
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient {Inventory:[{Slot:0b,id:"minecraft:bucket",count:1},{Slot:1b,id:"minecraft:water_bucket",count:1}]} if data block 0 149 0 {tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+client-step 16 use {"ticks":1}
+cmd data get block 0 149 0 tankFluid
+expect Found no elements matching tankFluid
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 1 matching item
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+expect Test passed
+client assert_no_render_errors
 stop

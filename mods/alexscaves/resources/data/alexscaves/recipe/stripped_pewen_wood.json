@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "group": "bark",
+  "key": {"#": "alexscaves:stripped_pewen_log"},
+  "pattern": ["##", "##"],
+  "result": {"id": "alexscaves:stripped_pewen_wood", "count": 3}
+}

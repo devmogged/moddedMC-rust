@@ -18,16 +18,16 @@ const PILLAR: &str = "galena_pillar";
 static PILLAR_STATES: OnceLock<[[u32; 4]; 3]> = OnceLock::new();
 
 #[derive(Clone, Copy)]
-struct Material {
-    template: &'static str,
-    hardness: f32,
-    blast_resistance: f32,
-    map_color: Option<&'static str>,
-    sound_from: &'static str,
-    tool_required: bool,
+pub(crate) struct Material {
+    pub(crate) template: &'static str,
+    pub(crate) hardness: f32,
+    pub(crate) blast_resistance: f32,
+    pub(crate) map_color: Option<&'static str>,
+    pub(crate) sound_from: &'static str,
+    pub(crate) tool_required: bool,
 }
 
-const GALENA: Material = Material {
+pub(crate) const GALENA: Material = Material {
     // Cake supplies the default harp instrument without an inherited mining tag.
     template: "minecraft:cake",
     hardness: 3.5,
@@ -76,15 +76,20 @@ const SWARF: Material = Material {
     tool_required: false,
 };
 
-struct Variant {
-    properties: String,
-    physical: String,
-    model: String,
-    x: i16,
-    y: i16,
+pub(crate) struct Variant {
+    pub(crate) properties: String,
+    pub(crate) physical: String,
+    pub(crate) model: String,
+    pub(crate) x: i16,
+    pub(crate) y: i16,
 }
 
 impl Variant {
+    pub(crate) fn with_properties(mut self, properties: String) -> Self {
+        self.properties = properties;
+        self
+    }
+
     fn state(&self) -> State<'_> {
         State {
             properties: &self.properties,
@@ -335,13 +340,18 @@ pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
 }
 
 fn place_activator(placement: Placement<'_>) -> Option<u32> {
+    let state = activator_ids()?[face_towards_player(&placement)];
+    (state != UNLOADED_STATE).then_some(state)
+}
+
+pub(crate) fn face_towards_player(placement: &Placement<'_>) -> usize {
     let (sin_pitch, cos_pitch) = placement.pitch.to_radians().sin_cos();
     let (sin_yaw, cos_yaw) = placement.yaw.to_radians().sin_cos();
     let x = -sin_yaw * cos_pitch;
     let y = -sin_pitch;
     let z = cos_yaw * cos_pitch;
     // The block faces back toward the player, along the nearest look axis.
-    let direction = if x.abs() > z.abs() && x.abs() >= y.abs() {
+    if x.abs() > z.abs() && x.abs() >= y.abs() {
         if x > 0.0 { 4 } else { 5 }
     } else if z.abs() >= y.abs() {
         if z > 0.0 { 2 } else { 3 }
@@ -349,9 +359,7 @@ fn place_activator(placement: Placement<'_>) -> Option<u32> {
         0
     } else {
         1
-    };
-    let state = activator_ids()?[direction];
-    (state != UNLOADED_STATE).then_some(state)
+    }
 }
 
 pub(crate) fn activator_signal(query: &RedstoneQuery<'_>) -> u8 {
@@ -368,7 +376,7 @@ pub(crate) fn activator_connects(state: u32, _: u8) -> bool {
     is_activator(state)
 }
 
-fn whole_block(path: &str, physical: &str) -> Variant {
+pub(crate) fn whole_block(path: &str, physical: &str) -> Variant {
     Variant {
         properties: String::new(),
         physical: physical.into(),
@@ -378,7 +386,7 @@ fn whole_block(path: &str, physical: &str) -> Variant {
     }
 }
 
-fn register_block(
+pub(crate) fn register_block(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
@@ -419,7 +427,7 @@ fn register_block(
     )
 }
 
-fn slabs(path: &str, double: &str) -> Vec<Variant> {
+pub(crate) fn slabs(path: &str, double: &str) -> Vec<Variant> {
     let mut variants = Vec::with_capacity(6);
     for (kind, model) in [
         ("bottom", path.to_owned()),
@@ -440,7 +448,7 @@ fn slabs(path: &str, double: &str) -> Vec<Variant> {
     variants
 }
 
-fn stair_variants(path: &str) -> Vec<Variant> {
+pub(crate) fn stair_variants(path: &str) -> Vec<Variant> {
     let mut variants = Vec::with_capacity(80);
     for (facing, yaw) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
         for (half, x) in [("bottom", 0), ("top", 180)] {

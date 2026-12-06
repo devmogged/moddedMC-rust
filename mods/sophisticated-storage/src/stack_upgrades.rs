@@ -9,6 +9,7 @@ use moddedmc_api::{
 use crate::{
     API, View,
     blocks::Storage,
+    filters,
     inventory::{Compound, Inventory, decode_stack, normalize, stack_limit},
     limited::Direction,
 };
@@ -211,14 +212,14 @@ pub(crate) fn convert(context: &[u8], slot: u8, old: &[u8], token: &[u8]) -> Opt
     .ok()
 }
 
-fn installed(data: &Compound) -> &[Value] {
+pub(crate) fn installed(data: &Compound) -> &[Value] {
     match data.get(INSTALLED) {
         Some(Value::List(upgrades)) => upgrades,
         _ => &[],
     }
 }
 
-fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
+pub(crate) fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
     let mut result = vec![None; size];
     for (index, value) in installed(data).iter().enumerate() {
         let Value::Compound(mut stack) = value.clone() else {
@@ -237,7 +238,7 @@ fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
     Some(result)
 }
 
-fn write_slots(data: &mut Compound, slots: Vec<Option<Compound>>) {
+pub(crate) fn write_slots(data: &mut Compound, slots: Vec<Option<Compound>>) {
     let stacks = slots
         .into_iter()
         .enumerate()
@@ -275,8 +276,12 @@ fn fits(inventory: &Inventory, base_limit: u32) -> bool {
     })
 }
 
+fn supported(stack: &Compound) -> bool {
+    factor(stack).is_some() || item_id(stack).and_then(filters::slot_count).is_some()
+}
+
 pub(crate) fn accepts(bytes: &[u8]) -> bool {
-    decode_stack(bytes).as_ref().and_then(factor).is_some()
+    decode_stack(bytes).as_ref().is_some_and(supported)
 }
 
 pub(crate) fn has_installed(data: &Compound) -> bool {
@@ -312,18 +317,20 @@ pub(crate) fn change_menu<'a>(
     if after == before {
         return Some(());
     }
-    let changes = after
+    if after
         .iter()
         .flatten()
-        .map(|stack| {
-            if stack.get("count") != Some(&Value::Int(1)) {
-                return None;
-            }
-            factor(stack)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    if changes.len() > upgrade_limit(storage)
-        || !fits(inventory, capacity(storage, changes.into_iter()))
+        .any(|stack| stack.get("count") != Some(&Value::Int(1)) || !supported(stack))
+    {
+        return None;
+    }
+    let factors = after
+        .iter()
+        .flatten()
+        .filter_map(factor)
+        .collect::<Vec<_>>();
+    if factors.len() > upgrade_limit(storage)
+        || !fits(inventory, capacity(storage, factors.into_iter()))
     {
         return None;
     }
@@ -344,7 +351,10 @@ pub(crate) fn apply(
     }
     let hand = event.stack.read()?;
     let mut stack: Compound = fastnbt::from_bytes(&hand).ok()?;
-    let held_factor = factor(&stack)?;
+    if !supported(&stack) {
+        return None;
+    }
+    let held_factor = factor(&stack);
     let count = match stack.get("count") {
         Some(Value::Int(count)) if *count > 0 => *count,
         _ => return None,
@@ -353,7 +363,13 @@ pub(crate) fn apply(
     let success = || {
         let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
         let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
-        let available = upgrade_limit(storage).saturating_sub(upgrades.iter().flatten().count());
+        let available = upgrades.iter().filter(|slot| slot.is_none()).count();
+        let available = if held_factor.is_some() {
+            let stack_upgrades = upgrades.iter().flatten().filter_map(factor).count();
+            available.min(upgrade_limit(storage).saturating_sub(stack_upgrades))
+        } else {
+            available
+        };
         let max_add = if event.sneaking {
             available.min(count as usize)
         } else {
@@ -368,7 +384,7 @@ pub(crate) fn apply(
                 continue;
             }
             upgrades[slot] = Some(stack.clone());
-            if held_factor < 1.0
+            if held_factor.is_some_and(|factor| factor < 1.0)
                 && !fits(
                     &inventory,
                     capacity(storage, upgrades.iter().flatten().filter_map(factor)),
@@ -410,14 +426,14 @@ pub(crate) fn drop_installed(
         return;
     };
     for stack in upgrades.iter().flatten() {
-        if factor(stack).is_some()
+        if supported(stack)
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks
                 .spawn(world, origin, [0.0, 0.15, 0.0], &bytes)
                 .is_none()
         {
-            moddedmc_api::error("sophisticated-storage: failed to drop an installed stack upgrade");
+            moddedmc_api::error("sophisticated-storage: failed to drop an installed upgrade");
         }
     }
 }

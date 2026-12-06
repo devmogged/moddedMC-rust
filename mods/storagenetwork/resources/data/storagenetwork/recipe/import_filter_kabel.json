@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " k ",
+    "kpk",
+    " k "
+  ],
+  "key": {
+    "k": "storagenetwork:import_kabel",
+    "p": "minecraft:barrel"
+  },
+  "result": {
+    "id": "storagenetwork:import_filter_kabel",
+    "count": 4
+  }
+}

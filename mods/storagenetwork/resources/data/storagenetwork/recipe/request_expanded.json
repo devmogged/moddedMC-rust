@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "csc",
+    "eme",
+    "cpc"
+  ],
+  "key": {
+    "e": "minecraft:ender_eye",
+    "c": "#c:storage_blocks/copper",
+    "m": "storagenetwork:operation_upgrade",
+    "s": "storagenetwork:stack_upgrade",
+    "p": "storagenetwork:speed_upgrade"
+  },
+  "result": {
+    "id": "storagenetwork:request_expanded"
+  }
+}

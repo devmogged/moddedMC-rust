@@ -1,0 +1,106 @@
+# A shaped wooden-pickaxe pattern is staged into exact vanilla Crafter slots.
+# The cable must preserve the in-flight grid and avoid a second source debit on restart.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 151 3.5
+cmd fill -5 149 -4 4 155 4 minecraft:air
+cmd fill -5 148 -4 4 148 4 minecraft:stone
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd setblock -3 150 0 minecraft:barrel
+cmd item replace block -3 150 0 container.0 with minecraft:oak_planks 3
+cmd item replace block -3 150 0 container.1 with minecraft:stick 2
+cmd setblock 0 150 0 storagenetwork:process_kabel[north=inventory]
+cmd setblock 0 150 -1 minecraft:crafter[orientation=up_north]
+wait 2
+# Enable the 3x3 Crafter feeder from its menu.
+bot use 0 150 0
+wait 0.5
+bot inventory-click 47 left
+bot inventory-close
+# Row-major wooden pickaxe: planks 0-2, stick 4, stick 7.
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks 3
+bot hotbar 0
+bot use 0 150 0
+bot use 0 150 0
+bot use 0 150 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0
+wait 0.5
+bot inventory-click 48 left
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:stick 2
+bot hotbar 0
+bot use 0 150 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0
+wait 0.5
+bot inventory-click 48 left
+bot inventory-click 48 left
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:stick 2
+bot hotbar 0
+bot use 0 150 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 0 150 0
+wait 0.5
+bot inventory-click 41 left
+bot inventory-close
+wait 4
+cmd data get block 0 150 -1 Items
+expect minecraft:oak_planks
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:0b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:1b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:2b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:3b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:4b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:4b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:5b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:6b}]
+expect Found no elements matching Items
+cmd data get block 0 150 -1 Items[{Slot:7b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:7b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:8b}]
+expect Found no elements matching Items
+cmd data get block -3 150 0 Items
+expect Found no elements matching Items
+# The queued pattern remains in flight over a cold restart; source items are not debited twice.
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 151 3.5
+wait 2
+cmd data get block 0 150 -1 Items
+expect minecraft:oak_planks
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:0b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:1b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:2b}].count
+expect 1
+cmd data get block 0 150 -1 Items[{Slot:4b}].id
+expect minecraft:stick
+cmd data get block 0 150 -1 Items[{Slot:7b}].id
+expect minecraft:stick
+cmd data get block -3 150 0 Items
+expect Found no elements matching Items
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

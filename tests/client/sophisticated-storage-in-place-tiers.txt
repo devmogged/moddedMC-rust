@@ -31,7 +31,7 @@ expect Test passed
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/cherry_chest"}
 client-step 12 use {"ticks":1}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Iron Chest"}
+client assert_result {"pointer":"/title","equals":"Iron Chest (1/2)"}
 client assert_result {"pointer":"/slots/44/count","equals":5}
 client screenshot {"name":"storage-in-place-iron-chest"}
 client close_screen

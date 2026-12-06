@@ -125,7 +125,7 @@ final class ModelTints {
                     throw new IOException("Invalid item model tint");
                 if (kind == 4) {
                     var noise = parsePositionNoise(value.getAsJsonObject("position_noise"), fallback);
-                    if (noise.itemFallback() == 1) tints.put(index, noise);
+                    tints.put(index, noise);
                 }
             }
             if (!tints.isEmpty()) catalog.put(id, Map.copyOf(tints));

@@ -47,7 +47,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "assert_item_context", "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -740,6 +740,47 @@ public final class Testkit implements FabricClientGameTest {
         return Wire.object("hud_hidden", hidden);
     }
 
+    private JsonObject assertPrivateMesh(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        Identifier key = Identifier.parse(Wire.string(a, "key"));
+        int count = Wire.integer(a, "count", 0, 1);
+        // Exact comparisons against the actual submitted frame, not a
+        // duplicate calculation or a packet-receipt observation.
+        JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
+        ctx.runOnClient(mc -> {
+            if (!PrivateMeshProbe.installed()) throw blocked("UNSUPPORTED", "Private mesh submission probe unavailable");
+            PrivateMeshProbe.start(key);
+        });
+        try {
+            JsonObject observed;
+            while (true) {
+                checkActive(r);
+                observed = ctx.computeOnClient(mc -> PrivateMeshProbe.sample());
+                if (observed != null && observed.get("count").getAsInt() == count
+                        && containsFields(observed, expected)) return observed;
+                if (System.nanoTime() >= r.deadline())
+                    throw fail("ASSERTION", "Expected private mesh " + key + " count " + count
+                            + " and fields " + expected + "; observed " + observed);
+                tick();
+            }
+        } finally {
+            ctx.runOnClient(mc -> PrivateMeshProbe.stop());
+        }
+    }
+
+    static boolean containsFields(JsonObject observed, JsonObject expected) {
+        for (var entry : expected.entrySet()) {
+            var value = observed.get(entry.getKey());
+            if (value == null) return false;
+            if (entry.getValue().isJsonObject()) {
+                if (!value.isJsonObject() || !containsFields(value.getAsJsonObject(), entry.getValue().getAsJsonObject()))
+                    return false;
+            } else if (!entry.getValue().equals(value)) return false;
+        }
+        return true;
+    }
+
     static boolean meshMatches(JsonObject observed, int count, JsonArray expectedLayers) {
         if (observed.get("count").getAsInt() != count || observed.get("carriers").getAsInt() != count)
             return false;
@@ -1300,6 +1341,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_placement_presentation" -> assertPlacementPresentation(r);
             case "set_hud_hidden" -> setHudHidden(r);
+            case "assert_private_mesh" -> assertPrivateMesh(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
             case "assert_item_tint" -> itemTint(a);

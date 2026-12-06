@@ -1,6 +1,42 @@
 // Quark parent slab families already registered by stone_palette.
 const CUSTOM: &[SlabSpec] = &[
     SlabSpec {
+        parent: "ancient_planks",
+        name: "Ashen Vertical Slab",
+        half_model: "quark:block/ancient_planks_vertical_slab",
+        double_model: "quark:block/ancient_planks",
+    },
+    SlabSpec {
+        parent: "azalea_planks",
+        name: "Azalea Vertical Slab",
+        half_model: "quark:block/azalea_planks_vertical_slab",
+        double_model: "quark:block/azalea_planks",
+    },
+    SlabSpec {
+        parent: "blossom_planks",
+        name: "Trumpet Vertical Slab",
+        half_model: "quark:block/blossom_planks_vertical_slab",
+        double_model: "quark:block/blossom_planks",
+    },
+    SlabSpec {
+        parent: "myalite",
+        name: "Myalite Vertical Slab",
+        half_model: "quark:block/myalite_vertical_slab",
+        double_model: "quark:block/myalite",
+    },
+    SlabSpec {
+        parent: "myalite_bricks",
+        name: "Myalite Brick Vertical Slab",
+        half_model: "quark:block/myalite_bricks_vertical_slab",
+        double_model: "quark:block/myalite_bricks",
+    },
+    SlabSpec {
+        parent: "polished_myalite",
+        name: "Polished Myalite Vertical Slab",
+        half_model: "quark:block/polished_myalite_vertical_slab",
+        double_model: "quark:block/polished_myalite",
+    },
+    SlabSpec {
         parent: "andesite_bricks",
         name: "Andesite Brick Vertical Slab",
         half_model: "quark:block/andesite_bricks_vertical_slab",

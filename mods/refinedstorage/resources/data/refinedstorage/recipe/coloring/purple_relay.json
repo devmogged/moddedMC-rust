@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:relays",
+    "minecraft:purple_dye"
+  ],
+  "result": {
+    "id": "refinedstorage:purple_relay",
+    "count": 1
+  }
+}

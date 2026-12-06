@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["AA", "AA"],
+  "key": {"A": "alexscaves:guanostone"},
+  "result": {"id": "alexscaves:guanostone_bricks", "count": 4}
+}

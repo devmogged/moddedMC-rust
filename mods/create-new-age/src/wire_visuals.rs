@@ -7,9 +7,9 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::CollisionBox,
     content::{UNLOADED_STATE, World},
     entities::{self, Entities, EntitiesExtension},
+    private_mesh::Quad,
     stacks::{self, Displays, ItemDisplay},
 };
 
@@ -98,31 +98,111 @@ fn sample_curve(
         .collect()
 }
 
-/// Private particle approximation of the original first-person textured mesh.
-/// Preserve the inclusive red threshold and strict twice-length cutoff.
-pub(crate) fn preview_points(
+/// Local light-sample position shared by both crossed quads of a released
+/// section. Wire.render advances along the direction before computing the
+/// new catenary offset; its sample therefore retains the preceding sag.
+fn section_light_sample(dir: Point, up: Point, offset: f64, preceding_sag: f64) -> Point {
+    std::array::from_fn(|axis| dir[axis] * offset + up[axis] * preceding_sag)
+}
+
+pub(crate) struct PreviewMesh {
+    pub texture: &'static str,
+    pub quads: Vec<Quad>,
+    pub light_samples: Vec<Point>,
+}
+
+/// Released Wire.render crossed strips, using the default 10 sections/metre
+/// and 0.03 block thickness. At most five private leases (128 quads each)
+/// cover the complete default twice-length preview range.
+pub(crate) fn preview_mesh(
     start: Point,
     end: Point,
     max: i32,
     wire: WireType,
-) -> (Vec<Point>, [u8; 3]) {
-    let distance = length(std::array::from_fn(|i| end[i] - start[i]));
+) -> Option<PreviewMesh> {
+    let delta: Point = std::array::from_fn(|i| end[i] - start[i]);
+    let distance = length(delta);
     let max_distance = f64::from(max);
-    if !distance.is_finite() || distance > max_distance * 2.0 || max <= 0 {
-        return (Vec::new(), [0; 3]);
+    if !distance.is_finite()
+        || distance < 1e-6
+        || distance > max_distance * 2.0
+        || distance > 255.0
+        || max <= 0
+    {
+        return None;
     }
-    // Average opaque pixels of the four released wire textures.
-    let color = if distance >= max_distance {
-        [255, 0, 0]
+    let texture = if distance >= max_distance {
+        "create_new_age:textures/wire/red.png"
     } else {
         match wire {
-            WireType::Copper => [206, 107, 86],
-            WireType::Iron => [232, 234, 235],
-            WireType::Gold => [249, 212, 59],
-            WireType::Diamond => [76, 220, 202],
+            WireType::Copper => "create_new_age:textures/wire/copper.png",
+            WireType::Iron => "create_new_age:textures/wire/overcharged_iron.png",
+            WireType::Gold => "create_new_age:textures/wire/overcharged_gold.png",
+            WireType::Diamond => "create_new_age:textures/wire/overcharged_diamond.png",
         }
     };
-    (sample_curve(start, end, max, 4.0, 64), color)
+    let dir = delta.map(|v| v / distance);
+    let horizontal = dir[0].hypot(dir[2]);
+    let up = if dir[0].abs() <= 0.01 && dir[2].abs() <= 0.01 {
+        [1., 0., 0.]
+    } else {
+        [
+            -dir[0] * dir[1] / horizontal,
+            horizontal,
+            -dir[2] * dir[1] / horizontal,
+        ]
+    };
+    let right = [
+        up[1] * dir[2] - up[2] * dir[1],
+        up[2] * dir[0] - up[0] * dir[2],
+        up[0] * dir[1] - up[1] * dir[0],
+    ];
+    let sections = ((distance * 10.).ceil() as usize).clamp(1, 320);
+    let step = 0.1_f64.max(distance / sections as f64);
+    let sag = |section: usize| {
+        let t = section as f64 / sections as f64;
+        ((2. * t - 1.).cosh() - 1.0_f64.cosh()) * distance / max_distance
+            * f64::from(0.9_f32)
+            * up[1].abs()
+    };
+    let mut quads = Vec::with_capacity(sections * 2);
+    let mut light_samples = Vec::with_capacity(sections * 2);
+    for section in 1..=sections {
+        let offset = if section % 2 == 0 { 0.5 } else { 0. };
+        let preceding_sag = sag(section - 1);
+        let sample = section_light_sample(dir, up, section as f64 * step, preceding_sag);
+        let first: Point = std::array::from_fn(|axis| sample[axis] - dir[axis] * step);
+        let last: Point =
+            std::array::from_fn(|axis| sample[axis] + up[axis] * (sag(section) - preceding_sag));
+        for sign in [-1., 1.] {
+            light_samples.push(sample);
+            let vertex = |center: Point, side: f64, u: f32, v: f32| {
+                let local: Point = std::array::from_fn(|axis| {
+                    center[axis] + up[axis] * side * sign * 0.015 + right[axis] * side * 0.015
+                });
+                [
+                    local[0] as f32,
+                    local[1] as f32,
+                    local[2] as f32,
+                    u,
+                    v + offset,
+                ]
+            };
+            quads.push(Quad {
+                vertices: [
+                    vertex(first, 1., 0., 0.5),
+                    vertex(first, -1., 0., 0.),
+                    vertex(last, -1., 1., 0.),
+                    vertex(last, 1., 1., 0.5),
+                ],
+            });
+        }
+    }
+    Some(PreviewMesh {
+        texture,
+        quads,
+        light_samples,
+    })
 }
 
 pub(crate) fn view_direction(yaw: f32, pitch: f32) -> Point {
@@ -135,53 +215,11 @@ pub(crate) fn view_direction(yaw: f32, pitch: f32) -> Point {
     ]
 }
 
-/// Match the current host's Java block interaction range. Survival and
-/// adventure use the effective attribute; the host still fixes creative
-/// reach at five blocks. Retain the default on older hosts.
+/// Java uses the effective attribute in every game mode since #394.
 pub(crate) fn preview_reach(creative: bool, attribute: Option<f64>) -> f64 {
-    if creative {
-        5.0
-    } else {
-        attribute
-            .filter(|value| value.is_finite() && (0.0..=64.0).contains(value))
-            .unwrap_or(4.5)
-    }
-}
-
-/// Ray entry distance into the actual collision boxes of the reported block.
-/// This approximates nonconnector outline hits until #394 exposes those.
-pub(crate) fn collider_distance(
-    eye: Point,
-    direction: Point,
-    range: f64,
-    pos: Pos,
-    boxes: &[CollisionBox],
-) -> Option<f64> {
-    let origin = [pos.x, pos.y, pos.z].map(f64::from);
-    boxes
-        .iter()
-        .filter_map(|bounds| {
-            let (mut near, mut far) = (0.0_f64, range);
-            for i in 0..3 {
-                let lo = origin[i] + bounds.min[i] - eye[i];
-                let hi = origin[i] + bounds.max[i] - eye[i];
-                if direction[i].abs() < 1e-12 {
-                    if lo > 0.0 || hi < 0.0 {
-                        return None;
-                    }
-                    continue;
-                }
-                let a = lo / direction[i];
-                let b = hi / direction[i];
-                near = near.max(a.min(b));
-                far = far.min(a.max(b));
-                if near > far {
-                    return None;
-                }
-            }
-            Some(near)
-        })
-        .min_by(f64::total_cmp)
+    attribute
+        .filter(|value| value.is_finite() && (0.0..=64.0).contains(value))
+        .unwrap_or(if creative { 5.0 } else { 4.5 })
 }
 
 fn segment(a: Point, b: Point) -> ItemDisplay {
@@ -334,55 +372,67 @@ mod tests {
         assert_eq!(preview_reach(false, Some(f64::NAN)), 4.5);
         assert_eq!(preview_reach(false, Some(65.0)), 4.5);
         assert_eq!(preview_reach(false, None), 4.5);
-        assert_eq!(preview_reach(true, Some(4.5)), 5.0);
-        assert_eq!(preview_reach(true, Some(9.0)), 5.0);
+        assert_eq!(preview_reach(true, Some(4.5)), 4.5);
+        assert_eq!(preview_reach(true, Some(9.0)), 9.0);
+        assert_eq!(preview_reach(true, None), 5.0);
     }
 
     #[test]
     fn preview_distance_colors_and_packet_budget() {
         let start = [0.0; 3];
-        let (samples, color) = preview_points(start, [15.0, 0.0, 0.0], 16, WireType::Copper);
-        assert_eq!(color, [206, 107, 86]);
-        assert_eq!(samples.first(), Some(&start));
-        assert_eq!(samples.last(), Some(&[15.0, 0.0, 0.0]));
+        let PreviewMesh { texture, quads, .. } =
+            preview_mesh(start, [15.0, 0.0, 0.0], 16, WireType::Copper).unwrap();
+        assert_eq!(texture, "create_new_age:textures/wire/copper.png");
+        assert_eq!(quads.len(), 300);
+        assert_eq!(quads[0].vertices[0][0], 0.);
+        assert_eq!(quads.last().unwrap().vertices[3][0], 15.);
+        assert_eq!(quads[0].vertices[0][4], 0.5);
+        assert_eq!(quads[2].vertices[0][4], 1.);
         assert_eq!(
-            preview_points(start, [16.0, 0.0, 0.0], 16, WireType::Gold).1,
-            [255, 0, 0]
+            preview_mesh(start, [16.0, 0.0, 0.0], 16, WireType::Gold)
+                .unwrap()
+                .texture,
+            "create_new_age:textures/wire/red.png"
         );
         assert_eq!(
-            preview_points(start, [32.0, 0.0, 0.0], 16, WireType::Iron)
-                .0
+            preview_mesh(start, [32.0, 0.0, 0.0], 16, WireType::Iron)
+                .unwrap()
+                .quads
                 .len(),
-            65
+            640
         );
-        assert!(
-            preview_points(start, [32.01, 0.0, 0.0], 16, WireType::Iron)
-                .0
-                .is_empty()
-        );
-        assert!(
-            preview_points(start, [f64::NAN, 0.0, 0.0], 16, WireType::Iron)
-                .0
-                .is_empty()
-        );
+        assert!(preview_mesh(start, [32.01, 0.0, 0.0], 16, WireType::Iron).is_none());
+        assert!(preview_mesh(start, [f64::NAN, 0.0, 0.0], 16, WireType::Iron).is_none());
     }
 
     #[test]
-    fn view_ray_intersects_partial_collision_and_misses_off_axis() {
-        let block = Pos { x: 0, y: 0, z: 2 };
-        let shape = [CollisionBox {
-            min: [0.25, 0.0, 0.5],
-            max: [0.75, 1.0, 1.0],
-        }];
-        let forward = view_direction(0.0, 0.0);
-        assert_eq!(
-            collider_distance([0.5, 0.5, 0.0], forward, 4.5, block, &shape),
-            Some(2.5)
-        );
-        assert_eq!(
-            collider_distance([0.1, 0.5, 0.0], forward, 4.5, block, &shape),
-            None
-        );
+    fn section_light_sample_retains_preceding_sag_at_block_boundary() {
+        let origin = [0.5, 100.1, 0.5];
+        let dir = [1., 0., 0.];
+        let up = [0., 1., 0.];
+        let sag = |section: usize| {
+            let t = section as f64 / 40.;
+            ((2. * t - 1.).cosh() - 1.0_f64.cosh()) * 4. / 16. * f64::from(0.9_f32)
+        };
+        let mesh = preview_mesh(origin, [4.5, 100.1, 0.5], 16, WireType::Copper).unwrap();
+        let section = (1..=40)
+            .find(|&s| origin[1] + sag(s - 1) >= 100. && origin[1] + sag(s) < 100.)
+            .expect("released catenary crosses the integer Y boundary");
+        let sample = section_light_sample(dir, up, section as f64 * 0.1, sag(section - 1));
+        assert_eq!((origin[1] + sample[1]).floor(), 100.);
+        let pair = (section - 1) * 2..section * 2;
+        assert_eq!(mesh.light_samples[pair.clone()], [sample, sample]);
+        for quad in &mesh.quads[pair] {
+            let end_y = (f64::from(quad.vertices[2][1]) + f64::from(quad.vertices[3][1])) / 2.;
+            assert_eq!((origin[1] + end_y).floor(), 99.);
+            let start_y = (f64::from(quad.vertices[0][1]) + f64::from(quad.vertices[1][1])) / 2.;
+            assert!((start_y - sample[1]).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn view_direction_matches_java_yaw_and_pitch() {
+        assert_eq!(view_direction(0.0, 0.0), [0., 0., 1.]);
         assert!((view_direction(90.0, 0.0)[0] + 1.0).abs() < 1e-12);
         assert!((view_direction(0.0, 90.0)[1] + 1.0).abs() < 1e-12);
     }

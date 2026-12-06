@@ -1,0 +1,50 @@
+# A stock upgrade requests only the missing quantity of a configured ghost item.
+# Existing destination stacks contribute to the stock count, including after restart.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
+cmd setblock 1026 100 1026 storagenetwork:export_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:barrel
+cmd item replace block 1026 100 1027 container.0 with minecraft:diamond 12
+# The ghost stack's count is the desired full destination stock, not 1.
+cmd item replace entity tester hotbar.0 with minecraft:diamond 16
+bot hotbar 0
+bot use 1026 100 1026
+wait 1
+cmd item replace entity tester hotbar.0 with storagenetwork:stock_upgrade 1
+bot use 1026 100 1026
+wait 4
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 16
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 12
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 3
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 16
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 12
+reject (?i)panicked|could not restore|\[bot\] error:
+bot quit
+stop

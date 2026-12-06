@@ -60,6 +60,11 @@ const COPPER: [&str; 8] = [
 // The registry is immutable after startup. Resolve each state once on first placement.
 static STATE_IDS: OnceLock<HashMap<u32, [u32; 10]>> = OnceLock::new();
 
+fn enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| crate::module_enabled("vertical-slabs.json"))
+}
+
 fn selector(id: &str, index: usize) -> String {
     format!(
         "{id}[type={},waterlogged={}]",
@@ -99,7 +104,7 @@ fn direction(hit: &moddedmc_api::abi::PlacementContext) -> usize {
     [0, 3, 1, 2][rotation.rem_euclid(4) as usize]
 }
 
-fn replace(ctx: placement::Context<'_>) -> bool {
+pub(crate) fn replace(ctx: placement::Context<'_>) -> bool {
     let Some(ids) = state_ids(&ctx) else {
         return false;
     };
@@ -114,8 +119,10 @@ fn replace(ctx: placement::Context<'_>) -> bool {
     }
 }
 
-fn select(ctx: placement::Context<'_>) -> Option<u32> {
-    let ids = state_ids(&ctx)?;
+pub(crate) fn select(ctx: placement::Context<'_>) -> Option<u32> {
+    let Some(ids) = state_ids(&ctx) else {
+        return crate::corundum::place(ctx);
+    };
     Some(if ctx.hit.replacing_same {
         ids[8]
     } else {
@@ -147,6 +154,9 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if !enabled() {
+        return Ok(());
+    }
     let fire = block_fire::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let fuel = items::require_block_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
     let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
@@ -185,12 +195,24 @@ pub(crate) fn register_custom(
     reg: &mut Registry<'_>,
     material: &BlockSpec,
 ) -> Result<(), RegistrationError> {
+    if !enabled() {
+        return Ok(());
+    }
     let spec = CUSTOM
         .iter()
         .find(|spec| spec.parent == material.path)
         .ok_or(RegistrationError::InvalidDefinition)?;
-    let id = register_geometry(content, reg, spec, "minecraft:stone_slab")?;
+    let wood = material.material_template == "minecraft:oak_planks";
+    let template = if wood {
+        "minecraft:oak_slab"
+    } else {
+        "minecraft:stone_slab"
+    };
+    let id = register_geometry(content, reg, spec, template)?;
     configure_block(content, physics, reg, &id, material)?;
+    if wood {
+        return crate::vertical_planks::wood_properties(reg, &id, 150);
+    }
     // VerticalSlabBlock delegates burn odds to its horizontal parent; thatch's
     // parent slab delegates to ThatchBlock. Its grass sound supplies zero spread.
     let burn = if material.path == "thatch" { 300 } else { 0 };
@@ -265,7 +287,7 @@ mod tests {
     #[test]
     fn released_vanilla_families_and_copper_stages() {
         assert_eq!(VANILLA.len(), 59);
-        assert_eq!(CUSTOM.len(), 57);
+        assert_eq!(CUSTOM.len(), 63);
         for id in COPPER {
             assert!(
                 VANILLA

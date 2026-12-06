@@ -1,0 +1,20 @@
+{
+  "replace": false,
+  "values": [
+    "alexscaves:stripped_pewen_log",
+    "alexscaves:stripped_pewen_wood",
+    "alexscaves:pewen_planks",
+    "alexscaves:pewen_stairs",
+    "alexscaves:pewen_slab",
+    "alexscaves:stripped_thornwood_log",
+    "alexscaves:stripped_thornwood_wood",
+    "alexscaves:thornwood_planks",
+    "alexscaves:thornwood_stairs",
+    "alexscaves:thornwood_slab",
+    "alexscaves:cookie_block",
+    "alexscaves:wafer_cookie_block",
+    "alexscaves:wafer_cookie_stairs",
+    "alexscaves:wafer_cookie_slab",
+    "alexscaves:wafer_cookie_wall"
+  ]
+}
