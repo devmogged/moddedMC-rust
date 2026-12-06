@@ -1,9 +1,9 @@
 //! Override custom block physics, including native landing damage.
-use std::sync::OnceLock;
+use std::{ptr, sync::OnceLock};
 
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
-    entities::Entity, guard, s,
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    block_output::ArchiveEdit, content::World, entities::Entity, guard, s,
 };
 
 type Step = fn(World<'_>, Pos, u32, Entity<'_>, bool);
