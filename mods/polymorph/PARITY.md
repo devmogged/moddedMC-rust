@@ -119,9 +119,16 @@ The optimized server and native package also passed these protocol scenarios.
   above the result when the recipe book opens, and that Escape dismisses the
   chooser without selecting a recipe.
 
-`polymorph-player-choice-restart.txt` exercises selecting in the 2x2 grid,
-reopening a 3x3 menu, a process restart, and fallback after the selected
-datapack is disabled. It is a staged protocol scenario.
+`polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
+carried into a 3x3 menu and restored after restart. After disabling the
+selected datapack, the bot crafted one vanilla button and retained the one
+emerald earned before the restart.
+
+The two-Crafter protocol probe verified separate block-entity recipe IDs
+across restart and confirmed both machines keep their input when a pinned
+recipe disappears. Their next redstone pulses produced the vanilla result.
+The reopened-preview engine change still needs a build and the full
+two-Crafter scenario.
 
 For any reproduction, stage the fixture under a **fresh**
 `run/<unique>/world/datapacks/conflicts` directory, then run
