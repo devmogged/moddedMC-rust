@@ -247,6 +247,52 @@ unsafe extern "C" fn increment_custom_stat(raw: EntityRef, id: Str, amount: i32)
         .increment_named_custom(id, amount)
 }
 
+const NAMED_STATISTICS_CHANNEL: &str = "moddedmc:named_statistics";
+const NAMED_STATISTICS_VERSION: u8 = 1;
+const MAX_NAMED_STATISTICS_PAYLOAD: usize = 256 * 1024;
+
+pub struct NamedStatisticsHandler;
+
+impl
+    pumpkin_core::plugin::EventRwHandler<
+        pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
+    > for NamedStatisticsHandler
+{
+    fn handle<'a>(
+        &'a self,
+        _: &'a Arc<pumpkin_core::server::Server>,
+        event: &'a mut pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
+    ) -> pumpkin_core::plugin::BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if event.channel != NAMED_STATISTICS_CHANNEL
+                || event.data.as_ref() != [NAMED_STATISTICS_VERSION]
+            {
+                return;
+            }
+            let payload = {
+                let ids = crate::lock(&CUSTOM_STATISTICS);
+                let stats = crate::lock(&event.player.stats);
+                named_statistics_payload(&ids, |id| stats.get_named_custom(id))
+            };
+            if let Some(payload) = payload {
+                pumpkin_core::entity::player::JavaPlayer(&event.player)
+                    .send_custom_payload(NAMED_STATISTICS_CHANNEL, &payload)
+                    .await;
+            }
+        })
+    }
+}
+
+fn named_statistics_payload(
+    ids: &BTreeSet<String>,
+    count: impl Fn(&str) -> i32,
+) -> Option<Vec<u8>> {
+    let values: BTreeMap<_, _> = ids.iter().map(|id| (id, count(id))).collect();
+    let mut payload = vec![NAMED_STATISTICS_VERSION];
+    serde_json::to_writer(&mut payload, &values).ok()?;
+    (payload.len() <= MAX_NAMED_STATISTICS_PAYLOAD).then_some(payload)
+}
+
 static VILLAGER_WORK: Mutex<Vec<abi::VillagerWorkFn>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn on_villager_work(reg: Reg, callback: abi::VillagerWorkFn) -> i32 {
@@ -3852,5 +3898,22 @@ mod ground_side_dismount_tests {
     fn absent_mob_cannot_select_ground_side_dismount() {
         // SAFETY: null represents an absent entity.
         assert!(!unsafe { set_ground_side_dismount(ptr::null()) });
+    }
+}
+
+#[cfg(test)]
+mod named_statistics_tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_contains_only_registered_ids_and_includes_zero_counts() -> Result<(), &'static str>
+    {
+        let ids = BTreeSet::from(["a:first".into(), "b:second".into()]);
+        let data = BTreeMap::from([("a:first", 2), ("removed:mod", 40)]);
+        let payload = named_statistics_payload(&ids, |id| *data.get(id).unwrap_or(&0))
+            .ok_or("expected a named statistics snapshot")?;
+        assert_eq!(&payload[..1], &[1]);
+        assert_eq!(&payload[1..], br#"{"a:first":2,"b:second":0}"#);
+        Ok(())
     }
 }

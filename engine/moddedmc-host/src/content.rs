@@ -8801,6 +8801,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     player_has_named_permission: crate::entities::player_has_named_permission,
     entity_vertical_collision,
     trace_motion,
+    seat_occupant: crate::entities::seat_occupant,
+    controlling_passenger: crate::entities::controlling_passenger,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

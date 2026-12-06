@@ -38,6 +38,7 @@ use moddedmc_api::{
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
+    text_localization::{self, TextLocalization},
 };
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +86,7 @@ struct Apis {
     table_transactions: moddedmc_api::player_transactions::Transactions,
     bolt_pickup: moddedmc_api::player_transactions::DurableGive,
     lifecycle: Lifecycle,
+    text: TextLocalization,
 }
 
 #[derive(Clone, Copy)]
@@ -144,6 +146,7 @@ impl Mod for SiegeWeapons {
         }
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         let mobs = mobs::require()?;
@@ -159,6 +162,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::Damage,
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::EntityEvents,
+            EntitiesExtension::RidingQueries,
         ] {
             entities.require_extension(extension)?;
         }
@@ -193,6 +197,7 @@ impl Mod for SiegeWeapons {
             table_transactions: moddedmc_api::player_transactions::require()?,
             bolt_pickup: moddedmc_api::player_transactions::require_durable_give()?,
             lifecycle: lifecycle::require()?.require_config_reload()?,
+            text: text_localization::require()?,
         });
         Ok(())
     }
@@ -325,6 +330,8 @@ impl Mod for SiegeWeapons {
         apis.content.on_tick(registry, siege_table::tick)?;
         apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
+        apis.interaction
+            .on_block_item_placed(registry, siege_table::placed)?;
         let _ = RUNTIME.set(Runtime {
             apis,
             actor_kind,
@@ -364,7 +371,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             );
                             return true;
                         }
-                        let mounted = runtime.apis.mobs.passengers(event.actor.entity).is_empty()
+                        let mounted = event.actor.entity.seat_occupant(0).is_none()
                             && player
                                 .with_entity_context(|_, rider| {
                                     vehicle_interactions::mount(event.actor, rider, 0)
@@ -469,12 +476,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     {
-                        let driver = runtime
-                            .apis
-                            .mobs
-                            .passengers(event.actor.entity)
-                            .into_iter()
-                            .find(|&id| event.actor.passenger_seat(id) == Some(0));
+                        let driver = event.actor.entity.seat_occupant(0);
                         let control = driver.and_then(|id| {
                             runtime
                                 .apis
@@ -739,45 +741,36 @@ fn on_actor(event: Event<'_>) -> bool {
                         draw_cart(runtime, event.world, event.actor.uuid, position, &cart);
                         return true;
                     }
-                    let passengers = runtime.apis.mobs.passengers(event.actor.entity);
-                    let mut driver = None;
-                    let mut horse_attached = false;
-                    for id in passengers {
-                        let Some((is_horse, is_player, flags)) = runtime
+                    let driver = event.actor.entity.seat_occupant(0).and_then(|id| {
+                        runtime
                             .apis
                             .entities
-                            .with_entity(event.world, id, |entity| {
-                                let kind = entity.type_id();
-                                let view = entity.view()?;
-                                if entity.flags() & ENTITY_ALIVE == 0 {
+                            .with_entity(event.world, id, |rider| {
+                                if rider.flags() & ENTITY_ALIVE == 0
+                                    || (cart.kind == CartKind::SmallHorse
+                                        && rider.as_player().is_none())
+                                    || is_horse_type(rider.type_id())
+                                {
                                     return None;
                                 }
-                                Some((
-                                    is_horse_type(kind),
-                                    view.kind & ENTITY_PLAYER != 0,
-                                    runtime
-                                        .apis
-                                        .actor_controls
-                                        .input(event.actor.entity, entity),
-                                ))
-                            })
-                            .flatten()
-                        else {
-                            continue;
-                        };
-                        horse_attached |= is_horse && event.actor.passenger_seat(id) == Some(1);
-                        if !is_horse
-                            && (cart.kind == CartKind::Transport || is_player)
-                            && event.actor.passenger_seat(id) == Some(0)
-                            && let Some(flags) = flags
-                            && flags & PLAYER_INPUT_SNEAK == 0
-                        {
-                            driver = Some(flags);
-                        }
-                    }
-                    if cart.kind == CartKind::SmallHorse {
-                        let _ = cart.set_horse_attached(horse_attached);
-                    }
+                                runtime
+                                    .apis
+                                    .actor_controls
+                                    .input(event.actor.entity, rider)
+                                    .filter(|flags| flags & PLAYER_INPUT_SNEAK == 0)
+                            })?
+                    });
+                    let horse = if cart.kind == CartKind::SmallHorse {
+                        let horse = event.actor.entity.seat_occupant(1).filter(|&id| {
+                            runtime.apis.entities.with_entity(event.world, id, |horse| {
+                                horse.flags() & ENTITY_ALIVE != 0 && is_horse_type(horse.type_id())
+                            }) == Some(true)
+                        });
+                        let _ = cart.set_horse_attached(horse.is_some());
+                        horse
+                    } else {
+                        None
+                    };
                     let motion = cart.tick(driver.unwrap_or(0), driver.is_some());
                     vehicle_interactions::move_vehicle(
                         runtime,
@@ -787,32 +780,26 @@ fn on_actor(event: Event<'_>) -> bool {
                         cart.speed,
                         motion,
                     );
-                    if cart.kind == CartKind::SmallHorse {
+                    if let Some(id) = horse {
                         let gallop = event.actor.entity.view().is_some_and(|view| view.on_ground)
                             && event
                                 .actor
                                 .entity
                                 .age()
                                 .is_some_and(|age| horse_gallop_due(cart.speed, age));
-                        for id in runtime.apis.mobs.passengers(event.actor.entity) {
-                            if event.actor.passenger_seat(id) == Some(1) {
-                                runtime.apis.entities.with_entity(event.world, id, |horse| {
-                                    if is_horse_type(horse.type_id()) {
-                                        vehicle_interactions::orient_horse(horse, &cart);
-                                        if gallop && let Some(view) = horse.view() {
-                                            let _ = runtime.apis.effects.play_sound(
-                                                event.world,
-                                                view.position,
-                                                "minecraft:entity.horse.gallop",
-                                                moddedmc_api::abi::SOUND_NEUTRAL,
-                                                0.4,
-                                                rand::random_range(0.85..1.15),
-                                            );
-                                        }
-                                    }
-                                });
+                        runtime.apis.entities.with_entity(event.world, id, |horse| {
+                            vehicle_interactions::orient_horse(horse, &cart);
+                            if gallop && let Some(view) = horse.view() {
+                                let _ = runtime.apis.effects.play_sound(
+                                    event.world,
+                                    view.position,
+                                    "minecraft:entity.horse.gallop",
+                                    moddedmc_api::abi::SOUND_NEUTRAL,
+                                    0.4,
+                                    rand::random_range(0.85..1.15),
+                                );
                             }
-                        }
+                        });
                     }
                     if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
                         let _ = event.actor.set_data(&data);
@@ -1070,16 +1057,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
     else {
         return;
     };
-    let passengers = runtime.apis.mobs.passengers(event.actor.entity);
-    let horse = passengers.iter().find_map(|id| {
-        runtime
-            .apis
-            .entities
-            .with_entity(event.world, *id, |entity| {
-                is_horse_type(entity.type_id()).then_some(entity.id())
-            })
-            .flatten()
-    });
+    let horse = event.actor.entity.seat_occupant(1);
     if flags & PLAYER_INPUT_SNEAK != 0 {
         if cart.kind != CartKind::SmallHorse {
             // The release's transport cart has no inventory GUI.
@@ -1166,18 +1144,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             }
         }
     }
-    let has_player = passengers.iter().any(|id| {
-        runtime
-            .apis
-            .entities
-            .with_entity(event.world, *id, |entity| {
-                entity
-                    .view()
-                    .is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
-            })
-            .unwrap_or(false)
-    });
-    if has_player {
+    if event.actor.entity.seat_occupant(0).is_some() {
         return;
     }
     let mounted = player
@@ -1594,24 +1561,10 @@ fn is_water_fluid(id: &str) -> bool {
 fn team_check_target(
     owner_living: bool,
     target: i32,
-    passengers: &[i32],
-    player_only: bool,
-    mut kind: impl FnMut(i32) -> u8,
+    controller: Option<i32>,
+    has_passengers: impl FnOnce() -> bool,
 ) -> Option<i32> {
-    if passengers.is_empty() {
-        return owner_living.then_some(target);
-    }
-    if player_only {
-        passengers
-            .iter()
-            .copied()
-            .find(|&id| kind(id) & ENTITY_PLAYER != 0)
-    } else {
-        passengers
-            .first()
-            .copied()
-            .filter(|&id| kind(id) & (ENTITY_LIVING | ENTITY_PLAYER) != 0)
-    }
+    controller.or_else(|| (owner_living && !has_passengers()).then_some(target))
 }
 
 fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target: i32) -> bool {
@@ -1625,19 +1578,24 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
         .unwrap_or(false);
     let checked = entities
         .with_entity(world, target, |entity| {
-            let passengers = runtime.apis.mobs.passengers(entity);
-            let player_only = !passengers.is_empty()
-                && runtime.apis.actors.data(entity).is_some_and(|bytes| {
-                    bytes.len() <= 16 * 1024
-                        && matches!(
-                            serde_json::from_slice::<ActorData>(&bytes),
-                            Ok(ActorData::Cart(cart)) if cart.kind == CartKind::SmallHorse
-                        )
-                });
-            team_check_target(owner_living, target, &passengers, player_only, |id| {
-                entities
-                    .with_entity(world, id, |rider| rider.view().map_or(0, |view| view.kind))
-                    .unwrap_or(0)
+            let controller = entity.controlling_passenger().or_else(|| {
+                let operator = entity.seat_occupant(0)?;
+                // A siege station's driver seat supplies its controller.
+                let bytes = runtime.apis.actors.data(entity)?;
+                if bytes.len() > 16 * 1024 {
+                    return None;
+                }
+                match serde_json::from_slice::<ActorData>(&bytes).ok()? {
+                    ActorData::Machine(_) => Some(operator),
+                    ActorData::Cart(cart) if cart.kind != CartKind::SmallHorse => Some(operator),
+                    ActorData::Cart(_) => entities.with_entity(world, operator, |rider| {
+                        rider.as_player().map(|_| operator)
+                    })?,
+                    ActorData::Projectile(_) => None,
+                }
+            });
+            team_check_target(owner_living, target, controller, || {
+                !runtime.apis.mobs.passengers(entity).is_empty()
             })
         })
         .flatten();
@@ -2629,18 +2587,10 @@ mod tests {
 
     #[test]
     fn projectile_team_target_uses_live_controller_and_living_owner_rules() {
-        let kinds = |id| match id {
-            2 => ENTITY_LIVING,
-            3 => ENTITY_PLAYER,
-            _ => 0,
-        };
-        assert_eq!(team_check_target(true, 10, &[], false, kinds), Some(10));
-        assert_eq!(team_check_target(false, 10, &[], false, kinds), None);
-        assert_eq!(team_check_target(false, 10, &[2, 3], false, kinds), Some(2));
-        assert_eq!(team_check_target(true, 10, &[1, 3], false, kinds), None);
-        assert_eq!(team_check_target(true, 10, &[2, 3], true, kinds), Some(3));
-        assert_eq!(team_check_target(true, 10, &[2], true, kinds), None);
-        assert_eq!(team_check_target(true, 10, &[3, 2], true, kinds), Some(3));
+        assert_eq!(team_check_target(true, 10, None, || false), Some(10));
+        assert_eq!(team_check_target(false, 10, None, || false), None);
+        assert_eq!(team_check_target(true, 10, None, || true), None);
+        assert_eq!(team_check_target(false, 10, Some(3), || true), Some(3));
     }
 
     #[test]
