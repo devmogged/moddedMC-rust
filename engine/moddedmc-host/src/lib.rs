@@ -218,6 +218,7 @@ pub struct Staging<'a> {
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
     item_void: Option<abi::GroundVoidFn>,
+    item_tick_below: Option<stacks::ItemTickBelow>,
     item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
     item_pickup: Option<player_transactions::PickupHook>,
     block_pick: Option<abi::BlockPickFn>,
@@ -719,6 +720,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         item_destroyed,
         item_loss,
         item_void,
+        item_tick_below,
         item_explosion_immunity,
         item_pickup,
         block_pick,
@@ -778,6 +780,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             item_destroyed: None,
             item_loss: None,
             item_void: None,
+            item_tick_below: None,
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
@@ -835,6 +838,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.item_destroyed,
             staging.item_loss,
             staging.item_void,
+            staging.item_tick_below,
             staging.item_explosion_immunity,
             staging.item_pickup,
             staging.block_pick,
@@ -920,6 +924,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
     stacks::register_item_void(item_void);
+    stacks::register_item_tick_below(item_tick_below);
     entities::register_item_explosion_immunity(item_explosion_immunity);
     player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
     for id in disabled_structure_sets {
