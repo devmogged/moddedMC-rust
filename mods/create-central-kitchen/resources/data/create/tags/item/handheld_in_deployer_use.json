@@ -1,0 +1,22 @@
+{
+  "remove": [
+    "#c:tools/bow",
+    "#c:tools/crossbow",
+    "#c:tools/shield"
+  ],
+  "values": [
+    "#c:tools",
+    "#minecraft:axes",
+    "#minecraft:hoes",
+    "#minecraft:pickaxes",
+    "#minecraft:shovels",
+    "#minecraft:swords",
+    "#c:tools/shear",
+    "#c:tools/wrench",
+    "minecraft:brush",
+    "minecraft:fishing_rod",
+    "minecraft:flint_and_steel",
+    "minecraft:mace",
+    "minecraft:trident"
+  ]
+}
