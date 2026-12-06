@@ -2,8 +2,8 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     container_loot::{self, LootTableAppend},
-    effects, entities,
-    interaction::{self, InteractionExtension, UseMob, UseResult},
+    effects, entities, fluid_world,
+    interaction::{self, InteractionExtension, PreUseRay, UseMob, UseResult},
     items::{self, Item},
     mob_ai::{self, MobAiExtension},
     mobs,
@@ -11,6 +11,61 @@ use moddedmc_api::{
 
 const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
+const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
+
+fn fill_lava_bottle(ctx: &PreUseRay<'_>) -> bool {
+    try_fill_lava_bottle(ctx).is_some()
+}
+
+fn try_fill_lava_bottle(ctx: &PreUseRay<'_>) -> Option<()> {
+    let stack: super::MobNbt = fastnbt::from_bytes(ctx.stack_nbt).ok()?;
+    if !matches!(stack.get("id"), Some(fastnbt::Value::String(id)) if id == GLASS_BOTTLE)
+        || !super::config::lava_bottle_enabled()
+    {
+        return None;
+    }
+    let delta: [f64; 3] = std::array::from_fn(|axis| ctx.end[axis] - ctx.eye[axis]);
+    let length = delta.iter().map(|n| n * n).sum::<f64>().sqrt();
+    if length <= 0.0 {
+        return None;
+    }
+    let end = std::array::from_fn(|axis| ctx.eye[axis] + delta[axis] * ctx.reach / length);
+    let hit = fluid_world::require_contact()
+        .ok()?
+        .source_outline(ctx.world, ctx.eye, end)?;
+    if !hit.hit {
+        return None;
+    }
+    let cell = fluid_world::require().ok()?.inspect(ctx.world, hit.block)?;
+    if !cell.source || cell.fluid.as_deref() != Some("minecraft:lava") {
+        return None;
+    }
+    let player = ctx.player.view()?;
+    let bottle = super::skunk_spray::stack(LAVA_BOTTLE)?;
+    if !ctx.exchange(hit.block, cell.state, &bottle) {
+        return None;
+    }
+    ctx.world.emit_game_event(
+        "minecraft:item_interact_start",
+        player.position,
+        Some(ctx.player.id()),
+    );
+    if let Ok(fx) = effects::require() {
+        fx.play_sound(
+            ctx.world,
+            player.position,
+            "minecraft:item.bottle.fill",
+            effects::SOUND_NEUTRAL,
+            1.0,
+            1.0,
+        );
+    }
+    if let Ok(mobs) = mobs::require() {
+        mobs.award_stat(ctx.player, "minecraft:used", GLASS_BOTTLE, 1);
+        mobs.set_on_fire(ctx.player, 120);
+    }
+    Some(())
+}
 const RABBIT_TEMPT_ITEM: &str = "alexsmobs:mungal_spores";
 const ENDER_FLU: &str = "alexsmobs:ender_flu";
 const FLOAT_ROLLS: u64 = 1 << 24;
@@ -32,6 +87,9 @@ fn lava_bottle_defaults() -> Result<Vec<u8>, RegistrationError> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require_defaults()?;
+    fluid_world::require_contact()?;
+    interaction::require()?.require_extension(InteractionExtension::PreUseRay)?;
+    interaction::require()?.require_extension(InteractionExtension::UseRayExchange)?;
     interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
     interaction::require_consumable_finish()?;
     mob_ai::require()?.require_extension(MobAiExtension::VanillaTempt)?;
@@ -355,8 +413,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     let defaults = super::straddlite::fireproof_defaults()?;
     let fireproof = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    // Filling glass bottles in source lava and lava-vision brewing require
-    // vanilla use-in-air/fluid raycast and custom brewing hooks.
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_pre_use_ray(reg, fill_lava_bottle)?;
     fireproof.add_item(
         reg,
         &Item {

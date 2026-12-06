@@ -1102,7 +1102,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(offset_of!(InteractionV1, exchange_at_use_ray), 400);
+        assert_eq!(size_of::<InteractionV1>(), 408);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -2395,6 +2396,13 @@ pub struct FluidWorldV1Native {
     pub definition: unsafe extern "C" fn(Str, *mut NativeFluidProperties, Sink) -> bool,
 }
 
+#[repr(C)]
+pub struct FluidWorldV1Contact {
+    pub base: FluidWorldV1Native,
+    pub source_outline: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
+    pub volume: unsafe extern "C" fn(WorldRef, Str, CollisionBox, *mut f64) -> bool,
+}
+
 #[test]
 fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
@@ -2412,6 +2420,13 @@ fn fluid_world_registration_layout() {
     assert_eq!(std::mem::offset_of!(FluidWorldV1Native, register), 104);
     assert_eq!(std::mem::offset_of!(FluidWorldV1Native, definition), 112);
     assert_eq!(size_of::<FluidWorldV1Native>(), 120);
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, base), 0);
+    assert_eq!(
+        std::mem::offset_of!(FluidWorldV1Contact, source_outline),
+        120
+    );
+    assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, volume), 128);
+    assert_eq!(size_of::<FluidWorldV1Contact>(), 136);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
@@ -3100,6 +3115,9 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Exchange one exact held item at an unchanged, accessible target.
+    pub exchange_at_use_ray:
+        unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool, Str, Str) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
@@ -4865,6 +4883,14 @@ pub struct MixedItemTransferV1 {
         entities: *const ContentEntityEdit,
         count: usize,
     ) -> bool,
+}
+
+pub const ENERGY_WORLD: &str = "moddedmc:energy_world";
+
+#[repr(C)]
+pub struct EnergyWorldV1 {
+    pub size: usize,
+    pub plan: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str, i64, bool, Sink) -> bool,
 }
 
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";

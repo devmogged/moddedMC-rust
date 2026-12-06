@@ -2069,7 +2069,7 @@ pub unsafe extern "C" fn spawn_player_journaled(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &edits, output, None).is_some()
+    spawn_from_player(&world, player, &edits, output, None, None).is_some()
 }
 
 #[allow(clippy::too_many_lines)]
@@ -2113,7 +2113,7 @@ pub unsafe extern "C" fn spawn_journaled(
             return false;
         }
         return !crate::interaction::has_staged_hand_use(player)
-            && spawn_from_player(&world, player, &edits, output, None).is_some();
+            && spawn_from_player(&world, player, &edits, output, None, None).is_some();
     }
     if !player.is_null() || count != 0 || !slots.is_null() || archive.is_null() == block.is_null() {
         return false;
@@ -2280,7 +2280,7 @@ unsafe extern "C" fn compare_staged_actor_spawn(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &[edit], output, Some(hands)).is_some()
+    spawn_from_player(&world, player, &[edit], output, Some(hands), None).is_some()
 }
 
 fn player_spawn_transfer(
@@ -2329,6 +2329,7 @@ fn spawn_from_player(
     edits: &[Edit],
     output: TransferEdit,
     staged: Option<crate::interaction::ItemHands>,
+    selected: Option<usize>,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
@@ -2352,6 +2353,11 @@ fn spawn_from_player(
                 return None;
             }
             let prepared = prepare(player.inventory(), edits)?;
+            if selected
+                .is_some_and(|slot| usize::from(prepared.inventory.get_selected_slot()) != slot)
+            {
+                return None;
+            }
             let path = saved_data::world_save_path(world);
             let (checkpoint, metadata) =
                 direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
@@ -2416,6 +2422,94 @@ fn plan_give(
         )?);
     }
     Some((edits, publications))
+}
+
+fn plan_hand_exchange(
+    image: &Image,
+    slot: usize,
+    expected: &ItemStack,
+    output: &ItemStack,
+    creative: bool,
+) -> Option<(Vec<Edit>, u8)> {
+    if expected.is_empty() || !same(image.slots.get(slot)?, expected) {
+        return None;
+    }
+    let (mut edits, remainder) = give_split(image, output)?;
+    let replacement = |stack: &ItemStack| {
+        if creative {
+            stack.clone()
+        } else {
+            stack.copy_with_count(stack.item_count - 1)
+        }
+    };
+    if let Some(hand) = edits.iter_mut().find(|edit| edit.slot == slot) {
+        hand.replacement = replacement(&hand.replacement);
+    } else {
+        edits.push(Edit {
+            slot,
+            expected: expected.clone(),
+            replacement: replacement(expected),
+        });
+    }
+    Some((edits, remainder))
+}
+
+/// # Safety
+/// Both stack descriptors must remain valid for this call.
+pub unsafe fn exchange_hand(
+    world: &World,
+    player: &Player,
+    hand: pumpkin_util::Hand,
+    expected: Str,
+    output: Str,
+) -> bool {
+    if crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let (Some(expected), Some(output), Some(server)) = (
+        parse_stack(expected),
+        parse_stack(output),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    let creative = player.is_creative();
+    let plan = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let slot = if hand == pumpkin_util::Hand::Right {
+                usize::from(image.selected)
+            } else {
+                PlayerInventory::OFF_HAND_SLOT
+            };
+            let (edits, remaining) =
+                plan_hand_exchange(&image, slot, &expected, &output, creative)?;
+            Some((edits, remaining, slot))
+        });
+    let Some((edits, remaining, slot)) = plan else {
+        return false;
+    };
+    let selected = (hand == pumpkin_util::Hand::Right).then_some(slot);
+    if remaining > 0 && !creative {
+        return player_drop(world, player, output.copy_with_count(remaining)).is_some_and(|drop| {
+            spawn_from_player(world, player, &edits, drop, None, selected).is_some()
+        });
+    }
+    let Some(prepared) = prepare(player.inventory(), &edits) else {
+        return false;
+    };
+    if selected.is_some_and(|slot| usize::from(prepared.inventory.get_selected_slot()) != slot) {
+        return false;
+    }
+    prepared.commit(&edits);
+    sync_slot_edits(player, edits);
+    if remaining > 0 {
+        player.drop_item(output.copy_with_count(remaining));
+    }
+    true
 }
 
 fn player_drop(world: &World, player: &Player, stack: ItemStack) -> Option<TransferEdit> {
@@ -2525,6 +2619,43 @@ pub fn fixture_give_overflow_transfer(
         transfer.edits.push(publication(&plan)?);
     }
     Some(transfer)
+}
+
+#[test]
+fn hand_exchange_verifies_stack_and_obeys_creative_and_overflow() -> Result<(), &'static str> {
+    use pumpkin_data::item::Item;
+
+    let bottles = ItemStack::new(2, &Item::GLASS_BOTTLE);
+    let output = ItemStack::new(1, &Item::DIAMOND);
+    let mut image = Image {
+        player: Uuid::nil(),
+        revision: 0,
+        selected: 5,
+        slots: vec![ItemStack::new(64, &Item::STONE); 41],
+        cursor: ItemStack::EMPTY.clone(),
+    };
+    image.slots[5] = bottles.clone();
+    assert!(plan_hand_exchange(&image, 4, &bottles, &output, false).is_none());
+    let (edits, remaining) = plan_hand_exchange(&image, 5, &bottles, &output, false)
+        .ok_or("expected a survival exchange plan")?;
+    assert_eq!(remaining, 1);
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].replacement.item_count, 1);
+    image.slots[6] = ItemStack::EMPTY.clone();
+    let (edits, remaining) = plan_hand_exchange(&image, 5, &bottles, &output, true)
+        .ok_or("expected a creative exchange plan")?;
+    assert_eq!(remaining, 0);
+    assert!(
+        edits
+            .iter()
+            .any(|edit| edit.slot == 5 && same(&edit.replacement, &bottles))
+    );
+    assert!(
+        edits
+            .iter()
+            .any(|edit| edit.slot == 6 && same(&edit.replacement, &output))
+    );
+    Ok(())
 }
 
 #[test]

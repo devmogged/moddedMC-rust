@@ -176,6 +176,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PLACEMENT).cast()
         }
+        (abi::ENERGY_WORLD, 1) => ptr::from_ref(&crate::energy_world::ENERGY_WORLD).cast(),
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
         (moddedmc_api::services::fluid_handlers::NAME, 1) => {
             ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()

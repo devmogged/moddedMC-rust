@@ -92,6 +92,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_explosion_resistance,
     on_recipe_permission,
     on_recipe_dropped,
+    exchange_at_use_ray,
 };
 
 fn timed_use_matches(
@@ -479,6 +480,49 @@ fn dispatch_pre_use_ray(
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
         unsafe { callback(&raw const context) }
     })
+}
+
+unsafe extern "C" fn exchange_at_use_ray(
+    raw: abi::WorldRef,
+    player: abi::EntityRef,
+    target: abi::Pos,
+    expected_state: u32,
+    main_hand: bool,
+    expected: Str,
+    output: Str,
+) -> bool {
+    // SAFETY: the current use callback lends the world and player.
+    let (Some(world), Some(player)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(target);
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if !ptr::eq(world, player.world().as_ref())
+        || state.as_u32() != expected_state
+        || player.is_spectator()
+        || world.is_in_spawn_protection(player, &pos)
+        || !crate::lock(&world.worldborder).is_within_bounds(
+            f64::from(target.x) + 0.5,
+            f64::from(target.z) + 0.5,
+            -0.3,
+        )
+        || !dispatch_global_block_permission(world, player, pos, state, false)
+    {
+        return false;
+    }
+    let hand = if main_hand { Hand::Right } else { Hand::Left };
+    // SAFETY: the callback lends the exact held and output stack images.
+    if !unsafe { crate::player_transactions::exchange_hand(world, player, hand, expected, output) }
+    {
+        return false;
+    }
+    player.swing_hand(hand, true);
+    true
 }
 
 unsafe extern "C" fn on_block_attack_start(
