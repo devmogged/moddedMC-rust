@@ -30,7 +30,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
-    equipment::require()?.require_blocking_hit()?;
+    equipment::require()?.require_blocking_hit_with_damage()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
     equipment::require()?.require_player_stack_cooldown()?;
@@ -313,7 +313,7 @@ pub fn register_weapon(
     }
     if weapon.can_block {
         let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+        equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
         equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
@@ -326,7 +326,7 @@ pub fn register_shield(
     tier: Tier,
 ) -> Result<(), RegistrationError> {
     let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+    equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
     equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
@@ -377,10 +377,13 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
     (extra, (wear_factor * damage) as i32)
 }
 
-fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
-    let mut resolution = BlockingResolution {
-        blocked: hit.blocked,
-        wear: hit.wear,
+fn blocking_hit(hit: &BlockingHit<'_>) -> equipment::BlockingDamage {
+    let mut resolution = equipment::BlockingDamage {
+        block: BlockingResolution {
+            blocked: hit.blocked,
+            wear: hit.wear,
+        },
+        secondary: None,
     };
     if additional_source(hit.damage_type) {
         return resolution;
@@ -415,9 +418,8 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         parried,
         piercing_wear_factor(hit.attacker),
     );
-    // shortcut: residual damage keeps the incoming source, pending a native secondary-hit result.
-    resolution.blocked = (resolution.blocked - extra).max(0.0);
-    resolution.wear = resolution.wear.saturating_add(wear);
+    resolution.block.wear = resolution.block.wear.saturating_add(wear);
+    resolution.secondary = (extra > 0.0).then_some(("magistuarmory:additional", extra));
     resolution
 }
 

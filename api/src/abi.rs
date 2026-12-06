@@ -8141,9 +8141,22 @@ pub struct EquipmentV1 {
     pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
     /// Damage a player's live shield-capable active hand using native item wear.
     pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Register a block callback that can request a separate, source-less hit.
+    pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
+
+pub type BlockingHitWithDamageFn =
+    unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolutionWithDamage);
+
+#[repr(C)]
+pub struct BlockingResolutionWithDamage {
+    pub block: BlockingResolution,
+    /// Static registry key. Ignored when secondary_amount is zero.
+    pub secondary_type: Str,
+    pub secondary_amount: f32,
+}
 
 #[repr(C)]
 pub struct BlockingHit {
@@ -8244,7 +8257,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
         assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
         assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
-        assert_eq!(size_of::<EquipmentV1>(), 224);
+        assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 224);
+        assert_eq!(size_of::<EquipmentV1>(), 232);
+        assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
