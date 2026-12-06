@@ -129,7 +129,8 @@ Each catalog entry is keyed by the screen path and declares:
   with 18-pixel spacing.
 - `layers` (atlas source `u`, `v`, destination `x`, `y`, `width`, `height`).
   Optional `visibleWhen` gates a layer; optional `fill` clips it from the bottom
-  to a state value measured in pixels.
+  to a state value measured in pixels. Set `horizontal` to fill from the left instead.
+  Set `emptySlot` to draw the layer only when the named container slot has no item.
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
