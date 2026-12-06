@@ -29,12 +29,19 @@ bot use-entity ravager 1040.5 280 1025.5 off
 await 10 Dragon tamed
 cmd item replace entity tester weapon.offhand with minecraft:air
 cmd item replace entity tester weapon.mainhand with minecraft:air
-cmd data modify entity @e[tag=rescue_dragon,limit=1] data.moddedmc.state[1] set value 2b
-await-cmd 10 following entity data: 2b$ && data get entity @e[tag=rescue_dragon,limit=1] data.moddedmc.state[1]
+bot input sneak
+wait 0.5
+bot use-entity ravager 1040.5 280 1025.5 main
+await 10 Ignivorus is sitting
+bot use-entity ravager 1040.5 280 1025.5 main
+await 10 Ignivorus is wandering
+bot input none
 cmd effect give tester minecraft:resistance 120 4 true
 cmd data merge entity @e[tag=rescue_dragon,limit=1] {NoAI:0b}
 cmd gamemode survival tester
 cmd tp tester 1025.5 302 1025.5
+bot await-teleport
+bot physics on
 await-cmd 15 ^Test passed && execute positioned 1025.5 221 1025.5 if entity @a[name=tester,distance=..4]
 bot expect riding none
 await 10 \[bot\] expect riding ok none
