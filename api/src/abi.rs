@@ -4767,6 +4767,19 @@ pub struct MultiEntityCasV1 {
 
 pub const MIXED_ITEM_TRANSFER: &str = "moddedmc:mixed_item_transfer";
 
+pub type MixedItemCompare = unsafe extern "C" fn(
+    world: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+    expected_state: u32,
+    expected: Str,
+    moved: Str,
+    insert: bool,
+    entities: *const ContentEntityEdit,
+    count: usize,
+) -> bool;
+
 #[repr(C)]
 pub struct MixedItemTransferV1 {
     pub size: usize,
@@ -4774,18 +4787,14 @@ pub struct MixedItemTransferV1 {
     /// entity edits in one world. Empty expected bytes mean an empty slot.
     /// The nonempty moved stack specifies the exact accepted count/components;
     /// partial acceptance is never silently substituted. False means rejected.
-    pub compare: unsafe extern "C" fn(
-        world: WorldRef,
-        position: Pos,
-        face: u8,
-        slot: u32,
-        expected_state: u32,
-        expected: Str,
-        moved: Str,
-        insert: bool,
-        entities: *const ContentEntityEdit,
-        count: usize,
-    ) -> bool,
+    pub compare: MixedItemCompare,
+}
+
+#[repr(C)]
+pub struct MixedItemTransferV2 {
+    pub size: usize,
+    /// Version 1 semantics, with journaled furnace-family and hopper inventory.
+    pub compare: MixedItemCompare,
 }
 
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
@@ -5260,6 +5269,33 @@ pub struct BlockFireV1 {
     pub size: usize,
     /// Set block-wide spread and burn odds, lava ignition, and infinite burning.
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
+}
+
+pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ControlledProjectileSpawn {
+    pub uuid: [u8; 16],
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+}
+
+#[repr(C)]
+pub struct JournaledProjectileLaunchV1 {
+    pub size: usize,
+    /// Settle the exact staged item-use hand and queue one batch of native
+    /// controlled projectiles owned by the player. False means no decision.
+    pub compare_hand: unsafe extern "C" fn(
+        world: WorldRef,
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        shots: *const ControlledProjectileSpawn,
+        count: usize,
+    ) -> bool,
 }
 
 pub const BLOCK_PLACEMENT: &str = "moddedmc:block_placement";

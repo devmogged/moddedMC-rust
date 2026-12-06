@@ -152,6 +152,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
         }
@@ -166,6 +169,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::BLOCK_FIRE, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
+        }
+        (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
+            ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
         }
         (abi::PROJECTILE_WORLD, 1) => {
             native::request_pre_world();
