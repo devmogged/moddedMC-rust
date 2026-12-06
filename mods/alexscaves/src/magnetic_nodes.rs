@@ -7,6 +7,8 @@ use serde::Deserialize;
 
 use crate::neodymium::{FACES, relative, state};
 
+const TESLA_BULB_FEATURE: u64 = 1;
+
 #[derive(Deserialize)]
 struct Config<'a> {
     #[serde(borrow)]
@@ -44,7 +46,22 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     // Outer pillars can be two blocks from the anchor, and side nodes one more.
     // Along the growth axis a pillar can extend five blocks plus its terminal node.
-    features.register(registry, "alexscaves:magnetic_node", 8, 0, place)
+    features.register(registry, "alexscaves:magnetic_node", 8, 0, place_feature)?;
+    features.register(
+        registry,
+        crate::tesla_bulb::ID,
+        4,
+        TESLA_BULB_FEATURE,
+        place_feature,
+    )
+}
+
+fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
+    if context.tag == TESLA_BULB_FEATURE {
+        crate::worldgen::tesla_bulbs::place(region, context)
+    } else {
+        place(region, context)
+    }
 }
 
 fn place(region: &mut Region<'_>, context: Context<'_>) -> bool {

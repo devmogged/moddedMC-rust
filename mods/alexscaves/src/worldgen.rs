@@ -4,6 +4,7 @@ pub(crate) mod ferrocave;
 mod layout;
 mod noise;
 mod noise_tables;
+pub(crate) mod tesla_bulbs;
 
 use std::sync::OnceLock;
 

@@ -1,0 +1,74 @@
+# Craft and place two Tesla Bulbs, hit one with an arrow, and resume a saved charge.
+mods target/mods/alexscaves.mmc
+start
+expect registered content block alexscaves:tesla_bulb \(4 states\)
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1012 1020 1039 1039
+await-cmd 30 Test passed && execute if loaded 1024 104 1024 if loaded 1036 104 1036
+cmd fill 1012 104 1020 1039 104 1039 minecraft:stone
+cmd fill 1012 105 1020 1039 109 1039 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+botstart electrician
+await 30 \[bot\] joined as electrician
+bot physics manual
+cmd tp electrician 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival electrician
+cmd item replace entity electrician hotbar.0 with alexscaves:energized_galena_neutral 8
+cmd item replace entity electrician hotbar.1 with alexscaves:telecore
+bot use 1024 105 1023 south
+wait 0.8
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear electrician alexscaves:tesla_bulb 0
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:tesla_bulb[down=false,waterlogged=false]
+cmd tp electrician 1014.5 105 1024.5
+await 15 \[bot\] teleported to .*1014\.5.*1024\.5
+cmd setblock 1015 106 1025 minecraft:stone
+cmd setblock 1014 105 1025 minecraft:glass
+cmd setblock 1016 105 1025 minecraft:glass
+cmd setblock 1015 105 1024 minecraft:glass
+cmd setblock 1015 105 1026 minecraft:glass
+cmd setblock 1015 105 1025 minecraft:water
+cmd item replace entity electrician hotbar.0 with alexscaves:tesla_bulb
+bot use 1015 106 1025 down
+await-cmd 10 Test passed && execute if block 1015 105 1025 alexscaves:tesla_bulb[down=true,waterlogged=true]
+cmd tp electrician 1033.5 105 1035.5
+await 15 \[bot\] teleported to .*1033\.5.*1035\.5
+cmd setblock 1035 105 1035 alexscaves:tesla_bulb
+cmd kill @e[type=!minecraft:player,x=1036,y=105,z=1035,distance=..4]
+cmd tick freeze
+cmd summon minecraft:arrow 1037.25 105.5 1035.5 {Motion:[-0.8d,0.0d,0.0d],NoGravity:1b}
+cmd tick step 5
+await-cmd 10 1b && data get block 1035 105 1035 Exploding
+cmd tp electrician 1045.5 105 1040.5
+cmd tick unfreeze
+await-cmd 10 Test passed && execute if block 1035 105 1035 minecraft:air
+await-cmd 10 Test passed && execute unless block 1035 104 1035 minecraft:stone
+cmd tick freeze
+cmd data merge block 1024 105 1026 {Exploding:1b}
+await-cmd 10 1b && data get block 1024 105 1026 Exploding
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1015 105 1025 alexscaves:tesla_bulb[down=true,waterlogged=true]
+cmd tick unfreeze
+await-cmd 15 Test passed && execute if block 1024 105 1026 minecraft:air
+reject (?i)panicked|failed to load loot table|failed to register|\[bot\] error
+stop
