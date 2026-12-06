@@ -6,6 +6,7 @@ use moddedmc_api::{Pos, abi::CollisionBox, content::World};
 pub(crate) const HEIGHT: f64 = 1.25;
 const EPSILON: f64 = 0.001;
 const AIR_DRAG: f64 = 0.9_f32 as f64;
+const WATER_PUSH_SPEED: f64 = 0.014;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Medium {
@@ -100,6 +101,13 @@ impl Motion {
             ground_friction(api, world, hull)?.map_or(Medium::Air, Medium::Ground)
         };
         let wet = placement::in_water(world, ship, at)?;
+        // Entity.baseTick adds the current before Boat.floatBoat applies drag.
+        let current = if wet {
+            water_current(hull, fluid, |pos| api.fluid_flow.velocity(world, pos))?
+        } else {
+            [0.; 3]
+        };
+        let velocity = std::array::from_fn(|axis| self.velocity[axis] + current[axis]);
         let air_entry = self.was_airborne && medium.water();
         let entry = if air_entry {
             let surface = water_above(hull, self.velocity[1], fluid)?;
@@ -108,9 +116,9 @@ impl Motion {
             0.
         };
         let motion = if air_entry {
-            [self.velocity[0], 0., self.velocity[2]]
+            [velocity[0], 0., velocity[2]]
         } else {
-            medium.apply(self.velocity)
+            medium.apply(velocity)
         };
         let eye = [at[0], at[1] + HEIGHT * f64::from(0.85_f32) - 1. / 9., at[2]];
         let eye_submerged = medium.water()
@@ -135,6 +143,43 @@ fn water(api: &Interfaces, world: World<'_>, pos: Pos) -> Option<Option<(f64, bo
         f64::from(pos.y) + f64::from(height),
         id == "minecraft:water",
     )))
+}
+
+// Entity's water-current scan only samples water touching the contracted
+// carrier. A non-player normalizes the combined flow before applying speed.
+fn water_current(
+    hull: CollisionBox,
+    water: impl Fn(Pos) -> Option<Option<(f64, bool)>>,
+    flow: impl Fn(Pos) -> Option<[f64; 3]>,
+) -> Option<[f64; 3]> {
+    let min = hull.min.map(|value| value + EPSILON);
+    let max = hull.max.map(|value| value - EPSILON);
+    let mut combined = [0.; 3];
+    let mut depth: f64 = 0.;
+    for x in min[0].floor() as i32..max[0].ceil() as i32 {
+        for y in min[1].floor() as i32..max[1].ceil() as i32 {
+            for z in min[2].floor() as i32..max[2].ceil() as i32 {
+                let pos = Pos { x, y, z };
+                let Some((surface, _)) = water(pos)? else {
+                    continue;
+                };
+                if surface < min[1] {
+                    continue;
+                }
+                depth = depth.max(surface - min[1]);
+                let scale = if depth < 0.4 { depth } else { 1. };
+                let velocity = flow(pos)?;
+                for axis in 0..3 {
+                    combined[axis] += velocity[axis] * scale;
+                }
+            }
+        }
+    }
+    let length = combined.iter().map(|n| n * n).sum::<f64>().sqrt();
+    if length < 1e-8 {
+        return Some([0.; 3]);
+    }
+    Some(combined.map(|n| n / length * WATER_PUSH_SPEED))
 }
 
 // Flowing water takes precedence when both kinds overlap the carrier's top.
@@ -268,6 +313,32 @@ mod tests {
             Some(Some(20.68))
         );
         assert_eq!(water_plane(hull, 21.751, |_| None), None);
+    }
+
+    #[test]
+    fn water_current_joins_contacting_cells_and_ignores_water_below_the_carrier() {
+        let hull = CollisionBox {
+            min: [0.5, 10.2, 0.],
+            max: [1.5, 11.45, 1.],
+        };
+        let water = |pos: Pos| Some((pos.y == 10).then_some((10.7, false)));
+        assert_eq!(
+            water_current(hull, water, |pos| Some([f64::from(2 * pos.x - 1), 0., 0.])),
+            Some([0.; 3])
+        );
+        assert_eq!(
+            water_current(hull, water, |_| Some([0., -1., 0.])),
+            Some([0., -WATER_PUSH_SPEED, 0.])
+        );
+        assert_eq!(
+            water_current(
+                hull,
+                |_| Some(Some((10.2, false))),
+                |_| panic!("dry cell sampled")
+            ),
+            Some([0.; 3])
+        );
+        assert_eq!(water_current(hull, water, |_| None), None);
     }
 
     #[test]

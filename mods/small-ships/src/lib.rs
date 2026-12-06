@@ -73,6 +73,7 @@ struct Interfaces {
     item_displays: stacks::Displays,
     effects: Effects,
     fluids: moddedmc_api::fluid_world::FluidGeometry,
+    fluid_flow: moddedmc_api::fluid_world::FluidFlow,
     volumes: moddedmc_api::loaded_volume::RotatedVolume,
     contacts: moddedmc_api::loaded_volume::Contacts,
 }
@@ -232,6 +233,7 @@ impl Mod for SmallShips {
             item_displays: stacks::require_displays()?,
             effects,
             fluids: moddedmc_api::fluid_world::require_geometry()?,
+            fluid_flow: moddedmc_api::fluid_world::require_flow()?,
             volumes: moddedmc_api::loaded_volume::require_rotated()?,
             contacts: moddedmc_api::loaded_volume::require_contacts()?,
         });
@@ -959,10 +961,11 @@ fn actor_event(event: Event<'_>) -> bool {
                 // The release only applies propulsion and rudder input in water,
                 // with neither a tow nor a dockyard lock.
                 ship.suspend_propulsion(driver.is_some());
-                let mut motion = if leashed { pull } else { inertial };
-                if leashed {
-                    motion[1] += inertial[1];
-                }
+                let motion = if leashed {
+                    std::array::from_fn(|axis| inertial[axis] + pull[axis])
+                } else {
+                    inertial
+                };
                 (motion, None)
             } else {
                 let step = ship.advance_with_cargo(

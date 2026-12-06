@@ -47,8 +47,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   inherited boat's top and bottom fluid probes. Motion uses separate source,
   flowing water, surface, dry and ground regimes. On land, the engine block
   friction is averaged across colliders touching the carrier's base, excluding
-  lily pads. The multipart sweep clips vertical inertia. Vanilla fluid-current
-  pushes and full native entity collision context still need host support.
+  lily pads. The multipart sweep clips vertical inertia. The carrier now
+  accumulates native water-flow vectors over its contracted box before applying
+  boat drag. Unlocked propulsion owns horizontal movement while underway;
+  currents still act vertically and on drifting locked or towed hulls.
+  Full native entity collision context, lava and live current checks remain.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
