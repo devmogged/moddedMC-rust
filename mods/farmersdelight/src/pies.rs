@@ -365,7 +365,7 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         }
     } else {
         let food = host.inspect.hunger(player)?;
-        if food.food >= 20 && !args.creative {
+        if food.food >= 20 && !args.creative && !crate::nourishment::active(player) {
             return Some(BlockUseResult::Pass);
         }
         None

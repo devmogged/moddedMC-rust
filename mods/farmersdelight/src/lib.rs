@@ -17,6 +17,7 @@ mod drinks;
 mod feasts;
 pub mod food_values;
 mod knives;
+mod nourishment;
 mod pies;
 mod pot;
 mod pot_unpack;
@@ -198,7 +199,6 @@ fn food_components(
     let effects = profile
         .effects
         .iter()
-        .filter(|effect| effect.id.starts_with("minecraft:"))
         .map(consume_effect)
         .collect::<Result<Vec<_>, _>>()?;
     if !effects.is_empty() {
@@ -307,6 +307,7 @@ impl Mod for FarmersDelight {
         decor::start()?;
         tatami::start()?;
         drinks::start()?;
+        nourishment::start()?;
         baking::start()?;
         trades::start()?;
         Ok(())
@@ -421,6 +422,7 @@ impl Mod for FarmersDelight {
         }
         knives::register(defaults, registry)?;
         drinks::register(defaults, registry)?;
+        nourishment::register(registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
         board::publish(registry)?;
