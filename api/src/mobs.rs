@@ -829,6 +829,15 @@ pub enum MobsExtension {
     ConversionSpawn,
     CarrierBreeding,
     StableSeats,
+    TameStatus,
+}
+
+/// Vanilla base class whose tame flag should be read.
+#[repr(u8)]
+#[derive(Clone, Copy)]
+pub enum TameFamily {
+    AbstractHorse = abi::tame_family::ABSTRACT_HORSE,
+    TamableAnimal = abi::tame_family::TAMABLE_ANIMAL,
 }
 
 pub type AdvancementCompletedHandler = fn(World<'_>, Entity<'_>, &str);
@@ -1555,6 +1564,10 @@ impl Mobs {
             MobsExtension::StableSeats => (
                 std::mem::offset_of!(abi::MobsV1, mob_clicked_hit),
                 "moddedmc:mobs.stable_seats",
+            ),
+            MobsExtension::TameStatus => (
+                std::mem::offset_of!(abi::MobsV1, tame_status),
+                "moddedmc:mobs.tame_status",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2693,6 +2706,19 @@ impl Mobs {
                 .remove(kind);
         }
         result
+    }
+
+    /// Read the tame flag of a native animal without requiring it to have an owner.
+    pub fn tame_status(self, entity: Entity<'_>, family: TameFamily) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, tame_status))?;
+        // SAFETY: the table prefix is checked and entity is borrowed for the call.
+        match unsafe { ((&raw const (*api).tame_status).read())(entity.raw(), family as u8) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn pet_owner(self, entity: Entity<'_>) -> Option<[u8; 16]> {
