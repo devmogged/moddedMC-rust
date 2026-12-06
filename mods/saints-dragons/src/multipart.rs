@@ -1291,11 +1291,20 @@ impl Trigger {
             if rig.is_some_and(|r| r.clips.contains_key(name)) {
                 self.active = Some((name, now));
             }
-        } else if self
+        } else if self.active.is_some_and(|(name, _)| name == "drinking") {
+            self.active = None;
+        }
+    }
+
+    fn stop(&mut self, clip: &'static str) {
+        if self
             .active
-            .is_some_and(|(name, _)| name.starts_with("skyfall") || name == "drinking")
+            .is_some_and(|(active, _)| active == animation_name(clip))
         {
             self.active = None;
+        }
+        if self.observed == Some(clip) {
+            self.observed = None;
         }
     }
 
@@ -1381,6 +1390,23 @@ pub(crate) fn trigger(world: World<'_>, mob: Entity<'_>, clip: &'static str) {
         .pending_triggers
         .entry((world.id(), mob.id()))
         .or_default()[action_controller(clip)] = Some((clip, tick));
+}
+
+pub(crate) fn stop(world: World<'_>, mob: Entity<'_>, clip: &'static str) {
+    if !cfg!(feature = "original-assets") {
+        return;
+    }
+    let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    let key = (world.id(), mob.id());
+    let controller = action_controller(clip);
+    if let Some(pending) = state.pending_triggers.get_mut(&key)
+        && pending[controller].is_some_and(|(name, _)| name == clip)
+    {
+        pending[controller] = None;
+    }
+    if let Some(entry) = state.clips.get_mut(&key) {
+        entry.controllers[controller].stop(clip);
+    }
 }
 
 fn apply_triggers(controllers: &mut [Trigger; 5], pending: &PendingTriggers, rig: &Rig) {
@@ -1616,8 +1642,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
     if matches!(base, "stunned" | "die") || now < entry.seen {
         entry.controllers = std::array::from_fn(|_| Trigger::default());
     } else {
-        for (controller, clip) in entry.controllers.iter_mut().zip(selected) {
-            controller.observe(clip, now, rig.as_ref());
+        for (i, (controller, clip)) in entry.controllers.iter_mut().zip(selected).enumerate() {
+            // Fireball events own the fast-action clock. Sampling only keeps
+            // charge liveness current so the rig can expire an interrupted charge.
+            controller.observe(clip, now, if i == 3 { None } else { rig.as_ref() });
         }
         if let Some(pending) = pending
             && let Some(rig) = rig.as_ref()
@@ -1672,6 +1700,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, view: EntityView, clip: &'static 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopping_a_clip_keeps_a_later_trigger_on_the_same_controller() {
+        let mut flight = Trigger {
+            observed: Some("skyfall_air"),
+            active: Some(("skyfall_air", 12)),
+        };
+        flight.stop("takeoff");
+        assert_eq!(flight.active, Some(("skyfall_air", 12)));
+        flight.stop("skyfall_air");
+        assert_eq!(flight.active, None);
+        assert_eq!(flight.observed, None);
+    }
 
     #[test]
     fn degree_expressions_and_interpolation() {
