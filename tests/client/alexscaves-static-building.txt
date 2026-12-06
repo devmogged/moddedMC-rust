@@ -23,6 +23,11 @@ cmd setblock -3 150 1 alexscaves:limestone_wall[up=true,west=low]
 cmd setblock -2 151 0 alexscaves:radon_lamp_blue
 cmd setblock 4 151 0 alexscaves:rock_candy_red
 cmd setblock -6 150 1 alexscaves:cinder_block_wall[up=true,north=low,east=tall]
+cmd setblock -3 150 3 alexscaves:underweed
+cmd setblock -2 150 3 alexscaves:amber
+cmd setblock -1 150 3 alexscaves:limestone_chiseled[facing=north]
+cmd setblock 0 150 3 alexscaves:sweet_puff
+cmd setblock 1 150 3 alexscaves:lollipop_bunch
 tick 5
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
@@ -41,6 +46,13 @@ client screenshot {"name":"cave-construction-palettes","hide_hud":true}
 client camera {"pos":[-5.5,150,-2.5],"yaw":0,"pitch":18}
 client wait_chunks
 client screenshot {"name":"directional-cinder-wall","hide_hud":true}
+client assert_model {"pos":[-3,150,3],"expected":"alexscaves:block/underweed"}
+client assert_model {"pos":[-2,150,3],"expected":"alexscaves:block/amber"}
+client assert_model {"pos":[-1,150,3],"expected":"alexscaves:block/limestone_chiseled"}
+client assert_model {"pos":[0,150,3],"expected":"alexscaves:block/sweet_puff"}
+client assert_model {"pos":[1,150,3],"expected":"alexscaves:block/lollipop_bunch"}
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":13}
 client wait_chunks
+client screenshot {"name":"cave-plants-and-amber","hide_hud":true}
 client assert_no_render_errors
 stop

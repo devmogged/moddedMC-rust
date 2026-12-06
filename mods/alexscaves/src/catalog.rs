@@ -98,10 +98,10 @@ const CHOCOLATE: Material = material(
 const GINGERBREAD_FOOD: Food = Food(4, 0.1);
 const COOKIE_FOOD: Food = Food(2, 0.1);
 
-struct Food(i32, f32);
+pub(crate) struct Food(pub(crate) i32, pub(crate) f32);
 
 impl Food {
-    fn defaults(&self) -> Result<Vec<u8>, RegistrationError> {
+    pub(crate) fn defaults(&self) -> Result<Vec<u8>, RegistrationError> {
         let nutrition = self.0;
         let saturation = nutrition as f32 * self.1 * 2.0;
         fastnbt::to_bytes(&fastnbt::nbt!({
@@ -406,6 +406,48 @@ pub(crate) fn register(
     ] {
         register(registry, path, name, &walls(path), GALENA)?;
     }
+    let amber = material(
+        "minecraft:cake",
+        "minecraft:amethyst_block",
+        "color_orange",
+        (0.3, 2.0),
+        true,
+    );
+    register(
+        registry,
+        "amber",
+        "Amber",
+        &[whole_block("amber", "minecraft:glass")],
+        amber,
+    )?;
+    content.set_glass_render(registry, "alexscaves:amber", true)?;
+
+    let chiseled = "limestone_chiseled";
+    let variants = [
+        ("north", 0, 0),
+        ("down", 90, 0),
+        ("up", 270, 0),
+        ("south", 0, 180),
+        ("west", 0, 270),
+        ("east", 0, 90),
+    ]
+    .map(|(facing, x, y)| Variant {
+        properties: format!("facing={facing}"),
+        x,
+        y,
+        ..whole_block(chiseled, "minecraft:stone")
+    });
+    register_block(
+        content,
+        physics,
+        registry,
+        (chiseled, "Chiseled Limestone"),
+        &variants,
+        Some(crate::place),
+        LIMESTONE,
+    )?;
+    content.set_block_entityless(registry, "alexscaves:limestone_chiseled")?;
+
     for &(path, name, material) in CUBES {
         register(
             registry,
@@ -727,6 +769,11 @@ pub(crate) fn place_axis(placement: &Placement<'_>) -> Option<u32> {
     let content = *crate::CONTENT.get()?;
     let default = content.describe_state(placement.state)?;
     let (id, props) = default.split_once('[')?;
+    if id == "alexscaves:limestone_chiseled" {
+        let direction = crate::galena::face_towards_player(placement);
+        let facing = ["down", "up", "north", "south", "west", "east"][direction];
+        return content.state(&format!("{id}[facing={facing}]"));
+    }
     if !matches!(props, "axis=x]" | "axis=y]" | "axis=z]") {
         return None;
     }

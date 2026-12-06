@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["alexscaves:tripodfish", "alexscaves:sea_pig", "alexscaves:lanternfish", "minecraft:dried_kelp"],
+  "result": {"id": "alexscaves:deep_sea_sushi_roll", "count": 2}
+}
