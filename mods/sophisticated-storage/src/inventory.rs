@@ -232,6 +232,18 @@ impl Inventory {
         Some(count - moved)
     }
 
+    pub(crate) fn has_stack(&self, bytes: &[u8]) -> bool {
+        let Some(mut offered) = decode_stack(bytes) else {
+            return false;
+        };
+        self.slots.iter().flatten().any(|stored| {
+            if let Some(count) = stored.get("count") {
+                offered.insert("count".into(), count.clone());
+            }
+            *stored == offered
+        })
+    }
+
     pub(crate) fn has_item(&self, id: &str) -> bool {
         self.slots
             .iter()
