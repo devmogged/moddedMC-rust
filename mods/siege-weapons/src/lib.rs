@@ -22,20 +22,22 @@ use moddedmc_api::{
         PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, UNLOADED_STATE,
     },
     block_displays::{self, BlockDisplay, BlockDisplays},
-    block_output::{self, ArchiveDiscard},
+    block_output::{self, ArchiveDiscard, PositionedBlockOutput},
     content::{self, Block, BlockMaterial, Content, State, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, Stack,
-        UseOnBlock, UseResult,
     },
     inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
-    native_entity::{self, ActorKind, ActorPublication, Actors, Event, Phase, Spawn, Transactions},
+    native_entity::{
+        self, ActorKind, ActorPublication, Actors, Event, Phase, Spawn, StagedActorDebit,
+        Transactions,
+    },
     player_transactions::{self, ArchiveTransfers},
     projectile_world::{self, NamedProjectiles, ProjectileFactory},
     saved_data::{self, Key, SavedData},
@@ -85,10 +87,12 @@ struct Apis {
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     actor_publication: ActorPublication,
+    staged_placement: StagedActorDebit,
     displays: BlockDisplays,
     saved: SavedData,
     stacks: ItemStacks,
     archive_discard: ArchiveDiscard,
+    table_output: PositionedBlockOutput,
     archives: ArchiveTransfers,
     cart_menus: Managed,
     table_transactions: moddedmc_api::player_transactions::Transactions,
@@ -214,6 +218,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::Damage,
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::EntityEvents,
+            EntitiesExtension::ControllingPassenger,
         ] {
             entities.require_extension(extension)?;
         }
@@ -243,10 +248,12 @@ impl Mod for SiegeWeapons {
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
             actor_publication: native_entity::require_actor_publication()?,
+            staged_placement: native_entity::require_staged_actor_debit()?,
             displays,
             saved,
             stacks: stacks::require()?,
             archive_discard: block_output::require_archive_discard()?,
+            table_output: block_output::require_positioned()?,
             archives: player_transactions::require_archive_transfers()?,
             cart_menus: inventory_menu::require_managed()?,
             table_transactions: moddedmc_api::player_transactions::require()?,
@@ -391,7 +398,6 @@ impl Mod for SiegeWeapons {
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
         apis.content.on_tick(registry, tick_content)?;
-        apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         apis.interaction
             .on_block_item_placed(registry, siege_table::placed)?;
@@ -976,46 +982,6 @@ fn on_actor(event: Event<'_>) -> bool {
     }
 }
 
-fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
-    if !matches!(
-        ctx.item,
-        CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
-    ) {
-        return UseResult::Pass;
-    }
-    let Some(runtime) = RUNTIME.get().copied() else {
-        return UseResult::Fail;
-    };
-    let Some(player) = ctx.player else {
-        return UseResult::Fail;
-    };
-    let Some((mut hit, _)) = placement_position(ctx.position, ctx.hit) else {
-        return UseResult::Fail;
-    };
-    if matches!(
-        ctx.item,
-        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
-    ) && let Some(mut eye) = player.view().map(|view| view.position)
-        && let Some(height) = player.eye_height()
-    {
-        eye[1] += height;
-        hit = nearest_fluid(runtime, ctx.world, eye, hit).unwrap_or(hit);
-    }
-    if !place_vehicle(
-        runtime,
-        ctx.world,
-        player,
-        ctx.item,
-        &mut ctx.stack,
-        ctx.creative,
-        hit,
-    ) {
-        return UseResult::Fail;
-    }
-    ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
-    UseResult::Consume
-}
-
 fn nearest_fluid(
     runtime: Runtime,
     world: World<'_>,
@@ -1074,7 +1040,6 @@ fn place_vehicle(
     player: Entity<'_>,
     item: &str,
     stack: &mut Stack<'_>,
-    creative: bool,
     hit: [f64; 3],
 ) -> bool {
     let placement = match item {
@@ -1116,30 +1081,10 @@ fn place_vehicle(
         return false;
     };
     let uuid = new_actor_uuid();
-    let key = uuid_key(&uuid);
-    if let ActorData::Machine(machine) = &actor_data {
-        let mut cache = machine_cache();
-        let mut records = cache.clone();
-        records.extend(read_machines(runtime, world));
-        if records.len() >= MAX_MACHINES {
-            return false;
-        }
-        let dimension = world
-            .dimension_id()
-            .unwrap_or("minecraft:overworld")
-            .to_owned();
-        records.insert(
-            key.clone(),
-            MachineRecord {
-                dimension,
-                position,
-                machine: machine.clone(),
-            },
-        );
-        if !write_machines(runtime, world, &records) {
-            return false;
-        }
-        *cache = records;
+    if matches!(actor_data, ActorData::Machine(_))
+        && read_machines(runtime, world).len() >= MAX_MACHINES
+    {
+        return false;
     }
     let spawn = Spawn {
         uuid,
@@ -1151,18 +1096,10 @@ fn place_vehicle(
     };
     if !runtime
         .apis
-        .actors
-        .spawn(&world, runtime.actor_kind, &spawn)
+        .staged_placement
+        .spawn(world, player, stack, runtime.actor_kind, &spawn)
     {
-        if matches!(actor_data, ActorData::Machine(_)) {
-            let mut records = machine_cache();
-            records.remove(&key);
-            let _ = write_machines(runtime, world, &records);
-        }
         return false;
-    }
-    if !creative {
-        stack.shrink(1);
     }
     let _ = runtime.apis.effects.emit_game_event(
         world,
@@ -1171,20 +1108,6 @@ fn place_vehicle(
         Some(player.id()),
     );
     true
-}
-
-/// The release uses the ray's actual block hit, offset one block upward,
-/// rather than the center of the clicked block or the selected face.
-fn placement_position(block: Pos, local: [f32; 3]) -> Option<([f64; 3], [f64; 3])> {
-    if !local.iter().all(|v| (0.0..=1.0).contains(v)) {
-        return None;
-    }
-    let hit = [
-        f64::from(block.x) + f64::from(local[0]),
-        f64::from(block.y) + f64::from(local[1]),
-        f64::from(block.z) + f64::from(local[2]),
-    ];
-    Some((hit, [hit[0], hit[1] + 1.0, hit[2]]))
 }
 
 fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
@@ -1330,18 +1253,10 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     }
     if matches!(
         ctx.item,
-        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+        CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
     ) && let Some(player) = ctx.player
         && let Some(hit) = item_placement_hit(runtime, ctx.world, player)
-        && place_vehicle(
-            runtime,
-            ctx.world,
-            player,
-            ctx.item,
-            &mut ctx.stack,
-            ctx.creative,
-            hit,
-        )
+        && place_vehicle(runtime, ctx.world, player, ctx.item, &mut ctx.stack, hit)
     {
         ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
         return ItemUseResult::Handled;
@@ -1747,7 +1662,7 @@ fn projectile_water_contact(
 // is checked directly only when the causing entity is living.
 #[derive(Clone, Copy)]
 enum ControllerSelection {
-    FirstPassenger,
+    Native(Option<i32>),
     DriverSeat { player_only: bool },
 }
 
@@ -1771,10 +1686,7 @@ fn team_check_target(
         return owner_living.then_some(target);
     }
     match selection {
-        ControllerSelection::FirstPassenger => passengers
-            .first()
-            .copied()
-            .filter(|&id| can_drive_seat(kind(id), false)),
+        ControllerSelection::Native(driver) => driver,
         ControllerSelection::DriverSeat { player_only } => passengers
             .iter()
             .copied()
@@ -1795,7 +1707,7 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
         .with_entity(world, target, |entity| {
             let passengers = runtime.apis.mobs.passengers(entity);
             let selection = if passengers.is_empty() {
-                ControllerSelection::FirstPassenger
+                ControllerSelection::Native(None)
             } else {
                 match runtime
                     .apis
@@ -1810,7 +1722,7 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
                     Some(ActorData::Cart(cart)) => ControllerSelection::DriverSeat {
                         player_only: cart.kind == CartKind::SmallHorse,
                     },
-                    _ => ControllerSelection::FirstPassenger,
+                    _ => ControllerSelection::Native(entity.controlling_passenger()),
                 }
             };
             team_check_target(
@@ -3045,20 +2957,6 @@ mod tests {
     }
 
     #[test]
-    fn placement_uses_exact_hit_and_vertical_offset_for_any_face() {
-        let block = Pos { x: -2, y: 63, z: 7 };
-        assert_eq!(
-            placement_position(block, [0.25, 1.0, 0.75]),
-            Some(([-1.75, 64.0, 7.75], [-1.75, 65.0, 7.75]))
-        );
-        assert_eq!(
-            placement_position(block, [0.0, 0.5, 0.25]),
-            Some(([-2.0, 63.5, 7.25], [-2.0, 64.5, 7.25]))
-        );
-        assert_eq!(placement_position(block, [f32::NAN, 0.0, 0.0]), None);
-    }
-
-    #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn catapult_block_impact_dispatches_release_explosions() {
         // FirePotProjectile.java:15–36; ExplosionPotProjectile.java:16–37;
@@ -3129,22 +3027,29 @@ mod tests {
             3 => ENTITY_PLAYER,
             _ => 0,
         };
-        let first = ControllerSelection::FirstPassenger;
+        let uncontrolled = ControllerSelection::Native(None);
         let no_seat = |_| None;
         assert_eq!(
-            team_check_target(true, 10, &[], first, no_seat, kinds),
+            team_check_target(true, 10, &[], uncontrolled, no_seat, kinds),
             Some(10)
         );
         assert_eq!(
-            team_check_target(false, 10, &[], first, no_seat, kinds),
+            team_check_target(false, 10, &[], uncontrolled, no_seat, kinds),
             None
         );
         assert_eq!(
-            team_check_target(false, 10, &[2, 3], first, no_seat, kinds),
-            Some(2)
+            team_check_target(
+                false,
+                10,
+                &[2, 3],
+                ControllerSelection::Native(Some(3)),
+                no_seat,
+                kinds,
+            ),
+            Some(3)
         );
         assert_eq!(
-            team_check_target(true, 10, &[1, 3], first, no_seat, kinds),
+            team_check_target(true, 10, &[1, 3], uncontrolled, no_seat, kinds),
             None
         );
         let horse_cart = ControllerSelection::DriverSeat { player_only: true };

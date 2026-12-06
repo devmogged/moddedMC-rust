@@ -2357,10 +2357,69 @@ fn prepare_journaled_actor(
     Some((world, server, publication(&DropPlan { dimension, record })?))
 }
 
-pub static STAGED_ACTOR_SPAWN: abi::StagedActorSpawnV1 = abi::StagedActorSpawnV1 {
-    size: size_of::<abi::StagedActorSpawnV1>(),
-    compare_spawn: compare_staged_actor_spawn,
+pub static STAGED_ACTOR_SPAWN: abi::StagedActorSpawnV1Debit = abi::StagedActorSpawnV1Debit {
+    base: abi::StagedActorSpawnV1 {
+        size: size_of::<abi::StagedActorSpawnV1Debit>(),
+        compare_spawn: compare_staged_actor_spawn,
+    },
+    debit_spawn: debit_staged_actor_spawn,
 };
+
+unsafe extern "C" fn debit_staged_actor_spawn(
+    settings: *const abi::NativeEntitySpawn,
+    player: EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+) -> bool {
+    // SAFETY: both handles are borrowed from the active item-use callback.
+    let (Some(settings), Some(player)) = (
+        unsafe { settings.as_ref() },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let Some(hands) = crate::interaction::transaction_item_hands(player) else {
+        return false;
+    };
+    let (Some(slot), Some(expected)) = (
+        hands.active_slot(stack),
+        crate::stacks::read_exact_stack(expected).filter(|stack| !stack.is_empty()),
+    ) else {
+        return false;
+    };
+    let replacement = if player.is_creative() {
+        expected.clone()
+    } else if expected.item_count == 1 {
+        ItemStack::EMPTY.clone()
+    } else {
+        expected.copy_with_count(expected.item_count - 1)
+    };
+    let Some((world, _, output)) = prepare_journaled_actor(settings) else {
+        return false;
+    };
+    let item = expected.item.id;
+    if spawn_from_player(
+        &world,
+        player,
+        &[Edit {
+            slot,
+            expected,
+            replacement,
+        }],
+        || Some(vec![output]),
+        Some(hands),
+    )
+    .is_none()
+    {
+        return false;
+    }
+    player.increment_stat(
+        pumpkin_data::statistic::StatisticCategory::Used,
+        i32::from(item),
+        1,
+    );
+    true
+}
 
 fn staged_spawn_edit(slot: usize, expected: Str, replacement: Str, creative: bool) -> Option<Edit> {
     let expected = crate::stacks::read_exact_stack(expected)?;

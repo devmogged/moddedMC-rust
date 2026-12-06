@@ -315,6 +315,41 @@ pub struct ActorKind(u64);
 #[derive(Clone, Copy)]
 pub struct StagedActorSpawn(&'static abi::StagedActorSpawnV1);
 
+#[derive(Clone, Copy)]
+pub struct StagedActorDebit(&'static abi::StagedActorSpawnV1Debit);
+
+pub fn require_staged_actor_debit() -> Result<StagedActorDebit, InterfaceUnavailable> {
+    // SAFETY: require the complete appended debit table.
+    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorDebit)
+}
+
+impl StagedActorDebit {
+    /// Spend one item from the actual hand and durably publish the actor.
+    /// The host preserves the stack in creative mode.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+    ) -> bool {
+        let Some(expected) = stack.read() else {
+            return false;
+        };
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the handles, request and expected stack image are borrowed for this call.
+        unsafe {
+            (self.0.debit_spawn)(
+                &raw const spawn,
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(&expected),
+            )
+        }
+    }
+}
+
 pub fn require_staged_actor_spawn() -> Result<StagedActorSpawn, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:staged_actor_spawn v1.
     unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorSpawn)

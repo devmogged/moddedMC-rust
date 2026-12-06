@@ -651,21 +651,16 @@ fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> 
     let position = output_position(pos);
     match job.product().recipe().output {
         Output::Item(id, count) => {
-            // The existing durable item-output API publishes inside the cell,
-            // not above it. Preserve the release's output position for items.
             let Some(stack) = display_stack(id, count, "") else {
                 return false;
             };
-            runtime
-                .apis
-                .stacks
-                .spawn(
-                    world,
-                    position,
-                    item_output_velocity([rand::random(), rand::random()]),
-                    &stack,
-                )
-                .is_some()
+            runtime.apis.table_output.item(
+                world,
+                block,
+                &stack,
+                position,
+                item_output_velocity([rand::random(), rand::random()]),
+            )
         }
         Output::Entity(_) => {
             let kind = match job.product() {
@@ -750,17 +745,12 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             }
             continue;
         }
-        // Machine delivery journals the exact block transition with publication.
-        // Item delivery still restores a claimed job on rejected live spawn.
+        // Both outputs publish from the exact saved block preimage.
         tag.remove(JOB_KEY);
         tag.remove(SELECTION_KEY);
         let Ok(cleared) = fastnbt::to_bytes(&tag) else {
             continue;
         };
-        let item_output = matches!(job.product().recipe().output, Output::Item(..));
-        if item_output && !world.compare_entity(pos, &snapshot, &cleared) {
-            continue;
-        }
         if deliver(
             world,
             pos,
@@ -787,13 +777,6 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             {
                 sites.remove(&pos);
             }
-        } else if item_output
-            && let Some(current) = table_snapshot(world, pos, menu_id(snapshot.incarnation))
-            && current.nbt == cleared
-            && let Some(bytes) = write_job(tag.clone(), job)
-            && world.compare_entity(pos, &current, &bytes)
-        {
-            refresh(world, &snapshot, &tag, Some(job));
         }
     }
 }

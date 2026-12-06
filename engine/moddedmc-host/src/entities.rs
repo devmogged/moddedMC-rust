@@ -84,6 +84,14 @@ pub unsafe extern "C" fn is_enemy(raw: abi::EntityRef) -> i32 {
     })
 }
 
+pub unsafe extern "C" fn controlling_passenger(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_controlling_passenger)
+        .filter(|rider| !rider.get_entity().is_removed())
+        .map_or(-1, |rider| rider.get_entity().entity_id)
+}
+
 pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
     use pumpkin_data::entity::EntityPose;
     // SAFETY: the entity is borrowed for the call.

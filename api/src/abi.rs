@@ -2843,6 +2843,8 @@ pub struct EntitiesV1 {
     pub is_enemy: unsafe extern "C" fn(EntityRef) -> i32,
     /// Actual crouching pose, independent of sneak input. -1 when unavailable.
     pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Loaded native controlling passenger, or -1 when uncontrolled.
+    pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -5226,6 +5228,13 @@ pub struct BlockOutputV1BreakDrops {
         unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
 }
 
+#[repr(C)]
+pub struct BlockOutputV1ItemAt {
+    pub base: BlockOutputV1BreakDrops,
+    /// Durable cell transition with an item at a loaded position and initial velocity.
+    pub item_at: unsafe extern "C" fn(WorldRef, *const OutputCellEdit, Str, Vec3, Vec3) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -5237,6 +5246,10 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
         size_of::<BlockOutputV1Protected>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1ItemAt, item_at),
+        size_of::<BlockOutputV1BreakDrops>()
     );
 }
 
@@ -7118,11 +7131,25 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct StagedActorSpawnV1Debit {
+    pub base: StagedActorSpawnV1,
+    /// Journal spending one item from the exact borrowed stack and publishing an actor.
+    /// Creative players keep the stack.
+    pub debit_spawn:
+        unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn staged_actor_spawn_v1_layout() {
     assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
     assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(StagedActorSpawnV1Debit, debit_spawn),
+        16
+    );
+    assert_eq!(size_of::<StagedActorSpawnV1Debit>(), 24);
 }
 
 #[repr(C)]

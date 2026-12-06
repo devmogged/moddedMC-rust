@@ -8,6 +8,45 @@ use std::sync::OnceLock;
 #[derive(Clone, Copy)]
 pub struct BlockOutputs(InterfacePrefix<abi::BlockOutputV1BreakDrops>);
 
+#[derive(Clone, Copy)]
+pub struct PositionedBlockOutput(&'static abi::BlockOutputV1ItemAt);
+
+pub fn require_positioned() -> Result<PositionedBlockOutput, InterfaceUnavailable> {
+    // SAFETY: this operation requires the complete appended chunk output interface.
+    unsafe { crate::require_interface(abi::BLOCK_OUTPUT, 1) }.map(PositionedBlockOutput)
+}
+
+impl PositionedBlockOutput {
+    /// Replace the exact cell and queue a persistent item with the supplied position and motion.
+    pub fn item(
+        self,
+        world: World<'_>,
+        edit: crate::player_transactions::BlockEntityEdit<'_>,
+        stack: &[u8],
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> bool {
+        let cell = abi::OutputCellEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement_state: edit.expected.state,
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: the world, descriptor and borrowed byte images are live for this call.
+        unsafe {
+            (self.0.item_at)(
+                world.raw(),
+                &raw const cell,
+                abi::Str::new(stack),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        }
+    }
+}
+
 pub fn require() -> Result<BlockOutputs, InterfaceUnavailable> {
     // SAFETY: the whole published v1 table is required.
     unsafe { InterfacePrefix::require(abi::BLOCK_OUTPUT, 1, size_of::<abi::BlockOutputV1>()) }

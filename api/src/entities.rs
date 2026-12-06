@@ -444,6 +444,7 @@ pub enum EntitiesExtension {
     AnimalClass,
     EnemyClass,
     CrouchingPose,
+    ControllingPassenger,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1055,6 +1056,10 @@ impl Entities {
             EntitiesExtension::CrouchingPose => (
                 std::mem::offset_of!(abi::EntitiesV1, is_crouching),
                 "moddedmc:entities.is_crouching",
+            ),
+            EntitiesExtension::ControllingPassenger => (
+                std::mem::offset_of!(abi::EntitiesV1, controlling_passenger),
+                "moddedmc:entities.controlling_passenger",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1794,6 +1799,16 @@ impl Entity<'_> {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// The native vehicle driver's loaded entity ID, if it has one.
+    pub fn controlling_passenger(self) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, controlling_passenger))?;
+        // SAFETY: the appended field is size checked and the entity is borrowed.
+        let id = unsafe { ((&raw const (*api).controlling_passenger).read())(self.raw) };
+        (id >= 0).then_some(id)
     }
 
     /// Actual crouching pose, independent of sneak input. None on older hosts.
