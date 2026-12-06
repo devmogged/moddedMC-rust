@@ -109,7 +109,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             &BlockMaterial {
                 template: "minecraft:gravel",
                 hardness: Some(hardness),
-                map_color: Some("color_dirt"),
+                map_color: Some("dirt"),
             },
         )?;
     }
