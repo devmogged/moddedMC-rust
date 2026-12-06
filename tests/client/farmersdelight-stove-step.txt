@@ -1,0 +1,26 @@
+# Taking one point of stove damage also updates the real player's health HUD.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 3 100 0 farmersdelight:stove[facing=north,lit=false]
+client join
+client wait_resource_pack
+client camera {"pos":[3.5,101,0.5],"yaw":0,"pitch":55}
+client wait_chunks
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd setblock 0 100 0 farmersdelight:stove[facing=north,lit=true]
+client camera {"pos":[0.5,101,0.5],"yaw":0,"pitch":55}
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient Health
+expect following entity data: 19f$
+client screenshot {"name":"stove-contact"}
+client assert_no_render_errors
+stop

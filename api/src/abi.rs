@@ -845,7 +845,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 56);
+        assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 64);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -5308,6 +5309,9 @@ pub struct BlockPlacementV2 {
     pub set_double_height: unsafe extern "C" fn(Reg, Str, SelectUpperPlacementFn) -> i32,
 }
 
+/// An entity resting on a native block. The world and entity are borrowed for the call.
+pub type BlockStepFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, bool);
+
 #[repr(C)]
 pub struct BlockPhysicsV1 {
     pub size: usize,
@@ -5324,6 +5328,8 @@ pub struct BlockPhysicsV1 {
     pub set_sound_profile: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str, Str, f32, f32) -> i32,
     /// Enable the vanilla scheduled falling-block behavior for a staged block.
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Observe native step events on a staged block. Passes the entity's careful-step state.
+    pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
