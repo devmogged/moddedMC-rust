@@ -153,13 +153,7 @@ pub(crate) fn register(
             plant.material,
         )?;
         content.set_block_entityless(registry, &id)?;
-        placement.set(
-            registry,
-            &id,
-            crate::native_place,
-            crate::cannot_replace,
-            true,
-        )?;
+        placement.set(registry, &id, crate::native_place, crate::can_replace, true)?;
         for face in DEFAULT_FIRST {
             let (min, max) = plant.shapes[face];
             let outline = [CollisionBox {

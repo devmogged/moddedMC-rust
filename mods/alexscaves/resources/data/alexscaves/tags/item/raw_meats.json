@@ -1,4 +1,10 @@
 {
   "replace": false,
-  "values": ["alexscaves:trilocaris_tail", "alexscaves:lanternfish", "alexscaves:tripodfish", "alexscaves:sea_pig"]
+  "values": [
+    "alexscaves:trilocaris_tail",
+    "alexscaves:lanternfish",
+    "alexscaves:tripodfish",
+    "alexscaves:sea_pig",
+    "alexscaves:radgill"
+  ]
 }
