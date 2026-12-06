@@ -44,27 +44,40 @@ const MEAL: usize = INPUT_SLOTS;
 const CONTAINER: usize = MEAL + 1;
 const OUTPUT: usize = CONTAINER + 1;
 const SIZE: usize = OUTPUT + 1;
+const SCREEN_SLOT: usize = SIZE;
+const MENU_SIZE: usize = 18;
+const PROGRESS_WIDTH: u32 = 24;
 const MEAL_CAPACITY: u32 = 64;
 const INGREDIENTS: Access = Access {
     take: true,
     insert: true,
 };
-const ACCESS: [Access; SIZE] = [
+const READ_ONLY: Access = Access {
+    take: false,
+    insert: false,
+};
+const ACCESS: [Access; MENU_SIZE] = [
     INGREDIENTS,
     INGREDIENTS,
     INGREDIENTS,
     INGREDIENTS,
     INGREDIENTS,
     INGREDIENTS,
-    Access {
-        take: false,
-        insert: false,
-    },
+    READ_ONLY,
     INGREDIENTS,
     Access {
         take: true,
         insert: false,
     },
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
 ];
 const SERVING_CONTAINERS: &str = "farmersdelight:serving_containers";
 const TRAY_HEAT: &str = "farmersdelight:tray_heat_sources";
@@ -218,7 +231,7 @@ impl Pot {
         fastnbt::to_bytes(&self.data).ok()
     }
 
-    fn menu_stacks(&self) -> Option<Vec<Option<Vec<u8>>>> {
+    fn storage_stacks(&self) -> Option<Vec<Option<Vec<u8>>>> {
         self.slots
             .iter()
             .enumerate()
@@ -238,6 +251,37 @@ impl Pot {
                 stack.bytes().map(Some)
             })
             .collect()
+    }
+
+    fn progress_width(&self) -> u32 {
+        self.data
+            .progress
+            .min(self.data.total)
+            .saturating_mul(PROGRESS_WIDTH)
+            .checked_div(self.data.total)
+            .unwrap_or(0)
+            + 1
+    }
+
+    fn menu_stacks(&self, heated: bool) -> Option<Vec<Option<Vec<u8>>>> {
+        let mut stacks = self.storage_stacks()?;
+        stacks.resize_with(MENU_SIZE, || None);
+        let mut marker = Stack::plain("minecraft:paper");
+        marker.fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    "moddedmc:screen_state".into(),
+                    Value::Compound(HashMap::from([
+                        ("heated".into(), Value::Int(i32::from(heated))),
+                        ("progress".into(), Value::Int(self.progress_width() as i32)),
+                    ])),
+                )])),
+            )])),
+        );
+        stacks[SCREEN_SLOT] = Some(marker.bytes()?);
+        Some(stacks)
     }
 
     fn active(&self) -> bool {
@@ -485,6 +529,12 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             {
                 world.compare_state(pos, event.state, next);
             }
+            if let Some(snapshot) = world.entity_snapshot(pos)
+                && variant(snapshot.state).is_some()
+                && let Some(mut pot) = Pot::load(&snapshot.nbt)
+            {
+                update_menu(world, pos, &snapshot, &mut pot, false);
+            }
         }
     }
     let Some(dimension) = world.dimension_id() else {
@@ -645,24 +695,39 @@ fn portion(host: &Host, pot: &mut Pot) -> Option<()> {
     Some(())
 }
 
+fn update_menu(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    pot: &mut Pot,
+    save: bool,
+) -> Option<()> {
+    let host = HOST.get()?;
+    let menu = *MENU.get()?;
+    let stacks = pot.menu_stacks(heated(world, pos))?;
+    let bytes = if save { Some(pot.bytes()?) } else { None };
+    host.menus
+        .mutate(world, menu, before.incarnation, &ACCESS, &stacks, || {
+            if let Some(bytes) = &bytes {
+                world.compare_entity(pos, before, bytes)
+            } else {
+                world.entity_snapshot(pos).is_some_and(|current| {
+                    current.incarnation == before.incarnation
+                        && current.state == before.state
+                        && current.nbt == before.nbt
+                })
+            }
+        })
+        .then_some(())
+}
+
 fn update_inventory(
     world: World<'_>,
     pos: Pos,
     before: &EntitySnapshot,
     pot: &mut Pot,
 ) -> Option<()> {
-    let host = HOST.get()?;
-    let menu = *MENU.get()?;
-    let stacks = pot.menu_stacks()?;
-    let bytes = pot.bytes()?;
-    if !host
-        .menus
-        .mutate(world, menu, before.incarnation, &ACCESS, &stacks, || {
-            world.compare_entity(pos, before, &bytes)
-        })
-    {
-        return None;
-    }
+    update_menu(world, pos, before, pot, true)?;
     world.update_comparator_output(pos);
     mark_active(world, pos, pot.active());
     Some(())
@@ -679,6 +744,7 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     };
     let facing = variant(before.state)?.0;
     let mut pot = Pot::load(&before.nbt)?;
+    let previous_width = pot.progress_width();
     let previous_progress = pot.data.progress;
     let previous_total = pot.data.total;
     let slots_before = pot.slots.clone();
@@ -689,6 +755,8 @@ fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
     portion(host, &mut pot);
     if pot.slots != slots_before {
         update_inventory(world, pos, &before, &mut pot)?;
+    } else if pot.progress_width() != previous_width {
+        update_menu(world, pos, &before, &mut pot, true)?;
     } else if (pot.data.progress != previous_progress || pot.data.total != previous_total)
         && !world.compare_entity(pos, &before, &pot.bytes()?)
     {
@@ -760,10 +828,10 @@ fn apply_menu_change(event: &mut ManagedChange<'_>) -> Option<()> {
     let world = event.change.world;
     let snapshot = view.snapshot(world)?;
     let mut pot = Pot::load(&snapshot.nbt)?;
-    let saved = pot.menu_stacks()?;
+    let saved = pot.storage_stacks()?;
     let before = event.change.before_slots()?;
-    if before.len() != SIZE
-        || event.change.slots().len() != SIZE
+    if before.len() != MENU_SIZE
+        || event.change.slots().len() != MENU_SIZE
         || !saved.iter().zip(before).all(|(saved, current)| {
             saved.as_deref().and_then(Stack::read) == current.and_then(Stack::read)
         })
@@ -771,7 +839,7 @@ fn apply_menu_change(event: &mut ManagedChange<'_>) -> Option<()> {
         return None;
     }
     let old_output = pot.slots[OUTPUT].as_ref().map_or(0, |stack| stack.count);
-    for (slot, stack) in event.change.slots().enumerate() {
+    for (slot, stack) in event.change.slots().take(SIZE).enumerate() {
         if slot != MEAL {
             pot.slots[slot] = stack.and_then(Stack::read);
         }
@@ -840,7 +908,7 @@ fn serve(
     let remainder = hand.clone().with_count(hand.count - 1).bytes()?;
     let menu = *MENU.get()?;
     decrement(&mut pot.slots[MEAL], 1);
-    let slots = pot.menu_stacks()?;
+    let slots = pot.menu_stacks(heated(event.world, event.position))?;
     let bytes = pot.bytes()?;
     let committed = host.menus.mutate(
         event.world,
@@ -968,14 +1036,14 @@ fn use_pot(
         &player,
         menu,
         snapshot.incarnation,
-        "Cooking Pot",
+        "moddedmc:screen/farmersdelight:cooking_pot",
         ManagedSlots {
             world: event.world,
             access: &ACCESS,
             controls: &[],
             context: &context,
         },
-        || pot.menu_stacks(),
+        || pot.menu_stacks(heated(event.world, event.position)),
     );
     Some(if opened {
         BlockUseResult::Consume
@@ -1161,4 +1229,46 @@ pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     decrement(&mut pot.slots[slot], 1);
     update_inventory(take.world, take.position, &before, &mut pot)?;
     Some(item)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_has_a_read_only_heat_and_progress_marker_outside_saved_slots() {
+        let mut pot = Pot {
+            data: Data {
+                progress: 40,
+                total: 80,
+                ..Data::default()
+            },
+            slots: std::array::from_fn(|_| None),
+        };
+        let menu = pot.menu_stacks(true).unwrap();
+        let marker: fastnbt::Value =
+            fastnbt::from_bytes(menu[SCREEN_SLOT].as_ref().unwrap()).unwrap();
+        let Value::Compound(fields) = marker else {
+            panic!("expected a saved stack compound");
+        };
+        let Value::Compound(components) = &fields["components"] else {
+            panic!("expected item components");
+        };
+        let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("expected custom data");
+        };
+        assert_eq!(
+            custom["moddedmc:screen_state"],
+            Value::Compound(HashMap::from([
+                ("progress".into(), Value::Int(13)),
+                ("heated".into(), Value::Int(1)),
+            ]))
+        );
+        assert_eq!(menu.len(), MENU_SIZE);
+        assert!(!ACCESS[SCREEN_SLOT].take && !ACCESS[SCREEN_SLOT].insert);
+        let saved: Data = fastnbt::from_bytes(&pot.bytes().unwrap()).unwrap();
+        let inventory = saved.inventory.unwrap();
+        assert_eq!(inventory.size, SIZE);
+        assert!(inventory.items.is_empty());
+    }
 }
