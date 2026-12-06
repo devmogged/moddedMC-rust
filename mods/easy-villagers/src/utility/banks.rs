@@ -5,7 +5,7 @@ use moddedmc_api::inventory_menu::{
 };
 
 use super::{
-    Bank, BlockUseResult, EntitySnapshot, Kind, Machine, Pos, RUNTIME, UseBlock, STATION_MENU,
+    Bank, BlockUseResult, EntitySnapshot, Kind, Machine, Pos, RUNTIME, STATION_MENU, UseBlock,
     World, capsule, food_value, from_state, is_weakness, same_viewer_stack, stack_id,
 };
 use crate::{station, trading};

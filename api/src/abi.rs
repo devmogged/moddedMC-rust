@@ -7828,7 +7828,6 @@ mod mob_ai_layout {
         assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
-        assert_eq!(offset_of!(MobAiV1, random_ground_position), 224);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);

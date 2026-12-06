@@ -119,8 +119,8 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
 pub static INVENTORY_MENU: abi::InventoryMenuV1ManagedView = abi::InventoryMenuV1ManagedView {
     base: abi::InventoryMenuV1Catalogue {
         base: abi::InventoryMenuV1Openers {
-        base: GHOST_MENU,
-        open_tracked,
+            base: GHOST_MENU,
+            open_tracked,
             opener_count: openers::count,
         },
         open_catalogue,

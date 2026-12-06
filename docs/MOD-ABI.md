@@ -1032,7 +1032,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `set_egg_lay_table(reg, kind, table)` | Byte 496. Override the native chicken carrier's egg-laying loot table for a registered logical kind. Native age checks, saved timer, randomized reset, sound and drop event remain active. Require `MobsExtension::EggLaying` (size 504 bytes). |
 | | `on_bred(reg, kind, callback)` | Byte 504. Initialize approved logical offspring after age initialization and before insertion. The callback receives the world, initiating parent, mate and baby. Require `MobsExtension::OffspringInitialization` (size 512 bytes). |
 | | `on_spawn_context(reg, kind, callback)`, `spawn_with_reason(world, kind, position, reason)` | Bytes 760 and 768. Require `MobsExtension::SpawnContext`. Register one callback for a logical mob type owned by the mod. It receives the stable `vanilla_spawn_reason` code and a borrow of the native mob RNG after successful insertion. It never runs on loading or transfer. Legacy logical `spawn` reports `EVENT`. An explicit `spawn_with_reason` rejects load, dimension travel and invalid reasons. It runs native finalization for vanilla mobs and base mob initialization for logical mobs. It does not run natural placement checks or supply a breeding mate or natural spawn group. Actual logical mating calls `on_bred` before publication and reports `BREEDING` through `on_spawn_context`. |
-| | `spawn_pool_weight(world, position, category, excluded_namespace)` | Byte 872 on 64-bit hosts. Require `MobsExtension::SpawnPoolWeight`. Sum positive weights of entries with positive maximum group size in the current vanilla and registered mod biome pools. Uses the configured pool after spawn overrides. Pass an empty namespace to include all entries. Excludes vanilla entries when the namespace is `minecraft`. Returns -1 for an invalid world or category. |
+| | `spawn_pool_weight(world, position, category, excluded_namespace)` | Byte 880 on 64-bit hosts. Require `MobsExtension::SpawnPoolWeight`. Sum positive weights of entries with positive maximum group size in the current vanilla and registered mod biome pools. Uses the configured pool after spawn overrides. Pass an empty namespace to include all entries. Excludes vanilla entries when the namespace is `minecraft`. Returns -1 for an invalid world or category. |
 | | `open_trades(mob, player, offers)` | Appended. Require `MobsExtension::Trading`. Open a villager carrier's vanilla trading screen for a player. Non-empty `offers`, vanilla's saved `Offers` compound as NBT, first replace the carrier's offers; the carrier then counts uses and saves them. False when the mob isn't a villager. |
 | | `villager_workstation(mob, block)`, `villager_ensure_offers(mob)`, `villager_advance_career(mob)`, `villager_cycle_offers(mob, player)` | Bytes 440, 448, 456 and 464. Require `MobsExtension::VillagerMerchant`. Resolve the default block state's native POI and held job site (air removes it); preserve experienced villagers and nitwits. Populate initial offers from the native trade registry, append the next career level when XP permits, or reroll the player's exact current merchant screen only at zero XP with no active offer. The native screen computes player reputation and Hero of the Village discounts. Mods own the workstation, restock and cycle configuration. All operations return false on invalid or ineligible entities. |
 | | `villager_saved_update(world, at, saved, workstation, advance, out)` | Byte 472; table size 480 bytes. Requires `MobsExtension::VillagerSavedMerchant`. Prepare a stored vanilla villager using native trade generation at a loaded station position without spawning it; empty workstation preserves the profession. Return updated named-root NBT, preserving unrelated saved fields and earlier offers. The caller commits the returned snapshot with its own station transaction. Native exploration-map offers may allocate map data in the supplied world. |
@@ -6253,7 +6253,7 @@ under their save fences. A single transfer decision journals the player credit
 and root entity removal. A rejection leaves both in place. After a durable
 decision the host settles both participants before admitting players on restart.
 
-The appended `capture_target_mob` operation uses the same journal for targeted
+The appended `capture_target_mob` operation at byte 448 uses the same journal for targeted
 player actions. It verifies the live target's world, entity reach and line of
 sight. It accepts an active player outside a staged hand callback. Require
 `InteractionExtension::CaptureTargetMob` and pass a synchronous encoder to
@@ -6261,7 +6261,7 @@ sight. It accepts an active player outside a staged hand callback. Require
 
 ### Journaled release from a held item
 
-`moddedmc:interaction` v1 appends `restore_held_mob` at byte 424. During a live
+`moddedmc:interaction` v1 appends `restore_held_mob` at byte 456. During a live
 item-on-block interaction, `UseOnBlock::restore_held_mob` checks the physical
 main-hand or offhand stack and stages a root mob loaded from saved NBT.
 The destination must be loaded and collision-free and its UUID must be absent
@@ -6272,7 +6272,7 @@ Require `InteractionExtension::RestoreHeldMob`.
 
 ### Managed inventory activity
 
-`Managed::is_active` reports whether a managed menu kind and inventory ID
+`Managed::is_open` reports whether a managed menu kind and inventory ID
 currently have a live projection in the world. Call it before decoding saved
 slots for `Managed::mutate` after an external update. The check does not
 create a view or lock its slots. Older hosts report false.

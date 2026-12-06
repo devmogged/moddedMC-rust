@@ -18,7 +18,7 @@ use pumpkin_core::{
                 Navigator, NavigatorGoal, PathNavigationTrait, path::Path,
                 pathfinding_context::PathfindingContext,
             },
-        util::default_random_pos,
+            util::default_random_pos,
         },
         mob::Mob,
         passive::animal::default_walk_target_value,
