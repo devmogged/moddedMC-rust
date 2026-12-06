@@ -1,0 +1,408 @@
+//! Registry data and placement for the released railway hardware.
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    block_physics::{BlockPhysics, StatePredicates},
+    content::{self, Block, CollisionBox, Content, Placement, State, World},
+    interaction::{UseOnBlock, UseResult},
+    items::{Item, Items},
+};
+
+mod catalog;
+
+const BUFFER: &str = "railways:buffer";
+const BOTTOM_SLAB: CollisionBox = CollisionBox {
+    min: [0.0; 3],
+    max: [1.0, 0.5, 1.0],
+};
+const BOGEY: CollisionBox = CollisionBox {
+    min: [0.0, 7.0 / 16.0, 0.0],
+    max: [1.0; 3],
+};
+const BLOCK: CollisionBox = CollisionBox {
+    min: [0.0; 3],
+    max: [1.0; 3],
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Bogey,
+    CasingCollision,
+    Decoration,
+    TrackBuffer,
+    Vent,
+    WhistleFlag,
+}
+
+struct BlockDef {
+    id: &'static str,
+    name: &'static str,
+    item: Option<&'static str>,
+    kind: Kind,
+    states: &'static [Variant],
+}
+
+struct ItemDef {
+    id: &'static str,
+    name: &'static str,
+    model: &'static str,
+    placement: Option<(&'static str, &'static str)>,
+}
+
+struct Variant {
+    properties: &'static str,
+    model: &'static str,
+    x: i16,
+    y: i16,
+    shape: &'static [CollisionBox],
+}
+
+impl Variant {
+    fn shapes(&self, block: &BlockDef) -> (Vec<CollisionBox>, Vec<CollisionBox>) {
+        let boxes = self
+            .shape
+            .iter()
+            .map(|&shape| rotate(shape, self.x, self.y))
+            .collect::<Vec<_>>();
+        match block.kind {
+            Kind::TrackBuffer | Kind::WhistleFlag => (Vec::new(), boxes),
+            Kind::CasingCollision => (vec![BOTTOM_SLAB], Vec::new()),
+            Kind::Bogey => (vec![BOGEY], vec![BOGEY]),
+            Kind::Vent => (vec![BLOCK], vec![BLOCK]),
+            Kind::Decoration => (boxes.clone(), boxes),
+        }
+    }
+
+    fn physical(&self) -> &'static str {
+        if self.properties.contains("waterlogged=true") {
+            "minecraft:cut_copper_slab[type=bottom,waterlogged=true]"
+        } else {
+            "minecraft:cut_copper_slab[type=bottom,waterlogged=false]"
+        }
+    }
+}
+
+fn rotate(mut shape: CollisionBox, x: i16, y: i16) -> CollisionBox {
+    if x == 180 {
+        let [min_x, min_y, min_z] = shape.min;
+        let [max_x, max_y, max_z] = shape.max;
+        shape.min = [min_x, 1.0 - max_y, 1.0 - max_z];
+        shape.max = [max_x, 1.0 - min_y, 1.0 - min_z];
+    }
+    for _ in 0..(y.rem_euclid(360) / 90) {
+        let [min_x, min_y, min_z] = shape.min;
+        let [max_x, max_y, max_z] = shape.max;
+        shape.min = [1.0 - max_z, min_y, min_x];
+        shape.max = [1.0 - min_z, max_y, max_x];
+    }
+    shape
+}
+
+pub(super) fn register(
+    content: Content,
+    physics: BlockPhysics,
+    items: Items,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for entry in catalog::ITEMS {
+        if matches!(
+            entry.id,
+            "railways:conductor_whistle" | "railways:copycat_headstock" | "railways:link_and_pin"
+        ) {
+            continue;
+        }
+        let item = Item {
+            id: entry.id,
+            display_name: entry.name,
+            carrier: "minecraft:paper",
+            model: entry.model,
+        };
+        items.add_item(registry, &item).inspect_err(|error| {
+            moddedmc_api::warn(&format!("Could not register {}: {error:?}", entry.id))
+        })?;
+    }
+
+    for block in catalog::BLOCKS {
+        let path = block
+            .id
+            .strip_prefix("railways:")
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let states = block
+            .states
+            .iter()
+            .map(|variant| State {
+                properties: variant.properties,
+                physical: variant.physical(),
+                model: variant.model,
+                rotating_model: "",
+                x: variant.x,
+                y: variant.y,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: &[],
+            })
+            .collect::<Vec<_>>();
+        let has_block_item =
+            block.item == Some(block.id) || block.id == "railways:conductor_whistle";
+        content
+            .add_block(
+                registry,
+                &Block {
+                    id: block.id,
+                    display_name: block.name,
+                    entity: "",
+                    item_model: &format!("railways:item/hardware/{path}"),
+                    states: &states,
+                },
+                has_block_item.then_some(super::palettes::place),
+            )
+            .inspect_err(|error| {
+                moddedmc_api::warn(&format!("Could not register {}: {error:?}", block.id))
+            })?;
+        if !has_block_item {
+            content.set_block_itemless(
+                registry,
+                block.id,
+                block.item.filter(|&id| id != block.id),
+            )?;
+        }
+        let (hardness, resistance, needs_tool, sound) = match block.kind {
+            Kind::CasingCollision | Kind::WhistleFlag => (0.0, 0.0, false, "minecraft:oak_planks"),
+            Kind::TrackBuffer => (3.0, 6.0, false, "minecraft:netherite_block"),
+            Kind::Bogey => (3.0, 6.0, false, "minecraft:iron_block"),
+            Kind::Decoration | Kind::Vent => (3.0, 6.0, false, "minecraft:copper_block"),
+        };
+        physics.set(registry, block.id, hardness, resistance, needs_tool, sound)?;
+        for variant in block.states {
+            let name = selector(block.id, variant.properties);
+            let (collision, outline) = variant.shapes(block);
+            content
+                .set_state_shapes(registry, &name, &collision, &outline, None)
+                .inspect_err(|error| {
+                    moddedmc_api::warn(&format!("Could not set shapes for {name}: {error:?}"))
+                })?;
+            physics.set_state_predicates(
+                registry,
+                &name,
+                StatePredicates {
+                    solid: Some(false),
+                    conductor: Some(false),
+                    solid_render: Some(false),
+                    can_occlude: Some(false),
+                    ..StatePredicates::default()
+                },
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn selector(id: &str, properties: &str) -> String {
+    if properties.is_empty() {
+        id.to_owned()
+    } else {
+        format!("{id}[{properties}]")
+    }
+}
+
+fn property<'a>(properties: &'a str, key: &str) -> Option<&'a str> {
+    properties.split(',').find_map(|pair| {
+        let (name, value) = pair.split_once('=')?;
+        (name == key).then_some(value)
+    })
+}
+
+const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
+
+fn facing(face: u8, yaw: f32) -> Option<&'static str> {
+    match face {
+        0 | 1 => {
+            let direction = ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4);
+            Some(["north", "east", "south", "west"][direction as usize])
+        }
+        _ => FACES.get(usize::from(face)).copied(),
+    }
+}
+
+fn block_definition(id: &str) -> Option<&'static BlockDef> {
+    catalog::BLOCKS.iter().find(|block| block.id == id)
+}
+
+pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<u32> {
+    let block = block_definition(id)?;
+    let face = facing(args.face ^ 1, args.yaw)?;
+    let wet = waterlogged(args.world, args.position);
+    let state = block.states.iter().find(|variant| {
+        let props = variant.properties;
+        property(props, "facing").is_none_or(|value| value == face)
+            && property(props, "waterlogged").is_none_or(|value| value == wet)
+            && property(props, "conductor_visible").is_none_or(|value| value == "true")
+    })?;
+    content.state(&selector(block.id, state.properties))
+}
+
+fn waterlogged(world: World<'_>, position: Pos) -> &'static str {
+    if world.fluid_id(position).as_deref() == Some("minecraft:water") {
+        "true"
+    } else {
+        "false"
+    }
+}
+
+fn state_at(world: World<'_>, position: Pos) -> Option<u32> {
+    let mut states = [0];
+    world.read(&[position], &mut states).then_some(states[0])
+}
+
+fn adjacent(position: Pos, face: u8) -> Option<Pos> {
+    let [x, y, z] = *[
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(face))?;
+    Some(Pos {
+        x: position.x.checked_add(x)?,
+        y: position.y.checked_add(y)?,
+        z: position.z.checked_add(z)?,
+    })
+}
+
+fn available(content: Content, state: u32) -> bool {
+    let Some(name) = content.describe_state(state) else {
+        return false;
+    };
+    matches!(
+        name.split('[').next().unwrap_or_default(),
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:water"
+            | "minecraft:short_grass"
+            | "minecraft:fern"
+            | "minecraft:snow"
+            | "railways:casing_collision"
+    )
+}
+
+fn item_placement(context: &mut UseOnBlock<'_>, id: &str, style: &str) -> Option<UseResult> {
+    let content = content::require().ok()?;
+    let player = context.player.filter(|player| player.may_build())?;
+    let view = player.view()?;
+    let face = facing(context.face, view.yaw)?;
+    let clicked = state_at(context.world, context.position)?;
+    let position = if available(content, clicked) {
+        context.position
+    } else {
+        adjacent(context.position, context.face)?
+    };
+    let previous = state_at(context.world, position).filter(|&state| available(content, state))?;
+    let block = block_definition(id)?;
+    let wet = waterlogged(context.world, position);
+    let upside = if context.face >= 2 && context.hit[1] < 0.5 {
+        "true"
+    } else {
+        "false"
+    };
+    let variant = block.states.iter().find(|variant| {
+        let props = variant.properties;
+        property(props, "facing") == Some(face)
+            && property(props, "style") == Some(style)
+            && property(props, "waterlogged").is_none_or(|value| value == wet)
+            && property(props, "upside_down").is_none_or(|value| value == upside)
+    })?;
+    install(context, content, block, variant, position, previous)
+}
+
+fn install(
+    context: &mut UseOnBlock<'_>,
+    content: Content,
+    block: &BlockDef,
+    variant: &Variant,
+    position: Pos,
+    previous: u32,
+) -> Option<UseResult> {
+    let player = context.player?;
+    let state = content.state(&selector(block.id, variant.properties))?;
+    let (collision, _) = variant.shapes(block);
+    let anchor = [position.x, position.y, position.z].map(f64::from);
+    if collision
+        .iter()
+        .any(|shape| player.collision_box_clear(anchor, shape.min, shape.max) != Some(true))
+        || !context.world.compare_transition(
+            content::BlockUpdate {
+                position,
+                state,
+                flags: content::UPDATE_ALL,
+            },
+            previous,
+            None,
+        )
+    {
+        return Some(UseResult::Fail);
+    }
+    if !context.creative {
+        context.stack.shrink(1);
+    }
+    Some(UseResult::Success)
+}
+
+fn track_buffer(context: &mut UseOnBlock<'_>) -> Option<UseResult> {
+    let player = context.player.filter(|player| player.may_build())?;
+    let content = content::require().ok()?;
+    let clicked = content.describe_state(state_at(context.world, context.position)?)?;
+    let (track, properties) = clicked.strip_suffix(']')?.split_once('[')?;
+    if track != "create:track" && !track.starts_with("railways:track_") {
+        return None;
+    }
+    let shape = property(properties, "shape")?;
+    let id = if track.ends_with("_narrow") {
+        "railways:buffer_narrow"
+    } else if track.ends_with("_wide") {
+        "railways:buffer_wide"
+    } else if track == "railways:track_monorail" {
+        "railways:buffer_mono"
+    } else {
+        BUFFER
+    };
+    let yaw = player.view()?.yaw;
+    let direction = facing(1, yaw)?;
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    let (face, diagonal) = match shape {
+        "xo" | "te" | "tw" => (if sin < 0.0 { "west" } else { "east" }, "false"),
+        "zo" | "tn" | "ts" => (if cos < 0.0 { "south" } else { "north" }, "false"),
+        "pd" | "nd" => (direction, "true"),
+        _ => return Some(UseResult::Fail),
+    };
+    let upside = context.face == 0 && id == "railways:buffer_mono";
+    let position = adjacent(context.position, u8::from(!upside))?;
+    let previous = state_at(context.world, position).filter(|&state| available(content, state))?;
+    let block = block_definition(id)?;
+    let wet = waterlogged(context.world, position);
+    let variant = block.states.iter().find(|variant| {
+        let props = variant.properties;
+        property(props, "facing") == Some(face)
+            && property(props, "diagonal") == Some(diagonal)
+            && property(props, "waterlogged") == Some(wet)
+            && property(props, "style").is_none_or(|value| value == "standard")
+            && property(props, "upside_down").is_none_or(|value| (value == "true") == upside)
+    })?;
+    install(context, content, block, variant, position, previous)
+}
+
+pub(super) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
+    if context.item == "railways:conductor_whistle" {
+        return UseResult::Fail;
+    }
+    if context.item == BUFFER {
+        return track_buffer(context).unwrap_or(UseResult::Fail);
+    }
+    catalog::ITEMS
+        .iter()
+        .find(|item| item.id == context.item)
+        .and_then(|item| item.placement)
+        .map_or(UseResult::Pass, |(id, style)| {
+            item_placement(context, id, style).unwrap_or(UseResult::Fail)
+        })
+}
