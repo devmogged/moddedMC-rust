@@ -3728,6 +3728,12 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3, f32, u32, i32) -> bool,
     /// Native source-less explosion with block drop decay and a damage type.
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
+    /// Let players carrying a custom effect use food even at full hunger.
+    pub enable_full_hunger_food_use: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Whether the player's world enables the natural regeneration gamerule.
+    pub natural_regeneration: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Set a player's exhaustion to a finite nonnegative value.
+    pub set_food_exhaustion: unsafe extern "C" fn(EntityRef, f32) -> bool,
 }
 
 #[repr(C)]
@@ -3871,7 +3877,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, block_explosion),
         projectile_prefix + 14 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 15 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, enable_full_hunger_food_use),
+        projectile_prefix + 15 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 18 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

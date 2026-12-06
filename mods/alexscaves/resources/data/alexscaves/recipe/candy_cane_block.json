@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CC",
+    "CC"
+  ],
+  "key": {
+    "C": "alexscaves:candy_cane"
+  },
+  "result": {
+    "id": "alexscaves:candy_cane_block"
+  }
+}

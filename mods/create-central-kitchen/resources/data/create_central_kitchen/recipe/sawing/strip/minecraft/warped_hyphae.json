@@ -1,0 +1,17 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "item": "minecraft:warped_hyphae"
+    }
+  ],
+  "processing_time": 50,
+  "results": [
+    {
+      "id": "minecraft:stripped_warped_hyphae"
+    },
+    {
+      "id": "farmersdelight:tree_bark"
+    }
+  ]
+}

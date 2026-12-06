@@ -8,10 +8,10 @@ use moddedmc_api::{
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
-struct Edit {
-    slot: u32,
-    before: Vec<u8>,
-    after: Vec<u8>,
+pub(crate) struct Edit {
+    pub(crate) slot: u32,
+    pub(crate) before: Vec<u8>,
+    pub(crate) after: Vec<u8>,
 }
 
 /// Debit the exact selected stack together with its destination entity.
@@ -196,7 +196,11 @@ fn plan(inventory: &[Option<Vec<u8>>], item: &Stack, limit: u32) -> Option<Vec<E
 
 /// Like player inventory insertion, first fill matching stacks, then empty
 /// slots, retaining any remainder in the original participant.
-fn plan_up_to(inventory: &[Option<Vec<u8>>], item: &Stack, limit: u32) -> Option<(Vec<Edit>, u32)> {
+pub(crate) fn plan_up_to(
+    inventory: &[Option<Vec<u8>>],
+    item: &Stack,
+    limit: u32,
+) -> Option<(Vec<Edit>, u32)> {
     if limit == 0 {
         return None;
     }
