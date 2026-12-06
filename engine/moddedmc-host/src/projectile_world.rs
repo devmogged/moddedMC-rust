@@ -116,8 +116,8 @@ pub fn resume(projectile: &dyn EntityBase) {
                 ptr::from_ref(world.as_ref()).cast(),
                 (&raw const projectile).cast(),
                 Str::new(&state),
-            )
-        };
+            );
+        }
     }
 }
 
