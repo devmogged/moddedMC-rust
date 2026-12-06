@@ -180,11 +180,26 @@ impl GuardedHandTravel {
 }
 
 #[derive(Clone, Copy)]
-pub struct GuardedDimensionTravel(&'static abi::DimensionTravelV4);
+pub struct GuardedDimensionTravel(DimensionOperation);
+
+#[derive(Clone, Copy)]
+enum DimensionOperation {
+    Guarded(abi::GuardedDimensionTravelFn),
+    Journaled(&'static abi::DimensionTravelV5),
+}
 
 pub fn require_guarded_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
     // SAFETY: request the entire appended table before using its new field.
-    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedDimensionTravel)
+    unsafe { crate::require_interface::<abi::DimensionTravelV4>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::Guarded(table.guarded_dimension)))
+}
+
+/// Require recovery-safe guarded movement across dimensions.
+pub fn require_journaled_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable>
+{
+    // SAFETY: request the complete table containing the journaled operation.
+    unsafe { crate::require_interface::<abi::DimensionTravelV5>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::Journaled(table)))
 }
 
 pub struct DimensionTravelRequest<'a> {
@@ -195,6 +210,12 @@ pub struct DimensionTravelRequest<'a> {
     pub expected_points: i32,
     pub cost: i32,
     pub hand: Option<TravelHandEdit<'a>>,
+}
+
+#[derive(Default)]
+pub struct ArrivalParticipants<'a> {
+    pub cell: Option<crate::multi_entity_cas::Participant<'a>>,
+    pub archive: Option<crate::block_output::ArchiveEdit<'a>>,
 }
 
 impl GuardedDimensionTravel {
@@ -211,6 +232,52 @@ impl GuardedDimensionTravel {
         V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
         C: FnOnce(bool) + Send + 'static,
     {
+        self.teleport_with_participants(
+            player,
+            request,
+            ArrivalParticipants::default(),
+            validate,
+            complete,
+        )
+    }
+
+    /// Submit an arrival with optional exact content-cell and saved-data edits.
+    pub fn teleport_with_participants<V, C>(
+        self,
+        player: &crate::Player<'_>,
+        request: DimensionTravelRequest<'_>,
+        participants: ArrivalParticipants<'_>,
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        let ArrivalParticipants { cell, archive } = participants;
+        if (cell.is_some() || archive.is_some()) && matches!(self.0, DimensionOperation::Guarded(_))
+        {
+            return false;
+        }
+        let cell = cell.map(|cell| abi::ContentEntityEdit {
+            position: cell.position,
+            state: cell.expected.state,
+            incarnation: cell.expected.incarnation,
+            expected: abi::Str::new(&cell.expected.nbt),
+            replacement: abi::Str::new(cell.replacement),
+        });
+        let archive = archive.map(|archive| abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        });
+        let participants = abi::TravelArrivalParticipants {
+            cell: cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            archive: archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+        };
         struct Pending<V, C> {
             validate: Option<V>,
             complete: C,
@@ -255,20 +322,37 @@ impl GuardedDimensionTravel {
             complete,
         }));
         // SAFETY: the request borrows the descriptor only for submission.
+        let hand = edit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
         let accepted = unsafe {
-            (self.0.guarded_dimension)(
-                player.raw,
-                crate::s(request.dimension),
-                abi::Vec3(request.position),
-                request.yaw,
-                request.pitch,
-                request.expected_points,
-                request.cost,
-                edit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
-                pending.cast(),
-                validate_pending::<V, C>,
-                finish_pending::<V, C>,
-            )
+            match self.0 {
+                DimensionOperation::Guarded(teleport) => teleport(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    hand,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+                DimensionOperation::Journaled(table) => (table.journaled_dimension)(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    hand,
+                    &raw const participants,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+            }
         };
         if !accepted {
             // SAFETY: a rejected request never retains or returns the context.

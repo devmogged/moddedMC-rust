@@ -453,7 +453,28 @@ pub struct DimensionTravelV4 {
     pub v3: DimensionTravelV3,
     /// Guarded asynchronous move to another dimension. Accepted requests own their context
     /// until completion. The validation callback borrows the exact player and both worlds.
-    pub guarded_dimension: unsafe extern "C" fn(
+    pub guarded_dimension: GuardedDimensionTravelFn,
+}
+/// A guarded cross-dimension operation accepting one asynchronous completion.
+pub type GuardedDimensionTravelFn = unsafe extern "C" fn(
+    PlayerRef,
+    Str,
+    Vec3,
+    f32,
+    f32,
+    i32,
+    i32,
+    *const TravelHandEdit,
+    *mut c_void,
+    unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
+    ChunkCompletion,
+) -> bool;
+
+#[repr(C)]
+pub struct DimensionTravelV5 {
+    pub v4: DimensionTravelV4,
+    /// Journal the player's destination, costs and optional other participants before arrival.
+    pub journaled_dimension: unsafe extern "C" fn(
         PlayerRef,
         Str,
         Vec3,
@@ -462,10 +483,18 @@ pub struct DimensionTravelV4 {
         i32,
         i32,
         *const TravelHandEdit,
+        *const TravelArrivalParticipants,
         *mut c_void,
         unsafe extern "C" fn(*mut c_void, PlayerRef, WorldRef, WorldRef) -> bool,
         ChunkCompletion,
     ) -> bool,
+}
+
+/// Optional preimages and replacements copied during travel submission.
+#[repr(C)]
+pub struct TravelArrivalParticipants {
+    pub cell: *const ContentEntityEdit,
+    pub archive: *const OutputArchiveEdit,
 }
 
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";

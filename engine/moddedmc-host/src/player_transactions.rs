@@ -1634,6 +1634,178 @@ impl TravelHandChange {
     }
 }
 
+pub struct TravelArrival {
+    pub position: [f64; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub expected_points: i32,
+    pub cost: i32,
+}
+
+impl TravelArrival {
+    pub fn valid(&self) -> bool {
+        self.cost >= 0
+            && self.expected_points >= self.cost
+            && self
+                .position
+                .iter()
+                .all(|value| value.is_finite() && value.abs() < 30_000_000.0)
+            && self.yaw.is_finite()
+            && self.pitch.is_finite()
+    }
+
+    /// Journal the exact player arrival while the engine owns the transfer fence.
+    #[allow(clippy::too_many_arguments)]
+    pub fn settle(
+        self,
+        player: &Player,
+        source: &World,
+        destination: &World,
+        hand: Option<TravelHandChange>,
+        cell: Option<&menu_checkpoint::transfer::block::ContentEntitySettlement>,
+        archive: Option<TransferEdit>,
+        publish: &mut dyn FnMut(),
+    ) -> bool {
+        use menu_checkpoint::transfer::player::{
+            arrival_image, experience_image, write_experience,
+        };
+        use menu_checkpoint::transfer::{Target, Transfer};
+
+        if crate::interaction::has_staged_hand_use(player) {
+            return false;
+        }
+        let Some(server) = source.server.upgrade() else {
+            return false;
+        };
+        let storage = &server.player_data_storage;
+        if storage.save_root().is_none_or(|root| {
+            root != source.level.level_folder.root_folder
+                || root != destination.level.level_folder.root_folder
+        }) {
+            return false;
+        }
+        let id = player.gameprofile.id;
+        let inventory = player.inventory();
+        storage
+            .with_transfer_save(player, |save| {
+                let edits = hand.map(|hand| Edit {
+                    slot: if hand.main_hand {
+                        usize::from(inventory.get_selected_slot())
+                    } else {
+                        PlayerInventory::OFF_HAND_SLOT
+                    },
+                    expected: hand.expected,
+                    replacement: hand.replacement,
+                });
+                let edits = edits.as_slice();
+                let prepared = prepare(inventory, edits)?;
+                let mut image = Image::from_nbt(id, &save.nbt)?;
+                if !prepared.matches_image(&image)
+                    || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+                {
+                    return None;
+                }
+                let balance = i32::from_le_bytes(experience_image(&save.nbt)?.try_into().ok()?);
+                if self.cost != 0 && balance != self.expected_points {
+                    return None;
+                }
+                let before = arrival_image(id, &save.nbt)?;
+                player_slot_images(&mut image, edits)?;
+                let mut after = save.nbt.clone();
+                image.write_nbt(&mut after)?;
+                let metadata = menu_checkpoint::metadata(&after)?;
+                after.put_string("Dimension", destination.dimension.minecraft_name.to_owned());
+                after.put_list(
+                    "Pos",
+                    self.position.into_iter().map(NbtTag::Double).collect(),
+                );
+                after.put_list(
+                    "Rotation",
+                    [self.yaw, self.pitch.clamp(-90.0, 90.0)]
+                        .into_iter()
+                        .map(NbtTag::Float)
+                        .collect(),
+                );
+                if self.cost != 0 {
+                    write_experience(&mut after, self.expected_points - self.cost)?;
+                }
+                let mut edits_and_arrival = vec![menu_checkpoint::transfer::Edit {
+                    target: Target::PlayerArrival(id),
+                    before: Some(before),
+                    after: Some(arrival_image(id, &after)?),
+                }];
+                edits_and_arrival.extend(archive);
+                let transfer = Transfer {
+                    id: Uuid::new_v4(),
+                    edits: edits_and_arrival,
+                };
+                let commit = || {
+                    if !persist_arrival(source, storage, id, save, transfer, cell) {
+                        return false;
+                    }
+                    player.menu_checkpoint.store(metadata);
+                    prepared.commit(edits);
+                    true
+                };
+                let committed = if self.cost == 0 {
+                    player.with_experience_balance(balance, commit)
+                } else {
+                    player.compare_experience_balance_with(balance, -self.cost, commit)
+                };
+                if !committed {
+                    return None;
+                }
+                publish();
+                Some(())
+            })
+            .is_some()
+    }
+}
+
+fn persist_arrival(
+    source: &World,
+    storage: &pumpkin_core::data::player_server::ServerPlayerData,
+    id: Uuid,
+    save: &MenuSave<'_>,
+    transfer: menu_checkpoint::transfer::Transfer,
+    cell: Option<&menu_checkpoint::transfer::block::ContentEntitySettlement>,
+) -> bool {
+    if storage
+        .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+        .is_err()
+    {
+        return false;
+    }
+    let path = saved_data::world_save_path(source);
+    if let Some(cell) = cell {
+        return menu_checkpoint::transfer::block::with_mixed_content(
+            source,
+            &[],
+            std::slice::from_ref(cell),
+            |_, _, _, edits, mut adapter| {
+                let mut transfer = transfer;
+                transfer.edits.extend(edits);
+                arrival_committed(saved_data::commit_transfer(&path, &transfer, &mut adapter))
+            },
+        );
+    }
+    arrival_committed(saved_data::commit_transfer(
+        &path,
+        &transfer,
+        &mut menu_checkpoint::transfer::player::PlayerStorage(storage),
+    ))
+}
+
+fn arrival_committed(outcome: TransferOutcome) -> bool {
+    match outcome {
+        TransferOutcome::Applied => true,
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("player arrival requires recovery")
+        }
+    }
+}
+
 fn parse_stack(data: Str) -> Option<ItemStack> {
     if data.len == 0 {
         return Some(ItemStack::EMPTY.clone());
