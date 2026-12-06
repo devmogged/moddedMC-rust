@@ -1,7 +1,7 @@
 # Build oak track with one iron and one zinc nugget, then connect it to andesite track.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect registered content block railways:track_oak \(76 states\)
+expect registered content block railways:track_oak \(128 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful

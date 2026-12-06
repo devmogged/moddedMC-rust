@@ -2,7 +2,7 @@
 mods target/mods/create.mmc target/mods/railways.mmc target/mods/quark.mmc
 start
 reject registered content block railways:track_tfc_|registered content block railways:track_byg_
-expect-all registered content block railways:track_quark_ancient \(76 states\) && registered content block railways:track_quark_azalea_narrow \(76 states\) && registered content block railways:track_quark_blossom_wide \(76 states\)
+expect-all registered content block railways:track_quark_ancient \(128 states\) && registered content block railways:track_quark_azalea_narrow \(128 states\) && registered content block railways:track_quark_blossom_wide \(128 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful
