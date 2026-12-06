@@ -1706,18 +1706,33 @@ unsafe extern "C" fn remove_text(raw: WorldRef, id: abi::TextDisplayHandle) -> b
     true
 }
 
-pub static DISPLAYS_TABLE: abi::DisplaysV1Text = abi::DisplaysV1Text {
-    base: abi::DisplaysV1 {
-        size: size_of::<abi::DisplaysV1Text>(),
-        spawn_item,
-        update,
-        set_item,
-        remove,
+unsafe extern "C" fn set_item_billboard(raw: WorldRef, id: i32, mode: u8) -> bool {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), Some(entity)) = (unsafe { world(raw) }, live(id)) else {
+        return false;
+    };
+    if mode > 3 || !std::ptr::eq(world, entity.display.entity.world.load().as_ref()) {
+        return false;
+    }
+    entity.display.set_billboard(mode);
+    true
+}
+
+pub static DISPLAYS_TABLE: abi::DisplaysV1ItemBillboard = abi::DisplaysV1ItemBillboard {
+    base: abi::DisplaysV1Text {
+        base: abi::DisplaysV1 {
+            size: size_of::<abi::DisplaysV1ItemBillboard>(),
+            spawn_item,
+            update,
+            set_item,
+            remove,
+        },
+        spawn_text,
+        update_text,
+        set_text,
+        remove_text,
     },
-    spawn_text,
-    update_text,
-    set_text,
-    remove_text,
+    set_item_billboard,
 };
 
 #[cfg(test)]

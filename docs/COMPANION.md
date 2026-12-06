@@ -382,6 +382,8 @@ integer keys) supplies the worn stack's first present RGB color to the part's
 `minecraft:dye` item tint. Otherwise the model's tint default is used.
 
 An optional `air_bar` object displays the remaining air on the item stack.
+
+An armor entry with an `air_bar` may list up to 64 native item-model IDs in `powered_tools`. When the local player wears charged compatible armor, the listed tool shows the mean rounded air-bar width and the color of the armor with the least remaining air. When its user has no charged armor, the tool uses its normal durability bar.
 It reads `data_key` from the stack's custom data and uses the `base` capacity
 plus `per_level` for each level of `enchantment`. `color` is an RGB integer.
 
