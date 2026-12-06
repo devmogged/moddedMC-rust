@@ -1,0 +1,29 @@
+# The popsicle removes the first-person fire overlay after consumption.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 99 0 minecraft:netherrack
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:melon_popsicle
+cmd setblock 0 100 0 minecraft:fire
+client-step 10 wait_ticks {"ticks":10}
+cmd setblock 0 100 0 minecraft:air
+cmd data get entity TestClient Fire
+expect following entity data: [1-9][0-9]{2}s$
+client screenshot {"name":"popsicle-before"}
+client-step 30 use {"ticks":20}
+cmd data get entity TestClient Fire
+expect following entity data: 0s$
+cmd clear TestClient farmersdelight:melon_popsicle 0
+expect No items were found
+client screenshot {"name":"popsicle-after"}
+client assert_no_render_errors
+stop

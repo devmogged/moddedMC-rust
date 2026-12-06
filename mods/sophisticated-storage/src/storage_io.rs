@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, Content, EntitySnapshot, State, World},
 };
 
-use crate::{API, controller, double_chests::Container, links};
+use crate::{API, connectors, controller, double_chests::Container, links};
 
 pub(crate) const IO: &str = "sophisticatedstorage:storage_io";
 pub(crate) const INPUT: &str = "sophisticatedstorage:storage_input";
@@ -63,7 +63,7 @@ pub(crate) fn register(
     Ok(())
 }
 
-fn kind(state: u32) -> Option<&'static str> {
+pub(crate) fn kind(state: u32) -> Option<&'static str> {
     let description = API.get()?.content.describe_state(state)?;
     let id = description.split_once('[')?.0;
     [IO, INPUT, OUTPUT].into_iter().find(|&port| port == id)
@@ -107,7 +107,28 @@ pub(crate) fn root(world: World<'_>, pos: Pos, state: u32) -> Option<(Pos, Entit
         if let Some(controller) = controller_at(world, candidate) {
             return Some(controller);
         }
-        let Some(container) = Container::load(world, candidate) else {
+        let Some(snapshot) = world.entity_snapshot(candidate) else {
+            continue;
+        };
+        if connectors::is_connector(snapshot.state) {
+            search.extend(neighbors(candidate));
+            continue;
+        }
+        if crate::tanks::is_state(snapshot.state) {
+            if !crate::packing::is_packed_bytes(&snapshot.nbt) {
+                if let Some(bound) = links::controller_of(&snapshot.nbt) {
+                    if controller::in_range(pos, bound)
+                        && let Some(controller) = controller_at(world, bound)
+                    {
+                        return Some(controller);
+                    }
+                } else {
+                    search.extend(neighbors(candidate));
+                }
+            }
+            continue;
+        }
+        let Some(container) = Container::from_snapshot(world, candidate, snapshot) else {
             continue;
         };
         if let Some(bound) = links::controller_of(&container.snapshot.nbt) {
