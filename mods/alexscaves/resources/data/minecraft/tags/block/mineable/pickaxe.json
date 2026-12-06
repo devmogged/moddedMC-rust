@@ -107,6 +107,22 @@
     "alexscaves:chiseled_candy_cane_block",
     "alexscaves:stripped_candy_cane_block",
     "alexscaves:sugar_glass",
-    "alexscaves:frostmint"
+    "alexscaves:frostmint",
+    "alexscaves:candy_cane",
+    "alexscaves:geothermal_vent",
+    "alexscaves:geothermal_vent_medium",
+    "alexscaves:geothermal_vent_thin",
+    "alexscaves:guanostone_redstone_ore",
+    "alexscaves:mussel",
+    "alexscaves:primal_magma",
+    "alexscaves:sulfur_bud_large",
+    "alexscaves:sulfur_bud_medium",
+    "alexscaves:sulfur_bud_small",
+    "alexscaves:sulfur_cluster",
+    "alexscaves:tube_worm",
+    "alexscaves:acidic_radrock",
+    "alexscaves:amber_monolith",
+    "alexscaves:fissure_primal_magma",
+    "alexscaves:volcanic_core"
   ]
 }

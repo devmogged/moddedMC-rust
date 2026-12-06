@@ -1,4 +1,7 @@
-use moddedmc_api::{RegistrationError, Registry, block_physics::BlockPhysics, content::Content};
+use moddedmc_api::{
+    RegistrationError, Registry, block_light::BlockLight, block_physics::BlockPhysics,
+    content::Content,
+};
 
 use crate::galena::{Material, register_block, whole_block};
 
@@ -41,6 +44,7 @@ const ORES: [Ore; 2] = [
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
+    light: BlockLight,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     for ore in ORES {
@@ -57,5 +61,30 @@ pub(crate) fn register(
         content.set_block_entityless(registry, &id)?;
         physics.set_mining_experience(registry, &id, 0, ore.max_experience)?;
     }
-    Ok(())
+    const REDSTONE: &str = "alexscaves:guanostone_redstone_ore";
+    const TEMPLATE: &str = "minecraft:redstone_ore";
+    let variants = [false, true].map(|lit| {
+        let props = format!("lit={lit}");
+        whole_block("guanostone_redstone_ore", &format!("{TEMPLATE}[{props}]"))
+            .with_properties(props)
+    });
+    register_block(
+        content,
+        physics,
+        registry,
+        ("guanostone_redstone_ore", "Guanostone Redstone Ore"),
+        &variants,
+        None,
+        Material {
+            template: TEMPLATE,
+            hardness: 3.0,
+            blast_resistance: 3.0,
+            map_color: Some("stone"),
+            sound_from: "minecraft:basalt",
+            tool_required: true,
+        },
+    )?;
+    content.set_block_entityless(registry, REDSTONE)?;
+    physics.set_mining_experience(registry, REDSTONE, 1, 5)?;
+    light.set_emission(registry, &format!("{REDSTONE}[lit=true]"), 9)
 }

@@ -1,4 +1,7 @@
 {
   "replace": false,
-  "values": ["alexscaves:amber"]
+  "values": [
+    "alexscaves:amber",
+    "alexscaves:amber_monolith"
+  ]
 }

@@ -1,0 +1,387 @@
+use moddedmc_api::{
+    Pos, RegistrationError, Registry,
+    abi::{CollisionBox, UNLOADED_STATE},
+    block_light::BlockLight,
+    block_physics::{BlockPhysics, PistonReaction, StatePredicates},
+    content::{Content, NeighborShape, World, placement},
+    items,
+};
+
+use crate::{
+    CONTENT,
+    catalog::Food,
+    galena::{Material, Variant, register_block, whole_block},
+    neodymium::{FACES, relative},
+    primordial_plants::register_pot,
+};
+
+const VINE: &str = "alexscaves:archaic_vine";
+const VINE_PLANT: &str = "alexscaves:archaic_vine_plant";
+const SPONGE: &str = "alexscaves:ping_pong_sponge";
+const FLYTRAP: &str = "alexscaves:flytrap";
+const LICOROOT: &str = "alexscaves:licoroot_vine";
+const PLANT: Material = Material {
+    template: "minecraft:short_grass",
+    hardness: 0.0,
+    blast_resistance: 0.0,
+    map_color: Some("color_green"),
+    sound_from: "minecraft:vine",
+    tool_required: false,
+};
+
+pub(crate) fn register(
+    content: Content,
+    physics: BlockPhysics,
+    light: BlockLight,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let place = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let vine_head = (0..=25)
+        .map(|age| {
+            whole_block(
+                "archaic_vine",
+                &format!("minecraft:weeping_vines[age={age}]"),
+            )
+            .with_properties(format!("age={age}"))
+        })
+        .collect::<Vec<_>>();
+    let flytrap = [true, false].map(|open| {
+        whole_block(
+            if open {
+                "flytrap_open"
+            } else {
+                "flytrap_closed"
+            },
+            "minecraft:short_grass",
+        )
+        .with_properties(format!("open={open}"))
+    });
+    let sponge = [true, false].map(|top| {
+        whole_block(
+            if top {
+                "ping_pong_sponge_top"
+            } else {
+                "ping_pong_sponge"
+            },
+            "minecraft:tube_coral_fan[waterlogged=true]",
+        )
+        .with_properties(format!("top={top}"))
+    });
+    for (path, label, variants, material, shape) in [
+        (
+            "archaic_vine",
+            "Archaic Vine",
+            vine_head.as_slice(),
+            Material {
+                template: "minecraft:weeping_vines",
+                ..PLANT
+            },
+            bounds([4.0, 9.0, 4.0], [12.0, 16.0, 12.0]),
+        ),
+        (
+            "archaic_vine_plant",
+            "Archaic Vine Plant",
+            &[whole_block(
+                "archaic_vine_plant",
+                "minecraft:weeping_vines_plant",
+            )],
+            Material {
+                template: "minecraft:weeping_vines_plant",
+                ..PLANT
+            },
+            bounds([1.0, 0.0, 1.0], [15.0, 16.0, 15.0]),
+        ),
+        (
+            "flytrap",
+            "Flytrap",
+            flytrap.as_slice(),
+            Material {
+                map_color: Some("color_red"),
+                sound_from: "minecraft:hanging_roots",
+                ..PLANT
+            },
+            bounds([3.5, 0.0, 3.5], [12.5, 21.0, 12.5]),
+        ),
+        (
+            "ping_pong_sponge",
+            "Ping Pong Sponge",
+            sponge.as_slice(),
+            Material {
+                template: "minecraft:tube_coral_fan",
+                map_color: Some("snow"),
+                sound_from: "minecraft:seagrass",
+                ..PLANT
+            },
+            bounds([3.0, 0.0, 3.0], [13.0, 16.0, 13.0]),
+        ),
+    ] {
+        let id = format!("alexscaves:{path}");
+        register_block(
+            content,
+            physics,
+            registry,
+            (path, label),
+            variants,
+            None,
+            material,
+        )?;
+        content.set_block_entityless(registry, &id)?;
+        if id == VINE_PLANT {
+            content.set_block_itemless(registry, &id, Some(VINE))?;
+        } else {
+            place.set(
+                registry,
+                &id,
+                crate::native_place,
+                crate::can_replace,
+                id == SPONGE,
+            )?;
+        }
+        for variant in variants {
+            let key = if variant.properties.is_empty() {
+                id.clone()
+            } else {
+                format!("{id}[{}]", variant.properties)
+            };
+            let shape = if id == SPONGE && variant.properties == "top=false" {
+                bounds([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])
+            } else {
+                shape
+            };
+            content.set_state_shapes(registry, &key, &[], &[shape], None)?;
+        }
+    }
+    for top in [true, false] {
+        light.set_emission(registry, &format!("{SPONGE}[top={top}]"), 5)?;
+    }
+    // The host's potted-plant pairing accepts one state per pot.
+    let potted = [whole_block("potted_flytrap_open", "minecraft:potted_poppy")
+        .with_properties("open=true".to_owned())];
+    register_block(
+        content,
+        physics,
+        registry,
+        ("potted_flytrap", "Potted Flytrap"),
+        &potted,
+        None,
+        Material {
+            template: "minecraft:potted_poppy",
+            map_color: None,
+            ..PLANT
+        },
+    )?;
+    content.set_potted_plant(registry, "alexscaves:potted_flytrap", FLYTRAP)?;
+    register_pot(content, physics, registry, "underweed", "Underweed")?;
+
+    let mut variants = Vec::<Variant>::with_capacity(24);
+    for face in [1, 0, 2, 3, 4, 5] {
+        let (name, _, x, y) = FACES[face];
+        let (x, y) = if face == 3 { (90, 180) } else { (x, y) };
+        for end in [false, true] {
+            for wet in [false, true] {
+                let model = if end {
+                    "licoroot_vine_top"
+                } else {
+                    "licoroot_vine"
+                };
+                let physical = if wet {
+                    "minecraft:tube_coral_fan[waterlogged=true]"
+                } else {
+                    "minecraft:short_grass"
+                };
+                let mut variant = whole_block(model, physical)
+                    .with_properties(format!("end={end},facing={name},waterlogged={wet}"));
+                (variant.x, variant.y) = (x, y);
+                variants.push(variant);
+            }
+        }
+    }
+    register_block(
+        content,
+        physics,
+        registry,
+        ("licoroot_vine", "Licoroot Vine"),
+        &variants,
+        None,
+        Material {
+            map_color: Some("color_black"),
+            sound_from: "minecraft:crimson_planks",
+            ..PLANT
+        },
+    )?;
+    content.set_block_entityless(registry, LICOROOT)?;
+    place.set(
+        registry,
+        LICOROOT,
+        crate::native_place,
+        crate::can_replace,
+        true,
+    )?;
+    for variant in variants {
+        let key = format!("{LICOROOT}[{}]", variant.properties);
+        let vertical =
+            variant.properties.contains("facing=up") || variant.properties.contains("facing=down");
+        let shape = if vertical {
+            bounds([1.0, 0.0, 1.0], [15.0, 16.0, 15.0])
+        } else {
+            bounds([0.0, 1.0, 0.0], [16.0, 15.0, 16.0])
+        };
+        content.set_state_shapes(registry, &key, &[], &[shape], None)?;
+        place.set_water_fill(registry, &key, true)?;
+        physics.set_state_predicates(
+            registry,
+            &key,
+            StatePredicates {
+                piston: Some(PistonReaction::Destroy),
+                ..StatePredicates::default()
+            },
+        )?;
+    }
+    items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(
+            registry,
+            LICOROOT,
+            &Food(1, 0.1).defaults_with_effects(vec![crate::static_materials::consume_effect(
+                "minecraft:nausea",
+                200,
+                0.1,
+            )])?,
+        )
+}
+
+fn bounds(min: [f64; 3], max: [f64; 3]) -> CollisionBox {
+    CollisionBox {
+        min: min.map(|value| value / 16.0),
+        max: max.map(|value| value / 16.0),
+    }
+}
+
+fn describe(state: u32) -> Option<(String, String)> {
+    let state = CONTENT.get()?.describe_state(state)?;
+    Some(match state.split_once('[') {
+        Some((id, props)) => (id.to_owned(), props.trim_end_matches(']').to_owned()),
+        None => (state, String::new()),
+    })
+}
+
+fn block(world: World<'_>, pos: Pos) -> Option<(String, String)> {
+    let mut state = [UNLOADED_STATE];
+    world.read(&[pos], &mut state);
+    describe(state[0])
+}
+
+fn has_block(world: World<'_>, pos: Pos, id: &str) -> bool {
+    block(world, pos).is_some_and(|(block, _)| block == id)
+}
+
+fn face(props: &str) -> Option<usize> {
+    props.split(',').find_map(|prop| {
+        let facing = prop.strip_prefix("facing=")?;
+        FACES.iter().position(|&(name, ..)| name == facing)
+    })
+}
+
+fn licoroot_state(world: World<'_>, pos: Pos, facing: usize, wet: bool) -> Option<u32> {
+    let name = FACES.get(facing)?.0;
+    let end = !has_block(world, relative(pos, facing), LICOROOT);
+    CONTENT.get()?.state(&format!(
+        "{LICOROOT}[end={end},facing={name},waterlogged={wet}]"
+    ))
+}
+
+pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
+    let (id, _) = describe(context.hit.default_state)?;
+    let world = context.world;
+    let pos = context.hit.position;
+    let content = CONTENT.get()?;
+    let result = match id.as_str() {
+        SPONGE if context.hit.water_source => {
+            let top = !has_block(world, relative(pos, 1), SPONGE);
+            content.state(&format!("{SPONGE}[top={top}]"))
+        }
+        SPONGE => return Some(UNLOADED_STATE),
+        LICOROOT => licoroot_state(
+            world,
+            pos,
+            usize::from(context.hit.clicked_face),
+            context.hit.water_source,
+        ),
+        FLYTRAP | VINE => Some(context.hit.default_state),
+        _ => return None,
+    }?;
+    Some(if survives(world, pos, result) == Some(false) {
+        UNLOADED_STATE
+    } else {
+        result
+    })
+}
+
+pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    let (id, props) = describe(state)?;
+    Some(match id.as_str() {
+        FLYTRAP => block(world, relative(pos, 0))
+            .is_some_and(|(id, _)| crate::primordial_plants::bush_soil(&id)),
+        VINE | VINE_PLANT => {
+            let above = relative(pos, 1);
+            world.face_sturdy(above, 0)
+                || has_block(world, above, VINE_PLANT)
+                || has_block(world, above, VINE)
+        }
+        SPONGE => {
+            let below = relative(pos, 0);
+            has_block(world, below, SPONGE)
+                || (world.face_sturdy(below, 1)
+                    && !has_block(world, below, "minecraft:magma_block"))
+        }
+        LICOROOT => {
+            let facing = face(&props)?;
+            let backing = relative(pos, facing ^ 1);
+            world.face_sturdy(backing, facing as u8)
+                || block(world, backing)
+                    .is_some_and(|(id, props)| id == LICOROOT && face(&props) == Some(facing))
+        }
+        _ => return None,
+    })
+}
+
+pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
+    let (id, props) = describe(query.state)?;
+    let content = CONTENT.get()?;
+    let world = query.world;
+    let pos = query.position;
+    if survives(world, pos, query.state) == Some(false) {
+        return content.state(if id == SPONGE || props.contains("waterlogged=true") {
+            "minecraft:water[level=0]"
+        } else {
+            "minecraft:air"
+        });
+    }
+    match id.as_str() {
+        SPONGE if query.direction == 1 => {
+            let top = !has_block(world, relative(pos, 1), SPONGE);
+            content.state(&format!("{SPONGE}[top={top}]"))
+        }
+        VINE if query.direction == 0
+            && (has_block(world, relative(pos, 0), VINE)
+                || has_block(world, relative(pos, 0), VINE_PLANT)) =>
+        {
+            content.state(VINE_PLANT)
+        }
+        VINE_PLANT
+            if query.direction == 0
+                && !has_block(world, relative(pos, 0), VINE)
+                && !has_block(world, relative(pos, 0), VINE_PLANT) =>
+        {
+            content.state(&format!("{VINE}[age=0]"))
+        }
+        LICOROOT => licoroot_state(
+            world,
+            pos,
+            face(&props)?,
+            props.contains("waterlogged=true"),
+        ),
+        _ => None,
+    }
+    .filter(|&next| next != query.state)
+}

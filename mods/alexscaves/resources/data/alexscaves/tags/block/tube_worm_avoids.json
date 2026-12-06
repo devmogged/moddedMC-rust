@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "alexscaves:geothermal_vent",
+    "alexscaves:geothermal_vent_medium",
+    "alexscaves:geothermal_vent_thin"
+  ]
+}
