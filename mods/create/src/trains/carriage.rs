@@ -45,6 +45,8 @@ pub(super) struct Train {
     pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
+    #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
+    pub(super) fuel_ticks: u32,
     pub(super) carriages: Vec<Carriage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) schedule: Option<Schedule>,
@@ -70,6 +72,10 @@ pub(super) struct Carriage {
 struct CarriageFrame {
     center: [f64; 3],
     yaw: f32,
+}
+
+fn fuel_empty(ticks: &u32) -> bool {
+    *ticks == 0
 }
 
 impl Train {
@@ -203,6 +209,7 @@ impl Train {
             operator: None,
             name: super::train_names::default_component(),
             stopped_at: None,
+            fuel_ticks: 0,
             carriages,
             schedule: None,
         })
@@ -264,6 +271,7 @@ impl Train {
     pub(super) fn copy_position(&mut self, source: &Self) {
         self.stopped_at.clone_from(&source.stopped_at);
         self.schedule.clone_from(&source.schedule);
+        self.fuel_ticks = source.fuel_ticks;
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
@@ -583,7 +591,9 @@ fn wheel_pair(
 
 impl Carriage {
     pub(super) fn tick_docks(&mut self, world: World<'_>) -> bool {
-        if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty) {
+        if self.blocks.dock_actors.as_ref().is_some_and(Vec::is_empty)
+            && !crate::addon_contraption::has_movement(&mut self.blocks)
+        {
             return false;
         }
         let (transform, translation) = self.transform();

@@ -1,0 +1,92 @@
+# -Seed 20261126
+# Load a mounted fuel tank through matching ports, then retrieve the same lava after restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2921.5 282 2922.5
+await-cmd 20 ^Test passed$ && execute if loaded 2916 280 2916 if loaded 2926 285 2924
+cmd fill 2916 281 2916 2926 285 2924 minecraft:air
+cmd fill 2916 280 2916 2926 280 2924 minecraft:stone
+cmd recipe give tester railways:crafting/portable_fuel_interface
+await 6 Unlocked 1 recipe
+cmd loot spawn 2926 281 2924 loot railways:blocks/portable_fuel_interface
+await 6 Dropped 1 .*Portable Fuel Interface
+cmd setblock 2917 281 2919 create:creative_motor[facing=east]
+await-cmd 8 at 2917 281 2919 Speed=16\b && kinetics 2917 281 2919
+cmd kinetics 2917 281 2919 0
+await-cmd 8 at 2917 281 2919 Speed=0\b && kinetics 2917 281 2919
+cmd setblock 2918 281 2919 create:mechanical_bearing[facing=east]
+cmd setblock 2919 281 2919 railways:fuel_tank
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:portable_fuel_interface 2
+await 6 Replaced a slot on tester with \[Portable Fuel Interface\]
+bot look 90 0
+await 6 \[bot\] did: look 90 0
+bot place 2920 280 2919 up
+await-cmd 8 ^Test passed$ && execute if block 2920 281 2919 railways:portable_fuel_interface[facing=east]
+bot look -90 0
+await 6 \[bot\] did: look -90 0
+bot place 2922 280 2919 up
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2919 railways:portable_fuel_interface[facing=west]
+cmd gamemode creative tester
+cmd setblock 2922 281 2920 minecraft:comparator[facing=north]
+cmd setblock 2922 281 2921 minecraft:redstone_wire
+cmd setblock 2922 282 2919 minecraft:redstone_block
+cmd setblock 2924 281 2919 railways:fuel_tank
+await-cmd 8 ^Test passed$ && execute if block 2924 281 2919 railways:fuel_tank
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2924 281 2919 && fluidpipe 2924 281 2919
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+await 6 Replaced a slot on tester with \[Lava Bucket\]
+bot use 2924 281 2919 up
+await-cmd 8 Tank\(minecraft:lava 1000/8000 mB\) at 2924 281 2919 && fluidpipe 2924 281 2919
+cmd setblock 2923 281 2920 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 2924 281 2920 create:creative_motor[facing=west]
+await-cmd 8 at 2924 281 2920 Speed=-16\b && kinetics 2924 281 2920
+cmd setblock 2923 281 2919 create:mechanical_pump[facing=west,waterlogged=false]
+cmd kinetics 2924 281 2920 128
+await-cmd 8 at 2923 281 2919 Speed=-?128 && kinetics 2923 281 2919
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2919 281 2919 up
+wait 0.4
+bot use 2920 281 2919 up
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2920,y=281,z=2919.5,distance=..0.25]
+cmd kinetics 2917 281 2919 1
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 minecraft:air if block 2920 281 2919 minecraft:air
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2921 minecraft:redstone_wire[power=0]
+await-cmd 8 Tank\(minecraft:lava 1000/8000 mB\) at 2924 281 2919 && fluidpipe 2924 281 2919
+cmd setblock 2922 282 2919 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2921 minecraft:redstone_wire[power=15]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=2921.5,y=281.5,z=2919.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/portable_fuel_interface/middle_powered"}}}]
+await-cmd 12 Tank\(empty 0/8000 mB\) at 2924 281 2919 && fluidpipe 2924 281 2919
+cmd kinetics 2924 281 2920 0
+await-cmd 8 at 2924 281 2920 Speed=0\b && kinetics 2924 281 2920
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 minecraft:air
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2924 281 2919 && fluidpipe 2924 281 2919
+await-cmd 8 at 2924 281 2920 Speed=0\b && kinetics 2924 281 2920
+await-cmd 8 at 2917 281 2919 Speed=1\b && kinetics 2917 281 2919
+await-cmd 8 block data: 1000$ && data get block 2918 281 2919 Bearing.Contraption.Blocks.BlockList[].Data.TankContent.Fluid.amount
+cmd setblock 2922 282 2919 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2921 minecraft:redstone_wire[power=0]
+cmd setblock 2923 281 2919 create:mechanical_pump[facing=east,waterlogged=false]
+cmd kinetics 2924 281 2920 128
+await-cmd 8 at 2923 281 2919 Speed=-?128 && kinetics 2923 281 2919
+cmd setblock 2922 282 2919 minecraft:air
+await-cmd 12 Tank\(minecraft:lava 1000/8000 mB\) at 2924 281 2919 && fluidpipe 2924 281 2919
+cmd kinetics 2917 281 2919 0
+await-cmd 8 ^Test passed$ && execute if block 2919 281 2919 railways:fuel_tank if block 2920 281 2919 railways:portable_fuel_interface
+await-cmd 8 Tank\(empty 0/8000 mB\) at 2919 281 2919 && fluidpipe 2919 281 2919
+await-cmd 8 ^Test passed$ && execute if block 2922 281 2921 minecraft:redstone_wire[power=0]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=2921.5,y=281.5,z=2919.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/portable_fuel_interface/middle_powered"}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

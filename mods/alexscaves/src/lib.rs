@@ -45,6 +45,7 @@ mod primordial_plants;
 mod spire;
 mod static_materials;
 mod sweets;
+mod tesla_bulb;
 mod toxic_materials;
 mod vessels;
 mod wood_fixtures;
@@ -94,6 +95,7 @@ impl Mod for AlexsCaves {
         content.require_glass_render()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        tesla_bulb::require(content)?;
         mob_catalog::require()?;
         actor_catalog::require()?;
         vessels::require()?;
@@ -176,6 +178,7 @@ impl Mod for AlexsCaves {
         neodymium::register(content, physics, light, registry)?;
         magnetic_light::register(content, physics, light, registry)?;
         spire::register(content, physics, registry)?;
+        tesla_bulb::register(content, physics, light, registry)?;
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
@@ -212,6 +215,7 @@ impl Mod for AlexsCaves {
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
     magnet::tick(world, tick, events);
+    tesla_bulb::on_changes(world, events);
     discovery::tick(world);
 }
 
@@ -222,6 +226,8 @@ fn place(placement: Placement<'_>) -> Option<u32> {
         magnet::place(placement)
     } else if spire::handles_state(placement.state) {
         spire::place(placement)
+    } else if tesla_bulb::handles_state(placement.state) {
+        tesla_bulb::place(placement)
     } else {
         catalog::place_axis(&placement)
             .or_else(|| toxic_materials::place(&placement))
@@ -265,6 +271,7 @@ fn can_replace(placement: content::placement::Context<'_>) -> bool {
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     magnetic_light::survive(world, pos, state)
+        .or_else(|| tesla_bulb::survives(world, pos, state))
         .or_else(|| face_decor::survives(world, pos, state))
         .or_else(|| primordial_plants::survives(world, pos, state))
         .or_else(|| primordial_flora::survives(world, pos, state))
@@ -291,6 +298,7 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| candy_shapes::update_shape(&update))
         .or_else(|| face_decor::update_shape(&update))
         .or_else(|| magnetic_light::update(&update))
+        .or_else(|| tesla_bulb::update_shape(&update))
         .or_else(|| spire::update_shape(&update))
         .or_else(|| plants::update_shape(&update))
         .or_else(|| primordial_plants::update_shape(&update))

@@ -478,5 +478,8 @@
   "flywheels/turquoise": "railways:block/palettes/flywheel/turquoise/block",
   "flywheels/vermilion": "railways:block/palettes/flywheel/vermilion/block",
   "flywheels/white": "railways:block/palettes/flywheel/white/block",
-  "flywheels/yellow": "railways:block/palettes/flywheel/yellow/block"
+  "flywheels/yellow": "railways:block/palettes/flywheel/yellow/block",
+  "portable_fuel_interface/middle": "railways:block/portable_fuel_interface/block_middle",
+  "portable_fuel_interface/middle_powered": "railways:block/portable_fuel_interface/block_middle_powered",
+  "portable_fuel_interface/top": "railways:block/portable_fuel_interface/block_top"
 }

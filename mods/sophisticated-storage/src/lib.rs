@@ -135,6 +135,7 @@ impl Mod for SophisticatedStorage {
             wood::placed(event);
             double_chests::placed(event);
             storage_tool::placed(event);
+            tanks::placed(event);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -557,12 +558,19 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
-    let base_limit = stack_upgrades::base_limit(before, inventory.entity_data());
+    // A surviving chest half can still hold stacks sized by the former pair.
+    let base_limit = (before.family != Family::Chest)
+        .then(|| stack_upgrades::base_limit(before, inventory.entity_data()));
     drop_batches(world, origin, &inventory, base_limit);
     stack_upgrades::drop_installed(world, origin, before, &inventory);
 }
 
-fn drop_batches(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_limit: u32) {
+fn drop_batches(
+    world: World<'_>,
+    origin: [f64; 3],
+    inventory: &Inventory,
+    base_limit: Option<u32>,
+) {
     let Some(api) = API.get() else {
         return;
     };
@@ -570,7 +578,9 @@ fn drop_batches(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_
         let Some(info) = api.stacks.info(&template) else {
             continue;
         };
-        if count > stack_limit(base_limit, &template, info.max_count) || info.max_count == 0 {
+        if info.max_count == 0
+            || base_limit.is_some_and(|limit| count > stack_limit(limit, &template, info.max_count))
+        {
             moddedmc_api::error("sophisticated-storage: invalid stored item count");
             continue;
         }

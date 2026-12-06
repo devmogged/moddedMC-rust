@@ -5,8 +5,8 @@ use std::{
 };
 
 use moddedmc_api::{
-    RegistrationError, Registry,
-    content::{Content, World},
+    Pos, RegistrationError, Registry,
+    content::{self, BlockUpdate, Content, World},
     items::Item,
 };
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     carriage::Train,
     driving::{ACCELERATION, SIGNAL_CLEARANCE, TOP_SPEED, TURN_SPEED},
+    fuel,
     graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
     railway,
@@ -60,9 +61,15 @@ pub(super) struct Schedule {
     #[serde(default = "unknown_transit_times")]
     transit_times: [i32; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) flag: Option<([i32; 3], u32)>,
+    flag: Option<WhistleFlag>,
     #[serde(default)]
     pub(super) automatic: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(super) struct WhistleFlag {
+    pub(super) position: [i32; 3],
+    pub(super) state: u32,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -258,7 +265,7 @@ impl Schedule {
         })
     }
 
-    pub(super) fn one_shot(mut self, flag: Option<([i32; 3], u32)>) -> Self {
+    pub(super) fn one_shot(mut self, flag: Option<WhistleFlag>) -> Self {
         self.waiting = 10;
         self.cyclic = false;
         self.flag = flag;
@@ -267,9 +274,9 @@ impl Schedule {
     }
 
     pub(super) fn remove_flag(&mut self, world: World<'_>, content: Content) {
-        if let Some((position, state)) = self.flag
+        if let Some(flag) = self.flag
             && let Some(air) = content.state("minecraft:air")
-            && world.compare_state(pos(position), state, air)
+            && replace_flag(world, pos(flag.position), flag.state, air)
         {
             self.flag = None;
         }
@@ -366,6 +373,18 @@ impl Schedule {
             self.finished = true;
         }
     }
+}
+
+pub(super) fn replace_flag(world: World<'_>, position: Pos, expected: u32, state: u32) -> bool {
+    world.compare_transition(
+        BlockUpdate {
+            position,
+            state,
+            flags: content::UPDATE_ALL,
+        },
+        expected,
+        None,
+    )
 }
 
 fn station_point<'a>(
@@ -756,8 +775,8 @@ impl ScheduleRunner {
             }
             self.retry_at = time + RETRY_TICKS;
             let has_destination = match train.schedule.as_ref().and_then(|schedule| schedule.flag) {
-                Some((position, state)) => {
-                    state_at(world, pos(position)).is_none_or(|current| current == state)
+                Some(flag) => {
+                    state_at(world, pos(flag.position)).is_none_or(|current| current == flag.state)
                 }
                 None => station::can_schedule(world, content, &destination),
             };
@@ -827,20 +846,25 @@ impl ScheduleRunner {
             (left - SIGNAL_CLEARANCE).max(0.0)
         }
         .min(red);
-        let mut target =
-            if turn <= braking - TURN_SPEED.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
-                TURN_SPEED
+        let fuel_before = train.fuel_ticks;
+        let target = if stop <= braking {
+            0.0
+        } else {
+            fuel::burn(train, false);
+            let turning = fuel::speed_limit(train, true, TURN_SPEED);
+            if turn <= braking - turning.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
+                turning
             } else {
-                TOP_SPEED
-            };
-        if stop <= braking {
-            target = 0.0;
-        }
-        self.speed += (target - self.speed).clamp(-ACCELERATION, ACCELERATION);
+                fuel::speed_limit(train, false, TOP_SPEED)
+            }
+        };
+        let acceleration = fuel::acceleration(train, target > self.speed, ACCELERATION);
+        self.speed += (target - self.speed).clamp(-acceleration, acceleration);
+        let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);
         if step == 0.0 {
             self.speed = 0.0;
-            return (false, false);
+            return (fuel_changed, false);
         }
         // Keep the timetable running even with no player loading the carriage's chunk.
         let moved = train.advance(world, false, graph, step, 0.0, |edge, _| {
@@ -850,6 +874,6 @@ impl ScheduleRunner {
             self.speed = 0.0;
         }
         let changed = moved.is_some_and(|distance| distance > 0.0);
-        (changed, changed)
+        (changed || fuel_changed, changed)
     }
 }
