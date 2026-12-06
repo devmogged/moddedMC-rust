@@ -39,6 +39,7 @@ use moddedmc_api::{
         self, ActorKind, ActorPlayerTransaction, ActorPublication, Actors, Event, Phase, Spawn,
         StagedActorDebit, Transactions,
     },
+    player_actions::{self, PlayerActions},
     player_transactions::{self, ArchiveTransfers},
     projectile_world::{self, NamedProjectiles, ProjectileFactory},
     saved_data::{self, Key, SavedData},
@@ -77,6 +78,7 @@ static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new()
 struct Apis {
     content: Content,
     effects: Effects,
+    player_actions: PlayerActions,
     fluid: FluidGeometry,
     tags: Tags,
     interaction: Interaction,
@@ -242,6 +244,7 @@ impl Mod for SiegeWeapons {
         let _ = APIS.set(Apis {
             content,
             effects,
+            player_actions: player_actions::require()?,
             fluid: fluid_world::require_geometry()?,
             tags: tags::require()?,
             interaction,
@@ -408,6 +411,14 @@ impl Mod for SiegeWeapons {
         apis.interaction.on_item_use(registry, use_siege_item)?;
         apis.interaction
             .on_block_item_placed(registry, siege_table::placed)?;
+        apis.player_actions.add(
+            registry,
+            "siegeweapons:aim_preview",
+            "key.siegeweapons.aim_preview",
+            "key.keyboard.r",
+            player_actions::ACTION_PRESSED | player_actions::ACTION_HELD,
+            aim_preview,
+        )?;
         let _ = RUNTIME.set(Runtime {
             apis,
             actor_kind,
@@ -644,12 +655,11 @@ fn on_actor(event: Event<'_>) -> bool {
                             .map_or(position, |view| view.position);
                         let position_changed = position_changed || moved_position != position;
                         let position = moved_position;
-                        let launch_height = if machine.kind() == WeaponKind::Catapult {
-                            3.75
-                        } else {
-                            1.3
-                        };
-                        let origin = [position[0], position[1] + launch_height, position[2]];
+                        let origin = [
+                            position[0],
+                            position[1] + machine.launch_height(),
+                            position[2],
+                        ];
                         let was_ready = machine.ready_for_ammunition();
                         let before_weapon = machine.weapon.clone();
                         let before_cooldown = machine.cooldown;
@@ -1223,6 +1233,65 @@ fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {
 
 fn squared_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn aim_preview(world: World<'_>, player: Entity<'_>, _: &str, _: u8) {
+    let (Some(&runtime), Some(vehicle_id)) = (RUNTIME.get(), player.vehicle()) else {
+        return;
+    };
+    let Some((machine, mut point)) = runtime
+        .apis
+        .entities
+        .with_entity(world, vehicle_id, |actor| {
+            if actor.seat_occupant(0) != Some(player.id()) {
+                return None;
+            }
+            let data = runtime.apis.actors.data(actor)?;
+            let ActorData::Machine(machine) = serde_json::from_slice(&data).ok()? else {
+                return None;
+            };
+            if !machine.validate() || machine.health <= 0.0 {
+                return None;
+            }
+            Some((machine, actor.view()?.position))
+        })
+        .flatten()
+    else {
+        return;
+    };
+    let (mut velocity, gravity) = machine.aim_preview();
+    point[1] += machine.launch_height();
+    for tick in 0..48 {
+        let next = std::array::from_fn(|axis| point[axis] + velocity[axis]);
+        let contact = block_hit(world, point, next);
+        if contact.is_some_and(|contact| !contact.loaded) {
+            break;
+        }
+        let endpoint = contact.map_or(next, |contact| {
+            std::array::from_fn(|axis| point[axis] + velocity[axis] * contact.fraction)
+        });
+        if tick % 2 == 0 || contact.is_some() {
+            let _ = runtime.apis.effects.particles_with_options(
+                world,
+                "minecraft:dust",
+                endpoint,
+                [0.0; 3],
+                0.0,
+                1,
+                ParticleOption::Dust {
+                    rgb: [235, 50, 35],
+                    scale: 0.75,
+                },
+                Some(player.id()),
+            );
+        }
+        if contact.is_some() {
+            break;
+        }
+        point = next;
+        velocity = velocity.map(|axis| axis * 0.99);
+        velocity[1] -= gravity;
+    }
 }
 
 fn horse_gallop_due(speed: f32, age: i32) -> bool {

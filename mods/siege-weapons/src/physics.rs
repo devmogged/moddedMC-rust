@@ -718,12 +718,7 @@ impl Machine {
                             origin,
                             self.yaw,
                             self.pitch,
-                            f64::from(
-                                CATAPULT_MIN_SPEED as f32
-                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED) as f32
-                                        * *range
-                                        * 0.01,
-                            ),
+                            catapult_speed(*range),
                         )
                     });
                 }
@@ -1358,15 +1353,7 @@ fn pending_ignition_keeps_its_radius_and_cursor_across_restore() {
     assert!(!restored.validate());
 }
 
-fn make_shots(
-    ammunition: Ammunition,
-    owner: [u8; 16],
-    team_owner: [u8; 16],
-    origin: [f64; 3],
-    yaw: f32,
-    pitch: f32,
-    speed: f64,
-) -> Vec<Shot> {
+fn aim_vector(ammunition: Ammunition, yaw: f32, pitch: f32) -> [f64; 3] {
     let yaw = f64::from(yaw).to_radians();
     let pitch = f64::from(pitch).to_radians();
     let vertical_offset = if ammunition == Ammunition::BallistaBolt {
@@ -1388,6 +1375,45 @@ fn make_shots(
             *component /= magnitude;
         }
     }
+    base
+}
+
+fn catapult_speed(range: f32) -> f64 {
+    f64::from(
+        CATAPULT_MIN_SPEED as f32 + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED) as f32 * range * 0.01,
+    )
+}
+
+impl Machine {
+    pub fn launch_height(&self) -> f64 {
+        match self.weapon {
+            Weapon::Catapult { .. } => 3.75,
+            Weapon::Ballista { .. } => 1.3,
+        }
+    }
+
+    pub fn aim_preview(&self) -> ([f64; 3], f64) {
+        let (ammo, speed, gravity) = match self.weapon {
+            Weapon::Catapult { range, .. } => (Ammunition::Cobble, catapult_speed(range), 0.06),
+            Weapon::Ballista { .. } => (Ammunition::BallistaBolt, BALLISTA_SPEED, 0.05),
+        };
+        (
+            aim_vector(ammo, self.yaw, self.pitch).map(|axis| axis * speed),
+            gravity,
+        )
+    }
+}
+
+fn make_shots(
+    ammunition: Ammunition,
+    owner: [u8; 16],
+    team_owner: [u8; 16],
+    origin: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    speed: f64,
+) -> Vec<Shot> {
+    let base = aim_vector(ammunition, yaw, pitch);
     let count = ammunition.pellets();
     (0..count)
         .map(|index| {
