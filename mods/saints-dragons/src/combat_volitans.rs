@@ -1485,6 +1485,9 @@ fn ground_at(
     ))
 }
 
+// VolitansBurrowAbility uses ordinary, non-forced server particle delivery.
+const BURROW_DUST_RANGE: f32 = 32.0;
+
 fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], delta: [f64; 3]) {
     let (Some(e), Some((center, state))) = (EFFECTS.get(), burrow_ground(world, mob, p)) else {
         return;
@@ -1514,19 +1517,17 @@ fn burrow_movement_particles(world: World<'_>, mob: Entity<'_>, p: [f64; 3], del
             None,
         );
     }
-    // Custom dragon dust is represented by a vanilla cloud until its renderer is ported.
-    e.particles(
+    crate::particles::dragon_dust(
         world,
-        "minecraft:cloud",
         add(center, [0.0, 0.08, 0.0]),
         [2.1, 0.12, 2.1],
         0.03,
         8,
+        BURROW_DUST_RANGE,
     );
 }
 
 /// Released exit dust column, radial block debris/trails, and late dust ring.
-/// The custom dragon dust is represented by vanilla cloud, as for movement dust.
 fn burrow_exit_particles(
     late: bool,
     mut random: impl FnMut() -> f64,
@@ -1608,7 +1609,7 @@ fn emit_burrow_exit(world: World<'_>, mob: Entity<'_>, p: [f64; 3], late: bool) 
                     None,
                 );
             } else {
-                e.particles(world, "minecraft:cloud", at, velocity, 1.0, 0);
+                crate::particles::dragon_dust(world, at, velocity, 1.0, 0, BURROW_DUST_RANGE);
             }
         },
     );
@@ -5224,6 +5225,10 @@ mod tests {
         assert_eq!(debris.len(), 216);
         assert_eq!(dust.first().unwrap().0[1], 0.0);
         assert_eq!(dust.last().unwrap().0[1], 6.0);
+        assert!(
+            dust.iter()
+                .all(|(_, velocity)| (0.32..=0.5).contains(&velocity[1]))
+        );
         assert!(debris[..120].iter().all(|(p, _)| p[0].hypot(p[2]) <= 2.8));
         assert!(debris[120..].iter().all(|(p, _)| p[0].hypot(p[2]) > 2.8));
         dust.clear();
@@ -5237,6 +5242,10 @@ mod tests {
         );
         assert_eq!(dust.len(), 42);
         assert!(dust.iter().all(|(p, _)| p[0].hypot(p[2]) <= 4.2));
+        assert!(
+            dust.iter()
+                .all(|(_, velocity)| (0.04..=0.16).contains(&velocity[1]))
+        );
     }
     #[test]
     fn dual_key_thresholds_match_release() {

@@ -6,6 +6,11 @@ height. Combat pursuit still uses a swim route. Java: `IvySwimGoal.java` and
 `AsyncSwimController.java`. Focused tests cover surface height, arrival and
 speed easing. In-game verification remains pending.
 
+Volitans burrow movement and both exit dust bursts use the released Dragon
+Dust particle with the original asset pack. Asset-free packs retain vanilla
+clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the
+exit particle counts, placement and motion. In-game verification remains pending.
+
 Dragon combat retains a player source and redirects to its outermost living
 mount through the passenger chain, refreshing when the player changes mounts
 or dismounts. Both source and mount must be valid enemies
