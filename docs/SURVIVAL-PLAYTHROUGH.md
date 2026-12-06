@@ -1,10 +1,12 @@
 # Survival progression checks
 
-Run from the repository root in PowerShell with Java 25 or later on PATH and an official Java 26.3 server bundler. Build the native mods listed in [the BUJA manifest](../packs/buja/pack.toml) into one directory. The shared `.wt/server.ps1` provides the server and bot binaries. Use a debug `pack-dev` build with the engine changes under test when validating an engine branch.
+Run from the repository root in PowerShell with Java 25 or later on PATH and an official Java 26.3 server bundler. Build the native mods listed in [the BUJA manifest](../packs/buja/pack.toml) into one directory. The shared `.wt/server.ps1` provides the server and bot binaries. Build `moddedmc-harness` with `--profile pack` through `.wt/build.ps1`. Use the same profile for a server build that includes local engine changes.
 
 ```powershell
-$binaries = 'N:\mmc-target\sol-survival\debug'
-./scripts/survival-playthrough.ps1 -Harness "$binaries/moddedmc-harness.exe" -Subject "$binaries/pack-dev.exe" -Bot "$binaries/moddedmc-bot.exe" -ServerJar 'D:/minecraft/26.3/server.jar' -Mods 'cache/buja/mods' -Client
+$binaries = & 'N:\git repos\moddedMC-rust\.wt\server.ps1'
+$harness = 'N:\mmc-target\sol-survival\pack\moddedmc-harness.exe'
+$env:MMC_CLIENT_WAIT = 'block'
+./scripts/survival-playthrough.ps1 -Harness $harness -Subject "$binaries/pack-dev.exe" -Bot "$binaries/moddedmc-bot.exe" -ServerJar 'D:/minecraft/26.3/server.jar' -Mods 'cache/buja/mods' -Client
 ```
 
 `-Mods` stages `.mmc` files on the subject. `pack-smoke` and `journey` verify their registration on each boot. Omit `-Mods` for a vanilla-mechanics baseline. Use `-Stage journey` to run the connected scenario by itself. `-Client` runs companion checks for the selected crafting, enchanting, End entry and dragon victory stages. Use `-RestartPort` and `-ClientPort` to reserve distinct game ports and their adjacent resource-pack ports for concurrent runs. `-KeepWorlds` preserves the headless world directories for investigation. Reports, fixture logs and input SHA-256 hashes are written under `run/survival-playthrough/`.
