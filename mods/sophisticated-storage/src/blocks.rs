@@ -1,5 +1,6 @@
 use moddedmc_api::{
-    RegistrationError, Registry, block_physics,
+    RegistrationError, Registry,
+    block_physics::{self, StatePredicates},
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
 };
 
@@ -191,7 +192,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
                 .collect(),
         };
-        let variants: Vec<_> = match storage.family {
+        let mut variants: Vec<_> = match storage.family {
             Family::Shulker => shulkers::COLORS
                 .iter()
                 .flat_map(|color| {
@@ -224,6 +225,30 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
                 .collect(),
         };
+        if storage.family == Family::Barrel {
+            variants.extend(
+                std::iter::once(None)
+                    .chain(wood::TYPES.iter().copied().map(Some))
+                    .flat_map(|wood| {
+                        definitions.iter().map(move |(properties, physical, x, y)| {
+                            let properties = match wood {
+                                Some(wood) => format!("{properties},flat_top=true,wood={wood}"),
+                                None => format!("{properties},flat_top=true"),
+                            };
+                            (
+                                properties,
+                                physical.clone(),
+                                format!(
+                                    "sophisticatedstorage:block/{}_flat_barrel",
+                                    wood.unwrap_or("spruce")
+                                ),
+                                *x,
+                                *y,
+                            )
+                        })
+                    }),
+            );
+        }
         let mut states: Vec<_> = definitions
             .iter()
             .map(|(properties, physical, x, y)| State {
@@ -262,6 +287,18 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(place),
         )?;
+        if storage.family == Family::Barrel {
+            for state in &states {
+                physics.set_state_predicates(
+                    reg,
+                    &format!("{}[{}]", storage.id, state.properties),
+                    StatePredicates {
+                        conductor: Some(state.properties.contains("flat_top=true")),
+                        ..StatePredicates::default()
+                    },
+                )?;
+            }
+        }
         content.set_block_material(
             reg,
             storage.id,
