@@ -6071,6 +6071,41 @@ pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 /// Durable held-stack and registered mob state exchange with optional item return.
 pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
 
+pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";
+
+#[repr(C)]
+pub struct JournaledMobSpawn {
+    pub uuid: [u8; 16],
+    pub kind: Str,
+    pub position: Vec3,
+    pub state: Str,
+    pub name: Str,
+}
+
+#[repr(C)]
+pub struct MobReplacementV1 {
+    pub size: usize,
+    pub replace: unsafe extern "C" fn(
+        world: WorldRef,
+        source: EntityRef,
+        source_snapshot: Str,
+        spawn: *const JournaledMobSpawn,
+        release_job_site: bool,
+        player: EntityRef,
+        hand: StackRef,
+        expected_hand: Str,
+        replacement_hand: Str,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(JournaledMobSpawn, kind) == 16);
+    assert!(size_of::<JournaledMobSpawn>() == 88);
+    assert!(std::mem::offset_of!(MobReplacementV1, replace) == 8);
+    assert!(size_of::<MobReplacementV1>() == 16);
+};
+
 #[repr(C)]
 pub struct MobHandTransactionV1 {
     pub size: usize,

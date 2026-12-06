@@ -32,6 +32,7 @@ use uuid::Uuid;
 
 pub mod custody;
 pub mod managed_mob;
+pub mod mob_replacement;
 
 #[derive(Clone, Copy)]
 pub enum PickupHook {
@@ -3118,20 +3119,21 @@ enum PayloadKind<'a> {
     Actor,
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
+    RemoveRoot(&'a NbtCompound),
 }
 
 impl PayloadKind<'_> {
     const fn keys(self) -> (&'static str, &'static str) {
         match self {
             Self::Actor => ("native_actor", "native_actor_data"),
-            Self::Mob | Self::ManagedMob(_) => ("mob", "state"),
+            Self::Mob | Self::ManagedMob(_) | Self::RemoveRoot(_) => ("mob", "state"),
         }
     }
 
     const fn registered_kind(self) -> Option<&'static str> {
         match self {
             Self::ManagedMob(admission) => Some(admission.kind),
-            Self::Actor | Self::Mob => None,
+            Self::Actor | Self::Mob | Self::RemoveRoot(_) => None,
         }
     }
 }
@@ -3144,6 +3146,9 @@ fn actor_matches(
     payload: Option<&(NbtTag, NbtTag)>,
     edits: &[DataEdit],
 ) -> bool {
+    if matches!(kind, PayloadKind::RemoveRoot(_)) {
+        return payload.is_none() && edits.is_empty();
+    }
     actor_matches_payload(saved, kind.keys(), kind.registered_kind(), payload, edits)
 }
 
@@ -3505,22 +3510,31 @@ fn durable_actor_compare(
     )?;
     let mut replacement = saved.clone();
     commit_actor(&mut replacement, kind, payload, edits);
-    let after_record = actor_record_after(&record, &saved, &replacement)?;
-    // A changed managed inventory must have a changed backing record; an
-    // actor no-op cannot acknowledge a menu transfer on its own.
-    if external.is_some() && record == after_record {
-        return None;
-    }
     let dimension = menu_checkpoint::dimension_key(world)?;
     let path = saved_data::world_save_path(world);
     let mut transfer = Transfer {
         id: Uuid::new_v4(),
         edits: Vec::new(),
     };
-    if record != after_record {
-        transfer
-            .edits
-            .push(actor_entity_edit(&dimension, &record, &after_record)?);
+    if let PayloadKind::RemoveRoot(expected) = kind {
+        if *expected != record || record.get("Passengers").is_some() {
+            return None;
+        }
+        transfer.edits.push(TransferEdit {
+            target: Target::Entity(id),
+            before: Some(entity::encode(&dimension, id, &record)?),
+            after: None,
+        });
+    } else {
+        let after_record = actor_record_after(&record, &saved, &replacement)?;
+        // A changed managed inventory needs a changed backing record.
+        if record != after_record {
+            transfer
+                .edits
+                .push(actor_entity_edit(&dimension, &record, &after_record)?);
+        } else if external.is_some() {
+            return None;
+        }
     }
     let external_call = external.is_some();
     let (checkpoint, metadata) =
@@ -3559,7 +3573,13 @@ fn durable_actor_compare(
         if external_call {
             saved_data::acknowledge_external_checkpoint();
         }
-        *saved = replacement;
+        if matches!(kind, PayloadKind::RemoveRoot(_)) {
+            actor
+                .removed
+                .store(true, std::sync::atomic::Ordering::Release);
+        } else {
+            *saved = replacement;
+        }
         if let Some(prepared) = prepared {
             prepared.commit(slots);
         }
@@ -3606,7 +3626,10 @@ fn durable_actor_compare(
             transfer: &transfer,
             inner: &mut storage,
         };
-        if matches!(kind, PayloadKind::ManagedMob(_)) {
+        if matches!(
+            kind,
+            PayloadKind::ManagedMob(_) | PayloadKind::RemoveRoot(_)
+        ) {
             // The archive, when present, was planned from the same live
             // snapshot as the mob. The journal flush also persists that edit.
             match saved_data::commit_transfer(&path, &transfer, &mut storage) {

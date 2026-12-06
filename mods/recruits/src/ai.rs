@@ -429,6 +429,41 @@ fn navigation_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     mounted_position(world, mob).or_else(|| mob.view().map(|view| view.position))
 }
 
+fn cavalry_mount_kind(
+    class: Class,
+    desert: bool,
+    draw: impl FnOnce(i32) -> Option<i32>,
+) -> &'static str {
+    let chance = if class == Class::Horseman { 2 } else { 3 };
+    if desert && draw(chance) == Some(0) {
+        "minecraft:camel"
+    } else {
+        "minecraft:horse"
+    }
+}
+
+fn desert_cavalry(world: World<'_>, state: &Recruit) -> bool {
+    if let Some(villager) = state.original_villager.as_deref()
+        && let Ok(snapshot) = fastnbt::from_bytes::<fastnbt::Value>(villager)
+        && let fastnbt::Value::Compound(fields) = snapshot
+        && let Some(fastnbt::Value::Compound(data)) = fields.get("VillagerData")
+        && let Some(fastnbt::Value::String(kind)) = data.get("type")
+    {
+        return matches!(kind.as_str(), "minecraft:desert" | "desert");
+    }
+    let [x, y, z] = state.anchor.map(|value| value.floor() as i32);
+    let pos = Pos { x, y, z };
+    [
+        "minecraft:desert",
+        "minecraft:eroded_badlands",
+        "#c:is_desert",
+    ]
+    .into_iter()
+    .any(|biome| world.in_biome(pos, biome) == Some(true))
+        || (world.in_biome(pos, "#c:is_sandy") == Some(true)
+            && world.in_biome(pos, "#c:is_wet_overworld") == Some(false))
+}
+
 // HorsemanEntity and NomadEntity provision their mount once. The saved flag
 // survives both deliberate dismounts and loss of a horse.
 fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -462,7 +497,10 @@ fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             let Some(view) = mob.view() else {
                 return false;
             };
-            let Some(id) = mobs.spawn(world, "minecraft:horse", view.position) else {
+            let kind = cavalry_mount_kind(state.class, desert_cavalry(world, state), |limit| {
+                world.random_int(limit)
+            });
+            let Some(id) = mobs.spawn(world, kind, view.position) else {
                 return false;
             };
             let prepared = entities
@@ -1811,6 +1849,18 @@ fn clear_cavalry_charge(id: i32) {
     }
 }
 
+fn cavalry_can_charge(world: World<'_>, enemy: [f64; 3]) -> bool {
+    let [x, y, z] = enemy.map(|value| value.floor() as i32);
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let mut state = [0];
+    world.read(&[Pos { x, y, z }], &mut state)
+        && ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+            .into_iter()
+            .any(|air| content.state(air) == Some(state[0]))
+}
+
 fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     let dx = enemy[0] - position[0];
     let dz = enemy[2] - position[2];
@@ -1820,7 +1870,11 @@ fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     } else {
         (1., 0.)
     };
-    [enemy[0] + dx * 10., position[1], enemy[2] + dz * 10.]
+    [
+        (enemy[0] + dx * 10.).trunc(),
+        position[1],
+        (enemy[2] + dz * 10.).trunc(),
+    ]
 }
 
 fn cavalry_retreat(id: i32, target: i32, position: [f64; 3], now: u64) -> Option<[f64; 3]> {
@@ -1845,7 +1899,7 @@ fn nomad_circle(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     } else {
         (1., 0.)
     };
-    [enemy[0] - dz * 20., position[1], enemy[2] + dx * 20.]
+    [enemy[0] - dz * 20., enemy[1], enemy[2] + dx * 20.]
 }
 
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1903,7 +1957,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         None
     };
     let mounted_nomad = state.class == Class::Nomad && mount_pos.is_some();
-    let charge_position = mount_pos.filter(|_| state.class == Class::Horseman);
+    let charge_position = mount_pos.filter(|_| {
+        state.class == Class::Horseman
+            && state.order == Order::Wander
+            && state.move_target.is_none()
+            && state.upkeep.as_ref().is_none_or(|upkeep| !upkeep.forced)
+            && cavalry_can_charge(world, enemy)
+    });
     let ranged_attack = state.is_ranged_weapon()
         && (mounted_nomad || distance >= crate::ranged::STOP_RANGE)
         && distance * distance < crate::ranged::ABANDON_SQUARED;
@@ -1948,8 +2008,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     if state.order == Order::Wander
                         && let Some(position) = mount_pos
                     {
-                        if tick_count().is_multiple_of(5) || !ai.navigating(mob) {
-                            let _ = ai.walk_to(mob, nomad_circle(position, enemy), 1.);
+                        let destination = nomad_circle(position, enemy);
+                        if distance_squared(position, destination) > 3.
+                            && (tick_count().is_multiple_of(5) || !ai.navigating(mob))
+                        {
+                            let _ = ai.walk_to(mob, destination, 1.);
                         }
                     } else if matches!(state.order, Order::Follow | Order::Protect) {
                         if follow(goal_phase::CAN_START, world, mob, state)
@@ -3372,5 +3435,41 @@ mod tests {
             assert!(near(home, target, 9.));
             assert_eq!(target[1], home[1]);
         }
+    }
+}
+
+#[cfg(test)]
+mod cavalry_tests {
+    use super::*;
+
+    #[test]
+    fn desert_cavalry_rolls_the_source_mount_odds() {
+        assert_eq!(
+            cavalry_mount_kind(Class::Horseman, true, |bound| {
+                assert_eq!(bound, 2);
+                Some(0)
+            }),
+            "minecraft:camel"
+        );
+        assert_eq!(
+            cavalry_mount_kind(Class::Nomad, true, |bound| {
+                assert_eq!(bound, 3);
+                Some(2)
+            }),
+            "minecraft:horse"
+        );
+        assert_eq!(
+            cavalry_mount_kind(Class::Nomad, false, |_| panic!("no desert roll")),
+            "minecraft:horse"
+        );
+    }
+
+    #[test]
+    fn mounted_paths_use_release_geometry() {
+        assert_eq!(
+            cavalry_exit([-7.5, 65., 2.], [-3.5, 65., 2.]),
+            [6., 65., 2.]
+        );
+        assert_eq!(nomad_circle([0., 64., 0.], [10., 68., 0.]), [10., 68., 20.]);
     }
 }

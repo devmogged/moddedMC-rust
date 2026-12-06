@@ -2354,12 +2354,21 @@ pub fn create(
     world: &Arc<World>,
     position: Vector3<f64>,
 ) -> Option<Arc<dyn EntityBase>> {
+    create_with_uuid(kind, world, position, Uuid::new_v4())
+}
+
+pub(crate) fn create_with_uuid(
+    kind: &str,
+    world: &Arc<World>,
+    position: Vector3<f64>,
+    uuid: Uuid,
+) -> Option<Arc<dyn EntityBase>> {
     let types = types();
     let registered = types.get(kind);
     let carrier = registered
         .map(|mob| mob.carrier)
         .or_else(|| vanilla(kind))?;
-    let mob = from_type(carrier, position, world, Uuid::new_v4());
+    let mob = from_type(carrier, position, world, uuid);
     mob.get_mob()?;
     if let Some(registered) = registered {
         let entity = mob.get_entity();

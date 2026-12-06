@@ -1,0 +1,53 @@
+# Force a process exit after the combined villager, payment and ledger decision,
+# before publication. Recovery must show one recruit, no source villager and
+# the exact unspent emerald balance on two consecutive admissions.
+mods target\mods\recruits.mmc
+start-crash host_after_transfer_commit
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1032 1032
+wait 2
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1032 108 1032 minecraft:air
+cmd fill 1020 100 1020 1032 100 1032 minecraft:stone
+cmd setblock 1027 101 1025 recruits:recruit_block
+botstart alice
+wait 3
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd summon minecraft:villager 1025.5 101 1025.5 {NoAI:1b,Age:0,Tags:["conscription_original"],CustomName:'{"text":"OriginalConscriptionVillager"}',VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Xp:40,Inventory:[{id:"minecraft:bread",count:3}]}
+wait 1
+cmd execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] Xp
+await 3 has the following entity data: 40
+cmd item replace entity alice hotbar.0 with minecraft:emerald 7
+wait 1
+bot hotbar 0
+bot use 1027 101 1025
+await-crash 20
+expect injected process termination at host_after_transfer_commit
+start
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot expect slot 36 minecraft:emerald 3
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 3
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd execute unless entity @e[tag=conscription_original]
+await 10 ^Test passed
+bot quit
+stop
+start
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot expect slot 36 minecraft:emerald 3
+await 10 \[bot\] did: expect slot 36 minecraft:emerald 3
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+cmd execute unless entity @e[tag=conscription_original]
+await 10 ^Test passed
+bot quit
+stop

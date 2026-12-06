@@ -210,13 +210,11 @@ pub(crate) fn forget(world: World<'_>, mob: Entity<'_>) {
 /// Hold the population admission guard across the journal decision.
 pub(crate) fn commit_hire(
     world: World<'_>,
-    mob: Entity<'_>,
+    mob: Uuid,
     owner: Uuid,
     commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
 ) -> bool {
-    let Some(mob) = MOBS.get().and_then(|mobs| mobs.uuid(mob)).map(id) else {
-        return false;
-    };
+    let mob = id(mob);
     let (Some(data), Some(&key), Ok(mut observed)) = (DATA.get(), KEY.get(), OBSERVED.lock())
     else {
         return false;

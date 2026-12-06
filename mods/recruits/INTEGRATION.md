@@ -100,9 +100,11 @@ cost is 64 and its initial equipment follows the shieldman table.
 
 - Cavalry: `HorsemanEntity.java:118-166` and `NomadEntity.java:117-166`
   provision a saddled mount once and remember its UUID. The port provisions
-  a native tamed and saddled horse and steers its ground navigation. Desert
-  camel selection, exact mounted combat movement and siege-weapon controls
-  remain incomplete. SiegeEngineer uses external `siegeweapons` controllers.
+  a native tamed and saddled horse or desert camel and steers its ground
+  navigation. Desert horsemen choose camels one time in two and nomads one
+  time in three. Wander-mode charges require clear space at the target,
+  and nomad circles use the target's elevation. Charge knockback, leaf
+  clearing and the external siege-weapon controllers remain open.
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,

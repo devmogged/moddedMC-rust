@@ -2353,6 +2353,20 @@ unsafe extern "C" fn compare_mob_hand(
     )
 }
 
+pub(crate) fn replacement_hand(
+    player: &Player,
+    world: &World,
+    stack: abi::StackRef,
+) -> Option<TransactionHand> {
+    let TransactionAccess::Block(hand) = transaction_hand(player).ok()? else {
+        return None;
+    };
+    (ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, world)
+        && !hand.committed())
+    .then_some(hand)
+}
+
 fn matching_entity_hand(
     player: &Player,
     world: &World,

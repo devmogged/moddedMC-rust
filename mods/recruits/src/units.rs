@@ -13,6 +13,7 @@ use moddedmc_api::{
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::{self, BlockUseResult, MobHandTransaction, UseBlock, UseMob, UseResult},
+    mob_replacement::{self, MobReplacement},
     mobs::{self, MobStorage},
     native_entity::PayloadEdit,
     player_transactions::StackEdit,
@@ -416,12 +417,14 @@ type Nbt = HashMap<String, Value>;
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static MOB_REPLACEMENT: OnceLock<MobReplacement> = OnceLock::new();
 static MOB_HAND: OnceLock<MobHandTransaction> = OnceLock::new();
 static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
     let _ = MOB_HAND.set(interaction::require_mob_hand_transaction()?);
+    let _ = MOB_REPLACEMENT.set(mob_replacement::require()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
     stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -1373,15 +1376,12 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         notify(Some(player), "Recruit limit reached");
         return BlockUseResult::Success;
     }
-    if !convert_villager(ctx.world, class, owner, source_id, source, None) {
+    if !journal_worksite_hire(ctx, player, class, owner, source_id, &source, price) {
         notify(
             Some(player),
             "Recruit conversion failed; villager unchanged",
         );
         return BlockUseResult::Fail;
-    }
-    if !ctx.creative && price != 0 {
-        ctx.stack.shrink(price);
     }
     notify(
         Some(player),
@@ -1391,6 +1391,86 @@ pub fn used_worksite(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         ),
     );
     BlockUseResult::Success
+}
+
+fn journal_worksite_hire(
+    ctx: &mut UseBlock<'_>,
+    player: Entity<'_>,
+    class: Class,
+    owner: [u8; 16],
+    source_id: i32,
+    snapshot: &[u8],
+    price: u32,
+) -> bool {
+    let (Some(entities), Some(replacement)) = (ENTITIES.get(), MOB_REPLACEMENT.get()) else {
+        return false;
+    };
+    let Some(uuid) = publication_uuid(ctx.world) else {
+        return false;
+    };
+    let payment = if ctx.creative || price == 0 {
+        None
+    } else {
+        let Some(hand) = ctx.stack.read() else {
+            return false;
+        };
+        let Some(after) = reduced_stack(&hand, ctx.stack.count(), price) else {
+            return false;
+        };
+        Some((hand, after))
+    };
+    let world = ctx.world;
+    entities
+        .with_entity(world, source_id, |villager| {
+            let Some(view) = villager.view() else {
+                return false;
+            };
+            let position = view.position;
+            let name = inherited_villager_name(snapshot, || villager.display_name());
+            let mut state = Recruit::new_in_world(class, position, world);
+            state.original_villager = Some(snapshot.to_vec());
+            if !state.hire(owner, position) {
+                return false;
+            }
+            state.group = Some(owner);
+            crate::unit_counts::commit_hire(world, uuid, owner, |archive| {
+                replacement.replace_villager(
+                    world,
+                    villager,
+                    snapshot,
+                    mob_replacement::Spawn {
+                        uuid,
+                        kind: class.profile().id,
+                        position,
+                        state: &state.encode(),
+                        name: name.as_deref(),
+                    },
+                    crate::config::release_job_site(),
+                    payment.as_ref().map(|(expected, replacement)| {
+                        (
+                            player,
+                            &mut ctx.stack,
+                            StackEdit {
+                                expected,
+                                replacement,
+                            },
+                        )
+                    }),
+                    archive,
+                )
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn publication_uuid(world: World<'_>) -> Option<[u8; 16]> {
+    let mut uuid = [0; 16];
+    for pair in uuid.chunks_exact_mut(2) {
+        pair.copy_from_slice(&u16::try_from(world.random_int(65536)?).ok()?.to_be_bytes());
+    }
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    Some(uuid)
 }
 
 pub(crate) fn convert_villager(
@@ -1823,7 +1903,10 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         if !mobs.make_persistent(mob) {
             return UseResult::Fail;
         }
-        let hired = crate::unit_counts::commit_hire(ctx.world, mob, uuid, |archive| {
+        let Some(recruit_uuid) = mobs.uuid(mob) else {
+            return UseResult::Fail;
+        };
+        let hired = crate::unit_counts::commit_hire(ctx.world, recruit_uuid, uuid, |archive| {
             commit_hand(ctx, &expected, &state, cost, None, archive)
         });
         if !hired {

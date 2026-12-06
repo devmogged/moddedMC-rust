@@ -501,7 +501,7 @@ impl DropPlan {
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
         if self.record.get_string("id") != Some("minecraft:item") {
-            return false;
+            return expected.is_none() && self.is_registered_mob_record();
         }
         let Some(item) = self.record.get_compound("Item") else {
             return false;
@@ -516,6 +516,29 @@ impl DropPlan {
                         .to_nbt()
                         .is_some_and(|nbt| Nbt::from(nbt).write_canonical() == bytes)
             })
+    }
+
+    // Recovery validates the serialized contract without a loaded provider.
+    fn is_registered_mob_record(&self) -> bool {
+        let valid_carrier = self
+            .record
+            .get_string("id")
+            .and_then(|id| id.strip_prefix("minecraft:"))
+            .and_then(pumpkin_data::entity::EntityType::from_name)
+            .is_some();
+        valid_carrier
+            && self
+                .record
+                .get_compound("data")
+                .and_then(|data| data.get_compound("moddedmc"))
+                .is_some_and(|tag| {
+                    tag.get_string("mob").is_some_and(|kind| {
+                        kind.split_once(':').is_some_and(|(namespace, name)| {
+                            !namespace.is_empty() && !name.is_empty()
+                        })
+                    }) && matches!(tag.get("state"), Some(NbtTag::ByteArray(bytes))
+                        if bytes.len() <= moddedmc_api::abi::MAX_ENTITY_DATA_BYTES)
+                })
     }
 
     fn compound(&self) -> NbtCompound {

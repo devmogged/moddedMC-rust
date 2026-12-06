@@ -2110,9 +2110,6 @@ pub unsafe extern "C" fn burning_raid_banner(raw: abi::EntityRef) -> bool {
 }
 
 pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site: bool) -> bool {
-    use pumpkin_core::entity::ai::brain::{
-        behavior::poi_walk::release_poi::release_poi, memory::types,
-    };
     use pumpkin_core::entity::passive::villager::VillagerEntity;
     // SAFETY: the entity remains borrowed throughout the callback.
     let Some(base) = (unsafe { entity(raw) }) else {
@@ -2130,6 +2127,17 @@ pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site:
     if !unsafe { discard(raw) } {
         return false;
     }
+    release_villager_pois(mob, release_job_site);
+    true
+}
+
+pub(crate) fn release_villager_pois(
+    mob: &dyn pumpkin_core::entity::mob::Mob,
+    release_job_site: bool,
+) {
+    use pumpkin_core::entity::ai::brain::{
+        behavior::poi_walk::release_poi::release_poi, memory::types,
+    };
     mob.get_mob_entity().with_brain(mob, |brain| {
         for memory in [types::HOME, types::MEETING_POINT] {
             release_poi(brain, mob, memory);
@@ -2138,7 +2146,6 @@ pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site:
             release_poi(brain, mob, types::JOB_SITE);
         }
     });
-    true
 }
 
 /// Journal an opaque caller-owned inventory replacement with a root entity removal.
