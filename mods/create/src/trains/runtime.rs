@@ -22,9 +22,26 @@ struct TrackDefinition {
     id: String,
     material: String,
     gauge: Gauge,
+    universal: bool,
 }
 
 static ADDONS: Mutex<Vec<TrackDefinition>> = Mutex::new(Vec::new());
+
+pub(super) fn declare_universal_material(material: &str) -> bool {
+    let mut addons = ADDONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(track) = addons.iter_mut().find(|track| track.material == material) else {
+        return false;
+    };
+    track.universal = true;
+    true
+}
+
+pub(super) fn permits_pathfinding(content: Content, material: &str, gauges: u8) -> bool {
+    let tracks = states(content);
+    let track = tracks.by_material.get(material).copied().unwrap_or(BASE);
+    let track = &tracks.definitions[track];
+    gauges != 0 && (track.universal || gauges & (1 << track.gauge as u8) != 0)
+}
 const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
     min: [0, 0, 0],
     max: [16, 2, 16],
@@ -201,6 +218,7 @@ pub(super) fn register_addon(
         id: track.id.to_owned(),
         material: track.material.to_owned(),
         gauge,
+        universal: false,
     });
     Ok(())
 }
@@ -388,6 +406,7 @@ fn states(content: Content) -> &'static TrackStates {
             id: ID.into(),
             material: ANDESITE.into(),
             gauge: Gauge::Standard,
+            universal: false,
         });
         result
             .definitions

@@ -25,6 +25,8 @@ static TABLE: Table = Table {
     signal_aspect,
     declare_liquid_fuel,
     return_operator_schedules,
+    set_bogey_pathfinding_gauges,
+    declare_universal_material,
 };
 
 unsafe extern "C" fn return_operator_schedules(
@@ -47,6 +49,28 @@ unsafe extern "C" fn return_operator_schedules(
             })
             .unwrap_or(false)
         }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn set_bogey_pathfinding_gauges(id: abi::Str, gauges: u8) -> bool {
+    catch_unwind(|| {
+        if id.ptr.is_null() || !(3..=256).contains(&id.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the identifier for the duration of this call.
+        super::bogey::set_pathfinding_gauges(unsafe { id.str() }, gauges)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_universal_material(material: abi::Str) -> bool {
+    catch_unwind(|| {
+        if material.ptr.is_null() || !(3..=256).contains(&material.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the identifier for the duration of this call.
+        super::runtime::declare_universal_material(unsafe { material.str() })
     })
     .unwrap_or(false)
 }

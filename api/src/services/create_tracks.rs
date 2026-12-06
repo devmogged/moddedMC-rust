@@ -49,6 +49,8 @@ pub struct Table {
     /// Return schedules held by the operator. A null recipient drops them at the operator.
     pub return_operator_schedules:
         unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const [u8; 16]) -> bool,
+    pub set_bogey_pathfinding_gauges: unsafe extern "C" fn(abi::Str, u8) -> bool,
+    pub declare_universal_material: unsafe extern "C" fn(abi::Str) -> bool,
 }
 
 /// Returns the running time of one measure of the borrowed fluid ID.
@@ -144,6 +146,29 @@ impl Tracks {
                 recipient.map_or(std::ptr::null(), std::ptr::from_ref),
             )
         }
+    }
+
+    /// Set the track gauges an already registered bogey can use in a scheduled route.
+    pub fn set_bogey_pathfinding_gauges(self, bogey: &str, gauges: &[Gauge]) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(Table, set_bogey_pathfinding_gauges))?;
+        let mask = gauges
+            .iter()
+            .fold(0, |mask, &gauge| mask | (1 << gauge as u8));
+        // SAFETY: the checked member only borrows the identifier for this call.
+        Some(unsafe {
+            ((&raw const (*api).set_bogey_pathfinding_gauges).read())(bogey.into(), mask)
+        })
+    }
+
+    /// Admit a registered track material to routes for every bogey gauge.
+    pub fn declare_universal_material(self, material: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_universal_material))?;
+        // SAFETY: the checked member only borrows the identifier for this call.
+        Some(unsafe { ((&raw const (*api).declare_universal_material).read())(material.into()) })
     }
 
     pub fn require_bogey_sizes(self) -> Result<(), InterfaceUnavailable> {

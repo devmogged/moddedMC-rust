@@ -211,7 +211,15 @@ impl Schedule {
         train.recover_wheels(&network, world, content)?;
         let graph = train.graph(&network)?;
         let (target, offset) = station_point(world, content, &network, &destination)?;
-        Route::new(graph, train.end_wheel(true)?, target, offset)?;
+        let gauges = train.pathfinding_gauges();
+        Route::new(
+            graph,
+            train.end_wheel(true)?,
+            target,
+            offset,
+            content,
+            gauges,
+        )?;
         let cyclic =
             station_point(world, content, &network, &start).is_some_and(|(start, start_offset)| {
                 Route::new(
@@ -219,6 +227,8 @@ impl Schedule {
                     &TravellingPoint::new(target, offset),
                     start,
                     start_offset,
+                    content,
+                    gauges,
                 )
                 .is_some()
             });
@@ -440,7 +450,15 @@ impl Route {
         start: &TravellingPoint,
         destination: &'a TrackEdge,
         distance: f64,
+        content: Content,
+        gauges: u8,
     ) -> Option<Self> {
+        let permitted = |edge: &&TrackEdge| {
+            super::runtime::permits_pathfinding(content, &edge.material, gauges)
+        };
+        if !permitted(&destination) {
+            return None;
+        }
         let start_edge = start.edge(graph)?;
         let initial = (&start_edge.from, &start_edge.to);
         let target = (&destination.from, &destination.to);
@@ -461,7 +479,7 @@ impl Route {
                         frontier.push(Reverse((cost.to_bits(), edge)));
                     }
                 };
-            for edge in next_edges(graph, start_edge, true) {
+            for edge in next_edges(graph, start_edge, true).filter(permitted) {
                 enqueue(
                     (&edge.from, &edge.to),
                     start_edge.length() - start.offset(),
@@ -479,7 +497,7 @@ impl Route {
                     continue;
                 }
                 let edge = graph.edge(key.0, key.1)?;
-                for next in next_edges(graph, edge, true) {
+                for next in next_edges(graph, edge, true).filter(permitted) {
                     enqueue(
                         (&next.from, &next.to),
                         cost + edge.length(),
@@ -696,6 +714,7 @@ impl ScheduleRunner {
             }
             return false;
         }
+        let gauges = train.pathfinding_gauges();
         let target = candidates
             .into_iter()
             .filter(|candidate| station::can_schedule(world, content, candidate))
@@ -704,7 +723,7 @@ impl ScheduleRunner {
                     return Some((0.0, candidate));
                 }
                 let (edge, offset) = station_point(world, content, network, &candidate)?;
-                let route = Route::new(graph, wheel, edge, offset)?;
+                let route = Route::new(graph, wheel, edge, offset, content, gauges)?;
                 let (length, _, _) =
                     route.distances(graph, leading, wheel.offset(), &[], &[], 0.0)?;
                 Some((length, candidate))
@@ -802,8 +821,10 @@ impl ScheduleRunner {
                 }
                 return (false, false);
             }
-            self.route = station_point(world, content, network, &destination)
-                .and_then(|(edge, distance)| Route::new(graph, wheel, edge, distance));
+            let gauges = train.pathfinding_gauges();
+            self.route = station_point(world, content, network, &destination).and_then(
+                |(edge, distance)| Route::new(graph, wheel, edge, distance, content, gauges),
+            );
             if self.route.is_none() {
                 if let Some(mail) = &mut train.schedule.as_mut().expect("active schedule").mail {
                     mail.destination = None;

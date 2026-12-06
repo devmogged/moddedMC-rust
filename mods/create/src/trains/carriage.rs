@@ -79,6 +79,14 @@ fn fuel_empty(ticks: &u32) -> bool {
 }
 
 impl Train {
+    pub(super) fn pathfinding_gauges(&self) -> u8 {
+        self.carriages
+            .iter()
+            .flat_map(|carriage| &carriage.blocks.palette)
+            .filter_map(|block| super::bogey::pathfinding_gauges(&block.name))
+            .fold(super::bogey::ALL_GAUGES, |common, gauges| common & gauges)
+    }
+
     pub(super) fn capture(
         world: World<'_>,
         content: Content,

@@ -226,6 +226,16 @@ pub(super) fn register(
                 if !tracks.add_bogey(block.id, gauge, 2.0) {
                     return Err(RegistrationError::InvalidDefinition);
                 }
+                if matches!(
+                    block.id,
+                    "railways:invisible_bogey" | "railways:invisible_mono_bogey"
+                ) && tracks.set_bogey_pathfinding_gauges(
+                    block.id,
+                    &[Gauge::Standard, Gauge::Narrow, Gauge::Wide, Gauge::Monorail],
+                ) == Some(false)
+                {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
             }
             _ => {}
         }
