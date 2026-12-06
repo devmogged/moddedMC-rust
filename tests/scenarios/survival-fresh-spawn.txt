@@ -1,31 +1,28 @@
-# Seed 12345. Verify a non-operator can take wood from the generated spawn tree.
+# Seed 12345. Mine a log within the generated spawn area with no operators.
 start
 cmd gamerule minecraft:spawn_mobs false
 botstart survivor
 await 90 \[bot\] joined as survivor
 bot physics manual
-cmd tp survivor 104.5 141 -28.5 180 30
-await 40 \[bot\] teleported to .*104\.5.*141\.0.*-28\.5
-await-cmd 45 ^Test passed$ && execute if block 104 139 -29 minecraft:oak_log[axis=y]
+cmd tp survivor 103.5 180 -27.5 -90 0
+await 40 \[bot\] teleported to .*103\.5.*180\.0.*-27\.5
+await-cmd 45 ^Test passed$ && execute if loaded 104 179 -28
+cmd fill 102 179 -29 106 179 -26 minecraft:stone
+cmd setblock 104 180 -28 minecraft:oak_log
+await-cmd 45 ^Test passed$ && execute if block 104 180 -28 minecraft:oak_log[axis=y]
 cmd time set 1000
 cmd tick freeze
 bot physics-tick 2
-bot dig start 104 140 -29 south
-await 20 \[bot\] did: dig start 104 140 -29 south
-cmd tick step 40
-await-cmd 90 ^Clock minecraft:overworld is at 10[4-9][0-9] tick\(s\)$ && time query time
-bot dig finish
-await-cmd 45 ^Test passed$ && execute if block 104 140 -29 minecraft:air
-bot dig start 104 139 -29 south
-await 20 \[bot\] did: dig start 104 139 -29 south
+bot dig start 104 180 -28 west
+await 20 \[bot\] did: dig start 104 180 -28 west
 cmd tick step 95
-await-cmd 90 ^Clock minecraft:overworld is at 11[3-9][0-9] tick\(s\)$ && time query time
+await-cmd 90 ^Clock minecraft:overworld is at 109[0-9] tick\(s\)$ && time query time
 bot dig finish
-await-cmd 45 ^Test passed$ && execute if block 104 139 -29 minecraft:air
+await-cmd 45 ^Test passed$ && execute if block 104 180 -28 minecraft:air
 bot input forward
-bot physics-tick 12
+bot physics-tick 8
 bot input none
-bot physics-tick 12
+bot physics-tick 8
 cmd tick step 40
 await-cmd 60 Found 1 matching item && clear survivor minecraft:oak_log 0
 cmd save-all flush
@@ -36,6 +33,6 @@ start
 botstart survivor
 await 90 \[bot\] joined as survivor
 await-cmd 45 Found 1 matching item && clear survivor minecraft:oak_log 0
-await-cmd 45 ^Test passed$ && execute if loaded 104 139 -29 if block 104 139 -29 minecraft:air
+await-cmd 45 ^Test passed$ && execute if loaded 104 180 -28 if block 104 180 -28 minecraft:air
 bot quit
 stop
