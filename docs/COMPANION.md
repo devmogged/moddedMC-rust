@@ -623,4 +623,28 @@ The host puts a versioned, bounded stack catalog in the verified resource pack. 
 
 ## C5 extension
 
+### Logical block shapes
+
+Capability bit 32 negotiates position-specific logical block shapes.
+The verified pack's `assets/moddedmc/moddedmc/logical_block_shapes.json`
+contains a deduplicated `shapes` array of outline/collision box pairs and
+a `states` object mapping logical state IDs to [wire carrier ID, shape index].
+Empty collision lists are distinct from nonempty selection outlines. This
+extends the existing full-cube carrier fallback without reserving wire IDs.
+
+Play channel `moddedmc:logical_shapes` uses big-endian version 1:
+u8 version, u8 mode (0 section replacement, 1 section delta), i32 section
+X/Y/Z, u16 count (0..4096), then count pairs of u16 local index and u32
+logical state ID (0 deletes a mapping). The local index is x | z << 4 |
+y << 8. Initial nonempty logical sections are encoded under the same read
+lock as the vanilla block palettes, cached with the vanilla chunk, and sent
+after the corresponding chunk. Subsequent block updates send logical deltas
+even when two states project to the same carrier. Chunk load/unload and
+dimension/connection changes invalidate mappings. Shape queries also check
+the actual carrier before applying a logical shape.
+
+The selection and collision overrides are deliberately separate. This
+protocol carries registered static shape data; entity-dependent collision
+policies remain authoritative on the server.
+
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.

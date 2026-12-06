@@ -13,7 +13,7 @@ use axum::{Router, extract::Path, http::StatusCode, routing::get};
 use bytes::Bytes;
 use pumpkin_config::resource_pack::JavaResourcePackConfig;
 use pumpkin_data::{
-    Block, BlockStateId, item::Item, item_stack::ItemStack, packet::CURRENT_MC_VERSION,
+    Block, BlockState, BlockStateId, item::Item, item_stack::ItemStack, packet::CURRENT_MC_VERSION,
 };
 use pumpkin_protocol::{
     VarInt, codec::item_stack_seralizer::ItemStackSerializer, ser::NetworkWriteExt,
@@ -2631,6 +2631,27 @@ impl Pack {
         Ok(())
     }
 
+    fn logical_block_shape(state: &BlockState) -> Option<Value> {
+        let outline: ShapeBoxes = state
+            .get_block_selection_shapes()
+            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+            .collect();
+        let collision: ShapeBoxes = state
+            .get_block_collision_shapes()
+            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+            .collect();
+        // The fallback matches when both shapes are full cubes.
+        (outline.len() <= 32
+            && collision.len() <= 32
+            && outline.iter().chain(&collision).all(|b| {
+                b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
+                    && (0..3).all(|i| b[i] < b[i + 3])
+            })
+            && (outline.as_slice() != [FULL_CARRIER_BOX]
+                || collision.as_slice() != [FULL_CARRIER_BOX]))
+        .then(|| json!({ "outline": outline, "collision": collision }))
+    }
+
     /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
     /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -2638,6 +2659,9 @@ impl Pack {
             .map(|(carrier, _)| carrier)
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
+        let mut logical_states = BTreeMap::new();
+        let mut logical_shapes = Vec::new();
+        let mut logical_shape_indices = BTreeMap::new();
         let mut liquids = Vec::new();
         for block in blocks
             .iter()
@@ -2670,6 +2694,19 @@ impl Pack {
                     });
                 shapes.record_explicit(entry.carrier.as_u16(), explicit);
                 shapes.record(entry.carrier.as_u16(), collision);
+                if let Some(shape) = Self::logical_block_shape(state) {
+                    let index = *logical_shape_indices
+                        .entry(serde_json::to_string(&shape)?)
+                        .or_insert_with(|| {
+                            let index = logical_shapes.len();
+                            logical_shapes.push(shape);
+                            index
+                        });
+                    logical_states.insert(
+                        state.id.as_u32(),
+                        [usize::from(entry.carrier.as_u16()), index],
+                    );
+                }
             }
         }
         let explicit: BTreeMap<_, _> = std::mem::take(&mut shapes.explicit)
@@ -2677,6 +2714,12 @@ impl Pack {
             .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
             .collect();
         let shapes = shapes.finish();
+        if !logical_states.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/logical_block_shapes.json",
+                &serde_json::json!({"shapes": logical_shapes, "states": logical_states}),
+            )?;
+        }
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",

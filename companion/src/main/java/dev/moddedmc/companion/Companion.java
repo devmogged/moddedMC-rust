@@ -48,6 +48,7 @@ public final class Companion implements ClientModInitializer {
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
+        private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile Map<BlockState, Integer> beaconColors = Map.of();
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
@@ -68,6 +69,7 @@ public final class Companion implements ClientModInitializer {
         LoopMusic.register();
         EntityAudio.register();
         CarrierDimensions.register();
+        LogicalBlockShapes.register();
         MobPresentation.register();
         BlockEntityPresentation.register();
         MobModels.register();
@@ -129,6 +131,10 @@ public final class Companion implements ClientModInitializer {
         return negotiated && (capabilities & Protocol.PRE_USE_RAY) != 0;
     }
 
+    static boolean canUseLogicalShapes() {
+        return negotiated && (capabilities & Protocol.LOGICAL_SHAPES) != 0;
+    }
+
     static boolean canUseBlockDisplays() {
         var current = session;
         return current != null && (!current.trapdoors.states().isEmpty() || !current.slidingDoors.states().isEmpty())
@@ -164,6 +170,11 @@ public final class Companion implements ClientModInitializer {
     public static boolean nonOccludingCarrier(BlockState state) {
         var current = session;
         return current != null && current.carrierShapes.nonOccluding(state);
+    }
+
+    static LogicalBlockShapes.Shape logicalShape(int id) {
+        var current = session;
+        return current == null ? null : current.logicalShapes.get(id);
     }
 
     public static ChunkSectionLayer glassLayer(BlockState state) {
@@ -267,6 +278,7 @@ public final class Companion implements ClientModInitializer {
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
+        current.logicalShapes = LogicalBlockShapes.load(local);
         current.glassRendering = GlassRendering.load(local);
         current.beaconColors = BeaconColors.load(local);
         current.modelTints = ModelTints.load(local);
