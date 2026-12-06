@@ -100,6 +100,7 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     uuid,
     cached_player_uuid,
     origin: command_origin,
+    cached_player_name,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
@@ -1690,6 +1691,32 @@ unsafe extern "C" fn command_origin(
     let rotation = context.source.rotation;
     *pos = abi::Vec3([position.x, position.y, position.z]);
     *angles = [rotation.x, rotation.y];
+    true
+}
+
+unsafe extern "C" fn cached_player_name(
+    source: *const c_void,
+    uuid: *const [u8; 16],
+    sink: Sink,
+) -> bool {
+    // SAFETY: command context, UUID and sink are borrowed for this call.
+    let (Some(context), Some(uuid)) =
+        (unsafe { (source.cast::<CommandContext<'_>>().as_ref(), uuid.as_ref()) })
+    else {
+        return false;
+    };
+    let server = context.source.server();
+    let Some(profile) = server
+        .data
+        .user_cache
+        .write()
+        .ok()
+        .and_then(|mut cache| cache.get_by_uuid(uuid::Uuid::from_bytes(*uuid)))
+    else {
+        return false;
+    };
+    // SAFETY: the profile name is live until the synchronous sink returns.
+    unsafe { (sink.put)(sink.ctx, 0, Str::from(profile.name.as_str())) };
     true
 }
 

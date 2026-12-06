@@ -41,6 +41,11 @@ random seed. This matches `ILootrAPI.getLootSeed` and
 `LootrCommonConfig.Conversion.randomiseSeed`. The port's configuration file
 format is intentionally not a claim of upstream config compatibility.
 
+With `bypass_spawn_protection=true` (the release default), the live
+`lootr:interact_whitelist_blocks` tag admits use of its containers inside
+spawn protection. The world border still applies. Setting it to false
+uses native spawn protection for all Lootr container interactions.
+
 ## Source-derived conversion requirements
 
 The source's `MixinRandomizableContainer` queues eligible block entities when
@@ -674,8 +679,8 @@ its own data definition. Runtime verification remains pending.
 
 ### Administrative opener and owner views
 
-`/lootr openers x y z` lists actual saved claim UUIDs, independently of
-the visual marker. The host's command ABI supports absolute integer
+`/lootr openers x y z` lists actual saved claim UUIDs and known player names,
+independently of the visual marker. The host's command ABI supports absolute integer
 coordinates. `/lootr open_as <player-name>` resolves live and cached names.
 It and
 `/lootr open_as_uuid <uuid>` open an existing inventory in the container

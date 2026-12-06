@@ -444,6 +444,7 @@ pub enum InteractionExtension {
     RecipeDropped,
     HeldBlockUse,
     HeldBlockUseTicks,
+    BlockUseAllowed,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1379,6 +1380,26 @@ impl UseBlock<'_> {
         (ticks != 0).then_some(ticks)
     }
 
+    /// Check the host's world border and spawn-protection rule for this use.
+    /// Bypassing spawn protection still requires the position to be within the border.
+    pub fn block_use_allowed(&self, bypass_spawn_protection: bool) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, block_use_allowed))
+        else {
+            return false;
+        };
+        // SAFETY: the checked field borrows the world and current callback player.
+        unsafe {
+            ((&raw const (*api).block_use_allowed).read())(
+                self.world.raw(),
+                self.raw_player,
+                self.position,
+                bypass_spawn_protection,
+            )
+        }
+    }
+
     /// Whether the physical hand used to interact is the right hand.
     pub fn right_hand(&self) -> Option<bool> {
         let api = self.api.upto(std::mem::offset_of!(
@@ -2009,6 +2030,10 @@ impl Interaction {
             InteractionExtension::HeldBlockUseTicks => (
                 std::mem::offset_of!(abi::InteractionV1, held_block_use_ticks),
                 "moddedmc:interaction.held_block_use_ticks",
+            ),
+            InteractionExtension::BlockUseAllowed => (
+                std::mem::offset_of!(abi::InteractionV1, block_use_allowed),
+                "moddedmc:interaction.block_use_allowed",
             ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),

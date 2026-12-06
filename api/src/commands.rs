@@ -322,6 +322,22 @@ impl Commands {
         .then_some((pos.0, angles))
     }
 
+    /// Return the server's cached name for an online or offline UUID.
+    pub fn cached_player_name(self, command: &Command<'_>, uuid: [u8; 16]) -> Option<String> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::CommandsV1, cached_player_name))?;
+        let mut name = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut name).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the command context, UUID and synchronous sink are live.
+        let found =
+            unsafe { ((&raw const (*api).cached_player_name).read())(command.source, &uuid, sink) };
+        found.then(|| String::from_utf8(name).ok()).flatten()
+    }
+
     pub fn failure(self, command: &Command<'_>, message: &str) {
         if let Some(api) = self.0.upto(offset_of!(abi::CommandsV1, failure)) {
             // SAFETY: checked field and live source.

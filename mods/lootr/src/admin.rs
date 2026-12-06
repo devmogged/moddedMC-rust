@@ -424,7 +424,12 @@ pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
             owners.len()
         ));
         for owner in owners {
-            command.reply(&format!("UUID: {owner}"));
+            let name = uuid(&owner).and_then(|id| commands.cached_player_name(command, id));
+            if let Some(name) = name {
+                command.reply(&format!("UUID: {owner}, user profile: {name}"));
+            } else {
+                command.reply(&format!("UUID: {owner}"));
+            }
         }
         return 1;
     }

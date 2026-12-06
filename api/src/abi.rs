@@ -660,6 +660,8 @@ pub struct CommandsV1 {
     /// The resolved command position and [yaw, pitch], including execute overrides.
     pub origin:
         unsafe extern "C" fn(source: *const c_void, pos: *mut Vec3, angles: *mut [f32; 2]) -> bool,
+    /// Lookup a cached profile name without an external lookup.
+    pub cached_player_name: unsafe extern "C" fn(*const c_void, *const [u8; 16], Sink) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -838,7 +840,8 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, uuid), 88);
         assert_eq!(offset_of!(CommandsV1, cached_player_uuid), 96);
         assert_eq!(offset_of!(CommandsV1, origin), 104);
-        assert_eq!(size_of::<CommandsV1>(), 112);
+        assert_eq!(offset_of!(CommandsV1, cached_player_name), 112);
+        assert_eq!(size_of::<CommandsV1>(), 120);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -1137,7 +1140,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, start_held_block_use), 400);
         assert_eq!(offset_of!(InteractionV1, held_block_use_ticks), 408);
         assert_eq!(offset_of!(InteractionV1, block_use_hand_side), 416);
-        assert_eq!(size_of::<InteractionV1>(), 424);
+        assert_eq!(offset_of!(InteractionV1, block_use_allowed), 424);
+        assert_eq!(size_of::<InteractionV1>(), 432);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3145,6 +3149,8 @@ pub struct InteractionV1 {
     pub held_block_use_ticks: unsafe extern "C" fn(StackRef) -> u32,
     /// The physical side of an active block-use hand: -1 unavailable, 0 left, 1 right.
     pub block_use_hand_side: unsafe extern "C" fn(StackRef) -> i32,
+    /// Block use requires the world border and normally spawn protection admission.
+    pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);

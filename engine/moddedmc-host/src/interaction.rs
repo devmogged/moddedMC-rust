@@ -95,6 +95,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     start_held_block_use,
     held_block_use_ticks,
     block_use_hand_side,
+    block_use_allowed,
 };
 
 fn timed_use_matches(
@@ -1980,6 +1981,27 @@ unsafe extern "C" fn block_use_hand_side(stack: abi::StackRef) -> i32 {
     let player = unsafe { &*used.player };
     let main_is_right = player.config.load().main_hand == Hand::Right;
     i32::from(main_is_right == (used.hand == Hand::Right))
+}
+
+unsafe extern "C" fn block_use_allowed(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    pos: abi::Pos,
+    bypass_spawn_protection: bool,
+) -> bool {
+    // SAFETY: the world and player are borrowed for the call.
+    let (Some(world), Some(player)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+        )
+    }) else {
+        return false;
+    };
+    ptr::eq(world, player.world().as_ref())
+        && crate::lock(&world.worldborder).contains_block(pos.x, pos.z)
+        && (bypass_spawn_protection
+            || !world.is_in_spawn_protection(player, &crate::content::block_pos(pos)))
 }
 
 unsafe extern "C" fn start_held_block_use(raw: abi::EntityRef, stack: abi::StackRef) -> bool {

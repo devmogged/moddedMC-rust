@@ -21,6 +21,7 @@ await expect inventory ok slot 0 diamond 7
 bot inventory-close
 cmd lootr openers 1025 100 1025
 await 10 has 1 openers
+await 5 user profile: alice
 bot quit
 botstart bob
 await 10 \[bot\] joined as bob

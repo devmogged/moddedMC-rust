@@ -122,6 +122,7 @@ impl Mod for Lootr {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUseTicks)?;
+        interaction.require_extension(InteractionExtension::BlockUseAllowed)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
@@ -1506,11 +1507,24 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if variants::is_trophy(runtime.api.content, context.state) {
         return BlockUseResult::Pass;
     }
-    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::brushable)
-    {
+    let Some(kind) = variants::kind(runtime.api.content, context.state) else {
+        return failed("not a Lootr container");
+    };
+    let Some(policy) = POLICY.get() else {
+        return failed("lifecycle policy unavailable");
+    };
+    let bypass_spawn_protection = policy.bypass_spawn_protection
+        && runtime
+            .api
+            .tags
+            .contains("block", "lootr:interact_whitelist_blocks", kind.id);
+    if !context.block_use_allowed(bypass_spawn_protection) {
+        return BlockUseResult::Fail;
+    }
+    if kind.brushable() {
         return brush::used(runtime, context);
     }
-    if variants::kind(runtime.api.content, context.state).is_some_and(variants::Variant::pot) {
+    if kind.pot() {
         return pot::used(runtime, context);
     }
     // LootrChestBlock overrides useWithoutItem only. Vanilla runs that
@@ -1525,9 +1539,6 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = entity.as_player() else {
         return failed("use context entity is not a player");
     };
-    let Some(policy) = POLICY.get() else {
-        return failed("lifecycle policy unavailable");
-    };
     let Some(owner) = inventory_owner(runtime.api.mobs, entity, policy.team_loot) else {
         return failed("owner UUID missing");
     };
@@ -1536,9 +1547,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if clock(world).is_none() {
         return failed("persisted game time unavailable");
     }
-    let Some(kind) = container_kind(runtime.api.content, world, pos) else {
+    if container_kind(runtime.api.content, world, pos) != Some(kind) {
         return failed("container block state changed");
-    };
+    }
     if runtime
         .api
         .mobs
