@@ -15,7 +15,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API, automation,
+    API, automation, connectors,
     double_chests::Container,
     inventory::{Compound, stack_limit},
     links, shulkers,
@@ -112,7 +112,16 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
         if !in_range(origin, pos) || !seen.insert(pos) {
             continue;
         }
-        let Some(container) = Container::load(world, pos) else {
+        let Some(snapshot) = world.entity_snapshot(pos) else {
+            continue;
+        };
+        if connectors::is_connector(snapshot.state) {
+            if walk {
+                queue.extend(neighbors(pos));
+            }
+            continue;
+        }
+        let Some(container) = Container::from_snapshot(world, pos, snapshot) else {
             continue;
         };
         let current_link = links::controller_of(&container.snapshot.nbt);
