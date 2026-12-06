@@ -227,6 +227,10 @@ at the source hunger/injury thresholds. Effective item-use container remainders
 are retained in the recruit's reserve (including stack components); eating is
 deferred if no room remains. The eating animation and native consume effects
 remain unavailable. Chest/entity resupply remains unavailable.
+Use `/recruits inventory <recruit>` within eight blocks of an owned, unmounted
+recruit to edit its six gear slots in a vanilla inventory menu. Reserve items
+are displayed there and can be supplied with the existing held-item controls.
+
 Sneak-right-click an owned recruit with compatible equipment while its
 matching slot is occupied to store one spare. Normal right-click replaces
 the equipment as before. Spares and food share nine reserve slots (at most
@@ -344,8 +348,8 @@ faction screens and packets:
   `treaty-offer <id> <hours>`, `treaty-accept <id>`, `treaty-reject <id>`.
   Relations are directional; accepted treaties reset both directions to
   neutral and prevent combat in both directions until real-time expiry.
-- `embargo <player>`, `unembargo <player>` store the trade restriction;
-  enforcing it in villager merchant screens is not yet supported.
+- Use `embargo <player>` and `unembargo <player>` to manage trade access
+  to the faction's nobles and vanilla villagers on its scoreboard team.
 
 Faction creation costs 10 recruitment currency by default and a faction
 holds at most five players (including the leader). Set
@@ -377,7 +381,7 @@ players. Passive recruits never seek targets. Creative and spectator players
 are excluded. Player targets also require host PvP/team permission and a
 loaded owner in the same world. A significant
 allowed hit on a recruit (projected health below 75%) declares mutual war.
-Global player-to-player treaty protection is not yet available.
+Treaties also protect player victims of player and recruit damage.
 
 ## Implementation boundaries
 

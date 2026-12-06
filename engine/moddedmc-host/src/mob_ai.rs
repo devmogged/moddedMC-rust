@@ -1056,8 +1056,20 @@ unsafe fn stage_breeding_goal(reg: Reg, kind: Str, priority: u8, speed: f64, car
 }
 
 unsafe extern "C" fn on_hurt(reg: Reg, kind: Str, callback: abi::HurtCallback) -> i32 {
-    // SAFETY: registration is live for the call.
-    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+    // SAFETY: registration and kind are borrowed for the call.
+    let ai = unsafe {
+        if kind.str() == PLAYER_KIND {
+            Some(
+                native::staging(reg)
+                    .mob_ai
+                    .entry(PLAYER_KIND.into())
+                    .or_default(),
+            )
+        } else {
+            staged(reg, kind)
+        }
+    };
+    let Some(ai) = ai else {
         return code::INVALID_DEFINITION;
     };
     if ai.hurt.is_some() {
@@ -1097,6 +1109,7 @@ pub unsafe extern "C" fn on_damage_rejected(
 
 const PLAYER_KIND: &str = "minecraft:player";
 static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
+static PLAYER_HURT: OnceLock<Mutex<Vec<abi::HurtCallback>>> = OnceLock::new();
 
 pub unsafe extern "C" fn on_damage_accepted(
     reg: Reg,
@@ -1877,8 +1890,13 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
 
 /// Commit a mod's staged AI after its registration succeeded.
 pub fn register(mut staged: BTreeMap<String, TypeAi>) {
-    if let Some(callback) = staged.remove(PLAYER_KIND).and_then(|ai| ai.damage_accepted) {
-        crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
+    if let Some(player) = staged.remove(PLAYER_KIND) {
+        if let Some(callback) = player.damage_accepted {
+            crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
+        }
+        if let Some(callback) = player.hurt {
+            crate::lock(PLAYER_HURT.get_or_init(Mutex::default)).push(callback);
+        }
     }
     let mut types = types();
     for (kind, ai) in staged {
@@ -1969,7 +1987,9 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if event.cancelled()
-                || (HURT_COOLDOWN.get().is_none() && types().values().all(|ai| ai.hurt.is_none()))
+                || (HURT_COOLDOWN.get().is_none()
+                    && PLAYER_HURT.get().is_none()
+                    && types().values().all(|ai| ai.hurt.is_none()))
             {
                 return;
             }
@@ -1977,9 +1997,19 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
                 return;
             };
             let base: &dyn EntityBase = entity.as_ref();
-            if let Some(callback) = mobs::registered_kind(base)
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt))
-            {
+            let players;
+            let mob;
+            let callbacks = if base.get_player().is_some() {
+                players = PLAYER_HURT
+                    .get()
+                    .map_or_else(Vec::new, |callbacks| crate::lock(callbacks).clone());
+                players.as_slice()
+            } else {
+                mob = mobs::registered_kind(base)
+                    .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt));
+                mob.as_slice()
+            };
+            for callback in callbacks {
                 // Native hurt callbacks expect the stable Minecraft registry key.
                 // The display string is not a protocol identifier and can differ
                 // from the original resource location (or be locale-dependent).

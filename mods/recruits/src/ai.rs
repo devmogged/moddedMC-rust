@@ -1620,8 +1620,22 @@ impl CrossbowCharge {
     }
 }
 
+fn bow_tick(mob: Entity<'_>, target: i32, now: u64, interval: u64, has_ammo: bool) -> bool {
+    let (ready, drawing) = {
+        let mut draws = BOW_DRAW
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let draw = draws.entry(mob.id()).or_default();
+        let ready = draw.tick(target, now, interval, has_ammo);
+        (ready, draw.started.is_some())
+    };
+    crate::shield::ranged_use(mob, drawing);
+    ready
+}
+
 fn crossbow_tick(world: World<'_>, mob: Entity<'_>, target: i32, now: u64, has_ammo: bool) -> bool {
-    let (ready, loaded) = {
+    let (ready, loaded, drawing) = {
         let mut charges = CROSSBOW_CHARGE
             .get_or_init(Default::default)
             .lock()
@@ -1632,8 +1646,10 @@ fn crossbow_tick(world: World<'_>, mob: Entity<'_>, target: i32, now: u64, has_a
         (
             ready,
             reloading && matches!(charge.stage, CrossbowStage::Aiming),
+            matches!(charge.stage, CrossbowStage::Reload(Some(_))),
         )
     };
+    crate::shield::ranged_use(mob, drawing);
     if loaded {
         crate::ranged::play_crossbow_load(world, mob);
     }
@@ -1660,6 +1676,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
         return false;
     };
     if phase == goal_phase::STOP {
+        crate::shield::ranged_use(mob, false);
         clear_ranged_charge(mob.id());
         return false;
     }
@@ -1688,18 +1705,13 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
             let ready = if state.class == Class::Crossbowman {
                 crossbow_tick(world, mob, i32::MIN, tick_count(), true)
             } else {
-                BOW_DRAW
-                    .get_or_init(Default::default)
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .entry(mob.id())
-                    .or_default()
-                    .tick(
-                        i32::MIN,
-                        tick_count(),
-                        crate::ranged::bow_interval(distance) - 20,
-                        true,
-                    )
+                bow_tick(
+                    mob,
+                    i32::MIN,
+                    tick_count(),
+                    crate::ranged::bow_interval(distance) - 20,
+                    true,
+                )
             };
             if ready {
                 crate::ranged::strategic_fire(world, mob, target, state);
@@ -1941,6 +1953,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     if phase == goal_phase::STOP {
+        crate::shield::ranged_use(mob, false);
         clear_cavalry_charge(mob.id());
         clear_ranged_charge(mob.id());
         clear_melee_pathing(mob.id());
@@ -2091,18 +2104,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 let ready = if state.class == Class::Crossbowman {
                     crossbow_tick(world, mob, target, now, has_ammo)
                 } else {
-                    BOW_DRAW
-                        .get_or_init(|| Mutex::new(HashMap::new()))
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .entry(mob.id())
-                        .or_default()
-                        .tick(
-                            target,
-                            now,
-                            crate::ranged::bow_interval(distance) - 20,
-                            has_ammo,
-                        )
+                    bow_tick(
+                        mob,
+                        target,
+                        now,
+                        crate::ranged::bow_interval(distance) - 20,
+                        has_ammo,
+                    )
                 };
                 if ready {
                     crate::ranged::fire(world, mob, target, state);
@@ -2112,6 +2120,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     move_to(phase, world, mob, &next);
                 }
             } else if !within_melee_reach(squared) {
+                crate::shield::ranged_use(mob, false);
                 clear_ranged_charge(mob.id());
                 if charge_position.is_some() && tick_count().is_multiple_of(2) {
                     cavalry_impact(world, mob, state, target);
@@ -2527,8 +2536,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
-        if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {
-            sync_level_attributes(mob, &state);
+        if key == GUARD_TARGET && phase == goal_phase::TICK {
+            crate::shield::sync_main_hand(mob, &state);
+            if state.owner.is_some() {
+                sync_level_attributes(mob, &state);
+            }
         }
     }
     match key {

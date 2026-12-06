@@ -738,7 +738,7 @@ pub(crate) fn equipment_slot(id: &str, bytes: &[u8]) -> Option<usize> {
     }
 }
 
-fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize> {
+pub(crate) fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize> {
     if crate::ammo::accepts_special_arrow(class, id) {
         Some(1)
     } else {
@@ -748,7 +748,7 @@ fn recruit_equipment_slot(class: Class, id: &str, bytes: &[u8]) -> Option<usize>
 
 // RecruitEntity.java:94-95, RecruitShieldmanEntity.java:84-85,
 // MessengerEntity, ScoutEntity, VillagerNobleEntity and SiegeEngineerEntity.
-fn mainhand_allowed(class: Class, id: &str) -> bool {
+pub(crate) fn mainhand_allowed(class: Class, id: &str) -> bool {
     match class {
         Class::Recruit | Class::Shieldman | Class::Noble | Class::SiegeEngineer => {
             !matches!(id, "minecraft:bow" | "minecraft:crossbow")
@@ -1043,6 +1043,7 @@ fn equip(
         return UseResult::Fail;
     }
     let _ = sync_equipment_attributes(mob, &state);
+    crate::shield::sync_main_hand(mob, &state);
     play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success

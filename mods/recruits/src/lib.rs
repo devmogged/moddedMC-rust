@@ -18,6 +18,7 @@ mod config;
 mod eggs;
 pub mod factions;
 mod groups;
+mod inventory;
 pub mod model;
 mod noble;
 mod orders;
@@ -148,6 +149,7 @@ impl Mod for Recruits {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::PreLivingUse)?;
         let content = content::require()?;
         content.require_block_material()?;
         content.require_extension(WorldExtension::CollisionShape)?;
@@ -173,6 +175,7 @@ impl Mod for Recruits {
         commands.require_selectors()?;
         commands.require_branches()?;
         units::initialize()?;
+        inventory::initialize()?;
         unit_counts::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
@@ -288,6 +291,8 @@ impl Mod for Recruits {
         trades::register(reg)?;
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
+        ai.on_hurt(reg, "minecraft:player", shield::hurt)?;
+        interaction.on_pre_use_living(reg, factions::villager_embargo)?;
         content.on_tick(reg, |world, time, events| {
             chunk_loading::sweep(moddedmc_api::tick_count());
             if config::arrow_cleaning()
@@ -513,6 +518,7 @@ impl Mod for Recruits {
                 tag: Some(noble::SELECT_GROUP),
             },
         ]);
+        inventory::register(reg, &mut nodes)?;
         routes::register(reg, &mut nodes)?;
         groups::register(reg, &mut nodes)?;
         orders::register(&mut nodes, group + 1);
@@ -579,6 +585,11 @@ impl Mod for Recruits {
             return COMMANDS.get().map_or(0, |commands| {
                 unit_counts::admin_command(tag, command, *commands)
             });
+        }
+        if tag == inventory::COMMAND {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| inventory::command(command, *commands));
         }
         if tag == units::ADMIN_TELEPORT {
             return COMMANDS

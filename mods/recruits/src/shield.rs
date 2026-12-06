@@ -39,6 +39,31 @@ fn shields() -> std::sync::MutexGuard<'static, HashMap<i32, ActiveShield>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The saved recruit stack owns drops and wear. The carrier holds a mirror
+/// for vanilla rendering, attribute effects and item-use poses.
+pub(crate) fn sync_main_hand(mob: Entity<'_>, state: &Recruit) {
+    if let Some(equipment) = EQUIPMENT.get() {
+        let saved = state.equipment[0].as_deref();
+        if equipment.living_held_stack(mob, true).as_deref() != saved {
+            let _ = equipment.set_living_equipment(mob, Slot::MainHand, saved, true);
+        }
+    }
+}
+
+pub(crate) fn ranged_use(mob: Entity<'_>, running: bool) {
+    let Some(equipment) = EQUIPMENT.get() else {
+        return;
+    };
+    if running {
+        let _ = equipment.start_living_use(mob, true, 0);
+    } else if equipment
+        .living_use_state(mob)
+        .is_some_and(|state| state.main_hand == Some(true))
+    {
+        let _ = equipment.stop_living_use(mob);
+    }
+}
+
 pub(crate) fn initialize() -> Result<(), InterfaceUnavailable> {
     let stacks = stacks::require()?;
     stacks.require_damage()?;
@@ -358,6 +383,9 @@ pub(crate) fn swing(mob: Entity<'_>) {
 
 /// The source wears its offhand shield once before native hit resolution.
 pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> bool {
+    if mob.as_player().is_some() {
+        return factions::player_may_take_hit(world, mob, amount);
+    }
     if ai::state(mob).is_some_and(|state| crate::special::delivering(&state)) {
         return false;
     }

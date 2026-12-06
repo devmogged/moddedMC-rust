@@ -332,23 +332,19 @@ The focused bed and arrow scenarios passed on the server built from
    Full weapon-stack enchantment and native impact effects still need a
    controlled spawn with complete ammunition and firing-weapon context. Exact
    charge movement and autonomous siege ammunition and repairs remain open.
-3. Expose **host-wide player damage and faction/party permissions** to
-   enforce treaties on player-to-player damage and declare war on player
-   victims. Recruit target acquisition, melee/controlled arrow damage and
-   incoming recruit damage now consult Recruits' persisted faction policy.
-   Native scoreboard team names, colors, player rosters and loaded recruit
-   UUID membership are reconciled using the appended scoreboard interface.
-   Faction archive and native scoreboard writes are not a cross-file
-   crash-atomic transaction. Merchant embargo enforcement still requires
-   host support.
-4. Add a native recruitment UI. The existing villager trade registration
-   supplies the six profession worksite offers when
-   `ShouldProfessionBlocksTrade` is enabled.
-5. Add visible armor/weapon rendering and the source's 15-slot recruit inventory. The six equipment
-   slots persist in mob state. Damage acceptance and native shield blocking
-   drive wear. Clicked equipment, spare gear, arrows, food and prepaid wages
-   commit the exact player hand and recruit state in the host journal; swapped
-   equipment returns to inventory or becomes a durable overflow drop.
+3. Player incoming damage and recruit combat enforce saved treaties and team
+   permissions. Significant allowed hits can declare war. Vanilla village
+   trades check the player's embargo against the merchant's scoreboard team.
+   Faction archives and native scoreboard writes still use separate saves.
+4. The existing villager trade registration supplies the six profession
+   worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
+   equipment menu edits six gear slots and displays reserves. The custom
+   recruitment, orders and faction screens remain open.
+5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
+   The six equipped slots persist in mob state and the owner can edit them
+   through a journaled stock inventory menu. Direct held-item exchanges,
+   reserve supplies and prepaid wages use the same journal. Armor rendering,
+   charged crossbow visuals and reserve slot editing remain open.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Loaded-only bulk orders, unloaded
    group splitting and crash-atomic cross-file roster updates remain open.

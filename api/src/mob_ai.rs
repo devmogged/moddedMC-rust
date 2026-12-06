@@ -393,6 +393,8 @@ impl MobAi {
 
     /// Hear every hit mobs of `kind` are about to take. A mod has one handler: the first one
     /// passed serves every kind. Needs `MobAiExtension::Combat`.
+    /// Register pre-mitigation damage behavior for a mod mob or
+    /// `minecraft:player` on hosts with player hurt callbacks.
     pub fn on_hurt(
         self,
         reg: &mut Registry<'_>,
