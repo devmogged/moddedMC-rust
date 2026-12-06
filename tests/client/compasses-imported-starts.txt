@@ -20,8 +20,8 @@ client-step 5 use
 client read_screen
 client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
 client screenshot {"name":"explorer-compass-imported-selection"}
-client screen_key {"key":"tab"}
-client-step 10 screen_key {"key":"enter"}
+client-step 10 screen_click {"dx":-76,"dy":-80}
+client assert_result {"pointer":"/handled","equals":true}
 tick 180
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
 expect following entity data: .*\[(I;\s*)?-2944,\s*-?[0-9]+,\s*-2368\]
