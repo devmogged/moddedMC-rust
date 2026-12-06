@@ -247,7 +247,9 @@ fn tool_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
             data.insert(ROOT.into(), write_pos(event.position));
             return Some(event.stack.write(&fastnbt::to_bytes(&stack).ok()?));
         }
-        let (position, snapshot) = if link_facing(snapshot.state).is_some() {
+        let (position, snapshot) = if link_facing(snapshot.state).is_some()
+            || crate::storage_io::is_port(snapshot.state)
+        {
             (event.position, snapshot)
         } else {
             let container = Container::load(event.world, event.position)?;
