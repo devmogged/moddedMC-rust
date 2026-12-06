@@ -31,6 +31,7 @@ mod materials;
 mod paint_fluid;
 mod painting;
 mod palettes;
+mod radiator;
 mod release_hardware;
 mod release_items;
 mod semaphores;
@@ -56,6 +57,7 @@ impl Mod for Railways {
         content.require_replaced()?;
         content.require_random_tick()?;
         moddedmc_api::block_displays::require()?;
+        moddedmc_api::stacks::require_displays()?;
         moddedmc_api::player_transactions::require()?;
         moddedmc_api::block_output::require_positioned()?;
         content.require_neighbor_shape()?;
@@ -150,6 +152,7 @@ impl Mod for Railways {
         hardware::register(content, physics, items, registry)?;
         casing::register(content, registry, *tracks)?;
         smokestacks::register(registry)?;
+        radiator::register()?;
         semaphores::register(content, registry)?;
         fuel::register()?;
         ladders::register(content, physics, registry)?;
@@ -230,6 +233,7 @@ fn set_track_properties(
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     boilers::tick(world, events);
     smokestacks::events(world, events);
+    radiator::tick(world, events);
     fuel::events(world, time, events);
     semaphores::events(world, time, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
