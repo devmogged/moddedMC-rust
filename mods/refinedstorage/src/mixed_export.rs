@@ -14,7 +14,7 @@ use std::cmp::Reverse;
 /// The host's exact saved-stack codec always emits an explicit component
 /// compound. Digital identity deliberately treats an omitted empty patch as
 /// equivalent, so restore the canonical representation at the native boundary.
-fn native_stack(item: &Stack, count: u32) -> Option<Vec<u8>> {
+pub(crate) fn native_stack(item: &Stack, count: u32) -> Option<Vec<u8>> {
     let raw = item.with_count(count)?;
     let mut fields: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(&raw).ok()?;

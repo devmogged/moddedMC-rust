@@ -20,6 +20,7 @@ use moddedmc_api::{
     player_transactions::SlotEdit,
 };
 use std::{
+    borrow::Cow,
     collections::HashMap,
     sync::{LazyLock, Mutex, atomic::Ordering},
 };
@@ -311,26 +312,37 @@ const VIEW_TYPE: u64 = 1906;
 const EXTRACT: u64 = 1910;
 const PAGE: usize = 45;
 
-pub fn bucket_item(resource: &Resource) -> Option<&'static str> {
+pub fn bucket_item(resource: &Resource) -> Option<Cow<'static, str>> {
     if !resource.components.is_empty() {
         return None;
     }
     match resource.id.as_str() {
-        "minecraft:water" => Some("minecraft:water_bucket"),
-        "minecraft:lava" => Some("minecraft:lava_bucket"),
-        _ => None,
+        "minecraft:water" => Some(Cow::Borrowed("minecraft:water_bucket")),
+        "minecraft:lava" => Some(Cow::Borrowed("minecraft:lava_bucket")),
+        id => moddedmc_api::fluid_world::require_registration()
+            .ok()?
+            .by_fluid(id)
+            .filter(|pair| pair.source == id && !pair.bucket.is_empty())
+            .map(|pair| Cow::Owned(pair.bucket)),
     }
 }
 
 pub(crate) fn from_bucket(item: &Stack) -> Option<Resource> {
-    if !item.same_item(&Stack::of(&item.id)?) || item.count != 1 {
+    if item.count != 1 {
         return None;
     }
-    Some(Resource::vanilla(match item.id.as_str() {
+    let vanilla = match item.id.as_str() {
         "minecraft:water_bucket" => "minecraft:water",
         "minecraft:lava_bucket" => "minecraft:lava",
-        _ => return None,
-    }))
+        id => {
+            let pair = moddedmc_api::fluid_world::require_registration()
+                .ok()?
+                .by_bucket(id)?;
+            return Some(Resource::vanilla(&pair.source));
+        }
+    };
+    item.same_item(&Stack::of(&item.id)?)
+        .then(|| Resource::vanilla(vanilla))
 }
 
 pub(crate) struct BucketCell {
@@ -663,7 +675,7 @@ fn withdraw_bucket_charged(
     if !security_manager::allowed(api, world, site, player, Permission::Extract) {
         return false;
     }
-    let Some(filled) = bucket_item(resource).and_then(Stack::of) else {
+    let Some(filled) = bucket_item(resource).as_deref().and_then(Stack::of) else {
         return false;
     };
     let Some(empty) = Stack::of("minecraft:bucket") else {
@@ -763,8 +775,8 @@ pub fn show(
     let mut slots = vec![None; 54];
     let mut controls = Vec::new();
     for (i, record) in records.iter().skip(page * PAGE).take(PAGE).enumerate() {
-        let icon = bucket_item(&record.resource).unwrap_or("minecraft:bucket");
-        slots[i] = Stack::of(icon).and_then(|sample| {
+        let icon = bucket_item(&record.resource);
+        slots[i] = Stack::of(icon.as_deref().unwrap_or("minecraft:bucket")).and_then(|sample| {
             decorated(
                 &sample,
                 Some(&format!("{}: {} mB", record.resource.id, record.amount)),
