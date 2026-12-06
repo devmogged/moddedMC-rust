@@ -9,6 +9,9 @@ cmd gamerule minecraft:spawn_patrols false
 cmd forceload add 1008 1016 1055 1039
 botstart alice
 await 15 \[bot\] joined as alice
+# Disable the bot's legacy movement heartbeat, which sends teleport Y minus 0.1.
+bot physics manual
+await 5 ^\[bot\] did: physics manual$
 cmd op alice
 cmd gamemode spectator alice
 cmd tp alice 1025.5 201 1025.5
@@ -17,8 +20,12 @@ cmd tick freeze
 await 10 The game is frozen
 cmd fill 1010 201 1017 1054 206 1038 minecraft:air
 cmd fill 1010 200 1017 1054 200 1038 minecraft:stone
-cmd execute if block 1025 200 1025 minecraft:stone if block 1049 200 1025 minecraft:stone if entity @a[name=alice,gamemode=spectator,x=1025.5,y=201,z=1025.5,distance=..0.01]
-await 10 ^Test passed
+cmd execute if block 1025 200 1025 minecraft:stone
+await 10 ^Test passed$
+cmd execute if block 1049 200 1025 minecraft:stone
+await 10 ^Test passed$
+cmd execute if entity @a[name=alice,gamemode=spectator,x=1025.5,y=201,z=1025.5,distance=..0.01]
+await 10 ^Test passed\. Count: 1$
 # The forced tiny composition includes one witch. Identify it at the exact
 # spawn anchor before any mob ticks; all later queries use its unique tag.
 cmd execute unless entity @e[type=minecraft:witch,x=1025.5,y=203,z=1025.5,distance=..1]
