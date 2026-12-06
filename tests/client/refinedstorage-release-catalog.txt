@@ -1,0 +1,27 @@
+# Resolve the color-family models and both portable devices on Java 26.3.
+seed 20261205
+area -7 145 -7 7 158 7
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 7 156 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:smooth_stone
+cmd setblock -2 150 0 refinedstorage:red_relay[active=false,direction=down]
+cmd setblock -1 150 0 refinedstorage:green_autocrafter_manager[active=false,direction=north]
+cmd setblock 0 150 0 refinedstorage:autocrafter_manager[active=false,direction=north]
+cmd setblock 1 150 0 refinedstorage:portable_grid[active=false,direction=north]
+cmd setblock 2 150 0 refinedstorage:creative_portable_grid[active=false,direction=up_north]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":18}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[-2,150,0],"expected":"minecraft:block/red_concrete"}
+client assert_model {"pos":[-1,150,0],"expected":"minecraft:block/green_concrete"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/light_blue_concrete"}
+client assert_model {"pos":[1,150,0],"expected":"minecraft:block/iron_block"}
+client assert_model {"pos":[2,150,0],"expected":"minecraft:block/iron_block"}
+client screenshot {"name":"refined-storage-release-catalog"}
+client assert_no_render_errors
+stop

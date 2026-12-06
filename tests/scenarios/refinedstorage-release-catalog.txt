@@ -1,0 +1,278 @@
+# Unlock the released recipes, craft and place representative devices in Survival, then reload every variant.
+mods target\mods\refinedstorage.mmc
+start
+await 20 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1024 100 1025 minecraft:crafting_table
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/black_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/black_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/blue_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/blue_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/brown_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/brown_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/cyan_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/cyan_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/gray_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/gray_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/green_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/green_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/light_blue_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/light_blue_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/light_gray_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/light_gray_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/lime_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/lime_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/magenta_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/magenta_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/orange_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/orange_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/pink_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/pink_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/purple_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/purple_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/red_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/red_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/white_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/white_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/yellow_autocrafter_manager
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:coloring/yellow_relay
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:portable_grid
+await-cmd 5 Unlocked 1 recipe && recipe give alice refinedstorage:relay
+
+# Craft with released tag ingredients, including a recolor of a crafted Relay.
+cmd clear alice
+cmd item replace entity alice hotbar.0 with refinedstorage:machine_casing 1
+cmd item replace entity alice hotbar.1 with refinedstorage:cable 1
+cmd item replace entity alice hotbar.2 with refinedstorage:advanced_processor 1
+cmd item replace entity alice hotbar.3 with minecraft:redstone_torch 1
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 37 left
+wait 1
+bot inventory-click 1 right
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 right
+wait 1
+bot inventory-click 39 left
+wait 1
+bot inventory-click 3 right
+wait 1
+bot inventory-click 40 left
+wait 1
+bot inventory-click 4 right
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"refinedstorage:relay",count:1}]
+cmd item replace entity alice hotbar.8 with minecraft:air
+cmd item replace entity alice hotbar.0 with refinedstorage:relay
+cmd item replace entity alice hotbar.1 with minecraft:red_dye
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 37 left
+wait 1
+bot inventory-click 1 left
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 left
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"refinedstorage:red_relay",count:1}]
+bot hotbar 8
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 refinedstorage:red_relay[active=false,direction=down]
+cmd clear alice
+cmd item replace entity alice hotbar.0 with refinedstorage:advanced_processor 2
+cmd item replace entity alice hotbar.1 with refinedstorage:autocrafter 2
+cmd item replace entity alice hotbar.2 with minecraft:glass 3
+cmd item replace entity alice hotbar.3 with refinedstorage:quartz_enriched_iron 1
+cmd item replace entity alice hotbar.4 with refinedstorage:machine_casing 1
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 37 left
+wait 1
+bot inventory-click 1 right
+wait 1
+bot inventory-click 7 right
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 right
+wait 1
+bot inventory-click 8 right
+wait 1
+bot inventory-click 39 left
+wait 1
+bot inventory-click 3 right
+wait 1
+bot inventory-click 6 right
+wait 1
+bot inventory-click 9 right
+wait 1
+bot inventory-click 40 left
+wait 1
+bot inventory-click 4 right
+wait 1
+bot inventory-click 41 left
+wait 1
+bot inventory-click 5 right
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"refinedstorage:autocrafter_manager",count:1}]
+bot hotbar 8
+bot look 0 25
+bot place 1026 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 refinedstorage:autocrafter_manager[active=false,direction=north]
+cmd clear alice
+cmd item replace entity alice hotbar.0 with refinedstorage:quartz_enriched_iron 6
+cmd item replace entity alice hotbar.1 with refinedstorage:grid 2
+cmd item replace entity alice hotbar.2 with refinedstorage:controller 1
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 37 left
+wait 1
+bot inventory-click 1 right
+wait 1
+bot inventory-click 3 right
+wait 1
+bot inventory-click 4 right
+wait 1
+bot inventory-click 6 right
+wait 1
+bot inventory-click 7 right
+wait 1
+bot inventory-click 9 right
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 right
+wait 1
+bot inventory-click 8 right
+wait 1
+bot inventory-click 39 left
+wait 1
+bot inventory-click 5 right
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"refinedstorage:portable_grid",count:1}]
+bot hotbar 8
+bot look 0 75
+bot place 1027 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 refinedstorage:portable_grid[active=false,direction=up_south]
+
+# Store one of every released variant in a separate display row.
+cmd setblock 1021 101 1027 refinedstorage:autocrafter_manager[active=false,direction=north]
+cmd setblock 1022 101 1027 refinedstorage:black_autocrafter_manager[active=false,direction=up_south]
+cmd setblock 1023 101 1027 refinedstorage:black_relay[active=false,direction=down]
+cmd setblock 1024 101 1027 refinedstorage:blue_autocrafter_manager[active=false,direction=east]
+cmd setblock 1025 101 1027 refinedstorage:blue_relay[active=false,direction=west]
+cmd setblock 1026 101 1027 refinedstorage:brown_autocrafter_manager[active=false,direction=up_west]
+cmd setblock 1027 101 1027 refinedstorage:brown_relay[active=false,direction=north]
+cmd setblock 1028 101 1027 refinedstorage:creative_portable_grid[active=false,direction=up_south]
+cmd setblock 1029 101 1027 refinedstorage:cyan_autocrafter_manager[active=false,direction=down_east]
+cmd setblock 1030 101 1027 refinedstorage:cyan_relay[active=false,direction=east]
+cmd setblock 1021 101 1028 refinedstorage:gray_autocrafter_manager[active=false,direction=south]
+cmd setblock 1022 101 1028 refinedstorage:gray_relay[active=false,direction=up]
+cmd setblock 1023 101 1028 refinedstorage:green_autocrafter_manager[active=false,direction=north]
+cmd setblock 1024 101 1028 refinedstorage:green_relay[active=false,direction=south]
+cmd setblock 1025 101 1028 refinedstorage:light_gray_autocrafter_manager[active=false,direction=down_east]
+cmd setblock 1026 101 1028 refinedstorage:light_gray_relay[active=false,direction=east]
+cmd setblock 1027 101 1028 refinedstorage:lime_autocrafter_manager[active=false,direction=south]
+cmd setblock 1028 101 1028 refinedstorage:lime_relay[active=false,direction=up]
+cmd setblock 1029 101 1028 refinedstorage:magenta_autocrafter_manager[active=false,direction=north]
+cmd setblock 1030 101 1028 refinedstorage:magenta_relay[active=false,direction=south]
+cmd setblock 1021 101 1029 refinedstorage:orange_autocrafter_manager[active=false,direction=down_east]
+cmd setblock 1022 101 1029 refinedstorage:orange_relay[active=false,direction=east]
+cmd setblock 1023 101 1029 refinedstorage:pink_autocrafter_manager[active=false,direction=south]
+cmd setblock 1024 101 1029 refinedstorage:pink_relay[active=false,direction=up]
+cmd setblock 1025 101 1029 refinedstorage:portable_grid[active=false,direction=north]
+cmd setblock 1026 101 1029 refinedstorage:purple_autocrafter_manager[active=false,direction=up_south]
+cmd setblock 1027 101 1029 refinedstorage:purple_relay[active=false,direction=down]
+cmd setblock 1028 101 1029 refinedstorage:red_autocrafter_manager[active=false,direction=east]
+cmd setblock 1029 101 1029 refinedstorage:red_relay[active=false,direction=west]
+cmd setblock 1030 101 1029 refinedstorage:relay[active=false,direction=up]
+cmd setblock 1021 101 1030 refinedstorage:white_autocrafter_manager[active=false,direction=north]
+cmd setblock 1022 101 1030 refinedstorage:white_relay[active=false,direction=south]
+cmd setblock 1023 101 1030 refinedstorage:yellow_autocrafter_manager[active=false,direction=down_east]
+cmd setblock 1024 101 1030 refinedstorage:yellow_relay[active=false,direction=east]
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 refinedstorage:red_relay[active=false,direction=down]
+await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 refinedstorage:autocrafter_manager[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 refinedstorage:portable_grid[active=false,direction=up_south]
+await-cmd 5 ^Test passed$ && execute if block 1021 101 1027 refinedstorage:autocrafter_manager[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1022 101 1027 refinedstorage:black_autocrafter_manager[active=false,direction=up_south]
+await-cmd 5 ^Test passed$ && execute if block 1023 101 1027 refinedstorage:black_relay[active=false,direction=down]
+await-cmd 5 ^Test passed$ && execute if block 1024 101 1027 refinedstorage:blue_autocrafter_manager[active=false,direction=east]
+await-cmd 5 ^Test passed$ && execute if block 1025 101 1027 refinedstorage:blue_relay[active=false,direction=west]
+await-cmd 5 ^Test passed$ && execute if block 1026 101 1027 refinedstorage:brown_autocrafter_manager[active=false,direction=up_west]
+await-cmd 5 ^Test passed$ && execute if block 1027 101 1027 refinedstorage:brown_relay[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1028 101 1027 refinedstorage:creative_portable_grid[active=false,direction=up_south]
+await-cmd 5 ^Test passed$ && execute if block 1029 101 1027 refinedstorage:cyan_autocrafter_manager[active=false,direction=down_east]
+await-cmd 5 ^Test passed$ && execute if block 1030 101 1027 refinedstorage:cyan_relay[active=false,direction=east]
+await-cmd 5 ^Test passed$ && execute if block 1021 101 1028 refinedstorage:gray_autocrafter_manager[active=false,direction=south]
+await-cmd 5 ^Test passed$ && execute if block 1022 101 1028 refinedstorage:gray_relay[active=false,direction=up]
+await-cmd 5 ^Test passed$ && execute if block 1023 101 1028 refinedstorage:green_autocrafter_manager[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1024 101 1028 refinedstorage:green_relay[active=false,direction=south]
+await-cmd 5 ^Test passed$ && execute if block 1025 101 1028 refinedstorage:light_gray_autocrafter_manager[active=false,direction=down_east]
+await-cmd 5 ^Test passed$ && execute if block 1026 101 1028 refinedstorage:light_gray_relay[active=false,direction=east]
+await-cmd 5 ^Test passed$ && execute if block 1027 101 1028 refinedstorage:lime_autocrafter_manager[active=false,direction=south]
+await-cmd 5 ^Test passed$ && execute if block 1028 101 1028 refinedstorage:lime_relay[active=false,direction=up]
+await-cmd 5 ^Test passed$ && execute if block 1029 101 1028 refinedstorage:magenta_autocrafter_manager[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1030 101 1028 refinedstorage:magenta_relay[active=false,direction=south]
+await-cmd 5 ^Test passed$ && execute if block 1021 101 1029 refinedstorage:orange_autocrafter_manager[active=false,direction=down_east]
+await-cmd 5 ^Test passed$ && execute if block 1022 101 1029 refinedstorage:orange_relay[active=false,direction=east]
+await-cmd 5 ^Test passed$ && execute if block 1023 101 1029 refinedstorage:pink_autocrafter_manager[active=false,direction=south]
+await-cmd 5 ^Test passed$ && execute if block 1024 101 1029 refinedstorage:pink_relay[active=false,direction=up]
+await-cmd 5 ^Test passed$ && execute if block 1025 101 1029 refinedstorage:portable_grid[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1026 101 1029 refinedstorage:purple_autocrafter_manager[active=false,direction=up_south]
+await-cmd 5 ^Test passed$ && execute if block 1027 101 1029 refinedstorage:purple_relay[active=false,direction=down]
+await-cmd 5 ^Test passed$ && execute if block 1028 101 1029 refinedstorage:red_autocrafter_manager[active=false,direction=east]
+await-cmd 5 ^Test passed$ && execute if block 1029 101 1029 refinedstorage:red_relay[active=false,direction=west]
+await-cmd 5 ^Test passed$ && execute if block 1030 101 1029 refinedstorage:relay[active=false,direction=up]
+await-cmd 5 ^Test passed$ && execute if block 1021 101 1030 refinedstorage:white_autocrafter_manager[active=false,direction=north]
+await-cmd 5 ^Test passed$ && execute if block 1022 101 1030 refinedstorage:white_relay[active=false,direction=south]
+await-cmd 5 ^Test passed$ && execute if block 1023 101 1030 refinedstorage:yellow_autocrafter_manager[active=false,direction=down_east]
+await-cmd 5 ^Test passed$ && execute if block 1024 101 1030 refinedstorage:yellow_relay[active=false,direction=east]
+
+# Mine a placed Relay in Survival and verify it drops the exact colored variant.
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.0 with minecraft:diamond_pickaxe
+bot hotbar 0
+bot dig start 1025 100 1025 north
+wait 3
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..3,nbt={Item:{id:"refinedstorage:red_relay"}}]
+reject \[bot\] error:|panicked
+bot quit
+stop
