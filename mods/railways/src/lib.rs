@@ -4,13 +4,17 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry, block_physics,
     content::{self, BlockMaterial, ContentEvent, World},
-    interaction::{self, UseOnBlock, UseResult},
+    interaction::{self, BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
-    services::create_tracks::{self, StandardTrack, Tracks},
+    services::{
+        create_ladders,
+        create_tracks::{self, StandardTrack, Tracks},
+    },
 };
 
 mod caps;
 mod crossing;
+mod ladders;
 mod materials;
 mod palettes;
 
@@ -47,6 +51,7 @@ impl Mod for Railways {
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
         let _ = TRACKS.set(tracks);
+        let _ = ladders::SERVICE.set(create_ladders::require()?);
         Ok(())
     }
 
@@ -55,7 +60,7 @@ impl Mod for Railways {
         let unavailable = |_| RegistrationError::InvalidDefinition;
         let interaction = interaction::require().map_err(unavailable)?;
         interaction.on_use_on_block(registry, use_on_block)?;
-        interaction.on_use_block(registry, crossing::use_block)?;
+        interaction.on_use_block(registry, use_block)?;
         interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
@@ -68,6 +73,7 @@ impl Mod for Railways {
         )?;
         let physics = block_physics::require().map_err(unavailable)?;
         palettes::register(content, physics, registry)?;
+        ladders::register(content, physics, registry)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,
@@ -135,6 +141,16 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     TRACKS
         .get()
         .map_or(UseResult::Fail, |tracks| tracks.use_item(context))
+}
+
+fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(ladders) = ladders::SERVICE.get() {
+        match ladders.use_block(context) {
+            BlockUseResult::Pass => {}
+            result => return result,
+        }
+    }
+    crossing::use_block(context)
 }
 
 moddedmc_api::export_mod!(Railways);
