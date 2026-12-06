@@ -7,12 +7,15 @@ use std::{collections::HashMap, sync::OnceLock};
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
+    block_output::ArchiveEdit,
     commands::{Argument, Commands},
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     fluid_world::{self, FluidGeometry},
-    interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
+    interaction::{self, BlockUseResult, MobHandTransaction, UseBlock, UseMob, UseResult},
     mobs::{self, MobStorage},
+    native_entity::PayloadEdit,
+    player_transactions::StackEdit,
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -413,10 +416,12 @@ type Nbt = HashMap<String, Value>;
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static MOB_HAND: OnceLock<MobHandTransaction> = OnceLock::new();
 static FLUID_GEOMETRY: OnceLock<FluidGeometry> = OnceLock::new();
 
 pub fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
+    let _ = MOB_HAND.set(interaction::require_mob_hand_transaction()?);
     let stacks = stacks::require()?;
     stacks.require_damage()?;
     stacks.require_extension(stacks::StacksExtension::Component)?;
@@ -933,10 +938,58 @@ pub(crate) fn sync_equipment_attributes(mob: Entity<'_>, state: &Recruit) -> boo
         && health.set_attribute(mob, "minecraft:armor_toughness", toughness)
 }
 
+fn reduced_stack(bytes: &[u8], count: u32, amount: u32) -> Option<Vec<u8>> {
+    let remaining = count.checked_sub(amount)?;
+    if amount == 0 {
+        return Some(bytes.to_vec());
+    }
+    if remaining == 0 {
+        return Some(Vec::new());
+    }
+    let mut fields: Nbt = fastnbt::from_bytes(bytes).ok()?;
+    if fields.contains_key("Count") {
+        fields.insert("Count".into(), Value::Byte(i8::try_from(remaining).ok()?));
+    } else {
+        fields.insert("count".into(), Value::Int(i32::try_from(remaining).ok()?));
+    }
+    fastnbt::to_bytes(&fields).ok()
+}
+
+pub(crate) fn commit_hand(
+    ctx: &UseMob<'_>,
+    expected: &[u8],
+    state: &Recruit,
+    amount: u32,
+    credit: Option<&[u8]>,
+    archive: Option<ArchiveEdit<'_>>,
+) -> bool {
+    let hand = ctx.stack.read().unwrap_or_default();
+    let debit = if ctx.creative { 0 } else { amount };
+    let Some(after) = reduced_stack(&hand, ctx.stack.count(), debit) else {
+        return false;
+    };
+    MOB_HAND.get().is_some_and(|transaction| {
+        transaction.compare(
+            ctx,
+            StackEdit {
+                expected: &hand,
+                replacement: &after,
+            },
+            PayloadEdit {
+                expected,
+                replacement: &state.encode(),
+            },
+            credit,
+            archive,
+        )
+    })
+}
+
 fn equip(
-    ctx: &mut UseMob<'_>,
+    ctx: &UseMob<'_>,
     mob: Entity<'_>,
     player: Entity<'_>,
+    expected: &[u8],
     mut state: Recruit,
 ) -> UseResult {
     let Some(bytes) = ctx.stack.read() else {
@@ -957,7 +1010,6 @@ fn equip(
         return UseResult::Fail;
     };
     // Sneak-use gear already occupying its intended slot to supply a spare.
-    // A regular click still explicitly replaces equipment.
     if ctx.sneaking
         && state.equipment[slot].is_some()
         && spare_slot(state.class, &item) == Some(slot)
@@ -966,42 +1018,20 @@ fn equip(
             notify(Some(player), "Recruit equipment reserve is full");
             return UseResult::Success;
         }
-        if !write_state(mob, &state) {
+        if !commit_hand(ctx, expected, &state, 1, None, None) {
             return UseResult::Fail;
-        }
-        if !ctx.creative {
-            ctx.stack.shrink(1);
         }
         notify(Some(player), &format!("Stored spare {id}"));
         return UseResult::Success;
     }
-    let previous = state.equipment[slot].clone();
-    state.equipment[slot] = Some(item);
-    if !sync_equipment_attributes(mob, &state) {
-        let mut rollback = state;
-        rollback.equipment[slot] = previous;
-        let _ = sync_equipment_attributes(mob, &rollback);
+    if state.equipment[slot].as_ref() == Some(&item) {
+        return UseResult::Success;
+    }
+    let previous = state.equipment[slot].replace(item);
+    if !commit_hand(ctx, expected, &state, 1, previous.as_deref(), None) {
         return UseResult::Fail;
     }
-    if !write_state(mob, &state) {
-        let mut rollback = state;
-        rollback.equipment[slot] = previous;
-        let _ = sync_equipment_attributes(mob, &rollback);
-        return UseResult::Fail;
-    }
-    if let Some(previous) = previous
-        && !ctx.give(&previous)
-    {
-        let mut rollback = state;
-        rollback.equipment[slot] = Some(previous);
-        if !write_state(mob, &rollback) || !sync_equipment_attributes(mob, &rollback) {
-            moddedmc_api::error("recruits: equipment rollback failed after inventory return");
-        }
-        return UseResult::Fail;
-    }
-    if !ctx.creative {
-        ctx.stack.shrink(1);
-    }
+    let _ = sync_equipment_attributes(mob, &state);
     play_equipment_sound(ctx.world, mob, &bytes);
     notify(Some(player), &format!("Equipped {id}"));
     UseResult::Success
@@ -1012,14 +1042,19 @@ fn held_id(stack: &moddedmc_api::interaction::Stack<'_>) -> Option<String> {
 }
 
 pub(crate) fn read_state(mob: Entity<'_>) -> Option<Recruit> {
+    read_state_image(mob).map(|(_, state)| state)
+}
+
+fn read_state_image(mob: Entity<'_>) -> Option<(Vec<u8>, Recruit)> {
     let mobs = MOBS.get()?;
     let class = Class::from_id(mobs.kind(mob)?)?;
     let encoded = mobs.state(mob)?;
-    if encoded.is_empty() {
-        return Some(Recruit::new(class, mob.view()?.position));
-    }
-    let state = Recruit::decode(&encoded)?;
-    (class == state.class).then_some(state)
+    let state = if encoded.is_empty() {
+        Recruit::new(class, mob.view()?.position)
+    } else {
+        Recruit::decode(&encoded)?
+    };
+    (class == state.class).then_some((encoded, state))
 }
 
 fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1754,7 +1789,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Some(mobs)) = (ctx.mob, ctx.player, MOBS.get()) else {
         return UseResult::Fail;
     };
-    let Some(mut state) = read_state(mob) else {
+    let Some((expected, mut state)) = read_state_image(mob) else {
         return UseResult::Fail;
     };
     let Some(uuid) = mobs.uuid(player) else {
@@ -1781,31 +1816,24 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             return UseResult::Success;
         }
         let home = mob.view().map_or(state.anchor, |view| view.position);
-        let previous = state.clone();
         if !state.hire(uuid, home) {
             return UseResult::Fail;
         }
         state.group = Some(uuid);
-        if !write_state(mob, &state) || !sync_equipment_attributes(mob, &state) {
-            let _ = write_state(mob, &previous);
-            let _ = sync_equipment_attributes(mob, &previous);
-            return UseResult::Fail;
-        }
         if !mobs.make_persistent(mob) {
-            if !write_state(mob, &previous) || !sync_equipment_attributes(mob, &previous) {
-                moddedmc_api::error("recruits: failed to restore state after persistence refusal");
-            }
             return UseResult::Fail;
         }
-        if !crate::unit_counts::transition(ctx.world, mob, &state) {
-            let _ = write_state(mob, &previous);
-            let _ = sync_equipment_attributes(mob, &previous);
-            notify(Some(player), "Recruit limit reached");
+        let hired = crate::unit_counts::commit_hire(ctx.world, mob, uuid, |archive| {
+            commit_hand(ctx, &expected, &state, cost, None, archive)
+        });
+        if !hired {
+            notify(
+                Some(player),
+                "Hire could not be committed or recruit limit reached",
+            );
             return UseResult::Success;
         }
-        if !ctx.creative && cost != 0 {
-            ctx.stack.shrink(cost);
-        }
+        let _ = sync_equipment_attributes(mob, &state);
         notify(
             Some(player),
             "Recruit hired. Click to follow; sneak-click for aggression",
@@ -1846,11 +1874,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Recruit wage balance is full");
             return UseResult::Success;
         }
-        if !write_state(mob, &state) {
+        if !commit_hand(ctx, &expected, &state, accepted, None, None) {
             return UseResult::Fail;
-        }
-        if !ctx.creative {
-            ctx.stack.shrink(accepted);
         }
         notify(
             Some(player),
@@ -1887,11 +1912,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
             notify(Some(player), "Recruit arrow reserve is full");
             return UseResult::Success;
         }
-        if !write_state(mob, &state) {
+        if !commit_hand(ctx, &expected, &state, accepted, None, None) {
             return UseResult::Fail;
-        }
-        if !ctx.creative {
-            ctx.stack.shrink(accepted);
         }
         notify(
             Some(player),
@@ -1904,7 +1926,7 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         && let Some(id) = item_id(&bytes)
         && recruit_equipment_slot(state.class, &id, &bytes).is_some()
     {
-        return equip(ctx, mob, player, state);
+        return equip(ctx, mob, player, &expected, state);
     }
 
     if let Some(id) = held.as_deref() {
@@ -1959,11 +1981,8 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                     notify(Some(player), "Recruit food reserve is full");
                     return UseResult::Success;
                 }
-                if !write_state(mob, &state) {
+                if !commit_hand(ctx, &expected, &state, accepted, None, None) {
                     return UseResult::Fail;
-                }
-                if !ctx.creative {
-                    ctx.stack.shrink(accepted);
                 }
                 notify(
                     Some(player),
@@ -1993,27 +2012,21 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
                 }
             }
             state.eat(food.nutrition, food.saturation);
-            if !write_state(mob, &state) {
+            if !commit_hand(ctx, &expected, &state, 1, None, None) {
                 return UseResult::Fail;
             }
             crate::ai::apply_morale_effects(mob, &state);
             let _ = mobs.heal(mob, food.saturation);
-            if !ctx.creative {
-                ctx.stack.shrink(1);
-            }
             notify(Some(player), "Soldier fed and healed");
             return UseResult::Success;
         }
         if !crate::config::payment().enabled && id == "minecraft:emerald" {
             state.upkeep_ticks = 0;
             state.adjust_morale(80);
-            if !write_state(mob, &state) {
+            if !commit_hand(ctx, &expected, &state, 1, None, None) {
                 return UseResult::Fail;
             }
             crate::ai::apply_morale_effects(mob, &state);
-            if !ctx.creative {
-                ctx.stack.shrink(1);
-            }
             notify(Some(player), "Upkeep paid; morale restored");
             return UseResult::Success;
         }
@@ -3268,6 +3281,29 @@ mod tests {
             assert!(mainhand_allowed(class, "minecraft:bow"));
             assert!(!mainhand_allowed(class, "minecraft:crossbow"));
         }
+    }
+
+    #[test]
+    fn partial_hand_debit_preserves_exact_components() {
+        let before = item("minecraft:arrow", 32);
+        let mut fields: Nbt = fastnbt::from_bytes(&before).unwrap();
+        fields.insert(
+            "components".into(),
+            Value::Compound(Nbt::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Nbt::from([(
+                    "mark".into(),
+                    Value::String("recruit supplies".into()),
+                )])),
+            )])),
+        );
+        let before = fastnbt::to_bytes(&fields).unwrap();
+        let after = reduced_stack(&before, 32, 7).unwrap();
+        fields.insert("count".into(), Value::Int(25));
+        assert_eq!(fastnbt::from_bytes::<Nbt>(&after).unwrap(), fields);
+        assert_eq!(reduced_stack(&before, 32, 0).unwrap(), before);
+        assert!(reduced_stack(&before, 32, 32).unwrap().is_empty());
+        assert!(reduced_stack(&before, 32, 33).is_none());
     }
 
     #[test]

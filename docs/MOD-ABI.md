@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-112 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+113 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -189,6 +189,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid` |
+| `moddedmc:mob_hand_transaction` | v1 | `compare` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus` |
@@ -3595,3 +3596,14 @@ display name, graph material and resource location prefix for the piece models.
 The block entity saves PrimaryMaterial and SecondaryMaterial in the upstream
 axis order. Model locations are <prefix>/<material-path>/<track-shape>.
 Call Tracks::require_mixed_crossing before registering.
+
+### moddedmc:mob_hand_transaction v1
+
+`interaction::require_mob_hand_transaction` requires the entity-use checkpoint.
+During a registered mob's use callback, compare its opaque state and the exact
+physical hand, including stack components. The hand may be an unchanged guard.
+An optional returned stack goes into inventory, with overflow published as a
+durable drop. An optional registered archive edit participates in the same
+journal decision. The transaction owns all writes and suppresses ordinary hand
+writeback after committing. Passenger trees and stale or mismatching
+preimages are rejected.

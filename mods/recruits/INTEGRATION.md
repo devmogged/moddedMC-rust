@@ -336,7 +336,9 @@ The focused bed and arrow scenarios passed on the server built from
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
    rendering and the source's 15-slot recruit inventory. The six equipment
    slots persist in mob state. Damage acceptance and native shield blocking
-   drive wear. Held-stack handoffs still need the host journal.
+   drive wear. Clicked equipment, spare gear, arrows, food and prepaid wages
+   commit the exact player hand and recruit state in the host journal; swapped
+   equipment returns to inventory or becomes a durable overflow drop.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Loaded-only bulk orders, unloaded
    group splitting and crash-atomic cross-file roster updates remain open.

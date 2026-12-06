@@ -1952,7 +1952,7 @@ struct HandUse {
 /// The live inventory is authoritative once a transaction changes this slot.
 #[derive(Clone, Copy)]
 pub struct TransactionHand {
-    slot: usize,
+    pub(crate) slot: usize,
     hand: Hand,
     stack: *mut ItemStack,
     committed: *const Cell<bool>,
@@ -2303,6 +2303,81 @@ unsafe fn compare_hand_block_impl(
     )
 }
 
+pub static MOB_HAND_TRANSACTION: abi::MobHandTransactionV1 = abi::MobHandTransactionV1 {
+    size: size_of::<abi::MobHandTransactionV1>(),
+    compare: compare_mob_hand,
+};
+
+unsafe extern "C" fn compare_mob_hand(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    expected: Str,
+    replacement: Str,
+    credit: Str,
+    payload: *const abi::ActorPayloadEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: all handles and descriptors are borrowed for this call.
+    let (Some(player), Some(target), Some(payload)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+            payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
+        return false;
+    };
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    let archive = match unsafe { archive.as_ref() } {
+        Some(edit) => match crate::block_output::archive_edit(edit) {
+            Some(edit) => Some(edit),
+            None => return false,
+        },
+        None => None,
+    };
+    crate::player_transactions::compare_mob_hand(
+        &world,
+        player,
+        target,
+        expected,
+        replacement,
+        credit,
+        payload,
+        archive,
+        hand,
+    )
+}
+
+fn matching_entity_hand(
+    player: &Player,
+    world: &World,
+    stack: abi::StackRef,
+    target: &dyn EntityBase,
+) -> Option<TransactionHand> {
+    let single = BORROWED_HANDS.with_borrow(|hands| {
+        hands
+            .iter()
+            .filter(|hand| ptr::eq(hand.player, player))
+            .count()
+            == 1
+    });
+    let hand = HAND_USE
+        .get()
+        .filter(|used| ptr::eq(used.player, player))?
+        .transaction?;
+    (single
+        && !hand.committed()
+        && ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        && ptr::eq(hand.world, world)
+        && matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity())))
+    .then_some(hand)
+}
+
 unsafe extern "C" fn compare_hand_entity(
     raw: abi::EntityRef,
     stack: abi::StackRef,
@@ -2321,29 +2396,10 @@ unsafe extern "C" fn compare_hand_entity(
     }) else {
         return false;
     };
-    let single = BORROWED_HANDS.with_borrow(|hands| {
-        hands
-            .iter()
-            .filter(|hand| ptr::eq(hand.player, player))
-            .count()
-            == 1
-    });
-    let Some(hand) = HAND_USE
-        .get()
-        .filter(|used| ptr::eq(used.player, player))
-        .and_then(|used| used.transaction)
-    else {
+    let world = player.world();
+    let Some(hand) = matching_entity_hand(player, &world, stack, target) else {
         return false;
     };
-    let world = player.world();
-    if !single
-        || hand.committed()
-        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
-        || !ptr::eq(hand.world, world.as_ref())
-        || !matches!(hand.target, HandTarget::Entity(entity) if ptr::eq(entity, target.get_entity()))
-    {
-        return false;
-    }
     crate::player_transactions::compare_callback_entity(
         &world,
         player,

@@ -3606,7 +3606,19 @@ fn durable_actor_compare(
             transfer: &transfer,
             inner: &mut storage,
         };
-        commit_actor_decision(&path, &transfer, &mut storage)?;
+        if matches!(kind, PayloadKind::ManagedMob(_)) {
+            // The archive, when present, was planned from the same live
+            // snapshot as the mob. The journal flush also persists that edit.
+            match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+                TransferOutcome::Rejected(_) => return None,
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("mob transfer requires recovery")
+                }
+                TransferOutcome::Applied => {}
+            }
+        } else {
+            commit_actor_decision(&path, &transfer, &mut storage)?;
+        }
         publish();
     }
     Some(())
@@ -4098,6 +4110,114 @@ fn hand_entity_edits(
     let before = payload_tag(payload.expected)?;
     let after = payload_tag(payload.replacement)?;
     (before != after).then_some((edit, (before, after)))
+}
+
+/// Plan the return against the inventory after the hand debit, then turn the
+/// result back into exact comparisons against the original live inventory.
+fn mob_hand_edits(
+    world: &World,
+    player: &Player,
+    mut image: Image,
+    hand: Edit,
+    credit: &ItemStack,
+) -> Option<(Vec<Edit>, Vec<TransferEdit>)> {
+    let slot = image.slots.get_mut(hand.slot)?;
+    if !same(slot, &hand.expected) {
+        return None;
+    }
+    *slot = hand.replacement.clone();
+    let (mut edits, publications) = if credit.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        plan_give(world, player, &image, credit, true)?
+    };
+    if let Some(edit) = edits.iter_mut().find(|edit| edit.slot == hand.slot) {
+        edit.expected = hand.expected;
+    } else {
+        edits.push(hand);
+    }
+    Some((edits, publications))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compare_mob_hand(
+    world: &World,
+    player: &Player,
+    target: &dyn EntityBase,
+    expected: Str,
+    replacement: Str,
+    credit: Str,
+    payload: &abi::ActorPayloadEdit,
+    archive: Option<TransferEdit>,
+    staged: crate::interaction::TransactionHand,
+) -> bool {
+    let (
+        Some(kind),
+        Some(living),
+        Some(expected),
+        Some(replacement),
+        Some(credit),
+        Some(before),
+        Some(after),
+        Some(server),
+    ) = (
+        crate::mobs::registered_kind(target),
+        target.get_living_entity(),
+        parse_stack(expected),
+        parse_stack(replacement),
+        parse_stack(credit),
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        world.server.upgrade(),
+    )
+    else {
+        return false;
+    };
+    if before == after
+        || replacement.item_count > replacement.get_max_stack_size()
+        || credit.item_count > credit.get_max_stack_size()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let actor = target.get_entity();
+    let guard = managed_mob::Admission::new(kind, living, actor.pos.load());
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            if player.get_entity().is_removed()
+                || !std::ptr::eq(world, player.world().as_ref())
+                || !staged.matches(player, staged.slot, &expected)
+            {
+                return None;
+            }
+            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let hand = Edit {
+                slot: staged.slot,
+                expected,
+                replacement,
+            };
+            let (edits, mut publications) = mob_hand_edits(world, player, image, hand, &credit)?;
+            publications.extend(archive);
+            durable_actor_compare(
+                world,
+                actor,
+                PayloadKind::ManagedMob(guard),
+                Some(player),
+                &edits,
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+                publications,
+            )?;
+            for edit in &edits {
+                staged.mirror(edit.slot, &edit.replacement);
+            }
+            Some(edits)
+        });
+    sync_give(player, result)
 }
 
 #[allow(clippy::too_many_arguments)]

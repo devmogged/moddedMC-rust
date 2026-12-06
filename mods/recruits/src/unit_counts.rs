@@ -207,6 +207,58 @@ pub(crate) fn forget(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
+/// Hold the population admission guard across the journal decision.
+pub(crate) fn commit_hire(
+    world: World<'_>,
+    mob: Entity<'_>,
+    owner: Uuid,
+    commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
+) -> bool {
+    let Some(mob) = MOBS.get().and_then(|mobs| mobs.uuid(mob)).map(id) else {
+        return false;
+    };
+    let (Some(data), Some(&key), Ok(mut observed)) = (DATA.get(), KEY.get(), OBSERVED.lock())
+    else {
+        return false;
+    };
+    let prior = data.read(&world, key);
+    let mut ledger = match &prior {
+        Some(bytes) => match serde_json::from_slice::<Ledger>(bytes) {
+            Ok(ledger) => ledger,
+            Err(_) => return false,
+        },
+        None => Ledger::default(),
+    };
+    let Some(factions) = crate::factions::load(world) else {
+        return false;
+    };
+    let previous = ledger.recruits.get(&mob);
+    if !ledger.can_hire(owner, &factions, previous) {
+        return false;
+    }
+    let next = Ownership {
+        owner: Some(owner),
+        retained_faction: None,
+    };
+    let committed = if previous == Some(&next) {
+        commit(None)
+    } else {
+        ledger.recruits.insert(mob.clone(), next.clone());
+        let Ok(replacement) = serde_json::to_vec(&ledger) else {
+            return false;
+        };
+        commit(Some(moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: prior.as_deref(),
+            replacement: &replacement,
+        }))
+    };
+    if committed {
+        observed.insert(mob, Some(next));
+    }
+    committed
+}
+
 pub(crate) fn can_hire(world: World<'_>, owner: Uuid) -> bool {
     let Ok(_guard) = OBSERVED.lock() else {
         return false;

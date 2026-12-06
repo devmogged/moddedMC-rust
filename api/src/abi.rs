@@ -6068,6 +6068,29 @@ pub struct SpawnEggsV1 {
 
 pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 
+/// Durable held-stack and registered mob state exchange with optional item return.
+pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
+
+#[repr(C)]
+pub struct MobHandTransactionV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        mob: EntityRef,
+        expected: Str,
+        replacement: Str,
+        credit: Str,
+        payload: *const ActorPayloadEdit,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobHandTransactionV1, compare) == 8);
+    assert!(size_of::<MobHandTransactionV1>() == 16);
+};
+
 #[repr(C)]
 pub struct ArrowRecoveryV1 {
     pub size: usize,
