@@ -15,7 +15,8 @@ recipes, loot tables and tags from the exact NeoForge 26.3 10.18 jar:
 python mods/epic-knights/prepare-resources.py "X:\T3 Projects\mcmod-rust\cache\epic-knights-10.18\epic-knights-26.3-neoforge-10.18.jar"
 ```
 
-The script validates SHA-1, selects only supported JSON formats, rejects
+The script validates SHA-1 and prepares the local models, armor textures,
+banner sprites and effect icon for the client pack. It selects supported JSON formats, rejects
 unregistered item references, and adds vanilla equivalents for common material
 tags. Output is ignored by Git. Pack only for authorized local use. The
 coordinator owns packaging and live scenario execution.
@@ -74,7 +75,7 @@ recipes or additional equipment.
   All four rusted chainmail pieces use the chain equip sound rather than the
   iron carrier sound (ArmorTypes.java:88; ModItems.java:97-100).
   Their stock-client display names match the release, including Shabby Boots
-  (en_us.json:380-383). Stock carrier armor visuals are retained.
+  (en_us.json:380-383). Vanilla equipment layers use the release's armor textures.
   Gambeson pieces and the flower crown retain their leather models and equip
   sound without inheriting vanilla leather armor's powder-snow protection
   (MedievalArmorItem.java:24-28; ModItems.java:77-80,261).
@@ -85,7 +86,7 @@ recipes or additional equipment.
   tag, so gambeson has no default repair ingredient unless a datapack
   populates the singular tag. The local importer declares that tag empty.
   Horse armor uses the corresponding vanilla iron and diamond carriers,
-  matching the materials used by the release.
+  matching the release materials, with the separate chainmail and barding layers.
   Hilts and poles retain their stick models but use a neutral paper carrier
   so they do not inherit vanilla stick cooking fuel; both are plain
   ingredients in the release (ModItems.java:233-234).
@@ -157,7 +158,7 @@ recipes or additional equipment.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated
-  duration. The custom client icon requires client effect registry synchronization.
+  duration. The companion displays its release icon and localized name.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
   A charge applies its boosted hit as `magistuarmory:entity_additional` when
@@ -168,27 +169,29 @@ recipes or additional equipment.
   and other stack data.
   The server checks the mounted player's view ray each tick for an automatic
   lance collision, using native outline clipping and the normal attack path.
-  A qualifying direct strike also attempts dismount; automatic strikes do not.
+  A direct mounted attack against an eligible target opens a five-tick
+  dismount window. Both direct and automatic impacts use the remaining
+  fraction of that window as their release dismount chance.
   Cooldowns replace existing timers using each inventory stack's actual
-  native cooldown group. The release's five-tick client click window is not
-  represented by the stock-client protocol. Targets sharing
+  native cooldown group. The native attack packet supplies the click signal.
+  Targets sharing
   the attacker's root vehicle are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
   charge bonus and the held stack's maximum durability, including positive
-  saved max-damage overrides (LanceItem.java:158-161). Native durability handling retains
-  enchantment and creative behavior; the release directly edits damage.
-  When impact wear actually breaks a lance, it drops two sticks plus the
-  release's material-specific recovery items. Native break handling prevents
-  duplicate recovery from the release's repeated pre-wear break callback;
-  ordinary wear and creative immunity are preserved. The release's automatic
+  saved max-damage overrides (LanceItem.java:158-161). The guarded edit applies
+  the exact wear regardless of Unbreaking and preserves creative immunity.
+  When impact wear breaks a lance, it drops two sticks plus the release's
+  material-specific recovery items once and plays the break sound. The release's automatic
   collision is player-client driven; its ordinary mob attacks have no
-  collision-speed producer. Client collision packets and model animation
-  remain pending. The longbow uses the release's 36-tick
+  collision-speed producer. The server traces and validates automatic
+  collisions each tick. The release's lowered and raised models follow the
+  saved state. The longbow uses the release's 36-tick
   quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
   a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
   speed. Both use native ammunition, durability and enchantment handling.
-  Client draw animation and live verification remain pending. The release has no separate blunt
+  The resource pack uses the release's draw stages and loaded arrow and
+  firework models. Draw stage timing uses the default profiles. The release has no separate blunt
   stun, generic mounted-target damage multiplier, or special sweep penalty.
 - Imported standard shaped, blasting and smithing transform recipes are available
   as local datapack resources. Tag ingredients use the object format accepted by
@@ -241,6 +244,7 @@ recipes or additional equipment.
   All 18 release pattern items and their local recipes,
   pattern definitions and tags are prepared; the engine resolves custom tags
   in the same order as client loom buttons and preserves layer holder IDs.
+  The client pack includes the released sprites and localized pattern names.
   Pattern items use the vanilla flower-pattern carrier with their own tag.
   Targeted engine tests and live verification remain pending. Pattern items
   display their release English names, including the distinct lion designs,

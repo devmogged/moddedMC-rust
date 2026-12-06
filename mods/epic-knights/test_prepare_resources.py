@@ -48,6 +48,26 @@ class PrepareResourcesTest(unittest.TestCase):
             for path, table in loot.items():
                 self.assertEqual(json.loads((resources / path).read_text(encoding="utf-8")), table)
 
+            assets = resources / "assets/magistuarmory"
+            definitions = assets / "moddedmc/item_definitions"
+            lance = json.loads((definitions / "iron_chivalrylance.json").read_text())["model"]
+            self.assertEqual(lance["on_true"]["model"], "magistuarmory:item/iron_chivalrylance_raised")
+            bow = json.loads((definitions / "longbow.json").read_text())["model"]
+            self.assertEqual(bow["on_true"]["scale"], 1 / 36)
+            crossbow = json.loads((definitions / "heavy_crossbow.json").read_text())["model"]
+            self.assertEqual({case["when"] for case in crossbow["cases"]}, {"arrow", "rocket"})
+            pack = json.loads((assets / "moddedmc/local_client_assets.json").read_text())
+            with ZipFile(jar) as archive:
+                for name in ("mob_effect/laceration", "entity/banner/lion1", "entity/shield/lion1"):
+                    texture = f"textures/{name}.png"
+                    self.assertIn(texture, pack["textures"])
+                    self.assertEqual((assets / texture).read_bytes(), archive.read(f"assets/magistuarmory/{texture}"))
+            self.assertIn("effect.magistuarmory.laceration", pack["translations"])
+            equipment = json.loads((assets / "moddedmc/local_equipment.json").read_text())
+            self.assertIn("barding", equipment)
+            self.assertIn("gambeson", equipment)
+            self.assertTrue((assets / "textures/entity/equipment/horse_body/barding.png").is_file())
+
     def test_pavise_assets_are_material_and_ordered_pattern_selectors(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

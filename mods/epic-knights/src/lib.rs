@@ -731,7 +731,7 @@ fn wearing_jousting_armor(armor: &[String; 4]) -> bool {
 }
 
 // ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
-// Only override sounds that differ from the stock carrier; retain its asset.
+// These sounds differ from the iron item that carries most of the armor.
 fn armor_equip_sound(id: &str) -> Option<&'static str> {
     match id {
         "chainmail_boots"
@@ -764,8 +764,7 @@ fn armor_equip_sound(id: &str) -> Option<&'static str> {
 }
 
 // MedievalArmorItem.java:24-28 and ModItems.java:77-80,261 create custom
-// armor, not vanilla leather wearables. Keep the leather model and equipment
-// asset without inheriting vanilla powder-snow movement and freeze immunity.
+// armor, so avoid inheriting vanilla powder-snow movement and freeze immunity.
 fn armor_carrier(armor: &catalog::Armor) -> &'static str {
     match armor.carrier {
         "leather_helmet" => "iron_helmet",
@@ -774,6 +773,43 @@ fn armor_carrier(armor: &catalog::Armor) -> &'static str {
         "leather_boots" => "iron_boots",
         carrier => carrier,
     }
+}
+
+fn armor_asset(id: &str) -> &str {
+    match id {
+        "coif" | "pantyhose" => "gambeson",
+        "face_helmet" => "lamellar",
+        "maximilian_helmet" => id,
+        "wingedhussar_chestplate" => "wingedhussarchestplate",
+        _ => [
+            "_boots",
+            "_leggings",
+            "_chestplate",
+            "_helmet",
+            "_decoration",
+        ]
+        .into_iter()
+        .find_map(|suffix| id.strip_suffix(suffix))
+        .unwrap_or(id),
+    }
+}
+
+fn horse_armor_components(path: &str) -> Option<HashMap<String, Value>> {
+    if !matches!(path, "barding" | "chainmail_horse_armor") {
+        return None;
+    }
+    Some(HashMap::from([(
+        "minecraft:equippable".into(),
+        map([
+            ("slot", text("body")),
+            ("equip_sound", text("minecraft:entity.horse.armor")),
+            ("asset_id", text(format!("magistuarmory:{path}"))),
+            ("allowed_entities", text("#minecraft:can_wear_horse_armor")),
+            ("damage_on_hurt", Value::Byte(0)),
+            ("can_be_sheared", Value::Byte(1)),
+            ("shearing_sound", text("minecraft:item.horse_armor.unequip")),
+        ]),
+    )]))
 }
 
 fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
@@ -805,25 +841,24 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     .collect();
     let mut components =
         equipment_components(armor.durability, armor.enchant, armor.repair, attributes);
-    if armor.carrier.starts_with("leather_") {
-        components.insert(
-            "minecraft:equippable".into(),
-            map([
-                ("slot", text(armor.slot)),
-                ("equip_sound", text("minecraft:item.armor.equip_leather")),
-                ("asset_id", text("minecraft:leather")),
-            ]),
-        );
-    } else if let Some(sound) = armor_equip_sound(armor.id) {
-        components.insert(
-            "minecraft:equippable".into(),
-            map([
-                ("slot", text(armor.slot)),
-                ("equip_sound", text(sound)),
-                ("asset_id", text("minecraft:iron")),
-            ]),
-        );
-    }
+    let sound = if armor.carrier.starts_with("leather_") {
+        "minecraft:item.armor.equip_leather"
+    } else if armor.carrier.starts_with("golden_") {
+        "minecraft:item.armor.equip_gold"
+    } else {
+        armor_equip_sound(armor.id).unwrap_or("minecraft:item.armor.equip_iron")
+    };
+    components.insert(
+        "minecraft:equippable".into(),
+        map([
+            ("slot", text(armor.slot)),
+            ("equip_sound", text(sound)),
+            (
+                "asset_id",
+                text(format!("magistuarmory:{}", armor_asset(armor.id))),
+            ),
+        ]),
+    );
     let dye_color = armor_color(armor.id);
     if let Some(color) = dye_color {
         components.insert("minecraft:dyed_color".into(), Value::Int(color));
@@ -1029,6 +1064,10 @@ impl Mod for EpicKnights {
                     carrier,
                     components,
                 )?;
+                continue;
+            }
+            if let Some(components) = horse_armor_components(path) {
+                register_equipment(reg, path, &label(path), carrier, components)?;
                 continue;
             }
             items.add_item(
@@ -1764,7 +1803,7 @@ mod tests {
     }
 
     #[test]
-    fn armor_equip_sounds_match_release_without_changing_carrier_assets() {
+    fn armor_equip_sounds_and_assets_match_release() {
         // ArmorTypes.java assigns chain sound to both chainmail sets, but
         // distinguishes normal and rusted Norman helmets.
         let mut chain = 0;
@@ -1776,14 +1815,24 @@ mod tests {
             let components = armor_components(armor);
             if let Some(Value::Compound(equip)) = components.get("minecraft:equippable") {
                 assert_eq!(equip["slot"], text(armor.slot));
-                assert_eq!(equip["asset_id"], text("minecraft:iron"));
-                assert!(armor.carrier.starts_with("iron_"));
+                assert_eq!(
+                    equip["asset_id"],
+                    text(format!("magistuarmory:{}", armor_asset(armor.id)))
+                );
                 match &equip["equip_sound"] {
                     Value::String(sound) if sound == "minecraft:item.armor.equip_chain" => {
                         chain += 1
                     }
                     Value::String(sound) if sound == "minecraft:item.armor.equip_leather" => {
                         leather += 1
+                    }
+                    Value::String(sound)
+                        if matches!(
+                            sound.as_str(),
+                            "minecraft:item.armor.equip_iron" | "minecraft:item.armor.equip_gold"
+                        ) =>
+                    {
+                        ()
                     }
                     other => panic!("unexpected sound: {other:?}"),
                 }
@@ -1828,7 +1877,7 @@ mod tests {
                 map([
                     ("slot", text(slot)),
                     ("equip_sound", text("minecraft:item.armor.equip_chain")),
-                    ("asset_id", text("minecraft:iron")),
+                    ("asset_id", text("magistuarmory:rustedchainmail")),
                 ]),
                 "{id}"
             );
@@ -1851,7 +1900,10 @@ mod tests {
                     map([
                         ("slot", text(armor.slot)),
                         ("equip_sound", text("minecraft:item.armor.equip_leather")),
-                        ("asset_id", text("minecraft:leather")),
+                        (
+                            "asset_id",
+                            text(format!("magistuarmory:{}", armor_asset(armor.id)))
+                        ),
                     ])
                 );
                 assert!(components.contains_key("minecraft:dyed_color"));
