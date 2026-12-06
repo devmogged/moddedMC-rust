@@ -33,6 +33,7 @@ mod crafting;
 mod custom_effects;
 mod effects;
 mod enchantments;
+mod energy_world;
 mod entities;
 mod equipment;
 mod falling_blocks;
