@@ -58,36 +58,40 @@ fn item(fields: &Nbt) -> Option<Vec<u8>> {
 }
 
 fn restored(
-    class: Class,
-    position: [f64; 3],
+    egg_class: Class,
     raw: &[u8],
     dimension: Option<&str>,
+    create: impl FnOnce(Class) -> Recruit,
 ) -> (Recruit, Option<String>) {
-    let mut state = Recruit::new(class, position);
-    let Ok(stack) = fastnbt::from_bytes::<Nbt>(raw) else {
-        return (state, None);
-    };
+    let stack = fastnbt::from_bytes::<Nbt>(raw).ok();
     let tag = stack
-        .get("components")
-        .and_then(compound)
-        .and_then(|fields| fields.get("minecraft:entity_data"))
-        .or_else(|| {
+        .as_ref()
+        .and_then(|stack| {
             stack
-                .get("tag")
+                .get("components")
                 .and_then(compound)
-                .and_then(|fields| fields.get("EntityTag"))
+                .and_then(|fields| fields.get("minecraft:entity_data"))
+                .or_else(|| {
+                    stack
+                        .get("tag")
+                        .and_then(compound)
+                        .and_then(|fields| fields.get("EntityTag"))
+                })
+                .or_else(|| stack.get("EntityTag"))
         })
-        .or_else(|| stack.get("EntityTag"))
         .and_then(compound);
+    let class = tag
+        .and_then(|tag| tag.get("RecruitsType").or_else(|| tag.get("id")))
+        .and_then(|field| match field {
+            Value::String(id) => Class::from_id(id),
+            _ => None,
+        })
+        .filter(|kind| EGGS.iter().any(|(egg, _)| egg == kind))
+        .unwrap_or(egg_class);
+    let mut state = create(class);
     let Some(tag) = tag.filter(|tag| !tag.is_empty()) else {
         return (state, None);
     };
-    if let Some(Value::String(id)) = tag.get("RecruitsType").or_else(|| tag.get("id"))
-        && let Some(kind) = Class::from_id(id)
-        && EGGS.iter().any(|(egg, _)| *egg == kind)
-    {
-        state = Recruit::new(kind, position);
-    }
     let get = |key: &str| tag.get(key).and_then(number).filter(|n| n.is_finite());
     let int = |key: &str, max: u32| get(key).map(|n| n.clamp(0., f64::from(max)) as u32);
     let id = |key: &str| tag.get(key).and_then(uuid);
@@ -453,9 +457,9 @@ fn use_egg(ctx: &mut UseOnBlock<'_>) -> UseResult {
     ];
     let (state, name) = restored(
         class,
-        position,
         &ctx.stack.read().unwrap_or_default(),
         ctx.world.dimension_id(),
+        |kind| Recruit::new_in_world(kind, position, ctx.world),
     );
     let name = name.map(|name| serde_json::json!({"text": name}).to_string());
     if crate::units::spawn_hired(ctx.world, &state, name.as_deref()).is_none() {
@@ -578,10 +582,12 @@ pub(crate) fn command(command: moddedmc_api::Command<'_>, commands: Commands) ->
                 .and_then(|slot| entity.player_inventory_stack(slot))?;
             let class = class(&crate::model::item_id(&stack)?)?;
             let position = entity.view()?.position;
-            let (state, name) = restored(class, position, &stack, world.dimension_id());
-            let name = name.map(|name| serde_json::json!({"text": name}).to_string());
             let mut count = 0;
             for _ in 0..amount {
+                let (state, name) = restored(class, &stack, world.dimension_id(), |kind| {
+                    Recruit::new_in_world(kind, position, world)
+                });
+                let name = name.map(|name| serde_json::json!({"text": name}).to_string());
                 if crate::units::spawn_hired(world, &state, name.as_deref()).is_none() {
                     break;
                 }
@@ -634,7 +640,9 @@ mod tests {
             )])),
         )]))
         .unwrap();
-        let (state, name) = restored(Class::Recruit, [3., 4., 5.], &raw, None);
+        let (state, name) = restored(Class::Recruit, &raw, None, |kind| {
+            Recruit::new(kind, [3., 4., 5.])
+        });
         assert_eq!(name.as_deref(), Some("Veteran"));
         assert_eq!((state.level, state.xp, state.hunger), (7, 42, 72));
         assert_eq!(state.owner.unwrap()[3], 1);
@@ -665,7 +673,9 @@ mod tests {
         ]);
         let raw =
             fastnbt::to_bytes(&Nbt::from([("EntityTag".into(), Value::Compound(tag))])).unwrap();
-        let (state, _) = restored(Class::Recruit, [0.; 3], &raw, None);
+        let (state, _) = restored(Class::Recruit, &raw, None, |kind| {
+            Recruit::new(kind, [0.; 3])
+        });
         let state = Recruit::decode(&state.encode()).unwrap();
         assert_eq!(state.morale_value(), 39.75);
         assert!(!state.needs_to_eat(20., 20., false));
@@ -675,7 +685,9 @@ mod tests {
             Some("minecraft:iron_boots")
         );
 
-        let (plain, _) = restored(Class::Recruit, [0.; 3], &[], None);
+        let (plain, _) = restored(Class::Recruit, &[], None, |kind| {
+            Recruit::new(kind, [0.; 3])
+        });
         assert!(plain.equipment[0].is_some());
     }
 
@@ -729,7 +741,9 @@ mod tests {
         ]);
         let raw =
             fastnbt::to_bytes(&Nbt::from([("EntityTag".into(), Value::Compound(tag))])).unwrap();
-        let (state, _) = restored(Class::Recruit, [0.; 3], &raw, None);
+        let (state, _) = restored(Class::Recruit, &raw, None, |kind| {
+            Recruit::new(kind, [0.; 3])
+        });
         let id = |slot: usize| {
             state.equipment[slot]
                 .as_deref()
@@ -773,7 +787,9 @@ mod tests {
             data.get("RecruitsType"),
             Some(&Value::String("recruits:recruit_shieldman".into()))
         );
-        let (restored, name) = restored(Class::Recruit, [10.; 3], &raw, None);
+        let (restored, name) = restored(Class::Recruit, &raw, None, |kind| {
+            Recruit::new(kind, [10.; 3])
+        });
         assert_eq!(name.as_deref(), Some("Veteran"));
         assert_eq!(restored.class, source.class);
         assert_eq!(restored.owner, source.owner);

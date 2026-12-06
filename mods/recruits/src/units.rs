@@ -1380,7 +1380,7 @@ pub(crate) fn convert_villager(
     let Some(location) = location else {
         return false;
     };
-    let mut state = Recruit::new(class, location);
+    let mut state = Recruit::new_in_world(class, location, world);
     state.original_villager = Some(source);
     if !state.hire(owner, location) {
         return false;
@@ -1429,7 +1429,11 @@ fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
             | Class::SiegeEngineer
     ) {
         for _ in 0..4 {
-            state.gain_xp(crate::config::xp_threshold(), crate::config::xp_threshold());
+            state.gain_xp(
+                crate::config::xp_threshold(),
+                crate::config::xp_threshold(),
+                None,
+            );
         }
     }
 }
@@ -1524,7 +1528,7 @@ pub(crate) fn spawn_noble_hire(
     location: [f64; 3],
     group: NobleGroup,
 ) -> bool {
-    let mut state = Recruit::new(class, location);
+    let mut state = Recruit::new_in_world(class, location, world);
     if !state.hire(owner, location) {
         return false;
     }

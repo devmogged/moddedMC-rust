@@ -82,20 +82,27 @@ cost is 64 and its initial equipment follows the shieldman table.
   an owner-scoped group. Both hire paths follow the owner and grant companions
   four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
   offer selection and purchase check the noble's team embargo. Nobles without
-  a combat target sleep in nearby free beds at night using native bed occupancy.
-  A successful sleep restores 1–3 uses (deterministic within the source range),
-  capped by capacity, after a 60-second cooldown. The existing saved restock
-  countdown also drives that cooldown; sleep restarts the ten-minute timer.
-  Long-range bed navigation is not implemented. Starting stock and
-  capacity growth use deterministic values within the source's 2–4 range.
+  a combat target sleep in free beds at night using native bed occupancy.
+  A successful sleep rolls 1–3 uses per offer, capped by capacity, and starts
+  a 60-second sleep cooldown. Regular restocks also start the sleep cooldown.
+  Sleeping leaves the separate ten-minute countdown running. Both countdowns
+  persist, and older records infer their initial sleep cooldown from the
+  time left before the next regular restock.
+  A night-time MOVE/LOOK goal queries loaded bed POIs in the source's
+  50 by 13 by 50 search box and paths to the farthest reachable free bed.
+  Unavailable, occupied or blocked destinations are skipped. Native bed
+  occupancy remains authoritative, and the noble walks into native sleep
+  range before restocking. Sleep heals at the source rate, and each 100
+  sleeping ticks below 60 morale restores one quarter point. Combat interrupts
+  rest. Specialization, starting
+  stock and separate capacity increases now use the world gameplay RNG.
+  Each offer rolls independently in the source's 2-4 range.
 
-- Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
-  create a tamed, saddled horse/camel once, save its UUID, and transfer
-  movement to the mount. The host exposes vanilla mob spawning and passenger
-  attachment, but not a native tame/saddle setter or recruit-controlled
-  horse/camel navigation. Do not spawn uncontrolled mounts as a substitute.
-  Mounted charge, circling and siege-weapon controls remain incomplete;
-  SiegeEngineer uses external `siegeweapons` controllers absent from this port.
+- Cavalry: `HorsemanEntity.java:118-166` and `NomadEntity.java:117-166`
+  provision a saddled mount once and remember its UUID. The port provisions
+  a native tamed and saddled horse and steers its ground navigation. Desert
+  camel selection, exact mounted combat movement and siege-weapon controls
+  remain incomplete. SiegeEngineer uses external `siegeweapons` controllers.
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
@@ -283,32 +290,37 @@ Inspect exit status, console logs and entity UUID/owner evidence. A bot
 exercises protocol behavior but is not a graphical-client rendering proof.
 Do not report any tests run until their actual output is inspected.
 
+The focused bed and arrow scenarios passed on the server built from
+`8a839da2d` with Pumpkin `5d64d2a98` and seed 451.
+
+- [Noble bed navigation](../../tests/scenarios/recruits-noble-bed-navigation.txt)
+  verified that the noble reached the far bed, occupied it at midnight and
+  freed it at noon.
+- [Recoverable arrow](../../tests/scenarios/recruits-recoverable-arrow.txt)
+  verified one embedded spectral arrow after the shot and after reload,
+  followed by survival pickup of the same one-item stack with its custom data.
+
 ## Known host work for prime
 
 1. Add **entity/player durable transfer transaction journal** to make
    conscription, dismissal and payment crash-atomic across saves. The mod's
    synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, native item-use animation, native charged-crossbow state, full vanilla
-   enchantment and tipped/spectral arrow effects, and recoverable arrows.
-   BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
-   only when ammunition is consumed. The existing controlled-arrow lease
-   suppresses native flight and expires by discarding the arrow; the stock
-   projectile spawn has pickup disabled. Expose a host operation to finish a
-   controlled arrow on a real block contact: validate the live lease and
-   contact, initialize native in-ground position, support block, velocity,
-   pickup policy and exact ammunition stack, then release the lease without
-   replaying the impact. Native pickup, support removal and despawn must
-   resume, including after reload. Keep unlimited/Infinity shots disallowed
-   and preserve entity-hit removal. Do not substitute an item drop for an
-   embedded arrow. Until that operation exists, all controlled arrows are
-   discarded on contact, including those that consumed ammunition.
+2. Extend ballistic combat with native item-use animation, native charged-crossbow
+   state, and full vanilla enchantment and tipped/spectral arrow effects.
+   BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
+   only when ammunition is consumed. Recruits now hand a swept terrain hit
+   to the native in-ground lifecycle with the exact consumed ammunition.
+   A plain reserve or crossbow yields a plain arrow. Bowmen and nomads retain
+   their tipped or spectral stack, including components. Unlimited and
+   Infinity shots, entity hits and border hits cannot enter the pickup path.
+   Embedded arrows use the host's ordinary pickup, persistence and despawn.
    The current reserve holds one plain arrow type (up to 64); the upstream
    15-slot inventory can hold multiple tagged arrow stacks. To support them,
    expose a controlled projectile spawn that accepts the complete ammunition
    and firing-weapon stacks and applies vanilla projectile components and
-   enchantment effects without relinquishing mod-controlled flight. Add **mounted
-   entity/rider movement** for horsemen and siege operation. Controlled arrows
-   and friendly interception use the existing host interfaces.
+   enchantment effects without relinquishing mod-controlled flight. Exact
+   mounted combat movement, desert camel provisioning and siege-control
+   integration remain open.
 3. Expose **host-wide player damage and faction/party permissions** to
    enforce treaties on player-to-player damage and declare war on player
    victims. Recruit target acquisition, melee/controlled arrow damage and
@@ -318,19 +330,16 @@ Do not report any tests run until their actual output is inspected.
    Faction archive and native scoreboard writes are not a cross-file
    crash-atomic transaction. Merchant embargo enforcement still requires
    host support.
-4. Add generic **villager trade generation and registration**, unlock new
-   source profession worksite sales and native recruitment UI.
+4. Add a native recruitment UI. The existing villager trade registration
+   supplies the six profession worksite offers when
+   `ShouldProfessionBlocksTrade` is enabled.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering, shield blocking and the source's 15-slot recruit inventory for
-   replacement equipment. Expose an armor-damage callback before lethal-hit
-   drops and a shield-block callback identifying the blocking equipment slot
-   and durability cost, so wear is applied before salvage. The six equipment
-   slots and armor/weapon gameplay values now
-   persist in mob state; the held-stack handoff still needs the host journal
-   to be crash-atomic.
-6. Add **army-wide ownership and population ledger** across unloaded chunks,
-   dimensions and reconnections for max 100 units/account, squad groups,
-   and UI commands. Nearby loaded UUID queries alone are incomplete.
+   rendering and the source's 15-slot recruit inventory. The six equipment
+   slots persist in mob state. Damage acceptance and native shield blocking
+   drive wear. Held-stack handoffs still need the host journal.
+6. The save-global UUID ledger enforces the configured player and faction
+   population caps across unloaded chunks. Loaded-only bulk orders, unloaded
+   group splitting and crash-atomic cross-file roster updates remain open.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -338,11 +347,13 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
-- Melee uses the class base damage and the actual persisted main-hand
-  weapon's default vanilla modifier. Bows, crossbows and empty hands grant
+- Melee uses the class base damage and the actual persisted main-hand item's
+  effective damage and attack-speed modifiers, including component overrides.
+  The modifier calculation respects main-hand slot groups and native operation
+  order. Default bows, crossbows and empty hands grant
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
-  Custom item modifiers, enchantments, native knockback and the random
+  Other equipment slots, enchantments, native knockback and the random
   spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
   or unsupported; the host does not expose native equipped-stack combat.
 
@@ -448,9 +459,12 @@ Do not report any tests run until their actual output is inspected.
   infantry (wooden or stone sword), shieldmen (stone sword or wooden axe)
   and horsemen (stone or iron sword), with shields for the latter two
   (`RecruitsServerConfig.java:99–110`, `AbstractRecruitEntity.java:1046–1082`,
-  upstream d9df864d). Selection is deterministic from the spawn coordinates
-  rather than Java's per-entity random draw; custom starting equipment sets
-  remain unported.
+  upstream d9df864d). Worksite, noble hire, village and spawn egg creation
+  draw a fresh starter set and ammunition roll per unit from the host
+  gameplay RNG. Patrols use their own spawn RNG and still apply their
+  patrol-specific loadouts. Configured `*StartEquipments` sets use the same
+  draw. Hosts without world RNG retain coordinate-based defaults, and saved
+  recruits retain their original equipment and reserves.
 
 - Injured recruits regenerate 0.02 health per loaded guard tick when hunger
   is at least 70, including before hiring (AbstractRecruitEntity.java:205–224).
@@ -553,16 +567,20 @@ Do not report any tests run until their actual output is inspected.
   targets instead of pursuing them. The guard also rechecks retained targets
   every ten ticks, staggered by entity ID, and clears occluded targets even
   when no attack goal is active (`AbstractRecruitEntity.java:136–142,248–258`).
-  The schedule uses server ticks instead of entity age. The collision check remains a conservative
-  cell-based approximation to the source's ray, and targeting range and
-  deterministic closest-target selection differ from the source's area scan.
+  The schedule uses server ticks instead of entity age. Combat and scout
+  reports use native per-tick sensing and trace actual block shapes between
+  entity eye positions.
   Idle target searches run every 20 server ticks, staggered by entity ID
   (AbstractRecruitEntity.java:134–139,234–235,267–273). Recruits with a
   retained valid target rescan every 60 ticks, staggered by entity ID,
   keeping the current target if no candidate is found
   (upstream d9df864d, AbstractRecruitEntity.java:234–235,267–295).
-  Candidate selection still uses the port's deterministic priority and
-  range rather than the source's random choice among the ten nearest.
+  After retaliation and village defense checks, area scans pick randomly
+  among the ten closest eligible enemies using the host's gameplay RNG
+  (`AbstractRecruitEntity.searchForTargetsSync`). The scan inflates the
+  recruit's bounding box by 40 blocks on each axis, including during Protect.
+  Older hosts without the RNG stream pick the closest enemy. Visibility and
+  the hold-post leash still filter candidates before the draw.
   Dead, removed or otherwise ineligible retained targets are cleared every
   guard tick independently of the area scan schedule
   (AbstractRecruitEntity.java:238-239, upstream d9df864d). Target acquisition
@@ -618,7 +636,8 @@ Do not report any tests run until their actual output is inspected.
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
-  at every distance; only the path retry delay increases for distant targets
+  at every distance. The path retry draws a fresh 4–7-tick delay and
+  adds the source's distance backoff
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
   Melee goal starts require squared distance at most 1024 for ordinary
   recruits and 25 for bowmen, crossbowmen and nomads
@@ -626,11 +645,11 @@ Do not report any tests run until their actual output is inspected.
   `BowmanEntity.java:93–95`; `CrossBowmanEntity.java:173–175`).
   The port's separate target acquisition and retention limits still apply;
   the start range is not reapplied to an ongoing melee goal.
-  Melee swings set their next attack deadline using the weapon's default
-  vanilla attack speed and the source formula round(20 / speed) + 7
+  Melee swings set their next attack deadline using the effective main-hand
+  attack speed and the source formula round(20 / speed) + 7
   (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes
-  within loaded combat. Custom item attribute modifiers and the source's
-  swing animation/look gating remain approximations.
+  within loaded combat. The source's swing animation/look gating remains
+  an approximation.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared
