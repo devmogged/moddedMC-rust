@@ -21,7 +21,7 @@ cmd item replace entity alice hotbar.0 with minecraft:emerald 6
 wait 1
 bot hotbar 0
 bot use 1027 101 1025
-await 15 Recruited a recruits:bowman for 6 emeralds
+await 15 Recruited a recruits:bowman for 6 minecraft:emerald
 cmd setblock 1027 101 1025 minecraft:air
 cmd item replace entity alice hotbar.0 with minecraft:spectral_arrow[minecraft:custom_data={recruits_fixture:1b}]
 wait 1

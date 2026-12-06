@@ -290,6 +290,16 @@ Inspect exit status, console logs and entity UUID/owner evidence. A bot
 exercises protocol behavior but is not a graphical-client rendering proof.
 Do not report any tests run until their actual output is inspected.
 
+The focused bed and arrow scenarios passed on the server built from
+`8a839da2d` with Pumpkin `5d64d2a98` and seed 451.
+
+- [Noble bed navigation](../../tests/scenarios/recruits-noble-bed-navigation.txt)
+  verified that the noble reached the far bed, occupied it at midnight and
+  freed it at noon.
+- [Recoverable arrow](../../tests/scenarios/recruits-recoverable-arrow.txt)
+  verified one embedded spectral arrow after the shot and after reload,
+  followed by survival pickup of the same one-item stack with its custom data.
+
 ## Known host work for prime
 
 1. Add **entity/player durable transfer transaction journal** to make
