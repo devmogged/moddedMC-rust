@@ -14,10 +14,10 @@ cmd gamemode survival hunter
 cmd setblock 1024 105 1027 minecraft:chest{LootTable:"legendary_monsters:chests/ancient_stronghold_luxury_loot_table",LootTableSeed:4267L}
 cmd setblock 1026 105 1027 minecraft:chest{LootTable:"legendary_monsters:chests/space_station_loot_table_luxury",LootTableSeed:4267L}
 bot use 1024 105 1027 up
-await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1024 105 1027 Items[0].id
+await-cmd 5 following block data: "minecraft:bone"$ && data get block 1024 105 1027 Items[0].id
 bot inventory-close
 bot use 1026 105 1027 up
-await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1026 105 1027 Items[0].id
+await-cmd 5 following block data: "minecraft:ender_eye"$ && data get block 1026 105 1027 Items[0].id
 bot inventory-close
 cmd loot give hunter loot legendary_monsters:entities/ancient_guardian
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:anchor_handle 0
@@ -26,8 +26,8 @@ stop
 start
 botstart hunter
 await 10 \[bot\] joined as hunter
-await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1024 105 1027 Items[0].id
-await-cmd 5 following block data: "(?:minecraft|legendary_monsters):[a-z_]+"$ && data get block 1026 105 1027 Items[0].id
+await-cmd 5 following block data: "minecraft:bone"$ && data get block 1024 105 1027 Items[0].id
+await-cmd 5 following block data: "minecraft:ender_eye"$ && data get block 1026 105 1027 Items[0].id
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:anchor_handle 0
 reject (?i)panic|panicked|\[bot\] error:|Unknown loot table
 bot quit
