@@ -277,6 +277,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 - **[review]** Compare the record icon, rarity, nonstacking limit and full 189.4-second track with Quark 4.1-489. Optional dragon-fight music remains unimplemented.
 
+## Quark auto-walk (issue #2092)
+
+- **[auto]** [Java 26.3 auto-walk](../tests/client/quark/auto-walk.txt) passed 40/40 steps. The action was unbound on first login. The survival player bound it, cleared a one-block obstacle with auto-jump, stopped with the toggle and with manual forward, and rejoined with the binding saved and walking idle. The inspected captures show the Auto-Walking label while active and its removal after cancellation.
+- Tested Quark MMC SHA-256 `FD5DAA9DA05800811A9677A19737D41B19BE210A3F51CB93C938743AAADBFDC2`, server `D1A649C7496CC03ABDF38915041D57AC85F0A0AAADA74E3FFBF0784F5A3C1305`, and report `8A1C30401A8939C25C5DFA97CE6F3F57C89516AE9E1F0950126133273EFE516B`. Report and captures are under `cache/sol-quark-auto-walk-client-03` and `cache/sol-quark-reference/verified-logs`.
+
 ## Quark permafrost (issue #270; pending manual execution)
 
 - **[review]** Compare raw permafrost, bricks and both slab/stair/wall families against Quark 4.1-489. Craft four bricks from four raw blocks, six slabs from three raw blocks, stairs and walls; use the stonecutter and compare every recipe. Place and merge slabs, waterlog top stairs, connect walls to vanilla walls and solid blocks, mine with wooden pickaxes and bare hands, and compare light-blue map color, models, stone sound, hardness 1.5 and resistance 10. Restart and repeat. Headless scenario verifies representative crafting, loot, placement, tags, connections and persistence. Natural frozen-peaks generation is not implemented (#302); vertical slabs need #293.

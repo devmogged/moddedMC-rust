@@ -1195,3 +1195,14 @@ startup in 119 ms (fresh) and 52 ms (restart). This is an observed startup, not 
 | Bot | `D72127D5ECFC47BAB0036FB0FE2030CA8650B72A4742907BBFD8EFFA4C4AE036` |
 | Scenario | `A60FDA7DFB4F6C242957C123EDA664BD54FF682FD0B6DB196E3EEF3FC2F47E06` |
 | Log | `AD9A64A09EFD306FE6B29A8CDD7278BD1D53EE5E3FC3B53ABB06B1CCAFBECA4B` |
+
+## Auto-walk
+
+Bind **Walk Automatically** under Quark in the companion's Controls menu.
+The action starts unbound. Press it to start or stop walking, or press forward
+to cancel. While walking, the companion enables auto-jump when step height is
+below one block. It restores the previous auto-jump setting on stop or disconnect.
+
+The default HUD label is **Auto-Walking** at height 10. In the client's
+`config/moddedmc-player-actions.properties`, set `quark\:auto_walk.drawHud=false`
+to hide it or `quark\:auto_walk.hudHeight=10` to set its vertical position.
