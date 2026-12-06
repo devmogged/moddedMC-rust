@@ -287,31 +287,32 @@ fn is_ore(id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains("item", ORES, id))
 }
 fn pick_up(world: World<'_>, mob: Entity<'_>, s: &mut State) {
-    let (Ok(es), Ok(stacks), Some(body)) = (entities::require(), stacks::require(), mob.body())
-    else {
+    #[derive(serde::Deserialize)]
+    struct OreStack {
+        id: String,
+        count: u32,
+    }
+
+    let (Ok(es), Ok(stacks), Ok(ground), Some(body)) = (
+        entities::require(),
+        stacks::require(),
+        stacks::require_ground_entities(),
+        mob.body(),
+    ) else {
         return;
     };
-    for id in es.entities_in(
-        world,
-        body.min.map(|x| x - 1.),
-        body.max.map(|x| x + 1.),
-        mob.id(),
-    ) {
+    let min = [body.min[0] - 1., body.min[1], body.min[2] - 1.];
+    let max = [body.max[0] + 1., body.max[1], body.max[2] + 1.];
+    for id in ground.query(world, min, max, false) {
         es.with_entity(world, id, |item| {
-            if item
-                .view()
-                .is_none_or(|v| v.kind & entities::ENTITY_ITEM == 0)
-            {
-                return;
-            }
-            let Some(id) = stacks
-                .entity_stack(item)
-                .and_then(|b| super::pack2_items::item(&b))
-            else {
+            let Some(bytes) = stacks.entity_stack(item) else {
                 return;
             };
-            if is_ore(&id) && item.discard() {
-                s.receive(id, random(1200));
+            let Ok(stack) = fastnbt::from_bytes::<OreStack>(&bytes) else {
+                return;
+            };
+            if is_ore(&stack.id) && ground.take_items(item, &bytes, stack.count, false) {
+                s.receive(stack.id, random(1200));
             }
         });
     }
@@ -375,7 +376,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     m.set_no_gravity(mob, true);
     mob.reset_fall_distance();
-    pick_up(world, mob, &mut s);
+    if m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true)
+        && mob.flags() & entities::ENTITY_ALIVE != 0
+    {
+        pick_up(world, mob, &mut s);
+    }
     let target = ai.target(mob);
     let target_alive = target.is_some_and(|id| {
         es.with_entity(world, id, |e| e.flags() & entities::ENTITY_ALIVE != 0)
@@ -712,6 +717,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_living_hands()?;
     equipment::require()?.require_living_actions()?;
     stacks::require()?;
+    stacks::require_ground_entities()?;
     tags::require()?;
     effects::require()?.require_block_hit_sound()?;
     Ok(())
