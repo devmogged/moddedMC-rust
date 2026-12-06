@@ -2492,10 +2492,15 @@ fn changed(mut event: ManagedChange<'_>) {
         && ctx.link.is_none()
         && (processing::filtered_void(&mut trial)
             | processing::automatic_compaction(world, &mut trial));
+    let upgrades_changed = ctx.page == UPGRADES
+        && before
+            .iter()
+            .zip(&slots)
+            .any(|(old, new)| !same_stack(old, new));
     if let Some(bytes) = store.encode()
         && event.change.commit(key, &bytes)
     {
-        if auto || (ctx.page == UPGRADES && ctx.infinity != snapshot.infinity()) {
+        if auto || upgrades_changed {
             queue(
                 world,
                 ctx.owner,
