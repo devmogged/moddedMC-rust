@@ -1414,12 +1414,14 @@ unsafe extern "C" fn transfer_mob(raw: EntityRef, destination: WorldRef, at: Vec
 
 unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    let Some(base) = (unsafe { entity(raw) })
-        .filter(|base| storage_kind(*base).is_some() && base.get_entity().is_alive())
-    else {
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_entity().is_alive()) else {
         return false;
     };
-    if storage_kind(base) == Some("minecraft:villager")
+    let vanilla = replacement_root(base);
+    if storage_kind(base).is_none() && !vanilla {
+        return false;
+    }
+    if vanilla
         && (base.get_entity().has_passengers()
             || base.get_entity().has_vehicle()
             || base.get_entity().pose.load() == EntityPose::Sleeping)
@@ -2943,6 +2945,13 @@ pub fn storage_kind(base: &dyn EntityBase) -> Option<&'static str> {
                 .is_none())
         .then_some("minecraft:villager")
     })
+}
+
+/// An unregistered carrier supported by durable root replacement.
+pub fn replacement_root(base: &dyn EntityBase) -> bool {
+    let entity = base.get_entity();
+    (entity.entity_type == &EntityType::VILLAGER || entity.entity_type == &EntityType::IRON_GOLEM)
+        && entity.get_custom_data(NAMESPACE, TYPE_KEY).is_none()
 }
 
 pub unsafe extern "C" fn on_effect(reg: Reg, kind: Str, callback: abi::EffectCallback) -> i32 {

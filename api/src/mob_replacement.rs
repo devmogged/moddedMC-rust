@@ -1,4 +1,4 @@
-//! Durable replacement of a loaded villager by a registered mob.
+//! Durable replacement of a loaded native mob by a registered mob.
 use crate::{
     InterfaceUnavailable, abi, block_output::ArchiveEdit, content::World, entities::Entity,
     interaction::Stack, player_transactions::StackEdit,
@@ -47,6 +47,29 @@ impl MobReplacement {
     /// publishes the new mob asynchronously with the supplied UUID.
     #[allow(clippy::too_many_arguments)]
     pub fn replace_villager(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        source_snapshot: &[u8],
+        spawn: Spawn<'_>,
+        release_job_site: bool,
+        payment: Option<(Entity<'_>, &mut Stack<'_>, StackEdit<'_>, u32)>,
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        self.replace_root(
+            world,
+            source,
+            source_snapshot,
+            spawn,
+            release_job_site,
+            payment,
+            archive,
+        )
+    }
+
+    /// Compare and replace an unmounted vanilla villager or iron golem.
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_root(
         self,
         world: World<'_>,
         source: Entity<'_>,

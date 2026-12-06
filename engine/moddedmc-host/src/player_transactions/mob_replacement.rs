@@ -1,4 +1,4 @@
-//! Replacement of one checkpointed villager root and an optional staged debit.
+//! Replacement of one checkpointed native mob root and an optional staged debit.
 use moddedmc_api::abi;
 use pumpkin_data::entity::EntityPose;
 use pumpkin_util::math::vector3::Vector3;
@@ -51,11 +51,11 @@ unsafe extern "C" fn replace(
     let Some(snapshot) = crate::content::read_nbt(unsafe { snapshot.bytes() }) else {
         return false;
     };
-    let (Some(villager), Some(server)) = (source.get_mob(), world.server.upgrade()) else {
+    let (Some(mob), Some(server)) = (source.get_mob(), world.server.upgrade()) else {
         return false;
     };
     let actor = source.get_entity();
-    if crate::mobs::storage_kind(source) != Some("minecraft:villager")
+    if !crate::mobs::replacement_root(source)
         || !actor.is_alive()
         || actor.has_passengers()
         || actor.has_vehicle()
@@ -147,7 +147,9 @@ unsafe extern "C" fn replace(
     };
     if committed {
         actor.remove();
-        crate::entities::release_villager_pois(villager, release_job_site);
+        if crate::mobs::storage_kind(source) == Some("minecraft:villager") {
+            crate::entities::release_villager_pois(mob, release_job_site);
+        }
     }
     committed
 }

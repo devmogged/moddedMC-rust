@@ -6047,7 +6047,7 @@ pub const MOB_STORAGE: &str = "moddedmc:mob_storage";
 #[repr(C)]
 pub struct MobStorageV1 {
     pub size: usize,
-    /// Save a living registered mob or vanilla villager as named-root NBT, excluding passengers.
+    /// Save a living registered mob, vanilla villager or iron golem as named-root NBT, excluding passengers.
     pub save: unsafe extern "C" fn(entity: EntityRef, out: Sink) -> bool,
     /// Restore a saved registered mob or vanilla villager at a loaded, unoccupied position with its original UUID.
     /// Returns its new runtime entity ID, or -1 if it could not be spawned.

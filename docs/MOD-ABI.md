@@ -3670,8 +3670,9 @@ preimages are rejected.
 
 ### moddedmc:mob_replacement v1
 
-The villager replacement operation compares the complete loaded root snapshot
-from MobStorage and reserves a fresh UUID for a private registered mob.
+The replacement operation compares the complete loaded root snapshot of a
+vanilla villager or iron golem from MobStorage and reserves a fresh UUID
+for a private registered mob.
 Optional staged block-use payment and saved archive edits are committed with
 retiring the old root and publishing the new one. The source must be awake
 and unmounted. The inverse operation retires a registered root and publishes

@@ -104,8 +104,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   a native tamed and saddled horse or desert camel and steers its ground
   navigation. Desert horsemen choose camels one time in two and nomads one
   time in three. Wander-mode charges require clear space at the target,
-  and nomad circles use the target's elevation. Charges inflict nearby knockback against eligible enemies. Leaf clearing
-  remains open. With the Siege Weapons package installed, owned
+  and nomad circles use the target's elevation. Charges knock back eligible
+  enemies and clear leaves at a stalled mount's feet when mob griefing and
+  territory permissions allow it. With the Siege Weapons package installed, owned
   siege engineers can mount their owner's catapult or ballista, drive toward
   movement orders, crank the weapon and fire a loaded round at an eligible
   target or strategic-fire position. Engineers do not yet transfer ammunition
@@ -331,7 +332,7 @@ The focused bed and arrow scenarios passed on the server built from
    Bows recover exactly one consumed arrow, including its components.
    Full weapon-stack enchantment and native impact effects still need a
    controlled spawn with complete ammunition and firing-weapon context. Exact
-   charge movement and autonomous siege ammunition and repairs remain open.
+   charge momentum and autonomous siege ammunition and repairs remain open.
 3. Player incoming damage and recruit combat enforce saved treaties and team
    permissions. Significant allowed hits can declare war. Vanilla village
    trades check the player's embargo against the merchant's scoreboard team.
@@ -433,8 +434,9 @@ The focused bed and arrow scenarios passed on the server built from
   survival/adventure players with native gossip reputation at most -100
   with a nearby villager (30 horizontal, 8 vertical scan around the guard).
   Existing hold-post limits and target retention rules still apply.
-  Spawn-first removal uses UUID/passenger checks and synchronous rollback;
-  the host still lacks a durable replacement transaction. Noble inventories
+  The host compares the complete villager or native iron golem snapshot,
+  then journals source retirement and defender or noble publication together.
+  Player-created golems keep their native behavior. Noble inventories
   are preserved as death-salvage snapshots, not active native inventories.
   Native custom professions, POI/home/meeting memories, and exact entity-tick
   coverage need host hooks. The pinned

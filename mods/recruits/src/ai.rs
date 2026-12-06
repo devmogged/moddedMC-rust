@@ -144,8 +144,9 @@ fn tick_dismount(mob: Entity<'_>, state: &Recruit) {
 
 struct ChargeRun {
     target: i32,
-    exit: [f64; 3],
-    deadline: u64,
+    exit: Option<([f64; 3], u64)>,
+    sampled_at: u64,
+    last_block: Pos,
 }
 
 // AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
@@ -1862,15 +1863,21 @@ fn clear_cavalry_charge(id: i32) {
 }
 
 fn cavalry_can_charge(world: World<'_>, enemy: [f64; 3]) -> bool {
-    let [x, y, z] = enemy.map(|value| value.floor() as i32);
+    let Pos { x, y, z } = cavalry_ground(enemy);
     let Some(content) = crate::CONTENT.get() else {
         return false;
     };
     let mut state = [0];
-    world.read(&[Pos { x, y, z }], &mut state)
-        && ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
-            .into_iter()
-            .any(|air| content.state(air) == Some(state[0]))
+    world.read(
+        &[Pos {
+            x,
+            y: y.saturating_add(1),
+            z,
+        }],
+        &mut state,
+    ) && ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+        .into_iter()
+        .any(|air| content.state(air) == Some(state[0]))
 }
 
 fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
@@ -1923,17 +1930,78 @@ fn cavalry_impact(world: World<'_>, rider: Entity<'_>, state: &Recruit, target: 
     }
 }
 
-fn cavalry_retreat(id: i32, target: i32, position: [f64; 3], now: u64) -> Option<[f64; 3]> {
+fn cavalry_ground(position: [f64; 3]) -> Pos {
+    let [x, y, z] = [position[0], position[1] - 0.2, position[2]].map(|value| value.floor() as i32);
+    Pos { x, y, z }
+}
+
+fn cavalry_clear_leaves(world: World<'_>, rider: Entity<'_>, owner: Option<[u8; 16]>, ground: Pos) {
+    let pos = Pos {
+        y: ground.y.saturating_add(1),
+        ..ground
+    };
+    let Some(content) = crate::CONTENT.get() else {
+        return;
+    };
+    let mut state = [0];
+    if world.read(&[pos], &mut state)
+        && let Some(description) = content.describe_state(state[0])
+        && let Ok(tags) = moddedmc_api::tags::require()
+        && tags.contains(
+            "block",
+            "minecraft:leaves",
+            description.split('[').next().unwrap_or(&description),
+        )
+        && crate::claim_protection::recruit_break_allowed(world, owner, pos)
+    {
+        let _ = world.break_block_as_entity(rider, pos, state[0], true);
+    }
+}
+
+fn cavalry_motion(
+    id: i32,
+    target: i32,
+    position: [f64; 3],
+    now: u64,
+) -> (Option<[f64; 3]>, Option<Pos>) {
     let mut charges = CAVALRY_CHARGE
         .get_or_init(Default::default)
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let run = charges.get(&id)?;
-    if run.target != target || now >= run.deadline || distance_squared(position, run.exit) < 6. {
-        charges.remove(&id);
-        return None;
+    let ground = cavalry_ground(position);
+    let run = charges.entry(id).or_insert(ChargeRun {
+        target,
+        exit: None,
+        sampled_at: now,
+        last_block: ground,
+    });
+    if run.target != target {
+        *run = ChargeRun {
+            target,
+            exit: None,
+            sampled_at: now,
+            last_block: ground,
+        };
     }
-    Some(run.exit)
+    let mut stalled = None;
+    if now.saturating_sub(run.sampled_at) >= 15 {
+        stalled = (run.last_block == ground).then_some(ground);
+        run.last_block = ground;
+        run.sampled_at = now;
+    }
+    if run.exit.is_some_and(|(mut exit, deadline)| {
+        exit[1] = position[1];
+        now >= deadline || distance_squared(position, exit) < 6.
+    }) {
+        run.exit = None;
+    }
+    (
+        run.exit.map(|(mut exit, _)| {
+            exit[1] = position[1];
+            exit
+        }),
+        stalled,
+    )
 }
 
 fn nomad_circle(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
@@ -2036,16 +2104,22 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         }
         goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
-            if charge_position.is_none() {
+            let now = tick_count();
+            let (exit, stalled) = if let Some(position) = charge_position {
+                cavalry_motion(mob.id(), target, position, now)
+            } else {
                 clear_cavalry_charge(mob.id());
-            } else if let Some(exit) = charge_position
-                .and_then(|position| cavalry_retreat(mob.id(), target, position, tick_count()))
-            {
-                if tick_count().is_multiple_of(2) {
+                (None, None)
+            };
+            if let Some(ground) = stalled {
+                cavalry_clear_leaves(world, mob, state.owner, ground);
+            }
+            if let Some(exit) = exit {
+                if stalled.is_none() && now.is_multiple_of(2) {
                     cavalry_impact(world, mob, state, target);
                 }
                 ai.look_at(mob, exit);
-                if !ai.navigating(mob) || tick_count().is_multiple_of(10) {
+                if stalled.is_some() || !ai.navigating(mob) || now.is_multiple_of(10) {
                     let _ = ai.walk_to(mob, exit, 1.15);
                 }
                 return false;
@@ -2122,7 +2196,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else if !within_melee_reach(squared) {
                 crate::shield::ranged_use(mob, false);
                 clear_ranged_charge(mob.id());
-                if charge_position.is_some() && tick_count().is_multiple_of(2) {
+                if charge_position.is_some() && stalled.is_none() && now.is_multiple_of(2) {
                     cavalry_impact(world, mob, state, target);
                 }
                 let speed = {
@@ -2152,22 +2226,18 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else {
                 clear_ranged_charge(mob.id());
                 if let Some(position) = charge_position {
-                    if tick_count().is_multiple_of(2) {
+                    if stalled.is_none() && now.is_multiple_of(2) {
                         cavalry_impact(world, mob, state, target);
                     }
                     let exit = cavalry_exit(position, enemy);
-                    CAVALRY_CHARGE
+                    if let Some(run) = CAVALRY_CHARGE
                         .get_or_init(Default::default)
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .insert(
-                            mob.id(),
-                            ChargeRun {
-                                target,
-                                exit,
-                                deadline: tick_count().saturating_add(126),
-                            },
-                        );
+                        .get_mut(&mob.id())
+                    {
+                        run.exit = Some((exit, now.saturating_add(126)));
+                    }
                     let _ = ai.walk_to(mob, exit, 1.15);
                 } else {
                     ai.stop(mob);

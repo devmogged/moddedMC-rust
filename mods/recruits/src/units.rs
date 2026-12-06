@@ -1647,56 +1647,42 @@ pub(crate) fn spawn_natural_replacement(
     snapshot: Vec<u8>,
     villager: bool,
 ) -> bool {
-    let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
+    let (Some(entities), Some(mobs), Some(replacement), Some(uuid)) = (
+        ENTITIES.get(),
+        MOBS.get(),
+        MOB_REPLACEMENT.get(),
+        publication_uuid(world),
+    ) else {
         return false;
     };
     if villager {
-        let (Some(replacement), Some(uuid)) = (MOB_REPLACEMENT.get(), publication_uuid(world))
-        else {
-            return false;
-        };
         state.original_villager = Some(snapshot.clone());
-        return entities
-            .with_entity(world, source_id, |source| {
-                if mobs.uuid(source) != Some(source_uuid) {
-                    return false;
-                }
-                let name = inherited_villager_name(&snapshot, || source.display_name());
-                replacement.replace_villager(
-                    world,
-                    source,
-                    &snapshot,
-                    mob_replacement::Spawn {
-                        uuid,
-                        kind: state.class.profile().id,
-                        position: state.anchor,
-                        state: &state.encode(),
-                        name: name.as_deref(),
-                    },
-                    crate::config::release_job_site(),
-                    None,
-                    None,
-                )
-            })
-            .unwrap_or(false);
     }
-    let Some(new_id) = spawn_hired(world, &state, None) else {
-        return false;
-    };
-    let removed = entities
-        .with_entity(world, source_id, |mob| {
-            mobs.uuid(mob) == Some(source_uuid)
-                && mobs.kind(mob).is_none()
-                && mob.flags() & ENTITY_ALIVE != 0
-                && mob.vehicle().is_none()
-                && mobs.passengers(mob).is_empty()
-                && mob.discard()
+    entities
+        .with_entity(world, source_id, |source| {
+            if mobs.uuid(source) != Some(source_uuid) {
+                return false;
+            }
+            let name = villager
+                .then(|| inherited_villager_name(&snapshot, || source.display_name()))
+                .flatten();
+            replacement.replace_root(
+                world,
+                source,
+                &snapshot,
+                mob_replacement::Spawn {
+                    uuid,
+                    kind: state.class.profile().id,
+                    position: state.anchor,
+                    state: &state.encode(),
+                    name: name.as_deref(),
+                },
+                villager && crate::config::release_job_site(),
+                None,
+                None,
+            )
         })
-        .unwrap_or(false);
-    if !removed {
-        let _ = entities.with_entity(world, new_id, |mob| mob.discard());
-    }
-    removed
+        .unwrap_or(false)
 }
 
 pub(crate) fn hire_currency() -> &'static str {
