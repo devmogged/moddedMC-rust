@@ -12,6 +12,7 @@ mod neodymium;
 mod ores;
 mod paintings;
 mod plants;
+mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod spire;
@@ -59,6 +60,7 @@ impl Mod for AlexsCaves {
         content.require_state_shapes()?;
         content.require_glass_render()?;
         content::placement::require()?;
+        primordial_flora::require(content)?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -101,6 +103,7 @@ impl Mod for AlexsCaves {
         bone::register(content, physics, registry)?;
         plants::register(content, physics, registry)?;
         primordial_plants::register(content, physics, registry)?;
+        primordial_flora::register(content, physics, registry)?;
         discs::register(registry)?;
         static_materials::register(items, registry)?;
         primordial_materials::register(registry)?;
@@ -158,6 +161,7 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
     magnetic_light::select(&placement)
         .or_else(|| attached_plants::select(&placement))
+        .or_else(|| primordial_flora::select(&placement))
         .or_else(|| bone::select(&placement))
         .or_else(|| neodymium::place(placement))
 }
@@ -169,6 +173,7 @@ fn cannot_replace(_: content::placement::Context<'_>) -> bool {
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     magnetic_light::survive(world, pos, state)
         .or_else(|| primordial_plants::survives(world, pos, state))
+        .or_else(|| primordial_flora::survives(world, pos, state))
         .or_else(|| plants::survives(world, pos, state))
         .or_else(|| attached_plants::survives(world, pos, state))
         .unwrap_or_else(|| spire::can_survive(world, pos, state))
@@ -181,6 +186,7 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| spire::update_shape(&update))
         .or_else(|| plants::update_shape(&update))
         .or_else(|| primordial_plants::update_shape(&update))
+        .or_else(|| primordial_flora::update_shape(&update))
         .or_else(|| attached_plants::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
 }
