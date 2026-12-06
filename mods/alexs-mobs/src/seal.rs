@@ -103,7 +103,9 @@ fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
     )
 }
 fn arctic(world: World<'_>, mob: Entity<'_>) -> bool {
-    mob.view().is_some_and(|v| world.in_biome(pos(v.position), "#forge:is_snowy|#c:is_snowy|minecraft:snowy_beach|minecraft:frozen_ocean|minecraft:deep_frozen_ocean").unwrap_or(false))
+    mob.view().is_some_and(|v| {
+        world.in_biome(pos(v.position), "#alexsmobs:spawns_white_seals") == Some(true)
+    })
 }
 fn spawned(world: World<'_>, mob: Entity<'_>, _: u8, seed: u64, claimed: bool) -> bool {
     let mut s = State::load(mob);

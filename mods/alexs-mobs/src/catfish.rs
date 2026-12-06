@@ -19,8 +19,7 @@ pub const TEMPT: u64 = 0x4341_5403;
 pub const LANTERN: u64 = 0x4341_5404;
 pub const BOTTOM: u64 = 0x4341_5405;
 const BIOMES: &str = "minecraft:swamp|minecraft:river|terralith:orchid_swamp|terralith:ice_marsh|terralith:warm_river";
-const HUGE: &str =
-    "minecraft:swamp|minecraft:mangrove_swamp|terralith:orchid_swamp|terralith:ice_marsh";
+const HUGE: &str = "#alexsmobs:spawns_huge_catfish";
 const BUCKETS: [&str; 3] = [
     "alexsmobs:small_catfish_bucket",
     "alexsmobs:medium_catfish_bucket",
