@@ -1,4 +1,4 @@
-//! Original Legendary Monsters spawn eggs, usable by unmodified Java clients.
+//! Spawn egg registrations from Legendary Monsters 2.2.4.
 //! Thirteen registered native species keep their original 2.2.4 item IDs.
 //! The Spike Bug egg has epic rarity; the other twelve are ordinary stack-64
 //! SpawnEggItem registrations in the pinned NeoForge JAR.
@@ -132,6 +132,47 @@ const EGGS: [Egg; 13] = [
     },
 ];
 
+// Released eggs whose mob registrations are still pending.
+const PENDING: [(&str, &str); 19] = [
+    ("ancient_guardian_spawn_egg", "Ancient Guardian Spawn Egg"),
+    (
+        "annihilation_pursuer_spawn_egg",
+        "Annihilation Pursuer Spawn Egg",
+    ),
+    ("beheaded_knight_spawn_egg", "Beheaded Knight Spawn Egg"),
+    (
+        "cloud_golem_spawn_egg",
+        "Cumulonimbus, The Cloud Golem Spawn Egg",
+    ),
+    ("endersent_spawn_egg", "Chorusent Spawn Egg"),
+    ("flame_drifter_spawn_egg", "Flame Drifter Spawn Egg"),
+    ("frostbitten_golem_spawn_egg", "Frostbitten Golem Spawn Egg"),
+    (
+        "hovering_hurricane_spawn_egg",
+        "Hovering Hurricane Spawn Egg",
+    ),
+    ("lava_eater_spawn_egg", "Lava Eater Spawn Egg"),
+    ("mossy_golem_spawn_egg", "Mossy Golem Spawn Egg"),
+    (
+        "overgrown_colossus_spawn_egg",
+        "Overgrown Colossus Spawn Egg",
+    ),
+    ("posessed_paladin_spawn_egg", "Possessed Paladin Spawn Egg"),
+    (
+        "resurrected_knight_spawn_egg",
+        "Resurrected Knight Spawn Egg",
+    ),
+    ("shulker_mimic_spawn_egg", "Shulker Mimic Spawn Egg"),
+    ("skeletosaurus_spawn_egg", "Skeletosaurus Spawn Egg"),
+    ("skeloraptor_spawn_egg", "Skeloraptor Spawn Egg"),
+    ("stratling_spawn_egg", "Stratling Spawn Egg"),
+    ("the_obliterator_spawn_egg", "The Obliterator Spawn Egg"),
+    (
+        "withered_abomination_spawn_egg",
+        "Withered Abomination Spawn Egg",
+    ),
+];
+
 fn egg(item: &str) -> Option<&'static Egg> {
     let name = item.strip_prefix("legendary_monsters:")?;
     EGGS.iter().find(|egg| egg.id == name)
@@ -241,6 +282,17 @@ pub fn register(
         } else {
             items.add_item(registry, &item)?;
         }
+    }
+    for (id, display_name) in PENDING {
+        items.add_item(
+            registry,
+            &Item {
+                id: &format!("legendary_monsters:{id}"),
+                display_name,
+                carrier: "minecraft:paper",
+                model: &format!("legendary_monsters:item/{id}"),
+            },
+        )?;
     }
     interaction.on_use_on_block(registry, use_egg)
 }
