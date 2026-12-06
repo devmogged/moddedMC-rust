@@ -264,10 +264,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   launch check. Pumpkin is pinned at `b03dd02ad`.
 - The companion compiled and `MountedViewTest` passed. The Java 26.3 fixture
   confirmed the trajectory mesh while aiming and its removal on release.
-  The capture showed the stock barrel and crosshair. Its firing assertion
-  failed during normal ticking. A diagnostic run confirmed the action reached
-  the driver's ignition path with ammunition available and both rounds
-  remained in inventory. Report under `target/client-runs/416b248c07dfbb64017dbb52652f92e0/run-000001a24c396bef-c4a42f492b364f44a60eae20c565e5fb`.
+  The capture showed the stock barrel and crosshair. The harness defaults to
+  disabled player saving, which prevents the durable ammo debit. The fixture
+  enables player saving and exercises the default Space binding.
 - The live datapack hull, native factory, ground cannon and cargo crash runs
   passed with Small Ships `35e615a58`, package SHA-256
   `B006470C0EB5B385A02E85F92E227E9060927C905174AF629886D71987E27F0E`.
