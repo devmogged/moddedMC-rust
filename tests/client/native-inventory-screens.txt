@@ -33,7 +33,7 @@ client assert_result {"pointer":"/slots/11/item","equals":"minecraft:iron_helmet
 client screenshot {"name":"native-villager-inventory"}
 client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 cmd clear TestClient minecraft:diamond 0
-expect Found 7 matching items
+expect Found 7 matching item\(s\) on player TestClient
 client close_screen
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:copper_backpack
 client hotbar_select {"slot":0}
