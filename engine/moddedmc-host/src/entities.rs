@@ -3695,7 +3695,7 @@ fn journal_data(
 ///
 /// # Safety
 /// `key` and `nbt` must be live for the call.
-unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
+pub(crate) unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
     let Some(key) = data_key(key) else {
         return false;
     };

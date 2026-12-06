@@ -2806,12 +2806,17 @@ pub fn fixture_staged_actor_spawn(
     ))
 }
 
+pub enum LaunchHandEdit {
+    Replace(Str),
+    Consume(u8),
+}
+
 pub fn launch_from_player_hand(
     world: &World,
     player: &Player,
     stack: abi::StackRef,
     expected: Str,
-    replacement: Str,
+    change: LaunchHandEdit,
     plan: impl FnOnce() -> Option<Vec<TransferEdit>>,
 ) -> bool {
     let Some(hands) = crate::interaction::transaction_item_hands(player) else {
@@ -2820,8 +2825,32 @@ pub fn launch_from_player_hand(
     let Some(slot) = hands.active_slot(stack) else {
         return false;
     };
-    staged_projectile_edit(slot, expected, replacement, player.is_creative()).is_some_and(|edit| {
+    let edit = match change {
+        LaunchHandEdit::Replace(replacement) => {
+            staged_projectile_edit(slot, expected, replacement, player.is_creative())
+        }
+        LaunchHandEdit::Consume(count) => crate::stacks::read_exact_stack(expected)
+            .and_then(|expected| projectile_debit(slot, expected, count, player.is_creative())),
+    };
+    edit.is_some_and(|edit| {
         spawn_from_player(world, player, &[edit], plan, Some(hands), None).is_some()
+    })
+}
+
+fn projectile_debit(slot: usize, expected: ItemStack, count: u8, creative: bool) -> Option<Edit> {
+    if expected.is_empty() || count == 0 || count > expected.item_count {
+        return None;
+    }
+    let remaining = expected.item_count - if creative { 0 } else { count };
+    let replacement = if remaining == 0 {
+        ItemStack::EMPTY.clone()
+    } else {
+        expected.copy_with_count(remaining)
+    };
+    Some(Edit {
+        slot,
+        expected,
+        replacement,
     })
 }
 

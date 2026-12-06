@@ -12,7 +12,7 @@ use moddedmc_api::{
     items::{self, Item},
     mobs,
     player_transactions::{self, SlotEdit},
-    stacks, tags,
+    projectile_world, stacks, tags,
 };
 use std::{
     collections::HashMap,
@@ -51,6 +51,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::PlayerFlight)?;
     player_transactions::require()?.require_equipment()?;
     stacks::require()?.require_damage()?;
+    projectile_world::require_journaled_vanilla_launch()?;
     tags::require()?;
     Ok(())
 }
@@ -382,9 +383,7 @@ fn throw_animal_egg(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
     if ctx.phase != ItemUseStagePhase::Start {
         return ItemUseResult::Handled;
     }
-    let (Some(player), Ok(entities), Ok(effects)) =
-        (ctx.player, entities::require(), effects::require())
-    else {
+    let (Some(player), Ok(effects)) = (ctx.player, effects::require()) else {
         return ItemUseResult::Handled;
     };
     let (Some(view), Some(eye)) = (player.view(), player.eye_height()) else {
@@ -399,7 +398,8 @@ fn throw_animal_egg(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
     if !view.on_ground {
         velocity[1] += view.motion[1];
     }
-    if ctx.item == super::dispenser::OOTHECA {
+    let ootheca = ctx.item == super::dispenser::OOTHECA;
+    if ootheca {
         let owner = mobs::require().ok().and_then(|mobs| mobs.uuid(player));
         if !super::dispenser::throw_ootheca(ctx.world, from, velocity, owner) {
             return ItemUseResult::Handled;
@@ -411,25 +411,21 @@ fn throw_animal_egg(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
         )])) else {
             return ItemUseResult::Handled;
         };
-        let Some(id) = entities.spawn_projectile(
-            ctx.world,
-            "minecraft:egg",
-            player.id(),
-            None,
-            from,
-            velocity,
-        ) else {
+        let Ok(launch) = projectile_world::require_journaled_vanilla_launch() else {
             return ItemUseResult::Handled;
         };
-        if entities.with_entity(ctx.world, id, |egg| {
-            if egg.set_data(super::pack3_emu::ANIMAL_EGG, &marker) {
-                true
-            } else {
-                egg.discard();
-                false
-            }
-        }) != Some(true)
-        {
+        if !launch.consume_hand(
+            ctx.world,
+            player,
+            &mut ctx.stack,
+            1,
+            &projectile_world::VanillaSpawn {
+                kind: "minecraft:egg",
+                position: from,
+                velocity,
+                data: Some((super::pack3_emu::ANIMAL_EGG, &marker)),
+            },
+        ) {
             return ItemUseResult::Handled;
         }
     }
@@ -447,7 +443,7 @@ fn throw_animal_egg(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
         0.5,
         0.4 / (0.8 + super::random(10000) as f32 * 0.00004),
     );
-    if !ctx.creative {
+    if ootheca && !ctx.creative {
         ctx.stack.shrink(1);
     }
     ItemUseResult::Handled

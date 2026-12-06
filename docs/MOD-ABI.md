@@ -190,7 +190,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
-| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1 | `compare_hand` |
+| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
@@ -5627,6 +5627,19 @@ The interface is available through
 `projectile_world::require_journaled_launch()`. Its original `compare_hand`
 takes caller-assigned projectile UUIDs and standard native flight data. The
 caller resolves the published UUIDs and renews their controlled leases.
+
+Version 2 retains the v1 prefix and adds `consume_hand` at byte 16.
+`projectile_world::require_journaled_vanilla_launch()` compares an exact
+staged hand image and consumes the requested number of items on survival
+players. Creative players keep the compared stack. The decision queues a
+fresh player-owned vanilla projectile with ordinary native gravity and hit
+behavior. A bounded named-root entity data value may be installed before
+publication. The destination must be loaded and the kind must support
+publication from its default native factory. Position, motion, and ownership
+must be saveable. The host refuses the decision if a spawn plugin could veto
+the result. The appearance of the projectile is asynchronous, after the
+source checkpoint is durable.
+
 
 ### `moddedmc:managed_mob_transactions`
 

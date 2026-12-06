@@ -6400,6 +6400,31 @@ pub struct JournaledProjectileLaunchV1 {
     ) -> bool,
 }
 
+/// A vanilla projectile with its ordinary native physics and optional custom NBT.
+#[repr(C)]
+pub struct VanillaProjectileSpawn {
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+    pub data_key: Str,
+    pub data: Str,
+}
+
+/// Extends journaled launches to ordinary vanilla projectiles.
+#[repr(C)]
+pub struct JournaledProjectileLaunchV2 {
+    pub v1: JournaledProjectileLaunchV1,
+    /// Compare the staged hand and debit the requested count outside creative mode.
+    pub consume_hand: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        StackRef,
+        Str,
+        u8,
+        *const VanillaProjectileSpawn,
+    ) -> bool,
+}
+
 pub const PROJECTILE_STATE: &str = "moddedmc:projectile_state";
 pub const MAX_PROJECTILE_STATE: usize = 4096;
 pub const MAX_PROJECTILE_BATCH: usize = 255;
