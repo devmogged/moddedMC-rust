@@ -539,7 +539,9 @@ pub(crate) fn reequip_spare(state: &mut Recruit, slot: usize) -> bool {
         return false;
     };
     if count == 1 {
-        state.spare_equipment.remove(index);
+        if crate::inventory::take_supply_stack(state, index).is_none() {
+            return false;
+        }
     } else {
         let Some(left) = crate::model::with_stack_count(item, count - 1) else {
             return false;
@@ -570,8 +572,10 @@ fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
             .unwrap_or(0)
     };
     if slot >= 2 {
-        let next_stats = crate::model::armor_piece(&next, slot);
-        let old_stats = crate::model::armor_piece(&old, slot);
+        let next_stats = ai::spare_armor_attributes(candidate, slot)
+            .unwrap_or_else(|| crate::model::armor_piece(&next, slot));
+        let old_stats = ai::spare_armor_attributes(current, slot)
+            .unwrap_or_else(|| crate::model::armor_piece(&old, slot));
         if next_stats != old_stats {
             return next_stats > old_stats;
         }
@@ -584,8 +588,10 @@ fn preferred_spare(slot: usize, candidate: &[u8], current: &[u8]) -> bool {
             return true;
         }
         if (next_sword && (old_sword || old_axe)) || (next_axe && old_axe) {
-            let next_damage = Recruit::weapon_damage_for(&next);
-            let old_damage = Recruit::weapon_damage_for(&old);
+            let next_damage = ai::spare_attack_damage(candidate)
+                .unwrap_or_else(|| f64::from(Recruit::weapon_damage_for(&next)));
+            let old_damage = ai::spare_attack_damage(current)
+                .unwrap_or_else(|| f64::from(Recruit::weapon_damage_for(&old)));
             if next_damage != old_damage {
                 return next_damage > old_damage;
             }

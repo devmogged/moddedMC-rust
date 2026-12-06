@@ -745,8 +745,10 @@ The focused bed and arrow scenarios passed on the server built from
   Native shield breakage restores a compatible spare as soon as wear is reconciled.
   The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
-  approximates source inventory selection; automatic upgrades based on
-  native stack attributes and arbitrary spare inventory contents remain open.
+  spare selection uses effective stack attack, armor and toughness modifiers
+  where native component reads are available. Broken gear consumes the
+  selected reserve stack while preserving the other inventory slots.
+  Proactive upgrades from arbitrary inventories remain open.
   The forced-crash scenario checks that an equipped item with a damage component returns intact after
   reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
@@ -926,9 +928,9 @@ The focused bed and arrow scenarios passed on the server built from
 - `ClaimEvents`: the global block permission callback enforces final player
   placement/destruction, including vanilla blocks, with creative-operator
   bypass. The global explosion callback filters protected positions.
-  Right-click ray interception, vanilla block tags and known container IDs
-  identify interactive targets. Arbitrary container detection and non-player
-  placement remain limited. Empty buckets resolve loaded source fluids
+  Right-click ray interception, vanilla block tags and the native container
+  interface identify interactive targets, including mod containers exposed
+  through that interface. Empty buckets resolve loaded source fluids
   before the first outline hit. Bucket hits require membership independently
   of interaction flags. Creative players with operator level two bypass
   the pre-use checks, as on final player placement and breaking. See `claim_protection.rs`.

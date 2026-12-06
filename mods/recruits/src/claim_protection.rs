@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    containers::{self, Containers, NO_FACE},
     content::{Content, World, WorldExtension},
     entities::Entity,
     interaction::{
@@ -18,6 +19,7 @@ use crate::{
 };
 
 static TAGS: OnceLock<Tags> = OnceLock::new();
+static CONTAINERS: OnceLock<Containers> = OnceLock::new();
 
 pub(crate) fn initialize(
     interaction: Interaction,
@@ -29,6 +31,7 @@ pub(crate) fn initialize(
     interaction.require_extension(InteractionExtension::ExplosionBlocks)?;
     content.require_extension(WorldExtension::DescribeState)?;
     let _ = TAGS.set(tags::require()?);
+    let _ = CONTAINERS.set(containers::require()?);
     Ok(())
 }
 
@@ -251,7 +254,10 @@ fn use_ray(ctx: &PreUseRay<'_>) -> bool {
     ]
     .iter()
     .any(|tag| tags.contains("block", tag, id))
-        || protected_block(id);
+        || protected_block(id)
+        || CONTAINERS
+            .get()
+            .is_some_and(|containers| containers.at(ctx.world, pos, NO_FACE).is_some());
     protected && !permits(ctx.world, ctx.player, pos, Action::Interact)
 }
 

@@ -896,6 +896,24 @@ fn main_hand_attribute(
     max: f64,
     spawn_modifier: f64,
 ) -> f64 {
+    equipped_attribute(
+        modifiers,
+        name,
+        &["hand", "mainhand"],
+        base,
+        max,
+        spawn_modifier,
+    )
+}
+
+fn equipped_attribute(
+    modifiers: &[ItemAttribute],
+    name: &str,
+    slots: &[&str],
+    base: f64,
+    max: f64,
+    spawn_modifier: f64,
+) -> f64 {
     let (mut add, mut multiply_base, mut multiply_total) = (0., spawn_modifier, 1.);
     for modifier in modifiers {
         if modifier
@@ -903,10 +921,10 @@ fn main_hand_attribute(
             .strip_prefix("minecraft:")
             .unwrap_or(&modifier.attribute)
             != name
-            || !matches!(
-                modifier.slot.as_deref(),
-                None | Some("any" | "hand" | "mainhand")
-            )
+            || modifier
+                .slot
+                .as_deref()
+                .is_some_and(|slot| slot != "any" && !slots.contains(&slot))
             || !modifier.amount.is_finite()
         {
             continue;
@@ -926,7 +944,7 @@ fn main_hand_attribute(
     }
 }
 
-fn read_main_hand_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
+fn read_stack_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
     let stacks = moddedmc_api::stacks::require().ok()?;
     stacks
         .require_extension(moddedmc_api::stacks::StacksExtension::Component)
@@ -939,10 +957,31 @@ fn read_main_hand_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
     }
 }
 
+pub(crate) fn spare_attack_damage(stack: &[u8]) -> Option<f64> {
+    let modifiers = read_stack_attributes(stack)?;
+    Some(main_hand_attribute(
+        &modifiers,
+        "attack_damage",
+        0.,
+        2048.,
+        0.,
+    ))
+}
+
+pub(crate) fn spare_armor_attributes(stack: &[u8], slot: usize) -> Option<(f64, f64)> {
+    let slot = ["feet", "legs", "chest", "head"].get(slot.checked_sub(2)?)?;
+    let modifiers = read_stack_attributes(stack)?;
+    let slots = ["armor", *slot];
+    Some((
+        equipped_attribute(&modifiers, "armor", &slots, 0., 30., 0.),
+        equipped_attribute(&modifiers, "armor_toughness", &slots, 0., 20., 0.),
+    ))
+}
+
 fn melee_damage_and_cooldown(state: &Recruit) -> (f32, u64) {
     let base = state.class.profile().damage + state.level_bonuses().1;
     let main = state.equipment[0].as_deref();
-    let (damage, speed) = match main.and_then(read_main_hand_attributes) {
+    let (damage, speed) = match main.and_then(read_stack_attributes) {
         Some(modifiers) => (
             main_hand_attribute(
                 &modifiers,
