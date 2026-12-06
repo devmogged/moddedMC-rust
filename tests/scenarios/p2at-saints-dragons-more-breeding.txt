@@ -93,6 +93,9 @@ await-cmd 25 has the following entity data: 23[0-9]{3} && data get entity @e[typ
 cmd data get entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_parent,x=1025,y=110,z=1025,distance=..24,limit=1] Health
 wait 0.5
 expect has the following entity data: 70f
+cmd tag @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_parent,x=1025,y=110,z=1025,distance=..24,limit=1] add nulljaw_juvenile
+await 10 Added tag
+await-cmd 15 ^Test passed && execute unless entity @e[type=minecraft:spider,nbt={data:{moddedmc:{mob:"saintsdragons:nulljaw"}}},tag=!nulljaw_parent,x=1025,y=110,z=1025,distance=..24,tag=!nulljaw_juvenile]
 await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={sd_breeding:nearby_nulljaw=true,sd_breeding:distant_nulljaw=false}]
 cmd execute unless entity @e[type=minecraft:experience_orb,x=1025,y=110,z=1025,distance=..24]
 wait 0.5

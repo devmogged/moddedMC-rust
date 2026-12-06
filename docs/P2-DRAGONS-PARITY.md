@@ -1362,7 +1362,20 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
 
 The port uses the Fabric 0.9.88 release and its matching MIT source. The branch includes
 PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
-`001528dd8` main snapshot. The Pumpkin pin is `8a94f1c1b2ad8b53695cfcf7558bdf0fde83c119`.
+`001528dd8` main snapshot. The original evidence used Pumpkin `8a94f1c1b2ad8b53695cfcf7558bdf0fde83c119`.
+
+The follow-up merged main `385cbde4423b20141c4e8eb867bf57bc3c2f57d5` and pins
+Pumpkin `4a266743605a8065034c680808cdec1f53dfb308`. Strict Clippy and the 902
+Saints Dragons and 157 SDK tests passed at root `306bc8cbaf2827972678680ae436621d248ce714`.
+The native host check and dev server and bot builds passed before the merge at native
+`e0df2fe0d2e36971950568f157139de075502930`. That server
+(`7677933c092b943d23579c9ed4250d20d1f324fb95002b5d9b1933a2c1e3d0aa`) awarded a
+vanilla cow criterion requiring a nearby parent and calf and rejected the distant-parent
+criterion in `dragons-2-native-cow-criteria`. The older Saints Dragons pack verified
+that Volitans remained in love on dry ground, laid a waterlogged egg after submersion,
+and that Nulljaw gave birth to a 70-health juvenile with mob loot disabled. That run,
+`dragons-2-breeding-dry-baseline`, verified the fixture mechanics. The new mod-to-host
+criterion call needs its own integration run.
 
 | Scenarios | Pack SHA-256 | Run directories under `run/` |
 | --- | --- | --- |

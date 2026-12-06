@@ -3,14 +3,26 @@
     "bred": {
       "trigger": "minecraft:bred_animals",
       "conditions": {
-        "parent": {
-          "type": "saintsdragons:nulljaw",
-          "distance": {
-            "absolute": {
-              "min": 200
+        "parent": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "type": "saintsdragons:nulljaw"
+            }
+          },
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "distance": {
+                "absolute": {
+                  "min": 200
+                }
+              }
             }
           }
-        },
+        ],
         "child": {
           "type": "saintsdragons:nulljaw",
           "flags": {
