@@ -60,9 +60,15 @@ pub(super) struct Schedule {
     #[serde(default = "unknown_transit_times")]
     transit_times: [i32; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) flag: Option<([i32; 3], u32)>,
+    flag: Option<WhistleFlag>,
     #[serde(default)]
     pub(super) automatic: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(super) struct WhistleFlag {
+    pub(super) position: [i32; 3],
+    pub(super) state: u32,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -258,7 +264,7 @@ impl Schedule {
         })
     }
 
-    pub(super) fn one_shot(mut self, flag: Option<([i32; 3], u32)>) -> Self {
+    pub(super) fn one_shot(mut self, flag: Option<WhistleFlag>) -> Self {
         self.waiting = 10;
         self.cyclic = false;
         self.flag = flag;
@@ -267,9 +273,9 @@ impl Schedule {
     }
 
     pub(super) fn remove_flag(&mut self, world: World<'_>, content: Content) {
-        if let Some((position, state)) = self.flag
+        if let Some(flag) = self.flag
             && let Some(air) = content.state("minecraft:air")
-            && replace_flag(world, pos(position), state, air)
+            && replace_flag(world, pos(flag.position), flag.state, air)
         {
             self.flag = None;
         }
@@ -758,8 +764,8 @@ impl ScheduleRunner {
             }
             self.retry_at = time + RETRY_TICKS;
             let has_destination = match train.schedule.as_ref().and_then(|schedule| schedule.flag) {
-                Some((position, state)) => {
-                    state_at(world, pos(position)).is_none_or(|current| current == state)
+                Some(flag) => {
+                    state_at(world, pos(flag.position)).is_none_or(|current| current == flag.state)
                 }
                 None => station::can_schedule(world, content, &destination),
             };

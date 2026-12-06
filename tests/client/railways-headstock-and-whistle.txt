@@ -1,6 +1,7 @@
 # Dye a headstock in Survival and verify the packaged whistle sound on the companion client.
 seed 20261126
 area 1 147 1 16 157 16
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -13,10 +14,11 @@ client wait_resource_pack
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks
 client hotbar_select {"slot":0}
-client camera {"pos":[5.5,151,11.5],"yaw":180,"pitch":18}
+client camera {"pos":[5.5,151,6.5],"yaw":0,"pitch":26}
 client wait_chunks
-client look_at {"pos":[5.5,151.3,8.8]}
+client look_at {"pos":[5.5,151.3,8.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client-step 10 wait_ticks {"ticks":8}
 client-step 10 use {"ticks":1}
 cmd execute if data block 5 151 8 {Material:{Name:"minecraft:oak_planks"}}
 expect Test passed

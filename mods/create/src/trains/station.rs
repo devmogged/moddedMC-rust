@@ -664,7 +664,10 @@ pub(super) fn dispatch_train(
             return None;
         }
         let origin = train.dock().unwrap_or(&train.station).clone();
-        let flag = flag_site.map(|(position, _)| (coords(position), request.flag_state));
+        let flag = flag_site.map(|(position, _)| schedule::WhistleFlag {
+            position: coords(position),
+            state: request.flag_state,
+        });
         let next =
             schedule::Schedule::new(world, content, train, origin, destination)?.one_shot(flag);
         if let Some((position, air)) = flag_site {
