@@ -426,8 +426,18 @@ public final class PlayerActions {
     }
 
     public static boolean suppressUse(Minecraft client) {
-        return (mountedEligible(client) && mounted.containsKey(USE))
-                || dev.moddedmc.companion.rig.MountedView.capturesUse(client);
+        if (mountedEligible(client) && mounted.containsKey(USE)) return true;
+        if (!enabled || client.getConnection() == null) return false;
+        var binding = active.get(dev.moddedmc.companion.rig.MountedView.offeredUse(client));
+        if (binding == null || !binding.eligible(client)) return false;
+        // Vanilla can dispatch a click that started and ended before the
+        // action tick. Capture it once, then let the action tick release it.
+        if (!binding.down) {
+            send(client, binding.definition, PRESSED);
+            binding.down = true;
+            binding.ticks = 0;
+        }
+        return true;
     }
 
     private static void tickMounted(Minecraft client) {

@@ -108,10 +108,11 @@ public final class MountedView {
         return active.matches(vehicle) ? vehicle : null;
     }
 
-    public static boolean capturesUse(Minecraft client) {
-        if (offer != null && client.player != null && offer.matches(client.player.getVehicle())
-                && PlayerActions.holding(client, offer.action)) return true;
-        return pointerMount(client) != null && PlayerActions.isMountedUse(active.action);
+    public static String offeredUse(Minecraft client) {
+        if (offer != null && client.player != null && offer.matches(client.player.getVehicle())) {
+            return offer.action;
+        }
+        return pointerMount(client) != null && PlayerActions.isMountedUse(active.action) ? active.action : null;
     }
 
     public static boolean mouse(double x, double y) {
