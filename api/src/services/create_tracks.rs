@@ -19,6 +19,9 @@ pub struct Table {
     pub events: abi::ContentTick,
     pub use_item: abi::UseOnBlockFn,
     pub register_without_collision: RegisterTrack,
+    /// reg, block ID, display name, graph material, piece model root.
+    pub register_mixed_crossing:
+        unsafe extern "C" fn(abi::Reg, abi::Str, abi::Str, abi::Str, abi::Str) -> i32,
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +83,42 @@ impl Tracks {
         // SAFETY: upto checked the complete appended field.
         let register = unsafe { (&raw const (*table).register_without_collision).read() };
         Self::register_using(register, reg, track)
+    }
+
+    /// Require support for a block with two independently oriented track pieces.
+    pub fn require_mixed_crossing(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, register_mixed_crossing))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.register_mixed_crossing",
+                version: VERSION,
+            })
+    }
+
+    /// Register the add-on-owned mixed crossing and its saved material-pair format.
+    pub fn register_mixed_crossing(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        name: &str,
+        graph_material: &str,
+        model_root: &str,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(Table, register_mixed_crossing))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field exists and the registrar and strings are live for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).register_mixed_crossing).read())(
+                reg.reg,
+                id.into(),
+                name.into(),
+                graph_material.into(),
+                model_root.into(),
+            )
+        })
     }
 
     fn register_using(

@@ -3,6 +3,7 @@ mod bezier;
 pub(super) mod bogey;
 mod carriage;
 pub(super) mod controls;
+mod crossing;
 mod curve;
 mod curve_target;
 pub(crate) mod display_data;

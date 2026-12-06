@@ -1,0 +1,44 @@
+# The Storage Tool toggles a drawer and reconciles mixed visibility across its controller.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no]
+cmd setblock 1027 100 1025 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:coal",count:512}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 100 1023.5
+await 10 \[bot\] teleported to .*1026\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"FILL_LEVEL_DISPLAY"}]
+bot hotbar 0
+bot use 1026 100 1025 north
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {showFillLevels:1b,Items:[{Slot:0b,id:"minecraft:coal",count:512}]}
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot use 1025 100 1025 north
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {showFillLevels:1b} if data block 1027 100 1025 {showFillLevels:1b}
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {showFillLevels:1b,Items:[{Slot:0b,id:"minecraft:coal",count:512}]} if data block 1027 100 1025 {showFillLevels:1b}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"FILL_LEVEL_DISPLAY"}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 6 ^Test passed$ && execute if data block 1026 100 1025 {showFillLevels:0b} if data block 1027 100 1025 {showFillLevels:0b}
+reject \[bot\] error:|panicked
+bot quit
+stop

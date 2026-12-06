@@ -30,7 +30,7 @@ const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
 }];
 // TrackBlock.getCollisionShape returns Shapes.empty() for ascending tracks.
 const SHAPE_EMPTY: [ShapeBox; 0] = [];
-const ALL_SHAPES: [TrackShape; 19] = [
+pub(super) const ALL_SHAPES: [TrackShape; 19] = [
     TrackShape::ZOrtho, // Java TrackBlock's defaultState is ZO.
     TrackShape::XOrtho,
     TrackShape::PositiveDiagonal,

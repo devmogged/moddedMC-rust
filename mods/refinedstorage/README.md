@@ -243,7 +243,10 @@ The Exporter schedules its configured resource filters in slot order by
 default, or by the released round-robin and random modes. Round robin persists
 its cursor, scans only the remaining suffix and resets on a failed pass.
 One successful task consumes one operation's quota, aggregating matching
-exact item variants across physical providers in priority order. Fuzzy
+exact item variants across digital cells and physical providers in extraction
+priority order. Each digital export compares the complete storage preimage and
+native destination slot in one durable host journal. Unsupported destinations
+or rejected insertion leave digital stock intact. Fuzzy
 selection never changes the transferred item's components. Legacy native
 deny-list mode is retained separately; released exporter filters are an
 allow-list. Paid Regulator Upgrades retain a configured minimum exact item
@@ -256,14 +259,14 @@ the decimal controls in slots 36–41 preserve the displayed amount across
 resource changes. A fluid regulator saves its exact fluid identity separately
 from the bucket item and normalizes its configured threshold to mB. Paid
 installation and recovery preserve the full configuration. Physical fluid
-regulation and cross-owner digital transfers remain pending. One paid Autocrafting Upgrade
+regulation and physical-to-digital imports remain pending. One paid Autocrafting Upgrade
 in an Exporter schedules missing exact resources, respecting the full
 regulator deficit rather than the per-tick transfer quota, existing live
 tasks, and the largest craftable fallback. An unavailable destination or
 rejected physical transfer does not schedule another task. Completed
-crafting results stay in digital storage until the atomic digital-to-physical
-transfer path is available; existing matching stock prevents repeated
-crafting. The upgrade cannot be installed in an Importer or Disk Interface.
+crafting results can supply the exporter through the journaled digital debit;
+the regulator limits delivery and surplus stays in storage. The upgrade cannot
+be installed in an Importer or Disk Interface.
 The network's automation tick index reconstructs from loaded block events
 after a clean restart.
 
