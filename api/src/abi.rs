@@ -8473,6 +8473,10 @@ pub struct ContainerConversionV1 {
     /// Returns the number replaced, or -1 for an invalid request.
     pub convert_populated:
         unsafe extern "C" fn(WorldRef, Str, *const [Pos; 2], ContainerConversionFn) -> i32,
+    /// Queue one generated-world conversion job. The callback is static and
+    /// may be consulted asynchronously until the server stops.
+    pub queue_populated:
+        unsafe extern "C" fn(WorldRef, Str, *const [Pos; 2], ContainerConversionFn) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -8484,7 +8488,8 @@ mod container_conversion_layout {
     fn conversion_table_and_candidate_are_stable_c_layout() {
         assert_eq!(offset_of!(ContainerConversionV1, queue_loaded), 32);
         assert_eq!(offset_of!(ContainerConversionV1, convert_populated), 40);
-        assert_eq!(size_of::<ContainerConversionV1>(), 48);
+        assert_eq!(offset_of!(ContainerConversionV1, queue_populated), 48);
+        assert_eq!(size_of::<ContainerConversionV1>(), 56);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
         assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(

@@ -799,9 +799,9 @@ table prefixes.
    and the revealed item presentation.
 3. **Populated container conversion.** `custom-chest x y z`,
    `custom-area-old x1 y1 z1 x2 y2 z2` and `custom-map <dimension>`
-   convert eligible loaded sources. Close any vanilla screen and rerun if it
-   still holds the inventory. Scanning generated, unloaded chunks for
-   `custom-map` and area conversion remains open.
+   convert eligible sources. Area and map commands queue a job that scans
+   generated chunks, including unloaded ones. Close any vanilla screen and
+   rerun if it still holds the inventory. Integrated verification is open.
 4. **Moving cart lifecycle.** Run the background refresh, decay and
    private break settlement scenarios on an integrated pack.
 5. **Frame conversion and support.** Verify generated End ships in frame

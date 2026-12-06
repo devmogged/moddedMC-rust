@@ -24,6 +24,7 @@ pub enum Decision {
 
 type Propose = fn(Candidate<'_>) -> Decision;
 static PROPOSE: OnceLock<Propose> = OnceLock::new();
+static POPULATED_JOB: OnceLock<Propose> = OnceLock::new();
 
 pub fn require() -> Result<Conversion, InterfaceUnavailable> {
     // SAFETY: this is the published table for container_conversion v1.
@@ -138,6 +139,38 @@ impl Conversion {
         })
     }
 
+    /// Queue one job over saved or loaded chunks, with at most one job active.
+    /// The planner must be valid throughout the process and accepts borrowed input only.
+    pub fn queue_populated(
+        self,
+        world: World<'_>,
+        owner: &str,
+        bounds: Option<[Pos; 2]>,
+        propose: Propose,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::ContainerConversionV1,
+            queue_populated
+        )) else {
+            return false;
+        };
+        let installed = *POPULATED_JOB.get_or_init(|| propose);
+        if !std::ptr::fn_addr_eq(installed, propose) {
+            return false;
+        }
+        let bounds = bounds.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+        // SAFETY: the table is size checked. The host copies bounds and owner
+        // before returning, and the program owns the callback for its lifetime.
+        unsafe {
+            ((&raw const (*api).queue_populated).read())(
+                world.raw(),
+                abi::Str::from(owner),
+                bounds,
+                populated_job_proposal,
+            )
+        }
+    }
+
     fn register_with(
         registry: &mut Registry<'_>,
         propose: Propose,
@@ -161,6 +194,14 @@ impl Drop for PopulatedCallback<'_> {
     fn drop(&mut self) {
         self.0.set(None);
     }
+}
+
+unsafe extern "C" fn populated_job_proposal(
+    candidate: *const abi::ConversionCandidate,
+    out: abi::Sink,
+) -> i32 {
+    // SAFETY: the host supplies borrowed descriptors for each invocation.
+    unsafe { dispatch_proposal(candidate, out, POPULATED_JOB.get().copied()) }
 }
 
 unsafe extern "C" fn populated_proposal(

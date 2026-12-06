@@ -102,64 +102,7 @@ pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
         return 0;
     };
     if (CUSTOM_CHEST..=CUSTOM_MAP).contains(&tag) {
-        let convert = |world, bounds| {
-            runtime
-                .api
-                .conversion
-                .convert_populated(world, "lootr", bounds, reference_conversion)
-        };
-        let count = if tag == CUSTOM_MAP {
-            commands.string(command, "dimension").and_then(|dimension| {
-                let dimension = table_id(&dimension)?;
-                content::loaded_worlds::require()
-                    .ok()?
-                    .with_world(&dimension, |world| convert(world, None))?
-            })
-        } else {
-            let Some(world) = runtime.api.content.command_world(command) else {
-                return 0;
-            };
-            let coord = |i: usize| commands.integer(command, AREA_COORDS[i]);
-            let (Some(x), Some(y), Some(z)) = (coord(0), coord(1), coord(2)) else {
-                return 0;
-            };
-            let (x2, y2, z2) = if tag == CUSTOM_AREA {
-                let (Some(x2), Some(y2), Some(z2)) = (coord(3), coord(4), coord(5)) else {
-                    return 0;
-                };
-                (x2, y2, z2)
-            } else {
-                (x, y, z)
-            };
-            convert(
-                world,
-                Some([
-                    Pos {
-                        x: x.min(x2),
-                        y: y.min(y2),
-                        z: z.min(z2),
-                    },
-                    Pos {
-                        x: x.max(x2),
-                        y: y.max(y2),
-                        z: z.max(z2),
-                    },
-                ]),
-            )
-        };
-        return match count {
-            Some(0) | None => {
-                commands.failure(
-                    command,
-                    "No eligible populated containers could be converted.",
-                );
-                0
-            }
-            Some(count) => {
-                command.reply(&format!("Converted {count} populated Lootr containers."));
-                i32::try_from(count).unwrap_or(i32::MAX)
-            }
-        };
+        return custom_conversion(runtime, commands, tag, command);
     }
     let Some(world) = runtime.api.content.command_world(command) else {
         return 0;
@@ -195,6 +138,85 @@ pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
         "Queued {count} loaded chunks for Lootr conversion."
     ));
     1
+}
+
+fn custom_conversion(
+    runtime: Runtime,
+    commands: commands::Commands,
+    tag: u64,
+    command: &Command<'_>,
+) -> i32 {
+    let conversion = runtime.api.conversion;
+    let queue =
+        |world, bounds| conversion.queue_populated(world, "lootr", bounds, reference_conversion);
+    let queued = if tag == CUSTOM_MAP {
+        commands
+            .string(command, "dimension")
+            .and_then(|dimension| {
+                let dimension = table_id(&dimension)?;
+                content::loaded_worlds::require()
+                    .ok()?
+                    .with_world(&dimension, |world| queue(world, None))
+            })
+            .unwrap_or(false)
+    } else {
+        let Some(world) = runtime.api.content.command_world(command) else {
+            return 0;
+        };
+        let coord = |i: usize| commands.integer(command, AREA_COORDS[i]);
+        let (Some(x), Some(y), Some(z)) = (coord(0), coord(1), coord(2)) else {
+            return 0;
+        };
+        let first = Pos { x, y, z };
+        if tag == CUSTOM_CHEST {
+            return match conversion.convert_populated(
+                world,
+                "lootr",
+                Some([first; 2]),
+                reference_conversion,
+            ) {
+                Some(1) => {
+                    command.reply("Converted 1 populated Lootr containers.");
+                    1
+                }
+                _ => {
+                    commands.failure(
+                        command,
+                        "No eligible populated containers could be converted.",
+                    );
+                    0
+                }
+            };
+        }
+        let (Some(x2), Some(y2), Some(z2)) = (coord(3), coord(4), coord(5)) else {
+            return 0;
+        };
+        queue(
+            world,
+            Some([
+                Pos {
+                    x: x.min(x2),
+                    y: y.min(y2),
+                    z: z.min(z2),
+                },
+                Pos {
+                    x: x.max(x2),
+                    y: y.max(y2),
+                    z: z.max(z2),
+                },
+            ]),
+        )
+    };
+    if queued {
+        command.reply("Queued populated Lootr container conversion.");
+        1
+    } else {
+        commands.failure(
+            command,
+            "Could not queue populated Lootr container conversion.",
+        );
+        0
+    }
 }
 
 fn reference_conversion(candidate: Candidate<'_>) -> Decision {
