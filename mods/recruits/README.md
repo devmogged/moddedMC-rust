@@ -179,7 +179,8 @@ using deterministic formation offsets as a compatibility approximation.
 Soldiers respond to threats and protect allies, retain commands on restart,
 run native navigation and melee attacks against hostile mobs, and never
 choose neutral villagers or players as targets. Melee swings use the
-equipped vanilla weapon's attack speed (axes recover more slowly than swords).
+equipped weapon's effective damage and attack speed, including custom
+item modifiers for the main hand.
 Melee combat starts within 32 blocks for ordinary soldiers and within five
 blocks for bowmen, crossbowmen and nomads; existing target retention is separate.
 New infantry, shieldmen and horsemen can spawn with either of their upstream

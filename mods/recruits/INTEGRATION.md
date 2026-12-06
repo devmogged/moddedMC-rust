@@ -338,11 +338,13 @@ Do not report any tests run until their actual output is inspected.
 
 ## Integration audit: movement, combat and persistence
 
-- Melee uses the class base damage and the actual persisted main-hand
-  weapon's default vanilla modifier. Bows, crossbows and empty hands grant
+- Melee uses the class base damage and the actual persisted main-hand item's
+  effective damage and attack-speed modifiers, including component overrides.
+  The modifier calculation respects main-hand slot groups and native operation
+  order. Default bows, crossbows and empty hands grant
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
-  Custom item modifiers, enchantments, native knockback and the random
+  Other equipment slots, enchantments, native knockback and the random
   spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
   or unsupported; the host does not expose native equipped-stack combat.
 
@@ -633,11 +635,11 @@ Do not report any tests run until their actual output is inspected.
   `BowmanEntity.java:93–95`; `CrossBowmanEntity.java:173–175`).
   The port's separate target acquisition and retention limits still apply;
   the start range is not reapplied to an ongoing melee goal.
-  Melee swings set their next attack deadline using the weapon's default
-  vanilla attack speed and the source formula round(20 / speed) + 7
+  Melee swings set their next attack deadline using the effective main-hand
+  attack speed and the source formula round(20 / speed) + 7
   (`AttackUtil.java:19–28,43–48`). The deadline survives weapon changes
-  within loaded combat. Custom item attribute modifiers and the source's
-  swing animation/look gating remain approximations.
+  within loaded combat. The source's swing animation/look gating remains
+  an approximation.
   Melee combat (including the ranged unit's melee fallback) yields to an
   active move destination, so a nearby hostile cannot repeatedly interrupt
   the move goal. Melee becomes eligible again when the destination is cleared

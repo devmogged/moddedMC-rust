@@ -762,15 +762,94 @@ pub(crate) fn hostile(id: &str) -> bool {
     )
 }
 
-fn effective_melee_damage(state: &Recruit) -> f32 {
-    (state.class.profile().damage + state.weapon_damage_bonus() + state.level_bonuses().1)
-        * state.attack_multiplier()
+#[derive(serde::Deserialize)]
+struct ItemAttributes {
+    value: Vec<ItemAttribute>,
+}
+
+#[derive(serde::Deserialize)]
+struct ItemAttribute {
+    #[serde(rename = "type")]
+    attribute: String,
+    slot: Option<String>,
+    amount: f64,
+    operation: String,
+}
+
+fn main_hand_attribute(modifiers: &[ItemAttribute], name: &str, base: f64, max: f64) -> f64 {
+    let (mut add, mut multiply_base, mut multiply_total) = (0., 0., 1.);
+    for modifier in modifiers {
+        if modifier
+            .attribute
+            .strip_prefix("minecraft:")
+            .unwrap_or(&modifier.attribute)
+            != name
+            || !matches!(
+                modifier.slot.as_deref(),
+                None | Some("any" | "hand" | "mainhand")
+            )
+            || !modifier.amount.is_finite()
+        {
+            continue;
+        }
+        match modifier.operation.as_str() {
+            "add_value" => add += modifier.amount,
+            "add_multiplied_base" => multiply_base += modifier.amount,
+            "add_multiplied_total" => multiply_total *= 1. + modifier.amount,
+            _ => {}
+        }
+    }
+    let value = (base + add) * (1. + multiply_base) * multiply_total;
+    if value.is_nan() {
+        base
+    } else {
+        value.clamp(0., max)
+    }
+}
+
+fn read_main_hand_attributes(stack: &[u8]) -> Option<Vec<ItemAttribute>> {
+    let stacks = moddedmc_api::stacks::require().ok()?;
+    stacks
+        .require_extension(moddedmc_api::stacks::StacksExtension::Component)
+        .ok()?;
+    match stacks.component(stack, "minecraft:attribute_modifiers") {
+        Some(raw) => fastnbt::from_bytes::<ItemAttributes>(&raw)
+            .ok()
+            .map(|component| component.value),
+        None => Some(Vec::new()),
+    }
+}
+
+fn melee_damage_and_cooldown(state: &Recruit) -> (f32, u64) {
+    let base = state.class.profile().damage + state.level_bonuses().1;
+    let main = state.equipment[0].as_deref();
+    let (damage, speed) = match main.and_then(read_main_hand_attributes) {
+        Some(modifiers) => (
+            main_hand_attribute(&modifiers, "attack_damage", f64::from(base), 2048.) as f32,
+            main_hand_attribute(&modifiers, "attack_speed", 4., 1024.),
+        ),
+        None => (
+            base + state.weapon_damage_bonus(),
+            default_melee_speed(main.and_then(crate::model::item_id).as_deref()),
+        ),
+    };
+    (
+        damage * state.attack_multiplier(),
+        melee_attack_interval(speed),
+    )
 }
 
 // AttackUtil.java:19-28,43-48 uses round(20 / attack speed) + 7 after a swing.
-// The stock carrier has no equipped-weapon attributes; use vanilla weapon speeds.
-fn melee_attack_interval(weapon: Option<&str>) -> u64 {
-    let speed: f64 = match weapon {
+fn melee_attack_interval(speed: f64) -> u64 {
+    if speed == 0. {
+        // Java's Math.round(infinity) narrows from Long.MAX_VALUE to -1 here.
+        return 6;
+    }
+    ((20.0 / speed).round() as u64).saturating_add(7)
+}
+
+fn default_melee_speed(weapon: Option<&str>) -> f64 {
+    match weapon {
         Some(
             "minecraft:wooden_sword"
             | "minecraft:copper_sword"
@@ -786,8 +865,7 @@ fn melee_attack_interval(weapon: Option<&str>) -> u64 {
         Some("minecraft:trident") => 1.1,
         Some("minecraft:mace") => 0.6,
         _ => 4.0,
-    };
-    (20.0 / speed).round() as u64 + 7
+    }
 }
 
 fn level_knockback_resistance(state: &Recruit) -> f64 {
@@ -1962,16 +2040,10 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     .get(&mob.id())
                     .is_none_or(|deadline| now >= *deadline)
                 {
-                    let weapon = state.equipment[0]
-                        .as_deref()
-                        .and_then(crate::model::item_id);
-                    deadlines.insert(
-                        mob.id(),
-                        now.saturating_add(melee_attack_interval(weapon.as_deref())),
-                    );
+                    let (amount, interval) = melee_damage_and_cooldown(state);
+                    deadlines.insert(mob.id(), now.saturating_add(interval));
                     drop(deadlines);
                     crate::shield::swing(mob);
-                    let amount = effective_melee_damage(state);
                     let hit = ai.attack(world, mob, target, amount);
                     let victim = if hit {
                         ENTITIES
@@ -3141,25 +3213,49 @@ mod tests {
 
     #[test]
     fn melee_cooldowns_depend_on_the_weapon_used_for_the_swing() {
-        assert_eq!(melee_attack_interval(None), 12);
-        assert_eq!(melee_attack_interval(Some("minecraft:iron_sword")), 20);
-        assert_eq!(melee_attack_interval(Some("minecraft:stone_axe")), 32);
-        assert_eq!(melee_attack_interval(Some("minecraft:iron_axe")), 29);
-        assert_eq!(melee_attack_interval(Some("minecraft:diamond_axe")), 27);
-        assert_eq!(melee_attack_interval(Some("minecraft:trident")), 25);
-        assert_eq!(melee_attack_interval(Some("minecraft:mace")), 40);
+        for (weapon, interval) in [
+            (None, 12),
+            (Some("minecraft:iron_sword"), 20),
+            (Some("minecraft:stone_axe"), 32),
+            (Some("minecraft:iron_axe"), 29),
+            (Some("minecraft:diamond_axe"), 27),
+            (Some("minecraft:trident"), 25),
+            (Some("minecraft:mace"), 40),
+        ] {
+            assert_eq!(melee_attack_interval(default_melee_speed(weapon)), interval);
+        }
+    }
+
+    #[test]
+    fn melee_components_apply_main_hand_modifiers_in_native_order() {
+        let raw = fastnbt::to_bytes(&serde_json::json!({
+            "value": [
+                {"type":"minecraft:attack_damage","amount":3.5,"operation":"add_value","slot":"mainhand"},
+                {"type":"minecraft:attack_damage","amount":0.5,"operation":"add_multiplied_base","slot":"hand"},
+                {"type":"minecraft:attack_damage","amount":0.5,"operation":"add_multiplied_total"},
+                {"type":"minecraft:attack_damage","amount":70.0,"operation":"add_value","slot":"offhand"},
+                {"type":"minecraft:attack_speed","amount":-3.0,"operation":"add_value","slot":"any"}
+            ]
+        }))
+        .unwrap();
+        let attrs: ItemAttributes = fastnbt::from_bytes(&raw).unwrap();
+        let damage = main_hand_attribute(&attrs.value, "attack_damage", 0.5, 2048.);
+        assert!((damage - 9.).abs() < f64::EPSILON);
+        let speed = main_hand_attribute(&attrs.value, "attack_speed", 4., 1024.);
+        assert_eq!(melee_attack_interval(speed), 27);
+        assert_eq!(melee_attack_interval(0.), 6);
     }
 
     #[test]
     fn stock_carrier_fallback_weapon_damage_is_positive_and_tied_to_morale() {
         for class in crate::model::CLASSES {
             let mut soldier = Recruit::new(class, [0.0, 64.0, 0.0]);
-            let normal = effective_melee_damage(&soldier);
+            let (normal, _) = melee_damage_and_cooldown(&soldier);
             assert!(normal > 0.0 && normal.is_finite());
             soldier.morale = 10;
-            assert!(effective_melee_damage(&soldier) < normal);
+            assert!(melee_damage_and_cooldown(&soldier).0 < normal);
             soldier.level = 20;
-            assert!(effective_melee_damage(&soldier) > 0.0);
+            assert!(melee_damage_and_cooldown(&soldier).0 > 0.0);
         }
     }
 
@@ -3194,12 +3290,12 @@ mod tests {
         let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
         recruit.morale = 60;
         recruit.level = 2;
-        assert!((effective_melee_damage(&recruit) - 3.53).abs() < 0.00001);
+        assert!((melee_damage_and_cooldown(&recruit).0 - 3.53).abs() < 0.00001);
         recruit.level = 11;
-        let maximum = effective_melee_damage(&recruit);
+        let maximum = melee_damage_and_cooldown(&recruit).0;
         assert!((maximum - 3.8).abs() < 0.00001);
         recruit.level = 20;
-        assert_eq!(effective_melee_damage(&recruit), maximum);
+        assert_eq!(melee_damage_and_cooldown(&recruit).0, maximum);
     }
 
     #[test]
@@ -3208,15 +3304,15 @@ mod tests {
         // damages the actual main-hand item; RecruitEntity.java:49 sets base 0.5.
         let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
         recruit.morale = 60;
-        assert_eq!(effective_melee_damage(&recruit), 3.5);
+        assert_eq!(melee_damage_and_cooldown(&recruit).0, 3.5);
         recruit.equipment[0] = None;
-        assert_eq!(effective_melee_damage(&recruit), 0.5);
+        assert_eq!(melee_damage_and_cooldown(&recruit).0, 0.5);
         let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
         bowman.morale = 60;
-        assert_eq!(effective_melee_damage(&bowman), 0.5);
+        assert_eq!(melee_damage_and_cooldown(&bowman).0, 0.5);
         let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
         crossbowman.morale = 60;
-        assert_eq!(effective_melee_damage(&crossbowman), 1.5);
+        assert_eq!(melee_damage_and_cooldown(&crossbowman).0, 1.5);
     }
 
     #[test]
