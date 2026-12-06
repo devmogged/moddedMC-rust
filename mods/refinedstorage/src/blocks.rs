@@ -391,6 +391,9 @@ pub fn register(
             },
             Some(placed),
         )?;
+        if crate::colors::has_palette(def.base()) {
+            content.allow_sneak_use(registry, def.id)?;
+        }
         content.set_block_material(
             registry,
             def.id,
