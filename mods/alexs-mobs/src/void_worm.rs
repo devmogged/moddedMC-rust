@@ -719,10 +719,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         let Some(plan) = s.portal else { return false };
-        if phase == goal_phase::TICK {
-            if let Ok(physics) = mobs::require_physics() {
-                physics.set_no_physics(mob, true);
-            }
+        if phase == goal_phase::TICK
+            && let Ok(physics) = mobs::require_physics()
+        {
+            physics.set_no_physics(mob, true);
         }
         if phase == goal_phase::TICK && plan.transit == 0 {
             let mut delta: [f64; 3] = std::array::from_fn(|i| plan.entry[i] - v.position[i]);

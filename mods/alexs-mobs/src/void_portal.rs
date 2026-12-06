@@ -1,5 +1,11 @@
 //! Linked Void Worm portal endpoints, backed by persistent native actors.
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
 use moddedmc_api::{
+    chunks::ChunkTicket,
     content::{World, loaded_worlds},
     effects, entities,
     interaction::{ItemUse, ItemUseStagePhase},
@@ -13,6 +19,9 @@ use serde::{Deserialize, Serialize};
 pub(super) const LIFESPAN: u16 = 10_000;
 const TRANSITION: u16 = 20;
 const IGNORES: &str = "alexsmobs:void_portal_ignores";
+const SISTER_LOAD_WINDOW: u16 = 60;
+static SISTER_LOADS: LazyLock<Mutex<HashMap<[u8; 16], ChunkTicket>>> =
+    LazyLock::new(Mutex::default);
 
 #[derive(Serialize, Deserialize)]
 struct Portal {
@@ -23,6 +32,12 @@ struct Portal {
     lifespan: u16,
     #[serde(default)]
     link: Option<Link>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    sister_load_until: u16,
+}
+
+fn is_zero(value: &u16) -> bool {
+    *value == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,6 +69,7 @@ impl Portal {
             age: 0,
             lifespan,
             link: Some(link),
+            sister_load_until: 0,
         })
     }
 }
@@ -232,7 +248,43 @@ fn read_portal(actors: native_entity::Actors, entity: entities::Entity<'_>) -> O
     serde_json::from_slice(&actors.data(entity)?).ok()
 }
 
-fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
+fn release_sister_load(portal: &mut Portal, uuid: [u8; 16]) {
+    if portal.sister_load_until != 0 {
+        portal.sister_load_until = 0;
+        SISTER_LOADS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
+    }
+}
+
+fn load_sister(event: &Event<'_>, portal: &mut Portal) {
+    if portal.sister_load_until != 0 {
+        return;
+    }
+    let (Some(dimension), Ok(tickets)) = (
+        event.world.dimension_id(),
+        moddedmc_api::chunks::require_tickets("alexs-mobs"),
+    ) else {
+        return;
+    };
+    let [x, _, z] = portal.void_portal_destination;
+    if let Some(ticket) = tickets.acquire(
+        dimension,
+        (x.floor() as i32).div_euclid(16),
+        (z.floor() as i32).div_euclid(16),
+        0,
+        true,
+    ) {
+        SISTER_LOADS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(event.actor.uuid, ticket);
+        portal.sister_load_until = portal.age.saturating_add(SISTER_LOAD_WINDOW);
+    }
+}
+
+fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
     let (Some(link), Ok(es), Ok(actors), Ok(travel), Ok(mobs), Ok(tags)) = (
         portal.link.as_ref(),
         entities::require(),
@@ -254,22 +306,26 @@ fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
     if nearby.is_empty() {
         return;
     }
-    // Old saved endpoints have no sister ID. A missing or unloaded sister
-    // never grants travel to coordinates that once held a portal.
-    let Some(Some((dimension, exit))) =
-        es.with_entity_uuid(event.world, link.sister, |world, sister| {
-            let peer = read_portal(actors, sister)?;
-            if !peer.open() || peer.link?.sister != event.actor.uuid {
-                return None;
-            }
-            let at = sister
-                .view()?
-                .position
-                .map(|coordinate| coordinate.floor() + 0.5);
-            let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
-            Some((world.dimension_id()?, destination))
-        })
-    else {
+    // Require the reciprocal actor after loading so stale links cannot teleport anyone.
+    let reciprocal = es.with_entity_uuid(event.world, link.sister, |world, sister| {
+        let peer = read_portal(actors, sister)?;
+        if !peer.open() || peer.link?.sister != event.actor.uuid {
+            return None;
+        }
+        let at = sister
+            .view()?
+            .position
+            .map(|coordinate| coordinate.floor() + 0.5);
+        let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
+        Some((world.dimension_id()?, destination))
+    });
+    let Some(result) = reciprocal else {
+        if link.ticket_dimension.is_none() {
+            load_sister(event, portal);
+        }
+        return;
+    };
+    let Some((dimension, exit)) = result else {
         return;
     };
     for id in nearby {
@@ -293,6 +349,12 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     };
     match event.phase {
         Phase::Loaded => {
+            if portal.sister_load_until != 0 {
+                release_sister_load(&mut portal, event.actor.uuid);
+                if let Ok(data) = serde_json::to_vec(&portal) {
+                    event.actor.set_data(&data);
+                }
+            }
             if let Some(link) = portal.link
                 && let Some(dimension) = link.ticket_dimension.as_deref()
                 && let (Some(here), Some(view)) =
@@ -307,6 +369,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
             return false;
         }
         Phase::Unloaded | Phase::Removed => {
+            release_sister_load(&mut portal, event.actor.uuid);
             if let Some(link) = portal.link
                 && link.ticket_dimension.is_some()
             {
@@ -320,6 +383,9 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     let actor = event.actor.entity;
     let Some(v) = actor.view() else { return false };
     portal.age = portal.age.saturating_add(1);
+    if portal.age >= portal.sister_load_until {
+        release_sister_load(&mut portal, event.actor.uuid);
+    }
     if let Ok(fx) = effects::require() {
         if portal.age == 1 || portal.age == portal.closing_age() {
             fx.emit_game_event(
@@ -344,7 +410,7 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         }
     }
     if portal.open() {
-        transport(&event, &portal, v.position);
+        transport(&event, &mut portal, v.position);
     }
     if portal.age >= portal.lifespan {
         actor.discard();
@@ -381,6 +447,7 @@ mod tests {
         let portal: Portal = serde_json::from_slice(old).unwrap();
         assert!(portal.open());
         assert!(portal.link.is_none());
+        assert_eq!(portal.sister_load_until, 0);
     }
 
     #[test]
