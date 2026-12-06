@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{
         BlockDisplay, ENTITY_LIVING, EntityChange, MENU_ROUTE_PLAYER_FALLBACK, MountedView,
         PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT,
-        PLAYER_INPUT_SNEAK, SET_MOTION, SET_YAW, SOUND_NEUTRAL,
+        PLAYER_INPUT_SNEAK, SET_YAW, SOUND_NEUTRAL,
     },
     content::World,
     entities::Entity,
@@ -26,6 +26,8 @@ const DRIVER_SEAT: [f64; 3] = [0., 0., -1.];
 const TRUNNION: f64 = 0.53625;
 const PIVOT_FORWARD: f64 = 0.195;
 const MUZZLE: f64 = 1.0775;
+// The release multiplies the ordinary 2.6 shot speed by three for living riders.
+const RIDER_SHOT_SPEED: f64 = (2.6_f32 * 3.) as f64;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 struct Round {
@@ -788,24 +790,22 @@ fn discharge(
             }
             if let Some(id) = passenger(api, actor, 1) {
                 api.entities.with_entity(world, id, |rider| {
-                    if api.mobs.uuid(rider) == Some(uuid) && rider.vehicle() == Some(actor.id()) {
-                        rider.stop_riding();
-                        if rider.vehicle().is_none() {
-                            rider.set_position(pos);
-                            rider.change(&EntityChange {
-                                mask: SET_MOTION,
-                                motion: direction.map(|axis| axis * 2.6),
-                                ..Default::default()
-                            });
-                            api.effects.play_sound(
-                                world,
-                                view.position,
-                                audio::cannon_sound(),
-                                SOUND_NEUTRAL,
-                                10.,
-                                1.,
-                            );
-                        }
+                    if api.mobs.uuid(rider) == Some(uuid)
+                        && rider.launch_from_vehicle(
+                            actor,
+                            pos,
+                            direction.map(|axis| axis * RIDER_SHOT_SPEED),
+                            40,
+                        )
+                    {
+                        api.effects.play_sound(
+                            world,
+                            view.position,
+                            audio::cannon_sound(),
+                            SOUND_NEUTRAL,
+                            10.,
+                            1.,
+                        );
                     }
                 });
             }

@@ -8820,6 +8820,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     trace_motion,
     seat_occupant: crate::entities::seat_occupant,
     controlling_passenger: crate::entities::controlling_passenger,
+    launch_from_vehicle: crate::entities::launch_from_vehicle,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

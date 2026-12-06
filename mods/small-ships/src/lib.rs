@@ -193,6 +193,7 @@ impl Mod for SmallShips {
             EntitiesExtension::Pickable,
             EntitiesExtension::ProjectileIdentity,
             EntitiesExtension::RidingQueries,
+            EntitiesExtension::VehicleLaunch,
         ] {
             entities.require_extension(extension)?;
         }
