@@ -503,7 +503,7 @@ fn place_curve(
     second: ConnectingFrom,
     shapes: [TrackShape; 2],
 ) -> UseResult {
-    let Some(mut plan) = curve_placement(first, second) else {
+    let Some(mut plan) = curve_placement(first, second, runtime::gauge(content, track)) else {
         return UseResult::Fail;
     };
     plan.curve.material = runtime::material(content, track).to_owned();

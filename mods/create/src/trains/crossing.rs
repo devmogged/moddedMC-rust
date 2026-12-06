@@ -4,6 +4,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{Block, CollisionBox, Content, State, World},
+    services::create_tracks::Gauge,
 };
 use serde::{Deserialize, Serialize};
 
@@ -77,7 +78,7 @@ pub(super) fn register(
             registry,
             &format!("{id}[{properties}]"),
             collision,
-            &track_outline::outline(*shape),
+            &track_outline::outline(*shape, Gauge::Standard),
             None,
         )?;
     }

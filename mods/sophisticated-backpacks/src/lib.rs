@@ -1243,10 +1243,9 @@ struct Host {
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
     ground: moddedmc_api::stacks::GroundEntities,
-    ground_archive: moddedmc_api::stacks::JournaledGroundArchive,
-    ground_experience: moddedmc_api::stacks::JournaledGroundExperience,
+    ground_placed: moddedmc_api::stacks::JournaledGroundPlaced,
+    ground_item_custody: moddedmc_api::stacks::JournaledGroundItemCustody,
     ground_custody: moddedmc_api::stacks::JournaledGroundCustody,
-    magnet_transfers: player_transactions::MagnetTransfers,
     tags: moddedmc_api::tags::Tags,
     saved: SavedData,
     transfers: player_transactions::ArchiveTransfers,
@@ -5949,6 +5948,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         retire_linked_sessions(world);
     }
     everlasting::tick(world, now);
+    mob_catcher::tick_capture(world);
     restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
@@ -6422,10 +6422,9 @@ impl Mod for Backpacks {
             cursor,
             stacks,
             ground: moddedmc_api::stacks::require_ground_entities()?,
-            ground_archive: moddedmc_api::stacks::require_journaled_ground_archive()?,
-            ground_experience: moddedmc_api::stacks::require_journaled_ground_experience()?,
+            ground_placed: moddedmc_api::stacks::require_journaled_ground_placed()?,
+            ground_item_custody: moddedmc_api::stacks::require_journaled_ground_item_custody()?,
             ground_custody: moddedmc_api::stacks::require_journaled_ground_custody()?,
-            magnet_transfers: player_transactions::require_magnet_transfers()?,
             tags,
             saved: saved_data::require()?,
             transfers: player_transactions::require_archive_transfers()?,

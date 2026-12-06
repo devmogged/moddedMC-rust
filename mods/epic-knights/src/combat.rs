@@ -20,6 +20,7 @@ use std::{cell::Cell, collections::HashMap};
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
+const LANCE_CHARGE_DAMAGE: &str = "magistuarmory:entity_additional";
 // LacerationEffect.java:20-21,54-55 (release 10.18).
 const LACERATION_COLOR: u32 = 0x660000;
 const LACERATION_HEALTH_PER_LEVEL: f64 = -2.0;
@@ -337,7 +338,7 @@ fn additional_source(source: &str) -> bool {
         "minecraft:generic"
             | "minecraft:magic"
             | "magistuarmory:additional"
-            | "magistuarmory:entity_additional"
+            | LANCE_CHARGE_DAMAGE
             | "magistuarmory:silver"
             | "magistuarmory:armor_piercing"
     )
@@ -378,7 +379,7 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
 }
 
 fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
-    let mut resolution = BlockingResolution {
+    let resolution = BlockingResolution {
         blocked: hit.blocked,
         wear: hit.wear,
     };
@@ -415,10 +416,24 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         parried,
         piercing_wear_factor(hit.attacker),
     );
-    // shortcut: residual damage keeps the incoming source, pending a native secondary-hit result.
-    resolution.blocked = (resolution.blocked - extra).max(0.0);
-    resolution.wear = resolution.wear.saturating_add(wear);
-    resolution
+    resolve_blocking_hit(resolution, extra, wear, |source, amount| {
+        hit.defender.hurt(source, amount);
+    })
+}
+
+fn resolve_blocking_hit(
+    mut native: BlockingResolution,
+    extra_damage: f32,
+    extra_wear: i32,
+    hurt: impl FnOnce(&str, f32),
+) -> BlockingResolution {
+    // The release applies uncredited damage without a source position, then
+    // lets the original hit finish blocking and apply its native shield wear.
+    if extra_damage > 0.0 {
+        hurt("magistuarmory:additional", extra_damage);
+    }
+    native.wear = native.wear.saturating_add(extra_wear);
+    native
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
@@ -548,6 +563,7 @@ struct Pending {
     target: i32,
     weapon: &'static str,
     tier: &'static str,
+    charge_bonus: f32,
     impulse: Option<[f64; 3]>,
     lance_wear: u32,
     dismount: bool,
@@ -670,7 +686,6 @@ fn before_hit(
     if victim_blocks_with_medieval_item(target) {
         return damage;
     }
-    let damage = damage + bonus;
     let lance_wear = if impulse.is_some() {
         lance_wear(
             armor,
@@ -694,11 +709,28 @@ fn before_hit(
         target: target.id(),
         weapon: weapon.id,
         tier: tier.id,
+        charge_bonus: bonus,
         impulse,
         lance_wear,
         dismount,
     }));
     damage
+}
+
+fn weapon_effect_source(
+    weapon: Weapon,
+    tier: Tier,
+    undead: bool,
+    armor: f32,
+    charge_bonus: f32,
+) -> Option<&'static str> {
+    if tier.id == "silver" && undead {
+        Some("magistuarmory:silver")
+    } else if weapon.armor_piercing > 0 && armor > 0.0 {
+        Some("magistuarmory:armor_piercing")
+    } else {
+        (charge_bonus > 0.0).then_some(LANCE_CHARGE_DAMAGE)
+    }
 }
 
 // CommonEvents.java dispatches through the causing entity, including mobs and
@@ -722,10 +754,13 @@ fn causing_hit(
         .ok()
         .and_then(|api| api.living_held_stack(attacker, true))
         .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok());
-    let scale = damage / effect_attack_damage(weapon, tier, held.as_ref()).max(f32::EPSILON);
-    if weapon.id == "chivalrylance" {
-        apply_lance_impact(world, item, attacker, target, damage);
-    }
+    let charge_bonus = if weapon.id == "chivalrylance" {
+        apply_lance_impact(world, item, attacker, target)
+    } else {
+        0.0
+    };
+    let effect_damage = damage + charge_bonus;
+    let scale = effect_damage / effect_attack_damage(weapon, tier, held.as_ref()).max(f32::EPSILON);
     if halberd_dismount(weapon, target.vehicle().is_some(), scale, || {
         world.random_int(20).unwrap_or(0) as u8
     }) {
@@ -741,19 +776,13 @@ fn causing_hit(
             .and_then(|api| api.damage_after_absorb(target, Some(attacker), source, amount))
             .unwrap_or((amount, 0.0))
     };
-    let secondary = if tier.id == "silver" && undead {
-        Some("magistuarmory:silver")
-    } else if weapon.armor_piercing > 0 && armor > 0.0 {
-        Some("magistuarmory:armor_piercing")
-    } else {
-        None
-    };
-    if let Some(kind) = secondary {
-        let bonus = extra_damage(weapon, tier, undead, armor, damage, scale, mitigate);
-        target.hurt_by(attacker.id(), kind, damage + bonus);
+    let secondary = weapon_effect_source(weapon, tier, undead, armor, charge_bonus);
+    if let Some(kind) = secondary.filter(|kind| *kind != LANCE_CHARGE_DAMAGE) {
+        let bonus = extra_damage(weapon, tier, undead, armor, effect_damage, scale, mitigate);
+        target.hurt_by(attacker.id(), kind, effect_damage + bonus);
     }
     if weapon.flamebladed {
-        let absorbed = mitigate(damage * scale).0;
+        let absorbed = mitigate(effect_damage * scale).0;
         if target.type_id().trim_start_matches("minecraft:") != "creeper" {
             let existing = effects::require()
                 .ok()
@@ -767,6 +796,11 @@ fn causing_hit(
                 target.add_effect(LACERATION, duration, amplifier, true, true);
             }
         }
+    }
+    // LanceItem.onHurtEntity uses the charge damage type only when the base
+    // weapon behavior did not already deliver silver or piercing damage.
+    if secondary == Some(LANCE_CHARGE_DAMAGE) {
+        target.hurt_by(attacker.id(), LANCE_CHARGE_DAMAGE, effect_damage);
     }
     damage
 }
@@ -786,21 +820,19 @@ fn apply_lance_impact(
     item: &str,
     attacker: Entity<'_>,
     target: Entity<'_>,
-    dealt: f32,
-) {
+) -> f32 {
     let Some(pending) = PENDING.take() else {
-        return;
+        return 0.0;
     };
     let Some((weapon, tier)) = weapon_profile(item) else {
-        return;
+        return 0.0;
     };
     if pending.attacker != attacker.id()
         || pending.target != target.id()
         || pending.weapon != weapon.id
         || pending.tier != tier.id
-        || dealt <= 0.0
     {
-        return;
+        return 0.0;
     }
     if let Some(impulse) = pending.impulse {
         let speed = attribute(attacker, "minecraft:attack_speed");
@@ -849,6 +881,7 @@ fn apply_lance_impact(
             raise_lance(world, attacker, slot, item);
         }
     }
+    pending.charge_bonus
 }
 
 #[cfg(test)]
@@ -894,6 +927,42 @@ mod tests {
             (4.0, i32::MAX)
         );
         assert_eq!(blocking_reaction(12.0, f32::INFINITY, true, 1.0), (0.0, 12));
+    }
+
+    #[test]
+    fn blocking_overflow_and_failed_parries_apply_a_separate_hit() {
+        for (parried, expected_damage, expected_wear) in
+            [(true, Some(4.0), 31), (false, Some(12.0), 25)]
+        {
+            let (damage, wear) = blocking_reaction(12.0, 8.0, parried, 1.0);
+            let mut hit = None;
+            let result = resolve_blocking_hit(
+                BlockingResolution {
+                    blocked: 12.0,
+                    wear: 13,
+                },
+                damage,
+                wear,
+                |source, amount| {
+                    assert_eq!(source, "magistuarmory:additional");
+                    hit = Some(amount);
+                },
+            );
+            assert_eq!(hit, expected_damage);
+            assert_eq!(result.blocked, 12.0);
+            assert_eq!(result.wear, expected_wear);
+        }
+        let result = resolve_blocking_hit(
+            BlockingResolution {
+                blocked: 4.0,
+                wear: 5,
+            },
+            0.0,
+            4,
+            |_, _| panic!("a hit within the block limit must not deal secondary damage"),
+        );
+        assert_eq!(result.blocked, 4.0);
+        assert_eq!(result.wear, 9);
     }
 
     #[test]
@@ -1119,6 +1188,25 @@ mod tests {
         assert!((pierced_damage(10.0, 15, 4.0, 2.0) - 1.2).abs() < 0.001);
         assert!((pierced_damage(10.0, 15, 0.0, 8.0) - 1.5).abs() < 0.001);
         assert_eq!(pierced_damage(10.0, 15, 11.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn lance_charge_uses_its_own_source_when_no_other_weapon_effect_deals_damage() {
+        let (weapon, iron) = weapon_profile("magistuarmory:iron_chivalrylance").unwrap();
+        let (_, silver) = weapon_profile("magistuarmory:silver_chivalrylance").unwrap();
+        assert_eq!(weapon_effect_source(weapon, iron, false, 0.0, 0.0), None);
+        assert_eq!(
+            weapon_effect_source(weapon, iron, false, 0.0, 2.0),
+            Some(LANCE_CHARGE_DAMAGE)
+        );
+        assert_eq!(
+            weapon_effect_source(weapon, iron, false, 3.0, 2.0),
+            Some("magistuarmory:armor_piercing")
+        );
+        assert_eq!(
+            weapon_effect_source(weapon, silver, true, 3.0, 2.0),
+            Some("magistuarmory:silver")
+        );
     }
 
     #[test]

@@ -4050,11 +4050,14 @@ mod named_statistics_tests {
     use super::*;
 
     #[test]
-    fn snapshot_contains_only_registered_ids_and_includes_zero_counts() {
+    fn snapshot_contains_only_registered_ids_and_includes_zero_counts() -> Result<(), &'static str>
+    {
         let ids = BTreeSet::from(["a:first".into(), "b:second".into()]);
         let data = BTreeMap::from([("a:first", 2), ("removed:mod", 40)]);
-        let payload = named_statistics_payload(&ids, |id| *data.get(id).unwrap_or(&0)).unwrap();
+        let payload = named_statistics_payload(&ids, |id| *data.get(id).unwrap_or(&0))
+            .ok_or("expected a named statistics snapshot")?;
         assert_eq!(&payload[..1], &[1]);
         assert_eq!(&payload[1..], br#"{"a:first":2,"b:second":0}"#);
+        Ok(())
     }
 }
