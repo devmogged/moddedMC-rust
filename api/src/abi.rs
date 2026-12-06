@@ -8843,6 +8843,8 @@ pub struct InventoryMenuV1ComponentTitle {
     /// A zero incarnation omits opener tracking.
     pub open_component_title: unsafe extern "C" fn(
         *const InventoryMenuOpen,
+        WorldRef,
+        Str,
         InventoryMenuValidityCallback,
         Pos,
         u64,
