@@ -260,7 +260,11 @@ public final class EntityAudio {
             }
             if (!displayLoop) {
                 if (ended) stop();
-                else move(entity);
+                else {
+                    volume = entry.volume;
+                    pitch = entry.pitch;
+                    move(entity);
+                }
                 return;
             }
             fading |= ended;
