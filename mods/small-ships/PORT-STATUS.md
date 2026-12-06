@@ -119,12 +119,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   main-inventory slot independently, including different component-bearing
   stacks, and aggregates repeated uses of the same slot into one exact debit.
   An expired service lease remains reserved while its yard is unloaded or
-  still holds the matching unfinished job. Sail banner rendering remains
-  unavailable. Shield fitting now uses the reloadable item tag
+  still holds the matching unfinished job. Shield fitting uses the reloadable item tag
   `smallships:mountable_shields`, which includes the released Epic Knights
   shield IDs as optional entries; addons can extend the tag. Both field and
   dockyard installation use it. A previously fitted shield remains removable
-  if its tag membership changes. Shield rendering remains outstanding.
+  if its tag membership changes. Stock item displays attach the exact saved
+  shields to their Drakkar anchors and the saved sail banner to deployed canvas.
+  Optional rig-specific layers, cloth animation and real-client checks remain.
   Field fitting also permits unlocked wrecks as in Ship.java:1225-1238.
   The next actor tick compares the saved shield record and physical hand
   slot together through the actor transaction, rejecting a changed slot,
@@ -157,8 +158,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   and rail, mounted driving and aiming, a one-slot durable inventory,
   preference-aware ignition and the shared shell impacts. A second rider can
   board the barrel, and nearby eligible mobs load there automatically. Barrel
-  riders launch without spending a ball. NPC cannon control, exact barrel
-  flight and full impact callbacks remain open. Ground-cannon
+  riders launch without spending a ball. Configured NPC helmsmen can aim
+  with their look and fire via a submitted jump bit, paying from the hold.
+  The Recruits caller, NPC-owned rounds, exact barrel flight and full
+  impact callbacks remain open. Ground-cannon
   runtime and companion visual verification are pending.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.

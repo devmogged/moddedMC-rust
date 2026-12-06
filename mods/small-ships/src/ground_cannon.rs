@@ -460,7 +460,7 @@ fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Can
         .entities
         .with_entity(world, driver, |rider| {
             (rider.vehicle() == Some(actor.id()))
-                .then(|| api.mobs.player_input(rider))
+                .then(|| api.controls.input(actor, rider))
                 .flatten()
         })
         .flatten()

@@ -603,6 +603,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pointer_traverse_tracks_both_sides_and_clamps_elevation() {
+        let aim = Aim::default();
+        assert_eq!(
+            aim.pointer(true, [100., -500.]).unwrap().angles(true),
+            (10., -30.)
+        );
+        assert_eq!(
+            aim.pointer(false, [100., 500.]).unwrap().angles(false),
+            (10., 10.)
+        );
+    }
+
+    #[test]
     fn carriage_removal_preserves_other_slots() {
         let mut guns = CannonData::default();
         assert!(guns.install_at(6, 5));

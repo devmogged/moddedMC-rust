@@ -345,6 +345,51 @@ fn plan_powder<'a>(
         .collect()
 }
 
+/// A configured NPC at the helm uses its submitted jump bit to fire. Its
+/// rounds and powder are debited from the vessel's hold in the ignition CAS.
+pub(crate) fn npc_fire(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    rider: Entity<'_>,
+    ship: &ship::Ship,
+    uuid: [u8; 16],
+) -> Option<()> {
+    if rider.as_player().is_some() || rider.vehicle() != Some(actor.id()) {
+        return None;
+    }
+    let profile = ship::profile(ship.kind).filter(|profile| profile.cannons != 0)?;
+    let before = actor.data(CANNON_DATA)?;
+    let mut data: CannonData = fastnbt::from_bytes(&before).ok()?;
+    if !data.normalize(profile.cannons) || data.guns.is_empty() {
+        return None;
+    }
+    let control = control(api, world, actor, rider, ship.kind, &data)?;
+    if !control.driver {
+        return None;
+    }
+    let view = rider.view()?;
+    if !view.yaw.is_finite() || !view.pitch.is_finite() {
+        return None;
+    }
+    let (right, _, _) = ammo::broadside(ship.yaw.into(), view.yaw.into(), view.pitch.into());
+    let aim = Aim::from_look(ship.yaw.into(), view.yaw.into(), view.pitch.into(), right)?;
+    data.set_aim(right, None, aim)?;
+    let slots = ammo::firing_slots(right, control.manned, None, true);
+    ignite(
+        api,
+        world,
+        actor,
+        rider,
+        uuid,
+        ship.kind,
+        data,
+        &before,
+        slots,
+        control.manned,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn ignite(
     api: &Interfaces,
@@ -372,9 +417,13 @@ fn ignite(
     let hull = actor.view()?;
     let mut pages = cargo::pages(actor, kind)?;
     let page_size = pages.first()?.slots().len();
-    let mut inventory: Vec<_> = (0..36)
-        .map(|slot| supplies::Slot::read(player, slot))
-        .collect();
+    let mut inventory: Vec<_> = if player.as_player().is_some() {
+        (0..36)
+            .map(|slot| supplies::Slot::read(player, slot))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let preferred = preferred(player, &inventory);
     let hold_slots = pages.iter().flat_map(cargo::CargoPage::slots);
     let shooter_slots = inventory

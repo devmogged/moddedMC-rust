@@ -95,6 +95,8 @@ struct Live {
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
     banner: banner::LiveBanner,
+    sail_banner: banner::LiveBanner,
+    shield_visuals: shields::LiveShields,
     cargo_fills: Vec<f64>,
     displayed_sail_color: u8,
     repair: Option<damage::RepairRequest>,
@@ -659,6 +661,8 @@ fn actor_event(event: Event<'_>) -> bool {
             }
             live.rig.remove(event.world);
             live.banner.remove(api.item_displays, event.world);
+            live.sail_banner.remove(api.item_displays, event.world);
+            live.shield_visuals.remove(api, event.world);
         }
         return true;
     }
@@ -778,6 +782,8 @@ fn actor_event(event: Event<'_>) -> bool {
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
                     banner: banner::LiveBanner::default(),
+                    sail_banner: banner::LiveBanner::default(),
+                    shield_visuals: shields::LiveShields::default(),
                     cargo_fills,
                     displayed_sail_color: ship.sail_color,
                     repair: None,
@@ -935,7 +941,18 @@ fn actor_event(event: Event<'_>) -> bool {
                 api.entities.with_entity(event.world, rider, |p| {
                     // An NPC's submitted frame expires after one tick.
                     // A seated helmsman with no keys still has the helm.
-                    api.controls.input(actor.entity, p).unwrap_or_default()
+                    let keys = api.controls.input(actor.entity, p).unwrap_or_default();
+                    if keys & moddedmc_api::abi::PLAYER_INPUT_JUMP != 0 && p.as_player().is_none() {
+                        let _ = cannon_controls::npc_fire(
+                            api,
+                            event.world,
+                            actor.entity,
+                            p,
+                            &ship,
+                            actor.uuid,
+                        );
+                    }
+                    keys
                 })
             });
             let mut cargo_fill = 0.;
@@ -1166,6 +1183,10 @@ fn actor_event(event: Event<'_>) -> bool {
         if let Some(live) = live.get_mut(&id) {
             live.banner
                 .draw(api.item_displays, event.world, &ship, view.position);
+            live.sail_banner
+                .draw_sail(api.item_displays, event.world, &ship, view.position);
+            live.shield_visuals
+                .draw(api, event.world, actor.entity, &ship, view.position);
             if live.rig.draw(
                 event.world,
                 visuals::Mount {
@@ -1703,7 +1724,10 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
             continue;
         };
         if api.entities.with_entity(world, owner, |rider| {
-            rider.as_player().is_some() && api.mobs.uuid(rider) == Some(owner_uuid)
+            rider
+                .view()
+                .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
+                && api.mobs.uuid(rider) == Some(owner_uuid)
         }) != Some(true)
             || !view.yaw.is_finite()
             || !view.position.iter().all(|v| v.is_finite())
