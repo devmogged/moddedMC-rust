@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:cables",
+    "#c:dyes/orange"
+  ],
+  "result": {
+    "id": "refinedstorage:orange_cable",
+    "count": 1
+  }
+}

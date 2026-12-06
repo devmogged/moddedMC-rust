@@ -5080,7 +5080,18 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut door_carriers = content_doors::CARRIERS
         .into_iter()
         .flat_map(|blocks| [(false, blocks), (true, blocks)]);
-    let mut trapdoor_carriers = [false, true].into_iter();
+    let trapdoors: Vec<_> = blocks
+        .iter()
+        .filter(|(_, block)| crate::content_trapdoors::has_trapdoor_shape(&block.states))
+        .collect();
+    let shared_trapdoors = trapdoors.len() > 2
+        || trapdoors
+            .iter()
+            .any(|(_, block)| block.states[0].properties.contains_key("windowed"));
+    let mut trapdoor_carriers =
+        [false, true]
+            .into_iter()
+            .take(if shared_trapdoors { 1 } else { 2 });
     let mut slab_carriers = crate::content_slab::CARRIERS.into_iter();
     let mut straight_carriers = crate::content_stairs::STRAIGHT_CARRIERS.into_iter();
     let mut corner_carriers = crate::content_stairs::corner_carriers();
@@ -5131,15 +5142,16 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         } else {
             None
         };
-        let trapdoor_carrier = if crate::content_trapdoors::has_trapdoor_shape(&block.states) {
-            Some(
-                trapdoor_carriers
-                    .next()
-                    .ok_or_else(|| io::Error::other("custom trapdoor carrier slots exhausted"))?,
-            )
-        } else {
-            None
-        };
+        let trapdoor_carrier =
+            crate::content_trapdoors::has_trapdoor_shape(&block.states).then(|| {
+                if block.states[0].properties.contains_key("windowed") {
+                    (true, true)
+                } else {
+                    trapdoor_carriers
+                        .next()
+                        .map_or((true, true), |slot| (slot, false))
+                }
+            });
         let slab = crate::content_slab::template(&block.states);
         let slab_carrier = slab.and_then(|_| slab_carriers.next());
         let pane = content_panes::has_pane_shape(&block.states);
@@ -5195,8 +5207,13 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 (carrier, replacement)
             } else if let Some((slot, blocks)) = door_carrier {
                 content_doors::allocate(state, slot, blocks)
-            } else if let Some(carrier) = trapdoor_carrier {
+            } else if let Some((carrier, shared)) = trapdoor_carrier {
                 visual.trapdoor = true;
+                if shared {
+                    visual.rotating_model = std::mem::take(&mut visual.model);
+                    visual.bounded = true;
+                    visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
+                }
                 crate::content_trapdoors::allocate(state.physical.id, carrier)
             } else if pane {
                 visual.pane = true;

@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:relays",
-    "minecraft:magenta_dye"
+    "#c:dyes/magenta"
   ],
   "result": {
     "id": "refinedstorage:magenta_relay",

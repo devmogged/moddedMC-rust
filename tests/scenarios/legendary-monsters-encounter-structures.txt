@@ -1,0 +1,37 @@
+# Build with the local 2.2.4 structure templates and run with -Seed 4267.
+# Visit generated encounters in all three dimensions and check the same saves again.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode survival hunter
+cmd locate structure legendary_monsters:ruined_pyramid
+await 30 nearest legendary_monsters:ruined_pyramid is at \[688, ~, 48\]
+cmd tp hunter 688.5 120 48.5
+cmd forceload add 656 16 720 80
+await-cmd 25 ^Test passed\. Count: 1$ && execute at hunter if entity @e[type=minecraft:iron_golem,distance=..140,nbt={data:{moddedmc:{mob:"legendary_monsters:dune_sentinel"}}}]
+cmd execute in minecraft:the_nether positioned 0 63 0 run locate structure legendary_monsters:warped_fungussus_nest
+await 30 nearest legendary_monsters:warped_fungussus_nest is at \[-896, ~, -896\]
+cmd execute in minecraft:the_nether run tp hunter -895.5 100 -895.5
+cmd execute in minecraft:the_nether run forceload add -920 -920 -875 -875
+await-cmd 25 ^Test passed\. Count: [1-9][0-9]*$ && execute in minecraft:the_nether positioned -896 70 -896 if entity @e[type=minecraft:wither_skeleton,distance=..140,nbt={data:{moddedmc:{mob:"legendary_monsters:warped_fungussus"}}}]
+cmd execute in minecraft:the_nether positioned -896 70 -896 run tag @e[type=minecraft:wither_skeleton,distance=..140,sort=nearest,limit=1,nbt={data:{moddedmc:{mob:"legendary_monsters:warped_fungussus"}}}] add checked_nest_mob
+await-cmd 5 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[tag=checked_nest_mob]
+cmd execute in minecraft:the_end positioned 1000 70 1000 run locate structure legendary_monsters:shulker_tower
+await 30 nearest legendary_monsters:shulker_tower is at \[-720, ~, 1184\]
+cmd execute in minecraft:the_end run tp hunter -719.5 110 1184.5
+cmd execute in minecraft:the_end run forceload add -752 1152 -688 1216
+await-cmd 25 ^Test passed\. Count: 8$ && execute in minecraft:the_end positioned -720 70 1184 if entity @e[type=minecraft:shulker,distance=..100]
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+await-cmd 25 ^Test passed\. Count: 8$ && execute in minecraft:the_end positioned -720 70 1184 if entity @e[type=minecraft:shulker,distance=..100]
+await-cmd 25 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[tag=checked_nest_mob,nbt={data:{moddedmc:{mob:"legendary_monsters:warped_fungussus"}}}]
+await-cmd 25 ^Test passed\. Count: 1$ && execute in minecraft:overworld positioned 688 70 48 if entity @e[type=minecraft:iron_golem,distance=..140,nbt={data:{moddedmc:{mob:"legendary_monsters:dune_sentinel"}}}]
+reject (?i)\b(?:panic|panicked)\b|\[bot\] error:
+bot quit
+stop

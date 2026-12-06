@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:magenta_dye"
+    "#c:dyes/magenta"
   ],
   "result": {
     "id": "refinedstorage:magenta_autocrafter_manager",
