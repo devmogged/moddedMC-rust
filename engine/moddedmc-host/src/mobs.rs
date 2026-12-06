@@ -137,6 +137,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     apply_instant_effect,
     spawn_falling_block,
     ready_for_shearing,
+    tame_status,
     controlled_projectile_block_callback: crate::entities::controlled_projectile_block_callback,
     controlled_projectile_may_interact: crate::entities::controlled_projectile_may_interact,
     previous_projectile_hit: crate::entities::previous_projectile_hit,
@@ -868,6 +869,22 @@ unsafe extern "C" fn rig_bone_position(
     };
     *out = Vec3(position);
     true
+}
+
+unsafe extern "C" fn tame_status(raw: EntityRef, family: u8) -> i32 {
+    // SAFETY: entity is borrowed for the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return -1;
+    };
+    match family {
+        abi::tame_family::ABSTRACT_HORSE if mob.as_abstract_horse().is_some() => {
+            i32::from(mob.is_tamed())
+        }
+        abi::tame_family::TAMABLE_ANIMAL => {
+            mob.as_tamable().map_or(-1, |pet| i32::from(pet.is_tame()))
+        }
+        _ => -1,
+    }
 }
 
 unsafe extern "C" fn pet_owner(raw: EntityRef, out: *mut [u8; 16]) -> bool {
