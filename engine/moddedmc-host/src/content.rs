@@ -29,6 +29,7 @@ use pumpkin_core::{
             redstone::{
                 block_receives_redstone_power, get_redstone_power, redstone_lamp::RedstoneLamp,
             },
+            signs::SignBlock,
             slabs::SlabBlock,
             stairs::StairBlock,
             walls::WallBlock,
@@ -118,6 +119,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_potted_plant,
     set_state_map_color,
     set_axe_stripped,
+    set_sign_pair,
     on_content_block_loot,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
@@ -1921,6 +1923,7 @@ pub struct Registration {
     mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
+    sign_wall: Option<String>,
     item_input: Option<abi::ItemInputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
@@ -1934,6 +1937,7 @@ pub struct Registration {
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
@@ -2001,6 +2005,7 @@ struct RuntimeBlock {
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
+    sign_wall: Option<String>,
     random_tick: Option<abi::ContentRandomTick>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
@@ -2012,6 +2017,7 @@ struct RuntimeBlock {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
 }
 
@@ -2438,7 +2444,9 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         )
     };
     if !crate::valid_id(id)
-        || (!entity.is_empty() && !crate::valid_id(entity))
+        || (!entity.is_empty()
+            && !matches!(entity, "minecraft:sign" | "minecraft:hanging_sign")
+            && !crate::valid_id(entity))
         || !content_pack::valid_model(item_model)
     {
         return code::INVALID_DEFINITION;
@@ -2520,6 +2528,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         material: None,
         placement: def.on_place,
         native_placement: None,
+        sign_wall: None,
         falling: false,
         falling_landing: None,
         mining_experience: None,
@@ -2536,6 +2545,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sound_profile: None,
         landing_damage_multiplier: None,
         step: None,
+        landing_bounce: None,
         allows_sneak_use: false,
         fire: None,
         copper_stage: None,
@@ -2856,6 +2866,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_falling,
     on_step,
     set_mining_experience,
+    set_landing_bounce,
     set_falling_with_entity,
 };
 
@@ -3093,6 +3104,23 @@ unsafe extern "C" fn set_state_predicates(
         return code::DUPLICATE_ID;
     }
     state.predicates = Some(predicates);
+    code::OK
+}
+
+unsafe extern "C" fn set_landing_bounce(reg: Reg, id: Str, living: f64, nonliving: f64) -> i32 {
+    let restitution = [living, nonliving];
+    if RUNTIME.get().is_some() || !restitution.iter().all(|value| (0.0..=1.0).contains(value)) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and ID are borrowed for this call.
+    let (stage, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = stage.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.landing_bounce.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.landing_bounce = Some(restitution);
     code::OK
 }
 
@@ -3394,6 +3422,68 @@ unsafe extern "C" fn set_block_material(
         map_color,
     });
     code::OK
+}
+
+unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and both IDs are borrowed for this call.
+    let (staging, sign, wall) = unsafe { (native::staging(reg), sign.str(), wall.str()) };
+    let Some(wall_block) = staging.content.iter().find(|block| block.id == wall) else {
+        return code::INVALID_DEFINITION;
+    };
+    let (entity, standing, wall_template) = match wall_block.entity.as_str() {
+        "minecraft:sign" => (
+            "minecraft:sign",
+            &Block::SPRUCE_SIGN,
+            &Block::SPRUCE_WALL_SIGN,
+        ),
+        "minecraft:hanging_sign" => (
+            "minecraft:hanging_sign",
+            &Block::SPRUCE_HANGING_SIGN,
+            &Block::SPRUCE_WALL_HANGING_SIGN,
+        ),
+        _ => return code::INVALID_DEFINITION,
+    };
+    if !uses_sign_template(wall_block, wall_template)
+        || wall_block.item_alias.as_deref() != Some(sign)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(sign_block) = staging.content.iter_mut().find(|block| block.id == sign) else {
+        return code::INVALID_DEFINITION;
+    };
+    if sign_block.entity != entity
+        || sign_block.item_alias.is_some()
+        || !uses_sign_template(sign_block, standing)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if sign_block.sign_wall.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    sign_block.sign_wall = Some(wall.to_owned());
+    code::OK
+}
+
+fn uses_sign_template(registration: &Registration, template: &Block) -> bool {
+    template.states.len() == registration.states.len()
+        && registration.states.iter().all(|state| {
+            state.physical.id.to_block() == template
+                && template
+                    .properties(state.physical.id)
+                    .is_some_and(|properties| {
+                        let expected = properties.to_props();
+                        expected.len() == state.properties.len()
+                            && expected.iter().all(|prop| {
+                                state
+                                    .properties
+                                    .get(prop.key_str())
+                                    .is_some_and(|value| value == prop.value_str())
+                            })
+                    })
+        })
 }
 
 unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
@@ -5265,6 +5355,11 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
         let corners = (stairs && crate::content_stairs::corners_share_models(&block.states))
             .then(|| corner_carriers.next())
             .flatten();
+        let sign_carrier = match block.entity.as_str() {
+            "minecraft:sign" => Some(&Item::SPRUCE_SIGN),
+            "minecraft:hanging_sign" => Some(&Item::SPRUCE_HANGING_SIGN),
+            _ => None,
+        };
         let mut states = Vec::with_capacity(block.states.len());
         for state in &mut block.states {
             let shape_key = state.outline_shape.as_ref().map(|outline| {
@@ -5293,7 +5388,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 block.sound_profile.as_ref().map(|_| block.id.clone()),
                 shape_key,
             );
-            let (carrier, replacement) = if visual.glass_render.is_some() {
+            let (carrier, replacement) = if sign_carrier.is_some() {
+                visual.model.clear();
+                (state.physical.id, state.physical.id)
+            } else if visual.glass_render.is_some() {
                 // Each native state retains its own model even when its faces cull as a group.
                 glass_carriers
                     .next()
@@ -5437,7 +5535,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             name: block.id.clone(),
             display_name: block.name.clone(),
             entity: (!block.entity.is_empty()).then(|| block.entity.clone()),
-            item_carrier: &Item::PAPER,
+            item_carrier: sign_carrier.unwrap_or(&Item::PAPER),
             item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
@@ -5755,6 +5853,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 pane: content_panes::has_pane_shape(&block.states),
                 placement: block.placement,
                 native_placement: block.native_placement,
+                sign_wall: block.sign_wall,
                 random_tick: block.random_tick,
                 comparator_output: block.comparator_output,
                 tooltip: block.tooltip,
@@ -5766,6 +5865,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
+                landing_bounce: block.landing_bounce,
                 allows_sneak_use: block.allows_sneak_use,
             },
         );
@@ -6266,6 +6366,14 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
     }
 }
 
+fn is_sign(block: &Block) -> bool {
+    // Match the engine-backed entity kind, while retaining the registered block ID.
+    matches!(
+        content::state(block.default_state.id.as_u32()).and_then(|state| state.entity),
+        Some("minecraft:sign" | "minecraft:hanging_sign")
+    )
+}
+
 impl BlockBehaviour for Behaviour {
     fn clone_item(
         &self,
@@ -6307,9 +6415,39 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
-        let multiplier =
-            runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
+        let multiplier = runtime_block(args.block.id).and_then(|block| {
+            if block.landing_bounce.is_some() && args.entity.get_entity().is_sneaking() {
+                None
+            } else {
+                block.landing_damage_multiplier
+            }
+        });
         land_on_content(args, multiplier);
+    }
+
+    fn update_entity_movement_after_fall_on(
+        &self,
+        args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
+    ) {
+        let Some([living, nonliving]) =
+            runtime_block(args.block.id).and_then(|block| block.landing_bounce)
+        else {
+            DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
+            return;
+        };
+        let entity = args.entity.get_entity();
+        let mut velocity = entity.velocity.load();
+        if entity.is_sneaking() {
+            velocity.y = 0.0;
+        } else if velocity.y < 0.0 {
+            let restitution = if args.entity.get_living_entity().is_some() {
+                living
+            } else {
+                nonliving
+            };
+            velocity.y *= -restitution;
+        }
+        entity.velocity.store(velocity);
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
@@ -6484,6 +6622,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
+        if is_sign(args.block) {
+            return SignBlock.can_place_at(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             return CandleBlock.can_place_at(args);
         }
@@ -6545,6 +6686,9 @@ impl BlockBehaviour for Behaviour {
         &self,
         args: GetStateForNeighborUpdateArgs<'_>,
     ) -> BlockStateId {
+        if is_sign(args.block) {
+            return SignBlock.get_state_for_neighbor_update(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             return CandleBlock.get_state_for_neighbor_update(args);
         }
@@ -6629,6 +6773,13 @@ impl BlockBehaviour for Behaviour {
         else {
             return default;
         };
+        if let Some(wall) = block
+            .sign_wall
+            .as_deref()
+            .and_then(Block::from_registry_key)
+        {
+            return SignBlock::place_with_wall(&args, wall.id);
+        }
         if let Some(placement) = block.native_placement {
             let Some(context) = placement_context(
                 args.world,
@@ -6730,6 +6881,10 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
+        if is_sign(args.block) {
+            SignBlock.player_placed(args);
+            return;
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             content_doors::player_placed(&args);
         }
@@ -6872,6 +7027,9 @@ impl BlockBehaviour for Behaviour {
         if content::flower_pot_plant(args.block.id).is_some() {
             return FlowerPotBlock.use_with_item(args);
         }
+        if is_sign(args.block) {
+            return SignBlock.use_with_item(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             if args.item_stack.is_empty()
                 && args
@@ -6926,6 +7084,9 @@ impl BlockBehaviour for Behaviour {
         }
         if content::flower_pot_plant(args.block.id).is_some() {
             return FlowerPotBlock.normal_use(args);
+        }
+        if is_sign(args.block) {
+            return SignBlock.normal_use(args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
             return content_doors::normal_use(&args);
@@ -7198,6 +7359,11 @@ pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
         && runtime_block(block).is_some_and(|block| {
             TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))
         })
+}
+
+pub fn owns_block_in_tick(world: WorldRef, state: BlockStateId) -> bool {
+    in_world_tick(world)
+        && owner(state).is_some_and(|owner| TICK_OWNER.with(|current| current.get() == Some(owner)))
 }
 
 pub fn tick(server: &Arc<Server>, time: u64) {
@@ -11341,8 +11507,10 @@ mod tests {
             fire: None,
             landing_damage_multiplier: None,
             step: None,
+            landing_bounce: None,
             allows_sneak_use: false,
             native_placement: None,
+            sign_wall: None,
             copper_stage: None,
             copper_ids: None,
             model_tints: std::collections::BTreeMap::new(),
@@ -11689,6 +11857,7 @@ mod tests {
             mining_experience: None,
             placement: None,
             native_placement: None,
+            sign_wall: None,
             item_input: None,
             item_insert_plan: None,
             item_extract_plan: None,
@@ -11702,6 +11871,7 @@ mod tests {
             sound_profile: None,
             landing_damage_multiplier: None,
             step: None,
+            landing_bounce: None,
             allows_sneak_use: false,
             fire: None,
             copper_stage: None,
