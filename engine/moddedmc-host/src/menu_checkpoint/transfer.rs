@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::io::Cursor;
 
-use moddedmc_api::abi::{MAX_BLOCK_BREAK_DROPS, MAX_SAVED_DATA_BYTES};
+use moddedmc_api::abi::{MAX_PROJECTILE_BATCH, MAX_SAVED_DATA_BYTES};
 use pumpkin_nbt::{
     BYTE_ARRAY_ID, COMPOUND_ID, END_ID, Error, INT_ARRAY_ID, INT_ID, LIST_ID, Nbt, STRING_ID,
     compound::NbtCompound,
@@ -25,7 +25,7 @@ pub use recovery::recover_startup;
 pub mod player;
 
 const MAX_SOURCE_PARTICIPANTS: usize = 16;
-const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_BLOCK_BREAK_DROPS;
+const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_PROJECTILE_BATCH;
 const VERSION: i32 = 1;
 // One archive may contribute two full SavedData images, in addition to the original record budget.
 pub const MAX_TRANSFER_BYTES: usize = 3 * MAX_SAVED_DATA_BYTES;
@@ -296,7 +296,7 @@ impl Transfer {
             }
             if let Target::Publication(id) = &edit.target {
                 publications += 1;
-                if publications > MAX_BLOCK_BREAK_DROPS
+                if publications > MAX_PROJECTILE_BATCH
                     || edit.before.is_some()
                     || edit
                         .after

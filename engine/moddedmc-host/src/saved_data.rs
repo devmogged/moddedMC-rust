@@ -1143,22 +1143,71 @@ pub fn drop_pending(world: &pumpkin_core::world::World, id: Uuid) -> bool {
 }
 
 fn acknowledge_drop(path: &Path, key: &str, expected: &[u8]) -> bool {
+    acknowledge_drops(path, std::iter::once((key, expected)))
+}
+
+fn acknowledge_drops<'a>(
+    path: &Path,
+    entries: impl Iterator<Item = (&'a str, &'a [u8])> + Clone,
+) -> bool {
     crash_at("host_after_drop_entity_persist");
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = saves();
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return false;
     };
-    if save.values.get(key).is_none_or(|bytes| bytes != expected) {
+    if !entries
+        .clone()
+        .all(|(key, expected)| save.values.get(key).is_some_and(|bytes| bytes == expected))
+    {
         return false;
     }
     let mut values = save.values.clone();
-    values.remove(key);
+    for (key, _) in entries {
+        values.remove(key);
+    }
     if !replace_values(save, path, values) {
         return false;
     }
     crash_at("host_after_drop_retirement");
     true
+}
+
+type PendingDrop = (String, Vec<u8>, DropPlan);
+type ProjectileBatches = std::collections::BTreeMap<Uuid, Vec<PendingDrop>>;
+
+fn pending_drops(
+    values: &HashMap<String, Vec<u8>>,
+    dimension: &str,
+) -> (Vec<PendingDrop>, ProjectileBatches) {
+    use crate::journaled_projectiles::{LAUNCH_BATCH_TAG, LAUNCH_ORDER_TAG};
+
+    let mut ordinary = Vec::new();
+    let mut batches = ProjectileBatches::new();
+    for (key, bytes) in values {
+        let Some(id) = key
+            .strip_prefix(DROP_PREFIX)
+            .and_then(|key| Uuid::parse_str(key).ok())
+        else {
+            continue;
+        };
+        let Some(drop) = DropPlan::decode(id, bytes).filter(|drop| drop.dimension == dimension)
+        else {
+            continue;
+        };
+        if let Some(id) = drop.record.get_uuid(LAUNCH_BATCH_TAG) {
+            batches
+                .entry(id)
+                .or_default()
+                .push((key.clone(), bytes.clone(), drop));
+        } else if ordinary.len() < 8 {
+            ordinary.push((key.clone(), bytes.clone(), drop));
+        }
+    }
+    for batch in batches.values_mut() {
+        batch.sort_unstable_by_key(|(_, _, drop)| drop.record.get_int(LAUNCH_ORDER_TAG));
+    }
+    (ordinary, batches)
 }
 
 /// Publish only decisions whose player/participant checkpoint has already
@@ -1169,25 +1218,27 @@ pub async fn publish_drops(server: &pumpkin_core::server::Server) {
             continue;
         };
         let path = world_save_path(world);
-        let pending = {
+        let (pending, batches) = {
             let mut all = saves();
             let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
                 continue;
             };
-            save.values
-                .iter()
-                .filter_map(|(key, bytes)| {
-                    let id = Uuid::parse_str(key.strip_prefix(DROP_PREFIX)?).ok()?;
-                    let drop = DropPlan::decode(id, bytes)?;
-                    (drop.dimension == dimension).then(|| (key.clone(), bytes.clone(), drop))
-                })
-                .take(8)
-                .collect::<Vec<_>>()
+            pending_drops(&save.values, &dimension)
         };
         for (key, bytes, drop) in pending {
             crash_at("host_before_drop_entity_persist");
             world
                 .publish_durable_entity(&drop.record, || acknowledge_drop(&path, &key, &bytes))
+                .await;
+        }
+        for batch in batches.into_values().take(8) {
+            let records: Vec<_> = batch.iter().map(|(_, _, drop)| &drop.record).collect();
+            let entries = batch
+                .iter()
+                .map(|(key, bytes, _)| (key.as_str(), bytes.as_slice()));
+            crash_at("host_before_drop_entity_persist");
+            world
+                .publish_durable_entities(&records, || acknowledge_drops(&path, entries))
                 .await;
         }
     }
@@ -7633,15 +7684,19 @@ mod tests {
     }
     struct StagedSpawnDisk<'a> {
         player: PlayerStorage<'a>,
-        actor: PickupDisk,
+        root: &'a std::path::Path,
     }
 
     impl Storage for StagedSpawnDisk<'_> {
         fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-            if matches!(target, Target::Player(_)) {
-                self.player.read(target)
-            } else {
-                self.actor.read(target)
+            match target {
+                Target::Player(_) => self.player.read(target),
+                Target::Entity(id) => PickupDisk {
+                    id: *id,
+                    path: self.root.join(format!("entity-{id}.nbt")),
+                }
+                .read(target),
+                _ => Err(ReplayError::Unavailable),
             }
         }
 
@@ -7658,16 +7713,10 @@ mod tests {
             std::path::PathBuf::from(std::env::var_os("MODDEDMC_TEST_TRANSFER_ROOT").unwrap());
         let id = Uuid::parse_str(&std::env::var("MODDEDMC_TEST_TRANSFER_ID").unwrap()).unwrap();
         let transfer = Transfer::decode(id, &std::fs::read(root.join("fixture")).unwrap()).unwrap();
-        let Target::Publication(actor) = transfer.edits[1].target else {
-            std::process::exit(17);
-        };
         let storage = death_player_storage(&root);
         let mut disk = StagedSpawnDisk {
             player: PlayerStorage(&storage),
-            actor: PickupDisk {
-                id: actor,
-                path: root.join("actor"),
-            },
+            root: &root,
         };
         let _ = super::commit_transfer(&root.join("data.nbt"), &transfer, &mut disk);
         std::process::exit(17);
@@ -7756,10 +7805,7 @@ mod tests {
             let storage = death_player_storage(&root);
             let mut disk = StagedSpawnDisk {
                 player: PlayerStorage(&storage),
-                actor: PickupDisk {
-                    id: actor,
-                    path: root.join("actor"),
-                },
+                root: &root,
             };
             for _ in 0..2 {
                 saves().remove(&path);
@@ -7785,6 +7831,157 @@ mod tests {
                         super::commit_transfer(&path, &transfer, &mut disk),
                         TransferOutcome::Rejected(ReplayError::Stale)
                     );
+                }
+            }
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    #[allow(clippy::too_many_lines)]
+    fn staged_controlled_projectile_batch_crash_spends_hand_stack_once() -> std::io::Result<()> {
+        use crate::player_transactions::fixture_staged_projectile_launch;
+        use moddedmc_api::abi::Str;
+
+        let mut held = ItemStack::new(1, &Item::DIAMOND_SWORD);
+        held.set_data_component(pumpkin_data::data_component_impl::DamageImpl { damage: 1560 });
+        let expected = Nbt::from(held.to_nbt().unwrap()).write_canonical();
+        for (boundary, committed) in [
+            ("host_before_transfer_commit", false),
+            ("host_after_transfer_commit", true),
+            ("host_before_transfer_retirement", true),
+        ] {
+            let root =
+                std::env::temp_dir().join(format!("mmc-projectile-launch-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            let player = Uuid::new_v4();
+            let (_, mut nbt) = fixture_journal(player, "fixture:projectile_launch", b"");
+            let mut image = Image::from_nbt(player, &nbt).unwrap();
+            image.slots[0] = held.clone();
+            image.selected = 0;
+            image.revision = 1;
+            image.write_nbt(&mut nbt).unwrap();
+            let storage = death_player_storage(&root);
+            storage.save_menu_snapshot(&player, None, nbt).unwrap();
+            drop(storage);
+            persist(&path, &HashMap::new())?;
+
+            let batch = Uuid::new_v4();
+            let plans: Vec<_> = (0..moddedmc_api::abi::MAX_PROJECTILE_BATCH)
+                .map(|order| {
+                    let mut record = NbtCompound::new();
+                    let kind = "minecraft:snowball";
+                    record.put_uuid(crate::journaled_projectiles::LAUNCH_BATCH_TAG, batch);
+                    record.put_int(crate::journaled_projectiles::LAUNCH_ORDER_TAG, order as i32);
+                    record.put_string("id", kind.into());
+                    record.put_uuid("UUID", Uuid::new_v4());
+                    record.put_uuid("Owner", player);
+                    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+                    record.put_bool("PumpkinControlledProjectile", true);
+                    record.put_bool("NoGravity", true);
+                    record.put_list("Pos", [4.5, 64.0, 4.5].map(NbtTag::Double).to_vec());
+                    record.put_list("Motion", [1.0, 0.25, -2.0].map(NbtTag::Double).to_vec());
+                    let mut flight = NbtCompound::new();
+                    flight.put_string("mod", "fixture".into());
+                    flight.put("state", NbtTag::ByteArray(Box::new([5, -8, 12])));
+                    let mut namespace = NbtCompound::new();
+                    namespace.put_compound("controlled_projectile", flight);
+                    let mut data = NbtCompound::new();
+                    data.put_compound("moddedmc", namespace);
+                    record.put_compound("data", data);
+                    super::DropPlan {
+                        dimension: "world".into(),
+                        record,
+                    }
+                })
+                .collect();
+            let transfer =
+                fixture_staged_projectile_launch(image, Str::new(&[]), Str::new(&expected), &plans)
+                    .unwrap();
+            let mut duplicate = transfer.clone();
+            duplicate.edits.push(transfer.edits[1].clone());
+            assert!(duplicate.encode().is_none());
+            for plan in &plans {
+                let mut invalid = plan.clone();
+                invalid
+                    .record
+                    .put_bool("PumpkinControlledProjectile", false);
+                assert!(
+                    super::DropPlan::decode(plan.id().unwrap(), &invalid.encode().unwrap())
+                        .is_none()
+                );
+            }
+            std::fs::write(root.join("fixture"), transfer.encode().unwrap())?;
+            let child = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "saved_data::tests::staged_actor_spawn_crash_child",
+                ])
+                .env("MODDEDMC_TEST_TRANSFER_ROOT", &root)
+                .env("MODDEDMC_TEST_TRANSFER_ID", transfer.id.to_string())
+                .env("MODDEDMC_CRASH_AT", boundary)
+                .current_dir(&root)
+                .output()?;
+            assert!(!child.status.success(), "{boundary}: {child:?}");
+            assert!(
+                !matches!(child.status.code(), Some(17 | 101)),
+                "{boundary}: {child:?}"
+            );
+            let staged = decode(&std::fs::read(&path)?).unwrap();
+            assert_eq!(
+                staged.contains_key(&super::transfer_key(transfer.id)),
+                committed
+            );
+            assert!(
+                plans
+                    .iter()
+                    .all(|plan| !staged.contains_key(&super::drop_key(plan.id().unwrap())))
+            );
+
+            let storage = death_player_storage(&root);
+            let mut disk = StagedSpawnDisk {
+                player: PlayerStorage(&storage),
+                root: &root,
+            };
+            for _ in 0..2 {
+                saves().remove(&path);
+                super::recover_transfers(&path, &mut disk).unwrap();
+                let current = Image::decode(
+                    player,
+                    &disk.read(&Target::Player(player)).unwrap().unwrap(),
+                )
+                .unwrap();
+                assert_eq!(current.revision, if committed { 2 } else { 1 });
+                if committed {
+                    assert!(current.slots[0].is_empty());
+                } else {
+                    assert!(crate::player_transactions::same(&current.slots[0], &held));
+                }
+                let pending = decode(&std::fs::read(&path)?).unwrap();
+                let expected_count = if committed { plans.len() } else { 0 };
+                assert_eq!(pending.len(), expected_count);
+                let (ordinary, shots) = super::pending_drops(&pending, "world");
+                assert!(ordinary.is_empty());
+                assert_eq!(shots.get(&batch).map_or(0, Vec::len), expected_count);
+                if let Some(shots) = shots.get(&batch) {
+                    assert!(
+                        shots
+                            .iter()
+                            .zip(&plans)
+                            .all(|((_, _, shot), plan)| shot.record == plan.record)
+                    );
+                }
+                for plan in &plans {
+                    let id = plan.id().unwrap();
+                    if committed {
+                        let recovered =
+                            super::DropPlan::decode(id, &pending[&super::drop_key(id)]).unwrap();
+                        assert_eq!(recovered.record, plan.record);
+                    }
                 }
             }
             saves().remove(&path);
