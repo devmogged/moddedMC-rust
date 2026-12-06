@@ -2,7 +2,7 @@
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::{self, BlockUpdate, World},
+    content::World,
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase},
@@ -920,7 +920,6 @@ fn death(world: World<'_>, mob: Entity<'_>) {
         health.set_death_animation_ticks(mob, if splitter { 20 } else { 80 });
     }
     if let Ok(loot) = mobs::require_loot() {
-        loot.defer_death_drops(mob, Some(if splitter { 8 } else { 50 }));
         if splitter {
             loot.suppress(mob);
         } else {
@@ -930,9 +929,6 @@ fn death(world: World<'_>, mob: Entity<'_>) {
             | abi::death_drop_flags::GLOWING
             | abi::death_drop_flags::UNLIMITED_LIFETIME;
         loot.defer_death_drops(mob, flags, 10, Some(if splitter { 8 } else { 50 }));
-    }
-    if let Ok(health) = mobs::require_health() {
-        health.set_death_animation_ticks(mob, if splitter { 20 } else { 80 });
     }
     if !splitter
         && let Ok(m) = mobs::require()

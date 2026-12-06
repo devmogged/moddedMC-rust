@@ -1,9 +1,4 @@
 //! Linked Void Worm portal endpoints, backed by persistent native actors.
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, Mutex, PoisonError},
-};
-
 use moddedmc_api::{
     Pos,
     content::{World, loaded_worlds},
@@ -183,7 +178,6 @@ pub(super) struct CarverExit {
     pub position: [f64; 3],
     pub direction: [i8; 3],
     pub lifespan: u16,
-    pub shattered: bool,
 }
 
 /// Settle both endpoint publications and the held stack together.
@@ -199,7 +193,7 @@ pub(super) fn spawn_carver(
     let kind = super::gust::actor_kind()?;
     let first = super::gust::new_actor_uuid();
     let second = super::gust::new_actor_uuid();
-    let mut portal = Portal::linked(
+    let portal = Portal::linked(
         exit.position,
         exit.lifespan,
         Link {
@@ -214,7 +208,7 @@ pub(super) fn spawn_carver(
     } else {
         [0, 1, 0]
     };
-    let mut sister = Portal::linked(
+    let sister = Portal::linked(
         entrance,
         exit.lifespan,
         Link {
@@ -223,8 +217,6 @@ pub(super) fn spawn_carver(
             ticket_dimension: Some(source_dimension.to_owned()),
         },
     )?;
-    portal.shattered = exit.shattered;
-    sister.shattered = exit.shattered;
     let entrance_data = serde_json::to_vec(&portal).ok()?;
     let sister_data = serde_json::to_vec(&sister).ok()?;
     let source = settings(first, entrance, &entrance_data);
@@ -269,56 +261,11 @@ fn contact_box(center: [f64; 3], axis: usize) -> [[f64; 3]; 2] {
     ]
 }
 
-fn obstruction([x, y, z]: [f64; 3]) -> Pos {
-    // EntityVoidPortal.clearObstructions visits only the (-1, -1, -1) offset.
-    Pos {
-        x: x.floor() as i32 - 1,
-        y: y.floor() as i32 - 1,
-        z: z.floor() as i32 - 1,
-    }
-}
-
 fn read_portal(actors: native_entity::Actors, entity: entities::Entity<'_>) -> Option<Portal> {
     serde_json::from_slice(&actors.data(entity)?).ok()
 }
 
-fn release_sister_load(portal: &mut Portal, uuid: [u8; 16]) {
-    if portal.sister_load_until != 0 {
-        portal.sister_load_until = 0;
-        SISTER_LOADS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&uuid);
-    }
-}
-
-fn load_sister(event: &Event<'_>, portal: &mut Portal) {
-    if portal.sister_load_until != 0 {
-        return;
-    }
-    let (Some(dimension), Ok(tickets)) = (
-        event.world.dimension_id(),
-        moddedmc_api::chunks::require_tickets("alexs-mobs"),
-    ) else {
-        return;
-    };
-    let [x, _, z] = portal.void_portal_destination;
-    if let Some(ticket) = tickets.acquire(
-        dimension,
-        (x.floor() as i32).div_euclid(16),
-        (z.floor() as i32).div_euclid(16),
-        0,
-        true,
-    ) {
-        SISTER_LOADS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(event.actor.uuid, ticket);
-        portal.sister_load_until = portal.age.saturating_add(SISTER_LOAD_WINDOW);
-    }
-}
-
-fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
+fn transport(event: &Event<'_>, portal: &Portal, position: [f64; 3]) {
     let (Some(link), Ok(es), Ok(actors), Ok(travel), Ok(mobs), Ok(tags)) = (
         portal.link.as_ref(),
         entities::require(),
@@ -337,58 +284,34 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
         event.actor.entity.id(),
         entities::ENTITY_SNEAKING | moddedmc_api::abi::ENTITY_PASSENGER,
     );
-    let worms_nearby = es.entities_matching(
-        event.world,
-        bounds[0].map(|value| value - 1.7),
-        bounds[1].map(|value| value + 1.7),
-        event.actor.entity.id(),
-        entities::ENTITY_SNEAKING | moddedmc_api::abi::ENTITY_PASSENGER,
-    );
-    if nearby.is_empty() && worms_nearby.is_empty() {
+    if nearby.is_empty() {
         return;
     }
-    // Require the reciprocal actor after loading so stale links cannot teleport anyone.
-    let reciprocal = es.with_entity_uuid(event.world, link.sister, |world, sister| {
-        let peer = read_portal(actors, sister)?;
-        if !peer.open() || peer.link?.sister != event.actor.uuid {
-            return None;
-        }
-        let at = sister
-            .view()?
-            .position
-            .map(|coordinate| coordinate.floor() + 0.5);
-        let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
-        Some((world.dimension_id()?, destination, at))
-    });
-    let Some(result) = reciprocal else {
-        if link.ticket_dimension.is_none() {
-            load_sister(event, portal);
-        }
-        return;
-    };
-    let Some((dimension, exit, peer_center)) = result else {
-        return;
-    };
-    for id in worms_nearby {
-        es.with_entity(event.world, id, |entity| {
-            if mobs.kind(entity) == Some(super::void_worm::KIND) {
-                super::void_worm::enter_portal(event.world, entity, peer_center);
+    // Old saved endpoints have no sister ID. A missing or unloaded sister
+    // never grants travel to coordinates that once held a portal.
+    let Some(Some((dimension, exit))) =
+        es.with_entity_uuid(event.world, link.sister, |world, sister| {
+            let peer = read_portal(actors, sister)?;
+            if !peer.open() || peer.link?.sister != event.actor.uuid {
+                return None;
             }
-        });
-    }
+            let at = sister
+                .view()?
+                .position
+                .map(|coordinate| coordinate.floor() + 0.5);
+            let destination = std::array::from_fn(|i| at[i] + 2.0 * f64::from(link.direction[i]));
+            Some((world.dimension_id()?, destination))
+        })
+    else {
+        return;
+    };
     for id in nearby {
         es.with_entity(event.world, id, |entity| {
-            let carrier = entity.registry_id();
+            let carrier = entity.type_id();
             let kind = mobs.kind(entity).unwrap_or(carrier);
-            if kind == super::worm_parts::VOID {
-                if portal.lifespan.saturating_sub(portal.age) < 22 {
-                    portal.lifespan = portal.lifespan.saturating_add(1);
-                }
-                return;
-            }
-            if kind == super::void_worm::KIND
+            if matches!(kind, super::void_worm::KIND | super::worm_parts::VOID)
                 || tags.contains("entity_type", IGNORES, kind)
-                || (carrier == "minecraft:interaction" && read_portal(actors, entity).is_some())
+                || (carrier == "interaction" && read_portal(actors, entity).is_some())
             {
                 return;
             }
@@ -481,7 +404,6 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
             return false;
         }
         Phase::Unloaded | Phase::Removed => {
-            release_sister_load(&mut portal, event.actor.uuid);
             if let Some(link) = portal.link
                 && link.ticket_dimension.is_some()
             {
@@ -498,49 +420,30 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
     clear_obstruction(event.world, &mut portal);
     draw_portal(&event, &portal, v.position);
     if let Ok(fx) = effects::require() {
-        let sound = if portal.age == 1 {
+        if portal.age == 1 || portal.age == portal.closing_age() {
             fx.emit_game_event(
                 event.world,
                 "minecraft:entity_place",
                 v.position,
                 Some(actor.id()),
             );
-            Some("alexsmobs:void_portal_open")
-        } else if portal.age == portal.closing_age() {
-            Some("alexsmobs:void_portal_close")
-        } else {
-            None
-        };
-        if let Some(sound) = sound {
             fx.play_sound(
                 event.world,
                 v.position,
-                sound,
-                effects::SOUND_NEUTRAL,
+                "minecraft:block.portal.trigger",
+                5,
                 1.,
-                1. + super::random(200) as f32 / 1000.,
+                1.,
             );
         }
-        if portal.age >= TRANSITION && portal.age <= portal.closing_age() && super::random(2) == 0 {
-            let mut half_extents = [1.5; 3];
-            half_extents[portal.axis.min(2)] = 0.15;
-            let position = std::array::from_fn(|axis| {
-                v.position[axis] + half_extents[axis] * (2. * super::void_worm::unit_random() - 1.)
-            });
-            let direction = std::array::from_fn(|_| super::void_worm::gaussian());
-            fx.custom_particles(
-                event.world,
-                "alexsmobs:worm_portal",
-                position,
-                direction,
-                0.1,
-                0,
-                32.,
-            );
+        if portal.open() && portal.age.is_multiple_of(2) {
+            let mut spread = [0.85; 3];
+            spread[portal.axis.min(2)] = 0.1;
+            fx.particles(event.world, "minecraft:portal", v.position, spread, 0.04, 3);
         }
     }
     if portal.open() {
-        transport(&event, &mut portal, v.position);
+        transport(&event, &portal, v.position);
     }
     if portal.age >= portal.lifespan {
         actor.discard();
@@ -577,7 +480,6 @@ mod tests {
         let portal: Portal = serde_json::from_slice(old).unwrap();
         assert!(portal.open());
         assert!(portal.link.is_none());
-        assert_eq!(portal.sister_load_until, 0);
     }
 
     #[test]
@@ -626,10 +528,5 @@ mod tests {
         assert!((max[0] - min[0] - 2.6).abs() < 1e-10);
         assert!((max[1] - min[1] - 0.1).abs() < 1e-10);
         assert!((max[2] - min[2] - 2.6).abs() < 1e-10);
-    }
-
-    #[test]
-    fn shattered_portal_clears_the_single_released_offset() {
-        assert_eq!(obstruction([-6.5, 91.5, 10.5]), Pos { x: -8, y: 90, z: 9 });
     }
 }

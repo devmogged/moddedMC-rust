@@ -12,7 +12,6 @@ use moddedmc_api::{
     content::{self, World, WorldExtension, loaded_worlds},
     effects,
     entities::{self, Entity},
-    fluid_world,
     interaction::{ItemUse, ItemUseControl, ItemUseStagePhase},
     native_entity,
     player_transactions::StackEdit,
@@ -295,35 +294,6 @@ fn prepare_exit(
     }))
 }
 
-fn entrance_hit(world: World<'_>, eye: [f64; 3], end: [f64; 3]) -> Option<[f64; 3]> {
-    let fluid = fluid_world::require_geometry().ok()?;
-    let mut closest = world.outline(eye, end)?.location.0;
-    let distance_squared = |point: [f64; 3]| {
-        point
-            .into_iter()
-            .zip(eye)
-            .map(|(a, b)| (a - b).powi(2))
-            .sum::<f64>()
-    };
-    let mut distance = distance_squared(closest);
-    let lower = block(std::array::from_fn(|i| eye[i].min(end[i])));
-    let upper = block(std::array::from_fn(|i| eye[i].max(end[i])));
-    for x in lower.x..=upper.x {
-        for y in lower.y..=upper.y {
-            for z in lower.z..=upper.z {
-                if let Some(hit) = fluid.clip(world, Pos { x, y, z }, eye, end) {
-                    let candidate = distance_squared(hit);
-                    if candidate < distance {
-                        distance = candidate;
-                        closest = hit;
-                    }
-                }
-            }
-        }
-    }
-    Some(closest)
-}
-
 fn begin(
     ctx: &ItemUse<'_, ItemUseStagePhase>,
     player: Entity<'_>,
@@ -337,9 +307,9 @@ fn begin(
     let hit = ctx.world.outline_with_fluids(eye, end)?.location.0;
     Some(Hold {
         entrance: std::array::from_fn(|i| hit[i] - f64::from(normal[i]) * 0.1),
-        dimension,
+        dimension: ctx.world.dimension_id()?,
         main_hand: ctx.main_hand,
-        shattered,
+        shattered: ctx.item == SHATTERED,
         expires: ctx
             .world
             .game_time()?
@@ -392,18 +362,6 @@ pub(super) fn use_control(
         return ItemUseControl::Stop;
     }
     if elapsed >= CHARGE {
-        let charge_view = *hold.charged_view.get_or_insert(view);
-        let waiting_for_origin = hold.origin.is_some()
-            && ctx
-                .world
-                .surface_height(0, 0, heightmap::MOTION_BLOCKING)
-                .is_none();
-        if waiting_for_origin {
-            HELD.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(id, hold);
-            return ItemUseControl::Handled;
-        }
         // Freeze the destination at charge completion. Looking around while
         // the chunk loads must not start new remote generation requests.
         let Some(destination) = destination(
@@ -422,24 +380,17 @@ pub(super) fn use_control(
             pending => hold.destination = Some(pending),
         }
     }
-    if elapsed < CHARGE {
-        if let Ok(equipment) = moddedmc_api::equipment::require() {
-            equipment.swing_living_arm(player, ctx.main_hand);
-        }
-        if elapsed.is_multiple_of(5)
-            && let Ok(fx) = effects::require()
-        {
-            ctx.world
-                .emit_game_event("minecraft:item_interact_start", view.position, Some(id));
-            fx.play_sound(
-                ctx.world,
-                view.position,
-                "minecraft:block.netherite_block.hit",
-                effects::SOUND_PLAYERS,
-                1.0,
-                0.5 + super::random(1024) as f32 / 1024.,
-            );
-        }
+    if elapsed.is_multiple_of(5)
+        && let Ok(fx) = effects::require()
+    {
+        fx.play_sound(
+            ctx.world,
+            hold.entrance,
+            "minecraft:block.netherite_block.hit",
+            effects::SOUND_PLAYERS,
+            1.0,
+            1.0,
+        );
     }
     HELD.lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -507,13 +458,10 @@ fn finish(
                 )
             });
         player.player_item_ready(ctx.item, CHARGE);
-        let position = player.view().map_or(entrance, |v| v.position);
-        ctx.world
-            .emit_game_event("minecraft:item_interact_start", position, Some(player.id()));
         if let Ok(fx) = effects::require() {
             fx.play_sound(
                 ctx.world,
-                position,
+                entrance,
                 "minecraft:block.glass.break",
                 effects::SOUND_PLAYERS,
                 1.0,

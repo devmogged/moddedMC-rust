@@ -2017,7 +2017,6 @@ pub(super) fn lifecycle_travel(
         super::worm_parts::VOID | super::worm_parts::BONE | super::worm_parts::ANACONDA => {
             Some([0.; 3])
         }
-        SERPENT => super::bone_serpent::travel(world, mob),
         ANACONDA
             if mobs
                 .state(mob)

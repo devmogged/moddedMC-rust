@@ -11,6 +11,7 @@ const SPAWNED: &str = "sophisticatedbackpacks:spawned_with_backpack";
 const CONTENTS: &str = "sophisticatedbackpacks:spawn_contents";
 const LEGACY_SPAWNED: &str = "sophisticatedbackpacks:mob_spawned";
 const LEGACY_CONTENTS: &str = "sophisticatedbackpacks:mob_contents";
+const MAX_CONTENT_BYTES: usize = moddedmc_api::abi::MAX_STACK_BYTES - 1024;
 const MUSIC: &str = "sophisticatedbackpacks:mob_jukebox";
 const MAIN: &str = "sophisticatedcore:main_color";
 const ACCENT: &str = "sophisticatedcore:accent_color";
