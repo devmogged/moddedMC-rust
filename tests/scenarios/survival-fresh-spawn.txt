@@ -19,11 +19,9 @@ cmd tick step 95
 await-cmd 90 ^Clock minecraft:overworld is at 109[0-9] tick\(s\)$ && time query time
 bot dig finish
 await-cmd 45 ^Test passed$ && execute if block 104 180 -28 minecraft:air
-bot input forward
-bot physics-tick 8
-bot input none
-bot physics-tick 8
-cmd tick step 40
+cmd tick unfreeze
+await-cmd 30 Test passed && execute positioned 104 180 -28 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:oak_log"}}]
+cmd execute positioned 104 180 -28 at @e[type=minecraft:item,distance=..4,sort=nearest,limit=1,nbt={Item:{id:"minecraft:oak_log"}}] run tp survivor ~ ~ ~
 await-cmd 60 Found 1 matching item && clear survivor minecraft:oak_log 0
 cmd save-all flush
 await 40 Saved the game
