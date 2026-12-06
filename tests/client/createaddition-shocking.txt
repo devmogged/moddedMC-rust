@@ -1,0 +1,108 @@
+# Actual client: Shocking effect, chainmail immunity, amulet charge, expiry and persisted item.
+seed 12345
+area -8 96 -8 9 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 112 8 minecraft:air
+cmd fill -8 106 -8 9 106 8 minecraft:sea_lantern
+cmd setblock 0 100 1 createaddition:tesla_coil[facing=north,powered=false]
+cmd summon minecraft:zombie -1.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["shock_protected"]}
+cmd summon minecraft:zombie 2.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["shock_exposed"]}
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.head with minecraft:chainmail_helmet
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.chest with minecraft:chainmail_chestplate
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.legs with minecraft:chainmail_leggings
+cmd item replace entity @e[tag=shock_protected,limit=1] armor.feet with minecraft:chainmail_boots
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.chest with minecraft:air
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.legs with minecraft:air
+cmd item replace entity @e[tag=shock_exposed,limit=1] armor.feet with minecraft:air
+client join
+client wait_resource_pack
+cmd tp TestClient 0.5 100 4.5
+client camera {"pos":[0.5,100,4.5],"yaw":180,"pitch":20}
+client-step 20 wait_ticks {"ticks":20}
+cmd setblock -1 100 1 createaddition:creative_energy
+cmd data merge block 0 100 1 {energy:1000}
+cmd data get block 0 100 1 energy
+expect block data: 1000$
+cmd setblock 1 100 1 minecraft:redstone_block
+client-step 30 wait_ticks {"ticks":30}
+cmd data get entity TestClient active_effects[0].id
+expect following entity data: "createaddition:shocking"$
+cmd attribute TestClient minecraft:movement_speed get
+expect (?:is|:)[ ]+0(?:\.0)?$
+cmd data get entity @e[tag=shock_exposed,limit=1] active_effects[0].id
+expect following entity data: "createaddition:shocking"$
+cmd attribute @e[tag=shock_exposed,limit=1] minecraft:movement_speed get
+expect (?:is|:)[ ]+0(?:\.0)?$
+cmd data get entity @e[tag=shock_protected,limit=1] active_effects[0].id
+expect Found no elements matching active_effects
+client assert_sound {"id":"createaddition:loud_zap","since_tick":0}
+client screenshot {"name":"shocking-player","hide_hud":false}
+cmd setblock 1 100 1 minecraft:air
+cmd setblock -1 100 1 minecraft:air
+cmd setblock 0 100 1 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient active_effects[0].id
+expect Found no elements matching active_effects
+cmd attribute TestClient minecraft:movement_speed get
+expect (?:is|:)[ ]+0\.[1-9][0-9]*$
+cmd data get entity @e[tag=shock_exposed,limit=1] active_effects[0].id
+expect Found no elements matching active_effects
+cmd attribute @e[tag=shock_exposed,limit=1] minecraft:movement_speed get
+expect (?:is|:)[ ]+0\.[1-9][0-9]*$
+client screenshot {"name":"shocking-expired","hide_hud":false}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with createaddition:capacitor[minecraft:custom_data={energy:4950,Marker:7},minecraft:max_stack_size=1]
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient weapon.offhand with createaddition:electrum_amulet
+# Wait for the actual amulet sound during a bounded live window, then freeze while the effect is active.
+live 120000
+client assert_sound {"id":"createaddition:little_zap","since_tick":0,"timeout_ms":110000}
+freeze
+cmd data get entity TestClient active_effects[0].id
+expect following entity data: "createaddition:shocking"$
+cmd attribute TestClient minecraft:movement_speed get
+expect (?:is|:)[ ]+0(?:\.0)?$
+client screenshot {"name":"amulet-shocking-active","hide_hud":false}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+expect following entity data: 5000$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 7$
+client-step 45 wait_ticks {"ticks":45}
+cmd data get entity TestClient active_effects[0].id
+expect Found no elements matching active_effects
+cmd attribute TestClient minecraft:movement_speed get
+expect (?:is|:)[ ]+0\.[1-9][0-9]*$
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Capacitor","5.0K⚡ / 5.0K⚡"]}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":13,"color":49151}}
+client screenshot {"name":"amulet-charged","hide_hud":false}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd tp TestClient 0.5 100 4.5
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".energy
+expect following entity data: 5000$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect following entity data: 7$
+cmd data get entity TestClient active_effects[0].id
+expect Found no elements matching active_effects
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36,"bar_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip","equals":["Capacitor","5.0K⚡ / 5.0K⚡"]}
+client assert_result {"pointer":"/slots/36/bar","equals":{"visible":true,"width":13,"color":49151}}
+client screenshot {"name":"amulet-restarted","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+stop
