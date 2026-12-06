@@ -1,0 +1,68 @@
+# Verify connected and linked deposits with a real 26.3 client.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 1 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:1}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:controller
+client hotbar_select {"slot":4}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/controller"}
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond 3
+cmd item replace entity TestClient inventory.1 with minecraft:diamond 4
+cmd item replace entity TestClient inventory.2 with minecraft:iron_ingot 5
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 5 use {"ticks":1}
+cmd execute if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:4}]}
+expect Test passed
+client-step 5 use {"ticks":1}
+cmd execute if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:8}]}
+expect Test passed
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:5}]
+expect Test passed
+client screenshot {"name":"storage-controller"}
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 4 149 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:2}]}
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_link
+client camera {"pos":[2.5,149,-0.2],"yaw":-65,"pitch":16}
+client-step 5 sneak {"phase":"hold","ticks":3}
+client look_at {"pos":[4.01,149.57,0.55]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 16 use {"ticks":1}
+client-step 3 sneak {"phase":"release","ticks":1}
+cmd execute if block 3 149 0 sophisticatedstorage:storage_link[facing=west,opaque=true]
+expect Test passed
+client assert_model {"pos":[3,149,0],"expected":"sophisticatedstorage:block/storage_link"}
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:storage_tool
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 12 use {"ticks":1}
+client camera {"pos":[2.6,149,0.5],"yaw":-90,"pitch":21}
+client look_at {"pos":[3.90,149.50,0.50]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 3 149 0 {controllerPos:[I;0,149,0]}
+expect Test passed
+client screenshot {"name":"storage-link"}
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald 5
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.05]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 4 149 0 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]}
+expect Test passed
+client assert_no_render_errors
+stop

@@ -138,6 +138,9 @@ fn register_drink(
 }
 
 fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if let Some(result) = crate::skillet::item_use(context) {
+        return result;
+    }
     let (ItemUsePhase::Finish, Some(player)) = (context.phase, context.player) else {
         return ItemUseResult::Pass;
     };

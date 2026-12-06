@@ -1,14 +1,19 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    content::EntitySnapshot,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{EntitySnapshot, World},
     crafting::{self, Finish, Finished},
-    interaction::{BlockUseResult, Interaction, InteractionExtension, UseBlock},
+    interaction::{
+        BlockAttackStart, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
+        PlayerBlockPermission, UseBlock,
+    },
     items::{self, Item},
 };
 
 use crate::{
-    blocks::{Family, STORAGE, Storage},
+    API,
+    blocks::{Family, STORAGE, Storage, storage},
+    double_chests::Container,
     inventory::{Compound, Inventory},
 };
 
@@ -21,12 +26,15 @@ const TAPE: &[(&str, &str, i32)] = &[
     ),
 ];
 const PACKED: &str = "packed";
+const MAX_LOOSE_DROPS: u64 = 200;
+const AVERAGE_DROP_SIZE: u32 = 20;
 const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
 const CARRIER: &str = "minecraft:paper";
 pub(crate) const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
 
 pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
+    interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
     items::require_defaults()?;
     crafting::require()?.require_packaged_finishers()
 }
@@ -117,6 +125,50 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 
 fn is_packed(entity: &Compound) -> bool {
     matches!(entity.get(PACKED), Some(Value::Byte(value)) if *value != 0)
+}
+
+pub(crate) fn allow_break(event: &PlayerBlockPermission<'_>) -> bool {
+    event.action != PlayerBlockAction::Destroy
+        || event.sneaking
+        || excessive_drops(event.world, event.position, event.state).is_none()
+}
+
+pub(crate) fn warn_on_attack(event: &BlockAttackStart<'_>) {
+    if !event.sneaking
+        && let Some((name, count)) = excessive_drops(event.world, event.position, event.state)
+        && let Some(player) = event.player.as_player()
+    {
+        player.send_message(&format!(
+            "Breaking {name} would drop about {count} item stacks. Use Packing Tape or sneak while mining."
+        ));
+    }
+}
+
+fn excessive_drops(world: World<'_>, pos: Pos, state: u32) -> Option<(&'static str, u64)> {
+    let api = API.get()?;
+    let storage = storage(state)?;
+    if storage.family == Family::Shulker {
+        return None;
+    }
+    let container = Container::load(world, pos)?;
+    if container.state_at(pos) != Some(state) {
+        return None;
+    }
+    let inventory = container.inventory()?;
+    // The release counts both halves from the main chest and only the second half from its partner.
+    let first = if container.position == pos {
+        0
+    } else {
+        storage.slots
+    };
+    let estimated = (first..container.slots())
+        .filter_map(|slot| inventory.preview(slot))
+        .filter_map(|(count, stack)| {
+            let limit = api.stacks.info(&stack)?.max_count.min(AVERAGE_DROP_SIZE);
+            (limit != 0).then(|| u64::from(count.div_ceil(limit)))
+        })
+        .sum::<u64>();
+    (estimated > MAX_LOOSE_DROPS).then_some((storage.name, estimated))
 }
 
 pub(crate) fn is_packed_bytes(bytes: &[u8]) -> bool {

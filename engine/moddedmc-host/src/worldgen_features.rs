@@ -1,27 +1,33 @@
 //! Native decoration registrations are committed with their owning mod, then
 //! frozen before worlds load. Generation callbacks have no live world handle.
-use std::{ffi::c_void, sync::Mutex};
+use std::{
+    ffi::c_void,
+    sync::{Arc, Mutex},
+};
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, code};
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::generation::{
     native_features::{self, Feature, Handler, Placement, Region, Source},
-    structure::structures::jigsaw::{self, PoolAddition},
+    structure::structures::jigsaw::{self, PiecePlacement, PoolAddition},
 };
 
 static PENDING: Mutex<Vec<Feature>> = Mutex::new(Vec::new());
 static POOLS: Mutex<Vec<PoolAddition>> = Mutex::new(Vec::new());
 
-pub static TABLE: abi::WorldgenFeaturesV1Pools = abi::WorldgenFeaturesV1Pools {
-    base: abi::WorldgenFeaturesV1 {
-        size: size_of::<abi::WorldgenFeaturesV1Pools>(),
-        register,
-        read,
-        replace,
-        surface_height,
+pub static TABLE: abi::WorldgenFeaturesV1FilteredPools = abi::WorldgenFeaturesV1FilteredPools {
+    base: abi::WorldgenFeaturesV1Pools {
+        base: abi::WorldgenFeaturesV1 {
+            size: size_of::<abi::WorldgenFeaturesV1FilteredPools>(),
+            register,
+            read,
+            replace,
+            surface_height,
+        },
+        ocean_floor_height,
+        add_pool_template,
     },
-    ocean_floor_height,
-    add_pool_template,
+    add_filtered_pool_template,
 };
 
 struct Callbacks {
@@ -173,6 +179,34 @@ unsafe extern "C" fn add_pool_template(
     weight: u32,
     prefer_once: bool,
 ) -> i32 {
+    stage_pool_template(reg, pool, template, weight, prefer_once, None)
+}
+
+unsafe extern "C" fn add_filtered_pool_template(
+    reg: Reg,
+    pool: Str,
+    template: Str,
+    weight: u32,
+    prefer_once: bool,
+    tag: u64,
+    filter: abi::WorldgenPoolPlacement,
+) -> i32 {
+    let placement: PiecePlacement = Arc::new(move |origin| {
+        let Vector3 { x, y, z } = origin.0;
+        // SAFETY: the accepted mod remains loaded while world generation can invoke the filter.
+        unsafe { filter(Pos { x, y, z }, tag) }
+    });
+    stage_pool_template(reg, pool, template, weight, prefer_once, Some(placement))
+}
+
+fn stage_pool_template(
+    reg: Reg,
+    pool: Str,
+    template: Str,
+    weight: u32,
+    prefer_once: bool,
+    placement: Option<PiecePlacement>,
+) -> i32 {
     if crate::native::SERVER.get().is_some()
         || pool.len > 256
         || template.len > 256
@@ -196,7 +230,7 @@ unsafe extern "C" fn add_pool_template(
         template: template.to_owned(),
         weight,
         prefer_once,
-        placement: None,
+        placement,
     });
     code::OK
 }

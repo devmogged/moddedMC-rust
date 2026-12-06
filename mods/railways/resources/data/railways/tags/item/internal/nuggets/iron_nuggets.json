@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:iron_nugget",
+    {
+      "id": "#c:nuggets/iron",
+      "required": false
+    },
+    {
+      "id": "#c:iron_nuggets",
+      "required": false
+    },
+    {
+      "id": "#forge:nuggets/iron",
+      "required": false
+    }
+  ]
+}

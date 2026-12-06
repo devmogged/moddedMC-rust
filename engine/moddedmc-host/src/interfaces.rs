@@ -55,18 +55,21 @@ static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     release: release_ticket,
     count: ticket_count,
 };
-static DIMENSION_TRAVEL: abi::DimensionTravelV4 = abi::DimensionTravelV4 {
-    v3: abi::DimensionTravelV3 {
-        v2: abi::DimensionTravelV2 {
-            v1: abi::DimensionTravelV1 {
-                size: size_of::<abi::DimensionTravelV4>(),
-                teleport: dimension_teleport,
+static DIMENSION_TRAVEL: abi::DimensionTravelV5 = abi::DimensionTravelV5 {
+    v4: abi::DimensionTravelV4 {
+        v3: abi::DimensionTravelV3 {
+            v2: abi::DimensionTravelV2 {
+                v1: abi::DimensionTravelV1 {
+                    size: size_of::<abi::DimensionTravelV5>(),
+                    teleport: dimension_teleport,
+                },
+                guarded_local: guarded_local_travel,
             },
-            guarded_local: guarded_local_travel,
+            guarded_local_hand: guarded_local_hand_travel,
         },
-        guarded_local_hand: guarded_local_hand_travel,
+        guarded_dimension: guarded_dimension_teleport,
     },
-    guarded_dimension: guarded_dimension_teleport,
+    journaled_dimension: journaled_dimension_teleport,
 };
 
 struct OwnedTicket {
@@ -99,7 +102,7 @@ static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     on_config_reload,
 };
 
-#[allow(clippy::too_many_lines)] // One flat name→table match; splitting hides the registry.
+#[allow(clippy::too_many_lines)] // One flat nameÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢table match; splitting hides the registry.
 pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void {
     // SAFETY: the name is borrowed for this call.
     match (unsafe { name.str() }, version) {
@@ -335,6 +338,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::STACK_DATA_CAPACITY, 1) => {
+            static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {
+                size: size_of::<abi::StackDataCapacityV1>(),
+                mod_bytes: abi::MAX_STACK_DATA,
+                saved_stack_bytes: abi::MAX_STACK_BYTES,
+            };
+            ptr::from_ref(&STACK_DATA_CAPACITY).cast()
+        }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
         (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
@@ -491,19 +502,135 @@ unsafe extern "C" fn guarded_dimension_teleport(
     ) -> bool,
     completed: ChunkCompletion,
 ) -> bool {
+    // SAFETY: pass the ABI request through with its original borrow scope.
+    unsafe {
+        guarded_dimension_teleport_impl(
+            raw,
+            dimension,
+            abi::Vec3([x, y, z]),
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            edit,
+            ctx,
+            validate,
+            completed,
+            DimensionSettlement::Live,
+        )
+    }
+}
+
+unsafe extern "C" fn journaled_dimension_teleport(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    participants: *const abi::TravelArrivalParticipants,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the submission borrows the descriptor and its optional participants.
+    let Some(participants) = (unsafe { participants.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: the cell descriptor is borrowed through submission.
+    let cell = match unsafe { participants.cell.as_ref() } {
+        Some(cell) => {
+            let Some(change) = crate::menu_checkpoint::transfer::block::decode_participant(cell)
+            else {
+                return false;
+            };
+            Some(change)
+        }
+        None => None,
+    };
+    // SAFETY: the archive descriptor is borrowed through submission.
+    let archive = match unsafe { participants.archive.as_ref() } {
+        Some(archive) => {
+            let Some(edit) = crate::block_output::archive_edit(archive) else {
+                return false;
+            };
+            Some(edit)
+        }
+        None => None,
+    };
+    // SAFETY: pass the ABI request through with its original borrow scope.
+    unsafe {
+        guarded_dimension_teleport_impl(
+            raw,
+            dimension,
+            abi::Vec3([x, y, z]),
+            yaw,
+            pitch,
+            expected_points,
+            cost,
+            edit,
+            ctx,
+            validate,
+            completed,
+            DimensionSettlement::Journaled(Box::new(ArrivalEdits { cell, archive })),
+        )
+    }
+}
+
+enum DimensionSettlement {
+    Live,
+    Journaled(Box<ArrivalEdits>),
+}
+
+struct ArrivalEdits {
+    cell: Option<crate::menu_checkpoint::transfer::block::ContentEntitySettlement>,
+    archive: Option<crate::menu_checkpoint::transfer::Edit>,
+}
+
+#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "validate shared ABI inputs before either movement path submits"
+)]
+unsafe fn guarded_dimension_teleport_impl(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+    settlement: DimensionSettlement,
+) -> bool {
     // SAFETY: the player, dimension, and optional edit are borrowed during submission.
     let (Some(player), dimension) = (unsafe { native::player(raw) }, unsafe { dimension.str() })
     else {
         return false;
     };
-    if cost < 0
-        || expected_points < cost
-        || ![x, y, z]
-            .into_iter()
-            .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
-        || !yaw.is_finite()
-        || !pitch.is_finite()
-    {
+    let arrival = crate::player_transactions::TravelArrival {
+        position: [x, y, z],
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+    };
+    if !arrival.valid() {
         return false;
     }
     // SAFETY: a non-null edit is borrowed from the caller for this submission.
@@ -536,11 +663,15 @@ unsafe extern "C" fn guarded_dimension_teleport(
     let Some(destination) = matches.next() else {
         return false;
     };
-    if matches.next().is_some() || Arc::ptr_eq(&source, destination) {
+    if matches.next().is_some() {
+        return false;
+    }
+    let same_world = Arc::ptr_eq(&source, destination);
+    if same_world && matches!(settlement, DimensionSettlement::Live) {
         return false;
     }
     let request = pumpkin_core::server::GuardedDimensionTeleport {
-        source,
+        source: source.clone(),
         destination: destination.clone(),
         position: pumpkin_util::math::vector3::Vector3::new(x, y, z),
         yaw,
@@ -554,26 +685,57 @@ unsafe extern "C" fn guarded_dimension_teleport(
         completed,
         generated: false,
     };
-    server.request_guarded_dimension_teleport(
-        live,
-        request,
-        move |player, source, destination| {
-            // SAFETY: validation borrows the callback context before the single completion.
-            unsafe {
-                validate(
-                    ptr::with_exposed_provenance_mut(address),
-                    abi::PlayerRef(ptr::from_ref(player).cast()),
-                    ptr::from_ref(source).cast(),
-                    ptr::from_ref(destination).cast(),
-                )
-            }
-        },
-        move |player| change.is_none_or(|change| change.commit(player).is_some()),
-        move |moved| {
-            let mut pending = completion;
-            pending.generated = moved;
-        },
-    );
+    let validate = move |player: &pumpkin_core::entity::player::Player,
+                         source: &pumpkin_core::world::World,
+                         destination: &pumpkin_core::world::World| {
+        // SAFETY: validation borrows the callback context before the single completion.
+        unsafe {
+            validate(
+                ptr::with_exposed_provenance_mut(address),
+                abi::PlayerRef(ptr::from_ref(player).cast()),
+                ptr::from_ref(source).cast(),
+                ptr::from_ref(destination).cast(),
+            )
+        }
+    };
+    let complete = move |moved| {
+        let mut pending = completion;
+        pending.generated = moved;
+    };
+    if let DimensionSettlement::Journaled(edits) = settlement {
+        let ArrivalEdits { cell, archive } = *edits;
+        if same_world {
+            drop(gate);
+            let moved = live.teleport_local_with(
+                request.position,
+                yaw,
+                pitch,
+                |world| Arc::ptr_eq(&source, &live.world()) && validate(&live, world, world),
+                |world, publish| {
+                    arrival.settle(&live, world, world, change, cell.as_ref(), archive, publish)
+                },
+            );
+            complete(moved);
+            return true;
+        }
+        server.request_guarded_dimension_teleport_with(
+            live,
+            request,
+            validate,
+            move |player, from, to, publish| {
+                arrival.settle(player, from, to, change, cell.as_ref(), archive, publish)
+            },
+            complete,
+        );
+    } else {
+        server.request_guarded_dimension_teleport(
+            live,
+            request,
+            validate,
+            move |player| change.is_none_or(|change| change.commit(player).is_some()),
+            complete,
+        );
+    }
     true
 }
 
