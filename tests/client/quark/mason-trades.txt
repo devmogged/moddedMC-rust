@@ -1,0 +1,125 @@
+# The narrowed journeyman pool exposes all six Quark trades plus a control.
+seed 12345
+area 2 147 2 10 158 10
+gamerules deterministic
+world-file ../fixtures/quark-mason-trades/pack.mcmeta datapacks/quark-mason-trades/pack.mcmeta
+world-file ../fixtures/quark-mason-trades/data/minecraft/trade_set/mason/level_3.json datapacks/quark-mason-trades/data/minecraft/trade_set/mason/level_3.json
+world-file ../fixtures/quark-mason-trades/data/quark_mason_test/villager_trade/bread.json datapacks/quark-mason-trades/data/quark_mason_test/villager_trade/bread.json
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 2 150 2 10 158 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true}
+cmd summon minecraft:villager 5.5 150 5.5 {VillagerData:{type:"minecraft:plains",profession:"minecraft:mason",level:3},NoAI:1b,Tags:["quark_mason"]}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald 64
+cmd item replace entity TestClient hotbar.1 with quark:polished_limestone 64
+cmd item replace entity TestClient hotbar.2 with quark:polished_jasper 64
+cmd item replace entity TestClient hotbar.3 with quark:polished_shale 64
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":12}
+client wait_chunks
+client-step 16 use {"ticks":5}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client screenshot {"name":"quark-mason-trades"}
+client-step 10 screen_click {"dx":-110,"dy":-54}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":13,"button":0}
+client-step 10 screen_click {"dx":-110,"dy":-34}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":14,"button":0}
+client-step 10 screen_click {"dx":-110,"dy":-14}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":15,"button":0}
+client-step 10 screen_click {"dx":-110,"dy":6}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":16,"button":0}
+client-step 10 screen_click {"dx":-110,"dy":26}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":17,"button":0}
+client-step 10 screen_click {"dx":-110,"dy":46}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":18,"button":0}
+client-step 10 screen_click {"dx":-110,"dy":66}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":19,"button":0}
+client-step 12 close_screen
+client wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:emerald 0
+expect Found 63 matching item
+cmd clear TestClient quark:limestone 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_limestone 0
+expect Found 48 matching item
+cmd clear TestClient quark:jasper 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_jasper 0
+expect Found 48 matching item
+cmd clear TestClient quark:shale 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_shale 0
+expect Found 48 matching item
+cmd clear TestClient minecraft:bread 0
+expect Found 1 matching item
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[0].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[1].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[2].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[3].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[4].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[5].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[6].uses
+expect entity data: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true}
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":12}
+client wait_chunks
+cmd clear TestClient minecraft:emerald 0
+expect Found 63 matching item
+cmd clear TestClient quark:limestone 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_limestone 0
+expect Found 48 matching item
+cmd clear TestClient quark:jasper 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_jasper 0
+expect Found 48 matching item
+cmd clear TestClient quark:shale 0
+expect Found 4 matching item
+cmd clear TestClient quark:polished_shale 0
+expect Found 48 matching item
+cmd clear TestClient minecraft:bread 0
+expect Found 1 matching item
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[0].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[1].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[2].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[3].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[4].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[5].uses
+expect entity data: 1$
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[6].uses
+expect entity data: 1$
+client assert_no_render_errors
+stop
