@@ -170,9 +170,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   helmsmen can aim with their look and fire via a submitted jump bit, paying
   from the hold.
   Shells dispatch native block impacts and projectile-land game events. The
-  Recruits caller, NPC-owned rounds and companion visual verification remain
-  open. The ground-cannon fixture checks a target's native pulse with a copper
-  bulb as a latch.
+  Recruits caller, NPC-owned rounds and exact mouse gestures remain open.
+  The server ground-cannon fixture checks a target's native pulse with a copper
+  bulb as a latch. The Java fixture verifies the aim mesh lifecycle and Space
+  firing with a durable ammo debit.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.
 - [x] Port hand hull repair (iron nugget and planks) and sail patching (string and
@@ -263,10 +264,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   actor record check with a preserved pig passenger and the native vehicle
   launch check. Pumpkin is pinned at `b03dd02ad`.
 - The companion compiled and `MountedViewTest` passed. The Java 26.3 fixture
-  confirmed the trajectory mesh while aiming and its removal on release.
-  The capture showed the stock barrel and crosshair. The harness defaults to
-  disabled player saving, which prevents the durable ammo debit. The fixture
-  enables player saving and exercises the default Space binding.
+  passed with player saving enabled. It confirmed the trajectory mesh while
+  aiming, its removal on release, and exactly one round consumed by the
+  default Space binding. The capture showed the stock barrel and crosshair.
+  Report under `target/client-runs/416b248c07dfbb64017dbb52652f92e0/run-000001a24c44f0d1-de64f960ff5d4f1f841a8c36418d1254`.
 - The live datapack hull, native factory, ground cannon and cargo crash runs
   passed with Small Ships `35e615a58`, package SHA-256
   `B006470C0EB5B385A02E85F92E227E9060927C905174AF629886D71987E27F0E`.
@@ -279,6 +280,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   the still-water surface and then rested on the dry floor after draining.
   Log `run/m-ships-immersion-02/scenario.log`, package SHA-256
   `6D9E1D0AED811AE03B504F5FE72405CE959644C5B1307B8431A1AA8004E9ED5C`.
+- The field-repair scenario passed on the same artifact. A player with only
+  iron nuggets spent nothing. With both materials, patching a damaged galley
+  consumed exactly one nugget and one oak plank. Log
+  `run/m-ships-hand-repair-02/scenario.log`.
   With the same package, `run/m-ships-cargo-crash-07/scenario.log` passed all
   three crash boundaries, mount and conservation assertions. Its initial
   bot hotbar stand-in observation raced the inventory packet.
