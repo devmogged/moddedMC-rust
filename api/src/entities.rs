@@ -466,6 +466,8 @@ pub enum EntitiesExtension {
     DamageRejected,
     PerceptionState,
     WaterContact,
+    /// Native fractional water and lava depths.
+    FluidDepths,
     ItemLoss,
     PlayerActivity,
     ItemExplosionImmunity,
@@ -1100,6 +1102,10 @@ impl Entities {
                 std::mem::offset_of!(abi::EntitiesV1, water_contact),
                 "moddedmc:entities.water_contact",
             ),
+            EntitiesExtension::FluidDepths => (
+                std::mem::offset_of!(abi::EntitiesV1, fluid_depths),
+                "moddedmc:entities.fluid_depths",
+            ),
             EntitiesExtension::ItemLoss => (
                 std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
                 "moddedmc:entities.on_item_loss",
@@ -1662,6 +1668,17 @@ impl Entity<'_> {
         // SAFETY: the size-checked field borrows this entity for the call.
         let flags = unsafe { ((&raw const (*api).water_contact).read())(self.raw) };
         (flags >= 0).then_some((flags & 1 != 0, flags & 2 != 0, flags & 4 != 0))
+    }
+
+    /// Native water and lava heights above this entity's bounding-box floor.
+    pub fn fluid_depths(self) -> Option<[f64; 2]> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, fluid_depths))?;
+        let mut depths = [0.; 2];
+        // SAFETY: the field is size checked and the entity and output are borrowed.
+        unsafe { ((&raw const (*api).fluid_depths).read())(self.raw, &raw mut depths) }
+            .then_some(depths)
     }
 
     /// Snapshot the support, outward direction and named-root saved stack of a
@@ -2659,6 +2676,16 @@ impl<'a> Entity<'a> {
         // SAFETY: the field is size checked, entity borrowed, and output local.
         unsafe { ((&raw const (*api).previous_position).read())(self.raw, &raw mut position) }
             .then_some(position.0)
+    }
+
+    /// Native yaw in degrees, sampled with the previous movement position.
+    pub fn previous_yaw(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, previous_yaw))?;
+        let mut yaw = 0.;
+        // SAFETY: the field is size checked, entity borrowed, and output local.
+        unsafe { ((&raw const (*api).previous_yaw).read())(self.raw, &raw mut yaw) }.then_some(yaw)
     }
 
     /// Whether the entity is an attackable living target, or None on an older host.

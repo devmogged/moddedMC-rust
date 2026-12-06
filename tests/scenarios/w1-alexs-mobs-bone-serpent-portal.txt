@@ -1,0 +1,44 @@
+# Transfer the Bone Serpent and its original segments through a player-created portal.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 2055.5 105 2052.5
+cmd execute in minecraft:the_nether run forceload add 2050 2050
+await-cmd 25 ^Test passed && execute in minecraft:the_nether if loaded 2052 104 2052
+cmd execute in minecraft:the_nether run fill 2048 104 2048 2063 104 2063 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run fill 2048 105 2048 2063 109 2063 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd execute in minecraft:the_nether run spawnpoint tester 2052 104 2052
+await 15 Set spawn point.*minecraft:the_nether
+cmd execute in minecraft:overworld run tp tester 1026.5 105 1028.5 -90 0
+cmd forceload add 1025 1025
+await-cmd 20 ^Test passed && execute in minecraft:overworld if loaded 1027 104 1028
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver
+bot hotbar 0
+bot look -90 0
+bot use-item main
+await-cmd 25 ^Test passed && execute in minecraft:the_nether positioned 2052.5 106.5 2052.5 if entity @e[type=minecraft:interaction,distance=..1]
+bot release-item
+wait 2
+cmd alexsmobs bone_serpent 1032 105 1028
+await 10 Bone Serpent spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent"}}}] add bone_portal_head
+cmd effect give @e[tag=bone_portal_head] minecraft:slowness 50 255 true
+await-cmd 15 ^Test passed && execute in minecraft:overworld if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent_part"}}}]
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent_part"}}}] add bone_portal_part
+await-cmd 10 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:overworld positioned 1032.5 105 1028.5 if entity @e[tag=bone_portal_part,distance=..32]
+cmd tp @e[tag=bone_portal_head,limit=1] 1027.9 105 1028.5
+await-cmd 20 ^Test passed && execute in minecraft:the_nether positioned 2054.5 106.5 2052.5 if entity @e[tag=bone_portal_head,distance=..3]
+await-cmd 25 ^Test passed && execute in minecraft:overworld positioned 1032.5 105 1028.5 unless entity @e[tag=bone_portal_part,distance=..32]
+await-cmd 10 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:the_nether positioned 2054.5 106.5 2052.5 if entity @e[tag=bone_portal_part,distance=..32]
+reject (?i)panic|failed to register|\[bot\] error
+bot quit
+stop

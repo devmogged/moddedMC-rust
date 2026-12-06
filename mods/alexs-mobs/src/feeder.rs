@@ -187,10 +187,9 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::pack6j_blocks::tick(world, events);
     super::pack6m_blocks::tick(world, events);
     super::skunk_spray::tick(world);
-    super::gust::tick_makers(world, now, events);
+    super::gust::restore_maker_ticks(world, events);
     super::pack6k_items::tick(world);
     super::equipment::tick_shells(world, now);
-    super::ghostly_pickaxe::tick(world, now);
     super::sea_bear::tick_spawner(world);
     super::pack6_weapons::tick(world);
     super::tendon_whip::tick_players(world);
@@ -678,6 +677,7 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     };
     if let Some(block) = content.describe_state(click.state)
         && let Some(result) = super::anthill::use_block(click, &block)
+            .or_else(|| super::terrapin::stack_eggs(click, &block))
     {
         return result;
     }

@@ -1,0 +1,45 @@
+# A native Silk Touch drop retains both parents through placement and restart.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamemode survival tester
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1030 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1029 185 1028 alexsmobs:terrapin_egg[eggs=1,hatch=0]
+cmd data merge block 1029 185 1028 {first:{variant:1,shell:2,skin:3,colors:[12,34,56]},second:{variant:4,shell:5,skin:1,colors:[78,90,12]}}
+await-cmd 5 following block data: 5$ && data get block 1029 185 1028 second.shell
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+bot hotbar 0
+wait 1
+bot dig start 1029 185 1028 west
+wait 1
+bot dig finish
+await-cmd 5 ^Test passed && execute if block 1029 185 1028 minecraft:air
+cmd tp tester 1029.5 185 1028.5
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{id:"alexsmobs:terrapin_egg"}].components."minecraft:custom_data"."alexsmobs:terrapin_parents".first.shell
+bot hotbar 1
+cmd tp tester 1027.5 185 1028.5
+wait 1
+bot use 1030 184 1028 up
+await-cmd 10 following block data: 5$ && data get block 1030 185 1028 second.shell
+await-cmd 5 following block data: 2$ && data get block 1030 185 1028 first.shell
+cmd item replace entity tester hotbar.1 with alexsmobs:terrapin_egg 2
+bot use 1030 185 1028 west
+await-cmd 10 ^Test passed && execute if block 1030 185 1028 alexsmobs:terrapin_egg[eggs=2,hatch=0]
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].count
+await-cmd 5 following block data: 2$ && data get block 1030 185 1028 first.shell
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 following block data: 5$ && data get block 1030 185 1028 second.shell
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

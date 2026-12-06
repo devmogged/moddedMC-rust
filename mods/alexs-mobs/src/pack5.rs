@@ -804,11 +804,12 @@ fn komodo_ridden_tick(world: World<'_>, mob: Entity<'_>) {
     ) else {
         return;
     };
-    let Some(rider) = mobs.passengers(mob).first().copied() else {
-        ai.set_sprinting(mob, false);
+    let Some(state) = pet(mob) else {
         return;
     };
-    let Some(state) = pet(mob) else {
+    mobs.update_native_pet(mob, state.owner, state.command == 2);
+    let Some(rider) = mobs.passengers(mob).first().copied() else {
+        ai.set_sprinting(mob, false);
         return;
     };
     entities.with_entity(world, rider, |player| {
@@ -877,12 +878,7 @@ fn komodo_ridden_tick(world: World<'_>, mob: Entity<'_>) {
             }
             let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
             if ai.attack(world, mob, target, damage) {
-                let duration = match world.difficulty() {
-                    Some(content::Difficulty::Normal) => 200,
-                    Some(content::Difficulty::Hard) => 400,
-                    _ => 100,
-                };
-                prey.add_effect("minecraft:poison", duration, 0, false, true);
+                komodo_poison(world, prey);
             }
             mob.set_opaque_data(KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
         });
@@ -891,6 +887,45 @@ fn komodo_ridden_tick(world: World<'_>, mob: Entity<'_>) {
 
 fn komodo_tames(count: u32, roll: u64) -> bool {
     u64::from(count) > 58 + roll
+}
+
+fn drop_komodo_saddle(world: World<'_>, mob: Entity<'_>) -> bool {
+    let stack = super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:saddle".into()),
+        ),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let (Ok(stacks), Ok(bytes), Some(view)) = (
+        moddedmc_api::stacks::require(),
+        fastnbt::to_bytes(&stack),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    stacks
+        .spawn(world, view.position, [0.; 3], &bytes)
+        .is_some()
+}
+
+fn komodo_death(world: World<'_>, mob: Entity<'_>) {
+    if let Some(mut state) = pet(mob).filter(|state| state.saddled) {
+        state.saddled = false;
+        if state.save(mob) && !drop_komodo_saddle(world, mob) {
+            state.saddled = true;
+            state.save(mob);
+        }
+    }
+}
+
+pub(super) fn komodo_poison(world: World<'_>, victim: Entity<'_>) {
+    let duration = match world.difficulty() {
+        Some(content::Difficulty::Hard) => 400,
+        Some(content::Difficulty::Normal) => 200,
+        _ => 100,
+    };
+    victim.add_effect("minecraft:poison", duration, 0, false, true);
 }
 
 fn hawk_tames(feedings: u32, roll: u64) -> bool {
@@ -1115,28 +1150,11 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     if state.saddled && item == "minecraft:shears" {
-        let stack = super::MobNbt::from([
-            (
-                "id".into(),
-                fastnbt::Value::String("minecraft:saddle".into()),
-            ),
-            ("count".into(), fastnbt::Value::Int(1)),
-        ]);
-        let (Ok(stacks), Ok(bytes), Some(view)) = (
-            moddedmc_api::stacks::require(),
-            fastnbt::to_bytes(&stack),
-            mob.view(),
-        ) else {
-            return UseResult::Fail;
-        };
         state.saddled = false;
         if !state.save(mob) {
             return UseResult::Fail;
         }
-        if stacks
-            .spawn(click.world, view.position, [0.; 3], &bytes)
-            .is_none()
-        {
+        if !drop_komodo_saddle(click.world, mob) {
             state.saddled = true;
             state.save(mob);
             return UseResult::Fail;
@@ -1870,6 +1888,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
             super::worm_parts::ensure_anaconda(world, mob);
+            super::anaconda_digestion::tick(world, mob);
             let passive = counter(mob, PASSIVE);
             if passive > 0 {
                 set_counter(mob, PASSIVE, passive - 1);
@@ -2242,9 +2261,10 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     };
     let bright = || world.raw_brightness(pos, 0).is_some_and(|light| light > 8);
     match check.kind {
-        // shortcut: vanilla overworld sea level is 63; a dimension-specific
-        // sea-level query is needed for modded dimension generators.
-        ANACONDA => pos.y < 67 && floor_tag(world, floor, "alexsmobs:anaconda_spawns"),
+        ANACONDA => {
+            pos.y < world.sea_level().unwrap_or(63) + 4
+                && floor_tag(world, floor, "alexsmobs:anaconda_spawns")
+        }
         KOMODO => floor_tag(world, floor, "alexsmobs:komodo_dragon_spawns") && bright(),
         TOAD => lava(world, floor) || world.face_sturdy(floor, 1),
         HAWK => {
@@ -2414,6 +2434,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     let ai = mob_ai::require().map_err(missing)?;
+    mobs.on_death(reg, KOMODO, komodo_death)?;
+    mobs::require_loot()
+        .map_err(missing)?
+        .on_kill::<super::anaconda_digestion::Swallow>(reg, ANACONDA)?;
     ai.replace_goals(reg, KOMODO)?;
     ai.replace_goals(reg, SERPENT)?;
     ai.replace_goals(reg, HAWK)?;

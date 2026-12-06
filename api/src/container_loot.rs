@@ -467,6 +467,33 @@ impl ContainerLoot {
         RegistrationError::from_code(unsafe { ((*table).register_tables)(reg.reg, supply_tables) })
     }
 
+    pub fn require_luck_rolls(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:container_loot.roll_with_luck",
+                version: 1,
+            })
+    }
+
+    /// Roll a loot table with luck as its only extra context parameter.
+    pub fn roll_with_luck(
+        self,
+        world: World<'_>,
+        table_id: &str,
+        luck: f32,
+        seed: i64,
+    ) -> Option<Vec<Vec<u8>>> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck))?;
+        // SAFETY: the synchronous call borrows the world, identifier and output.
+        roll_output(|sink| unsafe {
+            ((*table).roll_with_luck)(world.raw(), abi::Str::from(table_id), luck, seed, sink)
+        })
+    }
+
     pub fn require_result_transform(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(

@@ -356,6 +356,11 @@ impl MobPresentation {
 #[derive(Clone, Copy)]
 pub struct MobLoot(InterfacePrefix<abi::MobLootV1>);
 
+pub trait MobKill {
+    /// Called before the victim's death loot. True selects the empty native table.
+    fn on_kill(world: World<'_>, killer: Entity<'_>, victim: Entity<'_>) -> bool;
+}
+
 pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
     // SAFETY: the original table ends before select_default; newer fields are size checked.
     unsafe {
@@ -369,6 +374,38 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    /// Attach a native kill callback to a registered logical mob type.
+    pub fn on_kill<M: MobKill>(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn dispatch<M: MobKill>(
+            world: abi::WorldRef,
+            killer: abi::EntityRef,
+            victim: abi::EntityRef,
+        ) -> bool {
+            guard("native mob kill", false, || {
+                match (
+                    World::borrowed(world),
+                    Entity::borrowed(killer),
+                    Entity::borrowed(victim),
+                ) {
+                    (Some(world), Some(killer), Some(victim)) => M::on_kill(world, killer, victim),
+                    _ => false,
+                }
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, on_kill))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: registration and the id are live and the dispatch function is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_kill).read())(reg.reg, s(kind), dispatch::<M>)
+        })
+    }
+
     pub fn require_deferred_death_drops(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))
@@ -3524,6 +3561,43 @@ impl Mobs {
         let mut out = [0; 16];
         // SAFETY: entity and output are borrowed for the call.
         unsafe { ((&raw const (*api).pet_owner).read())(entity.raw(), &raw mut out) }.then_some(out)
+    }
+
+    pub fn require_native_pet_state(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, update_native_pet))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mobs.update_native_pet",
+                version: 1,
+            })
+    }
+
+    /// The live vanilla anger timer is active. None means the mob lacks persistent anger.
+    pub fn native_angry(self, entity: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, native_angry))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        match unsafe { ((&raw const (*api).native_angry).read())(entity.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Synchronize the owner and sitting state of a registered tamable carrier.
+    pub fn update_native_pet(self, entity: Entity<'_>, owner: [u8; 16], sitting: bool) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, update_native_pet))
+        else {
+            return false;
+        };
+        // SAFETY: the checked callback borrows the entity and owner through the call.
+        unsafe {
+            ((&raw const (*api).update_native_pet).read())(entity.raw(), &raw const owner, sitting)
+        }
     }
 
     pub fn team(self, entity: Entity<'_>) -> Option<String> {

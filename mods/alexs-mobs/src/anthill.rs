@@ -298,8 +298,7 @@ fn initialize_generated_colony(world: World<'_>, pos: Pos) -> Option<()> {
                 .collect(),
             leaves: 0,
         };
-        let bytes = fastnbt::to_bytes(&colony).ok()?;
-        if !world.compare_entity(pos, &snapshot, &bytes) {
+        if !super::compare_block_entity_fields(world, pos, &snapshot, &colony) {
             return None;
         }
     }
@@ -369,10 +368,7 @@ fn release(
             })
             .unwrap_or(false);
         let occupant = colony.occupants.remove(index);
-        let updated = fastnbt::to_bytes(&colony)
-            .ok()
-            .filter(|bytes| initialized && world.compare_entity(pos, &snapshot, bytes));
-        if updated.is_none() {
+        if !initialized || !super::compare_block_entity_fields(world, pos, &snapshot, &colony) {
             entities.with_entity(world, id, |ant| ant.discard());
             colony.occupants.insert(index, occupant);
             continue;
@@ -467,10 +463,7 @@ pub(super) fn return_worker(world: World<'_>, pos: Pos, mob: Entity<'_>) -> bool
             saved: None,
         });
     }
-    let Ok(bytes) = fastnbt::to_bytes(&colony) else {
-        return false;
-    };
-    if !world.compare_entity(pos, &snapshot, &bytes) {
+    if !super::compare_block_entity_fields(world, pos, &snapshot, &colony) {
         return false;
     }
     if !mob.discard() {

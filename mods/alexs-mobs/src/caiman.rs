@@ -277,16 +277,6 @@ fn bellow_motion(depth: f64) -> f64 {
         -0.02_f32 as f64
     }
 }
-// shortcut: water contact exposes immersion flags, not the native fractional fluid height.
-// Approximate height using the current water block surface.
-fn depth(w: World<'_>, at: [f64; 3]) -> f64 {
-    let p = pos(at);
-    if water(w, Pos { y: p.y + 1, ..p }) {
-        f64::from(p.y + 2) - at[1]
-    } else {
-        f64::from(p.y + 1) - at[1]
-    }
-}
 fn sound(w: World<'_>, at: [f64; 3], id: &str, volume: f32) {
     if let Ok(fx) = effects::require() {
         fx.play_sound(w, at, id, 5, volume, 1.);
@@ -502,7 +492,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         }
         if phase == goal_phase::TICK {
             ai.stop(e);
-            let d = depth(w, v.position);
+            let [d, _] = e.fluid_depths().unwrap_or_default();
             motion(e, [v.motion[0], bellow_motion(d), v.motion[2]]);
             if d > 0.19_f32 as f64 && d < 0.5 {
                 s.bellow += 1;
@@ -1044,6 +1034,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(entities::EntitiesExtension::FluidDepths)?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;

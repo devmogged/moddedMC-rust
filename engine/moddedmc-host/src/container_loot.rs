@@ -31,6 +31,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     unlocks: lock::unlocks,
     first_stack,
     register_result_transform: result_transform::register,
+    roll_with_luck,
 };
 
 fn valid_loot_key(key: &str) -> bool {
@@ -319,6 +320,37 @@ unsafe extern "C" fn roll_entity(
         world_time: world.get_time_of_day() as u64,
         is_raining: Some(world.is_raining()),
         is_thundering: Some(world.is_thundering()),
+        ..Default::default()
+    };
+    emit_roll(&generate_loot_from_handle(&table, seed, &params), &sink)
+}
+
+unsafe extern "C" fn roll_with_luck(
+    raw: WorldRef,
+    key: Str,
+    luck: f32,
+    seed: i64,
+    sink: Sink,
+) -> bool {
+    if key.len == 0 || key.len > 256 || !luck.is_finite() {
+        return false;
+    }
+    // SAFETY: the caller lends the world and identifier for this synchronous roll.
+    let (Some(world), Ok(key)) = (
+        unsafe { crate::content::world(raw) }.and_then(crate::content::shared),
+        std::str::from_utf8(unsafe { key.bytes() }),
+    ) else {
+        return false;
+    };
+    if !valid_loot_key(key) {
+        return false;
+    }
+    let Some(table) = world.get_loot_table(key) else {
+        return false;
+    };
+    let params = LootContextParameters {
+        world: Some(&world),
+        luck,
         ..Default::default()
     };
     emit_roll(&generate_loot_from_handle(&table, seed, &params), &sink)

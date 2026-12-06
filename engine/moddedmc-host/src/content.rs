@@ -11085,6 +11085,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     opaque_data: crate::entities::opaque_data,
     set_opaque_data: crate::entities::set_opaque_data,
     set_mob_dimensions: crate::mobs::set_mob_dimensions,
+    fluid_depths: entity_fluid_depths,
+    previous_yaw: crate::entities::previous_yaw,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -11274,6 +11276,16 @@ unsafe extern "C" fn trace_motion(
         }
         _ => 0,
     }
+}
+
+unsafe extern "C" fn entity_fluid_depths(raw: abi::EntityRef, out: *mut [f64; 2]) -> bool {
+    // SAFETY: the entity and output are borrowed for the synchronous call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let entity = base.get_entity();
+    *out = [entity.water_height.load(), entity.lava_height.load()];
+    true
 }
 
 unsafe extern "C" fn entity_water_contact(raw: abi::EntityRef) -> i32 {

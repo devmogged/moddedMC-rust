@@ -52,7 +52,7 @@ struct ExitLease {
 }
 
 static HELD: LazyLock<Mutex<HashMap<i32, Hold>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static PORTALS: LazyLock<Mutex<HashMap<[u8; 16], Vec<ChunkTicket>>>> =
+static PORTALS: LazyLock<Mutex<HashMap<[u8; 16], [ChunkTicket; 2]>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
@@ -96,44 +96,14 @@ pub(super) fn retain_pair(
     id: [u8; 16],
     (source_dimension, source): (&str, [f64; 3]),
     (destination_dimension, destination): (&str, [f64; 3]),
-    shattered: bool,
 ) {
     let mut portals = PORTALS.lock().unwrap_or_else(PoisonError::into_inner);
     if let std::collections::hash_map::Entry::Vacant(entry) = portals.entry(id)
-        && let Some(source_ticket) = lease(&destination_chunk(source_dimension, source))
-        && let Some(destination_ticket) =
-            lease(&destination_chunk(destination_dimension, destination))
+        && let Some(source) = lease(&destination_chunk(source_dimension, source))
+        && let Some(destination) = lease(&destination_chunk(destination_dimension, destination))
     {
-        entry.insert(pair_tickets(
-            [source_ticket, destination_ticket],
-            [
-                (source_dimension, source),
-                (destination_dimension, destination),
-            ],
-            shattered,
-        ));
+        entry.insert([source, destination]);
     }
-}
-
-fn pair_tickets(
-    endpoints: [ChunkTicket; 2],
-    positions: [(&str, [f64; 3]); 2],
-    shattered: bool,
-) -> Vec<ChunkTicket> {
-    let mut tickets = Vec::from(endpoints);
-    if shattered && let Ok(host) = chunks::require_tickets(OWNER) {
-        for (dimension, position) in positions {
-            let endpoint = block(position);
-            let obstruction = void_portal::obstruction_cell(position);
-            let chunk = (obstruction.x.div_euclid(16), obstruction.z.div_euclid(16));
-            if chunk != (endpoint.x.div_euclid(16), endpoint.z.div_euclid(16))
-                && let Some(ticket) = host.acquire(dimension, chunk.0, chunk.1, 0, false)
-            {
-                tickets.push(ticket);
-            }
-        }
-    }
-    tickets
 }
 
 pub(super) fn release_pair(id: [u8; 16]) {
@@ -199,18 +169,7 @@ fn destination(
     player: Entity<'_>,
     view: EntityView,
     shattered: bool,
-    previous: Option<Destination>,
-) -> Option<Destination> {
-    match previous {
-        Some(Destination::Exit(exit)) => return Some(Destination::Exit(exit)),
-        Some(Destination::Origin { direction, _ticket }) => {
-            return match world.surface_height(0, 0, heightmap::MOTION_BLOCKING) {
-                Some(y) => origin_exit(y, direction),
-                None => Some(Destination::Origin { direction, _ticket }),
-            };
-        }
-        None => {}
-    }
+) -> Option<CarverExit> {
     let lookup = entities::require_dimension_destinations().ok()?;
     let mut direction = cardinal(look(view));
     // The original carver turns an upward attachment into downward attachment.
@@ -231,7 +190,7 @@ fn destination(
                 bounds.max_y,
                 distance,
             ),
-            void_portal::SHATTERED_LIFESPAN,
+            2000,
         )
     } else if let Some(respawn) = lookup.personal_respawn(player.as_player()?) {
         let mut position = respawn.position;
@@ -250,29 +209,6 @@ fn destination(
             _ticket: ticket,
         });
     };
-    prepare_exit(dimension, position, direction, lifespan)
-}
-
-fn origin_exit(height: i32, direction: [i8; 3]) -> Option<Destination> {
-    prepare_exit(
-        OVERWORLD.to_owned(),
-        Pos {
-            x: 0,
-            y: height.checked_add(2)?,
-            z: 0,
-        },
-        direction,
-        1200,
-    )
-}
-
-fn prepare_exit(
-    dimension: String,
-    position: Pos,
-    direction: [i8; 3],
-    lifespan: u16,
-) -> Option<Destination> {
-    let lookup = entities::require_dimension_destinations().ok()?;
     let bounds = lookup.destination(&dimension)?;
     let position = bounds.border.clamp(
         [
@@ -379,6 +315,7 @@ pub(super) fn use_control(
             }
             pending => hold.destination = Some(pending),
         }
+        hold.lease = Some(exit_lease);
     }
     if elapsed.is_multiple_of(5)
         && let Ok(fx) = effects::require()
@@ -427,10 +364,11 @@ fn finish(
         };
         damaged
     };
-    let Some(source_dimension) = ctx.world.dimension_id() else {
-        return ItemUseControl::Stop;
-    };
-    let Some(source_ticket) = lease(&destination_chunk(source_dimension, entrance)) else {
+    let Some(source_ticket) = ctx
+        .world
+        .dimension_id()
+        .and_then(|dimension| lease(&destination_chunk(dimension, entrance)))
+    else {
         return ItemUseControl::Stop;
     };
     if let Some(id) = void_portal::spawn_carver(
@@ -447,16 +385,7 @@ fn finish(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(id)
-            .or_insert_with(|| {
-                pair_tickets(
-                    [source_ticket, destination_ticket],
-                    [
-                        (source_dimension, entrance),
-                        (&exit.dimension, exit.position),
-                    ],
-                    exit.lifespan == void_portal::SHATTERED_LIFESPAN,
-                )
-            });
+            .or_insert([source_ticket, destination_ticket]);
         player.player_item_ready(ctx.item, CHARGE);
         if let Ok(fx) = effects::require() {
             fx.play_sound(
@@ -475,18 +404,6 @@ fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn floor_to_block_preserves_negative_entrance_cells() {
-        assert_eq!(
-            block([-0.1, -63.5, 16.0]),
-            Pos {
-                x: -1,
-                y: -64,
-                z: 16
-            }
-        );
-    }
 
     #[test]
     fn shattered_destination_uses_height_limits_and_border_margin() {

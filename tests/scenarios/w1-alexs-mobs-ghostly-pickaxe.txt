@@ -41,9 +41,14 @@ bot dig start 1029 185 1028 west
 wait 1
 bot dig finish
 await-cmd 10 ^Test passed && execute if block 1029 185 1028 minecraft:air
-await-cmd 10 Found no elements matching && data get entity tester Inventory[{Slot:0b}].id
-await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}]
-await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:1}}]
+# Free room and gather the stored cargo before walking to the mined block.
+cmd item replace entity tester inventory.24 with minecraft:air
+cmd item replace entity tester inventory.25 with minecraft:air
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:coal 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond 0
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

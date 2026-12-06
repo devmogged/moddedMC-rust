@@ -45,6 +45,17 @@ fn leaf_loot(key: &str, context: LootContext<'_>) -> Vec<LootPool> {
             ("alexsmobs:acacia_blossom", super::config::acacia_blossoms())
         }
         "minecraft:blocks/jungle_leaves" => ("alexsmobs:banana", super::config::bananas()),
+        "minecraft:gameplay/piglin_bartering" => {
+            let chance = super::config::pigshoes_barter_chance();
+            return (chance > 0.)
+                .then(|| LootPool {
+                    item: "alexsmobs:pigshoes".into(),
+                    count: 1,
+                    chance,
+                })
+                .into_iter()
+                .collect();
+        }
         _ => return Vec::new(),
     };
     leaf_item_pools(item, context, enabled, chance)

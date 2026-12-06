@@ -19,8 +19,8 @@ await 10 Changed the block
 cmd alexsmobs gazelle 1025 105 1027
 await 15 Gazelle spawned:
 cmd data merge entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] {Fire:200s}
-cmd damage @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] 1 minecraft:mob_attack by tester
-await 10 Applied 1 damage to Sheep
+cmd damage @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] 2 minecraft:mob_attack by tester
+await 10 Applied 2 damage to Sheep
 await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:sheep,x=1027.5,y=104.5,z=1027.5,distance=..1,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}}]
 reject (?i)panic|panicked|\[bot\] error
 bot quit

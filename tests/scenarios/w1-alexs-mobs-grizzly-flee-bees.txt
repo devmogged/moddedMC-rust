@@ -1,0 +1,21 @@
+# A wild grizzly plans a native escape path away from a visibly angry bee.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1023.5 185 1028.5
+cmd forceload add 1024 1024
+await-cmd 15 ^Test passed && execute if loaded 1034 184 1028
+cmd fill 1008 184 1016 1047 184 1042 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1047 190 1042 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd alexsmobs grizzly_bear 1034 185 1028
+await 10 Grizzly Bear spawned:
+cmd summon minecraft:bee 1032.5 185.6 1028.5 {Tags:["angry_bee_probe"],NoAI:1b,NoGravity:1b,anger_end_time:2147483647L}
+await-cmd 5 following entity data: 2147483647L$ && data get entity @e[tag=angry_bee_probe,limit=1] anger_end_time
+await-cmd 20 following entity data: \[B; && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:grizzly_bear"}}},limit=1] data."alexsmobs:grizzly_fleeing_bee"
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

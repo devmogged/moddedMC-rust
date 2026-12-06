@@ -4,7 +4,8 @@
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
-wait 3
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1023.5
 wait 3
@@ -18,19 +19,19 @@ cmd item replace entity tester hotbar.0 with alexsmobs:stink_bottle 3
 bot hotbar 0
 wait 1
 bot use 1025 105 1025 north
-await 10 \[bot\] sound: minecraft:block.frogspawn.place
+await 10 \[bot\] sound: (?:minecraft:)?block\.frogspawn\.place
 await-cmd 5 ^Test passed && execute if block 1025 105 1024 alexsmobs:skunk_spray[south=true]
-await-cmd 5 Found 2 matching items && clear tester alexsmobs:stink_bottle 0
+await-cmd 5 Found 2 matching item && clear tester alexsmobs:stink_bottle 0
 await-cmd 5 Found 1 matching item && clear tester minecraft:glass_bottle 0
 bot use 1025 105 1025 north
-await 10 \[bot\] sound: minecraft:block.frogspawn.place
+await 10 \[bot\] sound: (?:minecraft:)?block\.frogspawn\.place
 await-cmd 5 ^Test passed && execute if block 1025 105 1024 alexsmobs:skunk_spray[south=true,down=true]
 await-cmd 5 Found 1 matching item && clear tester alexsmobs:stink_bottle 0
-await-cmd 5 Found 2 matching items && clear tester minecraft:glass_bottle 0
+await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
 bot use 1025 105 1025 north
 wait 1
 await-cmd 5 Found 1 matching item && clear tester alexsmobs:stink_bottle 0
-await-cmd 5 Found 2 matching items && clear tester minecraft:glass_bottle 0
+await-cmd 5 Found 2 matching item && clear tester minecraft:glass_bottle 0
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

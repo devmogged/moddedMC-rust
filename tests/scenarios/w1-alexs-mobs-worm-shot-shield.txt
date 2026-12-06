@@ -1,0 +1,27 @@
+# An owned Void Worm shot that lands from behind disables an active shield.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamemode survival tester
+cmd tp tester 1028.5 185 1028.5 -90 0
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1030 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 189 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:pig 1037.5 185 1037.5 {UUID:[I;1,2,3,4],NoAI:1b}
+cmd item replace entity tester hotbar.0 with minecraft:shield
+bot hotbar 0
+bot look -90 0
+bot use-item main
+wait 1
+cmd summon alexsmobs:void_worm_shot 1025.5 185.8 1028.5 {Motion:[4.0d,0.0d,0.0d],Owner:[I;1,2,3,4],LeftOwner:1b}
+await 10 \[bot\] sound: item\.shield\.break
+await-cmd 5 following entity data: 1[0-9](?:\.\d+)?f$ && data get entity tester Health
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -6,10 +6,22 @@ await 20 \[bot\] joined as tester
 await-cmd 15 following entity data: "alexsmobs:animal_dictionary" && data get entity tester Inventory[{Slot:0b}].id
 bot hotbar 0
 wait 1
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
 bot use-item main
 await 10 \[bot\] dialog: .*Animal Dictionary
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
 bot click alexsmobs:dictionary/entry/alligator_snapping_turtle
 await 10 \[bot\] dialog: .*Alligator Snapping Turtle
+cmd advancement revoke tester only alexsmobs:alexsmobs/root
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1029 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:pig 1029.5 185 1028.5 {NoAI:1b}
+bot use-entity pig 1029.5 185 1028.5 main
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
 cmd clear tester alexsmobs:animal_dictionary
 await 10 Removed 1
 bot quit

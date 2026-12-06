@@ -1,4 +1,9 @@
 //! Persistent linked living parts for the Void Worm, Bone Serpent and Anaconda.
+use std::{
+    collections::HashSet,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
 use moddedmc_api::{
     RegistrationError, Registry,
     content::World,
@@ -15,18 +20,19 @@ const ANACONDA_CHAIN: &str = "alexsmobs:anaconda_parts";
 
 pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
     let mut chain: Chain = head
-        .data(ANACONDA_CHAIN)
+        .opaque_data(ANACONDA_CHAIN)
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default();
     if !chain.complete {
         chain.ensure(world, head, ANACONDA);
         if let Ok(data) = serde_json::to_vec(&chain) {
-            head.set_data(ANACONDA_CHAIN, &data);
+            head.set_opaque_data(ANACONDA_CHAIN, &data);
         }
     }
 }
 
 type Uuid = [u8; 16];
+static BONE_TRANSFERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -120,6 +126,56 @@ fn write_part(mob: Entity<'_>, part: &Part) -> bool {
         (Ok(m), Ok(data)) => m.set_state(mob, &data),
         _ => false,
     }
+}
+
+fn follow_bone_parent(
+    world: World<'_>,
+    mob: Entity<'_>,
+    parent: Uuid,
+    m: mobs::Mobs,
+    entities: entities::Entities,
+) -> bool {
+    let (Some(here), Some(uuid), Ok(travel)) = (
+        world.dimension_id(),
+        m.uuid(mob),
+        entities::require_dimension_travel(),
+    ) else {
+        return false;
+    };
+    let Some((dimension, view)) = entities
+        .with_entity_uuid(world, parent, |other, parent| {
+            let dimension = other.dimension_id()?;
+            (dimension != here && parent.flags() & entities::ENTITY_ALIVE != 0)
+                .then(|| parent.view().map(|view| (dimension, view)))
+                .flatten()
+        })
+        .flatten()
+    else {
+        return false;
+    };
+    let clear = move |_| {
+        BONE_TRANSFERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
+    };
+    let admitted = BONE_TRANSFERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(uuid);
+    if admitted
+        && !travel.teleport(
+            mob,
+            dimension,
+            behind(view.position, view.yaw, 0.9, 0.),
+            view.yaw,
+            view.pitch,
+            clear,
+        )
+    {
+        clear(false);
+    }
+    true
 }
 
 fn refresh_void_dimensions(mob: Entity<'_>, part: &Part) {
@@ -360,11 +416,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if parent.flags() & entities::ENTITY_ALIVE == 0 {
                 return None;
             }
-            parent.view().zip(parent.previous_position())
+            let view = parent.view()?;
+            let previous = parent.previous_position()?;
+            let previous_yaw = if kind == BONE {
+                parent.previous_yaw().unwrap_or(view.yaw)
+            } else {
+                view.yaw
+            };
+            Some((view, previous, previous_yaw))
         })
         .flatten()
     });
-    let Some((parent, previous)) = parent else {
+    let Some((parent, previous, previous_yaw)) = parent else {
+        if kind == BONE && follow_bone_parent(world, mob, part.parent, m, es) {
+            return;
+        }
         part.missing_ticks = part.missing_ticks.saturating_add(1);
         if part.missing_ticks > 20 {
             mob.discard();
@@ -376,6 +442,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if part.missing_ticks != 0 {
         part.missing_ticks = 0;
         write_part(mob, &part);
+    }
+    if part.emergence_ticks > 0 {
+        part.emergence_ticks -= 1;
+        write_part(mob, &part);
+        if part.emergence_ticks > 0 {
+            return;
+        }
     }
     let r = radius(&part, kind);
     let distance = if void {
@@ -402,17 +475,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         behind(at, parent.yaw, distance, part.offset_y * part.scale)
     } else {
-        behind(previous, parent.yaw, distance, 0.)
+        behind(previous, previous_yaw, distance, part.offset_y)
     };
     let delta: [f64; 3] = if void {
         std::array::from_fn(|i| previous[i] - view.position[i])
     } else {
         std::array::from_fn(|i| parent.position[i] - at[i])
     };
-    let yaw = if void && delta[0].hypot(delta[2]) > 1e-6 {
-        delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
+    let yaw = if void {
+        if delta[0].hypot(delta[2]) > 1e-6 {
+            delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
+        } else {
+            parent.yaw
+        }
     } else {
-        parent.yaw
+        previous_yaw
+    };
+    let body_yaw = if kind == BONE {
+        mob.previous_yaw().unwrap_or(view.yaw)
+    } else {
+        yaw
     };
     let pitch = -delta[1].atan2(delta[0].hypot(delta[2])).to_degrees() as f32;
     mob.set_position(at);
@@ -423,7 +505,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             | entities::SET_HEAD_YAW,
         motion: [0.; 3],
         yaw,
-        body_yaw: yaw,
+        body_yaw,
         head_yaw: yaw,
         ..Default::default()
     });
@@ -489,6 +571,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
     let es = entities::require().map_err(missing)?;
+    entities::require_dimension_travel().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     let lifecycle = mobs::require_lifecycle().map_err(missing)?;
     for (kind, carrier, geometry, health) in [

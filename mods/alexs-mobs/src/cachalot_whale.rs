@@ -858,11 +858,14 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     if !water(world, up) {
         return false;
     }
-    // shortcut: sea level is not exposed; vanilla ocean sea level is 63.
-    while up.y < 78 && water(world, up) {
+    let surface_limit = world.sea_level().unwrap_or(63) + 15;
+    let build_limit =
+        super::dimension_environment(world).map_or(surface_limit, |dimension| dimension.max_y);
+    let limit = surface_limit.min(build_limit);
+    while up.y < limit && water(world, up) {
         up.y += 1;
     }
-    up.y < 78 && world.can_see_sky(up)
+    up.y < limit && world.can_see_sky(up)
 }
 
 fn death(_: World<'_>, e: Entity<'_>) {

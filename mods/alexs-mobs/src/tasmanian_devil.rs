@@ -153,7 +153,7 @@ fn bone_victim(victim: Entity<'_>) -> bool {
             let kind = mobs::require()
                 .ok()
                 .and_then(|m| m.kind(victim))
-                .unwrap_or_else(|| victim.type_id());
+                .unwrap_or_else(|| victim.registry_id());
             super::murmur::undead(tags, kind)
         })
 }

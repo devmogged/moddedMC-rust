@@ -1267,7 +1267,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, opaque_data), 920);
         assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 928);
         assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 936);
-        assert_eq!(size_of::<EntitiesV1>(), 944);
+        assert_eq!(offset_of!(EntitiesV1, fluid_depths), 944);
+        assert_eq!(offset_of!(EntitiesV1, previous_yaw), 952);
+        assert_eq!(size_of::<EntitiesV1>(), 960);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3278,6 +3280,10 @@ pub struct EntitiesV1 {
     pub set_opaque_data: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
     /// Refresh a registered mod mob's native adult dimensions for this instance.
     pub set_mob_dimensions: unsafe extern "C" fn(EntityRef, f32, f32, f32) -> bool,
+    /// Most recent native water and lava immersion depths, in blocks.
+    pub fluid_depths: unsafe extern "C" fn(EntityRef, *mut [f64; 2]) -> bool,
+    /// Native yaw captured with the previous position at the last movement tick.
+    pub previous_yaw: unsafe extern "C" fn(EntityRef, *mut f32) -> bool,
 }
 
 #[repr(C)]
@@ -7291,6 +7297,10 @@ pub struct MobsV1 {
     pub cycle_current_villager_offers: unsafe extern "C" fn(EntityRef) -> bool,
     /// Sum positive biome spawn weights, optionally excluding a namespace.
     pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
+    /// Native persistent anger for a neutral mob. Returns -1 for other entities.
+    pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Synchronize a registered tamable carrier with the mod's saved owner and sit command.
+    pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -7424,7 +7434,12 @@ pub struct MobLootV1 {
     pub defer_death_drops: unsafe extern "C" fn(EntityRef, u8, u8, u16) -> bool,
     /// On the final death tick, reserve a replaceable drop cell in the mob's column.
     pub prepare_delayed_items: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
+    /// Run a registered mob's kill callback before the victim's native table roll.
+    pub on_kill: unsafe extern "C" fn(Reg, Str, MobKillFn) -> i32,
 }
+
+/// Arguments are world, killer and victim. True selects the empty native loot table.
+pub type MobKillFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
 
 pub mod death_drop_flags {
     pub const NO_GRAVITY: u8 = 1;
@@ -7808,8 +7823,12 @@ pub mod carrier_behavior {
     pub const EGG_LAYING: u8 = 1;
     pub const FLUTTER: u8 = 2;
     pub const CURL: u8 = 4;
-    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL;
+    pub const HOPPING: u8 = 8;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING;
 }
+
+/// When used as the mob step sound, play the current block's native sound.
+pub const BLOCK_STEP_SOUND: &str = "@block_step";
 
 pub type MobTickFn = unsafe extern "C" fn(WorldRef, EntityRef);
 /// Return true to use the supplied movement input in standard native travel.
@@ -7904,7 +7923,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, append_death), 32);
         assert_eq!(offset_of!(MobLootV1, defer_death_drops), 40);
         assert_eq!(offset_of!(MobLootV1, prepare_delayed_items), 48);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 56);
+        assert_eq!(offset_of!(MobLootV1, on_kill), 56);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 64);
     }
 
     #[test]
@@ -8188,8 +8208,16 @@ mod mobs_layout {
             offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, native_angry),
             offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, update_native_pet),
+            offset_of!(MobsV1, native_angry) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -8330,6 +8358,14 @@ pub struct MobAiV1 {
     pub set_sprinting: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Sample the native land destination scorer, optionally away from a position.
     pub sample_land_pos: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, bool, *mut Vec3) -> bool,
+    /// Check a native walkable landing node and the translated live bounding box.
+    pub land_teleport_clear: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Ask the carrier to score a walk target, or return NaN for a non-mob.
+    pub walk_target_value: unsafe extern "C" fn(EntityRef, Pos) -> f32,
+    /// Give the carrier movement controller a destination without requesting a new path.
+    pub move_control_target: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
+    /// Stage a native nearest-target goal on a vanilla mob type.
+    pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
 }
 
 #[repr(u8)]
@@ -8378,6 +8414,17 @@ pub struct VanillaAvoidDefinition {
     pub distance: f64,
     pub slow_speed: f64,
     pub fast_speed: f64,
+}
+
+#[repr(C)]
+pub struct VanillaTargetDefinition {
+    pub kind: Str,
+    pub target_kind: Str,
+    pub check_interval: u16,
+    pub priority: u8,
+    pub check_visibility: bool,
+    pub check_can_navigate: bool,
+    pub untamed_only: bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -8439,7 +8486,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 304);
+        assert_eq!(size_of::<MobAiV1>(), 336);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8452,6 +8499,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, remember_attacker), 280);
         assert_eq!(offset_of!(MobAiV1, set_sprinting), 288);
         assert_eq!(offset_of!(MobAiV1, sample_land_pos), 296);
+        assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 304);
+        assert_eq!(offset_of!(MobAiV1, walk_target_value), 312);
+        assert_eq!(offset_of!(MobAiV1, move_control_target), 320);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 328);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
@@ -9922,6 +9973,8 @@ pub struct ContainerLootV1 {
     pub first_stack: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, Sink) -> bool,
     /// Register a post-roll transform for an exact namespaced loot table.
     pub register_result_transform: unsafe extern "C" fn(Reg, Str, LootResultTransformFn) -> i32,
+    /// Roll a named table with world and luck, without an actor, position or tool.
+    pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
 }
 
 pub const MAX_LOOT_RESULT_STACKS: usize = 256;
@@ -10457,6 +10510,10 @@ pub struct EquipmentV1 {
     pub on_equipment_conversion: unsafe extern "C" fn(Reg, Str, EquipmentConversionFn) -> i32,
     /// Carry over a named maximum-health modifier and the source health fraction.
     pub inherit_max_health: unsafe extern "C" fn(EntityRef, EntityRef, Str) -> bool,
+    /// End a player's active shield use and start its native cooldown.
+    pub disable_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Trigger the held item's consume criterion and optionally award its native use stat.
+    pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
@@ -10583,7 +10640,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_equipment_drop), 248);
         assert_eq!(offset_of!(EquipmentV1, on_equipment_conversion), 256);
         assert_eq!(offset_of!(EquipmentV1, inherit_max_health), 264);
-        assert_eq!(size_of::<EquipmentV1>(), 272);
+        assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 272);
+        assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 280);
+        assert_eq!(size_of::<EquipmentV1>(), 288);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

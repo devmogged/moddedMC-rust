@@ -313,7 +313,7 @@ fn closest_player(world: World<'_>, mob: Entity<'_>, range: f64) -> Option<Targe
         0,
     ) {
         if let Some(Some((distance, candidate))) = entities.with_entity(world, id, |target| {
-            if target.type_id() != "minecraft:player"
+            if target.registry_id() != "minecraft:player"
                 || mushroom(target)
                 || !visible(world, mob, target)
             {
@@ -415,7 +415,7 @@ fn target_goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>, s: &mut 
                         || !target
                             .view()
                             .is_some_and(|t| distance2(v.position, t.position) <= range * range)
-                        || (target.type_id() == "minecraft:player"
+                        || (target.registry_id() == "minecraft:player"
                             && !player_hostile(s.passive, mushroom(target), s.retaliation))
                     {
                         return false;

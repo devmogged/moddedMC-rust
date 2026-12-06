@@ -79,8 +79,7 @@ public final class PlayerActions {
     private static final Identifier CYCLE_TEXTURE =
             Identifier.fromNamespaceAndPath("easy_villagers", "textures/gui/container/arrow_button.png");
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
-    private static final String ITEM_ATTACK = "moddedmc:item_attack/";
-    private static final Map<ItemAttack, Definition> itemAttack = new HashMap<>();
+    private static final Map<ItemAttack, Definition> passengerAttack = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
@@ -314,13 +313,13 @@ public final class PlayerActions {
     public static boolean attackHeldItem(Minecraft client) {
         if (attackTargetWithHeldItem(client)) return true;
         var player = client.player;
-        if (!enabled || itemAttack.isEmpty() || client.getConnection() == null || player == null
-                || player.isSpectator() || !player.isAlive() || !player.isVehicle()) return false;
+        if (!enabled || passengerAttack.isEmpty() || client.getConnection() == null || player == null
+                || client.gui.screen() != null || player.isBlocking() || player.isSpectator() || !player.isAlive() || !player.isVehicle()) return false;
         var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
         if (model == null) return false;
         for (var passenger : player.getPassengers()) {
             var type = BuiltInRegistries.ENTITY_TYPE.getKey(passenger.getType());
-            var action = itemAttack.get(new ItemAttack(model, type));
+            var action = passengerAttack.get(new ItemAttack(model, type));
             if (action != null) {
                 send(client, action, PRESSED);
                 return true;
@@ -371,7 +370,7 @@ public final class PlayerActions {
             }
             if (action.key.startsWith(ITEM_ATTACK)) {
                 var binding = ItemAttack.parse(action);
-                if (binding != null) itemAttack.putIfAbsent(binding, action);
+                if (binding != null) passengerAttack.putIfAbsent(binding, action);
                 continue;
             }
             if (action.key.startsWith(ITEM_SCROLL)) {
@@ -428,7 +427,7 @@ public final class PlayerActions {
         active.clear();
         inventoryButtons.clear();
         itemScroll.clear();
-        itemAttack.clear();
+        passengerAttack.clear();
         attackClicks.clear();
         mountControls.clear();
         if (keys.isEmpty()) return;
