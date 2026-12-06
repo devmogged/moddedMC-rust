@@ -43,6 +43,7 @@ mod spire;
 mod static_materials;
 mod sweets;
 mod toxic_materials;
+mod vessels;
 mod wood_fixtures;
 mod worldgen;
 
@@ -91,6 +92,7 @@ impl Mod for AlexsCaves {
         content::placement::require()?;
         primordial_flora::require(content)?;
         mob_catalog::require()?;
+        vessels::require()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -175,6 +177,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        vessels::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
