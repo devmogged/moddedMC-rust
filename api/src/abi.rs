@@ -7045,7 +7045,12 @@ pub struct MobLootV1 {
     pub defer_death_drops: unsafe extern "C" fn(EntityRef, u8, u8, u16) -> bool,
     /// On the final death tick, reserve a replaceable drop cell in the mob's column.
     pub prepare_delayed_items: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
+    /// Run a registered mob's kill callback before the victim's native table roll.
+    pub on_kill: unsafe extern "C" fn(Reg, Str, MobKillFn) -> i32,
 }
+
+/// Arguments are world, killer and victim. True selects the empty native loot table.
+pub type MobKillFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> bool;
 
 pub mod death_drop_flags {
     pub const NO_GRAVITY: u8 = 1;
@@ -7482,7 +7487,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, append_death), 32);
         assert_eq!(offset_of!(MobLootV1, defer_death_drops), 40);
         assert_eq!(offset_of!(MobLootV1, prepare_delayed_items), 48);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 56);
+        assert_eq!(offset_of!(MobLootV1, on_kill), 56);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 64);
     }
 
     #[test]

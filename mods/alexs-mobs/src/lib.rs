@@ -1,6 +1,7 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
 mod advancements;
 mod alligator_snapping_turtle;
+mod anaconda_digestion;
 mod anteater;
 mod anthill;
 mod anthill_workers;
@@ -150,6 +151,7 @@ const GAZELLE: &str = "alexsmobs:gazelle";
 const PANIC: u64 = 1;
 const RUNNING: u64 = 2;
 const PANIC_DESTINATION: &str = "alexsmobs:gazelle_panic_destination";
+const WANDER_DESTINATION: &str = "alexsmobs:gazelle_wander_destination";
 const GAZELLE_WANDER: u64 = 64950;
 const WALK: f64 = 0.25;
 const RUN: f64 = 0.475_f32 as f64;
@@ -540,8 +542,19 @@ fn gazelle_interact(
     }
 }
 
-fn gazelle_wander_offset(x: u64, y: u64, z: u64) -> [f64; 3] {
-    [x as f64 - 25., y as f64 - 7., z as f64 - 25.]
+fn save_gazelle_destination(mob: Entity<'_>, key: &str, target: Option<[f64; 3]>) -> bool {
+    target.is_some_and(|target| {
+        let bytes = target.map(f64::to_le_bytes);
+        mob.set_opaque_data(key, bytes.as_flattened())
+    })
+}
+
+fn take_gazelle_destination(mob: Entity<'_>, key: &str) -> Option<[f64; 3]> {
+    let bytes: [u8; 24] = mob.opaque_data(key)?.try_into().ok()?;
+    mob.set_opaque_data(key, &[]);
+    Some(std::array::from_fn(|axis| {
+        f64::from_le_bytes(std::array::from_fn(|index| bytes[axis * 8 + index]))
+    }))
 }
 
 fn gazelle_tick(mob: Entity<'_>) {
@@ -875,20 +888,30 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == GAZELLE_WANDER {
         return match phase {
             goal_phase::CAN_START => {
-                random(100) == 0 && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+                if random(100) != 0 || !mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+                {
+                    return false;
+                }
+                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                let default = || ai.random_ground_position(mob, 10, 7, false);
+                let target = if wet {
+                    ai.sample_land_pos(mob, 25, 7, None).or_else(default)
+                } else if random(1000) == 0 {
+                    default()
+                } else {
+                    ai.sample_land_pos(mob, 25, 7, None)
+                };
+                save_gazelle_destination(mob, WANDER_DESTINATION, target)
             }
             goal_phase::START => {
-                let Some(view) = mob.view() else { return false };
-                for _ in 0..10 {
-                    let offset = gazelle_wander_offset(random(51), random(15), random(51));
-                    let at = std::array::from_fn(|i| view.position[i] + offset[i]);
-                    if ai.walk_to(mob, at, 1.) {
-                        break;
-                    }
+                if let Some(target) = take_gazelle_destination(mob, WANDER_DESTINATION) {
+                    ai.walk_to(mob, target, 1.);
                 }
                 false
             }
-            goal_phase::CONTINUE => ai.navigating(mob),
+            goal_phase::CONTINUE => {
+                ai.navigating(mob) && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+            }
             goal_phase::STOP => {
                 ai.stop(mob);
                 false
@@ -896,23 +919,13 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         };
     }
-    if phase == goal_phase::STOP {
-        ai.stop(mob);
-        return false;
-    }
     // The released goal continues until navigation finishes, even if the
     // attacker dies or the running cooldown expires during the current path.
     if phase == goal_phase::CONTINUE {
         return ai.navigating(mob);
     }
     if phase == goal_phase::START {
-        if let Some(saved) = mob.opaque_data(PANIC_DESTINATION)
-            && let Ok(bytes) = <[u8; 24]>::try_from(saved)
-        {
-            let target = std::array::from_fn(|axis| {
-                f64::from_le_bytes(std::array::from_fn(|index| bytes[axis * 8 + index]))
-            });
-            mob.set_opaque_data(PANIC_DESTINATION, &[]);
+        if let Some(target) = take_gazelle_destination(mob, PANIC_DESTINATION) {
             ai.walk_to(mob, target, 1.1);
         }
         return false;
@@ -950,10 +963,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         share_threat(world, mob, state, view.position);
         ai.sample_land_pos(mob, 16, 7, Some(threat))
     };
-    target.is_some_and(|target| {
-        let bytes = target.map(f64::to_le_bytes);
-        mob.set_opaque_data(PANIC_DESTINATION, bytes.as_flattened())
-    })
+    save_gazelle_destination(mob, PANIC_DESTINATION, target)
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -2113,13 +2123,6 @@ mod tests {
         assert_eq!(new_threat.until, 249);
         assert_eq!(new_threat.attacker, 10);
         assert_eq!(new_threat.threat_until, 300);
-    }
-
-    #[test]
-    fn gazelle_wander_uses_source_horizontal_and_vertical_ranges() {
-        assert_eq!(gazelle_wander_offset(0, 0, 0), [-25., -7., -25.]);
-        assert_eq!(gazelle_wander_offset(50, 14, 50), [25., 7., 25.]);
-        assert_eq!(gazelle_wander_offset(25, 7, 25), [0.; 3]);
     }
 
     #[test]

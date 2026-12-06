@@ -355,6 +355,11 @@ impl MobPresentation {
 #[derive(Clone, Copy)]
 pub struct MobLoot(InterfacePrefix<abi::MobLootV1>);
 
+pub trait MobKill {
+    /// Called before the victim's death loot. True selects the empty native table.
+    fn on_kill(world: World<'_>, killer: Entity<'_>, victim: Entity<'_>) -> bool;
+}
+
 pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
     // SAFETY: the original table ends before select_default; newer fields are size checked.
     unsafe {
@@ -368,6 +373,38 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    /// Attach a native kill callback to a registered logical mob type.
+    pub fn on_kill<M: MobKill>(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn dispatch<M: MobKill>(
+            world: abi::WorldRef,
+            killer: abi::EntityRef,
+            victim: abi::EntityRef,
+        ) -> bool {
+            guard("native mob kill", false, || {
+                match (
+                    World::borrowed(world),
+                    Entity::borrowed(killer),
+                    Entity::borrowed(victim),
+                ) {
+                    (Some(world), Some(killer), Some(victim)) => M::on_kill(world, killer, victim),
+                    _ => false,
+                }
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, on_kill))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: registration and the id are live and the dispatch function is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_kill).read())(reg.reg, s(kind), dispatch::<M>)
+        })
+    }
+
     pub fn require_deferred_death_drops(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))

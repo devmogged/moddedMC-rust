@@ -1554,6 +1554,7 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     append_death: append_death_loot,
     defer_death_drops,
     prepare_delayed_items,
+    on_kill: crate::mob_ai::on_kill,
 };
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
@@ -1702,7 +1703,11 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     let Some(base) = (unsafe { entity(raw) }) else {
         return false;
     };
-    let Some(mob) = base.get_mob().filter(|_| registered_kind(base).is_some()) else {
+    registered_kind(base).is_some() && suppress_native_loot(base)
+}
+
+pub(super) fn suppress_native_loot(base: &dyn EntityBase) -> bool {
+    let Some(mob) = base.get_mob() else {
         return false;
     };
     *mob.get_mob_entity()

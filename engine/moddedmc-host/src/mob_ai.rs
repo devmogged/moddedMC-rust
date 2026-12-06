@@ -896,6 +896,7 @@ pub struct TypeAi {
     active_target_filter: Option<abi::TargetVetoCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
+    kill: Option<abi::MobKillFn>,
     death_tick: Option<abi::MobDeathTickFn>,
     death_drops: Option<abi::MobDeathDropsFn>,
     merchant_close: Option<abi::MerchantCloseFn>,
@@ -1488,6 +1489,18 @@ pub unsafe extern "C" fn on_death(reg: Reg, kind: Str, callback: abi::MobDeathFn
     if ai.death.replace(callback).is_some() {
         return code::DUPLICATE_ID;
     }
+    code::OK
+}
+
+pub unsafe extern "C" fn on_kill(reg: Reg, kind: Str, callback: abi::MobKillFn) -> i32 {
+    // SAFETY: the staged registration and kind are live for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.kill.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.kill = Some(callback);
     code::OK
 }
 
@@ -2125,17 +2138,32 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
         event: &'a mut EntityDeathEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if types().values().all(|ai| ai.death.is_none()) {
+            if types()
+                .values()
+                .all(|ai| ai.death.is_none() && ai.kill.is_none())
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
             };
-            let Some(callback) = mobs::registered_kind(entity.as_ref())
-                .and_then(|kind| types().get(kind).and_then(|ai| ai.death))
-            else {
-                return;
+            let killer = event
+                .causing_entity_id
+                .or(event.direct_entity_id)
+                .and_then(|id| world.get_entity_by_id(id));
+            let (death, kill) = {
+                let bindings = types();
+                let death = mobs::registered_kind(entity.as_ref())
+                    .and_then(|kind| bindings.get(kind).and_then(|ai| ai.death));
+                let kill = killer
+                    .as_deref()
+                    .and_then(mobs::registered_kind)
+                    .and_then(|kind| bindings.get(kind).and_then(|ai| ai.kill));
+                (death, kill)
             };
+            if death.is_none() && kill.is_none() {
+                return;
+            }
             let base: &dyn EntityBase = entity.as_ref();
             let _restore =
                 RestoreDeathSource(DEATH_SOURCE.replace(event.damage_type.map(|damage| {
@@ -2148,11 +2176,25 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
                 })));
             // SAFETY: the world and mob outlive this synchronous callback. The
             // event is dispatched while the dying entity is still indexed.
-            unsafe {
-                callback(
-                    ptr::from_ref(world.as_ref()).cast(),
-                    ptr::from_ref(&base).cast(),
-                );
+            if let Some(death) = death {
+                unsafe {
+                    death(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&base).cast(),
+                    )
+                };
+            }
+            if let (Some(killer), Some(kill)) = (killer.as_deref(), kill) {
+                let suppressed = unsafe {
+                    kill(
+                        ptr::from_ref(world.as_ref()).cast(),
+                        ptr::from_ref(&killer).cast(),
+                        ptr::from_ref(&base).cast(),
+                    )
+                };
+                if suppressed {
+                    mobs::suppress_native_loot(base);
+                }
             }
         })
     }
@@ -2194,6 +2236,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.active_target_filter = entry.active_target_filter.or(ai.active_target_filter);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
+        entry.kill = entry.kill.or(ai.kill);
         entry.death_tick = entry.death_tick.or(ai.death_tick);
         entry.death_drops = entry.death_drops.or(ai.death_drops);
         entry.merchant_close = entry.merchant_close.or(ai.merchant_close);

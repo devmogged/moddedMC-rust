@@ -20,13 +20,13 @@ const ANACONDA_CHAIN: &str = "alexsmobs:anaconda_parts";
 
 pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
     let mut chain: Chain = head
-        .data(ANACONDA_CHAIN)
+        .opaque_data(ANACONDA_CHAIN)
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default();
     if !chain.complete {
         chain.ensure(world, head, ANACONDA);
         if let Ok(data) = serde_json::to_vec(&chain) {
-            head.set_data(ANACONDA_CHAIN, &data);
+            head.set_opaque_data(ANACONDA_CHAIN, &data);
         }
     }
 }

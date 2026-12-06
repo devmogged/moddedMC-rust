@@ -1888,6 +1888,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(super::jerboa::JERBOA) => super::jerboa::tick(world, mob),
         Some(ANACONDA) => {
             super::worm_parts::ensure_anaconda(world, mob);
+            super::anaconda_digestion::tick(world, mob);
             let passive = counter(mob, PASSIVE);
             if passive > 0 {
                 set_counter(mob, PASSIVE, passive - 1);
@@ -2434,6 +2435,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     mobs.on_death(reg, KOMODO, komodo_death)?;
+    mobs::require_loot()
+        .map_err(missing)?
+        .on_kill::<super::anaconda_digestion::Swallow>(reg, ANACONDA)?;
     ai.replace_goals(reg, KOMODO)?;
     ai.replace_goals(reg, SERPENT)?;
     ai.replace_goals(reg, HAWK)?;

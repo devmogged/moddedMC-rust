@@ -204,7 +204,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
-| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items` |
+| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
@@ -1864,6 +1864,11 @@ binder restore and chunk reload paths already have their own state and skip this
 ## Mob loot (`moddedmc:mob_loot` v1)
 
 `MobLoot::suppress` assigns the empty death loot table to a registered mob.
+
+`MobLoot::on_kill` at byte 56 registers a callback on a logical killer type.
+The server provides the world, killer and victim before the native death loot
+roll. Returning true selects the empty table for a mob victim. Separate
+equipment drops and experience still use the native death flow.
 The override is saved with the mob. Equipment drops and experience have their
 own rules.
 
