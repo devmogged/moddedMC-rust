@@ -17,7 +17,9 @@ await-cmd 45 following block data: 17$ && data get block 1025 106 1027 input[0].
 await-cmd 10 following block data: 17$ && data get block 1025 106 1027 input[0].components."minecraft:custom_data".Marker
 await-cmd 10 following block data: \[\]$ && data get block 1025 108 1027 Items
 cmd setblock 1025 104 1027 minecraft:barrel
-cmd setblock 1025 105 1027 create:chute
+# A smart chute requiring 17 items in one batch would reject a one-item preview.
+cmd setblock 1025 105 1027 create:smart_chute{Filter:{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{Marker:17}}},FilterAmount:17,UpTo:0b}
+await-cmd 10 following block data: 17$ && data get block 1025 105 1027 FilterAmount
 await-cmd 45 following block data: 17$ && data get block 1025 104 1027 Items[0].count
 await-cmd 10 following block data: 17$ && data get block 1025 104 1027 Items[0].components."minecraft:custom_data".Marker
 await-cmd 10 Found no elements matching && data get block 1025 106 1027 input[0].count
