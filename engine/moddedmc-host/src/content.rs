@@ -267,6 +267,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     center_support,
     can_support_center,
     harvest_replant,
+    outline_with_fluids,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1378,6 +1379,7 @@ unsafe extern "C" fn filtered_outline(
             from,
             to,
             Some(&|block| members.contains(&block.id)),
+            false,
             out,
         )
     }
@@ -1390,7 +1392,17 @@ pub unsafe extern "C" fn outline(
     out: *mut abi::OutlineHit,
 ) -> bool {
     // SAFETY: forwarded borrowed world and output pointer.
-    unsafe { outline_impl(raw, from, to, None, out) }
+    unsafe { outline_impl(raw, from, to, None, false, out) }
+}
+
+unsafe extern "C" fn outline_with_fluids(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    // SAFETY: forwarded borrowed world and output pointer.
+    unsafe { outline_impl(raw, from, to, None, true, out) }
 }
 
 unsafe fn outline_impl(
@@ -1398,6 +1410,7 @@ unsafe fn outline_impl(
     from: abi::Vec3,
     to: abi::Vec3,
     filter: Option<&dyn Fn(&Block) -> bool>,
+    include_fluids: bool,
     out: *mut abi::OutlineHit,
 ) -> bool {
     use pumpkin_world::clip::{
@@ -1436,11 +1449,20 @@ unsafe fn outline_impl(
             // Stop the traversal immediately; the caller receives failure.
             return Some(BlockHitResult::miss(to, BlockDirection::Up, *pos));
         };
-        if filter.is_none_or(|matches| matches(state.id.to_block())) {
-            clip_outline_with_interaction_override(state, pos, from, to)
-        } else {
-            None
+        let block = filter
+            .is_none_or(|matches| matches(state.id.to_block()))
+            .then(|| clip_outline_with_interaction_override(state, pos, from, to))
+            .flatten();
+        if let Some(fluid) = include_fluids
+            .then(|| crate::fluid_world::outline_hit(world, pos, state.id, from, to))
+            .flatten()
+            && block.is_none_or(|hit| {
+                (fluid.location - from).length_squared() < (hit.location - from).length_squared()
+            })
+        {
+            return Some(fluid);
         }
+        block
     });
     if unavailable {
         return false;

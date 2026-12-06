@@ -657,6 +657,7 @@ pub enum WorldExtension {
     Random,
     SupportFaces,
     HarvestReplant,
+    OutlineWithFluids,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -898,6 +899,10 @@ impl WorldExtension {
             Self::ComparatorOutputUpdate => (
                 std::mem::offset_of!(abi::BlockWorldV1, update_comparator_output),
                 "moddedmc:block_world.update_comparator_output",
+            ),
+            Self::OutlineWithFluids => (
+                std::mem::offset_of!(abi::BlockWorldV1, outline_with_fluids),
+                "moddedmc:block_world.outline_with_fluids",
             ),
             Self::Outline => (
                 std::mem::offset_of!(abi::BlockWorldV1, outline),
@@ -3282,6 +3287,25 @@ impl World<'_> {
         // SAFETY: size-checked field, borrowed world and writable output.
         unsafe {
             ((&raw const (*api).outline).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
+    }
+
+    /// First block outline or nonempty fluid shape hit, or the miss endpoint.
+    /// None means invalid input or an unloaded cell along the trace.
+    pub fn outline_with_fluids(self, from: [f64; 3], to: [f64; 3]) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, outline_with_fluids))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world and writable output.
+        unsafe {
+            ((&raw const (*api).outline_with_fluids).read())(
                 self.raw,
                 abi::Vec3(from),
                 abi::Vec3(to),

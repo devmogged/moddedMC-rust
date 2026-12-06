@@ -2152,6 +2152,8 @@ pub struct BlockWorldV1 {
     /// Harvest a loaded crop and reset it to another state of the same block.
     /// Uses the player's live hand, reserves one crop item and enforces block permissions.
     pub harvest_replant: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool,
+    /// First block outline or fluid shape, including flowing and waterlogged states.
+    pub outline_with_fluids: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2289,7 +2291,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, harvest_replant) + size_of::<usize>()
+            offset_of!(BlockWorldV1, outline_with_fluids) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2334,6 +2336,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, center_support), 720);
         assert_eq!(offset_of!(BlockWorldV1, can_support_center), 728);
         assert_eq!(offset_of!(BlockWorldV1, harvest_replant), 736);
+        assert_eq!(offset_of!(BlockWorldV1, outline_with_fluids), 744);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

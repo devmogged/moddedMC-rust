@@ -511,7 +511,7 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
     }
     let above = pos.up();
     // Match get_fluid_height without fetching unloaded terrain.
-    let same_above = if world.is_in_build_limit(above) {
+    let same_above = if world.is_in_height_limit(above.0.y) {
         fluid.matches_type(Fluid::of_block_state(
             world.get_block_state_id_if_loaded(&above)?,
         ))
@@ -522,6 +522,34 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
         own: state.height,
         height: if same_above { 1.0 } else { state.height },
     })
+}
+
+pub(crate) fn outline_hit(
+    world: &pumpkin_core::world::World,
+    pos: &BlockPos,
+    state: BlockStateId,
+    from: Vector3<f64>,
+    to: Vector3<f64>,
+) -> Option<pumpkin_world::clip::BlockHitResult> {
+    use pumpkin_world::clip::{BlockHitResult, intersects_aabb_with_hit};
+
+    if Fluid::fluid_state_of(state).1.is_empty {
+        return None;
+    }
+    let height = loaded_heights(world, crate::native::pos(*pos))?.height;
+    let min = pos.0.to_f64();
+    let max = min + Vector3::new(1.0, f64::from(height), 1.0);
+    let delta = to - from;
+    if delta.length_squared() < EPSILON {
+        return None;
+    }
+    let probe = from + delta * 0.001;
+    if BoundingBox::new(min, max).contains(probe) {
+        let face = pumpkin_data::BlockDirection::get_nearest(-delta.x, -delta.y, -delta.z);
+        return Some(BlockHitResult::hit(probe, face, *pos, true));
+    }
+    let (_, face, location, _) = intersects_aabb_with_hit(from, to, min, max)?;
+    Some(BlockHitResult::hit(location, face, *pos, false))
 }
 
 unsafe extern "C" fn heights(raw: WorldRef, pos: Pos, out: *mut abi::FluidHeights) -> bool {
@@ -952,6 +980,23 @@ mod handler_tests {
             )
             .ok_or_else(|| std::io::Error::other("expected surface hit"))?;
             assert!((hit.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON);
+            if height != 9 {
+                let mut outline = abi::OutlineHit::default();
+                // SAFETY: the world and output remain live for the trace.
+                assert!(unsafe {
+                    (crate::content::WORLD.outline_with_fluids)(
+                        std::ptr::from_ref(world.as_ref()).cast(),
+                        abi::Vec3([x, 66.0, 8.5]),
+                        abi::Vec3([x, 63.0, 8.5]),
+                        &raw mut outline,
+                    )
+                });
+                assert!(outline.hit);
+                assert_eq!(outline.face, BlockDirection::Up as u8);
+                assert!(
+                    (outline.location.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON
+                );
+            }
         }
         world.level.shutdown().await;
         drop(world);
