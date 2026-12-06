@@ -183,7 +183,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
-| `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
+| `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
@@ -3702,6 +3702,18 @@ index because vanilla does not give beacons a POI type.
 color and height in blocks. An inactive or obstructed beacon returns an empty
 list. An unavailable cell or a different block returns no result. Both queries
 borrow the world and their result sinks only for the call.
+
+## Loaded movement shapes
+
+`moddedmc:loaded_volume` v3 keeps the v2 inspection prefix and appends
+`block_collisions`. It returns absolute block shape boxes intersecting an
+absolute bounding box, using the borrowed entity's native movement collision
+context. Callers can exclude block registry keys, for example for a vehicle
+that breaks through selected plants. Unavailable terrain, invalid bounds,
+unknown exclusions or an entity in another world fail the whole query.
+The query includes block shapes only. To resolve a multipart vehicle, reuse
+the returned boxes across its parts and keep any vehicle-to-vehicle policy
+in the caller.
 
 ## Movement and riding extensions
 

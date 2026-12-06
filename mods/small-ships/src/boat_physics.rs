@@ -90,6 +90,7 @@ impl Motion {
         world: World<'_>,
         ship: &Ship,
         at: [f64; 3],
+        currents: Currents,
     ) -> Option<Step> {
         let hull = placement::immersion_bounds(ship.physical_carrier_width(), at, 0., HEIGHT);
         let fluid = |pos| water(api, world, pos);
@@ -102,21 +103,6 @@ impl Motion {
         } else {
             ground_friction(api, world, hull)?.map_or(Medium::Air, Medium::Ground)
         };
-        // Entity.baseTick adds the current before Boat.floatBoat applies drag.
-        let currents = fluid_currents(
-            hull,
-            |pos| {
-                let id = world.fluid_id(pos)?;
-                let lava = match id.as_str() {
-                    "minecraft:water" | "minecraft:flowing_water" => false,
-                    "minecraft:lava" | "minecraft:flowing_lava" => true,
-                    _ => return Some(None),
-                };
-                let height = api.fluids.heights(world, pos)?.height;
-                Some(Some((f64::from(pos.y) + f64::from(height), lava)))
-            },
-            |pos| api.fluid_flow.velocity(world, pos),
-        )?;
         let lava_speed = if currents.lava.is_some()
             && api
                 .fluid_world
@@ -166,10 +152,34 @@ fn water(api: &Interfaces, world: World<'_>, pos: Pos) -> Option<Option<(f64, bo
     )))
 }
 
-#[derive(Debug, Default, PartialEq)]
-struct Currents {
-    water: Option<[f64; 3]>,
-    lava: Option<[f64; 3]>,
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Currents {
+    pub water: Option<[f64; 3]>,
+    pub lava: Option<[f64; 3]>,
+}
+
+pub(crate) fn currents(
+    api: &Interfaces,
+    world: World<'_>,
+    ship: &Ship,
+    at: [f64; 3],
+) -> Option<Currents> {
+    let hull = placement::immersion_bounds(ship.physical_carrier_width(), at, 0., HEIGHT);
+    // Entity.baseTick adds the current before Boat.floatBoat applies drag.
+    fluid_currents(
+        hull,
+        |pos| {
+            let id = world.fluid_id(pos)?;
+            let lava = match id.as_str() {
+                "minecraft:water" | "minecraft:flowing_water" => false,
+                "minecraft:lava" | "minecraft:flowing_lava" => true,
+                _ => return Some(None),
+            };
+            let height = api.fluids.heights(world, pos)?.height;
+            Some(Some((f64::from(pos.y) + f64::from(height), lava)))
+        },
+        |pos| api.fluid_flow.velocity(world, pos),
+    )
 }
 
 // The two fluids accumulate independently within the contracted carrier.

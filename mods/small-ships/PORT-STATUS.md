@@ -57,8 +57,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   underway; currents still act vertically and on drifting locked or towed
   hulls. The live scenario verifies the unlocked drive cancels horizontal
   water drift and lava moves the unoccupied galley without lifting it.
-  Native entity collision context, escaping an existing multipart overlap,
-  lava contact damage and live locked or towed water drift remain open.
+  Multipart sweeps now clamp to native movement shape faces using the carrier's
+  collision context. Translation slides along the larger axis first, and a
+  hull already embedded in an obstacle can turn and move out. Turn and drive
+  reuse the same terrain query. Vertical carrier motion clips to exact shape
+  faces separately. Lava contact uses the carrier's fluid scan, hurts the hull
+  once per tick through normal damage and leaves a saved 15-second fire timer.
+  Live locked or towed water drift and lava damage verification remain open.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.

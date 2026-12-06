@@ -1417,6 +1417,39 @@ pub struct LoadedVolumeV2 {
     ) -> bool,
 }
 
+/// Version 3 adds native movement shapes for an entity's collision context.
+#[repr(C)]
+pub struct LoadedVolumeV3 {
+    pub size: usize,
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Rotate around the box's vertical center axis, in degrees.
+    pub inspect_rotated: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        yaw_degrees: f64,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Return absolute block shape boxes intersecting bounds. Count may exceed
+    /// capacity. usize::MAX means invalid input or unavailable terrain.
+    pub block_collisions: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut CollisionBox,
+        capacity: usize,
+    ) -> usize,
+}
+
 pub const VOLUME_CONTACTS: &str = "moddedmc:volume_contacts";
 
 #[repr(C)]

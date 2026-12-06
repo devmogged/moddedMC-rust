@@ -1,12 +1,15 @@
 //! Native collision shapes and water in loaded world-space volumes.
 
-use crate::{InterfaceUnavailable, abi, content::World, require_interface};
+use crate::{InterfaceUnavailable, abi, content::World, entities::Entity, require_interface};
 
 #[derive(Clone, Copy)]
 pub struct LoadedVolume(&'static abi::LoadedVolumeV1);
 
 #[derive(Clone, Copy)]
 pub struct RotatedVolume(&'static abi::LoadedVolumeV2);
+
+#[derive(Clone, Copy)]
+pub struct MovementShapes(&'static abi::LoadedVolumeV3);
 
 #[derive(Clone, Copy)]
 pub struct Contacts(&'static abi::VolumeContactsV1);
@@ -29,6 +32,42 @@ pub fn require() -> Result<LoadedVolume, InterfaceUnavailable> {
 pub fn require_rotated() -> Result<RotatedVolume, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:loaded_volume v2.
     unsafe { require_interface(abi::LOADED_VOLUME, 2) }.map(RotatedVolume)
+}
+
+pub fn require_movement_shapes() -> Result<MovementShapes, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:loaded_volume v3.
+    unsafe { require_interface(abi::LOADED_VOLUME, 3) }.map(MovementShapes)
+}
+
+impl MovementShapes {
+    /// Absolute block collision boxes using the entity's native movement context.
+    /// None means the query cannot establish collision for the entire volume.
+    pub fn blocks(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        bounds: abi::CollisionBox,
+        ignored_blocks: &[&str],
+    ) -> Option<Vec<abi::CollisionBox>> {
+        let ignored: Vec<_> = ignored_blocks
+            .iter()
+            .map(|&id| abi::Str::from(id))
+            .collect();
+        collect_contacts(|out| {
+            // SAFETY: the entity, world, IDs and output slice are borrowed.
+            unsafe {
+                (self.0.block_collisions)(
+                    world.raw(),
+                    entity.raw(),
+                    bounds,
+                    ignored.as_ptr(),
+                    ignored.len(),
+                    out.as_mut_ptr(),
+                    out.len(),
+                )
+            }
+        })
+    }
 }
 
 pub fn require_contacts() -> Result<Contacts, InterfaceUnavailable> {

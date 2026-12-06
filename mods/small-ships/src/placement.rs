@@ -257,16 +257,20 @@ pub(crate) fn nearby_vessels(
 }
 
 fn clamp_against(part: CollisionBox, blocker: CollisionBox, axis: usize, delta: f64) -> f64 {
+    const EPSILON: f64 = 1e-7;
+    if delta.abs() < EPSILON {
+        return 0.;
+    }
     if (0..3)
         .filter(|&i| i != axis)
-        .any(|i| part.min[i] >= blocker.max[i] - 1e-5 || part.max[i] <= blocker.min[i] + 1e-5)
+        .any(|i| part.min[i] >= blocker.max[i] - EPSILON || part.max[i] <= blocker.min[i] + EPSILON)
     {
         return delta;
     }
-    if delta > 0. && part.max[axis] <= blocker.min[axis] + 1e-5 {
+    if delta > 0. && part.max[axis] <= blocker.min[axis] + EPSILON {
         return delta.min((blocker.min[axis] - part.max[axis]).max(0.));
     }
-    if delta < 0. && part.min[axis] >= blocker.max[axis] - 1e-5 {
+    if delta < 0. && part.min[axis] >= blocker.max[axis] - EPSILON {
         return delta.max((blocker.max[axis] - part.min[axis]).min(0.));
     }
     delta
@@ -284,35 +288,14 @@ fn ignored(ship: &Ship) -> &'static [&'static str] {
     }
 }
 
-fn swept_box(mut bounds: CollisionBox, axis: usize, delta: f64) -> CollisionBox {
-    if delta >= 0. {
-        bounds.max[axis] += delta;
-    } else {
-        bounds.min[axis] += delta;
-    }
-    bounds
-}
-
-fn clear_parts(
-    world: World<'_>,
-    ship: &Ship,
-    p: [f64; 3],
-    sweep: Option<(usize, f64)>,
-    ignored: &[&str],
-) -> Option<bool> {
+pub(crate) fn clear(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<bool> {
     let api = API.get()?;
-    for mut bounds in parts(ship, p) {
-        // Merely touching a floor or quay is not an overlap.
-        for i in 0..3 {
-            bounds.min[i] += 1e-5;
-            bounds.max[i] -= 1e-5;
-        }
-        if let Some((axis, delta)) = sweep {
-            bounds = swept_box(bounds, axis, delta);
-        }
+    for bounds in parts(ship, p) {
+        let min = bounds.min.map(|value| value + 1e-5);
+        let max = bounds.max.map(|value| value - 1e-5);
         if api
             .volumes
-            .inspect(world, bounds.min, bounds.max, 0., ignored)?
+            .inspect(world, min, max, 0., ignored(ship))?
             .blocked
         {
             return Some(false);
@@ -321,19 +304,55 @@ fn clear_parts(
     Some(true)
 }
 
-pub(crate) fn clear(world: World<'_>, ship: &Ship, p: [f64; 3]) -> Option<bool> {
-    clear_parts(world, ship, p, None, ignored(ship))
+pub(crate) fn horizontal_shapes(
+    world: World<'_>,
+    entity: Entity<'_>,
+    ship: &Ship,
+    current_yaw: f32,
+    position: [f64; 3],
+    reach: f64,
+) -> Option<Vec<CollisionBox>> {
+    let mut current = ship.clone();
+    current.yaw = current_yaw;
+    let mut envelope = immersion_bounds(ship.physical_carrier_width(), position, 0., HEIGHT);
+    for part in parts(&current, position).chain(parts(ship, position)) {
+        for i in 0..3 {
+            envelope.min[i] = envelope.min[i].min(part.min[i]);
+            envelope.max[i] = envelope.max[i].max(part.max[i]);
+        }
+    }
+    // Include intermediate turn poses and the drive's possible new heading.
+    for axis in [0, 2] {
+        envelope.min[axis] -= reach + 0.5;
+        envelope.max[axis] += reach + 0.5;
+    }
+    API.get()?
+        .movement_shapes
+        .blocks(world, entity, envelope, ignored(ship))
 }
 
-/// Sweep each axis along the released square parts, largest horizontal
-/// component first, as vanilla collision resolution does.
+pub(crate) fn overlaps_parts(
+    ship: &Ship,
+    p: [f64; 3],
+    terrain: &[CollisionBox],
+    vessels: &[Vessel],
+) -> bool {
+    parts(ship, p).any(|part| {
+        terrain
+            .iter()
+            .chain(vessels.iter().flat_map(|v| &v.boxes))
+            .any(|&shape| overlaps(part, shape))
+    })
+}
+
+/// Sweep each axis along the released square parts, largest component first.
 pub(crate) fn horizontal(
-    world: World<'_>,
     ship: &Ship,
     mut p: [f64; 3],
     motion: [f64; 3],
+    terrain: &[CollisionBox],
     vessels: &[Vessel],
-) -> Option<[f64; 3]> {
+) -> [f64; 3] {
     let mut allowed = [0.; 3];
     let axes = if motion[0].abs() >= motion[2].abs() {
         [0, 2]
@@ -341,33 +360,19 @@ pub(crate) fn horizontal(
         [2, 0]
     };
     for axis in axes {
-        let delta = motion[axis];
-        if delta == 0. {
-            continue;
-        }
-        if clear_parts(world, ship, p, Some((axis, delta)), ignored(ship))? {
-            allowed[axis] = delta;
-        } else {
-            let mut low = 0.;
-            let mut high = 1.;
-            for _ in 0..8 {
-                let middle = (low + high) * 0.5;
-                if clear_parts(world, ship, p, Some((axis, delta * middle)), ignored(ship))? {
-                    low = middle;
-                } else {
-                    high = middle;
-                }
-            }
-            allowed[axis] = delta * low;
-        }
+        let mut delta = motion[axis];
         for part in parts(ship, p) {
-            for blocker in vessels.iter().flat_map(|v| &v.boxes) {
-                allowed[axis] = clamp_against(part, *blocker, axis, allowed[axis]);
+            for blocker in terrain.iter().chain(vessels.iter().flat_map(|v| &v.boxes)) {
+                delta = clamp_against(part, *blocker, axis, delta);
+            }
+            if delta == 0. {
+                break;
             }
         }
-        p[axis] += allowed[axis];
+        allowed[axis] = delta;
+        p[axis] += delta;
     }
-    Some(allowed)
+    allowed
 }
 
 pub(crate) fn placement_clear(
@@ -431,36 +436,27 @@ pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Opt
 }
 
 /// The release clips horizontal part movement and leaves Y to the native carrier.
-pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3], delta: f64) -> Option<f64> {
-    if delta.abs() < 1e-5 {
+pub(crate) fn vertical(
+    world: World<'_>,
+    entity: Entity<'_>,
+    ship: &Ship,
+    p: [f64; 3],
+    delta: f64,
+) -> Option<f64> {
+    if delta == 0. {
         return Some(0.);
     }
-    let api = API.get()?;
-    let mut body = immersion_bounds(ship.physical_carrier_width(), p, 0., HEIGHT);
-    body.min = body.min.map(|value| value + 1e-5);
-    body.max = body.max.map(|value| value - 1e-5);
-    let clear = |distance| {
-        let bounds = swept_box(body, 1, distance);
-        Some(
-            !api.volumes
-                .inspect(world, bounds.min, bounds.max, 0., ignored(ship))?
-                .blocked,
-        )
-    };
-    if clear(delta)? {
-        return Some(delta);
-    }
-    let mut lo = 0.;
-    let mut hi = 1.;
-    for _ in 0..12 {
-        let middle = (lo + hi) * 0.5;
-        if clear(delta * middle)? {
-            lo = middle;
-        } else {
-            hi = middle;
-        }
-    }
-    Some(delta * lo)
+    let body = immersion_bounds(ship.physical_carrier_width(), p, 0., HEIGHT);
+    let mut envelope = body;
+    envelope.min[1] += delta.min(0.);
+    envelope.max[1] += delta.max(0.);
+    let terrain = API
+        .get()?
+        .movement_shapes
+        .blocks(world, entity, envelope, ignored(ship))?;
+    Some(terrain.into_iter().fold(delta, |allowed, shape| {
+        clamp_against(body, shape, 1, allowed)
+    }))
 }
 
 #[cfg(test)]
@@ -536,9 +532,26 @@ mod tests {
         assert!((before.min[2] + 3.5).abs() < 1e-6);
         assert!((after.min[0] - 0.7).abs() < 1e-6);
         assert!((after.max[0] - after.min[0] - 2.8).abs() < 1e-6);
-        let swept = swept_box(after, 2, -0.4);
-        assert!((swept.min[2] - after.min[2] + 0.4).abs() < 1e-6);
-        assert_eq!(swept.max, after.max);
+    }
+
+    #[test]
+    fn movement_stops_at_the_shape_face_and_can_leave_an_overlap() {
+        let ship = Ship::new(0, 0, 0.).unwrap();
+        let at = [0., 64., 0.];
+        let bow = parts(&ship, at).next().unwrap();
+        let wall = CollisionBox {
+            min: [bow.min[0], bow.min[1], bow.min[2] - 1.],
+            max: [bow.max[0], bow.max[1], bow.min[2] - 0.12345],
+        };
+        let clipped = horizontal(&ship, at, [0.1, 0., -0.3], &[wall], &[]);
+        assert!((clipped[2] + 0.12345).abs() < 1e-9);
+        assert_eq!(clipped[0], 0.1);
+        let embedded = [at[0], at[1], at[2] - 0.2];
+        assert!(overlaps_parts(&ship, embedded, &[wall], &[]));
+        assert_eq!(
+            horizontal(&ship, embedded, [0., 0., 0.3], &[wall], &[]),
+            [0., 0., 0.3]
+        );
     }
 
     #[test]

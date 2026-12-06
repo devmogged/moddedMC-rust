@@ -78,6 +78,7 @@ struct Interfaces {
     fluid_flow: moddedmc_api::fluid_world::FluidFlow,
     fluid_world: moddedmc_api::fluid_world::FluidWorld,
     volumes: moddedmc_api::loaded_volume::RotatedVolume,
+    movement_shapes: moddedmc_api::loaded_volume::MovementShapes,
     contacts: moddedmc_api::loaded_volume::Contacts,
 }
 static API: OnceLock<Interfaces> = OnceLock::new();
@@ -245,6 +246,7 @@ impl Mod for SmallShips {
             fluid_flow: moddedmc_api::fluid_world::require_flow()?,
             fluid_world: moddedmc_api::fluid_world::require()?,
             volumes: moddedmc_api::loaded_volume::require_rotated()?,
+            movement_shapes: moddedmc_api::loaded_volume::require_movement_shapes()?,
             contacts: moddedmc_api::loaded_volume::require_contacts()?,
         });
         Ok(())
@@ -473,18 +475,33 @@ fn resolve_turn(
     ship: &mut Ship,
     old_yaw: f32,
     motion: [f64; 3],
-    mut clear: impl FnMut(&Ship) -> bool,
+    mut clear: impl FnMut(&Ship) -> Option<bool>,
 ) -> [f64; 3] {
-    if ship.yaw == old_yaw || clear(ship) {
+    let wanted = ship.yaw;
+    if wanted == old_yaw {
         return motion;
     }
-    let delta = (ship.yaw - old_yaw + 180.).rem_euclid(360.) - 180.;
+    let wanted_clear = clear(ship);
+    if wanted_clear == Some(true) {
+        return motion;
+    }
+    ship.yaw = old_yaw;
+    // The released turn gate lets a hull already embedded in a blocker turn out.
+    let initial_clear = clear(ship);
+    if wanted_clear == Some(false) && initial_clear == Some(false) {
+        ship.yaw = wanted;
+        return motion;
+    }
+    let delta = (wanted - old_yaw + 180.).rem_euclid(360.) - 180.;
     let mut low = 0.;
     let mut high = 1.;
     for _ in 0..4 {
+        if wanted_clear.is_none() || initial_clear.is_none() {
+            break;
+        }
         let middle = (low + high) * 0.5;
         ship.yaw = old_yaw + delta * middle;
-        if clear(ship) {
+        if clear(ship) == Some(true) {
             low = middle;
         } else {
             high = middle;
@@ -493,7 +510,7 @@ fn resolve_turn(
     ship.yaw = old_yaw + delta * low;
     ship.rudder = 0.;
     let yaw = f64::from(ship.yaw).to_radians();
-    [-yaw.sin() * ship.speed, 0., yaw.cos() * ship.speed]
+    [-yaw.sin() * ship.speed, motion[1], yaw.cos() * ship.speed]
 }
 
 // Ship.java:250-254,2190-2203: a quay scrape is not an impact
@@ -501,11 +518,6 @@ fn resolve_turn(
 fn drive_obstructed(wanted: [f64; 3], allowed: [f64; 3]) -> bool {
     let length_squared = |v: [f64; 3]| v[0].powi(2) + v[2].powi(2);
     length_squared(allowed) < length_squared(wanted) * 0.0625
-}
-
-// Missing terrain data is not evidence of a solid impact.
-fn solid_hull_obstacle(world: World<'_>, ship: &Ship, p: [f64; 3]) -> bool {
-    placement::clear(world, ship, p) == Some(false)
 }
 
 // ShipItem.java:99-104 emits ENTITY_PLACE with the player after spawning.
@@ -727,8 +739,21 @@ fn actor_event(event: Event<'_>) -> bool {
             live.wreck = ship.wreck;
         }
     }
+    let currents = if matches!(event.phase, Phase::Tick) {
+        actor
+            .entity
+            .view()
+            .and_then(|view| boat_physics::currents(api, event.world, &ship, view.position))
+    } else {
+        None
+    };
     let mut helm = None;
     if matches!(event.phase, Phase::Tick) {
+        if let Some(currents) = currents
+            && !damage::tick_fire(api, event.world, actor.entity, &mut ship, currents)
+        {
+            return true;
+        }
         banner::return_previous(api, event.world, actor.entity, &mut ship);
         damage::dockyard_particles(api, event.world, actor.entity, &ship);
     }
@@ -982,9 +1007,11 @@ fn actor_event(event: Event<'_>) -> bool {
             });
             let (leashed, pull) = leash::tick(api, event.world, actor.entity);
             let previous_motion = LIVE.lock().unwrap().get(&id).map(|live| live.boat_motion);
-            let boat_step = previous_motion
-                .zip(view.as_ref())
-                .and_then(|(motion, view)| motion.step(api, event.world, &ship, view.position));
+            let boat_step = previous_motion.zip(view.as_ref()).zip(currents).and_then(
+                |((motion, view), currents)| {
+                    motion.step(api, event.world, &ship, view.position, currents)
+                },
+            );
             let wet = boat_step.is_some_and(|step| step.wet);
             let inertial = boat_step.map_or([0.; 3], |step| step.motion);
             let wind_update = event.world.game_time().filter(|tick| {
@@ -1024,14 +1051,26 @@ fn actor_event(event: Event<'_>) -> bool {
                 clear_breakthrough(api, event.world, actor.entity, &ship, view.position);
                 let impulse = damage::take_ram_impulse(id);
                 let vessels = placement::nearby_vessels(event.world, view.position, motion, id);
+                let reach = motion[0].hypot(motion[2]) + impulse[0].hypot(impulse[1]);
+                let terrain = if reach != 0. || ship.yaw != view.yaw {
+                    placement::horizontal_shapes(
+                        event.world,
+                        actor.entity,
+                        &ship,
+                        view.yaw,
+                        view.position,
+                        reach,
+                    )
+                } else {
+                    Some(Vec::new())
+                };
                 let mut motion = if leashed {
                     motion
                 } else {
                     resolve_turn(&mut ship, view.yaw, motion, |candidate| {
-                        clear_hull(event.world, candidate, view.position)
-                            && !vessels
-                                .iter()
-                                .any(|v| placement::touches(candidate, view.position, v))
+                        terrain.as_ref().map(|shapes| {
+                            !placement::overlaps_parts(candidate, view.position, shapes, &vessels)
+                        })
                     })
                 };
                 let drive_motion = motion;
@@ -1053,8 +1092,12 @@ fn actor_event(event: Event<'_>) -> bool {
                         target,
                     );
                 }
-                let swept =
-                    placement::horizontal(event.world, &ship, view.position, motion, &vessels);
+                let sweep = |delta, vessels: &[placement::Vessel]| {
+                    terrain.as_ref().map(|shapes| {
+                        placement::horizontal(&ship, view.position, delta, shapes, vessels)
+                    })
+                };
+                let swept = sweep(motion, &vessels);
                 let mut allowed = swept.unwrap_or([0.; 3]);
                 let blocked =
                     (allowed[0] - motion[0]).abs() > 1e-5 || (allowed[2] - motion[2]).abs() > 1e-5;
@@ -1065,7 +1108,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 } else if impulse == [0.; 2] {
                     swept
                 } else {
-                    placement::horizontal(event.world, &ship, view.position, drive_motion, &vessels)
+                    sweep(drive_motion, &vessels)
                 };
                 let at: [f64; 3] = std::array::from_fn(|i| view.position[i] + allowed[i]);
                 let entry = boat_step.map_or(0., |step| step.entry);
@@ -1078,7 +1121,8 @@ fn actor_event(event: Event<'_>) -> bool {
                 };
                 let after_entry = [at[0], at[1] + entry, at[2]];
                 allowed[1] = entry
-                    + placement::vertical(event.world, &ship, after_entry, motion[1]).unwrap_or(0.);
+                    + placement::vertical(event.world, actor.entity, &ship, after_entry, motion[1])
+                        .unwrap_or(0.);
                 motion[1] += entry;
                 if swept.is_some() || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {
@@ -1108,11 +1152,9 @@ fn actor_event(event: Event<'_>) -> bool {
                     match drive_swept {
                         Some(clipped) if drive_obstructed(drive_motion, clipped) => {
                             let impact_speed = ship.speed;
-                            let drive_next =
-                                std::array::from_fn(|i| view.position[i] + drive_motion[i]);
-                            if ship.stop_against_obstacle()
-                                && solid_hull_obstacle(event.world, &ship, drive_next)
-                            {
+                            let terrain_impact = sweep(drive_motion, &[])
+                                .is_some_and(|clipped| drive_obstructed(drive_motion, clipped));
+                            if ship.stop_against_obstacle() && terrain_impact {
                                 damage::grounding_hit(
                                     api,
                                     event.world,
@@ -2234,13 +2276,18 @@ mod content_tests {
             ship.rudder = 5.;
             let proposed_yaw = 5_f64.to_radians();
             let proposed = [-proposed_yaw.sin() * speed, 0., proposed_yaw.cos() * speed];
-            let accepted = resolve_turn(&mut ship, 0., proposed, |_| true);
+            let accepted = resolve_turn(&mut ship, 0., proposed, |_| Some(true));
             for (actual, expected) in accepted.into_iter().zip(proposed) {
                 assert!((actual - expected).abs() < 1e-5);
             }
             assert!((ship.yaw - 5.).abs() < 1e-5);
             assert!((ship.rudder - 5.).abs() < 1e-5);
-            let motion = resolve_turn(&mut ship, 0., proposed, |_| false);
+            assert_eq!(
+                resolve_turn(&mut ship, 0., proposed, |_| Some(false)),
+                proposed
+            );
+            assert_eq!(ship.yaw, 5.);
+            let motion = resolve_turn(&mut ship, 0., proposed, |ship| Some(ship.yaw == 0.));
             assert!(ship.yaw.abs() < 1e-5);
             assert!(ship.rudder.abs() < 1e-5);
             assert!((ship.speed - speed).abs() < 1e-5);
