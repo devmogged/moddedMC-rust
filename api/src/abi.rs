@@ -1241,6 +1241,7 @@ pub struct ItemDefaultsV1Block {
     /// Named-root one-count paper stack NBT, with explicit overrides only.
     pub set_block: unsafe extern "C" fn(Reg, Str, Str) -> i32,
 }
+/// Item defaults v1 extended with explicit component removals.
 #[repr(C)]
 pub struct ItemDefaultsV1Removals {
     pub base: ItemDefaultsV1Block,
@@ -5936,6 +5937,7 @@ pub struct MobStorageV1Lookup {
     pub lookup: unsafe extern "C" fn(WorldRef, *const [u8; 16], *mut [i32; 2], Sink) -> i32,
 }
 
+/// Mob storage v1 extended with saved mob snapshot cloning.
 #[repr(C)]
 pub struct MobStorageV1Clone {
     pub base: MobStorageV1Lookup,
@@ -8077,9 +8079,11 @@ pub struct EquipmentV1 {
     /// consuming absorption. Return NaN for an invalid request; otherwise write
     /// the remaining absorption to `absorption_after` and return remaining damage.
     pub damage_after_absorb: unsafe extern "C" fn(EntityRef, EntityRef, Str, f32, *mut f32) -> f32,
+    /// Observe incoming damage while the registered item is used to block.
     pub on_blocking_hurt: unsafe extern "C" fn(Reg, Str, BlockingHurtFn) -> i32,
     /// Incoming damage caused by a living entity holding the registered main-hand item.
     pub on_causing_weapon_hurt: unsafe extern "C" fn(Reg, Str, WeaponHitFn) -> i32,
+    /// Set the registered item's maximum native blocking duration in ticks.
     pub blocking_use_duration: unsafe extern "C" fn(Reg, Str, i32) -> i32,
     /// Attack the first living target under the player view, before a block.
     pub player_attack_aimed: unsafe extern "C" fn(EntityRef, f32) -> bool,
