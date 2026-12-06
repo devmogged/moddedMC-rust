@@ -14,8 +14,10 @@ use std::{
 };
 
 mod patterns;
+mod shapes;
 
 use patterns::{RegionCache, Snapshot};
+use shapes::Shape;
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -29,16 +31,10 @@ use moddedmc_api::{
 struct ChunkPos(i32, i32);
 
 /// Chunky's defaults: a 500 block square around 0, 0.
-const DEFAULT_RADIUS: i32 = 500;
+const DEFAULT_RADIUS: f64 = 500.0;
 const PROGRESS_EVERY: Duration = Duration::from_secs(5);
 /// The world border's limit; nothing generates past it.
-const MAX_RADIUS: i32 = 29_999_984;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
-    Square,
-    Circle,
-}
+const MAX_RADIUS: f64 = 30_000_000.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Pattern {
@@ -97,9 +93,10 @@ impl Pattern {
 
 #[derive(Clone, Copy)]
 struct Selection {
-    center_x: i32,
-    center_z: i32,
-    radius: i32,
+    center_x: f64,
+    center_z: f64,
+    radius: f64,
+    radius_z: Option<f64>,
     shape: Shape,
     // An old checkpoint refers to the old one-chunk ring order, not Java's
     // 64-wide rings. Continue it in that order so no saved prefix is skipped.
@@ -111,9 +108,10 @@ struct Selection {
 impl Default for Selection {
     fn default() -> Self {
         Self {
-            center_x: 0,
-            center_z: 0,
+            center_x: 0.0,
+            center_z: 0.0,
             radius: DEFAULT_RADIUS,
+            radius_z: None,
             shape: Shape::Square,
             pattern: Pattern::Ring,
             rate_limit: 0,
@@ -124,12 +122,44 @@ impl Default for Selection {
 
 impl Selection {
     /// Chunky's `Selection.radiusChunksX`: the radius rounded up to whole chunks.
-    const fn radius_chunks(self) -> i32 {
-        (self.radius + 15) >> 4
+    fn radius_chunks(self) -> i32 {
+        (self.radius / 16.0).ceil() as i32
+    }
+
+    fn radius_z(self) -> f64 {
+        self.radius_z.unwrap_or(self.radius)
+    }
+
+    fn depth_chunks(self) -> i32 {
+        (self.radius_z() / 16.0).ceil() as i32
+    }
+
+    fn center_chunk(self) -> (i32, i32) {
+        (self.center_x as i32 >> 4, self.center_z as i32 >> 4)
+    }
+
+    fn set_radii(&mut self, x: f64, z: f64) {
+        self.radius = x;
+        self.radius_z = (x != z).then_some(z);
+        self.shape = match self.shape {
+            Shape::Square | Shape::Rectangle if x == z => Shape::Square,
+            Shape::Square | Shape::Rectangle => Shape::Rectangle,
+            Shape::Circle | Shape::Ellipse if x == z => Shape::Circle,
+            Shape::Circle | Shape::Ellipse => Shape::Ellipse,
+            shape => shape,
+        };
+    }
+
+    fn effective_pattern(self) -> Pattern {
+        if self.shape.uses_both_radii() && !matches!(self.pattern, Pattern::Loop | Pattern::World) {
+            Pattern::Strip
+        } else {
+            self.pattern
+        }
     }
 
     fn ring_positions(self, ring: i32) -> impl Iterator<Item = ChunkPos> {
-        let (cx, cz) = (self.center_x >> 4, self.center_z >> 4);
+        let (cx, cz) = self.center_chunk();
         ring_chunks(cx, cz, ring)
             .filter(move |chunk| ring <= self.radius_chunks() && self.contains(*chunk))
     }
@@ -207,16 +237,22 @@ impl Selection {
     fn pattern_position(self, index: u64) -> ChunkPos {
         let radius = i64::from(self.radius_chunks());
         let width = 2 * radius + 1;
+        let depth_radius = if self.pattern == Pattern::Loop || self.shape.uses_both_radii() {
+            i64::from(self.depth_chunks())
+        } else {
+            radius
+        };
+        let depth = 2 * depth_radius + 1;
         let step = index as i64;
         let (x, z) = match self.pattern {
-            Pattern::Loop => (step / width - radius, step % width - radius),
+            Pattern::Loop => (step / depth - radius, step % depth - depth_radius),
             Pattern::Strip => {
-                let strip = step / (64 * width) * 64;
-                let offset = step % (64 * width);
+                let strip = step / (64 * depth) * 64;
+                let offset = step % (64 * depth);
                 let strip_width = (width - strip).min(64);
                 (
                     strip + offset % strip_width - radius,
-                    offset / strip_width - radius,
+                    offset / strip_width - depth_radius,
                 )
             }
             Pattern::Spiral | Pattern::Concentric => concentric_position(index),
@@ -225,14 +261,12 @@ impl Selection {
                 unreachable!("uses a separate iterator")
             }
         };
-        ChunkPos(
-            (self.center_x >> 4) + x as i32,
-            (self.center_z >> 4) + z as i32,
-        )
+        let (cx, cz) = self.center_chunk();
+        ChunkPos(cx + x as i32, cz + z as i32)
     }
 
     fn region_chunks_from(self, start: u64, total: u64) -> impl Iterator<Item = ChunkPos> {
-        let (cx, cz) = (self.center_x >> 4, self.center_z >> 4);
+        let (cx, cz) = self.center_chunk();
         let (rx, rz) = (cx >> 5, cz >> 5);
         let radius = self.radius_chunks();
         let (min_x, max_x, min_z, max_z) = (cx - radius, cx + radius, cz - radius, cz + radius);
@@ -330,32 +364,32 @@ impl Selection {
                 )
             }
         };
-        ChunkPos(
-            (self.center_x >> 4) + dx as i32,
-            (self.center_z >> 4) + dz as i32,
-        )
+        let (cx, cz) = self.center_chunk();
+        ChunkPos(cx + dx as i32, cz + dz as i32)
     }
 
-    /// Chunky's chunk-aligned shapes: a square is every chunk in the rings; a circle keeps
-    /// chunks whose center is within `(2 * radius_chunks + 1) * 8` blocks of the center chunk's.
     fn in_bounds(self, chunk: ChunkPos) -> bool {
-        chunk.0.abs_diff(self.center_x >> 4) <= self.radius_chunks() as u32
-            && chunk.1.abs_diff(self.center_z >> 4) <= self.radius_chunks() as u32
+        let (cx, cz) = self.center_chunk();
+        chunk.0.abs_diff(cx) <= self.radius_chunks() as u32
+            && chunk.1.abs_diff(cz) <= self.depth_chunks() as u32
     }
 
     fn contains(self, chunk: ChunkPos) -> bool {
-        if !self.in_bounds(chunk) {
-            return false;
-        }
-        match self.shape {
-            Shape::Square => true,
-            Shape::Circle => {
-                let dx = i64::from(chunk.0 - (self.center_x >> 4));
-                let dz = i64::from(chunk.1 - (self.center_z >> 4));
-                let diameter = 2 * i64::from(self.radius_chunks()) + 1;
-                4 * (dx * dx + dz * dz) <= diameter * diameter
-            }
-        }
+        let (cx, cz) = self.center_chunk();
+        let rx = self.radius_chunks();
+        let rz = if self.shape.uses_both_radii() {
+            self.depth_chunks()
+        } else {
+            rx
+        };
+        let dx = i64::from(chunk.0) - i64::from(cx);
+        let dz = i64::from(chunk.1) - i64::from(cz);
+        dx.abs() <= i64::from(rx)
+            && dz.abs() <= i64::from(rz)
+            && self.shape.contains(
+                dx as f64 / (f64::from(rx) + 0.5),
+                dz as f64 / (f64::from(rz) + 0.5),
+            )
     }
 
     fn total(self) -> u64 {
@@ -364,7 +398,12 @@ impl Selection {
         } else if self.pattern == Pattern::Legacy {
             self.count_through(self.radius_chunks())
         } else {
-            (2 * i64::from(self.radius_chunks()) + 1).pow(2) as u64
+            let depth = if self.pattern == Pattern::Loop || self.shape.uses_both_radii() {
+                self.depth_chunks()
+            } else {
+                self.radius_chunks()
+            };
+            ((2 * i64::from(self.radius_chunks()) + 1) * (2 * i64::from(depth) + 1)) as u64
         }
     }
 }
@@ -540,7 +579,10 @@ fn launch(
         checkpoint: Mutex::new(()),
         snapshot: OnceLock::new(),
         started: Instant::now(),
-        current: Mutex::new(ChunkPos(selection.center_x >> 4, selection.center_z >> 4)),
+        current: Mutex::new({
+            let (x, z) = selection.center_chunk();
+            ChunkPos(x, z)
+        }),
     });
     let worker = task.clone();
     if let Err(err) = thread::Builder::new().name("chunky".into()).spawn(move || {
@@ -597,6 +639,9 @@ fn legacy_task_file(world: &str) -> Option<PathBuf> {
 
 /// Chunky-style properties: the selection and how many chunks are done.
 fn task_text(s: Selection, done: u64) -> String {
+    let radius_z = s
+        .radius_z
+        .map_or_else(String::new, |z| format!("radius-z={z}\n"));
     let snapshot = s.snapshot.map_or_else(String::new, |snapshot| {
         format!(
             "snapshot={:016x}\nsnapshot-total={}\n",
@@ -607,7 +652,7 @@ fn task_text(s: Selection, done: u64) -> String {
         "center-x={}
 center-z={}
 radius={}
-shape={}
+{radius_z}shape={}
 order={}
 rate-limit={}
 chunks={done}
@@ -615,11 +660,7 @@ chunks={done}
         s.center_x,
         s.center_z,
         s.radius,
-        if s.shape == Shape::Square {
-            "square"
-        } else {
-            "circle"
-        },
+        s.shape.name(),
         s.pattern.checkpoint_name(),
         s.rate_limit
     )
@@ -631,8 +672,19 @@ fn parse_task(text: &str) -> Option<(Selection, u64)> {
             .filter_map(|line| line.trim().split_once('='))
             .find_map(|(name, value)| (name == key).then_some(value.trim()))
     };
-    let number = |key: &str| value(key)?.parse::<i32>().ok();
+    let number = |key: &str| bounded_number(value(key)?.parse().ok()?);
     let pattern = Pattern::from_checkpoint(value("order"))?;
+    let shape = Shape::parse(value("shape")?)?;
+    let radius_z = if value("radius-z").is_some() {
+        Some(number("radius-z").filter(|value| *value >= 0.0)?)
+    } else {
+        None
+    };
+    if pattern == Pattern::Legacy
+        && (radius_z.is_some() || !matches!(shape, Shape::Square | Shape::Circle))
+    {
+        return None;
+    }
     let snapshot = if pattern.is_list() {
         Some(Snapshot {
             id: u64::from_str_radix(value("snapshot")?, 16).ok()?,
@@ -643,14 +695,11 @@ fn parse_task(text: &str) -> Option<(Selection, u64)> {
     };
     let selection = Selection {
         snapshot,
-        center_x: number("center-x").filter(|value| (-MAX_RADIUS..=MAX_RADIUS).contains(value))?,
-        center_z: number("center-z").filter(|value| (-MAX_RADIUS..=MAX_RADIUS).contains(value))?,
-        radius: number("radius").filter(|r| (1..=MAX_RADIUS).contains(r))?,
-        shape: match value("shape")? {
-            "circle" => Shape::Circle,
-            "square" => Shape::Square,
-            _ => return None,
-        },
+        center_x: number("center-x")?,
+        center_z: number("center-z")?,
+        radius: number("radius").filter(|value| *value >= 0.0)?,
+        radius_z,
+        shape,
         pattern,
         rate_limit: value("rate-limit")
             .unwrap_or("0")
@@ -1033,8 +1082,8 @@ fn stopping() {
 
 const CENTER: u64 = 0;
 const RADIUS: u64 = 1;
-const SQUARE: u64 = 2;
-const CIRCLE: u64 = 3;
+const CORNERS: u64 = 2;
+const SELECTION: u64 = 3;
 const START: u64 = 4;
 const PAUSE: u64 = 5;
 const CONTINUE: u64 = 6;
@@ -1043,6 +1092,7 @@ const PROGRESS: u64 = 8;
 const LIMIT: u64 = 9;
 const PATTERN: u64 = 10;
 const CSV: u64 = PATTERN + 7;
+const SHAPE: u64 = 20;
 
 const fn lit(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
     Node {
@@ -1053,16 +1103,41 @@ const fn lit(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
     }
 }
 
-const fn int(parent: u32, name: &str, min: i32, tag: Option<u64>) -> Node<'_> {
-    Node {
-        parent: Some(parent),
-        name,
-        argument: Argument::Integer {
-            min,
-            max: MAX_RADIUS,
-        },
-        tag,
+fn words(nodes: &mut Vec<Node<'static>>, parent: u32, names: &[(&'static str, Option<u64>)]) {
+    let mut parent = parent;
+    for &(name, tag) in names {
+        let index = nodes.len() as u32;
+        nodes.push(Node {
+            parent: Some(parent),
+            name,
+            argument: Argument::Word,
+            tag,
+        });
+        parent = index;
     }
+}
+
+fn bounded_number(value: f64) -> Option<f64> {
+    (-MAX_RADIUS..=MAX_RADIUS).contains(&value).then_some(value)
+}
+
+fn measure(input: &str) -> Option<f64> {
+    let (number, factor) = match input.as_bytes().last()?.to_ascii_lowercase() {
+        b'c' => (&input[..input.len() - 1], 16.0),
+        b'r' => (&input[..input.len() - 1], 512.0),
+        b'k' => (&input[..input.len() - 1], 1000.0),
+        _ => (input, 1.0),
+    };
+    bounded_number(number.parse::<f64>().ok()? * factor)
+}
+
+fn radius_input(input: &str, previous: f64) -> Option<f64> {
+    let value = match input.as_bytes().first()? {
+        b'+' => previous + measure(&input[1..]).filter(|v| *v >= 0.0)?,
+        b'-' => previous - measure(&input[1..]).filter(|v| *v >= 0.0)?,
+        _ => measure(input)?,
+    };
+    bounded_number(value).filter(|v| *v >= 0.0)
 }
 
 struct Interfaces {
@@ -1093,22 +1168,19 @@ impl Mod for Chunky {
         let api = self.0.get().ok_or(RegistrationError::InvalidDefinition)?;
         api.lifecycle.on_stopping(registry, stopping)?;
         let mut nodes = vec![
-            lit(None, "center", None),
-            int(0, "x", -MAX_RADIUS, None),
-            int(1, "z", -MAX_RADIUS, Some(CENTER)),
+            lit(None, "center", Some(CENTER)),
             lit(None, "radius", None),
-            int(3, "radius", 1, Some(RADIUS)),
+            lit(None, "corners", None),
+            lit(None, "selection", Some(SELECTION)),
             lit(None, "shape", None),
-            lit(Some(5), "square", Some(SQUARE)),
-            lit(Some(5), "circle", Some(CIRCLE)),
+            lit(None, "limit", None),
             lit(None, "start", Some(START)),
             lit(None, "pause", Some(PAUSE)),
             lit(None, "continue", Some(CONTINUE)),
             lit(None, "cancel", Some(CANCEL)),
             lit(None, "progress", Some(PROGRESS)),
-            lit(None, "limit", None),
             Node {
-                parent: Some(13),
+                parent: Some(5),
                 name: "rate",
                 argument: Argument::Integer {
                     min: i32::MIN,
@@ -1117,6 +1189,21 @@ impl Mod for Chunky {
                 tag: Some(LIMIT),
             },
         ];
+        words(&mut nodes, 0, &[("x", None), ("z", Some(CENTER))]);
+        words(&mut nodes, 1, &[("x", Some(RADIUS)), ("z", Some(RADIUS))]);
+        words(
+            &mut nodes,
+            2,
+            &[
+                ("x1", None),
+                ("z1", None),
+                ("x2", None),
+                ("z2", Some(CORNERS)),
+            ],
+        );
+        for (index, &(name, _)) in Shape::NAMES.iter().enumerate() {
+            nodes.push(lit(Some(4), name, Some(SHAPE + index as u64)));
+        }
         let pattern_node = nodes.len() as u32;
         nodes.push(lit(None, "pattern", None));
         for (index, (name, _)) in Pattern::COMMANDS.iter().enumerate() {
@@ -1152,10 +1239,20 @@ impl Mod for Chunky {
         };
         let (message, result) = match tag {
             CENTER => {
-                let (Some(x), Some(z)) = (
-                    api.commands.integer(&command, "x"),
-                    api.commands.integer(&command, "z"),
-                ) else {
+                let target = match (
+                    api.commands.string(&command, "x"),
+                    api.commands.string(&command, "z"),
+                ) {
+                    (Some(x), Some(z)) => measure(&x).zip(measure(&z)),
+                    (None, None) => command.player.as_ref().and_then(|player| {
+                        let pos = player.position();
+                        bounded_number(pos.x).zip(bounded_number(pos.z))
+                    }),
+                    _ => None,
+                };
+                let Some((x, z)) = target else {
+                    api.commands
+                        .feedback(&command, "[Chunky] Enter two valid center coordinates.");
                     return 0;
                 };
                 (
@@ -1167,19 +1264,56 @@ impl Mod for Chunky {
                 )
             }
             RADIUS => {
-                let Some(radius) = api.commands.integer(&command, "radius") else {
+                let mut selections = lock(&SELECTIONS);
+                let s = &mut selections.entry(name.to_owned()).or_default().selection;
+                let radii = api.commands.string(&command, "x").and_then(|x| {
+                    let x = radius_input(&x, s.radius)?;
+                    let z = match api.commands.string(&command, "z") {
+                        Some(z) => radius_input(&z, s.radius_z())?,
+                        None => x,
+                    };
+                    Some((x, z))
+                });
+                let Some((x, z)) = radii else {
+                    api.commands.feedback(
+                        &command,
+                        "[Chunky] Enter a valid nonnegative radius for each axis.",
+                    );
                     return 0;
                 };
-                (update_selection(name, |s| s.radius = radius), 1)
+                s.set_radii(x, z);
+                (describe_selection(name, *s), 1)
             }
-            SQUARE | CIRCLE => (
-                update_selection(name, |s| {
-                    s.shape = if tag == SQUARE {
-                        Shape::Square
-                    } else {
-                        Shape::Circle
-                    };
-                }),
+            CORNERS => {
+                let values = ["x1", "z1", "x2", "z2"].map(|arg| {
+                    api.commands
+                        .string(&command, arg)
+                        .and_then(|value| measure(&value))
+                });
+                let [Some(x1), Some(z1), Some(x2), Some(z2)] = values else {
+                    api.commands
+                        .feedback(&command, "[Chunky] Enter four valid corner coordinates.");
+                    return 0;
+                };
+                (
+                    update_selection(name, |s| {
+                        s.center_x = (x1 + x2) / 2.0;
+                        s.center_z = (z1 + z2) / 2.0;
+                        s.shape = Shape::Square;
+                        s.set_radii((x1 - x2).abs() / 2.0, (z1 - z2).abs() / 2.0);
+                    }),
+                    1,
+                )
+            }
+            SELECTION => (
+                describe_selection(
+                    name,
+                    lock(&SELECTIONS)
+                        .get(name)
+                        .cloned()
+                        .unwrap_or_default()
+                        .selection,
+                ),
                 1,
             ),
             LIMIT => {
@@ -1206,7 +1340,8 @@ impl Mod for Chunky {
             }
             START => {
                 let configured = lock(&SELECTIONS).get(name).cloned().unwrap_or_default();
-                let selection = configured.selection;
+                let mut selection = configured.selection;
+                selection.pattern = selection.effective_pattern();
                 if launch(api.chunks, name, selection, 0, configured.csv_name) {
                     (
                         format!(
@@ -1220,6 +1355,12 @@ impl Mod for Chunky {
                 }
             }
             PAUSE | CONTINUE | CANCEL | PROGRESS => task_command(api.chunks, name, tag),
+            tag if tag >= SHAPE => {
+                let Some(&(_, shape)) = Shape::NAMES.get((tag - SHAPE) as usize) else {
+                    return 0;
+                };
+                (update_selection(name, |s| s.shape = shape), 1)
+            }
             _ => {
                 let Some(&(label, pattern)) = tag
                     .checked_sub(PATTERN)
@@ -1259,16 +1400,19 @@ fn update_selection(name: &str, change: impl FnOnce(&mut Selection)) -> String {
     let mut selections = lock(&SELECTIONS);
     let s = &mut selections.entry(name.to_owned()).or_default().selection;
     change(s);
+    describe_selection(name, *s)
+}
+
+fn describe_selection(name: &str, s: Selection) -> String {
+    let radius = match s.radius_z {
+        Some(z) => format!("{}, {z}", s.radius),
+        None => s.radius.to_string(),
+    };
     format!(
-        "[Chunky] {name}: center {}, {}, radius {}, {}",
+        "[Chunky] {name}: center {}, {}, radius {radius}, {}",
         s.center_x,
         s.center_z,
-        s.radius,
-        if s.shape == Shape::Square {
-            "square"
-        } else {
-            "circle"
-        }
+        s.shape.name(),
     )
 }
 
@@ -1378,7 +1522,7 @@ mod tests {
     #[test]
     fn alternate_patterns_follow_release_order_and_resume_the_exact_suffix() {
         let selection = Selection {
-            radius: 16,
+            radius: 16.0,
             ..Selection::default()
         };
         for (pattern, expected) in [
@@ -1476,9 +1620,9 @@ mod tests {
     #[test]
     fn region_pattern_seeks_across_full_and_partial_regions() {
         let selection = Selection {
-            center_x: -16,
-            center_z: 224,
-            radius: 800,
+            center_x: -16.0,
+            center_z: 224.0,
+            radius: 800.0,
             pattern: Pattern::Region,
             ..Selection::default()
         };
@@ -1528,7 +1672,7 @@ mod tests {
 
     #[test]
     fn circle_totals_match_the_selected_chunks() {
-        for radius in [1, 17, 100, 500] {
+        for radius in [1.0, 17.0, 100.0, 500.0] {
             let selection = Selection {
                 radius,
                 shape: Shape::Circle,
@@ -1544,7 +1688,7 @@ mod tests {
 
     #[test]
     fn release_ring_order_and_resume_cover_exact_bounding_square() {
-        for radius in [32, 512, 1552] {
+        for radius in [32.0, 512.0, 1552.0] {
             let selection = Selection {
                 radius,
                 ..Selection::default()
@@ -1583,7 +1727,7 @@ mod tests {
     #[test]
     fn release_circle_counts_skipped_positions_but_generates_only_shape() {
         let selection = Selection {
-            radius: 32,
+            radius: 32.0,
             shape: Shape::Circle,
             ..Selection::default()
         };
@@ -1600,9 +1744,9 @@ mod tests {
     #[test]
     fn rings_cover_the_square_once() {
         let selection = Selection {
-            center_x: 40,
-            center_z: -100,
-            radius: 100,
+            center_x: 40.0,
+            center_z: -100.0,
+            radius: 100.0,
             shape: Shape::Square,
             pattern: Pattern::Legacy,
             ..Selection::default()
@@ -1623,14 +1767,14 @@ mod tests {
     fn resumed_iterator_matches_the_exact_suffix_for_both_shapes() {
         for shape in [Shape::Square, Shape::Circle] {
             let selection = Selection {
-                center_x: -40,
-                center_z: 56,
-                radius: 100,
+                center_x: -40.0,
+                center_z: 56.0,
+                radius: 100.0,
                 shape,
                 pattern: Pattern::Legacy,
                 ..Selection::default()
             };
-            let (cx, cz) = (selection.center_x >> 4, selection.center_z >> 4);
+            let (cx, cz) = selection.center_chunk();
             let reference = (0..=selection.radius_chunks())
                 .flat_map(|ring| ring_chunks(cx, cz, ring))
                 .filter(|chunk| selection.contains(*chunk))
@@ -1653,9 +1797,9 @@ mod tests {
     #[test]
     fn task_checkpoint_round_trips_and_accepts_legacy_whitespace() {
         let selection = Selection {
-            center_x: -40,
-            center_z: 56,
-            radius: 100,
+            center_x: -40.0,
+            center_z: 56.0,
+            radius: 100.0,
             shape: Shape::Circle,
             pattern: Pattern::Ring,
             rate_limit: 0,
@@ -1698,7 +1842,7 @@ mod tests {
     #[test]
     fn task_checkpoint_rejects_unknown_shapes_invalid_centers_and_excess_progress() {
         let text = task_text(Selection::default(), 0);
-        assert!(parse_task(&text.replace("shape=square", "shape=hexagon")).is_none());
+        assert!(parse_task(&text.replace("shape=square", "shape=unknown")).is_none());
         assert!(parse_task(&text.replace("center-x=0", "center-x=30000000")).is_none());
         assert!(parse_task(&text.replace("chunks=0", "chunks=99999")).is_none());
     }
@@ -1723,4 +1867,47 @@ mod tests {
         assert_eq!(completed_prefix(&BTreeMap::new(), 9, 4), 4);
         assert_eq!(completed_prefix(&BTreeMap::new(), 9, u64::MAX), 9);
     }
+}
+#[test]
+fn asymmetric_selection_restores_strip_coordinates_at_every_prefix() {
+    let mut selection = Selection::default();
+    selection.set_radii(16.0, 32.5);
+    assert_eq!(selection.shape, Shape::Rectangle);
+    selection.pattern = selection.effective_pattern();
+    assert_eq!(selection.pattern, Pattern::Strip);
+    let all: Vec<_> = selection.chunks_from(0, selection.total()).collect();
+    assert_eq!(all.len(), 21);
+    assert_eq!(all[0], ChunkPos(-1, -3));
+    assert_eq!(all[20], ChunkPos(1, 3));
+    for (index, tail) in (0..all.len()).map(|index| (index, &all[index..])) {
+        let (restored, done) = parse_task(&task_text(selection, index as u64)).unwrap();
+        assert_eq!(restored.radius_z(), 32.5);
+        assert!(
+            restored
+                .chunks_from(done, restored.total())
+                .eq(tail.iter().copied())
+        );
+    }
+}
+
+#[test]
+fn release_shapes_clip_chunk_centers_and_radius_supports_units() {
+    let mut selection = Selection {
+        radius: 32.0,
+        ..Selection::default()
+    };
+    for &(name, shape) in &Shape::NAMES {
+        assert_eq!(Shape::parse(name), Some(shape));
+        selection.shape = shape;
+        assert!(selection.contains(ChunkPos(0, 0)));
+        assert!(!selection.contains(ChunkPos(3, 0)));
+        assert_eq!(
+            selection.contains(ChunkPos(2, 2)),
+            matches!(shape, Shape::Square | Shape::Rectangle | Shape::Triangle)
+        );
+    }
+    assert_eq!(measure("-1.25c"), Some(-20.0));
+    assert_eq!(radius_input("+0.5r", 32.0), Some(288.0));
+    assert_eq!(radius_input("-1k", 32.0), None);
+    assert_eq!(measure("NaN"), None);
 }

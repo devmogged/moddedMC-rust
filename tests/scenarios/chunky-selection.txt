@@ -1,0 +1,18 @@
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+cmd chunky corners -1c -2c 1c 2c
+await 5 center 0, 0, radius 16, 32, rectangle
+cmd chunky radius +0.5c -0.5c
+await 5 center 0, 0, radius 24, square
+cmd chunky center -1.25c 0.5r
+await 5 center -20, 256, radius 24, square
+cmd chunky radius 2c 3c
+cmd chunky shape ellipse
+cmd chunky selection
+await 5 center -20, 256, radius 32, 48, ellipse
+cmd chunky start
+await 10 Task started for minecraft:overworld
+await 45 Task finished for minecraft:overworld. Processed: 35 chunks
+reject (?i)panicked
+stop

@@ -180,11 +180,12 @@ fn scan_world(
     let mut partial = Vec::new();
     let mut ordered = Vec::new();
     let selection = task.selection;
-    let rx = selection.center_x >> 9;
-    let rz = selection.center_z >> 9;
-    let radius = (selection.radius + 511) >> 9;
+    let (cx, cz) = selection.center_chunk();
+    let (rx, rz) = (cx >> 5, cz >> 5);
+    let radius_x = (selection.radius_chunks() + 31) / 32;
+    let radius_z = (selection.depth_chunks() + 31) / 32;
     for (x, z) in regions {
-        if x.abs_diff(rx) > radius as u32 || z.abs_diff(rz) > radius as u32 {
+        if x.abs_diff(rx) > radius_x as u32 || z.abs_diff(rz) > radius_z as u32 {
             continue;
         }
         if stopped() {

@@ -1,7 +1,7 @@
 # Chunky — native world pregeneration port
 
 This crate ports the core task workflow of [**Chunky 1.5.66**](https://modrinth.com/mod/chunky)
-to the native modding API. It keeps the square and circle selections, default 64-chunk-wide ring
+to the native modding API. It keeps the release's built-in selection shapes, default 64-chunk-wide ring
 ordering, per-dimension task ownership, bounded asynchronous generation,
 progress reporting, pause, continue, cancel and restart recovery.
 
@@ -14,7 +14,7 @@ Each in-flight request holds a non-ticking chunk lease until its completion
 callback, including interrupted requests. Pause and cancellation drain accepted
 requests and release their leases; tickets are never persisted.
 
-Each task checkpoint stores its center, radius, shape and completed prefix.
+Each task checkpoint stores its center, radii, shape and completed prefix.
 The worker checkpoints only the contiguous prefix before its lowest in-flight
 chunk, so out-of-order completions cannot advance the saved cursor past missing
 work. New tasks seek directly to the release iterator's position, counting skipped
@@ -56,6 +56,15 @@ terrain. It skips partial chunks connected to the ungenerated exterior and
 exports its selection to a CSV in `config/port-chunky/data/`. Vanilla
 dimensions use names such as `overworld.csv`. Datapack dimension IDs are
 hex-encoded so names remain distinct and safe as filenames.
+
+`/chunky center` uses the player's current position. Explicit centers and
+radii accept decimals and the `c` (chunk), `r` (region) and `k` (thousand)
+suffixes. Radius arguments also accept relative `+` and `-` adjustments.
+Use `/chunky radius <x> [z]` for separate axes or `/chunky corners <x1> <z1>
+<x2> <z2>` to select a square or rectangle from opposing points.
+`/chunky selection` reports the active selection. Rectangle and ellipse
+tasks use the release's strip order by default, with separate depth and
+width, or their selected loop or world pattern.
 
 `/chunky pattern csv <name>` reads `config/port-chunky/data/<name>.csv`, falling
 back to `config/port-chunky/<name>.csv`. Use one chunk X,Z pair per line.
