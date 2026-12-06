@@ -2,7 +2,9 @@
 use super::*;
 use fastnbt::Value;
 use moddedmc_api::{
-    interaction::UseMob, native_entity::PayloadEdit, player_transactions::SlotEdit,
+    interaction::{UseMob, UseResult},
+    native_entity::PayloadEdit,
+    player_transactions::SlotEdit,
 };
 
 struct PendingUse {
@@ -67,17 +69,16 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
             {
                 return false;
             }
-            runtime.apis.actor_transactions.compare(
+            runtime.apis.held_actor_transaction.compare(
                 world,
                 actor.entity,
                 actor.uuid,
-                Some(player),
+                player,
                 &edits,
-                Some(PayloadEdit {
+                PayloadEdit {
                     expected: &action.expected,
                     replacement: &action.replacement,
-                }),
-                &[],
+                },
             )
         })
         .unwrap_or(false);

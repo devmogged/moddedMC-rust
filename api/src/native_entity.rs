@@ -621,6 +621,57 @@ pub struct PayloadEdit<'a> {
 #[derive(Clone, Copy)]
 pub struct ActorPublication(&'static abi::ActorTransactionV3);
 
+#[derive(Clone, Copy)]
+pub struct ActorPlayerTransaction(&'static abi::ActorTransactionV3Player);
+
+pub fn require_actor_player_transaction() -> Result<ActorPlayerTransaction, InterfaceUnavailable> {
+    // SAFETY: this requires the complete appended v3 table.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 3) }.map(ActorPlayerTransaction)
+}
+
+impl ActorPlayerTransaction {
+    /// Replace the exact actor payload and exact physical player slots in one
+    /// durable decision. Call outside staged hand or managed menu callbacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: PayloadEdit<'_>,
+    ) -> bool {
+        if !(1..=41).contains(&slots.len()) {
+            return false;
+        }
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let slots: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        // SAFETY: the world, actors, slot images and payload are borrowed through the call.
+        unsafe {
+            (self.0.compare_player)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                player.raw(),
+                slots.as_ptr(),
+                slots.len(),
+                &raw const payload,
+            )
+        }
+    }
+}
+
 pub fn require_actor_publication() -> Result<ActorPublication, InterfaceUnavailable> {
     // SAFETY: this is the published v3 actor transaction table.
     unsafe { require_interface(abi::ACTOR_TRANSACTION, 3) }.map(ActorPublication)

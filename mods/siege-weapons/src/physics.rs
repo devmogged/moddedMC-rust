@@ -762,58 +762,6 @@ impl Machine {
         Vec::new()
     }
 
-    /// Resolve a firing transition against the host's individual spawn results.
-    /// A cluster is one loaded item, so any accepted pellet spends the round.
-    pub fn emit_shots(
-        &mut self,
-        shots: Vec<Shot>,
-        spent_state_saved: bool,
-        mut spawn: impl FnMut(Shot) -> bool,
-    ) -> usize {
-        let Some(ammunition) = shots.first().map(|shot| shot.ammunition) else {
-            return 0;
-        };
-        let mut accepted = 0;
-        if spent_state_saved {
-            for shot in shots {
-                if spawn(shot) {
-                    accepted += 1;
-                }
-            }
-        }
-        if accepted == 0 {
-            // Restore a drawn, loaded round rather than replaying a spent
-            // firing animation or refunding an item into the player's inventory.
-            match &mut self.weapon {
-                Weapon::Catapult {
-                    phase,
-                    angle,
-                    ammunition: slot,
-                    loading_ticks,
-                    ..
-                } => {
-                    *phase = CatapultPhase::ProjectileLoaded;
-                    *angle = -0.65;
-                    *slot = Some(ammunition);
-                    *loading_ticks = 0;
-                }
-                Weapon::Ballista {
-                    phase,
-                    ammunition: slot,
-                    loading_ticks,
-                } => {
-                    *phase = BallistaPhase::ProjectileLoaded;
-                    *slot = Some(ammunition);
-                    *loading_ticks = 0;
-                }
-            }
-            self.cooldown = 0;
-            // Supersede the already published spent revision.
-            self.revision = self.revision.saturating_add(1);
-        }
-        accepted
-    }
-
     pub fn set_aim(&mut self, yaw: f32, pitch: f32) -> bool {
         if !yaw.is_finite() || !pitch.is_finite() {
             return false;
@@ -1618,72 +1566,6 @@ mod tests {
                 .iter()
                 .all(|shot| shot.velocity.iter().all(|v| v.is_finite()))
         );
-    }
-
-    #[test]
-    fn rejected_launch_retains_round_and_partial_cluster_spends_it() {
-        for ammunition in [
-            Ammunition::BallistaBolt,
-            Ammunition::Cobble,
-            Ammunition::Cluster,
-            Ammunition::FirePot,
-            Ammunition::ExplosivePot,
-        ] {
-            let kind = if ammunition == Ammunition::BallistaBolt {
-                WeaponKind::Ballista
-            } else {
-                WeaponKind::Catapult
-            };
-            let mut machine = Machine::new(kind, OWNER, 0.0).unwrap();
-            assert!(machine.load_ammunition(ammunition));
-            let fire = |machine: &mut Machine| {
-                (0..7)
-                    .map(|_| machine.tick(true, [0.0, 3.75, 0.0], OWNER))
-                    .find(|shots| !shots.is_empty())
-                    .expect("loaded weapon fires")
-            };
-            let shots = fire(&mut machine);
-            let spent_revision = machine.revision;
-            let mut attempted = 0;
-            assert_eq!(
-                machine.emit_shots(shots, true, |_| {
-                    attempted += 1;
-                    false
-                }),
-                0
-            );
-            assert_eq!(attempted, ammunition.pellets());
-            assert!(machine.revision > spent_revision);
-            assert_eq!(machine.cooldown, 0);
-            assert!(!machine.ready_for_ammunition());
-            machine = Machine::decode(&machine.encode().unwrap()).unwrap();
-            assert!(!machine.load_ammunition(ammunition));
-            assert!(machine.tick(false, [0.0; 3], OWNER).is_empty());
-            let shots = fire(&mut machine);
-            assert_eq!(
-                machine.emit_shots(shots, false, |_| panic!("unpublished launch")),
-                0
-            );
-            assert_eq!(machine.cooldown, 0);
-            machine = Machine::decode(&machine.encode().unwrap()).unwrap();
-            let shots = fire(&mut machine);
-            let spent_revision = machine.revision;
-            attempted = 0;
-            assert_eq!(
-                machine.emit_shots(shots, true, |shot| {
-                    attempted += 1;
-                    assert_eq!(shot.ammunition, ammunition);
-                    usize::from(shot.pellet_index) + 1 == ammunition.pellets()
-                }),
-                1
-            );
-            assert_eq!(attempted, ammunition.pellets());
-            assert_eq!(machine.revision, spent_revision);
-            assert!(machine.cooldown > 0);
-            machine = Machine::decode(&machine.encode().unwrap()).unwrap();
-            assert!(!machine.load_ammunition(ammunition));
-            assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
-        }
     }
 
     #[test]

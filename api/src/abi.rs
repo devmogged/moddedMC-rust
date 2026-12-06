@@ -5320,6 +5320,21 @@ pub struct ActorTransactionV3 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct ActorTransactionV3Player {
+    pub base: ActorTransactionV3,
+    /// Journal exact player slot edits and the replacement actor payload.
+    pub compare_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const ActorPayloadEdit,
+    ) -> bool,
+}
+
 #[test]
 fn actor_transaction_v3_layout() {
     assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
@@ -5330,6 +5345,10 @@ fn actor_transaction_v3_layout() {
     assert_eq!(
         size_of::<ActorTransactionV3>(),
         size_of::<ActorTransactionV2>() + size_of::<usize>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(ActorTransactionV3Player, compare_player),
+        size_of::<ActorTransactionV3>()
     );
 }
 

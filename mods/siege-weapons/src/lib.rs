@@ -29,14 +29,15 @@ use moddedmc_api::{
     fluid_world::{self, FluidGeometry},
     interaction::{
         self, Interaction, InteractionExtension, ItemUse, ItemUsePhase, ItemUseResult, Stack,
+        UseOnBlock, UseResult,
     },
     inventory_menu::{self, Managed, MenuKind},
     items::{self, Item, Items},
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{
-        self, ActorKind, ActorPublication, Actors, Event, Phase, Spawn, StagedActorDebit,
-        Transactions,
+        self, ActorKind, ActorPlayerTransaction, ActorPublication, Actors, Event, Phase, Spawn,
+        StagedActorDebit, Transactions,
     },
     player_transactions::{self, ArchiveTransfers},
     projectile_world::{self, NamedProjectiles, ProjectileFactory},
@@ -87,6 +88,7 @@ struct Apis {
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     actor_publication: ActorPublication,
+    held_actor_transaction: ActorPlayerTransaction,
     staged_placement: StagedActorDebit,
     displays: BlockDisplays,
     saved: SavedData,
@@ -248,6 +250,7 @@ impl Mod for SiegeWeapons {
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
             actor_publication: native_entity::require_actor_publication()?,
+            held_actor_transaction: native_entity::require_actor_player_transaction()?,
             staged_placement: native_entity::require_staged_actor_debit()?,
             displays,
             saved,
@@ -398,6 +401,7 @@ impl Mod for SiegeWeapons {
 
         apis.interaction.on_use_block(registry, siege_table::used)?;
         apis.content.on_tick(registry, tick_content)?;
+        apis.interaction.on_use_on_block(registry, place_weapon)?;
         apis.interaction.on_item_use(registry, use_siege_item)?;
         apis.interaction
             .on_block_item_placed(registry, siege_table::placed)?;
@@ -672,28 +676,12 @@ fn on_actor(event: Event<'_>) -> bool {
                             }
                         );
                         let draw_finished = !was_ready && machine.ready_for_ammunition();
-                        let mut record = MachineRecord {
+                        let record = MachineRecord {
                             dimension,
                             position,
                             machine,
                         };
-                        // The durable publication interface accepts root actors
-                        // without serialized passengers. Player passengers are
-                        // saved separately; a mounted NPC still needs the
-                        // existing live-only path until the host supports it.
-                        let npc_driver = !shots.is_empty()
-                            && driver.is_some_and(|id| {
-                                runtime
-                                    .apis
-                                    .entities
-                                    .with_entity(event.world, id, |rider| {
-                                        rider
-                                            .view()
-                                            .is_some_and(|view| view.kind & ENTITY_PLAYER == 0)
-                                    })
-                                    .unwrap_or(false)
-                            });
-                        if !shots.is_empty() && !npc_driver {
+                        if !shots.is_empty() {
                             if publish_launch(
                                 runtime,
                                 event.world,
@@ -726,9 +714,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             event.world,
                             key.clone(),
                             record.clone(),
-                            record.machine.revision != previous_revision
-                                || position_changed
-                                || !shots.is_empty(),
+                            record.machine.revision != previous_revision || position_changed,
                         );
                         let actor_saved = encode_actor(&ActorData::Machine(record.machine.clone()))
                             .is_some_and(|data| event.actor.set_data(&data));
@@ -744,58 +730,6 @@ fn on_actor(event: Event<'_>) -> bool {
                         if catapult_release && index_saved && actor_saved {
                             let (sound, volume) = audio::shot(WeaponKind::Catapult);
                             play_sound(runtime, event.world, position, sound, volume);
-                        }
-                        if !shots.is_empty() {
-                            let count = shots.len();
-                            // Publish consumption before spawning anything. A
-                            // failed publication must not produce projectiles.
-                            let accepted = record.machine.emit_shots(
-                                shots,
-                                index_saved && actor_saved,
-                                |shot| {
-                                    spawn_projectile(runtime, event.world, shot, event.actor.uuid)
-                                },
-                            );
-                            if accepted == 0 {
-                                let restored_index = cache_machine(
-                                    runtime,
-                                    event.world,
-                                    key.clone(),
-                                    record.clone(),
-                                    true,
-                                );
-                                let restored_actor =
-                                    encode_actor(&ActorData::Machine(record.machine.clone()))
-                                        .is_some_and(|data| event.actor.set_data(&data));
-                                if !restored_index || !restored_actor {
-                                    moddedmc_api::warn(
-                                        "siegeweapons: failed to publish restored loaded round",
-                                    );
-                                }
-                                if let Some(driver) = driver {
-                                    let _ = runtime.apis.entities.with_entity(
-                                        event.world,
-                                        driver,
-                                        |rider| {
-                                            runtime.apis.mobs.message(
-                                                rider,
-                                                "Shot rejected; ammunition remains loaded.",
-                                                true,
-                                            )
-                                        },
-                                    );
-                                }
-                            } else {
-                                if record.machine.kind() == WeaponKind::Ballista {
-                                    let (sound, volume) = audio::shot(WeaponKind::Ballista);
-                                    play_sound(runtime, event.world, position, sound, volume);
-                                }
-                                if accepted < count {
-                                    moddedmc_api::warn(
-                                        "siegeweapons: partial cluster launch; round spent",
-                                    );
-                                }
-                            }
                         }
                         if draw_finished && let Some(driver) = driver {
                             let _ =
@@ -980,6 +914,52 @@ fn on_actor(event: Event<'_>) -> bool {
             true
         }
     }
+}
+
+fn place_weapon(ctx: &mut UseOnBlock<'_>) -> UseResult {
+    if !matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | TRANSPORT_CART_ITEM | SMALL_HORSE_CART_ITEM
+    ) {
+        return UseResult::Pass;
+    }
+    let Some(runtime) = RUNTIME.get().copied() else {
+        return UseResult::Fail;
+    };
+    let Some(player) = ctx.player else {
+        return UseResult::Fail;
+    };
+    let Some((mut hit, _)) = placement_position(ctx.position, ctx.hit) else {
+        return UseResult::Fail;
+    };
+    if matches!(
+        ctx.item,
+        CATAPULT_ITEM | BALLISTA_ITEM | SMALL_HORSE_CART_ITEM
+    ) && let Some(mut eye) = player.view().map(|view| view.position)
+        && let Some(height) = player.eye_height()
+    {
+        eye[1] += height;
+        hit = nearest_fluid(runtime, ctx.world, eye, hit).unwrap_or(hit);
+    }
+    if !place_vehicle(runtime, ctx.world, player, ctx.item, &mut ctx.stack, hit) {
+        return UseResult::Fail;
+    }
+    ctx.action_bar("Siege vehicle placed. Right-click it to mount or attach a horse.");
+    UseResult::Consume
+}
+
+/// The release uses the ray's actual block hit, offset one block upward,
+/// rather than the center of the clicked block or the selected face.
+fn placement_position(block: Pos, local: [f32; 3]) -> Option<([f64; 3], [f64; 3])> {
+    if !local.iter().all(|v| (0.0..=1.0).contains(v)) {
+        return None;
+    }
+    let hit = [
+        f64::from(block.x) + f64::from(local[0]),
+        f64::from(block.y) + f64::from(local[1]),
+        f64::from(block.z) + f64::from(local[2]),
+    ];
+    Some((hit, [hit[0], hit[1] + 1.0, hit[2]]))
 }
 
 fn nearest_fluid(
@@ -2281,9 +2261,7 @@ fn block_impact_effects(
     if fire {
         ignite(projectile.fire_radius);
     }
-    // shortcut: the native MOB operation rejects zero power, unlike the
-    // upstream explosion invocation; retain the no-blast behavior at zero.
-    if projectile.blast_power > 0.0 {
+    if projectile.ammunition != Ammunition::Cluster {
         explode(
             previous,
             projectile.blast_power,
@@ -2626,19 +2604,6 @@ fn publish_machine_index(
     true
 }
 
-fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8; 16]) -> bool {
-    let Some(projectile) = prepare_projectile(shot, parent, config::get()) else {
-        return false;
-    };
-    runtime.apis.projectiles.spawn(
-        world,
-        projectile.shot.ammunition.projectile_id(),
-        projectile.uuid,
-        projectile.shot.origin,
-        &projectile.data,
-    )
-}
-
 fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, MachineRecord> {
     let Some(bytes) = runtime.apis.saved.read(&world, runtime.machine_index) else {
         return BTreeMap::new();
@@ -2970,6 +2935,7 @@ mod tests {
             (Ammunition::FirePot, 1.5, true),
             (Ammunition::ExplosivePot, 3.5, false),
             (Ammunition::Cobble, 2.5, false),
+            (Ammunition::Cobble, 0.0, false),
             (Ammunition::Cluster, 0.0, false),
         ] {
             let mut projectile = Projectile::new(Shot {
@@ -2983,6 +2949,7 @@ mod tests {
             })
             .unwrap();
             projectile.source_machine = Some(launcher);
+            projectile.blast_power = power;
             assert!(projectile.advance(false));
             assert_ne!(projectile.position, origin);
             for (wet, expected_power) in [(true, power), (false, power), (false, power / 2.0)] {
@@ -3006,7 +2973,7 @@ mod tests {
                 };
                 assert_eq!(
                     blast.get(),
-                    (!wet && expected_power > 0.0).then_some((
+                    (!wet && ammunition != Ammunition::Cluster).then_some((
                         origin,
                         expected_power,
                         fire,
@@ -3018,6 +2985,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn placement_uses_exact_hit_and_vertical_offset_for_any_face() {
+        let block = Pos { x: -2, y: 63, z: 7 };
+        assert_eq!(
+            placement_position(block, [0.25, 1.0, 0.75]),
+            Some(([-1.75, 64.0, 7.75], [-1.75, 65.0, 7.75]))
+        );
+        assert_eq!(
+            placement_position(block, [0.0, 0.5, 0.25]),
+            Some(([-2.0, 63.5, 7.25], [-2.0, 64.5, 7.25]))
+        );
+        assert_eq!(placement_position(block, [f32::NAN, 0.0, 0.0]), None);
     }
 
     #[test]

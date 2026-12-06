@@ -1652,8 +1652,14 @@ impl ItemBehaviour for ItemUse {
             yaw,
             pitch,
         };
-        let (result, committed) =
-            with_item_hands(player, hand, selected, &mut stack, None, |stack, _| {
+        let (result, committed) = with_item_hands(
+            player,
+            hand,
+            selected,
+            &mut stack,
+            None,
+            false,
+            |stack, _| {
                 // SAFETY: the local stack and borrowed world, player and context outlive this call.
                 unsafe {
                     callback(
@@ -1663,7 +1669,8 @@ impl ItemBehaviour for ItemUse {
                         &raw const context,
                     )
                 }
-            });
+            },
+        );
         if !committed && matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
             inventory.set_stack_in_hand(hand, stack);
         }
@@ -1784,6 +1791,7 @@ impl ItemBehaviour for ItemUse {
             selected,
             &mut held,
             Some(&mut other),
+            false,
             |held, other| {
                 // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
                 unsafe {
@@ -1887,10 +1895,11 @@ impl ItemBehaviour for ItemUse {
             cursor_pos,
             callback.into_iter(),
             true,
+            None,
         )
     }
 
-    fn use_on_block(
+    fn use_on_block_in_hand(
         &self,
         item: &mut ItemStack,
         player: &Player,
@@ -1899,9 +1908,19 @@ impl ItemBehaviour for ItemUse {
         cursor_pos: Vector3<f32>,
         _block: &Block,
         _server: &Server,
+        hand_slot: (Hand, usize),
     ) -> BlockActionResult {
         let callbacks = use_on_block_callbacks(item.item.id);
-        dispatch_use_on_block(item, player, location, face, cursor_pos, callbacks, false)
+        dispatch_use_on_block(
+            item,
+            player,
+            location,
+            face,
+            cursor_pos,
+            callbacks,
+            false,
+            Some(hand_slot),
+        )
     }
 
     fn modify_melee_damage(
@@ -1930,6 +1949,7 @@ impl ItemBehaviour for ItemUse {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn dispatch_use_on_block(
     item: &mut ItemStack,
     player: &Player,
@@ -1938,6 +1958,7 @@ fn dispatch_use_on_block(
     cursor_pos: Vector3<f32>,
     callbacks: impl Iterator<Item = abi::UseOnBlockFn>,
     pre_use: bool,
+    hand_slot: Option<(Hand, usize)>,
 ) -> BlockActionResult {
     let mut callbacks = callbacks.peekable();
     if callbacks.peek().is_none() {
@@ -1962,15 +1983,29 @@ fn dispatch_use_on_block(
     };
     let entity: &dyn EntityBase = player;
     for callback in callbacks {
-        let _guard = BorrowedHandGuard::item_on_block(player);
-        // SAFETY: the world, player, stack and context outlive this synchronous callback.
-        let result = unsafe {
-            callback(
-                ptr::from_ref(world.as_ref()).cast(),
-                ptr::from_ref(&entity).cast(),
-                ptr::from_mut(item).cast(),
-                &raw const context,
-            )
+        let invoke = |stack: *mut ItemStack| {
+            // SAFETY: the world, player, stack and context outlive this synchronous callback.
+            unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(&entity).cast(),
+                    stack.cast(),
+                    &raw const context,
+                )
+            }
+        };
+        let result = if let Some((hand, selected)) = hand_slot {
+            let (result, committed) =
+                with_item_hands(player, hand, selected, item, None, true, |stack, _| {
+                    invoke(stack)
+                });
+            if committed {
+                return BlockActionResult::ConsumeWithHandCommit;
+            }
+            result
+        } else {
+            let _guard = BorrowedHandGuard::item_on_block(player);
+            invoke(ptr::from_mut(item))
         };
         match result {
             abi::USE_SUCCESS => return BlockActionResult::Success,
@@ -2456,9 +2491,14 @@ fn with_item_hands<R>(
     selected: usize,
     held: &mut ItemStack,
     other: Option<&mut ItemStack>,
+    item_on_block: bool,
     callback: impl FnOnce(*mut ItemStack, *mut ItemStack) -> R,
 ) -> (R, bool) {
-    let _guard = BorrowedHandGuard::new(player);
+    let _guard = if item_on_block {
+        BorrowedHandGuard::item_on_block(player)
+    } else {
+        BorrowedHandGuard::new(player)
+    };
     let committed = Cell::new(false);
     let transaction = |hand, stack| TransactionHand {
         slot: match hand {

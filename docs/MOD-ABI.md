@@ -2574,6 +2574,8 @@ prior brush progress. The existing proposal callback and source/seed CAS
 are unchanged. A mod must register its own destination and interaction
 handler; an unsupported destination remains vanilla.
 
+moddedmc:actor_transaction v3 appends compare_player to journal exact physical player-slot edits and an exact actor payload replacement outside staged hand use. Both this operation and compare_publish preserve serialized rider trees across the transaction. The host holds entity mutation fences on the tree through checkpoint and publication.
+
 ### `moddedmc:staged_actor_spawn`
 
 `moddedmc:staged_actor_spawn` v1 (SDK `native_entity::require_staged_actor_spawn`)
@@ -2591,7 +2593,7 @@ stack and actor uncommitted. A committed pending decision requires startup
 recovery. This interface leaves reload and item-use control to the caller.
 
 The appended `debit_spawn(settings, player, stack, expected)` at byte 16
-uses the same protocol and spends exactly one item. Creative players retain
+uses the same protocol for item use and admitted item-on-block callbacks, and spends exactly one item. Creative players retain
 the stack. A committed use increments the native item's use statistic. Require
 the suffix with `native_entity::require_staged_actor_debit()`.
 
