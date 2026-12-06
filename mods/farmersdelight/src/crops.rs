@@ -495,6 +495,9 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = crate::feasts::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::pies::use_block(args) {
         return result;
     }
