@@ -501,6 +501,36 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
             return false;
         }
     }
+    if let (Some(selection), Some(commander), Some(routes)) =
+        (selection.as_ref(), mobs.uuid(mob), load(world))
+        && let Some(army) = routes.army(owner, commander)
+        && army.leader_epoch == state.ownership_epoch
+        && selection.contains(army.group)
+    {
+        let missing: Vec<_> = army
+            .members
+            .iter()
+            .filter(|member| mobs.by_uuid(world, &member.id()).is_none())
+            .map(|member| (member.id(), member.epoch()))
+            .collect();
+        let moddedmc_api::Pos { x, y, z } = target.position;
+        if crate::groups::queue_resupply(
+            world,
+            owner,
+            selection,
+            &missing,
+            crate::groups::ArmyOrder::Resupply {
+                commander,
+                commander_epoch: state.ownership_epoch,
+                position: [x, y, z],
+                entity: target.entity,
+            },
+        )
+        .is_none()
+        {
+            return false;
+        }
+    }
     let mut updated = state.clone();
     let Some(route) = updated.route.as_mut() else {
         return false;
@@ -530,11 +560,7 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
             }) {
                 return;
             }
-            member.order = Order::Wander;
-            member.move_target = None;
-            member.formation = None;
-            member.target_order = None;
-            member.upkeep = Some(target.clone());
+            force_supply_visit(&mut member, target.clone());
             if mobs.set_state(unit, &member.encode()) {
                 api.stop(unit);
                 let _ = api.set_target(world, unit, None);
@@ -542,6 +568,46 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         });
     }
     true
+}
+
+pub(crate) fn force_supply_visit(state: &mut Recruit, target: crate::upkeep::Upkeep) {
+    state.order = Order::Wander;
+    state.move_target = None;
+    state.formation = None;
+    state.target_order = None;
+    state.upkeep = Some(target);
+}
+
+pub(crate) fn resupply_order_valid(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    commander: Id,
+    epoch: u64,
+) -> bool {
+    let (Some(owner), Some(group), Some(mobs), Some(routes)) =
+        (state.owner, state.group, MOBS.get(), load(world))
+    else {
+        return false;
+    };
+    let Some(uuid) = mobs.uuid(mob) else {
+        return false;
+    };
+    if mobs.by_uuid(world, &commander).is_some()
+        && companion_leader(world, owner, commander, epoch).is_none()
+    {
+        return false;
+    }
+    let selection = crate::groups::resolve_id(world, owner, group);
+    routes.army(owner, commander).is_some_and(|army| {
+        army.leader_epoch == epoch
+            && selection.contains(army.group)
+            && member_matches(&selection, owner, uuid, Some(uuid), state)
+            && army
+                .members
+                .iter()
+                .any(|member| member.id() == uuid && member.epoch() == state.ownership_epoch)
+    })
 }
 
 pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {

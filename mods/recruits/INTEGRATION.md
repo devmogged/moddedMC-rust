@@ -993,8 +993,13 @@ fewer than 128 rounds. These edits and the recruit's reserve debit use one
 persisted root. The captain stocks cannonballs, planks and nuggets from
 the selected upkeep inventory under the release's reserve thresholds.
 Ranged units can stock exact tipped and spectral stacks from that source.
-Loaded crew receive remount orders after provisioning.
-Unloaded resupply execution and live restart evidence remain open.
+Loaded crew receive remount orders after provisioning. Unloaded roster members
+retain a replacement movement order in the saved groups archive. On load,
+the visit checks the commander, current assignment, ownership epoch and
+dimension, and the host journals the order consumption and recruit state
+together once a mob checkpoint is available. The commander can resume patrol
+while missing members are still unloaded. Remounting deferred crew after the
+ship has departed and live restart evidence remain open.
 
 
 ## This branch's gameplay checks

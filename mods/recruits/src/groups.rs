@@ -170,6 +170,12 @@ pub(crate) enum ArmyOrder {
     StrategicFire(Option<[i32; 3]>),
     Dismount,
     Remount,
+    Resupply {
+        commander: Id,
+        commander_epoch: u64,
+        position: [i32; 3],
+        entity: Option<Id>,
+    },
     Formation {
         anchor: [f64; 3],
         follow: bool,
@@ -238,7 +244,8 @@ impl ArmyOrder {
 
     fn update(self, world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> Option<bool> {
         if crate::special::delivering(state)
-            || (state.army_leader.is_some() && !matches!(self, Self::Ungroup))
+            || (state.army_leader.is_some()
+                && !matches!(self, Self::Ungroup | Self::Resupply { .. }))
         {
             return None;
         }
@@ -305,6 +312,32 @@ impl ArmyOrder {
                     state,
                     crate::orders::TargetOrder::Mount(target, 10),
                     mob.view()?.position,
+                );
+            }
+            Self::Resupply {
+                commander,
+                commander_epoch,
+                position: [x, y, z],
+                entity,
+            } => {
+                if !crate::routes::resupply_order_valid(
+                    world,
+                    mob,
+                    state,
+                    commander,
+                    commander_epoch,
+                ) {
+                    return None;
+                }
+                crate::routes::force_supply_visit(
+                    state,
+                    crate::upkeep::Upkeep {
+                        position: Pos { x, y, z },
+                        dimension: world.dimension_id()?.to_owned(),
+                        cooldown: 0,
+                        forced: true,
+                        entity,
+                    },
                 );
             }
             Self::Formation {
@@ -606,6 +639,35 @@ pub(crate) fn queue_formation(
         }
     }
     (queued == 0 || save(world, &groups)).then_some(queued)
+}
+
+pub(crate) fn queue_resupply(
+    world: World<'_>,
+    owner: Id,
+    selection: &Selection,
+    members: &[(Id, u64)],
+    order: ArmyOrder,
+) -> Option<()> {
+    if members.is_empty() {
+        return Some(());
+    }
+    let _edit = EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut groups = load(world)?;
+    let dimension = world.dimension_id()?;
+    let mut changed = false;
+    for (uuid, epoch) in members {
+        if let Some(member) = groups.members.get_mut(&crate::unit_counts::id(*uuid))
+            && member.owner == owner
+            && member.epoch == *epoch
+            && member.dimension == dimension
+            && selection.contains(member.group)
+            && member.dismiss_keep_team.is_none()
+        {
+            member.queue(order);
+            changed = true;
+        }
+    }
+    (!changed || save(world, &groups)).then_some(())
 }
 
 pub(crate) fn needs_reconcile(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1371,7 +1433,7 @@ mod tests {
     }
 
     #[test]
-    fn saved_formation_and_remount_orders_use_the_movement_slot() {
+    fn saved_formation_resupply_and_remount_orders_use_the_movement_slot() {
         let mut member: Member = serde_json::from_str(
             r#"{"owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"epoch":7,
                "dimension":"minecraft:overworld","group":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
@@ -1392,6 +1454,19 @@ mod tests {
         assert_eq!(
             restored.orders,
             [Some(ArmyOrder::Shield(true)), Some(formation), None]
+        );
+        let supply = ArmyOrder::Resupply {
+            commander: [6; 16],
+            commander_epoch: 11,
+            position: [7, 64, -2],
+            entity: Some([8; 16]),
+        };
+        restored.queue(supply);
+        let mut restored: Member =
+            serde_json::from_slice(&serde_json::to_vec(&restored).unwrap()).unwrap();
+        assert_eq!(
+            restored.orders,
+            [Some(ArmyOrder::Shield(true)), Some(supply), None]
         );
         restored.queue(ArmyOrder::Remount);
         assert_eq!(
