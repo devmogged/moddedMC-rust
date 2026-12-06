@@ -24,6 +24,7 @@ pub static TABLE: abi::PrivateContainersV1 = abi::PrivateContainersV1 {
     size: size_of::<abi::PrivateContainersV1>(),
     register,
     inspect,
+    claim_drops,
 };
 
 unsafe extern "C" fn register(reg: Reg, callback: abi::PrivateContainerCallback) -> i32 {
@@ -82,6 +83,58 @@ fn owned_source(entity: &dyn EntityBase) -> Option<(String, Source)> {
         let (owner, item) = frame.private_source()?;
         Some((owner, Source::Frame(item)))
     }
+}
+
+pub fn matches_frame_source(frame: &ItemFrameEntity, owner: &str, expected: &[u8]) -> bool {
+    frame.private_source().is_some_and(|(actual, item)| {
+        actual == owner
+            && encode(&Source::Frame(item)).is_some_and(|(_, bytes)| bytes.as_ref() == expected)
+    })
+}
+
+unsafe extern "C" fn claim_drops(
+    raw: abi::EntityRef,
+    owner: Str,
+    expected: Str,
+    stacks: *const Str,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if count > abi::MAX_BLOCK_BREAK_DROPS
+        || (count != 0 && stacks.is_null())
+        || owner.ptr.is_null()
+        || expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&expected.len)
+    {
+        return false;
+    }
+    // SAFETY: borrowed entity, descriptors and byte slices live until return.
+    let (Some(entity), Some(raw_archive)) = (unsafe { crate::content::entity(raw) }, unsafe {
+        archive.as_ref()
+    }) else {
+        return false;
+    };
+    let Some(frame) = entity.cast_any().downcast_ref::<ItemFrameEntity>() else {
+        return false;
+    };
+    // SAFETY: the owner and source were checked above.
+    let (owner, expected) = unsafe { (owner.str(), expected.bytes()) };
+    if !crate::saved_data::output_archive_key(raw_archive.key).is_some_and(|key| {
+        key.split_once(':')
+            .is_some_and(|(namespace, _)| namespace == owner)
+    }) {
+        return false;
+    }
+    let Some(archive) = crate::block_output::archive_edit(raw_archive) else {
+        return false;
+    };
+    let stacks = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller borrows count initialized descriptors.
+        unsafe { std::slice::from_raw_parts(stacks, count) }
+    };
+    crate::block_output::archive_frame_claim(frame, owner, expected, stacks, archive)
 }
 
 unsafe extern "C" fn inspect(raw: abi::EntityRef, owner: Str, out: abi::Sink) -> bool {

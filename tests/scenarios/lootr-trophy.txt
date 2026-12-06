@@ -15,10 +15,11 @@ cmd setblock 1026 100 1026 lootr:trophy[facing=south]
 cmd setblock 1027 100 1026 lootr:trophy[facing=west]
 await-cmd 5 ^Test passed$ && execute if block 1024 100 1026 lootr:trophy[facing=north] if block 1025 100 1026 lootr:trophy[facing=east] if block 1026 100 1026 lootr:trophy[facing=south] if block 1027 100 1026 lootr:trophy[facing=west]
 cmd advancement grant alice only lootr:100loot
-await-cmd 5 ^Test passed$ && execute if items entity alice inventory.* lootr:trophy
+await-cmd 5 ^Found 1 matching item\(s\) on player alice$ && clear alice lootr:trophy 0
 cmd clear alice lootr:trophy
+await 5 ^Removed 1 item\(s\) from player alice$
 cmd advancement grant alice only lootr:100loot
-await-cmd 5 ^Test passed$ && execute unless items entity alice inventory.* lootr:trophy
+await-cmd 5 ^No items were found on player alice$ && clear alice lootr:trophy 0
 bot quit
 stop
 start
