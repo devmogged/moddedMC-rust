@@ -1,5 +1,6 @@
 //! Create: Central Kitchen 2.6.2b (NeoForge Minecraft 1.21.1).
 mod cutting_conversions;
+mod pot_unpacking;
 pub mod recipe_unpacking;
 
 use std::sync::OnceLock;
@@ -35,6 +36,7 @@ struct CentralKitchen;
 impl Mod for CentralKitchen {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         cutting_conversions::start()?;
+        pot_unpacking::start()?;
         let _ = HOST.set(Host {
             arm: create_arm::require()?,
             transfers: create_arm::require_transfers()?,
@@ -117,6 +119,9 @@ impl Mod for CentralKitchen {
                     }
                 }
             }
+        }
+        if !pot_unpacking::register() {
+            return Err(RegistrationError::InvalidDefinition);
         }
         cutting_conversions::register()
     }

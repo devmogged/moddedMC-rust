@@ -41,6 +41,20 @@ fn decode_context(value: &Value) -> Option<Context> {
     })
 }
 
+pub(crate) fn package_pattern(item: &Value) -> Vec<Value> {
+    let pattern = package::order(item)
+        .and_then(|order| decode_context(&order.order_context?))
+        .and_then(|context| context.ordered_crafts.into_iter().next())
+        .map(|craft| craft.pattern.entries);
+    pattern
+        .filter(|entries| entries.len() <= package::SLOTS)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| fastnbt::to_bytes(&entry).ok())
+        .filter_map(|entry| fastnbt::from_bytes(&entry).ok())
+        .collect()
+}
+
 fn encode_context(context: &Context) -> Option<Value> {
     fastnbt::from_bytes(&fastnbt::to_bytes(context).ok()?).ok()
 }

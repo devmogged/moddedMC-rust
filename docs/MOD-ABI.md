@@ -3729,3 +3729,18 @@ gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge wi
 the registered material, applies the release's gauge-specific outline and curve
 radius, and retains the material identifier in saved curves. Call
 `Tracks::require_gauges` before using the appended entry.
+
+### Create package unpacking
+
+Create publishes `create:package_unpack` v1. Add-ons can associate a custom
+block with a pure planner and a post-commit callback. The planner receives the
+complete target snapshot and a bounded NBT payload with the saved package stacks
+and first crafting pattern. It returns replacement target NBT or refuses delivery.
+Create settles the pending package and target in one durable multi-entity compare.
+A registered planner owns the path for that block, including refusal.
+
+Farmer's Delight publishes `farmersdelight:pot_unpack` v1 for the six cooking
+ingredients. It reads exact saved slots, enumerates recipe ingredient matches over
+sampled item IDs, composes an edit against the supplied snapshot and refreshes
+menus, comparator output and cooking after settlement. Central Kitchen uses the
+same cooking recipes and tags as the pot.

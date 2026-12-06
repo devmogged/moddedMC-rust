@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 mod visual;
 
 use crate::{
-    CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds,
+    CONTAINERS, CONTENT, DIRECTIONS, STACKS, StateIds, addon_unpack,
     belt_inventory::{count, with_count},
     belt_tunnel::{read, shift},
     directed_detector::orientation,
@@ -368,10 +368,16 @@ fn receive(world: World<'_>, pos: Pos, state: PackagerState, item: Value, simula
     if items.is_empty() {
         return true;
     }
-    let Some(container) = unpack_target(world, pos, state) else {
-        return false;
+    let target = shift(pos, state.facing ^ 1);
+    let plan = (!state.repack)
+        .then(|| addon_unpack::plan(world, target, &item, &items))
+        .flatten();
+    let accepts = match plan {
+        Some(plan) => plan.is_ok(),
+        None => unpack_target(world, pos, state)
+            .is_some_and(|container| plan_insert(&container, &items).is_some()),
     };
-    if plan_insert(&container, &items).is_none() {
+    if !accepts {
         return false;
     }
     if simulate {
@@ -404,18 +410,43 @@ pub(crate) fn receive_item(offer: &moddedmc_api::item_input::Offer<'_>) -> Optio
     )))
 }
 
-fn deliver_pending(world: World<'_>, pos: Pos, state: PackagerState, data: &mut Data) {
+// False asks the tick to reload both cells on its next pass instead of saving stale data.
+fn deliver_pending(world: World<'_>, pos: Pos, state: PackagerState, data: &mut Data) -> bool {
     let Some(box_item) = data.pending_box.as_ref() else {
-        return;
+        return true;
     };
     let Some(items) = unpack_items(box_item, state.repack) else {
-        return;
+        return true;
     };
+    let target = shift(pos, state.facing ^ 1);
+    if !state.repack
+        && let Some(plan) = addon_unpack::plan(world, target, box_item, &items)
+    {
+        let Ok(credit) = plan else { return true };
+        let Some(source) = world.entity_snapshot(pos) else {
+            return false;
+        };
+        let Ok(mut after) = fastnbt::from_bytes::<Data>(&source.nbt) else {
+            return false;
+        };
+        if Some(source.state) != state.id() || after.pending_box.as_ref() != Some(box_item) {
+            return false;
+        }
+        after.pending_box = None;
+        let Ok(replacement) = fastnbt::to_bytes(&after) else {
+            return false;
+        };
+        if !credit.settle(world, pos, &source, &replacement) {
+            return false;
+        }
+        *data = after;
+        return true;
+    }
     let Some(container) = unpack_target(world, pos, state) else {
-        return;
+        return true;
     };
     let Some(credits) = plan_insert(&container, &items) else {
-        return;
+        return true;
     };
     let mut left = items.clone();
     for credit in credits {
@@ -446,11 +477,12 @@ fn deliver_pending(world: World<'_>, pos: Pos, state: PackagerState, data: &mut 
     } else if !state.repack {
         let mut rest = box_item.clone();
         if package::replace_contents(&mut rest, &left).is_none() {
-            return;
+            return true;
         }
         data.pending_box = Some(rest);
     }
     let _ = save(world, pos, data);
+    true
 }
 
 fn bulky(item: &Value) -> bool {
@@ -1400,8 +1432,8 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             continue;
         };
         let mut previous_signal = signal(&data);
-        if data.pending_box.is_some() {
-            deliver_pending(world, pos, state, &mut data);
+        if data.pending_box.is_some() && !deliver_pending(world, pos, state, &mut data) {
+            continue;
         }
         let power = world.has_neighbor_signal(pos);
         let mut changed = false;

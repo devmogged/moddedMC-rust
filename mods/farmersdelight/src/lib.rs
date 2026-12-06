@@ -19,6 +19,7 @@ pub mod food_values;
 mod knives;
 mod pies;
 mod pot;
+mod pot_unpack;
 mod prepared_foods;
 mod rope_fence;
 mod safety_net;
@@ -424,6 +425,7 @@ impl Mod for FarmersDelight {
         board::register(*content, registry)?;
         board::publish(registry)?;
         cookware::publish(registry)?;
+        pot_unpack::publish(registry)?;
         cabinet::register(*content, registry)?;
         canvas_signs::register(registry)?;
         cabinet::basket::register(*content, registry)?;

@@ -1,0 +1,46 @@
+# A recipe-shaped parcel fills ingredient slots in order, then survives a restart and cooks.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3052.5 105 3052.5
+await-cmd 30 Test passed && execute if loaded 3048 99 3048 if loaded 3056 109 3056
+cmd fill 3048 100 3048 3056 109 3056 minecraft:air
+cmd fill 3048 99 3048 3056 99 3056 minecraft:stone
+cmd setblock 3052 100 3050 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+cmd setblock 3052 100 3051 create:packager[facing=south,linked=false,powered=false]
+cmd gamemode survival tester
+cmd tp tester 3052.5 100 3052.5 180 0
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_contents:[{slot:0,item:{id:"minecraft:dirt",count:2}}]}}]
+wait 0.5
+bot use 3052 100 3051 south
+wait 0.5
+await-cmd 5 Found 1 matching item && clear tester create:cardboard_package_12x12 0
+await-cmd 5 ^Found no elements matching PendingBox$ && data get block 3052 100 3051 PendingBox
+await-cmd 5 ^Found no elements matching Inventory.Items\[0\]$ && data get block 3052 100 3050 Inventory.Items[0]
+cmd item replace entity tester hotbar.0 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_contents:[{slot:0,item:{id:"farmersdelight:rice",count:2}},{slot:1,item:{id:"minecraft:carrot",count:2,components:{"minecraft:custom_data":{cck_fixture:1b}}}},{slot:2,item:{id:"minecraft:egg",count:2}},{slot:3,item:{id:"farmersdelight:onion",count:2}}],package_order_data:{order_id:1,link_index:0,is_final_link:1b,fragment_index:0,is_final:1b,order_context:{ordered_stacks:{entries:[]},ordered_crafts:[{count:2,pattern:{entries:[{item_stack:{id:"farmersdelight:onion",count:1},count:1},{item_stack:{id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{cck_fixture:1b}}},count:1},{item_stack:{id:"minecraft:egg",count:1},count:1},{item_stack:{id:"farmersdelight:rice",count:1},count:1}]}}]}}}}]
+wait 0.5
+bot use 3052 100 3051 south
+await-cmd 12 block data: "farmersdelight:onion"$ && data get block 3052 100 3050 Inventory.Items[{Slot:0L}].id
+await-cmd 6 block data: "farmersdelight:rice"$ && data get block 3052 100 3050 Inventory.Items[{Slot:3L}].id
+await-cmd 6 block data: 1b$ && data get block 3052 100 3050 Inventory.Items[{Slot:1L}].components."minecraft:custom_data".cck_fixture
+await-cmd 6 No items were found && clear tester create:cardboard_package_12x10 0
+await-cmd 6 ^Found no elements matching PendingBox$ && data get block 3052 100 3051 PendingBox
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 block data: .*count: 2, id: "farmersdelight:onion".*count: 2, id: "minecraft:carrot".*count: 2, id: "minecraft:egg".*count: 2, id: "farmersdelight:rice" && data get block 3052 100 3050 Inventory.Items
+await-cmd 6 ^Found no elements matching PendingBox$ && data get block 3052 100 3051 PendingBox
+cmd setblock 3052 99 3050 minecraft:campfire[lit=true]
+await-cmd 35 block data: "farmersdelight:fried_rice"$ && data get block 3052 100 3050 Inventory.Items[{Slot:6L}].id
+await-cmd 25 block data: 2$ && data get block 3052 100 3050 Inventory.Items[{Slot:6L}].count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
