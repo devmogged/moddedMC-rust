@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "GTG",
+    "GGG"
+  ],
+  "key": {
+    "G": "#c:ingots/gold",
+    "T": "sophisticatedstorage:copper_to_iron_tier_upgrade"
+  },
+  "result": {
+    "id": "sophisticatedstorage:copper_to_gold_tier_upgrade"
+  }
+}

@@ -5,6 +5,7 @@ mod packing;
 mod pages;
 mod shulkers;
 mod tape_visual;
+mod tiers;
 mod wood;
 
 use std::sync::OnceLock;
@@ -52,6 +53,8 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ChestObstruction)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
         interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
@@ -76,6 +79,7 @@ impl Mod for SophisticatedStorage {
         blocks::register(api.content, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
+        tiers::register(registry)?;
         api.interaction
             .on_block_item_placed(registry, wood::placed)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
@@ -170,7 +174,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     }
-    if let Some(result) = packing::pack(event, storage, &snapshot) {
+    if let Some(result) =
+        packing::pack(event, storage, &snapshot).or_else(|| tiers::apply(event, storage, &snapshot))
+    {
         return result;
     }
     if storage.family == Family::Shulker
