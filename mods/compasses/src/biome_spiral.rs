@@ -112,8 +112,6 @@ impl BiomeSpiral {
     pub const fn quart(block: i32) -> i32 {
         block >> 2
     }
-
-    // TODO(abi): #72: resolve a noise biome at quart XYZ, using the worldgen biome source.
 }
 
 #[cfg(test)]

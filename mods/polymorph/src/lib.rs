@@ -8,17 +8,20 @@
 //! snapshot and uses the same selected recipe for output and remainders.
 //! This is intentionally not a fake replacement recipe or an extra item grant.
 
+mod conflicts;
+
 use std::sync::OnceLock;
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
-    commands::{self, Argument, Commands, Node},
+    commands::{self, Argument, Branch, Commands, Node},
     crafting::{self, Crafting, MAX_CRAFTING_CHOICES, RecipeChoices, RecipeMatch},
 };
 use serde::Deserialize;
 
 const LIST: u64 = 1;
 const CHOOSE: u64 = 2;
+const CONFLICTS: u64 = 3;
 static CRAFTING: OnceLock<Crafting> = OnceLock::new();
 static COMMANDS: OnceLock<Commands> = OnceLock::new();
 
@@ -41,7 +44,7 @@ fn result_label(recipe: &RecipeMatch) -> String {
 fn describe_choices(choices: &RecipeChoices) -> Vec<String> {
     let mut text = Vec::new();
     if choices.matches.is_empty() {
-        text.push("No crafting recipe matches the current grid.".into());
+        text.push("No recipe matches the current inputs.".into());
         return text;
     }
     text.push(format!(
@@ -63,6 +66,8 @@ impl Mod for Polymorph {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let crafting = crafting::require()?;
         let commands = commands::require()?;
+        commands.require_branches()?;
+        crafting.require_recipe_catalog()?;
         if !crafting.supports_player_selection() {
             return Err(InterfaceUnavailable {
                 name: "moddedmc:crafting.select_recipe",
@@ -82,40 +87,75 @@ impl Mod for Polymorph {
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let commands = COMMANDS.get().ok_or(RegistrationError::InvalidDefinition)?;
-        commands.add(
+        commands.add_branches(
             registry,
             "polymorph",
-            "Choose among genuinely matching recipes in the current crafting grid",
+            "Choose among conflicting recipes or scan the recipe catalog",
             0,
             &[
-                Node {
-                    parent: None,
-                    name: "list",
-                    argument: Argument::Literal,
-                    tag: Some(LIST),
-                },
-                Node {
-                    parent: None,
-                    name: "choose",
-                    argument: Argument::Literal,
-                    tag: None,
-                },
-                Node {
-                    parent: Some(1),
-                    name: "number",
-                    argument: Argument::Integer {
-                        min: 1,
-                        max: i32::from(MAX_CRAFTING_CHOICES),
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "list",
+                        argument: Argument::Literal,
+                        tag: Some(LIST),
                     },
-                    tag: Some(CHOOSE),
+                    op_level: 0,
+                },
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "choose",
+                        argument: Argument::Literal,
+                        tag: None,
+                    },
+                    op_level: 0,
+                },
+                Branch {
+                    node: Node {
+                        parent: Some(1),
+                        name: "number",
+                        argument: Argument::Integer {
+                            min: 1,
+                            max: i32::from(MAX_CRAFTING_CHOICES),
+                        },
+                        tag: Some(CHOOSE),
+                    },
+                    op_level: 0,
+                },
+                Branch {
+                    node: Node {
+                        parent: None,
+                        name: "conflicts",
+                        argument: Argument::Literal,
+                        tag: Some(CONFLICTS),
+                    },
+                    op_level: 2,
                 },
             ],
         )
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
-        let (Some(player), Some(&crafting)) = (command.player, CRAFTING.get()) else {
-            command.reply("Open a player inventory or crafting table to use Polymorph.");
+        let Some(&crafting) = CRAFTING.get() else {
+            return 0;
+        };
+        if tag == CONFLICTS {
+            return match conflicts::start(crafting) {
+                Ok(()) => {
+                    command.reply(
+                        "Scanning live recipes for conflicts. See logs/polymorph-conflicts.log.",
+                    );
+                    1
+                }
+                Err(error) => {
+                    command.reply(&format!("Could not start the conflict scan. {error}"));
+                    0
+                }
+            };
+        }
+        let Some(player) = command.player else {
+            command.reply("Open a crafting, smithing, or furnace menu to select a recipe.");
             return 0;
         };
         match tag {
@@ -124,7 +164,7 @@ impl Mod for Polymorph {
                     .current_choices(player, MAX_CRAFTING_CHOICES)
                     .or_else(|| crafting.current_machine_choices(player, MAX_CRAFTING_CHOICES))
                 else {
-                    command.reply("No supported crafting menu is open.");
+                    command.reply("No supported recipe menu is open.");
                     return 0;
                 };
                 for text in describe_choices(&choices) {

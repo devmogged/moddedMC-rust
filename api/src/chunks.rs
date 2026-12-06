@@ -1,15 +1,16 @@
 //! Asynchronous chunk checks and generation on the server's runtime.
 
-use std::ffi::c_void;
+use std::{ffi::c_void, mem::offset_of};
 
-use crate::{InterfaceUnavailable, abi, guard, require_interface, s};
+use crate::{InterfacePrefix, InterfaceUnavailable, abi, guard, require_interface, s};
 
 #[derive(Clone, Copy)]
-pub struct Chunks(&'static abi::ChunksV1);
+pub struct Chunks(InterfacePrefix<abi::ChunksV1>);
 
 pub fn require() -> Result<Chunks, InterfaceUnavailable> {
     // SAFETY: this is the published table type for moddedmc:chunks v1.
-    unsafe { require_interface(abi::CHUNKS, 1) }.map(Chunks)
+    unsafe { InterfacePrefix::require(abi::CHUNKS, 1, offset_of!(abi::ChunksV1, saved_regions)) }
+        .map(Chunks)
 }
 
 impl Chunks {
@@ -21,7 +22,17 @@ impl Chunks {
         z: i32,
         complete: impl FnOnce(bool) + Send + 'static,
     ) -> bool {
-        submit(self.0.is_generated, dimension, x, z, complete)
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, is_generated)) else {
+            return false;
+        };
+        // SAFETY: the negotiated prefix includes the request function.
+        submit(
+            unsafe { (&raw const (*table).is_generated).read() },
+            dimension,
+            x,
+            z,
+            complete,
+        )
     }
 
     /// Returns whether the request was accepted. Completion reports when the chunk is generated.
@@ -32,7 +43,100 @@ impl Chunks {
         z: i32,
         complete: impl FnOnce(bool) + Send + 'static,
     ) -> bool {
-        submit(self.0.ensure_generated, dimension, x, z, complete)
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, ensure_generated)) else {
+            return false;
+        };
+        // SAFETY: the negotiated prefix includes the request function.
+        submit(
+            unsafe { (&raw const (*table).ensure_generated).read() },
+            dimension,
+            x,
+            z,
+            complete,
+        )
+    }
+
+    pub fn require_region_status(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::ChunksV1, generate_full))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::CHUNKS,
+                version: 1,
+            })
+    }
+
+    /// Blocking directory enumeration for a worker thread.
+    pub fn saved_regions(self, dimension: &str) -> Option<Vec<(i32, i32)>> {
+        let table = self.0.upto(offset_of!(abi::ChunksV1, saved_regions))?;
+        unsafe extern "C" fn receive(ctx: *mut c_void, _: u64, bytes: abi::Str) {
+            // SAFETY: the caller supplies a live Vec and the host borrows the payload.
+            let (out, bytes) = unsafe { (&mut *ctx.cast::<Vec<(i32, i32)>>(), bytes.bytes()) };
+            if let Ok([a, b, c, d, e, f, g, h]) = <[u8; 8]>::try_from(bytes) {
+                out.push((
+                    i32::from_le_bytes([a, b, c, d]),
+                    i32::from_le_bytes([e, f, g, h]),
+                ));
+            }
+        }
+        let mut regions = Vec::<(i32, i32)>::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut regions).cast(),
+            put: receive,
+        };
+        // SAFETY: the negotiated field, dimension and synchronous sink are live.
+        let accepted = unsafe { ((&raw const (*table).saved_regions).read())(s(dimension), sink) };
+        accepted.then_some(regions)
+    }
+
+    pub fn region_status<F: FnOnce(Option<[u8; 1024]>) + Send + 'static>(
+        self,
+        dimension: &str,
+        x: i32,
+        z: i32,
+        complete: F,
+    ) -> bool {
+        unsafe extern "C" fn done<F: FnOnce(Option<[u8; 1024]>) + Send + 'static>(
+            ctx: *mut c_void,
+            status: abi::Str,
+        ) {
+            // SAFETY: accepted requests complete once, with a live borrowed buffer.
+            let (complete, status) = unsafe { (Box::from_raw(ctx.cast::<F>()), status.bytes()) };
+            guard("region status", (), || complete(status.try_into().ok()));
+        }
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, region_status)) else {
+            return false;
+        };
+        let ctx = Box::into_raw(Box::new(complete));
+        // SAFETY: the field exists and accepted requests own the callback context.
+        let accepted = unsafe {
+            ((&raw const (*table).region_status).read())(s(dimension), x, z, ctx.cast(), done::<F>)
+        };
+        if !accepted {
+            // SAFETY: rejection leaves the context with this caller.
+            drop(unsafe { Box::from_raw(ctx) });
+        }
+        accepted
+    }
+
+    pub fn generate_full(
+        self,
+        dimension: &str,
+        x: i32,
+        z: i32,
+        complete: impl FnOnce(bool) + Send + 'static,
+    ) -> bool {
+        let Some(table) = self.0.upto(offset_of!(abi::ChunksV1, generate_full)) else {
+            return false;
+        };
+        // SAFETY: the negotiated prefix includes the request function.
+        submit(
+            unsafe { (&raw const (*table).generate_full).read() },
+            dimension,
+            x,
+            z,
+            complete,
+        )
     }
 }
 
