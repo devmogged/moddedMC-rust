@@ -2069,7 +2069,7 @@ pub unsafe extern "C" fn spawn_player_journaled(
     let Some((world, _, output)) = prepare_journaled_actor(settings) else {
         return false;
     };
-    spawn_from_player(&world, player, &edits, output, None).is_some()
+    spawn_from_player(&world, player, &edits, [output], None).is_some()
 }
 
 #[allow(clippy::too_many_lines)]
