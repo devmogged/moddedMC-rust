@@ -24,12 +24,12 @@ cmd kinetics 2 149 0 0
 tick 10
 cmd setblock 2 150 0 create:mechanical_bearing[facing=up]
 cmd setblock 2 151 0 minecraft:slime_block
-cmd setblock 3 151 0 railways:smokestack_caboosestyle[facing=north,enabled=true]
+cmd setblock 3 151 0 railways:smokestack_caboosestyle[axis=z,enabled=true]
 cmd data merge block 3 151 0 {isSoul:1b}
 
 client join
 client wait_resource_pack
-client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":7}
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":7}
 client wait_chunks
 client-step 100 assert_particle {"id":"railways:stack_puff/medium/red","timeout_ms":20000}
 client assert_item_displays {"pos":[3,149,2],"model":"railways:moddedmc/parts/portable_fuel_interface/top","count":1}
