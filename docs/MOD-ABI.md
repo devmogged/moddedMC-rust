@@ -3361,6 +3361,17 @@ The resolver returns `-1` for an unrecognized state, `0` for a cold source or
 in its heat-source tag, either directly below cookware or below a conductor.
 The registered callback is borrowed for the lifetime of the process.
 
+### Create processing recipe conversion
+
+`create:recipe_conversion` v1 registers a synchronous provider before initial
+recipe loading. During a reload it receives a recipe path and the active
+source JSON as borrowed bytes. A converter may return up to eight standalone
+`create:deploying` or `create:cutting` JSON recipes through consecutive sink
+keys starting at zero. Inputs and outputs are limited to 64 KiB per recipe.
+Create reads the generated recipes through its own processing index.
+Deploying recipes can set `wear_held_item` to wear damageable tools and retain
+items without durability.
+
 ### Farmer's Delight cutting board service
 
 `farmersdelight:board` v1 accepts synchronous offers of complete saved item
