@@ -26,6 +26,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -69,6 +70,8 @@ public final class PlayerActions {
     private static Entity scopedMount;
     private static ItemDisplay scopedMarker;
     private static int markerRetry;
+    private static int mountTipsUntil;
+    private static int scopedScroll;
     private static boolean scopedAiming, scopedClick;
     private static CameraType savedCamera;
     private static int queriedVehicle;
@@ -430,6 +433,8 @@ public final class PlayerActions {
         scopedMount = null;
         scopedMarker = null;
         markerRetry = 0;
+        mountTipsUntil = 0;
+        scopedScroll = 0;
         scopedAiming = false;
         scopedClick = false;
         scopedInput.reset();
@@ -448,11 +453,6 @@ public final class PlayerActions {
             for (Entity entity : client.level.entitiesForRendering()) {
                 if (entity instanceof ItemDisplay display && controlTag(vehicle, display) != null) {
                     scopedMarker = display;
-                    if (rider == vehicle.getFirstPassenger()
-                            && "chase".equals(controlTag(vehicle, display).getStringOr("moddedmc:mount_camera", ""))) {
-                        savedCamera = client.options.getCameraType();
-                        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-                    }
                     break;
                 }
             }
@@ -461,8 +461,16 @@ public final class PlayerActions {
         var tag = scopedTag(client);
         if (use == null || tag == null) {
             scopedAiming = false;
+            scopedScroll = 0;
             scopedInput.reset();
             return;
+        }
+        if (mountTipsUntil == 0) {
+            mountTipsUntil = rider.tickCount + 200;
+            if ("chase".equals(tag.getStringOr("moddedmc:mount_camera", ""))) {
+                savedCamera = client.options.getCameraType();
+                client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            }
         }
         var key = client.options.keyUse;
         boolean clicked = key.consumeClick() || scopedClick;
@@ -477,26 +485,68 @@ public final class PlayerActions {
                 send(client, use, phase);
             } else if (phase == RELEASED) scopedAiming = false;
         });
+        // Send at most one detent each tick to respect the server's action limiter.
+        int step = Integer.signum(scopedScroll);
+        var scroll = scrollAction(tag, step);
+        if (step != 0 && scroll != null) {
+            send(client, scroll, PRESSED);
+            scopedScroll -= step;
+        }
     }
 
     public static boolean scrollMounted(double delta) {
-        if (!scopedAiming || !Double.isFinite(delta) || Math.abs(delta) < 1) return false;
+        if (!scopedAiming || !Double.isFinite(delta) || delta == 0) return false;
         var client = Minecraft.getInstance();
         var tag = scopedTag(client);
-        if (tag == null || !client.options.keyUse.isDown()) return false;
-        var action = mountControls.get(tag.getStringOr(delta > 0 ? "moddedmc:mount_scroll_up" : "moddedmc:mount_scroll_down", ""));
-        if (action == null || client.getConnection() == null) return false;
-        send(client, action, PRESSED);
+        if (tag == null || !client.options.keyUse.isDown() || client.getConnection() == null
+                || scrollAction(tag, delta) == null) return false;
+        scopedScroll = Math.clamp(scopedScroll + (int) Math.clamp(delta, -50, 50), -50, 50);
         return true;
+    }
+
+    private static Definition scrollAction(CompoundTag tag, double step) {
+        return mountControls.get(tag.getStringOr(step > 0 ? "moddedmc:mount_scroll_up" : "moddedmc:mount_scroll_down", ""));
     }
 
     public record AimCamera(Vec3 position, float yaw, float pitch) {}
 
+    private static boolean useSight(Minecraft client) {
+        if (!scopedAiming || !client.options.keyUse.isDown()) return false;
+        var tag = scopedTag(client);
+        return tag != null && "aim".equals(tag.getStringOr("moddedmc:mount_camera", ""));
+    }
+
+    public static boolean hideMountHands() {
+        return useSight(Minecraft.getInstance());
+    }
+
+    public static void drawMountTips(GuiGraphicsExtractor graphics) {
+        var client = Minecraft.getInstance();
+        if (mountTipsUntil == 0 || client.player == null || client.gui.hud.isHidden()) return;
+        int remaining = mountTipsUntil - client.player.tickCount;
+        if (remaining <= 0) return;
+        var tag = scopedTag(client);
+        if (tag == null) return;
+        String camera = tag.getStringOr("moddedmc:mount_camera", "");
+        var aim = client.options.keyUse.getTranslatedKeyMessage();
+        var fire = client.options.keyJump.getTranslatedKeyMessage();
+        Component special = switch (camera) {
+            case "chase" -> Component.translatable("moddedmc.mount.adjust_range", aim);
+            case "aim" -> Component.translatable("moddedmc.mount.load_bolt", aim);
+            default -> null;
+        };
+        if (special == null) return;
+        int color = ((255 * Math.min(remaining, 40) / 40) << 24) | 0xFFFFFF;
+        int x = Math.max(6, graphics.guiWidth() / 2 - 90);
+        int y = graphics.guiHeight() * 4 / 5;
+        graphics.text(client.font, special, x, y, color, true);
+        graphics.text(client.font, Component.translatable("moddedmc.mount.draw_or_fire", fire), x, y - 11, color, true);
+        graphics.text(client.font, Component.translatable("moddedmc.mount.aim", aim), x, y - 22, color, true);
+    }
+
     public static AimCamera aimCamera(Entity rider, float partial) {
         var client = Minecraft.getInstance();
-        var tag = scopedTag(client);
-        if (!scopedAiming || rider != client.player || tag == null || !client.options.keyUse.isDown()
-                || !"aim".equals(tag.getStringOr("moddedmc:mount_camera", ""))) return null;
+        if (rider != client.player || !useSight(client)) return null;
         float yaw = rider.getViewYRot(partial);
         float pitch = Math.clamp(rider.getViewXRot(partial), -40, 40);
         double radians = Math.toRadians(yaw);

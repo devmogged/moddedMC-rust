@@ -645,4 +645,7 @@ binding. An item display identifies the mount by entity ID and UUID and
 routes the controlling passenger's use key and optional scroll actions.
 The companion stops routing when the rider dismounts, changes worlds or
 opens another screen. The server validates the controlling seat for
-every action.
+every action. Scroll detents use the same action rate limit as key presses.
+The chase and sight camera modes show a fading control guide with the
+player's actual key names. The sight mode hides first-person hands while
+aiming.
