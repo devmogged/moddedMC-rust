@@ -1,0 +1,29 @@
+# Stage the 26.3-format final-wave raid checkpoint before boot.
+start
+cmd tick freeze
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty easy
+cmd forceload add 176 176 208 208
+await-cmd 90 ^Test passed$ && execute if loaded 176 150 176 if loaded 208 150 208
+cmd fill 178 150 178 206 150 206 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 192 150 192 minecraft:stone
+botstart survivor
+await 90 \[bot\] joined as survivor
+bot physics manual
+cmd tp survivor 192.5 151 192.5
+await 30 \[bot\] teleported to .*192\.5.*151\.0.*192\.5
+cmd tick step 4
+await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:ravager,nbt={Wave:3}]
+cmd execute as @e[nbt={Wave:3}] run damage @s 1000 minecraft:player_attack by survivor
+cmd tick step 70
+await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}]
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}]
+bot quit
+stop
