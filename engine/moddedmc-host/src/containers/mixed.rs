@@ -372,7 +372,7 @@ impl NativeCell {
     }
 }
 
-fn ticking_inventory(kind: &str) -> bool {
+pub(super) fn ticking_inventory(kind: &str) -> bool {
     matches!(
         kind,
         "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" | "minecraft:hopper"

@@ -5227,6 +5227,27 @@ pub struct ContainerArchiveInsertV2 {
         unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
 }
 
+/// The v2 layout with native hopper and cooking inventory checkpoints enabled.
+#[repr(C)]
+pub struct ContainerArchiveInsertV3 {
+    pub base: ContainerArchiveInsertV1,
+    pub checkpointable: unsafe extern "C" fn(WorldRef, Pos, u8, u32) -> bool,
+    pub extract:
+        unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
+}
+
+const _: () = {
+    assert!(size_of::<ContainerArchiveInsertV2>() == size_of::<ContainerArchiveInsertV3>());
+    assert!(
+        std::mem::offset_of!(ContainerArchiveInsertV3, checkpointable)
+            == std::mem::offset_of!(ContainerArchiveInsertV2, checkpointable)
+    );
+    assert!(
+        std::mem::offset_of!(ContainerArchiveInsertV3, extract)
+            == std::mem::offset_of!(ContainerArchiveInsertV2, extract)
+    );
+};
+
 pub const CONTAINER_MOB_EXTRACT: &str = "moddedmc:container_mob_extract";
 
 /// Durably debit an exact native block inventory slot and replace opaque mod mob state.

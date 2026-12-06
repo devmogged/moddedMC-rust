@@ -254,7 +254,8 @@ fn transfer_slot(
     }) else {
         return Some(false);
     };
-    if let Ok(journal) = containers::require_archive_slot_transfer()
+    if let Ok(journal) = containers::require_ticking_archive_slot_transfer()
+        .or_else(|_| containers::require_archive_slot_transfer())
         && journal.checkpointable(source, slot)
     {
         let expected = source.stack(slot)?;
@@ -424,10 +425,12 @@ fn deposit_slot(
     let Some(offer) = offer else {
         return Some(0);
     };
-    if let Ok(journal) = containers::require_archive_slot_transfer()
+    if let Ok(journal) = containers::require_ticking_archive_slot_transfer()
+        .or_else(|_| containers::require_archive_slot_transfer())
         && journal.checkpointable(destination, 0)
     {
         return deposit_native(
+            journal,
             destination,
             storage_id,
             slot,
@@ -504,6 +507,7 @@ fn deposit_slot(
 
 #[allow(clippy::too_many_arguments)]
 fn deposit_native(
+    journal: containers::ArchiveSlotTransfer,
     destination: &containers::Container<'_>,
     storage_id: u64,
     source_slot: usize,
@@ -513,7 +517,6 @@ fn deposit_native(
     mut store: Store,
     stacks: &moddedmc_api::stacks::ItemStacks,
 ) -> Option<u32> {
-    let journal = containers::require_archive_slot_transfer().ok()?;
     let count = u32::try_from(stack_count(offer)?).ok()?;
     let mut remaining = count;
     let slots = destination.slots()?;

@@ -386,6 +386,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINER_ARCHIVE_INSERT, 2) => {
             ptr::from_ref(&crate::containers::ARCHIVE_SLOT_TRANSFER).cast()
         }
+        (abi::CONTAINER_ARCHIVE_INSERT, 3) => {
+            ptr::from_ref(&crate::containers::ARCHIVE_SLOT_TRANSFER_V3).cast()
+        }
         (abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_STACKED_INSERT).cast()
         }

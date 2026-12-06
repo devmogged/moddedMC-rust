@@ -33,17 +33,27 @@ pub use native_move::decision as native_move_decision;
 
 pub static ARCHIVE_INSERT: abi::ContainerArchiveInsertV1 = abi::ContainerArchiveInsertV1 {
     size: size_of::<abi::ContainerArchiveInsertV1>(),
-    insert,
+    insert: insert::<false>,
 };
 
 pub static ARCHIVE_SLOT_TRANSFER: abi::ContainerArchiveInsertV2 = abi::ContainerArchiveInsertV2 {
     base: abi::ContainerArchiveInsertV1 {
         size: size_of::<abi::ContainerArchiveInsertV2>(),
-        insert,
+        insert: insert::<false>,
     },
-    checkpointable,
-    extract,
+    checkpointable: checkpointable::<false>,
+    extract: extract::<false>,
 };
+
+pub static ARCHIVE_SLOT_TRANSFER_V3: abi::ContainerArchiveInsertV3 =
+    abi::ContainerArchiveInsertV3 {
+        base: abi::ContainerArchiveInsertV1 {
+            size: size_of::<abi::ContainerArchiveInsertV3>(),
+            insert: insert::<true>,
+        },
+        checkpointable: checkpointable::<true>,
+        extract: extract::<true>,
+    };
 
 pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
     abi::ContainerArchiveStackedInsertV1 {
@@ -302,7 +312,7 @@ pub fn transfer(
     }
 }
 
-unsafe extern "C" fn insert(
+unsafe extern "C" fn insert<const TICKING: bool>(
     raw: WorldRef,
     position: Pos,
     face: u8,
@@ -323,7 +333,7 @@ unsafe extern "C" fn insert(
     };
     // SAFETY: the caller borrows the world and archive descriptor for this call.
     unsafe {
-        insert_native(
+        insert_native::<TICKING>(
             raw,
             position,
             face,
@@ -342,10 +352,15 @@ unsafe extern "C" fn insert_stacked(
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
     // SAFETY: the caller borrows the world and archive descriptor for this call.
-    unsafe { insert_native(raw, position, face, None, offered, archive) }
+    unsafe { insert_native::<false>(raw, position, face, None, offered, archive) }
 }
 
-unsafe extern "C" fn checkpointable(raw: WorldRef, position: Pos, face: u8, slot: u32) -> bool {
+unsafe extern "C" fn checkpointable<const TICKING: bool>(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    slot: u32,
+) -> bool {
     // SAFETY: the world is borrowed for this read-only call.
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
@@ -357,6 +372,9 @@ unsafe extern "C" fn checkpointable(raw: WorldRef, position: Pos, face: u8, slot
     (face == NO_FACE || face < 6)
         && world.get_block_state_id_if_loaded(&physical) == Some(state)
         && world.get_block_entity(&physical).is_some_and(|entity| {
+            if TICKING && super::mixed::ticking_inventory(entity.resource_location()) {
+                return !entity.has_loot_table();
+            }
             let mut tag = NbtCompound::new();
             entity.write_internal(&mut tag);
             supported(&tag)
@@ -367,7 +385,7 @@ unsafe extern "C" fn checkpointable(raw: WorldRef, position: Pos, face: u8, slot
             .is_none_or(|data| data.is_empty())
 }
 
-unsafe extern "C" fn extract(
+unsafe extern "C" fn extract<const TICKING: bool>(
     raw: WorldRef,
     pos: Pos,
     face: u8,
@@ -397,8 +415,17 @@ unsafe extern "C" fn extract(
         server: &server,
         root: &world.level.level_folder.root_folder,
     };
-    extract_to(
-        world, &server, &gate, pos, face, slot, stack, amount, archive, &mut other,
+    change_native::<TICKING>(
+        world,
+        &server,
+        &gate,
+        pos,
+        face,
+        Some((slot, stack)),
+        ItemStack::EMPTY,
+        Some(amount),
+        archive,
+        &mut other,
     )
 }
 
@@ -425,7 +452,7 @@ fn physical_slot(
 }
 
 #[allow(clippy::too_many_lines)]
-unsafe fn insert_native(
+unsafe fn insert_native<const TICKING: bool>(
     raw: WorldRef,
     position: Pos,
     face: u8,
@@ -453,8 +480,8 @@ unsafe fn insert_native(
         server: &server,
         root: &world.level.level_folder.root_folder,
     };
-    insert_from(
-        world, &server, &gate, position, face, exact, &offered, archive, &mut other,
+    change_native::<TICKING>(
+        world, &server, &gate, position, face, exact, &offered, None, archive, &mut other,
     )
 }
 
@@ -471,7 +498,7 @@ pub(super) fn insert_from(
     source: Edit,
     other: &mut impl Storage,
 ) -> bool {
-    change_native(
+    change_native::<false>(
         world, server, gate, position, face, exact, offered, None, source, other,
     )
 }
@@ -489,7 +516,7 @@ pub fn extract_to(
     destination: Edit,
     other: &mut impl Storage,
 ) -> bool {
-    change_native(
+    change_native::<false>(
         world,
         server,
         gate,
@@ -505,7 +532,7 @@ pub fn extract_to(
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 #[allow(clippy::needless_pass_by_value)]
-fn change_native(
+fn change_native<const TICKING: bool>(
     world: &pumpkin_core::world::World,
     server: &Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
@@ -536,6 +563,16 @@ fn change_native(
     };
     let Some(entity) = world.get_block_entity(&pos) else {
         return false;
+    };
+    let ticks =
+        TICKING && exact.is_some() && super::mixed::ticking_inventory(entity.resource_location());
+    let _tick_gate = if ticks {
+        let Some(gate) = world.try_block_entity_tick_checkpoint() else {
+            return false;
+        };
+        Some(gate)
+    } else {
+        None
     };
     let Some(container) = entity.clone().get_container() else {
         return false;
@@ -580,57 +617,79 @@ fn change_native(
             {
                 return None;
             }
-            let mut before = NbtCompound::new();
-            entity.write_internal(&mut before);
-            if !supported(&before) {
-                return None;
-            }
-            let changed = handler
-                .container
-                .try_update_inventory(&mut |current, trial| {
-                    let after = if let Some((slot, expected)) = &exact {
+            let mut persist = |before: &NbtCompound, after: &NbtCompound| {
+                let decision = transfer(
+                    source.clone(),
+                    target.clone(),
+                    before.clone(),
+                    after.clone(),
+                );
+                // Refresh the pending record under both fences, then force it to disk
+                // before the archive decision. No live inventory write has occurred.
+                let Ok(mut records) = chunk.pending_block_entities.lock() else {
+                    return false;
+                };
+                records.insert(pos, before.clone());
+                drop(records);
+                if wait(server, checkpoint.flush()).is_err() {
+                    return false;
+                }
+                let mut storage = NativeStorage {
+                    server,
+                    checkpoint,
+                    chunk: &chunk,
+                    position: pos,
+                    target: target.clone(),
+                    other: &mut *other,
+                };
+                match saved_data::commit_transfer(&path, &decision, &mut storage) {
+                    TransferOutcome::Rejected(_) => false,
+                    TransferOutcome::Applied => true,
+                    TransferOutcome::CommittedPending(_) => {
+                        saved_data::fail_stop("native container transfer requires recovery")
+                    }
+                }
+            };
+            let changed = if ticks {
+                let (slot, expected) = exact.as_ref()?;
+                if entity.has_loot_table() {
+                    return None;
+                }
+                entity.try_inventory_checkpoint(
+                    &mut |current, trial| {
                         if let Some(amount) = extraction {
-                            extract_trial(
-                                &handler, *slot, expected, amount, &before, current, trial,
-                            )
+                            extract_delta(&handler, *slot, expected, amount, current, trial)
                         } else {
-                            insert_trial(
-                                &handler, *slot, expected, offered, &before, current, trial,
-                            )
+                            insert_delta(&handler, *slot, expected, offered, current, trial, false)
                         }
-                    } else {
-                        stacked_trial(&handler, offered, &before, current, trial)
-                    };
-                    let Some(after) = after else {
-                        return false;
-                    };
-                    let decision = transfer(source.clone(), target.clone(), before.clone(), after);
-                    // Refresh the pending record under both fences, then force it to disk
-                    // before the archive decision. No live inventory write has occurred.
-                    let Ok(mut records) = chunk.pending_block_entities.lock() else {
-                        return false;
-                    };
-                    records.insert(pos, before.clone());
-                    drop(records);
-                    if wait(server, checkpoint.flush()).is_err() {
-                        return false;
-                    }
-                    let mut storage = NativeStorage {
-                        server,
-                        checkpoint,
-                        chunk: &chunk,
-                        position: pos,
-                        target: target.clone(),
-                        other: &mut *other,
-                    };
-                    match saved_data::commit_transfer(&path, &decision, &mut storage) {
-                        TransferOutcome::Rejected(_) => false,
-                        TransferOutcome::Applied => true,
-                        TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("native container transfer requires recovery")
-                        }
-                    }
-                });
+                    },
+                    &mut persist,
+                )
+            } else {
+                let mut before = NbtCompound::new();
+                entity.write_internal(&mut before);
+                if !supported(&before) {
+                    return None;
+                }
+                handler
+                    .container
+                    .try_update_inventory(&mut |current, trial| {
+                        let after = if let Some((slot, expected)) = &exact {
+                            if let Some(amount) = extraction {
+                                extract_trial(
+                                    &handler, *slot, expected, amount, &before, current, trial,
+                                )
+                            } else {
+                                insert_trial(
+                                    &handler, *slot, expected, offered, &before, current, trial,
+                                )
+                            }
+                        } else {
+                            stacked_trial(&handler, offered, &before, current, trial)
+                        };
+                        after.is_some_and(|after| persist(&before, &after))
+                    })
+            };
             if changed {
                 handler.container.mark_dirty();
             }

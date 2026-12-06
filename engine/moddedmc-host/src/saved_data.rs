@@ -7360,6 +7360,12 @@ mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn native_container_insert_crash_after_journal_replays_once() -> std::io::Result<()> {
+        check_native_container_insert_recovery("minecraft:chest")?;
+        check_native_container_insert_recovery("minecraft:furnace")
+    }
+
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn check_native_container_insert_recovery(kind: &str) -> std::io::Result<()> {
         use pumpkin_data::{item::Item, item_stack::ItemStack};
         use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 
@@ -7372,7 +7378,15 @@ mod tests {
         };
         let image = |count| {
             let mut tag = NbtCompound::new();
-            tag.put_string("id", "minecraft:chest".into());
+            tag.put_string("id", kind.into());
+            if kind == "minecraft:furnace" {
+                tag.put_short("lit_time_remaining", 55);
+                tag.put_short("cooking_time_spent", 124);
+                tag.put_short("cooking_total_time", 200);
+                let mut recipes = NbtCompound::new();
+                recipes.put_int("minecraft:iron_ingot", 3);
+                tag.put("RecipesUsed", NbtTag::Compound(recipes));
+            }
             tag.put_int("x", 1);
             tag.put_int("y", 64);
             tag.put_int("z", 2);
