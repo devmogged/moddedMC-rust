@@ -224,7 +224,6 @@ impl Chain {
             return;
         };
         let void = kind == VOID;
-    let bone = kind == BONE;
         if self.count == 0 {
             self.count = if void {
                 25 + super::random(15) as usize
