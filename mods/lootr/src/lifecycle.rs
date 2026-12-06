@@ -58,6 +58,7 @@ impl Policy {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Config {
+    pub save_mode: SaveMode,
     pub refresh: Policy,
     pub decay: Policy,
     pub replace_when_decayed: bool,
@@ -90,6 +91,7 @@ pub(crate) struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            save_mode: SaveMode::Smart,
             refresh: Policy::default(),
             decay: Policy::default(),
             replace_when_decayed: false,
@@ -118,6 +120,19 @@ impl Default for Config {
             randomise_seed: None,
             restrictions: Restrictions::default(),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SaveMode {
+    Always,
+    Smart,
+    WhenOpened,
+}
+
+impl SaveMode {
+    pub fn initial_save(self, reduce_files: bool) -> bool {
+        self == Self::Always || (self == Self::Smart && !reduce_files)
     }
 }
 
@@ -227,6 +242,16 @@ impl Config {
             }
             if key == "disable" {
                 config.disable_conversion = parse_bool(value)?;
+                continue;
+            }
+            if key == "save_mode" {
+                config.save_mode = if value.eq_ignore_ascii_case("always") {
+                    SaveMode::Always
+                } else if value.eq_ignore_ascii_case("when_opened") {
+                    SaveMode::WhenOpened
+                } else {
+                    SaveMode::Smart
+                };
                 continue;
             }
             if key == "convert_elytras_to_item_frames" {
@@ -505,6 +530,28 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initial_storage_obeys_all_save_modes() {
+        assert!(Config::default().save_mode.initial_save(false));
+        assert!(!Config::default().save_mode.initial_save(true));
+        assert!(
+            Config::parse("save_mode=ALWAYS")
+                .unwrap()
+                .save_mode
+                .initial_save(true)
+        );
+        assert!(
+            !Config::parse("save_mode=when_opened")
+                .unwrap()
+                .save_mode
+                .initial_save(false)
+        );
+        assert_eq!(
+            Config::parse("save_mode=unknown").unwrap().save_mode,
+            SaveMode::Smart
+        );
+    }
 
     #[test]
     fn end_ship_and_frame_support_defaults_match_release() {

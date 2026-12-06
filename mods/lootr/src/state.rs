@@ -299,6 +299,10 @@ impl Archive {
                 })
     }
 
+    pub(crate) fn has_binding(&self, container: &str) -> bool {
+        self.bindings.contains_key(container)
+    }
+
     pub(crate) fn bind_site(&mut self, container: &str, site: &Site) -> bool {
         if !valid_id(container)
             || site.dimension.is_empty()

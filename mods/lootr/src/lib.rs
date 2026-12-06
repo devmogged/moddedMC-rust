@@ -66,6 +66,7 @@ struct Runtime {
     manifest: Key,
     keys: [Key; shards::COUNT],
     score_keys: [Key; progression::SCORE_SHARDS],
+    initial_save: bool,
     menu: MenuKind,
     admin_menu: MenuKind,
     randomise_seed: bool,
@@ -207,6 +208,7 @@ impl Mod for Lootr {
         let menu = api.menus.register(registry, changed, valid)?;
         let admin_menu = admin::register(api.admin_menus, registry)?;
         progression::register(api.mobs, registry)?;
+        api.status.on_player_join(registry, progression::joined)?;
         let score_keys = progression::register_scores(api.saved, registry)?;
         variants::register(
             api.content,
@@ -361,6 +363,14 @@ impl Mod for Lootr {
                 && policy.convert_elytras_to_chests)
                 .then_some("lootr:chests/elytra"),
         )?;
+        let reduce_files = [
+            "ATERNOS_SERVER_ID",
+            "EXAROTON_SERVER_ID",
+            "LOOTR_REDUCE_DATA_FILE_QUANTITY",
+        ]
+        .into_iter()
+        .any(|name| std::env::var_os(name).is_some());
+        let initial_save = policy.save_mode.initial_save(reduce_files);
         POLICY
             .set(policy)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -370,6 +380,7 @@ impl Mod for Lootr {
             manifest,
             keys,
             score_keys,
+            initial_save,
             menu,
             admin_menu,
             randomise_seed,
@@ -996,19 +1007,39 @@ fn probe_loaded(
 ) -> Option<LoadedProbe> {
     let [x, y, z] = position;
     let pos = moddedmc_api::Pos { x, y, z };
-    // Do not assign IDs, initialize shards, or roll loot merely by loading a block.
     let snapshot = world.entity_snapshot(pos)?;
-    if variants::kind(runtime.api.content, snapshot.state)?.single_slot() {
-        return None;
-    }
+    let kind = variants::kind(runtime.api.content, snapshot.state)?;
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let index = shards::shard_for(&chest.id)?;
-    let mut shard = archive(runtime, world, index)?;
     let site = state::Site {
         dimension: dimension.into(),
         position,
     };
-    if !shard.archive.site_available(&chest.id, &site) || !shard.archive.has_claims(&chest.id) {
+    let mut shard = if runtime.initial_save && chest.protected() {
+        let mut store = ShardStore { runtime, world };
+        let mut shard = shards::load_or_init(&mut store, index)?;
+        if !shard.archive.has_binding(&chest.id) {
+            if !shard.archive.bind_site(&chest.id, &site) {
+                return None;
+            }
+            if !chest_matches(world, &site, &chest.id, Some(snapshot.incarnation))
+                || runtime
+                    .api
+                    .saved
+                    .commit(&world, runtime.keys[index], &shard.encode()?)
+                    != Some(true)
+            {
+                return now.checked_add(20).map(LoadedProbe::Deadline);
+            }
+        }
+        shard
+    } else {
+        archive(runtime, world, index)?
+    };
+    if kind.single_slot()
+        || !shard.archive.site_available(&chest.id, &site)
+        || !shard.archive.has_claims(&chest.id)
+    {
         return None;
     }
     let previous = shard.archive.schedule(&chest.id).cloned();
@@ -1624,7 +1655,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses, tracked) = {
+    let (index, id, inventory, incarnation, validity_context, title, award, statuses, tracked) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1801,11 +1832,37 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(inventory) = shards::menu_id(index, id) else {
             return failed("menu id invalid");
         };
+        let award = if first_open {
+            let Some(award) = progression::book(
+                runtime,
+                world,
+                entity,
+                progression::container_trigger(kind),
+                &mut shard,
+            ) else {
+                return failed("could not record progression");
+            };
+            Some(award)
+        } else {
+            None
+        };
         let Some(bytes) = shard.encode() else {
             return failed("shard encoding failed");
         };
-        if bytes != before_open && !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
+        let saved = if award.is_some() {
+            runtime
+                .api
+                .saved
+                .commit(&world, runtime.keys[index], &bytes)
+                == Some(true)
+        } else {
+            bytes == before_open || runtime.api.saved.write(&world, runtime.keys[index], &bytes)
+        };
+        if !saved {
             return failed("shard save failed");
+        }
+        if let Some(award) = award {
+            award.committed();
         }
         let _ = with_queue(dimension, |q| {
             q.set_menu_expiry(site.position, expires_at);
@@ -1818,7 +1875,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             incarnation,
             validity_context,
             title,
-            first_open,
+            award,
             statuses,
             tracked,
         )
@@ -1848,6 +1905,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         tracked.then_some((pos, incarnation)),
         load,
     );
+    if let Some(award) = award {
+        award.project(runtime, entity);
+    }
     if opened {
         if kind.shulker() {
             runtime.api.mobs.award_stat(
@@ -1856,9 +1916,6 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
                 "minecraft:open_shulker_box",
                 1,
             );
-        }
-        if first_open {
-            progression::opened(runtime, world, entity, kind);
         }
         trace("menu opened");
         BlockUseResult::Success

@@ -159,6 +159,8 @@ pub struct Shard {
     version: i32,
     index: i32,
     pub archive: Archive,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub progression: std::collections::BTreeMap<String, crate::progression::Credit>,
 }
 
 impl Shard {
@@ -167,6 +169,7 @@ impl Shard {
             version: VERSION,
             index: index as i32,
             archive,
+            progression: std::collections::BTreeMap::new(),
         }
     }
 
@@ -175,6 +178,10 @@ impl Shard {
             && self.version == VERSION
             && self.index == index as i32
             && self.archive.validate()
+            && self
+                .progression
+                .iter()
+                .all(|(player, credit)| valid_id(player) && credit.valid())
             && self.archive.fits_id_space(MAX_ID)
             && self
                 .archive

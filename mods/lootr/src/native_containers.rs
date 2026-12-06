@@ -292,6 +292,7 @@ fn claim_frame(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -
         std::iter::once(None),
     )?;
     shard.archive.mark_visual(&container, owner, true);
+    let award = progression::book(runtime, world, actor, "lootr:item_frame_looted", &mut shard)?;
     let replacement = shard.encode()?;
     if runtime
         .api
@@ -316,8 +317,9 @@ fn claim_frame(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -
             },
         )
         .then_some(())?;
+    award.committed();
     drop(guard);
-    progression::opened_trigger(runtime, world, actor, "lootr:item_frame_looted");
+    award.project(runtime, actor);
     Some(())
 }
 
@@ -524,7 +526,10 @@ fn settle_cart_break(
             std::iter::repeat_n(None, SIZE),
         )?;
         if first && matches!(mode, CartSettlement::Keep) {
-            progression = Some(actor);
+            progression = Some((
+                actor,
+                progression::book(runtime, world, actor, "lootr:cart_opened", &mut shard)?,
+            ));
         }
     }
     if !matches!(mode, CartSettlement::Keep) {
@@ -532,9 +537,10 @@ fn settle_cart_break(
     }
     let stacks: Vec<_> = stacks.iter().map(Vec::as_slice).collect();
     commit_cart(runtime, event, index, &before, &shard, mode, &stacks)?;
-    drop(guard);
-    if let Some(actor) = progression {
-        progression::opened_trigger(runtime, world, actor, "lootr:cart_opened");
+    if let Some((actor, award)) = progression {
+        award.committed();
+        drop(guard);
+        award.project(runtime, actor);
     }
     Some(())
 }
@@ -554,7 +560,7 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
     let world = event.world;
     let now = clock(world)?;
     let dimension = world.dimension_id()?;
-    let (id, first, expires_at, statuses) = {
+    let (id, award, expires_at, statuses) = {
         let _guard = LOCK.lock().ok()?;
         let mut store = ShardStore { runtime, world };
         shards::load_or_init(&mut store, index)?;
@@ -605,6 +611,17 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
         shard.archive.set_native_schedule(&container, &schedule);
         let expires_at = schedule.active_menu_deadline(policy);
         let statuses = notifications::transition(&previous_schedule, &schedule, action, now);
+        let award = if first {
+            Some(progression::book(
+                runtime,
+                world,
+                actor,
+                "lootr:cart_opened",
+                &mut shard,
+            )?)
+        } else {
+            None
+        };
         let bytes = shard.encode()?;
         if bytes != before
             && runtime
@@ -615,8 +632,14 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
         {
             return None;
         }
-        (id, first, expires_at, statuses)
+        if let Some(award) = award {
+            award.committed();
+        }
+        (id, award, expires_at, statuses)
     };
+    if let Some(award) = award {
+        award.project(runtime, actor);
+    }
     let context = fastnbt::to_bytes(&View {
         native: native.clone(),
         runtime_id: event.entity_id,
@@ -650,9 +673,6 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
             },
         )
         .then_some(())?;
-    if first {
-        progression::opened_trigger(runtime, world, actor, "lootr:cart_opened");
-    }
     Some(())
 }
 

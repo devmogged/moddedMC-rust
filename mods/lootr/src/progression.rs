@@ -11,6 +11,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 
 pub(crate) const SCORE_SHARDS: usize = 16;
 static SCORE_LOCK: Mutex<()> = Mutex::new(());
+static TOTALS: Mutex<BTreeMap<[u8; 16], Credit>> = Mutex::new(BTreeMap::new());
 const LOOTED_STAT: &str = "lootr:looted_stat";
 
 #[derive(Default, serde::Deserialize)]
@@ -96,7 +97,7 @@ fn advancement_completed(_world: World<'_>, player: Entity<'_>, id: &str) {
     }
 }
 
-fn container_trigger(kind: Variant) -> &'static str {
+pub(crate) fn container_trigger(kind: Variant) -> &'static str {
     match kind.id {
         "lootr:chest" => "lootr:chest_opened",
         "lootr:barrel" => "lootr:barrel_opened",
@@ -108,51 +109,182 @@ fn container_trigger(kind: Variant) -> &'static str {
     }
 }
 
-/// Only the first actual open of an owner's claim fires the criterion.
-/// Sneak-use clears a visual marker, not the claim.
-pub(crate) fn opened(runtime: crate::Runtime, world: World<'_>, player: Entity<'_>, kind: Variant) {
-    opened_trigger(runtime, world, player, container_trigger(kind));
+/// Highest known absolute score and the completed Lootr trigger kinds.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct Credit {
+    score: i32,
+    triggers: i32,
 }
 
-pub(crate) fn opened_trigger(
-    runtime: crate::Runtime,
-    world: World<'_>,
-    player: Entity<'_>,
-    trigger: &str,
-) {
-    let mobs = runtime.api.mobs;
-    mobs.fire_criterion_trigger(player, trigger, "{}");
-    if let Some(count) = increment_native(runtime, world, player) {
-        mobs.fire_criterion_trigger(player, "lootr:score", &format!(r#"{{"score":{count}}}"#));
-    } else {
-        moddedmc_api::warn("Lootr could not increment the player's native looted statistic");
+impl Credit {
+    pub fn valid(self) -> bool {
+        self.score > 0 && (1..(1 << TRIGGERS.len())).contains(&self.triggers)
+    }
+
+    fn merge(&mut self, another: Self) {
+        self.score = self.score.max(another.score);
+        self.triggers |= another.triggers;
+    }
+
+    fn increment(self, trigger: &str) -> Option<Self> {
+        let kind = TRIGGERS.iter().position(|&id| id == trigger)?;
+        Some(Self {
+            score: self.score.saturating_add(1),
+            triggers: 1 << kind,
+        })
     }
 }
 
-fn increment_native(runtime: crate::Runtime, world: World<'_>, player: Entity<'_>) -> Option<i32> {
-    let _guard = SCORE_LOCK.lock().ok()?;
-    let mobs = runtime.api.mobs;
-    let current = mobs.custom_stat(player, LOOTED_STAT)?;
-    // Import existing port counts on the first award. Subsequent awards use
-    // the native player statistic, independent of a shared inventory owner.
-    let amount = if current == 0 {
-        legacy_count(
-            runtime.api.saved,
-            &runtime.score_keys,
-            world,
-            mobs.uuid(player)?,
-        )?
-        .saturating_add(1)
+fn saved_credit(runtime: crate::Runtime, world: World<'_>, uuid: [u8; 16]) -> Option<Credit> {
+    let owner = crate::owner_hex(uuid);
+    let mut credit = Credit::default();
+    for (index, key) in runtime.keys.into_iter().enumerate() {
+        if let Some(bytes) = runtime.api.saved.read(&world, key) {
+            let shard = crate::shards::Shard::decode(index, &bytes)?;
+            if let Some(award) = shard.progression.get(&owner) {
+                credit.merge(*award);
+            }
+        }
+    }
+    Some(credit)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Award {
+    uuid: [u8; 16],
+    credit: Credit,
+}
+
+impl Award {
+    /// Called under the archive lock only after the claim is durable.
+    pub fn committed(self) {
+        if let Ok(mut totals) = TOTALS.lock() {
+            totals.entry(self.uuid).or_default().merge(self.credit);
+        }
+    }
+
+    pub fn project(self, runtime: crate::Runtime, player: Entity<'_>) {
+        project(runtime, player, self.credit, false);
+    }
+}
+
+/// Add the recovery record to the same image as the claim. The archive lock
+/// serializes target allocation across all container kinds and shards.
+pub(crate) fn book(
+    runtime: crate::Runtime,
+    world: World<'_>,
+    actor: Entity<'_>,
+    trigger: &str,
+    shard: &mut crate::shards::Shard,
+) -> Option<Award> {
+    let uuid = runtime.api.mobs.uuid(actor)?;
+    let mut totals = TOTALS.lock().ok()?;
+    let base = if let Some(cached) = totals.get(&uuid) {
+        *cached
     } else {
-        1
+        let mut credit = saved_credit(runtime, world, uuid)?;
+        credit.score = credit
+            .score
+            .max(runtime.api.mobs.custom_stat(actor, LOOTED_STAT)?)
+            .max(legacy_count(
+                runtime.api.saved,
+                &runtime.score_keys,
+                world,
+                uuid,
+            )?);
+        totals.insert(uuid, credit);
+        credit
     };
-    mobs.increment_custom_stat(player, LOOTED_STAT, amount)
+    let credit = base.increment(trigger)?;
+    shard
+        .progression
+        .entry(crate::owner_hex(uuid))
+        .or_default()
+        .merge(credit);
+    Some(Award { uuid, credit })
+}
+
+pub(crate) fn joined(world: World<'_>, player: moddedmc_api::Player<'_>, uuid: [u8; 16]) {
+    let Some(runtime) = crate::RUNTIME.get().copied() else {
+        return;
+    };
+    let credit = {
+        let Ok(_guard) = crate::LOCK.lock() else {
+            return;
+        };
+        let Some(credit) = saved_credit(runtime, world, uuid) else {
+            return;
+        };
+        let Ok(mut totals) = TOTALS.lock() else {
+            return;
+        };
+        totals.remove(&uuid);
+        credit
+    };
+    if credit.valid() {
+        player.with_entity_context(|_, actor| project(runtime, actor, credit, true));
+    }
+}
+
+fn project(runtime: crate::Runtime, player: Entity<'_>, credit: Credit, recovering: bool) {
+    let Ok(_guard) = SCORE_LOCK.lock() else {
+        return;
+    };
+    let mobs = runtime.api.mobs;
+    let Some(current) = mobs.custom_stat(player, LOOTED_STAT) else {
+        return;
+    };
+    let missing = credit.score.saturating_sub(current).max(0);
+    if missing != 0
+        && mobs
+            .increment_custom_stat(player, LOOTED_STAT, missing)
+            .is_none()
+    {
+        moddedmc_api::warn("Lootr could not restore a saved looted statistic");
+        return;
+    };
+    for (index, trigger) in TRIGGERS.iter().enumerate() {
+        if credit.triggers & (1 << index) != 0 {
+            mobs.fire_criterion_trigger(player, trigger, "{}");
+        }
+    }
+    if recovering {
+        // The release tests exact counts. Replaying only the highest
+        // target would skip a reward if a crash left several unapplied.
+        for milestone in [10, 25, 50, 100]
+            .into_iter()
+            .filter(|count| *count < credit.score)
+        {
+            mobs.fire_criterion_trigger(
+                player,
+                "lootr:score",
+                &format!(r#"{{"score":{milestone}}}"#),
+            );
+        }
+    }
+    let score = credit.score;
+    mobs.fire_criterion_trigger(player, "lootr:score", &format!(r#"{{"score":{score}}}"#));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::variants::VARIANTS;
+
+    #[test]
+    fn recovery_uses_the_maximum_absolute_target_and_all_triggers() {
+        let mut shard = crate::shards::Shard::new(0, crate::state::Archive::default());
+        let mut previous = Credit::default().increment("lootr:chest_opened").unwrap();
+        let next = previous.increment("lootr:cart_opened").unwrap();
+        previous.merge(next);
+        let uuid = crate::owner_hex([9; 16]);
+        shard.progression.insert(uuid.clone(), previous);
+        let restored = crate::shards::Shard::decode(0, &shard.encode().unwrap()).unwrap();
+        let credit = restored.progression[&uuid];
+        assert_eq!(credit.score, 2);
+        assert_eq!(credit.triggers, 1 | (1 << 2));
+        assert_eq!(credit.increment("lootr:score").unwrap().score, 3);
+    }
 
     #[test]
     fn every_supported_container_has_its_own_registered_trigger() {

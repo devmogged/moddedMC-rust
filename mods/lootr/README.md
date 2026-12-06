@@ -776,8 +776,10 @@ table prefixes.
   their backing block is removed.
 - `enable_fake_player_break=true` lets native server-owned simulated players
   bypass Lootr's break setting. Source client-local settings and visual
-  markers remain open. The port uses
-  fixed saved-data shards rather than the release's configurable save mode.
+  markers remain open. `save_mode` accepts `always`, `smart` and
+  `when_opened`. It controls initial bindings for converted blocks. The
+  `smart` default recognizes the release's hosted-server environment flags.
+  Claims continue to use the port's fixed saved-data shards.
 - The host provides native named statistics, advancement-completion
   callbacks and advancement loot rewards. Live companion statistics
   verification remains pending.
@@ -808,9 +810,12 @@ table prefixes.
    shulkers, and menus accept native styled or translated custom titles.
 7. **Break options.** Verify the fake-player override with a server-owned
    simulated player and the two private inventory drop options in gameplay.
-8. **Team screens and saving.** Run the simultaneous team-viewer scenario.
-   Port release save modes and section-local storage. Verify the frozen v1
-   migration against a live server and cover claim/progression crash boundaries.
+8. **Team screens and saving.** Run the simultaneous team-viewer scenario
+   and frozen v1 migration. First claims now persist absolute score targets
+   and trigger kinds in their inventory decision, then replay missed
+   progression on login. Verify the forced-restart progression boundary.
+   A journal for advancement reward delivery and the released 256-section
+   storage layout remain open.
 9. **Client presentation.** Verify open and closed markers, unopened
    particles, per-player notifications, the named statistic screen, pot
    decoration and wobble, shulker animation and pushing, and both arms for
