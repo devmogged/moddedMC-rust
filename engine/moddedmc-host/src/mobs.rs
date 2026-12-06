@@ -288,12 +288,13 @@ fn villager_work(villager: &dyn EntityBase, restocked: bool) {
 
 unsafe extern "C" fn start_bed_sleep(raw: EntityRef, bed: abi::Pos) -> bool {
     // SAFETY: the entity is borrowed for this call.
-    unsafe { entity(raw) }
-        .and_then(EntityBase::get_mob)
-        .is_some_and(|mob| {
-            mob.get_mob_entity()
-                .start_bed_sleep(crate::content::block_pos(bed))
-        })
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    base.get_mob().is_some_and(|mob| {
+        mob.get_mob_entity()
+            .start_bed_sleep(base, crate::content::block_pos(bed))
+    })
 }
 
 unsafe extern "C" fn stop_bed_sleep(raw: EntityRef) -> bool {
@@ -310,7 +311,7 @@ unsafe extern "C" fn stop_bed_sleep(raw: EntityRef) -> bool {
     base.cast_any()
         .downcast_ref::<pumpkin_core::entity::passive::villager::VillagerEntity>()
         .map_or_else(
-            || mob.get_mob_entity().stop_bed_sleep(),
+            || mob.get_mob_entity().stop_bed_sleep(base),
             |villager| {
                 villager.wake_up();
                 true

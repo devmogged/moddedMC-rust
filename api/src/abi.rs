@@ -341,6 +341,7 @@ pub struct ScoreboardV1 {
 pub const CHUNKS: &str = "moddedmc:chunks";
 pub const COMMANDS: &str = "moddedmc:commands";
 pub const LIFECYCLE: &str = "moddedmc:lifecycle";
+pub const WORLD_LIFECYCLE: &str = "moddedmc:world_lifecycle";
 
 #[repr(C)]
 pub struct WorldV1 {
@@ -651,6 +652,57 @@ pub struct LifecycleV1 {
     pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
     /// Register one callback, run synchronously at the next server tick after an operator reload.
     pub on_config_reload: unsafe extern "C" fn(reg: Reg, callback: ConfigReloadCallback) -> i32,
+}
+
+/// A native night skip, expressed as absolute world day time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub struct NightSkip {
+    pub from: i64,
+    pub to: i64,
+}
+
+pub mod raid_phase {
+    pub const STARTED: u32 = 0;
+    pub const WAVE: u32 = 1;
+    pub const VICTORY: u32 = 2;
+    pub const LOSS: u32 = 3;
+    pub const STOPPED: u32 = 4;
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct RaidTransition {
+    pub id: i32,
+    pub center: Pos,
+    pub waves_spawned: i32,
+    pub phase: u32,
+}
+
+pub type SleepObserver = unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool);
+pub type NightSkipVeto = unsafe extern "C" fn(WorldRef, NightSkip) -> bool;
+pub type NightSkipObserver = unsafe extern "C" fn(WorldRef, NightSkip);
+pub type RaidObserver = unsafe extern "C" fn(WorldRef, RaidTransition);
+
+/// Fixed v1 callback set. Null entries opt out of that event.
+#[derive(Clone, Copy, Default)]
+#[repr(C)]
+pub struct WorldLifecycleCallbacks {
+    /// Called after the native player or mob starts or stops sleeping.
+    pub sleep: Option<SleepObserver>,
+    /// True vetoes the proposed night skip for this tick.
+    pub veto_night_skip: Option<NightSkipVeto>,
+    /// Called after a successful night skip.
+    pub night_skipped: Option<NightSkipObserver>,
+    /// Called on the world tick for newly created raids, spawned waves and terminal results.
+    pub raid: Option<RaidObserver>,
+}
+
+#[repr(C)]
+pub struct WorldLifecycleV1 {
+    pub size: usize,
+    /// Register one callback set per mod. Handles are borrowed for each notification.
+    pub subscribe: unsafe extern "C" fn(Reg, WorldLifecycleCallbacks) -> i32,
 }
 
 /// A mod, as seen by the server. Returned by `moddedmc_mod`; lives for the whole process. Calls
