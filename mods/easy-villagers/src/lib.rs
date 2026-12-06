@@ -343,6 +343,7 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
                 None,
                 false,
             )
+            .to_string()
         })
     } else {
         utility::presentation(state, &snapshot.nbt)
@@ -357,7 +358,7 @@ fn presentation_json<'a>(
     villagers: impl IntoIterator<Item = &'a [u8]>,
     crop_age: Option<i32>,
     zombified: bool,
-) -> String {
+) -> serde_json::Value {
     let residents: Vec<_> = villagers
         .into_iter()
         .filter_map(|saved| {
@@ -387,7 +388,6 @@ fn presentation_json<'a>(
         "crop_age": crop_age,
         "residents": residents,
     })
-    .to_string()
 }
 
 fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
@@ -736,14 +736,13 @@ mod tests {
     #[test]
     fn station_presentation_contains_only_public_visual_fields() {
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&presentation_json(
+            presentation_json(
                 Some("minecraft:wheat_seeds"),
                 [capsule::tests::sample().as_slice()],
                 Some(3),
                 true
-            ))
-            .ok(),
-            Some(serde_json::json!({
+            ),
+            serde_json::json!({
                 "crop_age": 3,
                 "item_model": "minecraft:wheat_seeds",
                 "occupied": true,
@@ -753,14 +752,11 @@ mod tests {
                     "baby": true,
                     "zombified": true,
                 }],
-            }))
+            })
         );
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&presentation_json(None, [], None, false))
-                .ok(),
-            Some(
-                serde_json::json!({"crop_age":null,"item_model":null,"occupied":false,"residents":[]})
-            )
+            presentation_json(None, [], None, false),
+            serde_json::json!({"crop_age":null,"item_model":null,"occupied":false,"residents":[]})
         );
     }
 
