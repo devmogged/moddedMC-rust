@@ -435,6 +435,7 @@ pub enum InteractionExtension {
     /// `Interaction::on_pre_use_living`.
     PreLivingUse,
     PreUseRay,
+    UseRayExchange,
     GlobalBlockPermission,
     ExplosionBlocks,
     ItemUseControl,
@@ -638,6 +639,35 @@ pub struct PreUseRay<'a> {
     pub main_hand: bool,
     pub sneaking: bool,
     pub may_build: bool,
+}
+
+impl PreUseRay<'_> {
+    /// Exchange a single noncreative item for the result. Creative keeps the
+    /// input. The target's state and access are checked before inventory edits.
+    /// Overflow from a survival exchange is journaled with the hand debit.
+    pub fn exchange(&self, target: Pos, expected_state: u32, output: &[u8]) -> bool {
+        let Ok(interaction) = require() else {
+            return false;
+        };
+        let Some(api) = interaction.0.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            exchange_at_use_ray
+        )) else {
+            return false;
+        };
+        // SAFETY: the handles and stack bytes are borrowed during this callback.
+        unsafe {
+            ((&raw const (*api).exchange_at_use_ray).read())(
+                self.world.raw(),
+                self.player.raw(),
+                target,
+                expected_state,
+                self.main_hand,
+                abi::Str::new(self.stack_nbt),
+                abi::Str::new(output),
+            )
+        }
+    }
 }
 
 pub type PreUseRayCallback = fn(&PreUseRay<'_>) -> bool;
@@ -1903,6 +1933,10 @@ impl Interaction {
             InteractionExtension::PreUseRay => (
                 std::mem::offset_of!(abi::InteractionV1, on_pre_use_ray),
                 "moddedmc:interaction.pre_use_ray",
+            ),
+            InteractionExtension::UseRayExchange => (
+                std::mem::offset_of!(abi::InteractionV1, exchange_at_use_ray),
+                "moddedmc:interaction.exchange_at_use_ray",
             ),
             InteractionExtension::GlobalBlockPermission => (
                 std::mem::offset_of!(abi::InteractionV1, on_global_block_permission),

@@ -1094,7 +1094,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(offset_of!(InteractionV1, exchange_at_use_ray), 400);
+        assert_eq!(size_of::<InteractionV1>(), 408);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3092,6 +3093,9 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Exchange one exact held item at an unchanged, accessible target.
+    pub exchange_at_use_ray:
+        unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool, Str, Str) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
