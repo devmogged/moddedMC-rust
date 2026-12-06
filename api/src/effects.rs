@@ -552,6 +552,15 @@ impl Effects {
     }
 
     /// Require native block explosions with an explicit damage type.
+    /// Publish a short viewer-only camera pose for the player's current mount.
+    pub fn mounted_view(self, player: Entity<'_>, action: &str, pose: abi::MountedView) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, mounted_view)) else {
+            return false;
+        };
+        // SAFETY: the checked table contains the extension; all arguments are borrowed.
+        unsafe { ((&raw const (*api).mounted_view).read())(player.raw(), action.into(), &pose) }
+    }
+
     pub fn require_boat_acceleration(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, boat_acceleration))

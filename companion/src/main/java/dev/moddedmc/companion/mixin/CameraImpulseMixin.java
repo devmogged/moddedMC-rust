@@ -5,6 +5,7 @@ import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
 import dev.moddedmc.companion.rig.MountedCamera;
+import dev.moddedmc.companion.rig.MountedView;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
@@ -72,6 +73,12 @@ abstract class CameraImpulseMixin {
             move(frame.forward(), frame.height(), frame.lateral());
         if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0) {
             setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch(), -90, 90));
+        }
+        var mountedView = MountedView.sample(entity(), partial);
+        if (mountedView != null) {
+            setPosition(mountedView.position());
+            setRotation(mountedView.yaw(), mountedView.pitch());
+            return;
         }
         if (frame.wobbleRoll() != 0) {
             rotation.rotateZ((float) Math.toRadians(frame.wobbleRoll()));

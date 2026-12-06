@@ -1228,6 +1228,87 @@ fn boat_acceleration_encodes_a_bounded_versioned_lease() {
     assert!(boat_acceleration_payload(42, uuid, 0.04).is_none());
 }
 
+fn mounted_view_payload(
+    mount: i32,
+    uuid: Uuid,
+    action: &str,
+    pose: abi::MountedView,
+) -> Option<Vec<u8>> {
+    if action.is_empty()
+        || action.len() > 128
+        || !crate::content_pack::valid_model(action)
+        || !pose
+            .offset
+            .into_iter()
+            .all(|value| (-32.0..=32.0).contains(&value))
+        || !(-180.0..=180.0).contains(&pose.yaw)
+        || !(-90.0..=90.0).contains(&pose.pitch)
+        || !(-8.0..=8.0).contains(&pose.forward)
+    {
+        return None;
+    }
+    let mut data = Vec::with_capacity(46 + action.len());
+    data.push(1);
+    data.extend_from_slice(&mount.to_be_bytes());
+    data.extend_from_slice(uuid.as_bytes());
+    for value in pose
+        .offset
+        .into_iter()
+        .chain([pose.yaw, pose.pitch, pose.forward])
+    {
+        data.extend_from_slice(&value.to_be_bytes());
+    }
+    data.push(action.len() as u8);
+    data.extend_from_slice(action.as_bytes());
+    Some(data)
+}
+
+unsafe extern "C" fn mounted_view(
+    raw: abi::EntityRef,
+    action: Str,
+    pose: *const abi::MountedView,
+) -> bool {
+    // SAFETY: all arguments are borrowed for the synchronous call.
+    let (Some(player), action, Some(&pose)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            action.str(),
+            pose.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    let Some(payload) = mounted_view_payload(entity.entity_id, entity.entity_uuid, action, pose)
+    else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
+    true
+}
+
+#[test]
+fn mounted_view_rejects_unbounded_or_invalid_values() {
+    let id = Uuid::from_bytes([0x12; 16]);
+    let mut pose = abi::MountedView {
+        offset: [1., 2., 3.],
+        yaw: 90.,
+        pitch: 15.,
+        forward: 0.75,
+    };
+    let payload = mounted_view_payload(42, id, "test:aim", pose).unwrap();
+    assert_eq!(&payload[..5], &[1, 0, 0, 0, 42]);
+    assert_eq!(&payload[5..21], id.as_bytes());
+    assert_eq!(&payload[45..], b"\x08test:aim");
+    assert!(mounted_view_payload(42, id, "", pose).is_none());
+    assert!(mounted_view_payload(42, id, "test:bad key", pose).is_none());
+    pose.pitch = 91.;
+    assert!(mounted_view_payload(42, id, "test:aim", pose).is_none());
+}
+
 unsafe extern "C" fn camera_impulse(
     raw: WorldRef,
     entity: i32,
@@ -1934,6 +2015,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     item_stack_particles,
     block_explosion,
     boat_acceleration,
+    mounted_view,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

@@ -117,6 +117,18 @@ controller. The companion scales the forward, reverse and turn-in-place paddle
 acceleration constants. Steering and the vanilla movement packet are unchanged.
 A lease expires after 16 client ticks, on dismount or on disconnect.
 
+## Held mounted view (version 1)
+
+Play messages on `moddedmc:mounted_view` carry a u8 version (1), i32 vehicle
+entity ID, UUID, three f32 mount-local offsets, f32 relative yaw, f32 pitch,
+f32 distance along the look vector, and a u8 length followed by a namespaced
+player-action ID. Numeric fields are big-endian and the ID is at most 128 ASCII
+bytes. The offset components are bounded by ?32 blocks, yaw by ?180 degrees,
+pitch by ?90 degrees and distance by ?8 blocks. The companion interpolates the
+mount transform, clips the short camera displacement at visual block shapes,
+and applies the view only while the declared binding is held and both vehicle
+identifiers still match. The lease expires after 12 client ticks.
+
 ## Private meshes (version 1)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation

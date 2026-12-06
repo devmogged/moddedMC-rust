@@ -156,7 +156,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
 - [ ] Finish reverse speed, hull health and hold capacity overrides, collision,
   upgrade effects, entity lists, remaining wind/vanilla-boat settings, the
-  companion HUD/aim/camera, rig animation, shields, and banner rendering.
+  companion wind HUD, exact cannon aim controls, rig animation, shields, and banner rendering.
   Server configuration reload now validates a full snapshot before publishing.
   Hull max health and the three persisted upgrade flags affect attributes;
   changing the maximum preserves accumulated damage. The released reverse
@@ -606,8 +606,12 @@ both mount IDs before applying the release camera behavior:
 automatic third-person on taking the helm, restoration on leaving, centering
 the third-person pivot horizontally on the ship, and scroll zoom within the
 release's default 5–20 range. Collision clipping uses the adjusted zoom input.
-Client configuration and aim-camera behavior remain outstanding; live camera
-verification is coordinator-owned.
+The rebindable cannon aim action uses a separate short-lived mounted-view
+lease. The helm sees the deck and the gunner looks along the selected
+barrel. The mount and weapon angles still come from the server's live
+aim checks. The release's raw mouse capture, trajectory preview and
+client configuration remain outstanding. Live camera verification is
+coordinator-owned.
 
 ### Companion sail key
 
@@ -632,7 +636,7 @@ Sail propulsion is adjusted before the oar floor and hull speed cap.
 The host's stock command tree supports the released wind info, setDirection
 and setStrength syntax; all branches require operator level 2 because the
 host exposes permission only at the command root. The original client HUD,
-wind particles and synchronized companion packets remain unavailable.
+wind particles and synchronized wind state remain unavailable.
 
 Optional config/small-ships/server.json accepts windEnable,
 windChangeIntervalMin, windChangeIntervalMax, windTransitionTime (seconds),

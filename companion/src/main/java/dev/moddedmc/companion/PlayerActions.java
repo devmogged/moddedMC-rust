@@ -466,6 +466,14 @@ public final class PlayerActions {
         mountedInput.mouse(index, eligible && key.isDown(), clicked, phase -> send(client, action, phase));
     }
 
+    public static boolean holding(Minecraft client, String id) {
+        var binding = active.get(id);
+        return enabled && binding != null && client.gui.screen() == null
+                && client.player != null && client.player.isAlive()
+                && binding.mapping.isDown() && (!binding.ctrl || client.hasControlDown())
+                && (!binding.alt || client.hasAltDown());
+    }
+
     private static final class Binding {
         final Definition definition;
         final KeyMapping mapping;

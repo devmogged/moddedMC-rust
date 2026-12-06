@@ -3364,6 +3364,16 @@ pub struct ParticleOptions {
     pub scale: f32,
 }
 
+/// A mount-local camera pose while an advertised action is held.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MountedView {
+    pub offset: [f32; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub forward: f32,
+}
+
 #[repr(C)]
 pub struct EffectsV1 {
     pub size: usize,
@@ -3590,6 +3600,7 @@ pub struct EffectsV1 {
     pub block_explosion: unsafe extern "C" fn(WorldRef, Vec3, f32, bool, Str) -> bool,
     /// Give the current vanilla boat driver a short-lived acceleration factor.
     pub boat_acceleration: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
 }
 
 #[repr(C)]
@@ -3737,7 +3748,12 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, boat_acceleration),
         projectile_prefix + 15 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 16 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, mounted_view),
+        projectile_prefix + 16 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 17 * pointer);
+    assert_eq!(size_of::<MountedView>(), 24);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

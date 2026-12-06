@@ -78,6 +78,7 @@ public final class Companion implements ClientModInitializer {
         EntityChatter.register();
         CameraImpulse.register();
         BoatAcceleration.register();
+        dev.moddedmc.companion.rig.MountedView.register();
         EntityTeleport.register();
         CustomParticles.register();
         ScreenShake.register();
