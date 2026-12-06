@@ -538,6 +538,9 @@ unsafe extern "C" fn trim_saved(
     server.spawn_task(async move {
         let pos = Vector2::new(x, z);
         completion.generated = trim_inactive_chunk(&world, pos, bounds).await;
+        if completion.generated {
+            crate::worldgen_lookup::invalidate_saved_starts(world.uuid, x, z);
+        }
         drop(completion);
     });
     drop(gate);

@@ -1832,7 +1832,7 @@ impl Mod for Chunky {
     }
 }
 
-fn task_worlds<'a>(world: World, requested: Option<&'a str>) -> impl Iterator<Item = &'a str> {
+fn task_worlds(world: World, requested: Option<&str>) -> impl Iterator<Item = &'static str> + '_ {
     world
         .dimensions()
         .filter(move |name| requested.is_none_or(|requested| *name == requested))
@@ -2288,6 +2288,7 @@ mod tests {
             center_x: -40.0,
             center_z: 56.0,
             radius: 100.0,
+            radius_z: None,
             shape: Shape::Circle,
             pattern: Pattern::Ring,
             rate_limit: 0,
@@ -2331,7 +2332,8 @@ mod tests {
     fn task_checkpoint_rejects_unknown_shapes_invalid_centers_and_excess_progress() {
         let text = task_text(Selection::default(), 0);
         assert!(parse_task(&text.replace("shape=square", "shape=unknown")).is_none());
-        assert!(parse_task(&text.replace("center-x=0", "center-x=30000000")).is_none());
+        assert!(parse_task(&text.replace("center-x=0", "center-x=30000000")).is_some());
+        assert!(parse_task(&text.replace("center-x=0", "center-x=30000001")).is_none());
         assert!(parse_task(&text.replace("chunks=0", "chunks=99999")).is_none());
     }
 
