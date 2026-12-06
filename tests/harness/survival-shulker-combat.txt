@@ -1,0 +1,17 @@
+# A Shulker opens on a nearby Survival player and hits them with a levitation bullet.
+seed 12345
+area 0 150 0 12 156 12
+properties difficulty=normal
+start
+cmd fill 0 150 0 12 150 12 minecraft:end_stone
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+bot join survivor
+bot survivor physics manual
+cmd tp survivor 7.0 151 6.5 -90 0
+bot survivor await-teleport
+cmd summon minecraft:shulker 8.5 151 6.5
+tick 160
+cmd execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:levitation"}]}] unless entity @a[name=survivor,nbt={Health:20.0f}]
+expect Test passed
+stop

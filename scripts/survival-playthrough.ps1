@@ -9,12 +9,12 @@ param(
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
-        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city', 'journey')]
+        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey')]
     [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
         'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-victory',
         'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
-        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'end-city', 'journey'),
+        'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey'),
     [switch]$Client,
     [ValidateRange(1024, 65534)] [int]$ClientPort = 27460,
     [ValidateRange(1024, 65534)] [int]$RestartPort = 27462,
@@ -68,6 +68,7 @@ $scenarios = @{
     'stronghold-eye' = 'survival-stronghold-eye.txt'
     'end-arena' = 'survival-end-arena.txt'
     'dragon-parts' = 'survival-dragon-parts.txt'
+    'shulker-combat' = 'survival-shulker-combat.txt'
 }
 $clientScenarios = @{
     'first-night' = 'survival-crafting.txt'
