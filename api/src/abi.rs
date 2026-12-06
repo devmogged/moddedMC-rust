@@ -890,7 +890,7 @@ mod layout {
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
         assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_tag_rule), 32);
         assert_eq!(offset_of!(EnchantmentsV1, apply_tagged), 40);
-        assert_eq!(size_of::<EnchantmentsV1>(), 40);
+        assert_eq!(size_of::<EnchantmentsV1>(), 48);
         assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
         assert_eq!(size_of::<EnchantmentMetadata>(), 36);
 
