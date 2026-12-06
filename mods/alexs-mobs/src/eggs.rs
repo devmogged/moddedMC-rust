@@ -538,6 +538,22 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+fn native_egg(kind: &str) -> bool {
+    super::pack2::owns(kind)
+        || matches!(
+            kind,
+            super::GAZELLE
+                | super::desert::ROADRUNNER
+                | super::desert::RATTLESNAKE
+                | super::catfish::KIND
+                | super::snow_leopard::KIND
+                | super::soul_vulture::KIND
+                | super::tiger::KIND
+                | super::froststalker::KIND
+                | super::centipede::KIND
+        )
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
     interaction::require()?;
@@ -550,15 +566,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(missing)?;
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
-        let carrier = if super::pack2::owns(kind)
-            || matches!(
-                kind,
-                super::snow_leopard::KIND
-                    | super::soul_vulture::KIND
-                    | super::tiger::KIND
-                    | super::froststalker::KIND
-                    | super::centipede::KIND
-            ) {
+        let carrier = if native_egg(kind) {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -575,16 +583,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model,
             },
         )?;
-        if super::pack2::owns(kind)
-            || matches!(
-                kind,
-                super::snow_leopard::KIND
-                    | super::soul_vulture::KIND
-                    | super::tiger::KIND
-                    | super::froststalker::KIND
-                    | super::centipede::KIND
-            )
-        {
+        if native_egg(kind) {
             native.bind(reg, id, kind)?;
         }
     }
@@ -624,16 +623,7 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(&(_, kind, _, _)) = EGGS.iter().find(|egg| egg.0 == context.item) else {
         return UseResult::Pass;
     };
-    if super::pack2::owns(kind)
-        || matches!(
-            kind,
-            super::snow_leopard::KIND
-                | super::soul_vulture::KIND
-                | super::tiger::KIND
-                | super::froststalker::KIND
-                | super::centipede::KIND
-        )
-    {
+    if native_egg(kind) {
         return UseResult::Pass;
     }
     if context.stack.count() == 0 {
@@ -678,14 +668,12 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     ];
-    let Some(id) = mobs::require()
+    if mobs::require()
         .ok()
         .and_then(|mobs| mobs.spawn(context.world, kind, at))
-    else {
+        .is_none()
+    {
         return UseResult::Fail;
-    };
-    if kind == super::catfish::KIND {
-        super::catfish::egg_spawned(context.world, id);
     }
     if !context.creative {
         context.stack.shrink(1);

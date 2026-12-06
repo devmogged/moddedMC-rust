@@ -3,8 +3,12 @@
 # The replacement loot tables require mature crop state and a simulated golem.
 mods target\mods\easy-villagers.mmc
 datapack tests/fixtures/easy-villagers-datapack-harvest harvest-context
+datapack tests/fixtures/easy-villagers-datapack-harvest-reload harvest-reload
 start
 expect moddedmc: loaded easy-villagers
+cmd datapack disable "file/harvest-reload"
+await 15 Disabling data pack \[file/harvest-reload\]
+wait 2
 cmd forceload add 1020 1020 1033 1033
 cmd difficulty peaceful
 await-cmd 30 ^Test passed && execute if loaded 1025 101 1025
@@ -44,8 +48,26 @@ cmd tick sprint 3000t
 await-cmd 180 1027, 101, 1025 has the following block data: \[B; 10b && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
 cmd tick sprint stop
 await 10 (?i)sprint
+cmd tick freeze
 bot use 1027 101 1025
 await-cmd 10 Found [1-9][0-9]* matching item && clear alice minecraft:emerald 0
+await-cmd 10 following block data: \[B;\s*\]$ && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
+cmd clear alice minecraft:emerald
+await-cmd 5 No items were found && clear alice minecraft:emerald 0
+# Replace only the crop loot while the same resident and installed seed stay
+# in place. The next real harvest must use the newly loaded loot table.
+cmd datapack enable "file/harvest-reload" last
+await 15 Loaded datapack 'harvest-reload'
+wait 2
+await-cmd 10 minecraft:nether_wart && data get block 1027 101 1025 EasyVillagersUtility.Seed
+cmd tick sprint 3000t
+await 180 \[bot\].*commands.tick.sprint.report
+await-cmd 15 following block data: \[B; 10b && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
+bot use 1027 101 1025
+await-cmd 10 Found [1-9][0-9]* matching item && clear alice minecraft:amethyst_shard 0
+cmd clear alice minecraft:emerald 0
+await 5 No items were found
+cmd tick unfreeze
 cmd item replace entity alice hotbar.0 with minecraft:air
 await 5 Replaced a slot
 cmd summon minecraft:villager 1025.5 101 1027.5 {Tags:["harvest_iron"],NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1}}

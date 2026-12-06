@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:block",
+  "pools": [{
+    "rolls": 1,
+    "conditions": [{
+      "condition": "minecraft:block_state_property",
+      "block": "minecraft:nether_wart",
+      "properties": {"age": "3"}
+    }],
+    "entries": [{"type": "minecraft:item", "name": "minecraft:amethyst_shard"}]
+  }]
+}

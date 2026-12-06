@@ -233,6 +233,7 @@ pub mod native_goal_kind {
     pub const WATER_AVOIDING_WANDER: u32 = 13;
     /// Native crossbow attack at speed 1, with the supplied range in blocks.
     pub const RANGED_CROSSBOW_ATTACK: u32 = 14;
+    pub const OPEN_DOOR: u32 = 15;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -835,7 +836,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
         assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
-        assert_eq!(size_of::<ContentV1>(), 184);
+        assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 184);
+        assert_eq!(size_of::<ContentV1>(), 192);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1094,7 +1096,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(offset_of!(InteractionV1, start_held_block_use), 400);
+        assert_eq!(size_of::<InteractionV1>(), 408);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -1538,6 +1541,10 @@ pub struct ContentEvent {
 pub type ContentTick =
     unsafe extern "C" fn(world: WorldRef, tick: u64, events: *const ContentEvent, count: usize);
 
+/// Serial post-simulation callback for a live, active content block entity.
+pub type ContentActiveEntityTickEnd =
+    unsafe extern "C" fn(world: WorldRef, game_time: i64, pos: Pos, state: u32, incarnation: u64);
+
 pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32);
 
 /// Synchronous read-only analog query. Return a strength from 0 to 15.
@@ -1683,6 +1690,9 @@ pub struct ContentV1 {
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
     /// Suppress the implicit block entity for a staged block.
     pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
+    /// Opt a staged content block entity into serial ticks after world simulation.
+    pub on_active_entity_tick_end:
+        unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentActiveEntityTickEnd) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3078,6 +3088,8 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Start timed use of the borrowed held stack from a content block interaction.
+    pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
@@ -5233,6 +5245,29 @@ pub struct BlockLightV1 {
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
+pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
+
+/// Default payload for a fresh, ownerless projectile of the registered type.
+pub type ProjectileFactoryFn = unsafe extern "C" fn(Str, Vec3, Sink) -> bool;
+
+/// Spawn one registered projectile with a chosen identity and optional payload.
+#[repr(C)]
+pub struct NamedProjectileSpawn {
+    pub world: WorldRef,
+    pub kind: Str,
+    pub uuid: [u8; 16],
+    pub position: Vec3,
+    /// Empty selects the registered default factory.
+    pub data: Str,
+}
+
+/// Register named projectile factories and spawn their native actors.
+#[repr(C)]
+pub struct NamedProjectilesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, f32, f32, ProjectileFactoryFn) -> i32,
+    pub spawn: unsafe extern "C" fn(*const NamedProjectileSpawn) -> bool,
+}
 
 /// The saved stack is borrowed for the callback; return the exact count consumed.
 pub type DispenseItemFn = unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> u8;
@@ -5244,6 +5279,28 @@ pub struct ProjectileWorldV1 {
     pub prime_tnt: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
     pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
 }
+
+/// Controlled arrows with complete native saved stack context.
+#[repr(C)]
+pub struct ProjectileWorldV2 {
+    pub base: ProjectileWorldV1,
+    /// Empty ammunition means a plain arrow; empty weapon means no weapon.
+    pub spawn_controlled_arrow: unsafe extern "C" fn(WorldRef, i32, Vec3, Vec3, Str, Str) -> i32,
+    /// Complete saved ammunition (key 0) and optional weapon (key 1).
+    pub arrow_stacks: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+    /// Call only after the caller has applied and confirmed an accepted hit.
+    pub arrow_post_hurt: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Dispatch the confirmed controlled block contact after caller arbitration.
+    pub block_impact: unsafe extern "C" fn(EntityRef, Pos, Vec3) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ProjectileWorldV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV2, spawn_controlled_arrow)
+            == size_of::<ProjectileWorldV1>()
+    );
+};
 
 const _: () = {
     assert!(std::mem::offset_of!(ProjectileWorldV1, register_dispense) == size_of::<usize>());
@@ -5801,6 +5858,10 @@ pub struct MobsV1 {
     pub spawn_falling_block: unsafe extern "C" fn(WorldRef, Vec3, u32) -> i32,
     /// Whether the live mob implements shearing and is currently ready for it.
     pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Register a fresh spawn callback for a logical mob owned by this mod.
+    pub on_spawn_context: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
+    /// Spawn and initialize a mob for an explicit fresh-spawn reason.
+    pub spawn_with_reason: unsafe extern "C" fn(WorldRef, Str, Vec3, u32) -> i32,
 }
 
 #[repr(C)]
@@ -5915,6 +5976,8 @@ pub struct MobLootV1 {
     pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
     /// Register an additive Looting bonus for this logical mob's kills.
     pub killer_looting_bonus: unsafe extern "C" fn(reg: Reg, kind: Str, bonus: u32) -> i32,
+    /// Queue an independent native table roll after the base death loot.
+    pub append_death: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -6162,7 +6225,8 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, suppress), 8);
         assert_eq!(offset_of!(MobLootV1, select_default), 16);
         assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 32);
+        assert_eq!(offset_of!(MobLootV1, append_death), 32);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 40);
     }
 
     #[test]
@@ -6373,8 +6437,16 @@ mod mobs_layout {
             offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, on_spawn_context),
             offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, spawn_with_reason),
+            offset_of!(MobsV1, on_spawn_context) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
@@ -7835,6 +7907,16 @@ pub struct PrivateContainersV1 {
     /// Read the unchanged private source of a borrowed live entity owned by
     /// this namespace. Sink key is its family.
     pub inspect: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+    /// Publish a private frame claim and its exact outputs in one durable
+    /// decision, guarded by the live reserved source and its saved identity.
+    pub claim_drops: unsafe extern "C" fn(
+        EntityRef,
+        Str,
+        Str,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -7842,8 +7924,9 @@ mod private_container_layout {
     use super::*;
     #[test]
     fn native_container_table_layout() {
-        assert_eq!(size_of::<PrivateContainersV1>(), 24);
+        assert_eq!(size_of::<PrivateContainersV1>(), 32);
         assert_eq!(std::mem::offset_of!(PrivateContainersV1, inspect), 16);
+        assert_eq!(std::mem::offset_of!(PrivateContainersV1, claim_drops), 24);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, uuid), 24);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, entity_id), 40);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, nbt), 56);
@@ -8163,7 +8246,14 @@ pub struct EquipmentV1 {
     pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
     /// Damage a player's live shield-capable active hand using native item wear.
     pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Select whether an owned item drops when a mob dies.
+    pub on_death_drop: unsafe extern "C" fn(Reg, Str, EquipmentDropFn) -> i32,
+    /// Native regional difficulty at a mob's position, or -1 for an invalid mob.
+    pub regional_difficulty: unsafe extern "C" fn(EntityRef) -> f32,
 }
+
+/// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
+pub type EquipmentDropFn = unsafe extern "C" fn(Str, i32, bool, u32, SpawnRandom) -> i32;
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
 
@@ -8266,7 +8356,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
         assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
         assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
-        assert_eq!(size_of::<EquipmentV1>(), 224);
+        assert_eq!(offset_of!(EquipmentV1, on_death_drop), 224);
+        assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
+        assert_eq!(size_of::<EquipmentV1>(), 240);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
