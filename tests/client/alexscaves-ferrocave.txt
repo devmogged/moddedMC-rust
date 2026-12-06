@@ -1,0 +1,19 @@
+# Explore the natural Ferrocave around the seed 12345 chunk boundary.
+seed 12345
+area 6896 -50 -2272 6927 -1 -2257
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if block 6911 -19 -2272 minecraft:cave_air if block 6912 -19 -2272 minecraft:cave_air
+expect ^Test passed
+cmd setblock 6912 -39 -2270 minecraft:light[level=15]
+cmd setblock 6903 -37 -2268 minecraft:light[level=15]
+cmd setblock 6920 -38 -2268 minecraft:light[level=15]
+client camera {"pos":[6911.5,-41,-2270.5],"yaw":0,"pitch":-14}
+client wait_chunks
+client screenshot {"name":"ferrocave-survival","hide_hud":true}
+client assert_no_render_errors
+stop

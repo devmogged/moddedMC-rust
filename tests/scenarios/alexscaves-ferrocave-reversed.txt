@@ -1,0 +1,15 @@
+# Seed 12345. Generate the west chunk before the start chunk.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 6896 -2272 6911 -2257
+await-cmd 35 Test passed && execute if block 6911 -19 -2272 minecraft:cave_air
+cmd forceload add 6912 -2272 6927 -2257
+await-cmd 35 Test passed && execute if block 6912 -19 -2272 minecraft:cave_air if block 6912 -64 -2272 minecraft:bedrock
+stop
+start
+await-cmd 35 Test passed && execute if block 6911 -19 -2272 minecraft:cave_air if block 6912 -19 -2272 minecraft:cave_air
+cmd execute positioned 6912 -16 -2272 run locate structure alexscaves:ferrocave
+await 25 alexscaves:ferrocave is at \[6912, ~, -2272\]
+reject (?i)panicked|could not install procedural
+stop
