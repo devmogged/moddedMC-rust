@@ -1,0 +1,79 @@
+# Cook a Sweetish Fish, eat its gelatin, and craft Rock Candy from peppermint powder.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content item alexscaves:gelatin_pink
+cmd difficulty easy
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:smoker[facing=south]
+cmd setblock 1025 105 1023 minecraft:crafting_table
+
+botstart baker
+await 30 \[bot\] joined as baker
+bot physics manual
+cmd tp baker 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival baker
+cmd item replace entity baker hotbar.0 with alexscaves:sweetish_fish_red
+cmd item replace entity baker hotbar.1 with minecraft:coal
+cmd item replace entity baker hotbar.2 with alexscaves:peppermint_powder 4
+cmd item replace entity baker hotbar.3 with minecraft:sugar 4
+cmd item replace entity baker hotbar.4 with minecraft:blue_dye
+
+bot use 1024 105 1023 south
+wait 1
+bot inventory-click 30 left
+bot inventory-click 0 left
+bot inventory-click 31 left
+bot inventory-click 1 left
+await-cmd 20 block data: 1$ && data get block 1024 105 1023 Items[{Slot:2b}].count
+bot inventory-click 2 left
+bot inventory-click 30 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear baker alexscaves:gelatin_red 0
+
+cmd effect give baker minecraft:hunger 30 255 true
+await-cmd 30 baker has the following entity data: 0$ && data get entity baker foodLevel
+cmd effect clear baker minecraft:hunger
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 2
+await-cmd 8 baker has the following entity data: 3$ && data get entity baker foodLevel
+await-cmd 8 baker has the following entity data: 1\.5f$ && data get entity baker foodSaturationLevel
+await-cmd 8 No items were found && clear baker alexscaves:gelatin_red 0
+
+bot use 1025 105 1023 south
+wait 1
+bot inventory-click 39 left
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 8 right
+bot inventory-click 40 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 7 right
+bot inventory-click 9 right
+bot inventory-click 41 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 4 matching item && clear baker alexscaves:rock_candy_blue 0
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:rock_candy_blue
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:rock_candy_blue
+botstart baker
+await 30 \[bot\] joined as baker
+await-cmd 10 Found 3 matching item && clear baker alexscaves:rock_candy_blue 0
+bot quit
+reject (?i)panicked|\[bot\] error:|failed to load loot table
+stop

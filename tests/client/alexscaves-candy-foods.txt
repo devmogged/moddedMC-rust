@@ -1,0 +1,24 @@
+# Check that fish, gelatin and caramel use distinct release item models.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":14}
+client wait_chunks
+cmd item replace entity @a hotbar.0 with alexscaves:gelatin_red
+client assert_item_context {"slot":"hand","item":"alexscaves:gelatin_red","context":"gui","expected":"alexscaves:gelatin_red","different":"alexscaves:gelatin_blue"}
+cmd item replace entity @a hotbar.0 with alexscaves:sweetish_fish_green
+client assert_item_context {"slot":"hand","item":"alexscaves:sweetish_fish_green","context":"gui","expected":"alexscaves:sweetish_fish_green","different":"alexscaves:sweetish_fish_pink"}
+cmd item replace entity @a hotbar.0 with alexscaves:caramel_apple
+client assert_item_context {"slot":"hand","item":"alexscaves:caramel_apple","context":"gui","expected":"alexscaves:caramel_apple","different":"alexscaves:caramel"}
+client screenshot {"name":"caramel-apple","hide_hud":false}
+client assert_no_render_errors
+stop
