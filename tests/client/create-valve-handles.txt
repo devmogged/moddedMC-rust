@@ -1,0 +1,69 @@
+# One release model per valve variant, with the actual signed angle board.
+seed 20261206
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -3 149 2 3 151 2 minecraft:stone
+cmd setblock -2 149 1 create:copper_valve_handle[facing=north,waterlogged=false]
+cmd setblock -1 149 1 create:black_valve_handle[facing=north,waterlogged=false]
+cmd setblock 0 149 1 create:blue_valve_handle[facing=north,waterlogged=false]
+cmd setblock 1 149 1 create:brown_valve_handle[facing=north,waterlogged=false]
+cmd setblock 2 149 1 create:cyan_valve_handle[facing=north,waterlogged=false]
+cmd setblock 3 149 1 create:gray_valve_handle[facing=north,waterlogged=false]
+cmd setblock -2 150 1 create:green_valve_handle[facing=north,waterlogged=false]
+cmd setblock -1 150 1 create:light_blue_valve_handle[facing=north,waterlogged=false]
+cmd setblock 0 150 1 create:light_gray_valve_handle[facing=north,waterlogged=false]
+cmd setblock 1 150 1 create:lime_valve_handle[facing=north,waterlogged=false]
+cmd setblock 2 150 1 create:magenta_valve_handle[facing=north,waterlogged=false]
+cmd setblock 3 150 1 create:orange_valve_handle[facing=north,waterlogged=false]
+cmd setblock -2 151 1 create:pink_valve_handle[facing=north,waterlogged=false]
+cmd setblock -1 151 1 create:purple_valve_handle[facing=north,waterlogged=false]
+cmd setblock 0 151 1 create:red_valve_handle[facing=north,waterlogged=false]
+cmd setblock 1 151 1 create:white_valve_handle[facing=north,waterlogged=false]
+cmd setblock 2 151 1 create:yellow_valve_handle[facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client assert_item_displays {"pos":[-2,149,1],"model":"create:moddedmc/display/copper_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[-1,149,1],"model":"create:moddedmc/display/black_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,149,1],"model":"create:moddedmc/display/blue_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[1,149,1],"model":"create:moddedmc/display/brown_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[2,149,1],"model":"create:moddedmc/display/cyan_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[3,149,1],"model":"create:moddedmc/display/gray_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[-2,150,1],"model":"create:moddedmc/display/green_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[-1,150,1],"model":"create:moddedmc/display/light_blue_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,150,1],"model":"create:moddedmc/display/light_gray_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[1,150,1],"model":"create:moddedmc/display/lime_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[2,150,1],"model":"create:moddedmc/display/magenta_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[3,150,1],"model":"create:moddedmc/display/orange_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[-2,151,1],"model":"create:moddedmc/display/pink_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[-1,151,1],"model":"create:moddedmc/display/purple_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[0,151,1],"model":"create:moddedmc/display/red_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/display/white_valve_handle/4","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[2,151,1],"model":"create:moddedmc/display/yellow_valve_handle/4","count":1,"min_sky_light":14}
+client screenshot {"name":"create-valve-handle-colors","hide_hud":true}
+client camera {"pos":[-1.5,149,-1.5],"yaw":0,"pitch":25}
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":1}
+client look_at {"pos":[-1.5,149.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,149,1]}
+client-step 20 use {"phase":"hold","ticks":12}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Turn angle"}
+client screen_move {"dx":180,"dy":-6}
+client screenshot {"name":"create-valve-handle-angle"}
+client-step 8 use {"phase":"release"}
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block -2 149 1 ScrollValue
+expect block data: -180$
+client assert_no_render_errors
+client disconnect
+stop
