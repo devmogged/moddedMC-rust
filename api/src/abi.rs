@@ -5564,6 +5564,8 @@ pub struct ProjectileWorldV1 {
     pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
     /// Apply the saved stack's firework burst damage from a loaded source entity.
     pub firework_payload: unsafe extern "C" fn(WorldRef, i32, i32, i32, Str) -> bool,
+    /// Reset the native pierce level of an arrow, spectral arrow or trident.
+    pub clear_piercing: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 const _: () = {
@@ -5574,7 +5576,8 @@ const _: () = {
             == 3 * size_of::<usize>()
     );
     assert!(std::mem::offset_of!(ProjectileWorldV1, firework_payload) == 4 * size_of::<usize>());
-    assert!(size_of::<ProjectileWorldV1>() == 5 * size_of::<usize>());
+    assert!(std::mem::offset_of!(ProjectileWorldV1, clear_piercing) == 5 * size_of::<usize>());
+    assert!(size_of::<ProjectileWorldV1>() == 6 * size_of::<usize>());
 };
 
 #[repr(C)]

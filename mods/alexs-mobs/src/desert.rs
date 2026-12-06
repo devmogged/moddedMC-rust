@@ -285,7 +285,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 fn breeding_food(kind: &str, id: &str, edible: bool, tagged: impl Fn(&str, &str) -> bool) -> bool {
     match kind {
         ROADRUNNER => tagged("alexsmobs:roadrunner_breedables", id),
-        RATTLESNAKE => edible && super::snow_leopard::meat(id),
+        RATTLESNAKE => {
+            edible
+                && (super::snow_leopard::meat(id)
+                    || tagged("minecraft:meat", id)
+                    || tagged("c:foods/meat", id))
+        }
         _ => false,
     }
 }

@@ -216,7 +216,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `firework_payload` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `firework_payload`, `clear_piercing` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1121,6 +1121,10 @@ firework damage from a loaded source entity using the supplied stack's
 causing entity and the attached entity. The attached entity receives full damage.
 Other living entities within five blocks use the native distance falloff and
 collider visibility checks. The caller owns the projectile and its visuals.
+
+At byte 40, the appended `projectile_world::clear_piercing` operation clears
+the native pierce level of a borrowed arrow, spectral arrow or trident. This
+also updates tracked projectile metadata. Other entity types return false.
 
 ## Scheduled native block ticks (`moddedmc:block_ticks` v1)
 
