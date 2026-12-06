@@ -7512,9 +7512,18 @@ pub fn commit_content_entity_archive(
     cell: crate::menu_checkpoint::transfer::Edit,
     storage: &mut impl crate::menu_checkpoint::transfer::Storage,
 ) -> crate::saved_data::TransferOutcome {
+    commit_guarded_content_archive(path, archive, Some(cell), storage)
+}
+
+fn commit_guarded_content_archive(
+    path: &Path,
+    archive: crate::menu_checkpoint::transfer::Edit,
+    cell: Option<crate::menu_checkpoint::transfer::Edit>,
+    storage: &mut impl crate::menu_checkpoint::transfer::Storage,
+) -> crate::saved_data::TransferOutcome {
     let transfer = crate::menu_checkpoint::transfer::Transfer {
         id: uuid::Uuid::new_v4(),
-        edits: vec![archive, cell],
+        edits: std::iter::once(archive).chain(cell).collect(),
     };
     crate::saved_data::commit_persisted_archive_transfer(path, &transfer, storage)
 }
@@ -7550,6 +7559,22 @@ fn journal_content_entity_archive(
     let path = saved_data::world_save_path(world);
     let gate = world.try_entity_checkpoint()?;
     let ((), change) = world.with_block_checkpoint(&gate, position, |checkpoint| {
+        let mut storage = BlockStorage {
+            server: &server,
+            root,
+        };
+        if before.entity.as_ref() == Some(&after) {
+            if checkpoint.snapshot().as_ref() != Some(&before) {
+                return None;
+            }
+            match commit_guarded_content_archive(&path, archive, None, &mut storage) {
+                TransferOutcome::Rejected(_) => return None,
+                TransferOutcome::Applied => return Some(()),
+                TransferOutcome::CommittedPending(_) => {
+                    saved_data::fail_stop("guarded archive compare requires recovery")
+                }
+            }
+        }
         let (mut storage, edit) = LiveCellStorage::prepare(
             &server,
             checkpoint,
@@ -7558,10 +7583,7 @@ fn journal_content_entity_archive(
             before,
             state,
             Some(after),
-            BlockStorage {
-                server: &server,
-                root,
-            },
+            storage,
         )?;
         match commit_content_entity_archive(&path, archive, edit?, &mut storage) {
             TransferOutcome::Rejected(_) => None,
