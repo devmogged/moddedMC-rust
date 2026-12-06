@@ -218,6 +218,10 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         BlockUseResult::Pass => {}
         result => return result,
     }
+    match hardware::wrench(context) {
+        BlockUseResult::Pass => {}
+        result => return result,
+    }
     boilers::use_block(context).unwrap_or_else(|| crossing::use_block(context))
 }
 

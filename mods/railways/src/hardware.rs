@@ -3,7 +3,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_physics::{BlockPhysics, StatePredicates},
     content::{self, Block, CollisionBox, Content, Placement, State, World},
-    interaction::{UseOnBlock, UseResult},
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{Item, Items},
 };
 
@@ -405,4 +405,77 @@ pub(super) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         .map_or(UseResult::Pass, |(id, style)| {
             item_placement(context, id, style).unwrap_or(UseResult::Fail)
         })
+}
+
+#[derive(serde::Deserialize)]
+struct HeldItem {
+    id: String,
+}
+
+pub(super) fn wrench(context: &UseBlock<'_>) -> BlockUseResult {
+    track_buffer_wrench(context).unwrap_or(BlockUseResult::Pass)
+}
+
+fn track_buffer_wrench(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if !context.with_item || context.sneaking {
+        return None;
+    }
+    let content = content::require().ok()?;
+    let name = content.describe_state(context.state)?;
+    let (id, properties) = name.strip_suffix(']')?.split_once('[')?;
+    let styles = match id {
+        BUFFER => &["standard", "short"][..],
+        "railways:buffer_narrow" => &["standard", "mono"][..],
+        "railways:buffer_mono" => &["standard", "mono", "side"][..],
+        "railways:buffer_wide" => &[][..],
+        _ => return None,
+    };
+    if fastnbt::from_bytes::<HeldItem>(&context.stack.read()?)
+        .ok()?
+        .id
+        != "create:wrench"
+    {
+        return None;
+    }
+    if !context.player.is_some_and(|player| player.may_build()) {
+        return Some(BlockUseResult::Fail);
+    }
+
+    let facing = property(properties, "facing")?;
+    let (axis, opposite) = match facing {
+        "north" => (2, "south"),
+        "south" => (2, "north"),
+        "west" => (4, "east"),
+        "east" => (4, "west"),
+        _ => return None,
+    };
+    let changed = if context.face & !1 == axis {
+        if styles.is_empty() {
+            return None;
+        }
+        let style = property(properties, "style")?;
+        let index = styles.iter().position(|&value| value == style)?;
+        properties.replace(
+            &format!("style={style}"),
+            &format!("style={}", styles[(index + 1) % styles.len()]),
+        )
+    } else {
+        properties.replace(&format!("facing={facing}"), &format!("facing={opposite}"))
+    };
+    let state = content.state(&selector(id, &changed))?;
+    let update = content::BlockUpdate {
+        position: context.position,
+        state,
+        flags: content::UPDATE_ALL,
+    };
+    Some(
+        if context
+            .world
+            .compare_transition(update, context.state, None)
+        {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        },
+    )
 }
