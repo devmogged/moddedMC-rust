@@ -108,6 +108,7 @@ mod value_settings;
 mod valve_handle;
 // WS-2 Create fluids
 mod addon_polishing;
+mod addon_recipe_conversion;
 mod backtank;
 pub mod fluids;
 mod gantry;
@@ -385,6 +386,7 @@ impl Mod for Create {
         addon_arm::publish(registry)?;
         addon_arm_io::publish(registry)?;
         addon_fan::publish(registry)?;
+        addon_recipe_conversion::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
