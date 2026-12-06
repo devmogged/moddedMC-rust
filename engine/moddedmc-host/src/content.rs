@@ -11487,8 +11487,13 @@ pub fn dispatch_bonemeal(
     let Some(runtime) = RUNTIME.get() else {
         return false;
     };
-    if runtime.bonemeal.is_empty() || content::state(state.as_u32()).is_some() {
+    if runtime.bonemeal.is_empty() {
         return false;
+    }
+    if let Some(block) = runtime_block(state.to_block().id) {
+        return runtime.bonemeal.get(&block.owner).is_some_and(|&callback| {
+            dispatch_bonemeal_callbacks(std::iter::once(callback), world, actor, pos, state)
+        });
     }
     dispatch_bonemeal_callbacks(runtime.bonemeal.values().copied(), world, actor, pos, state)
 }
