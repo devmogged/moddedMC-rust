@@ -10,7 +10,7 @@ cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
 cmd setblock 0 100 0 farmersdelight:oak_cabinet[facing=north,open=false]
 client join
 client wait_resource_pack
-client camera {"pos":[0.5,100,-2.0],"yaw":0,"pitch":25}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":25}
 client wait_chunks
 client assert_model {"pos":[0,100,0],"expected":"farmersdelight:block/oak_cabinet"}
 client look_at {"pos":[0.5,100.6,0.5]}
