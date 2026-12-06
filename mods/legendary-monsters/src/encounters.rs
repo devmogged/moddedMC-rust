@@ -659,7 +659,7 @@ fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32) -> bool {
         Some(fractured::ID) => fractured::damage_allowed(damage),
         Some(flameborn_warrior::ID) => flameborn_warrior::damage_allowed(damage),
         Some(fractured_apostle::ID) => fractured_apostle::damage_allowed(damage),
-        Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(damage, mob),
+        Some(ancient_guardian::ID) => ancient_guardian::damage_allowed(world, mob, damage, amount),
         Some(dune_sentinel::ID) => dune_sentinel::damage_allowed(damage),
         Some(haunted_guard::ID) => haunted_guard::damage_allowed(damage),
         Some(haunted_knight::ID) => haunted_knight::damage_allowed(world, mob),
