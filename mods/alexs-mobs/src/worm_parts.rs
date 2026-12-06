@@ -389,11 +389,18 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if parent.flags() & entities::ENTITY_ALIVE == 0 {
                 return None;
             }
-            parent.view().zip(parent.previous_position())
+            let view = parent.view()?;
+            let previous = parent.previous_position()?;
+            let previous_yaw = if void {
+                view.yaw
+            } else {
+                parent.previous_yaw().unwrap_or(view.yaw)
+            };
+            Some((view, previous, previous_yaw))
         })
         .flatten()
     });
-    let Some((parent, previous)) = parent else {
+    let Some((parent, previous, previous_yaw)) = parent else {
         if !void && follow_bone_parent(world, mob, part.parent, m, es) {
             return;
         }
@@ -441,17 +448,26 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         behind(at, parent.yaw, distance, part.offset_y * part.scale)
     } else {
-        behind(previous, parent.yaw, distance, 0.)
+        behind(previous, previous_yaw, distance, part.offset_y)
     };
     let delta: [f64; 3] = if void {
         std::array::from_fn(|i| previous[i] - view.position[i])
     } else {
         std::array::from_fn(|i| parent.position[i] - at[i])
     };
-    let yaw = if void && delta[0].hypot(delta[2]) > 1e-6 {
-        delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
+    let yaw = if void {
+        if delta[0].hypot(delta[2]) > 1e-6 {
+            delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
+        } else {
+            parent.yaw
+        }
     } else {
-        parent.yaw
+        previous_yaw
+    };
+    let body_yaw = if void {
+        yaw
+    } else {
+        mob.previous_yaw().unwrap_or(view.yaw)
     };
     let pitch = -delta[1].atan2(delta[0].hypot(delta[2])).to_degrees() as f32;
     mob.set_position(at);
@@ -462,7 +478,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             | entities::SET_HEAD_YAW,
         motion: [0.; 3],
         yaw,
-        body_yaw: yaw,
+        body_yaw,
         head_yaw: yaw,
         ..Default::default()
     });

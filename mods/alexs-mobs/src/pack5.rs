@@ -709,6 +709,7 @@ fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
 }
 
 const PET: &str = "alexsmobs:pack5_pet";
+const KOMODO_RIDER_SPEED: &str = "alexsmobs:komodo_rider_speed";
 const BREED: &str = "alexsmobs:komodo_breed";
 const KOMODO_RIDER_BITE: &str = "alexsmobs:komodo_rider_bite";
 const PASSIVE: &str = "alexsmobs:anaconda_passive";
@@ -794,103 +795,115 @@ pub(crate) fn is_tamed(mob: Entity<'_>) -> bool {
     pet(mob).is_some()
 }
 
-fn komodo_ridden_tick(world: World<'_>, mob: Entity<'_>) {
-    let (Some(now), Some(view), Ok(entities), Ok(mobs), Ok(ai)) = (
-        world.game_time(),
+fn drop_komodo_saddle(world: World<'_>, mob: Entity<'_>) -> bool {
+    let stack = super::MobNbt::from([
+        (
+            "id".into(),
+            fastnbt::Value::String("minecraft:saddle".into()),
+        ),
+        ("count".into(), fastnbt::Value::Int(1)),
+    ]);
+    let (Ok(stacks), Ok(bytes), Some(view)) = (
+        moddedmc_api::stacks::require(),
+        fastnbt::to_bytes(&stack),
         mob.view(),
-        entities::require(),
+    ) else {
+        return false;
+    };
+    stacks
+        .spawn(world, view.position, [0.; 3], &bytes)
+        .is_some()
+}
+
+fn komodo_death(world: World<'_>, mob: Entity<'_>) {
+    if let Some(mut state) = pet(mob).filter(|state| state.saddled) {
+        state.saddled = false;
+        if state.save(mob) && !drop_komodo_saddle(world, mob) {
+            state.saddled = true;
+            state.save(mob);
+        }
+    }
+}
+
+fn komodo_rider(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(modifiers)) = (
         mobs::require(),
         mob_ai::require(),
+        entities::require(),
+        mobs::require_attribute_modifiers(),
     ) else {
         return;
     };
-    let Some(rider) = mobs.passengers(mob).first().copied() else {
-        ai.set_sprinting(mob, false);
-        return;
-    };
-    let Some(state) = pet(mob) else {
-        return;
-    };
-    entities.with_entity(world, rider, |player| {
-        if player.as_player().is_none() || mobs.uuid(player) != Some(state.owner) {
-            return;
-        }
-        if let (Some(rider_view), Some(keys)) = (player.view(), mobs.player_input(player)) {
-            let [strafe, _, forward] = super::pack3_elephant::ridden_input(keys);
-            ai.set_sprinting(mob, forward != 0.);
-            if keys
-                & (mobs::PLAYER_INPUT_FORWARD
-                    | mobs::PLAYER_INPUT_BACKWARD
-                    | mobs::PLAYER_INPUT_LEFT
-                    | mobs::PLAYER_INPUT_RIGHT)
-                != 0
-            {
-                let (sin, cos) = f64::from(rider_view.yaw).to_radians().sin_cos();
-                let speed = mob
-                    .attribute_value("minecraft:movement_speed")
-                    .unwrap_or(0.23)
-                    * 2.;
-                ai.stop(mob);
-                ai.set_target(world, mob, None);
-                mob.set_pitch(rider_view.pitch * 0.25);
-                mob.set_step_height(1.);
-                mob.change(&EntityChange {
-                    mask: entities::SET_YAW
-                        | entities::SET_BODY_YAW
-                        | entities::SET_HEAD_YAW
-                        | SET_MOTION,
-                    yaw: rider_view.yaw,
-                    body_yaw: rider_view.yaw,
-                    head_yaw: rider_view.yaw,
-                    motion: [
-                        (strafe * cos - forward * sin) * speed,
-                        view.motion[1],
-                        (strafe * sin + forward * cos) * speed,
-                    ],
-                    ..Default::default()
-                });
-            }
-        }
-        if mob
-            .opaque_data(KOMODO_RIDER_BITE)
-            .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
-            .is_some_and(|bytes| i64::from_le_bytes(bytes) > now)
-        {
-            return;
-        }
-        let Some((target, _)) = mobs.last_hurt_mob(player).filter(|(id, _)| *id != mob.id()) else {
-            return;
-        };
-        entities.with_entity(world, target, |prey| {
-            let Some(prey_view) = prey.view() else {
-                return;
-            };
-            let reach = mob.body().map_or(1.9, |body| body.max[0] - body.min[0]) + 3.;
-            if super::pack2_items::distance(view.position, prey_view.position) >= reach
-                || mobs.uuid(prey) == Some(state.owner)
-                || mobs.pet_owner(prey) == Some(state.owner)
-                || pet(prey).is_some_and(|other| other.owner == state.owner)
-                || mobs.allied(mob, prey)
-                || mobs.allied(player, prey)
-            {
-                return;
-            }
-            let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
-            if ai.attack(world, mob, target, damage) {
-                let duration = match world.difficulty() {
-                    Some(content::Difficulty::Normal) => 200,
-                    Some(content::Difficulty::Hard) => 400,
-                    _ => 100,
-                };
-                prey.add_effect("minecraft:poison", duration, 0, false, true);
-            }
-            mob.set_opaque_data(KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
-        });
+    let Some(state) = pet(mob) else { return };
+    mobs.update_native_pet(mob, state.owner, state.command == 2);
+    let has_modifier = mob.opaque_data(KOMODO_RIDER_SPEED).is_some();
+    let rider = mobs.passengers(mob).first().copied().filter(|&id| {
+        entities.with_entity(world, id, |player| {
+            player.as_player().is_some() && mobs.uuid(player) == Some(state.owner)
+        }) == Some(true)
     });
+    let speed = "minecraft:movement_speed";
+    if rider.is_none() {
+        if has_modifier {
+            modifiers.remove(mob, speed, KOMODO_RIDER_SPEED);
+            ai.set_sprinting(mob, false);
+            mob.set_opaque_data(KOMODO_RIDER_SPEED, &[]);
+        }
+        return;
+    }
+    if (!has_modifier || mob.age() == Some(1))
+        && modifiers.set(
+            mob,
+            speed,
+            KOMODO_RIDER_SPEED,
+            1.,
+            mobs::AttributeOperation::AddMultipliedTotal,
+            false,
+        )
+    {
+        mob.set_opaque_data(KOMODO_RIDER_SPEED, &[1]);
+    }
+    let (Some(rider), Some(now), Some(view), Some(body)) =
+        (rider, world.game_time(), mob.view(), mob.body())
+    else {
+        return;
+    };
+    let until = mob
+        .opaque_data(KOMODO_RIDER_BITE)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map_or(0, i64::from_le_bytes);
+    if now < until {
+        return;
+    }
+    let victim = entities
+        .with_entity(world, rider, |rider| {
+            mobs.last_hurt_mob(rider).map(|(target, _)| target)
+        })
+        .flatten();
+    if let Some(victim) = victim
+        && entities.with_entity(world, victim, |target| {
+            target.id() != mob.id()
+                && !mobs.allied(mob, target)
+                && target.is_attackable() == Some(true)
+                && target.view().is_some_and(|v| {
+                    super::pack2_items::distance(view.position, v.position)
+                        < body.max[0] - body.min[0] + 3.
+                })
+        }) == Some(true)
+    {
+        let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
+        ai.attack(world, mob, victim, damage);
+        mob.set_opaque_data(KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
+    }
 }
 
-fn komodo_tames(count: u32, roll: u64) -> bool {
-    u64::from(count) > 58 + roll
+pub(super) fn komodo_poison(world: World<'_>, victim: Entity<'_>) {
+    let duration = match world.difficulty() {
+        Some(content::Difficulty::Hard) => 400,
+        Some(content::Difficulty::Normal) => 200,
+        _ => 100,
+    };
+    victim.add_effect("minecraft:poison", duration, 0, false, true);
 }
 
 fn hawk_tames(feedings: u32, roll: u64) -> bool {
@@ -1115,28 +1128,11 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     if state.saddled && item == "minecraft:shears" {
-        let stack = super::MobNbt::from([
-            (
-                "id".into(),
-                fastnbt::Value::String("minecraft:saddle".into()),
-            ),
-            ("count".into(), fastnbt::Value::Int(1)),
-        ]);
-        let (Ok(stacks), Ok(bytes), Some(view)) = (
-            moddedmc_api::stacks::require(),
-            fastnbt::to_bytes(&stack),
-            mob.view(),
-        ) else {
-            return UseResult::Fail;
-        };
         state.saddled = false;
         if !state.save(mob) {
             return UseResult::Fail;
         }
-        if stacks
-            .spawn(click.world, view.position, [0.; 3], &bytes)
-            .is_none()
-        {
+        if !drop_komodo_saddle(click.world, mob) {
             state.saddled = true;
             state.save(mob);
             return UseResult::Fail;
@@ -1970,7 +1966,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 }
             }
             spit_tick(world, mob);
-            komodo_ridden_tick(world, mob);
+            komodo_rider(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
         Some(HAWK) => hawk_tick(world, mob),
@@ -2020,6 +2016,13 @@ pub(super) fn lifecycle_travel(
                 .is_some_and(|bytes| AttackState::decode(&bytes).victim.is_some()) =>
         {
             Some([0.; 3])
+        }
+        KOMODO
+            if let Some(state) = pet(mob)
+                && let Some(input) =
+                    super::pack3_elephant::rider_movement(world, mob, state.owner, true) =>
+        {
+            Some(input)
         }
         KOMODO | TOAD | HAWK
             if pet(mob).is_some_and(|p| p.command == 2) && mobs.passengers(mob).is_empty() =>
@@ -2412,6 +2415,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     let ai = mob_ai::require().map_err(missing)?;
+    mobs.on_death(reg, KOMODO, komodo_death)?;
     ai.replace_goals(reg, KOMODO)?;
     ai.replace_goals(reg, SERPENT)?;
     ai.replace_goals(reg, HAWK)?;

@@ -320,8 +320,9 @@ fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     };
     let x = v.position[0].floor() as i32;
     let z = v.position[2].floor() as i32;
-    let top = v.position[1].floor() as i32;
-    let bottom = 1.min(top).max(top - 128);
+    let top = (v.position[1] + mob.eye_height().unwrap_or_default()).floor() as i32;
+    let bottom = 1.min(top);
+    s.stop = random(2200) as i32;
     for y in (bottom..=top).rev() {
         let mut state = [0];
         if !world.read(&[Pos { x, y, z }], &mut state) {
@@ -330,18 +331,64 @@ fn camouflage(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         let Some(block) = c.describe_state(state[0]) else {
             break;
         };
-        let id = block.split('[').next().unwrap_or(&block);
-        if matches!(
-            id,
-            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air" | "minecraft:water"
-        ) {
+        let pos = Pos { x, y, z };
+        let air = is_air(&block);
+        if y > bottom && (air || water_at(world, pos)) {
             continue;
         }
-        s.set_form(Form::Overlay);
-        s.block = Some(block);
-        s.stop = random(2200) as i32;
+        if !air {
+            s.set_form(Form::Overlay);
+            s.block = Some(block);
+        }
         break;
     }
+}
+
+fn is_air(state: &str) -> bool {
+    matches!(
+        state,
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    )
+}
+
+fn water_at(world: World<'_>, pos: Pos) -> bool {
+    world
+        .fluid_id(pos)
+        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+}
+
+fn flee_position(
+    world: World<'_>,
+    ai: mob_ai::MobAi,
+    enemy: Entity<'_>,
+    origin: [f64; 3],
+) -> Option<[f64; 3]> {
+    let content = content::require().ok()?;
+    let [x, y, z] = origin.map(|component| component.floor() as i32);
+    for _ in 0..15 {
+        let mut pos = Pos {
+            x: x + random(32) as i32 - 16,
+            y: y + random(16) as i32,
+            z: z + random(32) as i32 - 16,
+        };
+        let mut state = [0];
+        while world.read(&[pos], &mut state) {
+            let air = content
+                .describe_state(state[0])
+                .is_some_and(|block| is_air(&block));
+            if !air || pos.y <= 1 {
+                if ai
+                    .walk_target_value(enemy, pos)
+                    .is_none_or(|value| value >= 0.)
+                {
+                    return Some([pos.x, pos.y, pos.z].map(|component| f64::from(component) + 0.5));
+                }
+                break;
+            }
+            pos.y -= 1;
+        }
+    }
+    None
 }
 
 fn combat_target(world: World<'_>, mob: Entity<'_>, s: &mut State) -> Option<i32> {
@@ -456,10 +503,11 @@ fn attack(
                 items::distance(view.position, at).powi(2) < 2. * width * width
             });
             if reached {
-                s.escape = ai.sample_land_pos(enemy, 16, 7, None);
+                s.escape = flee_position(world, ai, enemy, view.position);
             }
             if let Some(at) = s.escape {
                 ai.walk_to(enemy, at, 1.5);
+                ai.move_control_target(enemy, at, 1.5);
                 ai.set_target(world, enemy, None);
             }
             s.camo = s.camo.max(20);

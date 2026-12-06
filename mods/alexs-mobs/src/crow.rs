@@ -13,8 +13,17 @@ use moddedmc_api::{
     interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks, tags,
 };
+use serde::{Deserialize, Serialize};
 
 const FOLLOW: &str = "alexsmobs:crow_follow";
+const IDLE_FLIGHT: &str = "alexsmobs:crow_idle_flight";
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
+struct IdleFlight {
+    start: i32,
+    target: [f64; 3],
+    landing: bool,
+}
 
 fn orbit_position(owner: [f64; 3], tick: u8, radius: f64, clockwise: bool) -> [f64; 3] {
     let offset = if clockwise { -8. } else { 8. } * f64::from(tick);
@@ -46,6 +55,148 @@ fn fly_toward(mob: Entity<'_>, view: EntityView, target: [f64; 3], speed: f64) {
             ..Default::default()
         });
     }
+}
+
+fn ground_below(world: World<'_>, mut pos: Pos, include_fluid: bool) -> Option<(Pos, bool)> {
+    let floor = world.min_y()?;
+    while pos.y > floor {
+        let fluid = include_fluid && world.fluid_id(pos)? != "minecraft:empty";
+        if fluid || world.block_solid(pos)? {
+            return Some((pos, fluid));
+        }
+        pos.y -= 1;
+    }
+    None
+}
+
+fn clear_flight(world: World<'_>, mob: Entity<'_>, from: [f64; 3], to: [f64; 3]) -> bool {
+    let mut eye = from;
+    eye[1] += mob.eye_height().unwrap_or(0.4);
+    world.clip_colliders(eye, to).is_some_and(|ray| !ray.hit)
+}
+
+fn idle_flight_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    current: Pos,
+    time_flying: i32,
+    over_water: bool,
+) -> Option<([f64; 3], bool)> {
+    let radius = -9.45 - random(24) as f64;
+    let offset = f64::from(world.random_float().unwrap_or(0.));
+    let angle = f64::from(view.body_yaw).to_radians()
+        + 3.15
+        + if random(2) == 0 { offset } else { -offset };
+    let (sin, cos) = angle.sin_cos();
+    let radial = Pos {
+        x: (view.position[0] - radius * sin) as i32,
+        y: current.y,
+        z: (view.position[2] + radius * cos) as i32,
+    };
+    let (ground, _) = ground_below(world, radial, true)?;
+    if time_flying >= 50 && !over_water {
+        let (ground, _) = ground_below(world, current, false)?;
+        let mut target = perch_position(ground);
+        target[1] += 0.5;
+        if !clear_flight(world, mob, view.position, target) {
+            return None;
+        }
+        target[1] -= 1.;
+        return Some((target, true));
+    }
+    let height = if current.y - ground.y > 8 {
+        4 + random(10)
+    } else {
+        1 + random(6)
+    };
+    let mut target = perch_position(ground);
+    target[1] += height as f64 - 0.5;
+    (items::distance(view.position, target) > 1. && clear_flight(world, mob, view.position, target))
+        .then_some((target, false))
+}
+
+fn idle_movement(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    state: &Held,
+    flight: &mut Option<IdleFlight>,
+) -> bool {
+    let (Ok(mobs), Ok(ai), Some(age)) = (mobs::require(), mob_ai::require(), mob.age()) else {
+        *flight = None;
+        return false;
+    };
+    if state.rest == 1
+        || !mobs.passengers(mob).is_empty()
+        || mob.vehicle().is_some()
+        || mobs.is_in_love(mob) == Some(true)
+        || ai.target(mob).is_some()
+    {
+        *flight = None;
+        return false;
+    }
+    let time_flying = flight.map_or(0, |route| age.saturating_sub(route.start).max(0));
+    if view.on_ground && time_flying > 10 {
+        *flight = None;
+        return false;
+    }
+    if let Some(route) = *flight
+        && (route.landing || items::distance(view.position, route.target).powi(2) > 2.)
+    {
+        mobs.set_no_gravity(mob, true);
+        fly_toward(mob, view, route.target, 1.);
+        return true;
+    }
+    if flight.is_none() && (ai.navigating(mob) || random(30) != 0) {
+        return false;
+    }
+    let current = Pos {
+        x: view.position[0].floor() as i32,
+        y: view.position[1].floor() as i32,
+        z: view.position[2].floor() as i32,
+    };
+    let over_water = ground_below(world, current, true).is_some_and(|(_, wet)| wet);
+    let fly = state.rest == 3
+        || over_water
+        || if view.on_ground {
+            random(2) == 0
+        } else {
+            random(5) > 0 && time_flying < 200
+        };
+    if fly {
+        let gathering = state.perch.filter(|_| state.rest == 3).and_then(|perch| {
+            let origin = [
+                f64::from(perch.x),
+                f64::from(perch.y) + 2.,
+                f64::from(perch.z),
+            ];
+            let target = orbit_position(
+                origin,
+                age.rem_euclid(45) as u8,
+                4. + random(2) as f64,
+                false,
+            );
+            clear_flight(world, mob, view.position, target).then_some((target, false))
+        });
+        if let Some((target, landing)) = gathering
+            .or_else(|| idle_flight_target(world, mob, view, current, time_flying, over_water))
+        {
+            ai.stop(mob);
+            *flight = Some(IdleFlight {
+                start: flight.map_or(age, |route| route.start),
+                target,
+                landing,
+            });
+            mobs.set_no_gravity(mob, true);
+            fly_toward(mob, view, target, 1.);
+            return true;
+        }
+    } else if let Some(target) = ai.sample_land_pos(mob, 10, 7, None) {
+        ai.walk_to(mob, target, 1.);
+    }
+    *flight = None;
+    false
 }
 
 fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Held) -> bool {
@@ -419,6 +570,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let owned = s.owner.is_some();
+    let previous_flight = mob
+        .opaque_data(IDLE_FLIGHT)
+        .and_then(|bytes| serde_json::from_slice::<IdleFlight>(&bytes).ok());
+    let mut flight = None;
     let mut flying = false;
     if ride_owner(world, mob, &s) || s.rest == 2 {
         ai.stop(mob);
@@ -429,21 +584,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         || (s.rest == 3 && deposit(world, mob, view, &mut s))
     {
         flying = true;
-    } else if s.rest == 0
+    } else if previous_flight.is_none()
+        && s.rest == 0
         && let Some(p) = s.perch
         && random(120) == 0
     {
         ai.walk_to(mob, perch_position(p), 1.);
-    } else if random(120) == 0 {
-        ai.walk_to(
-            mob,
-            [
-                view.position[0] + random(15) as f64 - 7.,
-                view.position[1],
-                view.position[2] + random(15) as f64 - 7.,
-            ],
-            1.,
-        );
+    } else {
+        flight = previous_flight;
+        flying = idle_movement(world, mob, view, &s, &mut flight);
+    }
+    if flight != previous_flight {
+        let bytes = flight
+            .and_then(|flight| serde_json::to_vec(&flight).ok())
+            .unwrap_or_default();
+        mob.set_opaque_data(IDLE_FLIGHT, &bytes);
     }
     if (s.rest != 1 || !flying) && mob.data(FOLLOW).is_some() {
         mob.set_data(FOLLOW, &[]);

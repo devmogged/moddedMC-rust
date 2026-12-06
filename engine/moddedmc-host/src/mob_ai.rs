@@ -180,8 +180,39 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_sprinting,
     sample_land_pos,
     land_teleport_clear,
+    walk_target_value,
+    move_control_target,
     add_vanilla_target,
 };
+
+unsafe extern "C" fn walk_target_value(raw: EntityRef, pos: abi::Pos) -> f32 {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return f32::NAN;
+    };
+    let pos = crate::content::block_pos(pos);
+    if !mob.get_entity().world.load().is_loaded(&pos) {
+        return f32::NAN;
+    }
+    mob.get_walk_target_value(&pos)
+}
+
+unsafe extern "C" fn move_control_target(raw: EntityRef, target: Vec3, speed: f64) -> bool {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
+        return false;
+    };
+    let [x, y, z] = target.0;
+    if !target.0.into_iter().all(f64::is_finite) || !speed.is_finite() || speed < 0.0 {
+        return false;
+    }
+    mob.get_mob_entity()
+        .move_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_wanted_position(x, y, z, speed);
+    true
+}
 
 unsafe extern "C" fn land_teleport_clear(raw: EntityRef, position: abi::Pos) -> bool {
     use pumpkin_core::entity::ai::pathfinder::node::PathType;

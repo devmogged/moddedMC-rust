@@ -6,31 +6,36 @@ use moddedmc_api::{
     items::{self, Item},
 };
 
-const PATTERNS: &[(&str, &str, &str)] = &[
+const PATTERNS: &[(&str, &str, &str, &str)] = &[
     (
         "alexsmobs:banner_pattern_bear",
         "Bear Banner Pattern",
         "#alexsmobs:pattern_for_bear",
+        "minecraft:item/flower_banner_pattern",
     ),
     (
         "alexsmobs:banner_pattern_australia_0",
         "Banner Pattern (Star Cross)",
         "#alexsmobs:pattern_for_australia_0",
+        "minecraft:item/creeper_banner_pattern",
     ),
     (
         "alexsmobs:banner_pattern_australia_1",
         "Banner Pattern (Union Jack Ensign)",
         "#alexsmobs:pattern_for_australia_1",
+        "minecraft:item/creeper_banner_pattern",
     ),
     (
         "alexsmobs:banner_pattern_brazil",
         "Banner Pattern (Brazil)",
         "#alexsmobs:pattern_for_brazil",
+        "minecraft:item/creeper_banner_pattern",
     ),
     (
         "alexsmobs:banner_pattern_new_mexico",
         "Banner Pattern (Sun Symbol)",
         "#alexsmobs:pattern_for_new_mexico",
+        "minecraft:item/creeper_banner_pattern",
     ),
 ];
 
@@ -53,14 +58,14 @@ fn defaults(tag: &str) -> Result<Vec<u8>, RegistrationError> {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(id, display_name, tag) in PATTERNS {
+    for &(id, display_name, tag, model) in PATTERNS {
         items.add_item(
             reg,
             &Item {
                 id,
                 display_name,
                 carrier: "minecraft:paper",
-                model: "minecraft:item/creeper_banner_pattern",
+                model,
             },
             &defaults(tag)?,
         )?;
@@ -122,7 +127,16 @@ mod tests {
             ),
         ];
         assert_eq!(PATTERNS.len(), cases.len());
-        for (&(id, _, tag), (ingredient, pattern, recipe, tag_data, definition)) in
+        let loom: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/minecraft/tags/item/loom_patterns.json"
+        ))
+        .unwrap();
+        assert_eq!(loom["replace"], false);
+        assert_eq!(
+            loom["values"],
+            serde_json::json!(PATTERNS.iter().map(|entry| entry.0).collect::<Vec<_>>())
+        );
+        for (&(id, _, tag, _), (ingredient, pattern, recipe, tag_data, definition)) in
             PATTERNS.iter().zip(cases)
         {
             let nbt: MobNbt = fastnbt::from_bytes(&defaults(tag).unwrap()).unwrap();

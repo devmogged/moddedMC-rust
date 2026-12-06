@@ -1252,7 +1252,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 912);
         assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 920);
         assert_eq!(offset_of!(EntitiesV1, fluid_depths), 928);
-        assert_eq!(size_of::<EntitiesV1>(), 936);
+        assert_eq!(offset_of!(EntitiesV1, previous_yaw), 936);
+        assert_eq!(size_of::<EntitiesV1>(), 944);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3199,6 +3200,8 @@ pub struct EntitiesV1 {
     pub set_mob_dimensions: unsafe extern "C" fn(EntityRef, f32, f32, f32) -> bool,
     /// Most recent native water and lava immersion depths, in blocks.
     pub fluid_depths: unsafe extern "C" fn(EntityRef, *mut [f64; 2]) -> bool,
+    /// Native yaw captured with the previous position at the last movement tick.
+    pub previous_yaw: unsafe extern "C" fn(EntityRef, *mut f32) -> bool,
 }
 
 #[repr(C)]
@@ -7374,8 +7377,12 @@ pub mod carrier_behavior {
     pub const EGG_LAYING: u8 = 1;
     pub const FLUTTER: u8 = 2;
     pub const CURL: u8 = 4;
-    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL;
+    pub const HOPPING: u8 = 8;
+    pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING;
 }
+
+/// When used as the mob step sound, play the current block's native sound.
+pub const BLOCK_STEP_SOUND: &str = "@block_step";
 
 pub type MobTickFn = unsafe extern "C" fn(WorldRef, EntityRef);
 /// Return true to use the supplied movement input in standard native travel.
@@ -7902,6 +7909,10 @@ pub struct MobAiV1 {
     pub sample_land_pos: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, bool, *mut Vec3) -> bool,
     /// Check a native walkable landing node and the translated live bounding box.
     pub land_teleport_clear: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Ask the carrier to score a walk target, or return NaN for a non-mob.
+    pub walk_target_value: unsafe extern "C" fn(EntityRef, Pos) -> f32,
+    /// Give the carrier movement controller a destination without requesting a new path.
+    pub move_control_target: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
     /// Stage a native nearest-target goal on a vanilla mob type.
     pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
 }
@@ -8033,8 +8044,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_sprinting), 272);
         assert_eq!(offset_of!(MobAiV1, sample_land_pos), 280);
         assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 288);
-        assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 296);
-        assert_eq!(size_of::<MobAiV1>(), 304);
+        assert_eq!(offset_of!(MobAiV1, walk_target_value), 296);
+        assert_eq!(offset_of!(MobAiV1, move_control_target), 304);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 312);
+        assert_eq!(size_of::<MobAiV1>(), 320);
         assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
         assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);

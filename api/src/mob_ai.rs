@@ -439,6 +439,28 @@ impl MobAi {
         unsafe { ((&raw const (*api).land_teleport_clear).read())(mob.raw(), pos) }
     }
 
+    /// Native walk-target preference at a loaded block, if the entity is a mob.
+    pub fn walk_target_value(self, mob: Entity<'_>, pos: crate::Pos) -> Option<f32> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, walk_target_value))?;
+        // SAFETY: the appended slot is present and the mob is borrowed for the call.
+        let score = unsafe { ((&raw const (*api).walk_target_value).read())(mob.raw(), pos) };
+        score.is_finite().then_some(score)
+    }
+
+    /// Set the native movement controller's wanted position and speed modifier.
+    pub fn move_control_target(self, mob: Entity<'_>, to: [f64; 3], speed: f64) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, move_control_target))
+        else {
+            return false;
+        };
+        // SAFETY: the appended slot is present and the mob is borrowed for the call.
+        unsafe { ((&raw const (*api).move_control_target).read())(mob.raw(), abi::Vec3(to), speed) }
+    }
+
     pub fn require_native_panic_state(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobAiV1, sample_land_pos))

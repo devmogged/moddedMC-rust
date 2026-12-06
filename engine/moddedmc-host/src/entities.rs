@@ -1772,6 +1772,15 @@ pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::V
     true
 }
 
+pub unsafe extern "C" fn previous_yaw(raw: abi::EntityRef, out: *mut f32) -> bool {
+    // SAFETY: the entity is borrowed and the output is caller-owned.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    *out = base.get_entity().last_yaw.load();
+    true
+}
+
 pub unsafe extern "C" fn combat_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
     // SAFETY: the entity is borrowed for the active callback.
     unsafe { entity(raw) }
