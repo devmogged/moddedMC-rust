@@ -99,12 +99,14 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
    Client entity and menu identities and unrestricted summon NBT remain open.
 4. The local release importer stages exact art and language bytes and the
    released audio. The table and audio still need a 26.3 companion run with
-   an authorized pack. The vehicle and item renderers and the workshop and
-   cargo layouts still need the original presentation paths.
-5. Placement now uses the native block-and-fluid outline. Verify placement,
-   ballista impact, portal ignition, contextual damage, vehicle physics and
-   direct ammo, repair and naming on the integrated build. Player-specific
-   selection shapes remain open.
+   an authorized pack. The vehicle and item renderers and the workshop still
+   need the original presentation paths. The optional pack uses the release
+   horse cart's six-row chest layout.
+5. [Projectile block contacts](../../tests/scenarios/siege-projectile-block-contacts.txt)
+   checks the bolt's native target pulse and fire-pot portal creation.
+   Placement now uses the native block-and-fluid outline. Run the placement,
+   contextual damage, vehicle physics, and direct ammo, repair and naming
+   cases on the integrated build. Player-specific selection shapes remain open.
 6. Run concurrent cart and table views and injected failure cases for
    placement, launch, table output, rider dismount, cart destruction and bolt
    recovery on the same package.
