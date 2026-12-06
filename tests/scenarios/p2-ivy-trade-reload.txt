@@ -35,6 +35,14 @@ reject Offers: .*minecraft:stick.*minecraft:diamond
 cmd data get entity @e[tag=ivy_probe,limit=1]
 wait 0.5
 expect Offers: .*saintsdragons:hearty_dragon_meal
+bot inventory-close
+await 15 \[bot\] dialog: .*Tell her your name
+bot click saintsdragons:ivy/4/close
+await 10 \[bot\] did: click saintsdragons:ivy/4/close
+# Ivy's ambient goal must tick to clear the trade cooldown before another player can greet her.
+cmd attribute @e[tag=ivy_probe,limit=1] minecraft:movement_speed base set 0
+cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:0b}
+await 10 Modified entity data
 cmd datapack enable "file/ivy-reload" last
 await 30 Enabling data pack
 botstart visitor
@@ -55,7 +63,7 @@ bot click-label ...
 wait 1
 cmd data get entity @e[tag=ivy_probe,limit=1]
 wait 0.5
-expect-all Offers: .*minecraft:stick.*minecraft:diamond && Offers: .*saintsdragons:hearty_dragon_meal
+expect-all Offers: .*count: 3, id: "minecraft:stick"\}, demand: 0, maxUses: 7, [^}]*sell: \{components: \{\}, count: 2, id: "minecraft:diamond" && Offers: .*saintsdragons:hearty_dragon_meal
 cmd data get entity @e[tag=ivy_probe,limit=1]
 wait 0.5
 reject Offers: .*minecraft:flint

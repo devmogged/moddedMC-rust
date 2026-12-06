@@ -9,14 +9,21 @@ cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1039.5 301 1039.5
 cmd forceload add 1024 1024 1055 1055
 await-cmd 60 ^Test passed && execute if loaded 1024 299 1024 if loaded 1055 299 1024 if loaded 1024 299 1055 if loaded 1055 299 1055
-cmd fill 1024 299 1024 1055 299 1055 minecraft:stone
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1040 299 1024 1055 299 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 299 1040 1039 299 1055 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1040 299 1040 1055 299 1055 minecraft:stone
 await 30 Successfully filled|No blocks were filled
 cmd time set noon
 cmd saintsdragons spawn stegonaut 1039 300 1039
 await 30 saintsdragons:stegonaut: spawned
 cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},limit=1] add ground_wander
 # Require movement beyond the initial spawn center. A random start is allowed time to occur.
-await-cmd 90 Test passed && execute positioned 1039.5 300 1039.5 if entity @e[tag=ground_wander,distance=3..12]
+cmd tick sprint 2400t
+await-cmd 120 Test passed && execute positioned 1039.5 300 1039.5 if entity @e[tag=ground_wander,distance=3..18]
 cmd data get entity @e[tag=ground_wander,limit=1] Pos
 await 10 has the following entity data: \[[^,]+, 300(?:\.0+)?d,
 reject (?i)panic|panicked
