@@ -597,8 +597,9 @@ and stages in a real client, including UV orientation, hull alignment, stage
 switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
 animation, heraldry and HUD remain outstanding.
 
-The rig metadata publishes the mounted actor UUID and actual helm entity ID.
-The companion validates both IDs before applying the release camera behavior:
+The rig metadata publishes the mounted actor UUID and actual helm entity ID
+through the generic version 1 mounted-camera profile. The companion validates
+both mount IDs before applying the release camera behavior:
 automatic third-person on taking the helm, restoration on leaving, centering
 the third-person pivot horizontally on the ship, and scroll zoom within the
 release's default 5–20 range. Collision clipping uses the adjusted zoom input.

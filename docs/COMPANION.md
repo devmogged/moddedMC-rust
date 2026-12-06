@@ -313,6 +313,19 @@ A seat can also declare `rider_transform` with `x`, `y`, `z` in bone-local block
 
 A body display can set `moddedmc:rig_sneak_action` to a registered companion key ID. While that display belongs to the local player's vehicle and the player is its first passenger, the companion combines sneak with that key binding and clears sneak in the vanilla input packet. Saint's Dragons sets this field during dry flight on species that require landing before dismount.
 
+A tracked item display can publish a third-person mount camera. In its synchronized
+item custom data, `moddedmc:rig_mount` is the vehicle's network entity ID and
+`moddedmc:mounted_camera` is a compound with `version` (1), `mount_uuid` (32
+lowercase hexadecimal digits), `driver` (the rider's network ID, or -1), and
+finite `min_zoom`, `initial_zoom` and `max_zoom` (ordered, from 1 to 32).
+The companion checks both vehicle identifiers against the local rider's current
+mount. The camera centers horizontally on that mount in third person and
+scales the vanilla, collision-clipped distance by `max(0.25, zoom - 4)`.
+Entering the driver's seat can switch first person to third-person back.
+Leaving the seat restores the previous view if it is still third-person back.
+The scroll wheel changes zoom within the supplied bounds while mounted in
+third person. A new mount starts at its supplied initial zoom.
+
 An optional `report_bone` names an animated bone whose world position is sent by the local first rider at most once per client tick. The negotiated player-actions channel uses version 1, opcode 6, signed big-endian entity ID, one-byte ASCII name length (1–64), name, then three big-endian doubles. The server validates the reporting player, tracked carrier, rate, coordinates and freshness before exposing the position to mods; the mod supplies the fallback and any tighter bounds. Reports do not move entities by themselves.
 
 An `.mmc` can supply the descriptor and its referenced files under `assets/`. The host finds rigs for registered standalone item model IDs and adds the descriptor and its geometry, animations and texture to the generated server resource pack. This uses the same pack acceptance and hashed asset cache as stock models.

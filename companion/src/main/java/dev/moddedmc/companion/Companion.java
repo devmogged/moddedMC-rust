@@ -87,7 +87,7 @@ public final class Companion implements ClientModInitializer {
         BlockTooltips.register();
         NativeMapCanvas.register();
         dev.moddedmc.companion.rig.DragonCamera.register();
-        dev.moddedmc.companion.rig.ShipCamera.register();
+        dev.moddedmc.companion.rig.MountedCamera.register();
         ArmorCatalog.register();
         SoundVolumes.register();
         GlidingIndicator.register();

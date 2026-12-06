@@ -4,7 +4,7 @@ import dev.moddedmc.companion.CameraImpulse;
 import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
-import dev.moddedmc.companion.rig.ShipCamera;
+import dev.moddedmc.companion.rig.MountedCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
@@ -54,7 +54,7 @@ abstract class CameraImpulseMixin {
         if (rider == null) return;
         Vec3 seat = RiderSeats.eyePosition(rider.getVehicle(), rider, partial);
         if (seat != null) setPosition(seat);
-        Vec3 pivot = ShipCamera.pivot(rider, position(), partial, isDetached());
+        Vec3 pivot = MountedCamera.pivot(rider, position(), partial, isDetached());
         if (!pivot.equals(position())) setPosition(pivot);
     }
 
@@ -62,7 +62,7 @@ abstract class CameraImpulseMixin {
             target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"), index = 0)
     private float moddedmc$dragonZoom(float vanilla) {
         return moddedmc$cameraFrame.zoom() < 0
-                ? ShipCamera.distance(entity(), vanilla, isDetached()) : moddedmc$cameraFrame.zoom();
+                ? MountedCamera.distance(entity(), vanilla, isDetached()) : moddedmc$cameraFrame.zoom();
     }
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
