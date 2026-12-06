@@ -29,7 +29,7 @@ pub static LEASHES: abi::ActorLeashesV1 = abi::ActorLeashesV1 {
     on_shear,
 };
 
-pub(super) struct ShearCommit {
+pub struct ShearCommit {
     key: Box<str>,
     validate: abi::ActorLeashShearFn,
 }
@@ -68,6 +68,8 @@ unsafe extern "C" fn on_shear(
     key: abi::Str,
     validate: abi::ActorLeashShearFn,
 ) -> i32 {
+    static INSTALLED: OnceLock<bool> = OnceLock::new();
+
     if key.ptr.is_null() {
         return abi::code::INVALID_DEFINITION;
     }
@@ -84,7 +86,6 @@ unsafe extern "C" fn on_shear(
     if actor.shear.is_some() {
         return abi::code::DUPLICATE_ID;
     }
-    static INSTALLED: OnceLock<bool> = OnceLock::new();
     if !*INSTALLED.get_or_init(|| {
         install_interaction_leash_shear_commit(crate::native_entity::commit_sheared_leash)
     }) {

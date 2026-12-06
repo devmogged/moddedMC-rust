@@ -691,7 +691,7 @@ pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
     lock(&KINDS).get(owner.as_ref())?.use_item
 }
 
-pub(super) fn commit_sheared_leash(data: &mut NbtCompound, holder: &Entity) -> bool {
+pub fn commit_sheared_leash(data: &mut NbtCompound, holder: &Entity) -> bool {
     let Some(NbtTag::String(owner)) = data
         .get_compound(DATA_NAMESPACE)
         .and_then(|tag| tag.get(OWNER_KEY))

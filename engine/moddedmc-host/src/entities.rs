@@ -2744,7 +2744,7 @@ fn riders(entity: &Entity) -> Vec<Arc<dyn EntityBase>> {
 }
 
 /// A mod data key: a vanilla `ResourceLocation` path, so it can't collide with odd NBT names.
-pub(super) fn data_key<'a>(key: Str) -> Option<&'a str> {
+pub fn data_key<'a>(key: Str) -> Option<&'a str> {
     if key.len == 0 || key.len > abi::MAX_ENTITY_DATA_KEY {
         return None;
     }

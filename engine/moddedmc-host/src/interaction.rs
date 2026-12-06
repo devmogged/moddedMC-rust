@@ -427,7 +427,7 @@ thread_local! {
     static NATIVE_FENCE_FALLBACK: Cell<Option<(i32, BlockPos)>> = const { Cell::new(None) };
 }
 
-pub(crate) fn skip_native_fence_fallback(player: &Player, pos: BlockPos) {
+pub fn skip_native_fence_fallback(player: &Player, pos: BlockPos) {
     if NATIVE_FENCE_FALLBACK.get() == Some((player.entity_id(), pos)) {
         NATIVE_FENCE_FALLBACK.set(None);
     }
