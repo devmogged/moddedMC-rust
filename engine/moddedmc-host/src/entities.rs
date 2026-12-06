@@ -3043,18 +3043,28 @@ mod tests {
         let base: &dyn EntityBase = vehicle.as_ref();
         let raw = std::ptr::from_ref(&base).cast();
         // SAFETY: raw borrows the live vehicle for each query.
-        unsafe {
-            assert_eq!(seat_occupant(raw, 0), -1);
-            assert_eq!(seat_occupant(raw, 2), rider.entity_id);
-            assert_eq!(seat_occupant(raw, 4), -1);
-            assert_eq!(controlling_passenger(raw), -1);
-        }
+        let (seats, controller) = unsafe {
+            (
+                [
+                    seat_occupant(raw, 0),
+                    seat_occupant(raw, 2),
+                    seat_occupant(raw, 4),
+                ],
+                controlling_passenger(raw),
+            )
+        };
+        assert_eq!(seats, [-1, rider.entity_id, -1]);
+        assert_eq!(controller, -1);
         let rider_base: &dyn EntityBase = rider.as_ref();
         // SAFETY: both handles borrow live entities.
-        unsafe {
-            assert!(stop_riding(std::ptr::from_ref(&rider_base).cast()));
-            assert_eq!(seat_occupant(raw, 2), -1);
-        }
+        let (stopped, seat) = unsafe {
+            (
+                stop_riding(std::ptr::from_ref(&rider_base).cast()),
+                seat_occupant(raw, 2),
+            )
+        };
+        assert!(stopped);
+        assert_eq!(seat, -1);
         drop(guard);
         runtime.block_on(world.level.shutdown());
         drop(world);
