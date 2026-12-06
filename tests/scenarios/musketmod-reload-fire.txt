@@ -1,12 +1,14 @@
 # Reload interruption, persisted loaded stack, one shot, wear, and swept mob damage.
 mods target\mods\musketmod.mmc
 start
-botstart flint
-wait 3
-cmd tp flint 1024.5 101 1024.5 0 10
-wait 4
+cmd forceload add 1020 1020 1030 1038
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1038 if loaded 1030 101 1020 if loaded 1030 101 1038
 cmd fill 1020 101 1020 1030 108 1038 minecraft:air
 cmd fill 1020 100 1020 1030 100 1038 minecraft:stone
+botstart flint
+await 20 \[bot\] joined as flint
+cmd tp flint 1024.5 101 1024.5 0 10
+await 15 \[bot\] teleported to
 cmd gamemode survival flint
 cmd item replace entity flint hotbar.0 with musketmod:musket
 cmd item replace entity flint weapon.offhand with musketmod:cartridge 1
@@ -14,20 +16,19 @@ cmd item replace entity flint inventory.0 with musketmod:cartridge 2
 bot hotbar 0
 wait 1
 bot use-item main
-wait 0.2
 bot release-item
-wait 0.5
+await 10 \[bot\] sound: musketmod:musket_load0
 await-cmd 5 Found 3 matching item && clear flint musketmod:cartridge 0
 bot use-item main
-wait 2.2
+await-cmd 25 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 await-cmd 5 Found 2 matching item && clear flint musketmod:cartridge 0
-await-cmd 5 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 bot quit
 stop
 start
+await-cmd 45 ^Test passed$ && execute if loaded 1024 101 1029
 botstart flint
-wait 3
-await-cmd 5 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await 20 \[bot\] joined as flint
+await-cmd 25 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 cmd tp flint 1024.5 101 1024.5 0 10
 cmd summon minecraft:husk 1024.5 101 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["musket_target"]}
 wait 1
@@ -43,10 +44,9 @@ await-cmd 5 following entity data: [0-9](?:\.\d+)?f && data get entity @e[tag=mu
 # Offhand has been consumed first; the next reload must debit inventory.0.
 await-cmd 5 following entity data: 2$ && data get entity flint Inventory[{Slot:9b}].count
 bot use-item main
-wait 2.2
+await-cmd 25 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 await-cmd 5 Found 1 matching item && clear flint musketmod:cartridge 0
 await-cmd 5 following entity data: 1$ && data get entity flint Inventory[{Slot:9b}].count
-await-cmd 5 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 reject (?i)panic|panicked|failed to register|\[bot\] error
 bot quit
 stop
