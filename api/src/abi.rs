@@ -2055,6 +2055,10 @@ pub struct BlockWorldV1 {
     /// Test a stack's native block transformation without changing the world.
     /// Returns 1 for a match, 0 for no match, -1 for an unavailable cell or invalid input.
     pub can_transform_block: unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> i32,
+    /// World gameplay RNG in [0, 1) at native float precision.
+    pub random_float: unsafe extern "C" fn(WorldRef) -> f32,
+    /// Standard normal draw from the same world gameplay RNG, including its cached sample.
+    pub random_gaussian: unsafe extern "C" fn(WorldRef) -> f64,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2192,7 +2196,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, can_transform_block) + size_of::<usize>()
+            offset_of!(BlockWorldV1, random_gaussian) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2233,6 +2237,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, random_int), 688);
         assert_eq!(offset_of!(BlockWorldV1, random_double), 696);
         assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 704);
+        assert_eq!(offset_of!(BlockWorldV1, random_float), 712);
+        assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 720);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -5807,6 +5813,20 @@ pub struct MobsV1 {
     pub spawn_falling_block: unsafe extern "C" fn(WorldRef, Vec3, u32) -> i32,
     /// Whether the live mob implements shearing and is currently ready for it.
     pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Sweep a leased projectile with explicit target-box inflation (0 through 1).
+    /// Includes native pickable entities and damageable mod actors. No impact effects.
+    pub step_controlled_projectile_with_margin: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f64,
+        *const c_void,
+        ProjectileFilter,
+        *mut ControlledProjectileContact,
+    ) -> i32,
+    /// Dispatch native block behavior for a confirmed impact at the carrier's current position.
+    pub controlled_projectile_block_callback: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Query native owner and world permission for a leased projectile to change a loaded block.
+    pub controlled_projectile_may_interact: unsafe extern "C" fn(EntityRef, Pos) -> bool,
 }
 
 #[repr(C)]
@@ -6379,8 +6399,20 @@ mod mobs_layout {
             offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_controlled_projectile_with_margin),
             offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, controlled_projectile_block_callback),
+            offset_of!(MobsV1, step_controlled_projectile_with_margin) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, controlled_projectile_may_interact),
+            offset_of!(MobsV1, controlled_projectile_block_callback) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, controlled_projectile_may_interact) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

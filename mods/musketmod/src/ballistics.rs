@@ -148,8 +148,30 @@ pub(crate) fn uniform_spread(aim: Vec3, max_degrees: f64, seed: &mut u64) -> Opt
 }
 
 fn angular_error(aim: Vec3, degrees: f64, seed: &mut u64) -> Option<Vec3> {
-    let error = degrees.to_radians();
-    let azimuth = TAU * random_unit(seed);
+    rotate_spread(aim, degrees.to_radians(), TAU * random_unit(seed))
+}
+
+/// CartridgeItem.java:33 draws its Gaussian and azimuth from the world's RNG.
+/// A dispenser supplies one of the six unit axis vectors.
+pub(crate) fn dispenser_spread(
+    facing: Vec3,
+    stddev_degrees: f64,
+    gaussian: f64,
+    uniform: f32,
+) -> Option<Vec3> {
+    let error = (stddev_degrees as f32).to_radians() * (gaussian as f32).abs().min(4.0);
+    let azimuth = f64::from(std::f32::consts::TAU * uniform);
+    // The source uses +Z for either vertical facing. The cross product for Up
+    // gives -Z, so reflect the azimuth to preserve its sine and reverse cosine.
+    let azimuth = if facing.0[1] > 0.0 {
+        std::f64::consts::PI - azimuth
+    } else {
+        azimuth
+    };
+    rotate_spread(facing, f64::from(error), azimuth)
+}
+
+fn rotate_spread(aim: Vec3, error: f64, azimuth: f64) -> Option<Vec3> {
     let xz = Vec3([-aim.0[2], 0.0, aim.0[0]]);
     let normal = if let Some(n) = xz.normalized() {
         n
@@ -380,6 +402,24 @@ mod tests {
             let distance = origin.0[2] - position.0[2];
             assert!((distance - (2.25 - 10.0 * speed)).abs() <= 0.05);
         }
+    }
+
+    #[test]
+    fn dispenser_spread_uses_the_supplied_azimuth_and_caps_the_gaussian() {
+        let up = Vec3([0.0, 1.0, 0.0]);
+        let down = Vec3([0.0, -1.0, 0.0]);
+        let south = Vec3([0.0, 0.0, 1.0]);
+        let expected = 10_f64.to_radians();
+        let upward = dispenser_spread(up, 2.5, -10.0, 0.0).unwrap();
+        let downward = dispenser_spread(down, 2.5, 4.0, 0.0).unwrap();
+        assert!((upward.0[1] - expected.cos()).abs() < 1.0e-7);
+        assert!((downward.0[1] + expected.cos()).abs() < 1.0e-7);
+        assert!((upward.0[2] - expected.sin()).abs() < 1.0e-7);
+        assert!((downward.0[2] - expected.sin()).abs() < 1.0e-7);
+        let sideways = dispenser_spread(south, 2.5, 4.0, 0.25).unwrap();
+        assert!((sideways.0[0] + expected.sin()).abs() < 1.0e-7);
+        assert!((sideways.0[2] - expected.cos()).abs() < 1.0e-7);
+        assert_eq!(dispenser_spread(south, 0.0, 3.0, 0.41), Some(south));
     }
 
     #[test]

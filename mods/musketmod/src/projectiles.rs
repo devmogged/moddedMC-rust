@@ -8,7 +8,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{ENTITY_LIVING, ENTITY_NO_PHYSICS},
+    abi::ENTITY_NO_PHYSICS,
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects, SOUND_NEUTRAL},
     entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
@@ -96,6 +96,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         WorldExtension::FluidId,
         WorldExtension::DescribeState,
         WorldExtension::Destroy,
+        WorldExtension::RandomDistributions,
     ] {
         content.require_extension(extension)?;
     }
@@ -112,7 +113,9 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         MobsExtension::Taming,
         MobsExtension::ControlledProjectiles,
-        MobsExtension::ControlledProjectileContact,
+        MobsExtension::ControlledProjectileMargin,
+        MobsExtension::ControlledProjectileBlockCallback,
+        MobsExtension::ControlledProjectileBlockPermission,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -171,9 +174,14 @@ fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
     ])
     .plus(direction.scale(0.7));
     let profile = ballistics::dispenser_profile();
-    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
-    let direction = ballistics::spread(direction, profile.spread_degrees, &mut seed)?;
+    let direction = ballistics::dispenser_spread(
+        direction,
+        profile.spread_degrees,
+        world.random_gaussian()?,
+        world.random_float()?,
+    )?;
     let flight = Flight::new(origin, direction, profile)?;
+    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
     let id = host.projectile_world.spawn_ownerless_controlled(
         world,
         "minecraft:snowball",
@@ -587,7 +595,7 @@ fn step(
     }
     let Some(contact) =
         host.mobs
-            .step_controlled_projectile_contact(carrier, movement.0, false, |entity| {
+            .step_controlled_projectile_with_margin(carrier, movement.0, 0.0, |entity| {
                 bullet_target(host, world, b.owner, b.left_owner, entity)
             })
     else {
@@ -644,13 +652,18 @@ fn step(
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
             if let Some(block) = block {
+                if b.flame && !b.flight.touched_water {
+                    host.mobs.set_on_fire(carrier, 1);
+                }
+                host.mobs
+                    .controlled_projectile_block_callback(carrier, block);
                 let _ = host.effects.emit_game_event(
                     world,
                     "minecraft:projectile_land",
                     position,
                     Some(carrier.id()),
                 );
-                impact_block(host, world, b, segment, block);
+                impact_block(host, world, b, carrier, segment, block);
             }
             false
         }
@@ -778,15 +791,6 @@ fn previous_entity_hit(
                     max: Vec3(body.max),
                 };
                 let view = entity.view()?;
-                // The controlled contact ABI covers living entities and native
-                // actor hit regions, but not ordinary vehicles and other pickable
-                // nonliving entities. Test their current uninflated box as well.
-                if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
-                    && entity.type_id() != "minecraft:interaction"
-                    && let Some(fraction) = bounds.clip(segment)
-                {
-                    return Some((fraction, bounds));
-                }
                 bounds.previous_hit(
                     segment,
                     Vec3(view.position),
@@ -1048,7 +1052,14 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     }
 }
 
-fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, pos: Pos) {
+fn impact_block(
+    host: &Host,
+    world: World<'_>,
+    bullet: &Bullet,
+    carrier: Entity<'_>,
+    segment: Segment,
+    pos: Pos,
+) {
     // Use the exact cell from the native sweep, never re-raycast the boundary.
     let movement = segment.to.plus(segment.from.scale(-1.0));
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
@@ -1061,7 +1072,7 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
     let id = selector.split('[').next().unwrap_or(&selector);
     let mut impact = bullet.flight;
     impact.velocity = movement;
-    match hit_logic::block_effect(
+    let effect = hit_logic::block_effect(
         id == "minecraft:tnt",
         host.tags
             .contains("block", "musketmod:destroyed_by_bullets", id),
@@ -1070,7 +1081,11 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
         impact.energy_fraction(),
         impact.pellets,
         bullet.impact_roll,
-    ) {
+    );
+    if effect == BlockEffect::None || !host.mobs.controlled_projectile_may_interact(carrier, pos) {
+        return;
+    }
+    match effect {
         BlockEffect::Destroy => {
             world.destroy(pos, false);
         }

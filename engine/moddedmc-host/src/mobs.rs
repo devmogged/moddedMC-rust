@@ -107,6 +107,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     set_egg_lay_table,
     on_bred,
     step_controlled_projectile_contact: crate::entities::step_controlled_projectile_contact,
+    step_controlled_projectile_with_margin: crate::entities::step_controlled_projectile_with_margin,
     on_death_tick: crate::mob_ai::on_death_tick,
     take_riding_jump,
     set_ground_side_dismount,
@@ -136,6 +137,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     apply_instant_effect,
     spawn_falling_block,
     ready_for_shearing,
+    controlled_projectile_block_callback: crate::entities::controlled_projectile_block_callback,
+    controlled_projectile_may_interact: crate::entities::controlled_projectile_may_interact,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());

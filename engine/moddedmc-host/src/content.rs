@@ -263,6 +263,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_int,
     random_double,
     can_transform_block,
+    random_float,
+    random_gaussian,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -275,6 +277,16 @@ unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
 unsafe extern "C" fn random_double(raw: WorldRef) -> f64 {
     // SAFETY: the caller borrows the world for this call.
     unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_double)
+}
+
+unsafe extern "C" fn random_float(raw: WorldRef) -> f32 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f32::NAN, World::next_gameplay_float)
+}
+
+unsafe extern "C" fn random_gaussian(raw: WorldRef) -> f64 {
+    // SAFETY: the caller borrows the world for this call.
+    unsafe { world(raw) }.map_or(f64::NAN, World::next_gameplay_gaussian)
 }
 
 unsafe extern "C" fn can_transform_block(raw: WorldRef, pos: Pos, face: u8, stack: Str) -> i32 {

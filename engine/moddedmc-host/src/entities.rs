@@ -799,9 +799,15 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     else {
         return -1;
     };
-    let Some((hit, _, position)) =
-        controlled_projectile_trace(projectile, velocity, context, filter, false, false)
-    else {
+    let Some((hit, _, position)) = controlled_projectile_trace(
+        projectile,
+        velocity,
+        context,
+        filter,
+        ControlledTargets::Living,
+        0.3,
+        false,
+    ) else {
         return -1;
     };
     // SAFETY: output checked above and borrowed for the call.
@@ -832,12 +838,20 @@ type ControlledTrace = (
     Vector3<f64>,
 );
 
+#[derive(Clone, Copy)]
+enum ControlledTargets {
+    Living,
+    Physical,
+    Pickable,
+}
+
 fn controlled_projectile_trace(
     projectile: &dyn EntityBase,
     velocity: Vector3<f64>,
     context: *const c_void,
     filter: abi::ProjectileFilter,
-    include_actors: bool,
+    targets: ControlledTargets,
+    margin: f64,
     block_impact: bool,
 ) -> Option<ControlledTrace> {
     use pumpkin_core::entity::projectile::{
@@ -856,13 +870,19 @@ fn controlled_projectile_trace(
     let (hit, region) = trace_projectile_with_region(
         projectile,
         |candidate| {
-            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-                || (include_actors && crate::native_entity::damageable(candidate)))
-                // SAFETY: context and candidate are borrowed by the synchronous mod filter.
-                && unsafe { filter(context, (&raw const candidate).cast()) }
+            let eligible = if matches!(targets, ControlledTargets::Pickable) {
+                candidate.can_be_hit_by_projectile()
+            } else {
+                candidate
+                    .get_living_entity()
+                    .is_some_and(LivingEntity::is_alive)
+            } || (!matches!(targets, ControlledTargets::Living)
+                && crate::native_entity::damageable(candidate));
+            // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+            eligible && unsafe { filter(context, (&raw const candidate).cast()) }
         },
         ClipBlock::Collider,
-        0.3,
+        margin,
         false,
     );
     let position = hit
@@ -885,6 +905,54 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     block_impact: bool,
     out: *mut abi::ControlledProjectileContact,
 ) -> i32 {
+    // SAFETY: the filter, projectile and output are borrowed for this call.
+    unsafe {
+        step_controlled_projectile_with_options(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            None,
+            block_impact,
+        )
+    }
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_with_margin(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    margin: f64,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    if !(0.0..=1.0).contains(&margin) {
+        return -1;
+    }
+    // SAFETY: the filter, projectile and output are borrowed for this call.
+    unsafe {
+        step_controlled_projectile_with_options(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            Some(margin),
+            false,
+        )
+    }
+}
+
+unsafe fn step_controlled_projectile_with_options(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+    margin: Option<f64>,
+    block_impact: bool,
+) -> i32 {
     use pumpkin_core::entity::projectile::ProjectileHit;
     // SAFETY: projectile and output are borrowed for this call.
     let (Some(projectile), Some(velocity), Some(out)) =
@@ -894,9 +962,20 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     else {
         return -1;
     };
-    let Some((hit, region, position)) =
-        controlled_projectile_trace(projectile, velocity, context, filter, true, block_impact)
-    else {
+    let targets = if margin.is_some() {
+        ControlledTargets::Pickable
+    } else {
+        ControlledTargets::Physical
+    };
+    let Some((hit, region, position)) = controlled_projectile_trace(
+        projectile,
+        velocity,
+        context,
+        filter,
+        targets,
+        margin.unwrap_or(0.3),
+        block_impact,
+    ) else {
         return -1;
     };
     *out = abi::ControlledProjectileContact {
@@ -931,6 +1010,61 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
             2
         }
     }
+}
+
+pub unsafe extern "C" fn controlled_projectile_block_callback(
+    raw: abi::EntityRef,
+    position: abi::Pos,
+) -> bool {
+    // SAFETY: the carrier is borrowed for the synchronous call.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let carrier = projectile.get_entity();
+    if !live_controlled_projectile(carrier) {
+        return false;
+    }
+    let world = carrier.world.load_full();
+    let position = crate::content::block_pos(position);
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if !world.is_loaded(&position) {
+        return false;
+    }
+    let (block, state) = world.get_block_and_state(&position);
+    world.block_registry.on_projectile_hit(
+        block,
+        &world,
+        projectile,
+        &position,
+        state,
+        &carrier.pos.load(),
+        &server,
+    );
+    true
+}
+
+pub unsafe extern "C" fn controlled_projectile_may_interact(
+    raw: abi::EntityRef,
+    position: abi::Pos,
+) -> bool {
+    // SAFETY: the carrier is borrowed for the synchronous call.
+    let Some(projectile) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let carrier = projectile.get_entity();
+    if !live_controlled_projectile(carrier) {
+        return false;
+    }
+    let world = carrier.world.load();
+    let position = crate::content::block_pos(position);
+    world.is_loaded(&position)
+        && pumpkin_core::entity::projectile::may_interact(projectile, &world, &position)
+}
+
+fn live_controlled_projectile(carrier: &Entity) -> bool {
+    !carrier.is_removed() && carrier.controlled_projectile_lease.load(Ordering::Relaxed) > 0
 }
 
 static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());

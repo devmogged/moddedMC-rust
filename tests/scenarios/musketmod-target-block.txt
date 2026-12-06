@@ -1,0 +1,34 @@
+# A confirmed bullet hit pulses the vanilla target and toggles its adjacent bulb.
+mods target\mods\musketmod.mmc
+start
+botstart target_tester
+wait 3
+cmd tp target_tester 1024.5 101 1024.5 0 0
+wait 3
+cmd fill 1020 101 1020 1030 106 1036 minecraft:air
+cmd fill 1020 100 1020 1030 100 1036 minecraft:stone
+cmd setblock 1024 102 1027 minecraft:target
+cmd setblock 1025 102 1027 minecraft:copper_bulb
+cmd gamemode survival target_tester
+cmd item replace entity target_tester hotbar.0 with musketmod:musket_with_scope
+cmd item replace entity target_tester weapon.offhand with musketmod:cartridge
+bot hotbar 0
+wait 1
+bot look 0 0
+bot use-item main
+await-cmd 5 following entity data: \[B; 1B\] && data get entity target_tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 5 Test passed && execute if block 1025 102 1027 minecraft:copper_bulb[lit=false]
+bot use-item main
+await-cmd 5 Test passed && execute if block 1025 102 1027 minecraft:copper_bulb[lit=true]
+# A lava surface found before the same target must suppress its native callback.
+cmd item replace entity target_tester weapon.offhand with musketmod:cartridge
+bot use-item main
+await-cmd 5 following entity data: \[B; 1B\] && data get entity target_tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd setblock 1024 102 1026 minecraft:lava
+bot use-item main
+await-cmd 5 following entity data: 2$ && data get entity target_tester Inventory[{Slot:0b}].components."minecraft:damage"
+wait 1
+await-cmd 5 Test passed && execute if block 1025 102 1027 minecraft:copper_bulb[lit=true]
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
