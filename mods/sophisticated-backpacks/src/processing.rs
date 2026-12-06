@@ -382,6 +382,59 @@ impl RecipeStorage {
     }
 }
 
+pub(super) struct RefillSources {
+    children_first: bool,
+    nested: Vec<(u64, Bag)>,
+}
+
+impl RefillSources {
+    pub(super) fn for_menu(world: World<'_>, store: &Store, context: Context) -> Self {
+        let id = store.canonical(context.bag);
+        let nested = if context.parent.is_none() && inception::inventories_enabled() {
+            inception::members(store, id)
+                .into_iter()
+                .filter(|&child| child != id && no_foreign_carrier(world, None, child))
+                .filter_map(|child| Some((child, store.bags.get(&child)?.clone())))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let children_first = store.bags.get(&id).is_some_and(inception::children_first);
+        Self {
+            children_first,
+            nested,
+        }
+    }
+
+    pub(super) fn apply(self, store: &mut Store) {
+        store.bags.extend(self.nested);
+    }
+
+    fn take(
+        &mut self,
+        main: &mut [Stack],
+        raw: &[u8],
+        storage: RecipeStorage,
+        native: &impl filters::Native,
+    ) -> Option<bool> {
+        let matches = |a: &[u8], b: &[u8]| native.components(a, b, true, true) == Some(true);
+        if !self.children_first && storage.take(main, raw, &matches)? {
+            return Some(true);
+        }
+        for (_, bag) in &mut self.nested {
+            if filters::processing_allowed(bag, true, raw, false, native)
+                && RecipeStorage::for_bag(bag, storage.admin).take(&mut bag.items, raw, &matches)?
+            {
+                return Some(true);
+            }
+        }
+        if self.children_first {
+            return storage.take(main, raw, &matches);
+        }
+        Some(false)
+    }
+}
+
 fn take_grid_ingredient(
     items: &mut [Stack],
     raw: &[u8],
@@ -412,6 +465,7 @@ fn refill_grid_ingredient(
     refill_grid_from_storage(items, player_items, raw, matches, 64u32.into())
 }
 
+#[cfg(test)]
 fn refill_grid_from_storage(
     items: &mut [Stack],
     player_items: &mut [Stack],
@@ -430,6 +484,7 @@ pub fn execute_grid(
     world: World<'_>,
     bag: &mut Bag,
     player_items: &mut [Stack],
+    sources: &mut RefillSources,
     index: usize,
     expected: &Stack,
     preview: Option<&Choice>,
@@ -486,13 +541,12 @@ pub fn execute_grid(
             |raw| stacks.info(raw).map(|i| i.max_count),
             storage,
             |items, raw| {
-                refill_grid_from_storage(
-                    items,
-                    player_items,
-                    raw,
-                    &|a, b| stacks.matches_components(a, b, true, true) == Some(true),
-                    storage,
-                )
+                if sources.take(items, raw, storage, &stacks)? {
+                    return Some(true);
+                }
+                take_grid_ingredient(player_items, raw, &|a, b| {
+                    stacks.matches_components(a, b, true, true) == Some(true)
+                })
             },
         )
         .ok_or("Crafting output or remainder does not fit.")?;
@@ -622,6 +676,7 @@ impl Stonecutter {
         self.take_with_match(choices, items, same_item, max, 64u32)
     }
 
+    #[cfg(test)]
     fn take_with_match(
         &self,
         choices: &[Choice],
@@ -630,8 +685,22 @@ impl Stonecutter {
         max: impl Fn(&[u8]) -> Option<u32>,
         storage: impl Into<RecipeStorage>,
     ) -> Option<(Self, Vec<Stack>)> {
-        let result = self.preview(choices)?;
         let storage = storage.into();
+        self.take_using_refill(choices, items, &matches, max, storage, |items, raw| {
+            storage.take(items, raw, &matches)
+        })
+    }
+
+    fn take_using_refill(
+        &self,
+        choices: &[Choice],
+        items: &[Stack],
+        matches: impl Fn(&[u8], &[u8]) -> bool,
+        max: impl Fn(&[u8]) -> Option<u32>,
+        storage: RecipeStorage,
+        refill: impl FnOnce(&mut [Stack], &[u8]) -> Option<bool>,
+    ) -> Option<(Self, Vec<Stack>)> {
+        let result = self.preview(choices)?;
         let mut next = self.clone();
         let mut items = items.to_vec();
         debit(&mut next.input, 1)?;
@@ -639,7 +708,7 @@ impl Stonecutter {
             let input = self.input.as_deref()?;
             // Core BlockConverterUpgradeWrapper.java:86–90 extracts by
             // ItemResource (effective components, including damage).
-            if storage.take(&mut items, input, &matches)? {
+            if refill(&mut items, input)? {
                 next.input = self.input.clone();
             }
         }
@@ -648,9 +717,11 @@ impl Stonecutter {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn execute_stone(
     world: World<'_>,
     bag: &mut Bag,
+    sources: &mut RefillSources,
     index: usize,
     expected: &Stack,
     choice: Option<&Choice>,
@@ -674,13 +745,15 @@ pub fn execute_stone(
             return Err("Stonecutting result changed. Reopen the backpack.");
         }
         let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
+        let storage = RecipeStorage::for_bag(bag, admin);
         let (next, output) = state
-            .take_with_match(
+            .take_using_refill(
                 &choices,
                 &bag.items,
                 |a, b| stacks.matches_components(a, b, true, true) == Some(true),
                 |raw| stacks.info(raw).map(|i| i.max_count),
-                RecipeStorage::for_bag(bag, admin),
+                storage,
+                |items, raw| sources.take(items, raw, storage, &stacks),
             )
             .ok_or("Stonecutting output does not fit.")?;
         state = next;

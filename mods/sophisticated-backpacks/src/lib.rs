@@ -2724,18 +2724,21 @@ fn open(
                             Some((expected, choice))
                         })
                         .ok_or("Stonecutting recipe is no longer available.")?;
+                    let mut sources = processing::RefillSources::for_menu(world, &store, context);
                     let bag = store
                         .recipe_bag_mut(context)
                         .ok_or("Backpack is missing.")?;
                     processing::execute_stone(
                         world,
                         bag,
+                        &mut sources,
                         index,
                         &expected,
                         choice.as_ref(),
                         matches!(destination, Destination::StoneTake),
                         host.menus.gamemaster(&player),
                     )?;
+                    sources.apply(&mut store);
                     ACTIVE
                         .lock()
                         .map_err(|_| "Backpack menu is unavailable.")?
@@ -2857,6 +2860,7 @@ fn open(
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let mut sources = processing::RefillSources::for_menu(world, &store, context);
                     let bag = store
                         .recipe_bag_mut(context)
                         .ok_or("Backpack is missing.")?;
@@ -2864,12 +2868,14 @@ fn open(
                         world,
                         bag,
                         &mut player_items,
+                        &mut sources,
                         index,
                         &expected,
                         preview.as_ref(),
                         matches!(destination, Destination::CraftNext),
                         host.menus.gamemaster(&player),
                     )?;
+                    sources.apply(&mut store);
                     let needs_save = transaction.is_none();
                     if let Some((key, before, snapshot)) = transaction {
                         let mut replacement = snapshot.slots.clone();
