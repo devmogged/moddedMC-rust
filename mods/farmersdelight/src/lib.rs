@@ -4,6 +4,7 @@
 mod baking;
 mod board;
 mod cabinet;
+mod chest_loot;
 mod comfort;
 mod cooking;
 mod crops;
@@ -250,6 +251,7 @@ impl Mod for FarmersDelight {
         crops::start(content)?;
         board::start(content)?;
         cabinet::start()?;
+        chest_loot::start()?;
         comfort::start()?;
         pot::start()?;
         skillet::start()?;
@@ -370,6 +372,7 @@ impl Mod for FarmersDelight {
         baking::register(registry)?;
         board::register(*content, registry)?;
         cabinet::register(*content, registry)?;
+        chest_loot::register(registry)?;
         comfort::register(registry)?;
         pot::register(*content, registry)?;
         skillet::register(*content, registry)?;
