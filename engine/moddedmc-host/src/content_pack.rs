@@ -2872,7 +2872,7 @@ impl Pack {
                 let Some(id) = value.as_str() else {
                     continue;
                 };
-                if id == "minecraft:block/chain" {
+                if matches!(id, "block/chain" | "minecraft:block/chain") {
                     *value = json!("minecraft:block/iron_chain");
                     continue;
                 }
@@ -3894,7 +3894,7 @@ mod item_gauge_tests {
             capacity: 1800,
             bar_color: 0x00bfff,
             text_color: 0x55ffff,
-            unit: "⚡".into(),
+            unit: "âš¡".into(),
             wear: None,
         };
         assert!(gauge.valid());
@@ -3920,7 +3920,7 @@ mod item_gauge_tests {
             value,
             json!({"fixture:charge": {
                 "data_key": "energy", "capacity": 1800, "bar_color": 49151,
-                "text_color": 5636095, "unit": "⚡"
+                "text_color": 5636095, "unit": "âš¡"
             }})
         );
         Ok(())

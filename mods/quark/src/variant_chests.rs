@@ -130,7 +130,7 @@ pub(crate) fn register(
             let physical = format!("minecraft:{prefix}chest");
             let suffix = if trapped { " Trapped Chest" } else { " Chest" };
             let name = format!("{}{suffix}", chest.label);
-            let item = format!("quark:item/{path}");
+            let item = format!("minecraft:item/{prefix}chest");
 
             let mut selectors = Vec::with_capacity(24);
             for facing in ["north", "south", "west", "east"] {
