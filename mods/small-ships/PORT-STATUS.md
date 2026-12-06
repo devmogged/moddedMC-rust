@@ -63,7 +63,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Native stable seat policies search for a solid floor at each station,
   check rider clearance, and retain the configured fallback. Helm and NPC
   riders receive the ship's yaw delta; native yaw clamping applies.
-  Alternate dismount poses and runtime verification remain outstanding.
+  The helm lookup reads the native occupant of seat zero and checks the
+  saved captain and driver policy. Other riders cannot take control when
+  their passenger list order changes. Alternate dismount poses and runtime
+  verification remain outstanding.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.

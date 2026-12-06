@@ -22,9 +22,9 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     interaction::{
         self, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
-        PlayerBlockPermission, UseBlock,
+        PlayerBlockPermission, RedstoneQuery, UseBlock,
     },
-    inventory_menu::{self, Access, Change, MenuKind, Validated, Validity, ValiditySlots},
+    inventory_menu::{self, Access, Change, MenuKind, Openers, Validated, Validity, ValiditySlots},
     mobs::{self, Mobs, MobsExtension},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
@@ -43,6 +43,7 @@ struct Interfaces {
     physics: moddedmc_api::block_physics::BlockPhysics,
     interaction: Interaction,
     menus: Validated,
+    openers: Openers,
     admin_menus: inventory_menu::Managed,
     mobs: Mobs,
     saved: SavedData,
@@ -112,6 +113,7 @@ impl Mod for Lootr {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HeldBlockUse)?;
+        interaction.require_extension(InteractionExtension::Redstone)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
@@ -132,6 +134,7 @@ impl Mod for Lootr {
             physics: moddedmc_api::block_physics::require()?,
             interaction,
             menus: inventory_menu::require_validity()?,
+            openers: inventory_menu::require_openers()?,
             admin_menus: inventory_menu::require_managed()?,
             mobs,
             saved: saved_data::require()?,
@@ -185,6 +188,8 @@ impl Mod for Lootr {
             policy.blast_resistance,
         )?;
         api.content.on_tick(registry, lifecycle_tick)?;
+        api.interaction
+            .on_redstone(registry, trapped_signal, trapped_connects)?;
         let mut command_nodes = vec![
             Node {
                 parent: None,
@@ -1482,7 +1487,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, validity_context, title, first_open, statuses) = {
+    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1675,6 +1680,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             index,
             id,
             inventory,
+            incarnation,
             validity_context,
             title,
             first_open,
@@ -1682,27 +1688,38 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         )
     };
     notifications::send(runtime.api.status, player, policy, &statuses);
-    if runtime.api.menus.open(
-        &player,
-        runtime.menu,
-        inventory,
-        &title,
-        ValiditySlots {
-            world,
-            access: &[Access {
-                take: true,
-                insert: true,
-            }; SIZE],
-            context: &validity_context,
-        },
-        || {
-            trace("menu initializer entered");
-            let _guard = LOCK.lock().ok()?;
-            let shard = archive(runtime, world, index)?;
-            let record = shard.archive.get(id, owner)?;
-            site_matches(world, record).then(|| record.slots())
-        },
-    ) {
+    let slots = ValiditySlots {
+        world,
+        access: &[Access {
+            take: true,
+            insert: true,
+        }; SIZE],
+        context: &validity_context,
+    };
+    let load = || {
+        trace("menu initializer entered");
+        let _guard = LOCK.lock().ok()?;
+        let shard = archive(runtime, world, index)?;
+        let record = shard.archive.get(id, owner)?;
+        site_matches(world, record).then(|| record.slots())
+    };
+    let opened = if kind.trapped() {
+        runtime.api.openers.open(
+            &player,
+            runtime.menu,
+            inventory,
+            &title,
+            slots,
+            (pos, incarnation),
+            load,
+        )
+    } else {
+        runtime
+            .api
+            .menus
+            .open(&player, runtime.menu, inventory, &title, slots, load)
+    };
+    if opened {
         if kind.shulker() {
             runtime.api.mobs.award_stat(
                 entity,
@@ -1719,6 +1736,22 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     } else {
         failed("validated menu open rejected")
     }
+}
+
+fn trapped_connects(state: u32, _direction: u8) -> bool {
+    API.get()
+        .and_then(|api| variants::kind(api.content, state))
+        .is_some_and(variants::Variant::trapped)
+}
+
+fn trapped_signal(query: &RedstoneQuery<'_>) -> u8 {
+    let Some(api) = API.get() else {
+        return 0;
+    };
+    if !trapped_connects(query.state, query.direction) || (query.direct && query.direction != 1) {
+        return 0;
+    }
+    api.openers.count(query.world, query.position).min(15) as u8
 }
 
 fn changed(change: Change<'_>) {

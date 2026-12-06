@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "create:honey_bucket",
+    "create:chocolate_bucket"
+  ]
+}

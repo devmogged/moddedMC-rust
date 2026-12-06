@@ -29,8 +29,8 @@ the three native finishers), eight loot tables and 41 item tags (including
 local aliases). It also retains the 18 banner pattern definitions and their
 18 tags; the engine resolves them through the synchronized banner registry.
 The four release damage-type definitions are imported independently of item
-profiles. This preserves their registry identities for future separate-hit
-combat handling; importing the definitions alone does not implement it.
+profiles. Shield overflow and failed parries use `magistuarmory:additional`
+after native block admission. Silver and armor piercing retain their own types.
 The 32 merchant offers are registered natively rather than imported.
 
 The release does not ship advancement definitions or armor set bonuses.
@@ -150,15 +150,18 @@ recipes or additional equipment.
   secondary damage sources before the original hit continues.
   Halberd dismount rolls use a uniform integer from 0 through 19 scaled by
   incoming damage relative to the active built-in weapon damage modifier.
-  Combat, monster equipment and native ranged sound pitch use the shared
-  world-seeded Java-compatible gameplay stream. Other vanilla randomness and
-  restart persistence of the stream are not yet synchronized with Java.
+  Lance and halberd impacts, monster equipment and native ranged sound pitch
+  use the shared world-seeded Java-compatible gameplay stream. Admitted weapon
+  parries still use the mod's local random stream. Other vanilla randomness
+  and restart persistence of the world stream remain unsynchronized with Java.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated
   duration. The custom client icon requires client effect registry synchronization.
   Lances use right-click raised/lowered state, mounted forward speed and mass
   for charge damage, impact motion, dismount and attack-period cooldowns.
+  A charge applies its boosted hit as `magistuarmory:entity_additional` when
+  silver or armor piercing does not already apply the boosted damage.
   A successful charge immediately raises the surviving lance, before a player
   can switch slots; the inventory tick also raises a selected lance during
   cooldown (LanceItem.java:164-168,218-223). Guarded edits preserve impact wear
@@ -214,6 +217,8 @@ recipes or additional equipment.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
+  Attachment checks the stack's effective equippable component for an armor
+  slot and uses the item's default slot to match the decoration.
   Vanilla turtle helmets accept head-slot decorations, including wearable
   decorations, through the native recipe and finisher
   (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
@@ -278,8 +283,8 @@ recipes or additional equipment.
   Use full vanilla mob IDs, `*` for all dimensions or the default chance,
   and space-separated item IDs in each slot. Unqualified items refer to
   Epic Knights. Duplicate entries increase weight; empty slots are allowed.
-  Disabled items are removed from the weighted pools before sampling, as in
-  the release's registry lookup. Disabled items are also omitted from new
+  Disabled and unregistered items are removed from the weighted pools before
+  sampling, as in the release's registry lookup. Disabled items are omitted from new
   shepherd and wandering trader offers.
   One matching pool is selected uniformly per spawn. Restart to apply edits.
   Live verification remains pending.
