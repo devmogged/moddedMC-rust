@@ -6,6 +6,11 @@ height. Combat pursuit still uses a swim route. Java: `IvySwimGoal.java` and
 `AsyncSwimController.java`. Focused tests cover surface height, arrival and
 speed easing. In-game verification remains pending.
 
+Ivy's water clutch placement, cooldown and cleanup pause while she is downed.
+Tests cover the 22 active ticks before cleanup, the 80-tick reuse delay
+and resumption after revival. Java: `IvyTheDragonMerchant.java:1965-1966,2111-2191`.
+In-game verification remains pending.
+
 Volitans burrow movement and both exit dust bursts use the released Dragon
 Dust particle with the original asset pack. Asset-free packs retain vanilla
 clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the

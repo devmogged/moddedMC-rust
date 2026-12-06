@@ -1789,6 +1789,7 @@ pub fn hurt_final(
 /// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
 pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
     let mut state = downed_state(ivy);
+    water_clutch(world, ivy, state.downed);
     if state.hit_pending {
         let Some((health, _)) = MOBS.get().and_then(|mobs| mobs.health(ivy)) else {
             return;
@@ -2159,9 +2160,8 @@ struct Fight {
     recovery_start: Option<u64>,
     recovery_kind: Option<RecoveryKind>,
     recovery_ready: u64,
-    clutch_ready: u64,
+    clutch: WaterClutch,
     clutch_clip_until: u64,
-    clutch_water: Option<(moddedmc_api::Pos, u64)>,
     retreat: Option<Retreat>,
     retreat_ready: u64,
     projectile_ready: u64,
@@ -2989,22 +2989,63 @@ fn clutch_placement(world: World<'_>, feet: moddedmc_api::Pos) -> Option<moddedm
     None
 }
 
+#[derive(Default)]
+struct WaterClutch {
+    cooldown: u8,
+    water: Option<(moddedmc_api::Pos, u8)>,
+}
+
+impl WaterClutch {
+    fn placed(&mut self, position: moddedmc_api::Pos) {
+        self.cooldown = 80;
+        self.water = Some((position, 22));
+    }
+
+    fn tick(&mut self, downed: bool) -> (bool, Option<moddedmc_api::Pos>) {
+        if downed {
+            return (false, None);
+        }
+        self.cooldown = self.cooldown.saturating_sub(1);
+        let clear = self.water.as_mut().and_then(|(position, remaining)| {
+            *remaining -= 1;
+            (*remaining == 0).then_some(*position)
+        });
+        if clear.is_some() {
+            self.water = None;
+        }
+        (self.cooldown == 0, clear)
+    }
+}
+
+#[test]
+fn ivy_water_clutch_timers_pause_while_downed_and_clear_water_once() {
+    let mut clutch = WaterClutch::default();
+    let position = moddedmc_api::Pos { x: 2, y: 64, z: -3 };
+    clutch.placed(position);
+    for _ in 0..100 {
+        assert_eq!(clutch.tick(true), (false, None));
+    }
+    for _ in 0..21 {
+        assert_eq!(clutch.tick(false), (false, None));
+    }
+    assert_eq!(clutch.tick(false), (false, Some(position)));
+    for _ in 0..57 {
+        assert_eq!(clutch.tick(false), (false, None));
+    }
+    assert_eq!(clutch.tick(false), (true, None));
+}
+
 /// The ambient goal executes in server_ai_step before the living entity travels.
-fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
+fn water_clutch(world: World<'_>, ivy: Entity<'_>, downed: bool) {
     let now = moddedmc_api::tick_count();
     let (ready, clear) = {
         let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = states.entry(ivy.id()).or_default();
-        let clear = state.clutch_water.filter(|(_, until)| now >= *until);
-        if clear.is_some() {
-            state.clutch_water = None;
-        }
-        (state.clutch_ready, clear)
+        states.entry(ivy.id()).or_default().clutch.tick(downed)
     };
     let Some(content) = crate::CONTENT.get() else {
         return;
     };
-    if let Some((pos, _)) = clear
+    if let Some(pos) = clear
         && block_name(world, pos)
             .is_some_and(|name| name.split('[').next() == Some("minecraft:water"))
         && let Some(air) = content.state("minecraft:air")
@@ -3016,7 +3057,7 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
         }]);
     }
     let Some(view) = ivy.view() else { return };
-    if now < ready
+    if !ready
         || view.on_ground
         || view.motion[1] > -0.55
         || ivy
@@ -3071,9 +3112,8 @@ fn water_clutch(world: World<'_>, ivy: Entity<'_>) {
     }
     let mut states = FIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let state = states.entry(ivy.id()).or_default();
-    state.clutch_ready = now + 80;
+    state.clutch.placed(pos);
     state.clutch_clip_until = now + 14;
-    state.clutch_water = Some((pos, now + 22));
     state.recovery_start = None;
     state.recovery_kind = None;
 }
@@ -3660,7 +3700,6 @@ fn nearest_hostile(world: World<'_>, ivy: Entity<'_>) -> Option<i32> {
 /// IvyCompanionController.OwnerDefenseGoal: react to a new attacker of Ivy or her owner.
 pub fn target_tick(world: World<'_>, ivy: Entity<'_>) {
     owner_vehicle_dismount(world, ivy);
-    water_clutch(world, ivy);
     chatter_tick(world, ivy);
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return;
