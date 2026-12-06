@@ -1,0 +1,63 @@
+# Load both Additions projectiles by datapack ID and inspect their attached item models.
+seed 20261126
+area 1 147 1 16 157 32
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:potato_cannon
+cmd item replace entity TestClient hotbar.1 with createaddition:chocolate_cake 2
+cmd summon minecraft:cow 8.5 150 19 {Tags:["chocolate_target"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:cow 13.5 150 19 {Tags:["honey_target"],NoAI:1b,PersistenceRequired:1b}
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-3}
+client hotbar_select {"slot":0}
+client-step 2 use {"ticks":1}
+tick 10
+cmd data get entity @e[type=minecraft:cow,tag=chocolate_target,limit=1] Health
+expect data: 2(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 1$
+client camera {"pos":[8.5,150,15.5],"yaw":0,"pitch":0}
+client assert_item_displays {"pos":[8,151,18],"model":"createaddition:chocolate_cake","count":1}
+client screenshot {"name":"potato-cannon-chocolate-cake","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 1
+client camera {"pos":[8.5,150,15.5],"yaw":0,"pitch":0}
+client assert_item_displays {"pos":[8,151,18],"model":"createaddition:chocolate_cake","count":1}
+tick 35
+client assert_item_displays {"pos":[8,151,18],"model":"createaddition:chocolate_cake","count":0}
+cmd item replace entity TestClient weapon.offhand with createaddition:honey_cake 2
+client camera {"pos":[13.5,150,4.5],"yaw":0,"pitch":-3}
+client-step 2 use {"ticks":1}
+tick 11
+cmd data get entity @e[type=minecraft:cow,tag=honey_target,limit=1] Health
+expect data: 2(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:-106b}].count
+expect data: 1$
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 1$
+client camera {"pos":[13.5,150,15.5],"yaw":0,"pitch":0}
+client assert_item_displays {"pos":[13,150,18],"model":"createaddition:honey_cake","count":1}
+client screenshot {"name":"potato-cannon-honey-cake","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 1
+client camera {"pos":[13.5,150,15.5],"yaw":0,"pitch":0}
+client assert_item_displays {"pos":[13,150,18],"model":"createaddition:honey_cake","count":1}
+client assert_no_render_errors
+stop

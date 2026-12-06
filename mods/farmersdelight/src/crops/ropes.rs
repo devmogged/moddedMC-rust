@@ -7,7 +7,7 @@ use rand::Rng;
 use serde::Deserialize;
 use std::sync::{Mutex, PoisonError};
 
-const ID: &str = "farmersdelight:rope";
+pub(crate) const ID: &str = "farmersdelight:rope";
 const ROPE_TAG: &str = "farmersdelight:ropes";
 static EXTENDING: Mutex<()> = Mutex::new(());
 
@@ -41,7 +41,7 @@ pub(super) fn register(
             item_model: "farmersdelight:item/rope",
             states: &states,
         },
-        Some(place),
+        Some(crate::place_block),
     )
 }
 
@@ -53,7 +53,7 @@ fn placement_state(world: World<'_>, pos: Pos, ids: &States) -> Option<u32> {
     ids.rope[usize::from(water)]
 }
 
-fn place(placement: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(placement: Placement<'_>) -> Option<u32> {
     placement_state(placement.world, placement.position, states()?)
 }
 

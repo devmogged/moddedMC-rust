@@ -1,0 +1,119 @@
+# Magnetic Caves strata with fixture-provided ore and raw neodymium.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:energized_galena_azure
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1035
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1035
+cmd fill 1020 104 1020 1031 104 1035 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1035 minecraft:air
+cmd fill 1024 105 1026 1027 105 1026 alexscaves:galena_iron_ore
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1024 105 1022 minecraft:furnace
+cmd setblock 1026 105 1022 minecraft:blast_furnace
+botstart miner
+await 30 \[bot\] joined as miner
+bot physics manual
+cmd tp miner 1025.5 105 1024.5
+await 15 \[bot\] teleported to .*1025\.5.*1024\.5
+cmd gamemode survival miner
+cmd item replace entity miner hotbar.2 with minecraft:wooden_pickaxe
+bot hotbar 2
+wait 1
+bot physics-tick 3
+bot dig start 1025 105 1026 north
+wait 10
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1026 minecraft:air
+cmd tp miner 1025.5 105 1026.5
+await 15 \[bot\] teleported to .*1025\.5.*1026\.5
+wait 1
+cmd clear miner minecraft:raw_iron 0
+await 5 No items were found on player miner
+
+cmd item replace entity miner hotbar.2 with minecraft:stone_pickaxe
+bot physics-tick 3
+bot dig start 1024 105 1026 east
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1024 105 1026 minecraft:air
+cmd tp miner 1024.5 105 1026.5
+await-cmd 10 Found 1 matching item && clear miner minecraft:raw_iron 0
+cmd clear miner minecraft:raw_iron
+
+cmd item replace entity miner hotbar.2 with minecraft:iron_pickaxe
+cmd enchant miner minecraft:silk_touch 1
+wait 1
+bot physics-tick 3
+bot dig start 1026 105 1026 west
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1026 minecraft:air
+cmd tp miner 1026.5 105 1026.5
+await 15 \[bot\] teleported to .*1026\.5.*1026\.5
+bot physics-tick 3
+bot dig start 1027 105 1026 west
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1027 105 1026 minecraft:air
+cmd tp miner 1027.5 105 1026.5
+await-cmd 10 Found 2 matching item && clear miner alexscaves:galena_iron_ore 0
+
+cmd tp miner 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity miner hotbar.1 with minecraft:coal 2
+bot use 1024 105 1022 south
+wait 1
+bot inventory-click 30 right
+bot inventory-click 0 left
+bot inventory-click 31 right
+bot inventory-click 1 left
+await-cmd 30 block data: 1$ && data get block 1024 105 1022 Items[{Slot:2b}].count
+bot expect slot 2 minecraft:iron_ingot 1
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear miner minecraft:iron_ingot 0
+bot use 1026 105 1022 south
+wait 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+await-cmd 20 block data: 1$ && data get block 1026 105 1022 Items[{Slot:2b}].count
+bot expect slot 2 minecraft:iron_ingot 1
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 10 Found 2 matching item && clear miner minecraft:iron_ingot 0
+
+# The scarlet recipe consumes the ring of Galena and the raw center item.
+cmd item replace entity miner hotbar.0 with alexscaves:galena 8
+cmd item replace entity miner hotbar.1 with alexscaves:raw_scarlet_neodymium
+bot use 1024 105 1023 east
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 8 matching item && clear miner alexscaves:energized_galena_scarlet 0
+bot hotbar 0
+bot use 1025 104 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:energized_galena_scarlet
+await-cmd 10 Found 7 matching item && clear miner alexscaves:energized_galena_scarlet 0
+bot quit
+stop
+start
+botstart miner
+await 30 \[bot\] joined as miner
+await-cmd 15 Test passed && execute if block 1025 105 1025 alexscaves:energized_galena_scarlet
+await-cmd 10 Found 7 matching item && clear miner alexscaves:energized_galena_scarlet 0
+await-cmd 10 Found 2 matching item && clear miner minecraft:iron_ingot 0
+bot quit
+stop

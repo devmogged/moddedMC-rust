@@ -360,6 +360,10 @@ impl Server {
         if matches!(program, ServerProgram::Pumpkin(_)) {
             // Console freeze can arrive after the ticker has already admitted a game tick.
             command.env("MODDEDMC_HARNESS_START_FROZEN", "1");
+            if !isolated_client && std::env::var_os("MODDEDMC_PACK_BIND").is_none() {
+                // The OS only assigns the game port. Its neighbor may already be in use.
+                command.env("MODDEDMC_PACK_BIND", "127.0.0.1:0");
+            }
         }
         if isolated_client {
             command

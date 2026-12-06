@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -15,14 +16,20 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.slf4j.LoggerFactory;
 
 /** Real shapes of partial blocks the server draws on full-cube carrier states. */
-record CarrierShapes(Map<BlockState, VoxelShape> shapes) {
+record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelShape> outlines) {
     private static final String ENTRY = "assets/moddedmc/moddedmc/carrier_shapes.json";
+    private static final String EXPLICIT = "assets/moddedmc/moddedmc/carrier_explicit_shapes.json";
     private static final String LIQUIDS = "assets/moddedmc/moddedmc/liquid_carriers.json";
     private static final int MAX_BYTES = 1_048_576;
     private static final int MAX_STATES = 8192;
     private static final int MAX_BOXES = 32;
 
-    static final CarrierShapes EMPTY = new CarrierShapes(Map.of());
+    static final CarrierShapes EMPTY = new CarrierShapes(Map.of(), Map.of());
+
+    boolean nonOccluding(BlockState state) {
+        var collision = shapes.get(state);
+        return collision != null && (!outlines.containsKey(state) || !Block.isShapeFullBlock(collision));
+    }
 
     static CarrierShapes load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
@@ -39,7 +46,9 @@ record CarrierShapes(Map<BlockState, VoxelShape> shapes) {
                         throw new IOException("Invalid or duplicate liquid carrier " + id);
                 }
             }
-            return new CarrierShapes(Map.copyOf(shapes));
+            var outlines = new HashMap<BlockState, VoxelShape>();
+            readExplicitShapes(zip, shapes, outlines);
+            return new CarrierShapes(Map.copyOf(shapes), Map.copyOf(outlines));
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read carrier shapes", error);
             return EMPTY;
@@ -55,25 +64,46 @@ record CarrierShapes(Map<BlockState, VoxelShape> shapes) {
             int id = Integer.parseInt(indexed.getKey());
             var state = Block.stateById(id);
             var boxes = indexed.getValue().getAsJsonArray();
-            if (Block.getId(state) != id || boxes.isEmpty() || boxes.size() > MAX_BOXES) {
+            if (Block.getId(state) != id || boxes.isEmpty()) {
                 throw new IOException("Invalid carrier " + id);
             }
-            var shape = Shapes.empty();
-            for (var boxEntry : boxes) {
-                var box = boxEntry.getAsJsonArray();
-                if (box.size() != 6) throw new IOException("Invalid carrier bounds");
-                var c = new double[6];
-                for (int i = 0; i < 6; i++) {
-                    c[i] = box.get(i).getAsDouble();
-                    if (!Double.isFinite(c[i]) || c[i] < -1 || c[i] > 2) {
-                        throw new IOException("Invalid carrier coordinate");
-                    }
-                }
-                if (c[0] >= c[3] || c[1] >= c[4] || c[2] >= c[5]) throw new IOException("Empty carrier box");
-                shape = Shapes.or(shape, Shapes.box(c[0], c[1], c[2], c[3], c[4], c[5]));
-            }
-            shapes.put(state, shape);
+            shapes.put(state, readShape(boxes));
         }
+    }
+
+    private static void readExplicitShapes(ZipFile zip, Map<BlockState, VoxelShape> shapes,
+            Map<BlockState, VoxelShape> outlines) throws IOException {
+        var catalog = readCatalog(zip, EXPLICIT);
+        if (catalog == null) return;
+        var entries = catalog.getAsJsonObject();
+        if (entries.size() > MAX_STATES) throw new IOException("Too many explicit carrier shapes");
+        for (var indexed : entries.entrySet()) {
+            int id = Integer.parseInt(indexed.getKey());
+            var state = Block.stateById(id);
+            if (id < 0 || Block.getId(state) != id) throw new IOException("Invalid carrier " + id);
+            var entry = indexed.getValue().getAsJsonObject();
+            shapes.put(state, readShape(entry.getAsJsonArray("collision")));
+            outlines.put(state, readShape(entry.getAsJsonArray("outline")));
+        }
+    }
+
+    private static VoxelShape readShape(JsonArray boxes) throws IOException {
+        if (boxes == null || boxes.size() > MAX_BOXES) throw new IOException("Invalid carrier boxes");
+        var shape = Shapes.empty();
+        for (var boxEntry : boxes) {
+            var box = boxEntry.getAsJsonArray();
+            if (box.size() != 6) throw new IOException("Invalid carrier bounds");
+            var c = new double[6];
+            for (int i = 0; i < 6; i++) {
+                c[i] = box.get(i).getAsDouble();
+                if (!Double.isFinite(c[i]) || c[i] < -1 || c[i] > 2) {
+                    throw new IOException("Invalid carrier coordinate");
+                }
+            }
+            if (c[0] >= c[3] || c[1] >= c[4] || c[2] >= c[5]) throw new IOException("Empty carrier box");
+            shape = Shapes.or(shape, Shapes.box(c[0], c[1], c[2], c[3], c[4], c[5]));
+        }
+        return shape;
     }
 
     private static JsonElement readCatalog(ZipFile zip, String name) throws IOException {

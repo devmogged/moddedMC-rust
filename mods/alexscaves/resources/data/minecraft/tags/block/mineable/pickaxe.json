@@ -6,8 +6,12 @@
     "alexscaves:packed_galena",
     "alexscaves:galena_slab",
     "alexscaves:galena_stairs",
+    "alexscaves:galena_iron_ore",
     "alexscaves:galena_brick_slab",
     "alexscaves:galena_brick_stairs",
-    "alexscaves:galena_pillar"
+    "alexscaves:galena_pillar",
+    "alexscaves:energized_galena_neutral",
+    "alexscaves:energized_galena_scarlet",
+    "alexscaves:energized_galena_azure"
   ]
 }

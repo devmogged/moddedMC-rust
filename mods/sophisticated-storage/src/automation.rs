@@ -6,9 +6,10 @@ use moddedmc_api::{
 
 use crate::{
     API, MENU, View,
-    blocks::{STORAGE, storage},
+    blocks::{Family, STORAGE, storage},
     inventory::Inventory,
     pages::Page,
+    shulkers,
 };
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -46,6 +47,9 @@ fn snapshot(world: World<'_>, pos: Pos, state: u32) -> Option<(EntitySnapshot, I
 fn receive(offer: Offer<'_>) -> u32 {
     let accept = || {
         let api = API.get()?;
+        if !shulkers::accepts(storage(offer.state)?, offer.stack) {
+            return None;
+        }
         let capacity = api.stacks.info(offer.stack)?.max_count;
         let (snapshot, mut inventory) = snapshot(offer.world, offer.position, offer.state)?;
         let slot = inventory.insert_one(offer.stack, capacity)?;
@@ -78,11 +82,13 @@ fn persist(
     slot: usize,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
-    let page = Page::containing(storage(snapshot.state)?.slots, slot)?;
+    let storage = storage(snapshot.state)?;
+    let page = Page::containing(storage.slots, slot)?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
         page: page.index,
+        reject_shulkers: storage.family == Family::Shulker,
     };
     let stacks = page.stacks(&inventory)?;
     let saved = inventory.encode()?;

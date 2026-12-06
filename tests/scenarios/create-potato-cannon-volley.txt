@@ -1,0 +1,41 @@
+# Sweet berries fire three projectiles for one item and one wear.
+mods target/mods/create.mmc
+start
+cmd tick freeze
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 16 32
+await-cmd 20 ^Test passed && execute if loaded 8 150 19
+cmd fill 1 149 1 15 157 30 minecraft:air
+cmd fill 1 149 1 15 149 30 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd gamemode survival Gunner
+cmd tp Gunner 8.5 150 4.5 0 0
+cmd fill 5 150 24 11 155 24 minecraft:smooth_stone
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner hotbar.1 with minecraft:sweet_berries 2
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 15 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+cmd tick step 3
+await-cmd 5 ^Test passed\. Count: 3$ && execute positioned 8 151 9 if entity @e[type=minecraft:interaction,distance=..8]
+bot expect entity minecraft:item_display near 8 151 9 within 8 count 3
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+bot quit
+stop
+start
+cmd tick freeze
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+cmd tick step 1
+# The restored volley can advance before tick freeze reaches the server.
+await-cmd 5 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:interaction]
+cmd tick step 12
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:interaction]
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item_display]
+await-cmd 8 data: 1$ && data get entity Gunner Inventory[{Slot:1b}].count
+stop

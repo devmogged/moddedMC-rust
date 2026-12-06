@@ -1,0 +1,36 @@
+{
+  "block.cutting_board.carve_tool": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.wood.place"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cutting_board.carve_tool"
+  },
+  "block.cutting_board.knife_cut": {
+    "sounds": [
+      "farmersdelight:block/cutting_board/knife1",
+      "farmersdelight:block/cutting_board/knife2"
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cutting_board.knife_cut"
+  },
+  "block.cutting_board.place_item": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.wood.place"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cutting_board.place_item"
+  },
+  "block.cutting_board.remove_item": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.wood.hit"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cutting_board.remove_item"
+  }
+}
