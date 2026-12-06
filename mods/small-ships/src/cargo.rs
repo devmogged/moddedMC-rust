@@ -168,6 +168,15 @@ impl CargoPage {
         Some(())
     }
 
+    pub(crate) fn insert_first_empty(&mut self, stack: &Stack) -> bool {
+        let Some(slot) = self.hold.slots.iter_mut().find(|slot| slot.is_empty()) else {
+            return false;
+        };
+        *slot = stack.clone();
+        self.changed = true;
+        true
+    }
+
     pub fn replacement(&self) -> Option<Option<Vec<u8>>> {
         if self.changed {
             Some(Some(fastnbt::to_bytes(&self.hold).ok()?))

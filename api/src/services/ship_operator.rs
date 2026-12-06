@@ -1,6 +1,7 @@
 //! Optional Small Ships helm service.
 use std::sync::OnceLock;
 
+use crate::native_entity::PayloadEdit;
 use crate::{RegistrationError, Registry, abi, content::World, entities::Entity, services};
 
 const NAME: &str = "smallships:operator";
@@ -163,6 +164,145 @@ unsafe extern "C" fn fire_broadside(
         // SAFETY: the service caller gives us its live world for this call only.
         unsafe {
             services::with_borrowed_world(world, |world| fire(world, ship, rider, yaw, pitch))
+        }
+        .unwrap_or(false)
+    })
+}
+
+const SUPPLY: &str = "smallships:supply";
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct SupplyStatus {
+    pub hull_damage: f32,
+    pub speed: f64,
+    pub cannon_balls: u32,
+    pub has_cannons: bool,
+    pub cargo_space: bool,
+}
+
+type SupplyStatusFn = fn(Entity<'_>) -> Option<SupplyStatus>;
+type SupplyFn = fn(World<'_>, Entity<'_>, Entity<'_>, Option<&[u8]>, PayloadEdit<'_>) -> bool;
+static SUPPLIES: OnceLock<(SupplyStatusFn, SupplyFn)> = OnceLock::new();
+
+#[repr(C)]
+struct SupplyTable {
+    size: usize,
+    status: unsafe extern "C" fn(abi::EntityRef, *mut SupplyStatus) -> bool,
+    supply: unsafe extern "C" fn(
+        abi::WorldRef,
+        abi::EntityRef,
+        abi::EntityRef,
+        abi::Str,
+        abi::ActorPayloadEdit,
+    ) -> bool,
+}
+
+static SUPPLY_TABLE: SupplyTable = SupplyTable {
+    size: size_of::<SupplyTable>(),
+    status: supply_status_callback,
+    supply: supply_callback,
+};
+
+pub fn publish_supply(
+    registry: &mut Registry<'_>,
+    status: SupplyStatusFn,
+    supply: SupplyFn,
+) -> Result<(), RegistrationError> {
+    let current = SUPPLIES.get_or_init(|| (status, supply));
+    if !std::ptr::fn_addr_eq(current.0, status) || !std::ptr::fn_addr_eq(current.1, supply) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the complete immutable table lives for the lifetime of the mod.
+    unsafe { host.publish(registry, SUPPLY, 1, (&raw const SUPPLY_TABLE).cast()) }
+}
+
+pub fn supply_status(ship: Entity<'_>) -> Option<SupplyStatus> {
+    // SAFETY: this module defines the complete named v1 table.
+    let table = unsafe { services::require::<SupplyTable>(SUPPLY, 1) }.ok()?;
+    let mut status = SupplyStatus::default();
+    // SAFETY: the ship and output are borrowed for the call.
+    unsafe { (table.status)(ship.raw(), &raw mut status) }.then_some(status)
+}
+
+pub fn supports_supply() -> bool {
+    // SAFETY: this module defines the complete named v1 table.
+    unsafe { services::require::<SupplyTable>(SUPPLY, 1) }.is_ok()
+}
+
+/// Repair the hull or put one exact cannonball stack in an empty hold slot.
+/// The provider commits the edit and the recruit debit together outside entity ticks.
+pub fn supply(
+    world: World<'_>,
+    ship: Entity<'_>,
+    rider: Entity<'_>,
+    cargo: Option<&[u8]>,
+    debit: PayloadEdit<'_>,
+) -> bool {
+    // SAFETY: this module defines the complete named v1 table.
+    let Ok(table) = (unsafe { services::require::<SupplyTable>(SUPPLY, 1) }) else {
+        return false;
+    };
+    let debit = abi::ActorPayloadEdit {
+        expected: abi::Str::new(debit.expected),
+        replacement: abi::Str::new(debit.replacement),
+    };
+    // SAFETY: every world, entity and byte slice remains borrowed through the call.
+    unsafe {
+        (table.supply)(
+            world.raw(),
+            ship.raw(),
+            rider.raw(),
+            cargo.map_or(abi::Str::EMPTY, abi::Str::new),
+            debit,
+        )
+    }
+}
+
+unsafe extern "C" fn supply_status_callback(ship: abi::EntityRef, out: *mut SupplyStatus) -> bool {
+    crate::guard("inspect ship supply", false, || {
+        let Some(status) = Entity::borrowed(ship).and_then(|ship| SUPPLIES.get()?.0(ship)) else {
+            return false;
+        };
+        if out.is_null() {
+            return false;
+        }
+        // SAFETY: the caller provided a writable status output.
+        unsafe { out.write(status) };
+        true
+    })
+}
+
+unsafe extern "C" fn supply_callback(
+    world: abi::WorldRef,
+    ship: abi::EntityRef,
+    rider: abi::EntityRef,
+    cargo: abi::Str,
+    debit: abi::ActorPayloadEdit,
+) -> bool {
+    crate::guard("commit ship supply", false, || {
+        let (Some(ship), Some(rider), Some((_, apply))) = (
+            Entity::borrowed(ship),
+            Entity::borrowed(rider),
+            SUPPLIES.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: these slices and the world remain borrowed for the synchronous call.
+        unsafe {
+            services::with_borrowed_world(world, |world| {
+                apply(
+                    world,
+                    ship,
+                    rider,
+                    (cargo.len != 0).then(|| cargo.bytes()),
+                    PayloadEdit {
+                        expected: debit.expected.bytes(),
+                        replacement: debit.replacement.bytes(),
+                    },
+                )
+            })
         }
         .unwrap_or(false)
     })

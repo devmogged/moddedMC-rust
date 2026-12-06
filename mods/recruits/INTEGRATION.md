@@ -341,7 +341,10 @@ The focused bed and arrow scenarios passed on the server built from
    The typed controlled spawn retains the ammunition and weapon stacks and
    runs native post-hit effects after recruit-friendly-fire admission.
    Equipped melee uses native target-sensitive enchantment damage, post-hit
-   effects, and armor reduction from Breach. Charge momentum remains open.
+   effects, and armor reduction from Breach. Mounted horsemen and nomads add
+   twice their native movement delta to the current mount each guard tick,
+   following their release's `aiStep`. Cavalry impact retains the source's
+   fixed damage and knockback.
    A mounted engineer can reload owned siege
    weapons and repair them using supplies from the committed reserve.
 3. Player incoming damage and recruit combat enforce saved treaties and team
@@ -962,9 +965,15 @@ explicit group into the owner-scoped archive; clear and show operate on that
 same roster. Missing/unloaded entities are retained, and loaded entities must
 match their saved UUID, owner and current group before receiving resupply.
 Reassigning a member removes it from its previous army for that owner.
-Companion formation/listen behavior, unloaded resupply execution and
-captain-specific supply control remain incomplete. No runtime evidence is
-claimed here.
+Captains can command a roster and resupply with Small Ships. They stop the
+helm at waypoint zero, let the hull settle before visiting the supply source,
+and remount the same hull. Hull damage above ten or a fitted cannon ship with
+fewer than 32 cannonballs can bypass the retry delay. Once back at the helm,
+each one-second pass prioritizes a 10–14 point repair for one iron nugget and
+one plank, then deposits exact cannonball stacks while the hold has space and
+fewer than 128 rounds. These edits and the recruit's reserve debit use one
+persisted root. Loaded crew receive remount orders after provisioning.
+Unloaded resupply execution and live restart evidence remain open.
 
 
 ## This branch's gameplay checks

@@ -137,16 +137,21 @@ pub(crate) fn spend_supply(state: &mut Recruit, matches: impl Fn(&[u8]) -> bool)
     if count > 1 {
         state.spare_equipment[index] = crate::model::with_stack_count(stack, count - 1)?;
     } else {
-        if state.reserve_layout.is_some() {
-            let mut layout = layout(state);
-            if let Some(slot) = layout.iter_mut().filter(|slot| **slot == 2).nth(index) {
-                *slot = 0;
-            }
-            state.reserve_layout = Some(layout);
-        }
-        state.spare_equipment.remove(index);
+        let _ = take_supply_stack(state, index)?;
     }
     Some(id)
+}
+
+pub(crate) fn take_supply_stack(state: &mut Recruit, index: usize) -> Option<Vec<u8>> {
+    if index >= state.spare_equipment.len() {
+        return None;
+    }
+    if state.reserve_layout.is_some() {
+        let mut slots = layout(state);
+        *slots.iter_mut().filter(|slot| **slot == 2).nth(index)? = 0;
+        state.reserve_layout = Some(slots);
+    }
+    Some(state.spare_equipment.remove(index))
 }
 
 fn slots(state: &Recruit) -> Vec<Option<Vec<u8>>> {

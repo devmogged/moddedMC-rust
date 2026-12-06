@@ -843,6 +843,15 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
         api.stop(mob);
         let _ = api.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
         if let Some(vehicle) = mob.vehicle() {
+            if state
+                .route
+                .as_ref()
+                .is_some_and(crate::routes::ActiveRoute::resupplying)
+                && crate::captain::supply_station(world, mob, state)
+                    .is_some_and(|(_, status)| status.speed.abs() >= 0.01)
+            {
+                return false;
+            }
             // RecruitUpkeepEntityGoal.checkIfMounted also detaches the
             // intermediate mount when it is riding the supply entity.
             if let Some(source) = upkeep

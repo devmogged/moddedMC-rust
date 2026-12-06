@@ -7056,6 +7056,21 @@ pub struct ActorRiderTransactionV1 {
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, Str, Str, Str) -> bool,
 }
 
+#[repr(C)]
+pub struct ActorRiderTransactionV1Data {
+    pub base: ActorRiderTransactionV1,
+    /// Commit actor payload and named compound edits with a directly mounted mob's state.
+    pub compare_with_data: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        EntityRef,
+        *const ActorPayloadEdit,
+        *const ActorPayloadEdit,
+        *const ActorDataEdit,
+        usize,
+    ) -> bool,
+}
+
 /// Borrowed descriptor for a registered mob to publish with a journaled edit.
 #[repr(C)]
 pub struct JournaledMobSpawn {

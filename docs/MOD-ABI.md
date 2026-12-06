@@ -6796,11 +6796,26 @@ optional second root must match a complete villager snapshot.
 ### Native actor rider transactions (`moddedmc:actor_rider_transaction` v1)
 
 `native_entity::require_rider_transaction` compares a native actor payload
-and the opaque state of its sole directly mounted registered mob. Both state
+and the opaque state of a directly mounted registered mob. Both state
 changes share the journal entry for the actor's persisted root. The exact
-passenger UUID, position, carrier and topology are preserved. A stale payload,
-missing passenger, nested passenger tree or an unavailable checkpoint rejects
-the transaction. Callers plan both replacements and own resource accounting.
+passenger UUID, position, carrier and topology are preserved. Other occupants
+remain in the same root. A stale payload, missing or duplicate passenger, an
+edited passenger carrying its own passengers, or an unavailable checkpoint
+rejects the transaction.
+
+`native_entity::require_rider_data_transaction` additionally checks for the
+appended `compare_with_data` entry. It takes an optional actor payload edit,
+one required rider payload edit and up to 32 exact actor compound edits.
+Namespaced compound keys use the same rules as actor transactions. The actor
+must supply a payload edit or at least one compound edit. All participants
+use the same root checkpoint and callers own resource accounting.
+
+Small Ships publishes `smallships:supply` v1 on hosts with that operation.
+It exposes the hull's damage, speed and cannonball storage status. An admitted
+NPC helm can request a repair or deposit a component-preserving cannonball
+stack in the first empty cargo slot. The provider settles the hull or cargo
+image with the caller's exact rider debit. Invoke settlement outside an
+entity tick so the checkpoint can acquire both mutation guards.
 
 ### Create package unpacking
 

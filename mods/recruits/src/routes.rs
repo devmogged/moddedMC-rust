@@ -46,6 +46,10 @@ pub(crate) struct ActiveRoute {
 }
 
 impl ActiveRoute {
+    pub(crate) fn resupplying(&self) -> bool {
+        self.resupplying
+    }
+
     fn new(points: Vec<Waypoint>, at: [f64; 3]) -> Option<Self> {
         if points.len() > MAX_POINTS || !points.iter().all(valid_point) {
             return None;
@@ -225,7 +229,7 @@ fn member_matches(
 ) -> bool {
     actual == Some(expected)
         && selection.matches(state, owner)
-        && state.class != Class::PatrolLeader
+        && !matches!(state.class, Class::PatrolLeader | Class::Captain)
         && state.route.is_none()
         && !crate::special::delivering(state)
 }
@@ -246,8 +250,8 @@ pub(crate) fn companion_leader(
             && mobs.uuid(entity) == Some(leader)
             && state.owner == Some(owner)
             && state.ownership_epoch == epoch
-            && state.class == Class::PatrolLeader)
-            .then_some(state)
+            && matches!(state.class, Class::PatrolLeader | Class::Captain))
+        .then_some(state)
     })?
 }
 
@@ -330,7 +334,11 @@ fn set_companion_order(member: &mut Recruit, leader: Id, epoch: u64, leader_stat
     if member.upkeep.as_ref().is_some_and(|upkeep| upkeep.forced) {
         member.order = Order::Wander;
         member.target_order = None;
-    } else {
+    } else if !matches!(
+        member.target_order,
+        Some(crate::orders::TargetOrder::Mount(..))
+    ) || leader_state.class != Class::Captain
+    {
         member.order = Order::Protect;
         member.target_order = Some(crate::orders::TargetOrder::Protect(leader));
     }
@@ -360,7 +368,7 @@ pub(crate) fn reconcile_companion(
     state: &Recruit,
 ) -> Option<Recruit> {
     let owner = state.owner?;
-    if state.class == Class::PatrolLeader
+    if matches!(state.class, Class::PatrolLeader | Class::Captain)
         || state.route.is_some()
         || crate::special::delivering(state)
     {
@@ -431,7 +439,11 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
         .group
         .map(|group| crate::groups::resolve_id(world, owner, group));
     let members = squad(world, mob, state);
-    if route.resupply_seconds != 0 {
+    let station = crate::captain::supply_station(world, mob, state);
+    let ship_needs_supply = station.is_some_and(|(_, status)| {
+        status.hull_damage > 10. || (status.has_cannons && status.cannon_balls < 32)
+    });
+    if route.resupply_seconds != 0 && !ship_needs_supply {
         let mut health = 0.0;
         let mut morale = 0.0;
         let mut count = 0.0;
@@ -462,6 +474,9 @@ fn begin_resupply(world: World<'_>, mob: Entity<'_>, state: &Recruit, at: [f64; 
     route.resupply_seconds = 50;
     route.retreating = false;
     updated.upkeep = Some(target.clone());
+    if let Some((ship, _)) = station {
+        updated.remembered_mount = Some(ship);
+    }
     if !mobs.set_state(mob, &updated.encode()) {
         return false;
     }
@@ -505,8 +520,11 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
     if route.resupply_seconds == 0 && !route.resupplying {
         return;
     }
-    let completed = route.resupplying
-        && route.resupply_seconds <= 1
+    let captain_return = state.class == Class::Captain
+        && state.remembered_mount.is_some()
+        && moddedmc_api::services::ship_operator::supports_supply();
+    let mut completed = route.resupplying
+        && route.resupply_seconds <= u16::from(!captain_return)
         && !pending(&state)
         && !squad(world, mob, &state).into_iter().any(|(identity, id)| {
             entities
@@ -520,6 +538,12 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
                 })
                 .unwrap_or(false)
         });
+    if completed && captain_return {
+        let Some(ship) = state.remembered_mount else {
+            return;
+        };
+        completed = finish_captain_resupply(world, mob, &mut state, ship);
+    }
     let Some(route) = state.route.as_mut() else {
         return;
     };
@@ -534,6 +558,63 @@ pub(crate) fn tick_resupply(world: World<'_>, mob: Entity<'_>) {
         return;
     }
     let _ = mobs.set_state(mob, &state.encode());
+}
+
+fn finish_captain_resupply(
+    world: World<'_>,
+    captain: Entity<'_>,
+    state: &mut Recruit,
+    ship: Id,
+) -> bool {
+    let (Some(mobs), Some(entities), Some(owner)) = (MOBS.get(), ENTITIES.get(), state.owner)
+    else {
+        return false;
+    };
+    let Some((ship_entity, _)) = crate::orders::mount_position(world, ship, owner, Class::Captain)
+    else {
+        return false;
+    };
+    if captain.vehicle() != Some(ship_entity) {
+        if remount_for_resupply(state, ship) {
+            let _ = mobs.set_state(captain, &state.encode());
+        }
+        return false;
+    }
+    if crate::captain::resupply(world, captain, state) != Some(false) {
+        return false;
+    }
+    let mut complete = true;
+    for (identity, id) in squad(world, captain, state) {
+        let aboard = entities.with_entity(world, id, |unit| {
+            if mobs.uuid(unit) != Some(identity.id()) {
+                return true;
+            }
+            let Some(mut member) = ai::state(unit).filter(|member| {
+                member.owner == Some(owner) && member.ownership_epoch == identity.epoch()
+            }) else {
+                return true;
+            };
+            if unit.vehicle() == Some(ship_entity) {
+                return true;
+            }
+            if unit.vehicle().is_none() && remount_for_resupply(&mut member, ship) {
+                let _ = mobs.set_state(unit, &member.encode());
+            }
+            false
+        });
+        complete &= aboard != Some(false);
+    }
+    complete
+}
+
+fn remount_for_resupply(state: &mut Recruit, ship: Id) -> bool {
+    if matches!(state.target_order, Some(crate::orders::TargetOrder::Mount(target, _)) if target == ship)
+    {
+        return false;
+    }
+    state.target_order = Some(crate::orders::TargetOrder::Mount(ship, 10));
+    state.order = Order::Hold;
+    true
 }
 
 // AbstractLeaderEntity.hurt: retreat below a quarter of maximum health.
@@ -1559,7 +1640,7 @@ fn owned_leader_group(
             let state = ai::state(mob)?;
             if mobs.uuid(mob) != Some(selected)
                 || mob.flags() & ENTITY_ALIVE == 0
-                || state.class != Class::PatrolLeader
+                || !matches!(state.class, Class::PatrolLeader | Class::Captain)
                 || state.owner != Some(owner)
             {
                 return None;
@@ -1594,7 +1675,6 @@ fn nearby_members(
                         let uuid = mobs.uuid(mob)?;
                         let state = ai::state(mob)?;
                         (uuid != leader
-                            && state.class != Class::PatrolLeader
                             && mob.flags() & ENTITY_ALIVE != 0
                             && member_matches(&selection, owner, uuid, Some(uuid), &state))
                         .then_some(Member::Current {
