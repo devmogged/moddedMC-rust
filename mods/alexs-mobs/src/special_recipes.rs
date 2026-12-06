@@ -62,6 +62,10 @@ fn has_bison_fur(stack: &Compound) -> bool {
     )
 }
 
+pub(super) fn bison_fur_stack(stack: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(stack).is_ok_and(|stack| has_bison_fur(&stack))
+}
+
 fn bison_slot(grid: &[Option<Compound>], is_feet: impl Fn(usize) -> bool) -> Option<usize> {
     let mut fur = 0;
     let mut boots = None;
