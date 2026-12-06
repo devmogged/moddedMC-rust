@@ -1,0 +1,56 @@
+# Reject recovery of a carrier saved in a dormant Overworld chest while the player is in the Nether.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1024.5 101 1026.5 180 25
+await-cmd 30 ^Test passed && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1034 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1034 105 1029 minecraft:air
+cmd setblock 1024 101 1024 minecraft:chest
+await-cmd 8 ^Test passed && execute if block 1024 101 1024 minecraft:chest
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:backpack
+cmd item replace entity tester hotbar.1 with minecraft:diamond 3
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 82 shift-left
+wait 1
+bot expect slot 0 minecraft:diamond 3
+await 8 expect inventory ok slot 0 diamond 3
+bot inventory-close
+wait 1
+# Transfer the physical carrier to a vanilla container and close the menu.
+bot hotbar 8
+wait 1
+bot use 1024 101 1024 south
+await 8 block.chest.open
+bot inventory-click 54 shift-left
+wait 1
+bot expect slot 0 minecraft:paper 1
+await 8 expect inventory ok slot 0 paper 1
+await-cmd 8 moddedmc:data && data get block 1024 101 1024 Items[0]
+bot inventory-close
+wait 1
+cmd sophisticatedbackpacks give tester 1
+await 8 Recovery requires an unclaimed archive
+cmd gamemode spectator tester
+cmd execute in minecraft:the_nether run tp tester 0 80 0
+await 8 Teleported tester
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute in minecraft:overworld unless loaded 1024 101 1024
+cmd sophisticatedbackpacks give tester 1
+await 8 Recovery requires an unclaimed archive
+bot quit
+stop

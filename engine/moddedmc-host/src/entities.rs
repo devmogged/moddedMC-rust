@@ -478,7 +478,12 @@ pub unsafe extern "C" fn with_entity_uuid(
     };
     let uuid = Uuid::from_bytes(*uuid);
     for level in server.worlds.load().iter() {
-        if let Some(found) = level.get_entity_by_uuid(uuid)
+        // Pumpkin indexes players separately from ordinary world entities.
+        let found = level.get_player_by_uuid(uuid).map_or_else(
+            || level.get_entity_by_uuid(uuid),
+            |player| Some(player as Arc<dyn EntityBase>),
+        );
+        if let Some(found) = found
             && !found.get_entity().removed.load(Ordering::Acquire)
         {
             let base: &dyn EntityBase = found.as_ref();

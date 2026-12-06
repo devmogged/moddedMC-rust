@@ -304,18 +304,18 @@ Placed Inception children now use their parent cell and exact child slot for adm
 
 ## Outstanding acceptance
 
-1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. The server scenario rejects a carrier in a chest or on the ground, then reissues it and preserves its contents after restart. Verify dormant and cross-dimension custody and forced recovery. Opaque foreign storage providers still need a custody contract.
+1. Recovery checks live and saved world inventories, item entities and Ender chests before rekeying the archive. Server scenarios reject a carrier in a chest, on the ground, or in a dormant Overworld chest while the player is in the Nether. Removing the ground carrier allows reissue with contents intact after restart. Forced recovery and custody inside opaque foreign storage remain open.
 2. Carried and placed magnets collected finite-delay drops and preserved the never-pickup control. The saved archive held all six diamonds, but the placed menu did not show them. Contact pickup, Java NeoForge prevention markers, simultaneous linked views and oversized fractional orbs remain open.
 3. Survival repair rejects the level shortfall, settles a cursor take, consumes one material and one level, and keeps the repaired item after restart. The Fabric client renamed an item and shift-clicked it to the player. Verify the backpack-first route, blocked destination, creative levels and crash replay.
 4. Exercise carried item, fluid and energy through an actual external consumer, including linked and Inception order and stale carriers. Active-menu capability access, general item containers and component-aware ghost filters remain open.
-5. Carried and placed pumps journal their archive and an opted-in external fluid provider cell together, guarding the carried inventory or placed carrier. A forced stop immediately after the carried transfer commit recovered an empty Sophisticated Storage tank and one water bucket from the backpack. Placed-provider runtime, non-checkpointed deposit/restock and other provider types remain open.
+5. Carried and placed pumps journal their archive and an opted-in external fluid provider cell together, guarding the carried inventory or placed carrier. A forced stop immediately after the carried transfer commit recovered an empty Sophisticated Storage tank and one water bucket from the backpack. The placed pump also drained the tank and delivered one bucket after restart. Forced crashes on the placed-provider path, non-checkpointed deposit/restock and other provider types remain open.
 6. Verify refill and block pick across inventory, cursor, offhand and nested bags. Test the group primary and conflicting carrier cases.
 7. The feeding scenario verifies night vision from suspicious stew and one bowl after restart. Exercise the remaining food and alchemy effects, hostile splash, ominous bottles, milk, curing and overflow. Several world-changing or overflow effects still rely on live settlement.
 8. Complete exact manual tool interaction predicates and configurable Java tool mappings. Verify mining and entity interaction with tools in nested storage.
 9. The bot captured and released a tagged villager across restart with its exact UUID and 93 experience. Verify release with competing viewers, invalid destinations and forced process termination, and inspect captured entity controls in a real client.
 10. Exercise compaction, memory and infinity seed handling, exclusions after a config reload, stack downgrades, setting persistence and full destinations. The native display cannot show the Java infinity count or all taller tab layouts.
 11. Managed cooking output takes reserve native XP orbs in the same checkpoint as the upgrade and player slots. A forced stop after the durable commit recovers one ingot and one XP point. Verify open and competing wide linked views. XP from legacy saved cooking jobs still uses live settlement.
-12. Run integrated crafting, stonecutting, smithing, anvil and upgrade-recipe scenarios with exact counts, alternative recipes, stack limits, cursor custody and rejected inputs.
+12. Upgrade crafting consumed the exact ingredients and preserved the filter upgrade's custom settings. A copper tier upgrade retained its seven stored diamonds after restart. Verify the other tiers and the remaining crafting, stonecutting, smithing and anvil cases with alternative recipes, stack limits, cursor custody and rejected inputs.
 13. Verify tank and battery state, pump access after linking, XP balance transfer and Mending, and the new exact placed-cell journals. Placed advanced pumps use the same world-source plan as carried pumps and journal it with the placed carrier. Provider rules that expose only a fluid ID still need component-aware source discovery.
 14. Verify placed facing, waterlogged and replaceable-cell placement, admin and creative break, Everlasting immunity and piston or structure rotation. Structure rotation still needs a carrier-ledger transition.
 15. Verify loot and mob equipment through spawn, conversion, death and pickup, including one preserved carrier and no stale audio source. Verify the declared native entity types and drop chances.
@@ -336,10 +336,12 @@ tests, 316 backpack tests, one doctest, four focused host regression tests
 and the companion's Java 25 Gradle test suite. The mod and the integrated
 server and bot built in isolated targets.
 
-Server scenarios passed for chest and ground custody with recovery, cooking
+Server scenarios passed for live and dormant chest and ground custody, cooking
 XP and a carried pump exchanging with Sophisticated Storage after forced
-crashes, first key-open and offhand priority, the feeding remainder, villager
-capture and release, and survival anvil settlement. In the isolated
+crashes, a placed pump exchanging with Storage across restart, first key-open
+and offhand priority, the feeding remainder, villager
+capture and release, survival anvil settlement, the copper tier upgrade and
+advanced filter crafting. In the isolated
 Minecraft 26.3 Fabric client, the native anvil
 name scenario showed the populated editor and confirmed the result's name
 and cost on the server. The worn backpack fixture showed both dye pairs
@@ -351,5 +353,9 @@ crash test and the client runs had SHA-256
 `74817b0f023587c40994ed7d177aef41ed96ee3615236c2f24e3565ad3ef1813`.
 The archive used for the placed scan correction had SHA-256
 `663b7910bf3fb197482612a1ec82f8c1f3b3660995d756ed90b1de0dc77e6b2b`.
-The server artifact used for these late checks had SHA-256
-`0165cb23ae3947643848e78ba01eea3563bc8a3b5327748c11ac4bf6d5b8f4bd`.
+The server artifact used for the provider crash and the client runs had
+SHA-256 `0165cb23ae3947643848e78ba01eea3563bc8a3b5327748c11ac4bf6d5b8f4bd`.
+The placed-provider run used server SHA-256
+`9e893715a3a0bb96fcb50bfc03d4484fd8b34086ef9a18917e3dfe25ae0519ce`
+and mod SHA-256
+`7962834365509985bc7a64ae2eb9038d6cace6558599784fb36ccc1a6edfbc0c`.
