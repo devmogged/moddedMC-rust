@@ -117,30 +117,63 @@ pub fn write_potion_image(nbt: &mut NbtCompound, image: &NbtCompound) {
     }
 }
 
+const FOOD_FIELDS: [&str; 2] = ["foodLevel", "foodSaturationLevel"];
+
+pub fn consumption_image(nbt: &NbtCompound, food: bool) -> Option<NbtCompound> {
+    let mut image = potion_image(nbt);
+    if food {
+        let level = nbt.get_int("foodLevel")?;
+        let saturation = nbt.get_float("foodSaturationLevel")?;
+        if !(0..=20).contains(&level) || !saturation.is_finite() || saturation < 0.0 {
+            return None;
+        }
+        image.put_int("foodLevel", level);
+        image.put_float("foodSaturationLevel", saturation);
+    }
+    Some(image)
+}
+
+fn consumption_bytes(nbt: &NbtCompound, food: bool) -> Option<Vec<u8>> {
+    Some(
+        Nbt::from(consumption_image(nbt, food)?)
+            .write_canonical()
+            .to_vec(),
+    )
+}
+
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
 
 impl PlayerStorage<'_> {
-    fn apply_potion(&self, id: &uuid::Uuid, edit: &Edit) -> Result<(), ReplayError> {
+    fn apply_consumption(
+        &self,
+        id: &uuid::Uuid,
+        edit: &Edit,
+        food: bool,
+    ) -> Result<(), ReplayError> {
         let mut nbt = self
             .0
             .load_persisted_data(id)
             .map_err(|_| ReplayError::Unavailable)?
             .ok_or(ReplayError::Stale)?;
-        if edit.before.as_deref() != Some(Nbt::from(potion_image(&nbt)).write_canonical().as_ref())
-        {
+        if edit.before != consumption_bytes(&nbt, food) {
             return Err(ReplayError::Stale);
         }
         let after = edit.after.as_deref().ok_or(ReplayError::Stale)?;
         let image = crate::content::read_nbt(after).ok_or(ReplayError::Stale)?;
-        if Nbt::from(potion_image(&image)).write_canonical().as_ref() != after {
+        if consumption_bytes(&image, food).as_deref() != Some(after) {
             return Err(ReplayError::Stale);
         }
         write_potion_image(&mut nbt, &image);
+        if food {
+            for name in FOOD_FIELDS {
+                nbt.put(name, image.get(name).cloned().ok_or(ReplayError::Stale)?);
+            }
+        }
         let saved = self
             .0
             .save_menu_snapshot(id, None, nbt)
             .map_err(|_| ReplayError::Unavailable)?;
-        (Nbt::from(potion_image(&saved)).write_canonical().as_ref() == after)
+        (consumption_bytes(&saved, food).as_deref() == Some(after))
             .then_some(())
             .ok_or(ReplayError::Unavailable)
     }
@@ -148,14 +181,16 @@ impl PlayerStorage<'_> {
 
 impl Storage for PlayerStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if let Target::PlayerLiving(id) = target {
+        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) = target {
+            let food = matches!(target, Target::PlayerConsumption(_));
             return self
                 .0
                 .load_persisted_data(id)
                 .map_err(|_| ReplayError::Unavailable)
                 .map(|nbt| {
-                    nbt.map(|nbt| Nbt::from(potion_image(&nbt)).write_canonical().to_vec())
-                });
+                    nbt.map(|nbt| consumption_bytes(&nbt, food).ok_or(ReplayError::Stale))
+                        .transpose()
+                })?;
         }
         if let Target::PlayerArrival(id) = target {
             return self
@@ -188,8 +223,12 @@ impl Storage for PlayerStorage<'_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if let Target::PlayerLiving(id) = &edit.target {
-            return self.apply_potion(id, edit);
+        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) = &edit.target {
+            return self.apply_consumption(
+                id,
+                edit,
+                matches!(edit.target, Target::PlayerConsumption(_)),
+            );
         }
         if let Target::PlayerArrival(id) = &edit.target {
             let mut nbt = self

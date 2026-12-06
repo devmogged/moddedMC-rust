@@ -702,7 +702,7 @@ mod tests {
     #[test]
     fn inventory_action_uses_worn_first_and_does_not_skip_a_fresh_carrier() {
         let backpack = marker("sophisticatedbackpacks:backpack").unwrap();
-        let mut slots = vec![None; 41];
+        let mut slots: [Stack; 41] = std::array::from_fn(|_| None);
         slots[4] = with_new_identity(&backpack, 1);
         slots[40] = with_new_identity(&backpack, 2);
         slots[38] = with_new_identity(&backpack, 3);

@@ -162,6 +162,8 @@ fn feed(
     let Some((health, max_health)) = host.mobs.health(entity) else {
         return false;
     };
+    let durable = interaction::require_durable_consumable().ok();
+    let creative = host.mobs.game_mode(entity) == Some(1);
     let consumed = health > 0.0
         && host.mobs.game_mode(entity).is_some_and(|mode| mode != 3)
         && try_candidates(
@@ -185,12 +187,53 @@ fn feed(
                 )
             },
             |store, id, slot, _, remaining| {
+                let bag = store.bags.get(&id)?;
+                let consumed = processing::with_amount(bag.items.get(slot)?.as_deref()?, 1)?;
+                if let Some(finish) = durable
+                    && let Some(use_item) = finish.describe(&consumed)
+                    && (creative || bag.infinity() == 0)
+                {
+                    let key = *KEY.get()?;
+                    let before = host.transfers.read(world, key)??;
+                    let mut next = store.clone();
+                    let after = if creative {
+                        before.clone()
+                    } else {
+                        let trial = next.bags.get_mut(&id)?;
+                        trial.items[slot] = remaining.clone();
+                        if use_item.remainder.is_empty()
+                            || processing::insert(&mut trial.items, &use_item.remainder, |raw| {
+                                host.stacks.info(raw).map(|info| info.max_count)
+                            })
+                            .is_some()
+                        {
+                            next.encode()?
+                        } else {
+                            // Overflow still follows the native live remainder path below.
+                            Vec::new()
+                        }
+                    };
+                    if !after.is_empty() {
+                        let applied = finish.finish(
+                            world,
+                            entity,
+                            &consumed,
+                            creative,
+                            moddedmc_api::block_output::ArchiveEdit {
+                                key,
+                                expected: Some(&before),
+                                replacement: &after,
+                            },
+                        );
+                        if applied {
+                            *store = next;
+                        }
+                        return Some(applied);
+                    }
+                }
                 let stack = &mut store.bags.get_mut(&id)?.items[slot];
-                let consumed = processing::with_amount(stack.as_deref()?, 1)?;
                 let original = std::mem::replace(stack, remaining);
-                // shortcut: needs host food compare-and-commit transaction for crash
-                // atomicity. Commit the debit first; never grant food on a failed write.
-                // Native rejection restores the exact stack while the store is locked.
+                // shortcut: overflow, infinity or world-changing use needs more journal participants.
                 if !write(world, store) {
                     store.bags.get_mut(&id).unwrap().items[slot] = original;
                     return None;

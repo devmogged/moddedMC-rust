@@ -1158,10 +1158,11 @@ the local release jar. Audio and event references can use a different namespace.
 - `interaction::require_durable_consumable()` negotiates `moddedmc:player_food` v4.
   `describe_consumable` returns the native use duration in ticks and exact
   noncreative remainder of a supported single item. `finish_consumable_archive`
-  uses the v3 journal and also admits supported non-food consumables, including
-  the ominous bottle and milk bucket. The caller prepares the archive debit and
-  exact remainder placement. Food, teleport effects, instant damage and other
-  unsupported native effects reject before the archive is changed.
+  uses the v3 journal for duration effects, explicit effect removal and supported
+  instant healing. Food use also journals hunger and saturation when the target
+  is a player. The caller prepares the archive debit and exact remainder
+  placement. Teleport effects, tagged removal sets and instant damage reject
+  before the archive is changed.
 - `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
   SDK: `interaction::require_player_food()?.eat(player, nutrition,
   saturation_modifier, always_edible, custom_stat)`. Requires a borrowed

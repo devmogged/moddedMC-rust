@@ -8,7 +8,7 @@ use crate::{
             Edit, Storage, Target, Transfer,
             block::wait,
             entity::{self, LiveEntityStorage},
-            player::{PlayerStorage, potion_image, write_potion_image},
+            player::{PlayerStorage, consumption_image, potion_image, write_potion_image},
         },
     },
     saved_data::{self, TransferOutcome},
@@ -18,7 +18,7 @@ use pumpkin_core::{
     entity::{EntityBase, living::LivingEntity},
     world::World,
 };
-use pumpkin_data::item_stack::ItemStack;
+use pumpkin_data::{data_component_impl::FoodImpl, item_stack::ItemStack};
 use pumpkin_nbt::Nbt;
 use uuid::Uuid;
 
@@ -177,33 +177,38 @@ fn commit_potion(
             return None;
         }
         let id = player.gameprofile.id;
+        let food = !potion_only && stack.get_data_component::<FoodImpl>().is_some();
         return data.with_transfer_save(player, |save| {
             living
                 .with_potion_checkpoint(base, plan, |before, after, actual_creative| {
-                    if creative != actual_creative
-                        || potion_image(&save.nbt) != potion_image(before)
-                    {
-                        return false;
-                    }
-                    let before = Nbt::from(potion_image(before)).write_canonical();
-                    let after = Nbt::from(potion_image(after)).write_canonical();
-                    let actor = if before == after {
-                        None
-                    } else {
-                        let Ok(saved) =
-                            data.save_menu_preimage(&id, save.before_order, save.nbt.clone())
-                        else {
-                            return false;
-                        };
-                        if Nbt::from(potion_image(&saved)).write_canonical() != before {
-                            return false;
+                    let compare = || {
+                        let expected = consumption_image(before, food)?;
+                        if creative != actual_creative
+                            || consumption_image(&save.nbt, food)? != expected
+                        {
+                            return None;
                         }
-                        Some(Edit {
-                            target: Target::PlayerLiving(id),
-                            before: Some(before.to_vec()),
-                            after: Some(after.to_vec()),
-                        })
+                        let after = consumption_image(after, food)?;
+                        if expected == after {
+                            return Some(None);
+                        }
+                        let saved = data
+                            .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                            .ok()?;
+                        if consumption_image(&saved, food)? != expected {
+                            return None;
+                        }
+                        Some(Some(Edit {
+                            target: if food {
+                                Target::PlayerConsumption(id)
+                            } else {
+                                Target::PlayerLiving(id)
+                            },
+                            before: Some(Nbt::from(expected).write_canonical().to_vec()),
+                            after: Some(Nbt::from(after).write_canonical().to_vec()),
+                        }))
                     };
+                    let Some(actor) = compare() else { return false };
                     settle(world, archive, actor, &mut PlayerStorage(data))
                 })
                 .then_some(())

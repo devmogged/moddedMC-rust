@@ -55,6 +55,7 @@ pub enum Target {
     PlayerExperience(Uuid),
     PlayerArrival(Uuid),
     PlayerLiving(Uuid),
+    PlayerConsumption(Uuid),
     Block {
         dimension: String,
         pos: [i32; 3],
@@ -99,11 +100,13 @@ impl Target {
                 Self::Player(a)
                 | Self::PlayerExperience(a)
                 | Self::PlayerArrival(a)
-                | Self::PlayerLiving(a),
+                | Self::PlayerLiving(a)
+                | Self::PlayerConsumption(a),
                 Self::Player(b)
                 | Self::PlayerExperience(b)
                 | Self::PlayerArrival(b)
-                | Self::PlayerLiving(b),
+                | Self::PlayerLiving(b)
+                | Self::PlayerConsumption(b),
             ) => a == b,
             _ => self == other,
         }
@@ -116,6 +119,7 @@ impl Target {
             | Self::PlayerExperience(id)
             | Self::PlayerArrival(id)
             | Self::PlayerLiving(id)
+            | Self::PlayerConsumption(id)
             | Self::Entity(id)
             | Self::Publication(id) => {
                 tag.put_string(
@@ -125,6 +129,7 @@ impl Target {
                         Self::PlayerExperience(_) => "player_experience",
                         Self::PlayerArrival(_) => "player_arrival",
                         Self::PlayerLiving(_) => "player_living",
+                        Self::PlayerConsumption(_) => "player_consumption",
                         Self::Publication(_) => "publication",
                         _ => "entity",
                     }
@@ -171,6 +176,9 @@ impl Target {
                 Self::PlayerArrival(tag.get_uuid("id")?)
             }
             "player_living" if tag.child_tags.len() == 2 => Self::PlayerLiving(tag.get_uuid("id")?),
+            "player_consumption" if tag.child_tags.len() == 2 => {
+                Self::PlayerConsumption(tag.get_uuid("id")?)
+            }
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
             "publication" if tag.child_tags.len() == 2 => Self::Publication(tag.get_uuid("id")?),
             "block" if tag.child_tags.len() == 5 => Self::Block {
