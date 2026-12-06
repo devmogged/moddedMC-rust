@@ -204,7 +204,7 @@ pub struct Staging<'a> {
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
-    player_damage: Option<abi::PlayerPreDamageFn>,
+    player_damage: Option<player_damage::Veto>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,

@@ -1,0 +1,60 @@
+# The treaty protects a player against direct and indirectly attributed faction hits.
+mods target\mods\recruits.mmc
+start
+botstart alice
+await 20 \[bot\] joined as alice
+botstart bob
+await 20 \[bot\] joined as bob
+cmd gamemode survival alice
+cmd gamemode survival bob
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd give alice minecraft:emerald 32
+cmd give bob minecraft:emerald 32
+botselect alice
+bot cmd recruits-faction create red
+await 10 Faction created
+botselect bob
+bot cmd recruits-faction create blue
+await 10 Faction created
+botselect alice
+bot cmd recruits-faction treaty-offer blue 1
+await 10 Treaty offered
+botselect bob
+bot cmd recruits-faction treaty-accept red
+await 10 Treaty accepted
+cmd forceload add 1022 1022 1030 1030
+await-cmd 30 ^Test passed && execute if loaded 1022 104 1022 if loaded 1030 104 1022 if loaded 1022 104 1030 if loaded 1030 104 1030
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+await 10 Successfully filled|No blocks were filled
+cmd fill 1022 105 1022 1030 109 1030 minecraft:air
+await 10 Successfully filled|No blocks were filled
+cmd tp alice 1025.5 105 1025.5
+cmd tp bob 1026.5 105 1025.5
+cmd damage bob 6 minecraft:player_attack by alice
+await 10 Target is invulnerable to the given damage type
+cmd summon minecraft:pig 1027.5 105 1027.5 {NoAI:1b,Tags:["treaty_indirect"]}
+await 10 Summoned new Pig
+cmd damage bob 6 minecraft:arrow by @e[tag=treaty_indirect,limit=1] from alice
+await 10 Target is invulnerable to the given damage type
+await-cmd 5 bob has the following entity data: 20(?:\.0)?f$ && data get entity bob Health
+bot cmd recruits-faction diplomacy
+await 10 red: Neutral; treaty [1-9][0-9]+s
+cmd op alice
+await 10 Made alice a server operator
+botselect alice
+bot cmd recruits admin diplomacyManager setTreatyTime red blue 0
+await 10 Treaty time updated
+cmd damage bob 6 minecraft:player_attack by alice
+await 10 Applied 6 damage to bob
+await-cmd 5 bob has the following entity data: 14(?:\.0)?f$ && data get entity bob Health
+bot cmd recruits-faction diplomacy
+await 10 blue: Enemy; treaty 0s
+botselect bob
+bot cmd recruits-faction diplomacy
+await 10 red: Enemy; treaty 0s
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+botselect alice
+bot quit
+stop

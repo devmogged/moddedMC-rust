@@ -250,6 +250,16 @@ impl MobLifecycle {
         unsafe { (api.no_ai)(entity.raw(), &mut value) }.then_some(value)
     }
 
+    pub fn require_monster_class(self) -> Result<(), InterfaceUnavailable> {
+        if self.0.size < size_of::<abi::MobLifecycleV1Classification>() {
+            return Err(InterfaceUnavailable {
+                name: "moddedmc:mob_lifecycle.monster_class",
+                version: 1,
+            });
+        }
+        Ok(())
+    }
+
     /// Native Monster classification; registered logical species may differ from their carrier.
     pub fn monster_class(self, entity: Entity<'_>) -> Option<bool> {
         let api: &abi::MobLifecycleV1Classification =

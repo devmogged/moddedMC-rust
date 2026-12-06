@@ -1059,7 +1059,10 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(size_of::<EntitiesV1>(), 776);
+        assert_eq!(offset_of!(EntitiesV1, is_animal), 776);
+        assert_eq!(offset_of!(EntitiesV1, is_enemy), 784);
+        assert_eq!(offset_of!(EntitiesV1, is_crouching), 792);
+        assert_eq!(size_of::<EntitiesV1>(), 800);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2759,6 +2762,12 @@ pub struct EntitiesV1 {
         *mut u8,
         *mut i32,
     ) -> i32,
+    /// Native Animal class of the carrier. -1 when unavailable.
+    pub is_animal: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Native Enemy classification of the carrier. -1 when unavailable.
+    pub is_enemy: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Actual crouching pose, independent of sneak input. -1 when unavailable.
+    pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -6493,6 +6502,8 @@ pub struct MobAiV1 {
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
     /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
     pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+    /// Request an immediate start of a registered managed TARGET goal by key.
+    pub start_target_goal: unsafe extern "C" fn(EntityRef, u64) -> bool,
 }
 
 #[repr(C)]
@@ -6567,7 +6578,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
         assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(size_of::<MobAiV1>(), 224);
+        assert_eq!(offset_of!(MobAiV1, start_target_goal), 224);
+        assert_eq!(size_of::<MobAiV1>(), 232);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
@@ -6678,12 +6690,28 @@ pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
 pub type PlayerPreDamageFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str) -> bool;
 
+/// Borrowed source of the incoming hit. Either entity can be absent.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PlayerDamageSource {
+    pub damage_type: Str,
+    pub direct: EntityRef,
+    pub causing: EntityRef,
+    /// Incoming damage before native player scaling and mitigation.
+    pub amount: f32,
+}
+
+pub type PlayerPreDamageWithSourceFn =
+    unsafe extern "C" fn(WorldRef, PlayerRef, PlayerDamageSource) -> bool;
+
 #[repr(C)]
 pub struct PlayerDamageV1 {
     pub size: usize,
     pub on_pre_damage: unsafe extern "C" fn(Reg, PlayerPreDamageFn) -> i32,
     /// Writes the previous damage registry key, or returns false when absent or expired.
     pub last_damage_type: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
+    /// Source-aware alternative to on_pre_damage. Only one veto per mod may register.
+    pub on_pre_damage_with_source: unsafe extern "C" fn(Reg, PlayerPreDamageWithSourceFn) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -6691,7 +6719,13 @@ pub struct PlayerDamageV1 {
 fn player_damage_v1_layout() {
     assert_eq!(std::mem::offset_of!(PlayerDamageV1, on_pre_damage), 8);
     assert_eq!(std::mem::offset_of!(PlayerDamageV1, last_damage_type), 16);
-    assert_eq!(size_of::<PlayerDamageV1>(), 24);
+    assert_eq!(
+        std::mem::offset_of!(PlayerDamageV1, on_pre_damage_with_source),
+        24
+    );
+    assert_eq!(size_of::<PlayerDamageV1>(), 32);
+    assert_eq!(std::mem::offset_of!(PlayerDamageSource, amount), 32);
+    assert_eq!(size_of::<PlayerDamageSource>(), 40);
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
