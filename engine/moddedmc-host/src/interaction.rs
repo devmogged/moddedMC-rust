@@ -16,7 +16,10 @@ use pumpkin_core::{
             install_player_pre_attack_hook,
         },
     },
-    item::{ContentItemUse, ItemBehaviour, registry::install_content_behaviour},
+    item::{
+        ContentItemUse, ItemBehaviour,
+        registry::{PreUseRayResult, install_content_behaviour},
+    },
     plugin::{
         BoxFuture, Cancellable, EventPriority, EventRwHandler,
         block::block_damage::BlockDamageEvent,
@@ -420,6 +423,17 @@ static PRE_ATTACK_CALLBACKS: Mutex<Vec<abi::PreAttackFn>> = Mutex::new(Vec::new(
 static BLOCK_ATTACK_START_CALLBACKS: Mutex<Vec<abi::BlockAttackStartFn>> = Mutex::new(Vec::new());
 static PRE_USE_RAY_CALLBACKS: Mutex<Vec<abi::PreUseRayFn>> = Mutex::new(Vec::new());
 
+thread_local! {
+    // The current synchronous ray target until its narrow fence binder takes over.
+    static NATIVE_FENCE_FALLBACK: Cell<Option<(i32, BlockPos)>> = const { Cell::new(None) };
+}
+
+pub fn skip_native_fence_fallback(player: &Player, pos: BlockPos) {
+    if NATIVE_FENCE_FALLBACK.get() == Some((player.entity_id(), pos)) {
+        NATIVE_FENCE_FALLBACK.set(None);
+    }
+}
+
 pub fn use_gestures_enabled() -> bool {
     pumpkin_data::content::has_equippable_block_items()
         || !crate::lock(&PRE_USE_RAY_CALLBACKS).is_empty()
@@ -443,10 +457,10 @@ fn dispatch_pre_use_ray(
     eye: Vector3<f64>,
     reach: f64,
     hit: &pumpkin_world::clip::BlockHitResult,
-) -> bool {
+) -> PreUseRayResult {
     let callbacks = crate::lock(&PRE_USE_RAY_CALLBACKS).clone();
     if callbacks.is_empty() {
-        return false;
+        return PreUseRayResult::Pass;
     }
     let world = player.world();
     let held = player.inventory().get_stack_in_hand(hand);
@@ -454,7 +468,7 @@ fn dispatch_pre_use_ray(
         Vec::new()
     } else {
         let Some(saved) = held.to_nbt() else {
-            return false;
+            return PreUseRayResult::Pass;
         };
         pumpkin_nbt::Nbt::from(saved).write_canonical().to_vec()
     };
@@ -477,10 +491,20 @@ fn dispatch_pre_use_ray(
         sneaking: player.get_entity().is_sneaking(),
         may_build: player.may_build(),
     };
-    callbacks.iter().any(|callback| {
+    let target = (!hit.is_miss).then_some((player.entity_id(), hit.block_pos));
+    let previous = NATIVE_FENCE_FALLBACK.replace(target);
+    let handled = callbacks.iter().any(|callback| {
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
         unsafe { callback(&raw const context) }
-    })
+    });
+    let fallback = NATIVE_FENCE_FALLBACK.replace(previous);
+    if handled {
+        PreUseRayResult::Handled
+    } else if fallback != target {
+        PreUseRayResult::SkipFenceLeash
+    } else {
+        PreUseRayResult::Pass
+    }
 }
 
 unsafe extern "C" fn on_block_attack_start(
