@@ -34,7 +34,7 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Chest"}
 client screenshot {"name":"storage-double-chest-inventory"}
 client close_screen
-client camera {"pos":[1.0,149,-3.0],"yaw":0,"pitch":22}
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
 client-step 16 wait_ticks {"ticks":12}
 client screenshot {"name":"storage-double-chest"}
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}

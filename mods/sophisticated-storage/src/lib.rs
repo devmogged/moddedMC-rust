@@ -53,6 +53,7 @@ impl Mod for SophisticatedStorage {
         content.require_replaced()?;
         content.require_neighbor_shape()?;
         moddedmc_api::multi_entity_cas::require()?;
+        moddedmc_api::multi_entity_cas::require_player_replacement()?;
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::FluidId)?;
@@ -205,8 +206,10 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
         && let Some(result) = packing::pack(event, storage, &snapshot)
-            .or_else(|| tiers::apply(event, storage, &snapshot))
     {
+        return result;
+    }
+    if let Some(result) = tiers::apply(event, storage, &snapshot) {
         return result;
     }
     if storage.is_limited()

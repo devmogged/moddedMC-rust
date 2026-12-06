@@ -239,7 +239,7 @@ pub(crate) struct Container {
     pub(crate) position: Pos,
     pub(crate) snapshot: EntitySnapshot,
     pub(crate) storage: &'static Storage,
-    other: Option<(Pos, EntitySnapshot)>,
+    pub(crate) other: Option<(Pos, EntitySnapshot)>,
 }
 
 impl Container {
