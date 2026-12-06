@@ -26,6 +26,7 @@ public final class MusketPresentation {
         private static final String ZOOM = OPTIONS.getProperty("scopeZoom");
     }
 
+    private static LocalPlayer reloadingPlayer;
     private static LocalPlayer scopedPlayer;
     private static boolean firing;
     private static int recoilTicks;
@@ -120,10 +121,21 @@ public final class MusketPresentation {
                 && !player.isEyeInFluid(FluidTags.LAVA)));
     }
 
-    public static boolean aimOnUse(LocalPlayer player, InteractionHand hand) {
+    public static boolean suppressUse(LocalPlayer player, InteractionHand hand) {
         var client = Minecraft.getInstance();
-        if (firing || hand != InteractionHand.MAIN_HAND || !client.options.keyUse.isDown()
-                || !canScope(client, player) || player.isUsingItem() || !loaded(player.getMainHandItem())) return false;
+        if (firing || !client.options.keyUse.isDown()) return false;
+        var main = player.getMainHandItem();
+        var stack = player.getItemInHand(hand);
+        boolean mainHand = hand == InteractionHand.MAIN_HAND;
+        if (!gun(stack) || !canUseHand(stack, main, mainHand)) return false;
+        if (!loaded(stack)) {
+            var off = player.getOffhandItem();
+            if (mainHand && pistol(stack) && pistol(off) && loaded(off)) return reloadingPlayer == player;
+            // Vanilla retries a held Use after the server ends the reload.
+            reloadingPlayer = player;
+            return false;
+        }
+        if (!mainHand || !canScope(client, player) || player.isUsingItem()) return reloadingPlayer == player;
         if (scopedPlayer != player) {
             scopedPlayer = player;
             scopeFov = scopeFov(player.getMainHandItem());
@@ -134,8 +146,9 @@ public final class MusketPresentation {
     }
 
     public static void tick(Minecraft client) {
-        if (scopedPlayer == null) return;
         var player = client.player;
+        if (reloadingPlayer != player || !client.options.keyUse.isDown()) reloadingPlayer = null;
+        if (scopedPlayer == null) return;
         if (scopedPlayer != player || !canScope(client, player) || !client.options.keyUse.isDown()
                 || (!loaded(player.getMainHandItem()) && !client.options.keyAttack.isDown())) {
             if (scopedPlayer == player) player.playSound(SoundEvents.SPYGLASS_STOP_USING, 1, 1);
