@@ -671,6 +671,20 @@ fn impact_embers(world: World<'_>, at: [f64; 3], burst: ImpactEmbers) {
     let (Some(effects), Some(entities)) = (crate::EFFECTS.get(), crate::ENTITIES.get()) else {
         return;
     };
+    // Let the companion sample and render the released emitter from one burst packet.
+    if cfg!(feature = "original-assets")
+        && effects.custom_particles(
+            world,
+            "saintsdragons:cindervane_impact_emitter",
+            above(at, burst.height),
+            burst.spread,
+            0.0,
+            burst.count,
+            if burst.forced { 256.0 } else { 32.0 },
+        )
+    {
+        return;
+    }
     let viewers: Vec<_> = entities
         .players(world)
         .into_iter()
@@ -693,8 +707,6 @@ fn impact_embers(world: World<'_>, at: [f64; 3], burst: ImpactEmbers) {
         let position = burst.position(at, std::array::from_fn(|_| gaussian()));
         let velocity = impact_ember_velocity(std::array::from_fn(|_| random()));
         for &viewer in &viewers {
-            // shortcut: use a vanilla ember sprite until the custom provider's
-            // friction, color and lifetime can be reproduced by the companion.
             effects.particles_with_options(
                 world,
                 "minecraft:small_flame",

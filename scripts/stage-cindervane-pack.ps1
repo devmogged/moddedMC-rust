@@ -64,6 +64,8 @@ if ($AllDragons) {
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
     $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
     $copies["$assets/particles/dragon_dust.json"] = "$assets/particles/dragon_dust.json"
+    $copies["$assets/particles/cindervane_impact_emitter.json"] = "$assets/particles/cindervane_impact_emitter.json"
+    $copies["$assets/textures/particle/shared/emitters/glowing_emitter.png"] = "$assets/textures/particle/shared/emitters/glowing_emitter.png"
     $copies["$assets/particles/mossback_poison_fume.json"] = "$assets/particles/mossback_poison_fume.json"
     foreach ($i in 1..3) {
         $path = "volitans/poison/poison_fume/poison_fume$i"

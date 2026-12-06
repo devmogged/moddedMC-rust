@@ -7,6 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CustomParticlesTest {
     @Test
+    void upwardBurstUsesReleasedRiseSpeedAndSmoothFade() {
+        var burst = new CustomParticles.Burst(13, new net.minecraft.world.phys.Vec3(1, .72, .16),
+                .9f, .35f, .93f, .22, .50, .1, .85);
+        assertTrue(burst.valid(24));
+        var shallow = burst.velocity(0, 0, 0);
+        var steep = burst.velocity(.25, 1, 1);
+        assertEquals(.22, shallow.length(), .00001);
+        assertEquals(.022, shallow.y, .00001);
+        assertEquals(.50, steep.length(), .00001);
+        assertEquals(.425, steep.y, .00001);
+        assertEquals(.9f, burst.alphaAt(.15f, .85f), .00001f);
+        assertEquals(.45f, burst.alphaAt(.575f, .85f), .00001f);
+        assertEquals(0f, burst.alphaAt(1, .85f));
+    }
+
+    @Test
     void dustFadesInThenOutAndFumesHoldTheirInitialOpacity() {
         var dust = new CustomParticles.RisingSmoke(9, .22f, 1f, .55f, 1f,
                 .025f, .86f, -.01, 1, .86, 0, .22f, false);
