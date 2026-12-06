@@ -27,19 +27,13 @@ pub fn register(
     Ok(())
 }
 
+pub fn is_enabled() -> bool {
+    ENABLED.get() == Some(&true)
+}
+
 fn can_move(state: u32) -> bool {
-    let Some(state) = CONTENT
+    CONTENT
         .get()
         .and_then(|content| content.describe_state(state))
-    else {
-        return false;
-    };
-    let Some(properties) = state
-        .strip_prefix("minecraft:chest[")
-        .and_then(|s| s.strip_suffix(']'))
-    else {
-        return false;
-    };
-    // A joined chest needs the paired movement resolver to keep both inventories together.
-    properties.split(',').any(|value| value == "type=single")
+        .is_some_and(|state| state.starts_with("minecraft:chest["))
 }

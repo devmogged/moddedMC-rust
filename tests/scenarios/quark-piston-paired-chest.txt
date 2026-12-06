@@ -1,0 +1,41 @@
+# Quark's original paired chests carry both halves behind the same piston.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 131 151 130
+cmd fill 128 149 128 135 155 135 minecraft:air
+cmd setblock 131 150 129 minecraft:sticky_piston[facing=south]
+cmd setblock 131 150 130 minecraft:chest[facing=north,type=left]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]}
+cmd setblock 132 150 130 minecraft:chest[facing=north,type=right]{Items:[{Slot:0b,id:"minecraft:copper_ingot",count:11}]}
+cmd tick freeze
+wait 0.4
+cmd setblock 131 150 128 minecraft:redstone_block
+cmd tick step 1
+await-cmd 5 ^Test passed$ && execute if block 131 150 131 minecraft:moving_piston if block 132 150 131 minecraft:moving_piston
+cmd save-all flush
+await 10 Saved the game
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 131 150 131 minecraft:chest[facing=north,type=left] if block 132 150 131 minecraft:chest[facing=north,type=right] if block 132 150 130 minecraft:air
+await-cmd 5 block data: 7$ && data get block 131 150 131 Items[0].count
+await-cmd 5 block data: 11$ && data get block 132 150 131 Items[0].count
+cmd setblock 131 150 128 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 131 150 129 minecraft:sticky_piston[facing=south,extended=false] if block 131 150 130 minecraft:chest[facing=north,type=left] if block 132 150 130 minecraft:chest[facing=north,type=right] if block 131 150 131 minecraft:air if block 132 150 131 minecraft:air
+await-cmd 5 block data: 7$ && data get block 131 150 130 Items[0].count
+await-cmd 5 block data: 11$ && data get block 132 150 130 Items[0].count
+
+# Open the joined inventory from the south in survival. The right half comes first.
+cmd fill 130 149 130 134 149 134 minecraft:stone
+botstart alice
+wait 2
+cmd gamemode survival alice
+cmd tp alice 131.5 150 132.5
+wait 2
+bot use 131 150 130 south
+wait 0.7
+bot expect slot 0 minecraft:copper_ingot 11
+bot expect slot 27 minecraft:iron_ingot 7
+bot inventory-close
+bot quit
+stop
