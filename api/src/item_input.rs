@@ -537,7 +537,12 @@ mod tests {
             24
         );
         assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_output_view), 32);
-        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 40);
+        assert_eq!(std::mem::offset_of!(abi::ItemInputV1, add_hopper_transfer), 40);
+        assert_eq!(
+            std::mem::offset_of!(abi::ItemInputV1, add_hopper_entity_output),
+            48
+        );
+        assert_eq!(std::mem::size_of::<abi::ItemInputV1>(), 56);
         let old = ItemInput(InterfacePrefix {
             ptr: std::ptr::null(),
             size: 16,

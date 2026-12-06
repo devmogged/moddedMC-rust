@@ -191,9 +191,10 @@ mod tests {
 
     #[test]
     fn config_reload_requires_complete_callback_field() {
+        let reload_size = std::mem::offset_of!(abi::LifecycleV1, on_started);
         for size in [
             std::mem::offset_of!(abi::LifecycleV1, on_config_reload),
-            std::mem::size_of::<abi::LifecycleV1>() - 1,
+            reload_size - 1,
         ] {
             let lifecycle = Lifecycle(InterfacePrefix {
                 ptr: std::ptr::null(),
@@ -204,8 +205,9 @@ mod tests {
         }
         let lifecycle = Lifecycle(InterfacePrefix {
             ptr: std::ptr::null(),
-            size: std::mem::size_of::<abi::LifecycleV1>(),
+            size: reload_size,
         });
         assert!(lifecycle.require_config_reload().is_ok());
+        assert!(lifecycle.0.upto(reload_size).is_none());
     }
 }
