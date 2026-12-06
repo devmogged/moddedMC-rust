@@ -1,0 +1,38 @@
+# An imported invalid start is skipped, and the imported pyramid is retained after restart.
+seed 42
+area -8 146 -8 8 159 8
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/compasses-imported-starts/r.-3.-4.mca region/r.-3.-4.mca
+world-file ../fixtures/compasses-imported-starts/r.-6.-5.mca region/r.-6.-5.mca
+config-file ../fixtures/compasses-imported-starts/client-explorerscompass.json compasses/explorerscompass.json
+start
+cmd fill -8 150 -8 8 158 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,150,-2.5],"yaw":180,"pitch":-12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with explorerscompass:explorerscompass
+client hotbar_select {"slot":0}
+client-step 5 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+client screenshot {"name":"explorer-compass-imported-selection"}
+client screen_key {"key":"tab"}
+client-step 10 screen_key {"key":"enter"}
+tick 180
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?-2944,\s*-?[0-9]+,\s*-2368\]
+client screenshot {"name":"explorer-compass-imported-pyramid"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?-2944,\s*-?[0-9]+,\s*-2368\]
+client assert_no_render_errors
+client disconnect
+stop
