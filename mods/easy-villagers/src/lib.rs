@@ -191,7 +191,12 @@ impl Mod for EasyVillagers {
         runtime.content.on_tick(registry, tick_stations)?;
         runtime.content.on_active_entity_tick_end(
             registry,
-            &[station::BLOCK, utility::BREEDER],
+            &[
+                station::BLOCK,
+                utility::BREEDER,
+                utility::INCUBATOR,
+                utility::CONVERTER,
+            ],
             tick_active_station,
         )?;
         runtime.content.on_replaced(registry, replaced_station)?;
@@ -324,8 +329,8 @@ fn tick_active_station(
     };
     if runtime.content.state(station::BLOCK) == Some(state) {
         station::tick_active(world, now, pos, &snapshot);
-    } else if runtime.content.state(utility::BREEDER) == Some(state) {
-        utility::tick_breeder(world, now, pos, &snapshot);
+    } else {
+        utility::tick_active(world, now, pos, &snapshot);
     }
 }
 

@@ -1,5 +1,29 @@
 # Easy Villagers integration — Wave 1
 
+## Remaining parity for issue #195
+
+1. **Station timing.** The integrated branches include Auto Trader and Breeder
+   tick-boundary handling and Iron Farm remainder preservation. Incubator and
+   Converter now update after each completed active tick. Incubator exports
+   on the first tick at adult age 21 with output space. Converter admits its
+   resident on the first eligible tick and finalizes from the completed timer.
+   Frozen steps and inactive intervals do not credit additional resident age.
+2. **Item and villager custody.** Recheck portable stations, capture decisions,
+   inventory withdrawals and managed Viewer checkpoints. Extend durability to
+   capsule release and dispenser/hopper transfers. Validate unloaded UUID
+   conflicts and repeated crash recovery.
+3. **Trader interaction.** Use the native merchant screen with exact offer
+   access and settlement, live and station offer reroll, and data-driven
+   workstation lookup.
+4. **Other machine interaction.** Expose source input/output roles, selection,
+   progress and resident actions in the station screens.
+5. **Companion controls and presentation.** Bind pickup and trade cycling.
+   Present station and capsule state without distributing original art.
+6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
+   forced-crash fixtures against the integrated build. Check stock-client
+   rendering, sound and controls in game.
+
+
 Station audio acceptance (1.1.49): with Blocks volume enabled, listen for
 occupied station ambient sounds; compare an empty station, converter's
 infection/cure/conversion phases, the final ten seconds of an iron cycle,
@@ -284,9 +308,9 @@ and allow exactly one result to retry. No output NBT is injected. Source:
 
 The incubator advances adult age while blocked, as in
 `IncubatorTileentity.java:63–79` and `VillagerTileentity.java:89–100`.
-It still batches output attempts in 20-tick intervals. The converter caps
-progress at 6,180 while blocked, unlike `ConverterTileentity.java:108`.
-All four scenarios are static-only and runtime pending.
+It now attempts output after every active tick. The converter retains a
+saturated progress marker while its output or owner is unavailable.
+The integrated scenarios still need runtime validation.
 
 ### Farmer and Iron Farm overflow and replacement
 

@@ -148,17 +148,23 @@ pub enum Kind {
 }
 
 pub const BREEDER: &str = "easy_villagers:breeder";
+pub const INCUBATOR: &str = "easy_villagers:incubator";
+pub const CONVERTER: &str = "easy_villagers:converter";
 pub const BLOCKS: [&str; 7] = [
     "easy_villagers:trader",
     BREEDER,
-    "easy_villagers:incubator",
-    "easy_villagers:converter",
+    INCUBATOR,
+    CONVERTER,
     "easy_villagers:farmer",
     "easy_villagers:iron_farm",
     "easy_villagers:inventory_viewer",
 ];
 
 impl Kind {
+    fn ticks_after_simulation(self) -> bool {
+        matches!(self, Self::Breeder | Self::Incubator | Self::Converter)
+    }
+
     fn id(self) -> &'static str {
         match self {
             Self::Trader => BLOCKS[0],
@@ -1710,8 +1716,8 @@ impl Machine {
         {
             return false;
         }
-        let elapsed = if self.kind == Kind::Breeder {
-            // A newly admitted juvenile earns only the current simulation tick.
+        let elapsed = if self.kind.ticks_after_simulation() {
+            // Residents only accrue ticks they spend in the active station.
             i64::from(self.last_tick != now)
         } else if self.last_tick > 0 && self.last_tick <= now {
             (now - self.last_tick).clamp(0, INTERVAL as i64)
@@ -1891,8 +1897,9 @@ impl Machine {
         };
         changed |= advance_age(villager, elapsed as i32);
         let duration = crate::config::get().converting_time + 180;
+        let ready = self.progress >= duration;
         self.progress = self.progress.saturating_add(elapsed).min(duration);
-        if self.progress < duration {
+        if !ready {
             return changed;
         }
         // The original converter finalizes only while the recorded owner is
@@ -2170,7 +2177,7 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
             if event.reason == content::UNLOADED || event.reason == content::MOVED_STATE_CHANGED {
                 sites.remove(&event.position);
             } else if let Some(kind) = from_state(event.state)
-                && kind != Kind::Breeder
+                && !kind.ticks_after_simulation()
             {
                 sites.insert(event.position, kind);
             } else {
@@ -2204,16 +2211,8 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         let previous_crop = machine.crop_age;
         let occupied = machine.villagers.iter().any(Option::is_some);
         if occupied {
-            let ambient = if kind == Kind::Converter {
-                crate::sound::converter_phase(
-                    previous_progress,
-                    crate::config::get().converting_time,
-                )
-            } else {
-                crate::sound::AMBIENT
-            };
-            crate::sound::ambient(world, pos, now, INTERVAL, ambient);
-            if matches!(kind, Kind::Converter | Kind::IronFarm) {
+            crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::AMBIENT);
+            if kind == Kind::IronFarm {
                 crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
             }
         }
@@ -2225,14 +2224,7 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
             && machine.villagers[0]
                 .as_mut()
                 .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
-        if (machine.tick(pos, now, None, &harvest, |owner| {
-            RUNTIME.get().is_some_and(|runtime| {
-                runtime
-                    .entities
-                    .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
-                    == Some(true)
-            })
-        }) || initialized)
+        if (machine.tick(pos, now, None, &harvest, |_| false) || initialized)
             && let Some(saved) = machine.write(pos)
             && world.compare_entity(pos, &snapshot, &saved)
         {
@@ -2246,15 +2238,6 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
                 Kind::Trader if machine.progress != previous_progress => {
                     if let Some(workstation) = machine.workstation.as_deref() {
                         crate::sound::work(world, pos, workstation);
-                    }
-                }
-                Kind::Converter => {
-                    for cue in crate::sound::converter_cues(
-                        previous_progress,
-                        machine.progress,
-                        crate::config::get().converting_time,
-                    ) {
-                        crate::sound::play(world, pos, cue);
                     }
                 }
                 Kind::IronFarm if occupied => {
@@ -2274,17 +2257,29 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
     }
 }
 
-pub fn tick_breeder(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
+pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
+    let Some(kind) = from_state(snapshot.state).filter(|kind| kind.ticks_after_simulation()) else {
+        return;
+    };
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let Some(mut machine) = Machine::read(Kind::Breeder, &snapshot.nbt) else {
+    let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return;
     };
-    if breeding_boundary(now, INTERVAL as i64) && machine.villagers.iter().any(Option::is_some) {
-        crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::AMBIENT);
+    let settings = crate::config::get();
+    let previous_progress = machine.progress;
+    let occupied = machine.villagers.iter().any(Option::is_some);
+    if occupied && breeding_boundary(now, INTERVAL as i64) {
+        let ambient = if kind == Kind::Converter {
+            crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
+            crate::sound::converter_phase(previous_progress, settings.converting_time)
+        } else {
+            crate::sound::AMBIENT
+        };
+        crate::sound::ambient(world, pos, now, INTERVAL, ambient);
     }
-    let biome = if breeding_boundary(now, crate::config::get().breeding_time) {
+    let biome = if kind == Kind::Breeder && breeding_boundary(now, settings.breeding_time) {
         let quart = Pos {
             x: pos.x.div_euclid(4),
             y: pos.y.div_euclid(4),
@@ -2299,16 +2294,30 @@ pub fn tick_breeder(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnaps
     };
     let previous_output = machine.output.iter().flatten().count();
     let harvest = WorldHarvest { world, runtime };
-    if machine.tick(pos, now, biome.as_deref(), &harvest, |_| false)
-        && let Some(saved) = machine.write(pos)
+    if machine.tick(pos, now, biome.as_deref(), &harvest, |owner| {
+        runtime
+            .entities
+            .with_entity_uuid(world, owner, |_, entity| entity.as_player().is_some())
+            == Some(true)
+    }) && let Some(saved) = machine.write(pos)
         && world.compare_entity(pos, snapshot, &saved)
-        && machine.output.iter().flatten().count() > previous_output
     {
-        crate::sound::play(world, pos, crate::sound::CELEBRATE);
-        for at in breeder_hearts(pos, now) {
-            runtime
-                .effects
-                .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
+        if kind == Kind::Converter {
+            for cue in crate::sound::converter_cues(
+                previous_progress,
+                machine.progress,
+                settings.converting_time,
+            ) {
+                crate::sound::play(world, pos, cue);
+            }
+        }
+        if kind == Kind::Breeder && machine.output.iter().flatten().count() > previous_output {
+            crate::sound::play(world, pos, crate::sound::CELEBRATE);
+            for at in breeder_hearts(pos, now) {
+                runtime
+                    .effects
+                    .particles(world, "minecraft:heart", at, [0.0; 3], 0.0, 1);
+            }
         }
     }
 }
@@ -3470,6 +3479,27 @@ mod tests {
     }
 
     #[test]
+    fn incubator_counts_only_completed_ticks_and_exports_at_age_twenty_one() {
+        let mut machine = Machine::empty(Kind::Incubator);
+        let mut baby = capsule::tests::sample();
+        assert!(set_age(&mut baby, -2));
+        assert_eq!(machine.receive(&capsule::encode_item(&baby).unwrap(), 1), 1);
+
+        assert!(machine.tick(POS, 19, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(0));
+        assert!(!machine.tick(POS, 19, None, &TestHarvest, |_| false));
+        machine = Machine::read(Kind::Incubator, &machine.write(POS).unwrap()).unwrap();
+        for tick in 500..520 {
+            assert!(machine.tick(POS, tick, None, &TestHarvest, |_| false));
+        }
+        assert!(machine.output.iter().all(Option::is_none));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(20));
+        assert!(machine.tick(POS, 520, None, &TestHarvest, |_| false));
+        let adult = capsule::decode_item(machine.output[0].as_deref().unwrap()).unwrap();
+        assert_eq!(age(&adult), Some(21));
+    }
+
+    #[test]
     fn incubator_retries_full_output_without_losing_the_adult() {
         let mut machine = saved(Kind::Incubator);
         assert!(set_age(machine.villagers[0].as_mut().unwrap(), 20));
@@ -3612,12 +3642,14 @@ mod tests {
         assert_eq!(machine.receive(&potion, 1), 1);
         assert_eq!(machine.receive(&capsule::encode_item(&baby).unwrap(), 1), 1);
         assert!(machine.tick(POS, 20, None, &TestHarvest, |_| false));
-        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-80));
+        assert_eq!(machine.progress, 1);
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-99));
         machine.progress = crate::config::get().converting_time + 180;
         assert!(machine.tick(POS, 40, None, &TestHarvest, |_| false));
-        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-60));
+        assert!(!machine.tick(POS, 40, None, &TestHarvest, |_| false));
+        assert_eq!(age(machine.villagers[0].as_deref().unwrap()), Some(-98));
         let reloaded = Machine::read(Kind::Converter, &machine.write(POS).unwrap()).unwrap();
-        assert_eq!(age(reloaded.villagers[0].as_deref().unwrap()), Some(-60));
+        assert_eq!(age(reloaded.villagers[0].as_deref().unwrap()), Some(-98));
     }
 
     #[test]
