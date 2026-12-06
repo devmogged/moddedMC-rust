@@ -116,12 +116,28 @@ await 10 \[bot\] did: expect slot 11 minecraft:zombie_head 1
 bot inventory-close
 await 10 \[bot\] did: inventory-close
 bot quit
-# Return the original capsule and restart before releasing it.
+# A full inventory drops exactly one resident capsule without spending the held item.
 botselect alice
+cmd clear alice
+cmd item replace entity alice hotbar.0 with minecraft:bread[minecraft:custom_data={Marker:74}] 3
+cmd give alice minecraft:stone 2240
+await-cmd 15 Found 2240 matching item && clear alice minecraft:stone 0
+bot hotbar 0
 bot input sneak
 bot use 1027 101 1025
 bot input none
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 101 1025.5 if entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager",count:1}},distance=..3]
+bot input sneak
+bot use 1027 101 1025
+bot input none
+await 10 \[bot\] did: input none
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1027.5 101 1025.5 if entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..3]
+await-cmd 10 following entity data: 74$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 following entity data: 3$ && data get entity alice Inventory[{Slot:0b}].count
+cmd clear alice
+cmd execute positioned 1027.5 101 1025.5 run tp @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..3] alice
 await-cmd 15 Found 1 matching item && clear alice easy_villagers:villager 0
+# Restart before releasing the recovered capsule.
 cmd save-all flush
 await 60 Saved the game
 bot quit

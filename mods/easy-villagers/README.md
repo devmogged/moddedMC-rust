@@ -41,8 +41,9 @@ items, Farmer and Iron Farm expose outputs only, and Inventory Viewer exposes
 only its eight inventory slots. Hoppers take one item at a time.
 Exact player-slot and block-entity comparisons commit manual transfers together.
 If the entire withdrawal cannot fit in the player's inventory, it stays in the
-station. Creative commodity deposits retain the held item; unique villager
-capsules are always consumed.
+station. An Inventory Viewer drops its resident capsule at the station when
+the player's inventory is full. Creative commodity deposits retain the held
+item. Unique villager capsules are always consumed.
 
 | Station | Native behavior |
 | --- | --- |
@@ -61,8 +62,7 @@ capsules are always consumed.
 Sneak-extraction returns the resident, crop or workstation to the selected
 hotbar slot when the main hand is empty, or to available inventory space when
 it is occupied (`TraderBlockBase.java:68-93`, `FarmerBlock.java:81-106`,
-`InventoryViewerBlock.java:71-79`). A full inventory still leaves the item
-in the station for safe transactional withdrawal.
+`InventoryViewerBlock.java:71-79`).
 
 Farmer residents continue aging through adulthood even without a planted seed
 (`FarmerTileentity.java:104-115`, `VillagerTileentity.java:89-101`).
