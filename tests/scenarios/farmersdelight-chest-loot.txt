@@ -1,0 +1,27 @@
+# Opening existing vanilla village loot in Survival lazily adds one crop pool.
+mods target\mods\farmersdelight.mmc
+start
+expect loaded farmersdelight 1\.3\.4
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1025.5
+wait 2
+cmd fill 1024 299 1024 1031 299 1031 minecraft:stone
+cmd setblock 1026 300 1027 minecraft:chest{LootTable:"minecraft:chests/village/village_plains_house",LootTableSeed:2026L}
+await-cmd 8 has the following block data: "minecraft:chests/village/village_plains_house" && data get block 1026 300 1027 LootTable
+bot use 1026 300 1027 north
+await-cmd 8 has the following block data: \[.*id: "farmersdelight:(onion|tomato_seeds)" && data get block 1026 300 1027 Items
+await-cmd 8 minecraft: && data get block 1026 300 1027 Items
+await-cmd 8 Found no elements matching LootTable && data get block 1026 300 1027 LootTable
+bot inventory-close
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 has the following block data: \[.*id: "farmersdelight:(onion|tomato_seeds)" && data get block 1026 300 1027 Items
+await-cmd 8 Found no elements matching LootTable && data get block 1026 300 1027 LootTable
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
