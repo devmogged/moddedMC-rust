@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-109 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+110 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -229,6 +229,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
@@ -741,7 +742,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | | `enable_result_cycle()` | Explicitly opt in to right-click result-slot cycling for ordinary stock Java clients on the current 2×2/3×3 crafting menu. Right-click with an empty cursor rotates through genuine matching results **without taking ingredients**, synchronizing the full menu revision to counter client-side pickup prediction. Left-click and shift-click still craft, and no Polymorph mod means unchanged vanilla behavior. This is a practical vanilla UI, not a claim of original mod overlay parity. |
 | | `current_machine_choices(player, limit, out)` | Append-only capability using the exact same bounded sink/flag format as `current_choices`. Requires a non-spectator player with a genuine placed vanilla Crafter menu open; enumerates recipes against a frozen snapshot of that machine's current nine slots without consumption. Older hosts omit this appended field and the SDK returns `None`. |
 | | `select_machine_recipe(player, index)` | Append-only machine-local selection for the genuine placed Crafter currently opened by the player. The host checks live block-entity incarnation, exact open menu, ingredient snapshot and recipe catalog revision, persists the selected definition identity on the machine, and updates the stock Crafter's read-only result preview. No synthetic item grants. Stale or invalid choices fail. This is not a durable ingredient/output transaction or visual parity proof; ordinary vanilla Crafter behavior remains the default without Polymorph. |
-| | `finish_recipe(reg, recipe, finish)` | Appended. During registration, finish one of this mod's own datapack crafting recipes after it matches, like a Java recipe overriding `assemble` and `getRemainingItems`. The recipe namespace must be the mod id, and each id takes one finisher. On every match in a crafting table or the inventory grid, the callback gets the recipe id, the row-major grid as saved stacks (empty slices are empty slots) and the default result. It writes the result at key 0 and the remainder for grid slot `i` at key `1 + i`; slots it leaves out get no remainder. Dynamic smithing transforms also invoke the finisher with template, base and addition in that order; any nonempty remainder rejects the smithing result. Returning false hides the result. Use `Crafting::finish_recipes`. |
+| | `finish_recipe(reg, recipe, finish)` | Appended. During registration, finish one of this mod's own datapack crafting recipes after it matches, like a Java recipe overriding `assemble` and `getRemainingItems`. The recipe namespace must be the mod id, and each id takes one finisher. On every match in a crafting table or the inventory grid, the callback gets the recipe id, the row-major grid as saved stacks (empty slices are empty slots) and the default result. It writes the result at key 0 and the remainder for grid slot `i` at key `1 + i`. An explicit slot remainder takes precedence over the ingredient's default; omitted slots retain their usual item remainder. Dynamic smithing transforms also invoke the finisher with template, base and addition in that order; any nonempty remainder rejects the smithing result. Returning false hides the result. Use `Crafting::finish_recipes`. |
 | | `finish_packaged_recipe(reg, recipe, finish)` | Appended at byte 152. Uses the same finisher contract for an exact non-vanilla recipe file shipped in this mod's embedded datapack, including when its namespace differs from the mod ID. Missing files, invalid resource IDs and duplicate finishers fail registration. Use `Crafting::require_packaged_finishers` and `Crafting::finish_packaged_recipes`. |
 | | `stonecutting_results(world, input, limit, out)` | Appended. The stonecutter's results for one saved input stack, built-in and datapack recipes in the engine's order, as saved stacks keyed by index. Returns how many were emitted, at most `limit`. Older hosts omit the field and `Crafting::stonecutting_results` returns `None`. |
 | | `smithing_result(world, template, base, addition, out)` | Appended. The smithing table's result for three saved stacks: a transform recipe, else a trim the base does not already have. Writes the saved result at key 0; false when nothing applies. Uses the engine's own smithing table logic. |
@@ -2579,6 +2580,11 @@ Use namespaced action ids, translation keys and Minecraft key names such as
 `key.keyboard.r`, `key.keyboard.unknown` (unbound), `ctrl+key.keyboard.4`, or `alt+key.keyboard.z`. The modifier is required in addition to the rebindable base key.
 The companion creates rebindable controls grouped by action namespace and stores
 the chosen keys locally. Stock clients do not receive or send action packets.
+An untargeted pressed-only action can use `moddedmc:shift_scroll/<item_model>/<+|->`.
+The companion sends the matching action and consumes vertical scroll when the
+player holds the item model in the main hand and sneaks outside a screen.
+The server callback must verify the held item's identity and the player's sneak state.
+
 An action namespace can ship `assets/<namespace>/lang/en_us.json` with its
 translation keys and category label `key.category.moddedmc.actions.<namespace>`.
 A pressed-only, untargeted action can use
@@ -3529,6 +3535,14 @@ The first valid rule in ascending registration-ID order wins. Surface rules
 apply to fresh generation and use the engine's native block placement and
 block-entity initialization.
 
+
+### Native configured features (`moddedmc:worldgen_configured_features` v1)
+
+| Interface | Operation | Contract |
+| --- | --- | --- |
+| `moddedmc:worldgen_configured_features` v1 | `register(reg, id, radius, tag, place)` | Startup-only registration of a configured feature type in the owning mod's namespace. Reference the registered ID in `data/<namespace>/worldgen/feature/*.json`. The vanilla placed-feature pipeline selects placement positions, applies biome and height filters, and supplies its random stream. The callback receives the origin, minimum Y, registration tag, and borrowed JSON configuration (up to 64 KiB). |
+| | `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height` | Synchronous decoration-region queries. The registered horizontal radius (0–128 blocks) and the engine's available generation neighborhood bound all access. Writes compare the exact state, affect only chunks still being decorated, preserve vanilla block entities, and create default native block entities where needed. Ocean floor returns the exclusive generation heightmap entry. |
+| | `next_int`, `next_float` | Consume the live placement random stream. Integer bounds must be positive and are exclusive. Floats are in [0, 1). Callbacks may run concurrently, so mod-side content state must be thread safe. SDK: `worldgen_configured_features::require()`. |
 
 ### Create standard tracks (`create:tracks` v1)
 

@@ -131,7 +131,10 @@ fn refresh(world: World<'_>, position: Pos) {
         }
     };
     for (slot, previous) in face.slots.iter_mut().enumerate() {
-        *previous = match inventory.preview(slot) {
+        *previous = match inventory
+            .preview(slot)
+            .or_else(|| crate::locking::remembered_visual(inventory.entity_data(), slot))
+        {
             Some((count, template)) => render_slot(
                 world,
                 position,
@@ -139,6 +142,7 @@ fn refresh(world: World<'_>, position: Pos) {
                 capacity,
                 slot,
                 count,
+                crate::locking::shows_counts(inventory.entity_data()),
                 slot_color(inventory.entity_data(), slot),
                 &template,
                 previous.take(),
@@ -166,6 +170,7 @@ fn render_slot(
     capacity: usize,
     slot: usize,
     count: u32,
+    show_count: bool,
     color: u32,
     template: &[u8],
     previous: Option<Slot>,
@@ -173,7 +178,9 @@ fn render_slot(
     let displays = stacks::require_displays().ok()?;
     let labels = stacks::require_text_displays().ok()?;
     if let Some(mut previous) = previous {
-        if displays.set_item(world, previous.item, template) {
+        if previous.label.is_some() == show_count
+            && displays.set_item(world, previous.item, template)
+        {
             if let Some(label) = previous.label
                 && (previous.count != count || previous.color != color)
             {
@@ -213,28 +220,32 @@ fn render_slot(
     // Text displays anchor below the line, while the barrel renderer anchors above it.
     let line_height = f64::from(count_scale) * 9.0 * 0.025;
     let (pos, rotation) = direction.display(position, x, y - count_offset - line_height, 0.51);
-    let label = labels.spawn(
-        world,
-        &count.to_string(),
-        color,
-        &TextDisplay {
-            transform: BlockDisplay {
-                position: pos,
-                translation: [0.0; 3],
-                rotation,
-                scale: [count_scale; 3],
-                transform_interpolation: 0,
-                position_interpolation: 0,
-                brightness: -1,
-            },
-            billboard: 0,
-            alignment: 0,
-            opacity: u8::MAX,
-            flags: 0,
-            background: 0,
-            line_width: 128,
-        },
-    );
+    let label = show_count
+        .then(|| {
+            labels.spawn(
+                world,
+                &count.to_string(),
+                color,
+                &TextDisplay {
+                    transform: BlockDisplay {
+                        position: pos,
+                        translation: [0.0; 3],
+                        rotation,
+                        scale: [count_scale; 3],
+                        transform_interpolation: 0,
+                        position_interpolation: 0,
+                        brightness: -1,
+                    },
+                    billboard: 0,
+                    alignment: 0,
+                    opacity: u8::MAX,
+                    flags: 0,
+                    background: 0,
+                    line_width: 128,
+                },
+            )
+        })
+        .flatten();
     Some(Slot {
         item,
         count,

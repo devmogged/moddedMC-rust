@@ -1,0 +1,29 @@
+# Both models use the same released heating tray sprites over a campfire.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 minecraft:campfire[lit=true]
+cmd setblock 0 101 0 farmersdelight:skillet[facing=north,support=true,waterlogged=false]
+cmd setblock 3 100 0 minecraft:campfire[lit=true]
+cmd setblock 3 101 0 farmersdelight:cooking_pot[facing=north,support=tray,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":15}
+client wait_chunks
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/skillet_tray"}
+client assert_result {"pointer":"/quad_sprites/0","equals":"farmersdelight:block/heating_tray_side"}
+client assert_result {"pointer":"/quad_sprites/1","equals":"farmersdelight:block/heating_tray_top"}
+client screenshot {"name":"skillet-tray","hide_hud":true}
+client camera {"pos":[3.5,100,-1.5],"yaw":0,"pitch":15}
+client wait_chunks
+client assert_model {"pos":[3,101,0],"expected":"farmersdelight:block/cooking_pot_tray"}
+client assert_result {"pointer":"/quad_sprites/4","equals":"farmersdelight:block/heating_tray_side"}
+client assert_result {"pointer":"/quad_sprites/5","equals":"farmersdelight:block/heating_tray_top"}
+client screenshot {"name":"cooking-pot-tray","hide_hud":true}
+client assert_no_render_errors
+stop
