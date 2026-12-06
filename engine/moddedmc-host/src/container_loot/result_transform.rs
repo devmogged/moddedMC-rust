@@ -193,11 +193,10 @@ mod tests {
         let Some(nbt) = ItemStack::new(1, &Item::DIRT).to_nbt() else {
             return false;
         };
-        // SAFETY: the sink reads the borrowed bytes before each call returns.
-        unsafe {
-            (out.put)(out.ctx, 0, Str::new(&Nbt::from(nbt).write_canonical()));
-            (out.put)(out.ctx, 1, Str::new(b"invalid NBT"))
-        };
+        // SAFETY: the sink reads the borrowed NBT before returning.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&Nbt::from(nbt).write_canonical())) };
+        // SAFETY: the sink is live throughout this test callback.
+        unsafe { (out.put)(out.ctx, 1, Str::new(b"invalid NBT")) };
         true
     }
 
@@ -229,11 +228,10 @@ mod tests {
         let Some(nbt) = ItemStack::new(count as u8, &Item::GOLD_INGOT).to_nbt() else {
             return false;
         };
+        // SAFETY: the original is borrowed for this callback and the sink copies it.
+        unsafe { (out.put)(out.ctx, 0, original) };
         // SAFETY: the sink reads the borrowed NBT before returning.
-        unsafe {
-            (out.put)(out.ctx, 0, original);
-            (out.put)(out.ctx, 1, Str::new(&Nbt::from(nbt).write_canonical()))
-        };
+        unsafe { (out.put)(out.ctx, 1, Str::new(&Nbt::from(nbt).write_canonical())) };
         true
     }
 
