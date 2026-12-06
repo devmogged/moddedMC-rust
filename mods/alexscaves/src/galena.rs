@@ -24,6 +24,7 @@ struct Material {
     blast_resistance: f32,
     map_color: Option<&'static str>,
     sound_from: &'static str,
+    tool_required: bool,
 }
 
 const GALENA: Material = Material {
@@ -33,6 +34,7 @@ const GALENA: Material = Material {
     blast_resistance: 10.0,
     map_color: Some("color_purple"),
     sound_from: DEEPSLATE,
+    tool_required: true,
 };
 const ENERGIZED_GALENA: Material = Material {
     hardness: 3.0,
@@ -44,6 +46,7 @@ const GALENA_IRON_ORE: Material = Material {
     blast_resistance: 3.0,
     map_color: None,
     sound_from: DEEPSLATE,
+    tool_required: true,
 };
 
 const NEODYMIUM: Material = Material {
@@ -52,6 +55,7 @@ const NEODYMIUM: Material = Material {
     blast_resistance: 10.0,
     map_color: Some("snow"),
     sound_from: IRON,
+    tool_required: true,
 };
 
 const SCRAP_METAL: Material = Material {
@@ -60,6 +64,16 @@ const SCRAP_METAL: Material = Material {
     blast_resistance: 15.0,
     map_color: None,
     sound_from: IRON,
+    tool_required: true,
+};
+
+const SWARF: Material = Material {
+    template: "minecraft:gravel",
+    hardness: 0.6,
+    blast_resistance: 0.6,
+    map_color: Some("metal"),
+    sound_from: "minecraft:gravel",
+    tool_required: false,
 };
 
 struct Variant {
@@ -218,7 +232,16 @@ pub(crate) fn register_strata(
         )?;
         light.set_emission(registry, &format!("alexscaves:{path}"), 3)?;
     }
-    Ok(())
+    register_block(
+        content,
+        physics,
+        registry,
+        ("metal_swarf", "Metal Swarf"),
+        &[whole_block("metal_swarf", SWARF.template)],
+        None,
+        SWARF,
+    )?;
+    physics.set_falling(registry, "alexscaves:metal_swarf")
 }
 
 const MAGNETIC_ACTIVATOR: &str = "magnetic_activator";
@@ -391,7 +414,7 @@ fn register_block(
         &id,
         material.hardness,
         material.blast_resistance,
-        true,
+        material.tool_required,
         material.sound_from,
     )
 }
