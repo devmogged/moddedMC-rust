@@ -13,7 +13,7 @@ cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with smallships:cannon
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
 client-step 12 use {"ticks":1}
-cmd execute positioned 0.5 150 3.5 if entity @e[type=minecraft:interaction,name="Ground Cannon",distance=..1,limit=1]
+cmd execute if entity @e[type=minecraft:interaction,name="Ground Cannon",x=0.5,y=150,z=3.5,distance=..1,limit=1]
 expect ^Test passed
 client look_at {"pos":[0.5,150.4,3.5]}
 client-step 12 use {"ticks":1}

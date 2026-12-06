@@ -1362,12 +1362,7 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
         .atan2(f64::from(site.z - yard.z))
         .to_degrees() as f32;
     ship.yaw = yaw;
-    let width = ship
-        .geometry
-        .as_ref()
-        .map_or(profile(ship.kind)?.width, |geometry| {
-            geometry.carrier_width as f32
-        });
+    let width = ship.physical_carrier_width() as f32;
     let data = serde_json::to_vec(&ship).ok()?;
     let replacement = job_image(fields, None)?;
     let position = [
@@ -1384,7 +1379,7 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
             uuid: build.uuid,
             position,
             width,
-            height: 1.5,
+            height: crate::boat_physics::HEIGHT as f32,
             physics: false,
             data: &data,
         },

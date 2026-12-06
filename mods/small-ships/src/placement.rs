@@ -1,8 +1,5 @@
 //! Loaded solid/fluid placement and waterline support for non-vanilla actors.
-use crate::{
-    API, LIVE,
-    ship::{Ship, profile},
-};
+use crate::{API, LIVE, boat_physics::HEIGHT, ship::Ship};
 use moddedmc_api::{Pos, abi::CollisionBox, content::World, entities::Entity};
 
 // Parameter of the first intersection along a finite segment. Collision shapes
@@ -149,16 +146,6 @@ fn pick_radius(
 
 fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3], radius: f64) -> bool {
     (0..3).all(|i| eye[i] >= min[i] - radius && eye[i] < max[i] + radius)
-}
-
-fn body(ship: &Ship, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
-    let pr = profile(ship.kind)?;
-    let x = f64::from(pr.width) * 0.5;
-    let z = f64::from(pr.length) * 0.5;
-    Some(CollisionBox {
-        min: [p[0] - x, p[1] + below, p[2] - z],
-        max: [p[0] + x, p[1] + above, p[2] + z],
-    })
 }
 
 fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
@@ -390,19 +377,23 @@ pub(crate) fn placement_clear(
     placer: i32,
 ) -> Option<bool> {
     let api = API.get()?;
-    let bounds = body(ship, p, 0.0001, 1.5)?;
-    if !clear_parts(world, ship, p, None, &[])? {
+    // ShipItem.java checks the native carrier before spawning the multipart hull.
+    let bounds = immersion_bounds(ship.physical_carrier_width(), p, 0.0001, HEIGHT);
+    if api
+        .volumes
+        .inspect(world, bounds.min, bounds.max, 0., &[])?
+        .blocked
+    {
         return Some(false);
     }
     if nearby_vessels(world, p, [0.; 3], placer)
         .iter()
-        .any(|v| touches(ship, p, v))
+        .any(|v| v.boxes.iter().any(|part| overlaps(bounds, *part)))
     {
         return Some(false);
     }
-    for bounds in parts(ship, p).chain(std::iter::once(bounds)) {
-        if !api
-            .contacts
+    Some(
+        api.contacts
             .entities(
                 world,
                 moddedmc_api::abi::RotatedBox {
@@ -411,12 +402,8 @@ pub(crate) fn placement_clear(
                 },
                 placer,
             )?
-            .is_empty()
-        {
-            return Some(false);
-        }
-    }
-    Some(true)
+            .is_empty(),
+    )
 }
 
 // ModEntityTypesImpl.java:69-108 registers an axis-aligned carrier separate

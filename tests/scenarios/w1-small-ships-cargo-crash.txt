@@ -43,7 +43,7 @@ await 15 \[bot\] expect entity ok
 bot expect slot 36 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 36 air 0
 cmd summon minecraft:pig 1025.5 300 1024.3 {NoAI:1b,PersistenceRequired:1b,Tags:["cargo_rider"]}
-await-cmd 15 ^Test passed$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
 cmd tp captain 1025.5 300.1 1023.5
 await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
 cmd item replace entity captain hotbar.0 with minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 7
@@ -54,7 +54,7 @@ start-crash host_before_transfer_commit
 botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
-await-cmd 15 ^Test passed$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
@@ -71,7 +71,7 @@ start-crash host_after_transfer_commit
 botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
-await-cmd 15 ^Test passed$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main
@@ -91,7 +91,7 @@ start
 botstart captain
 await 15 \[bot\] joined as captain
 await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024
-await-cmd 15 ^Test passed$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute as @e[type=minecraft:pig,tag=cargo_rider,limit=1] on vehicle if entity @s[type=minecraft:interaction]
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 299.99 1024.3 main

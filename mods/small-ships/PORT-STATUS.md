@@ -27,8 +27,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   and vessel-to-vessel ramming, NPC steering inputs, fence mooring and
   leash recovery.
   Kit placement now clips the five-block eye ray against actual loaded
-  fluid shapes and solid colliders, including dry sites, and rejects
-  overlapping native entity bodies. The eye-ray veto now follows the
+  fluid shapes and solid colliders, including dry sites. Placement tests the
+  released carrier against terrain and overlapping native bodies. The hull
+  and mast parts apply once the ship spawns. The eye-ray veto follows the
   upstream eye-containment test using native pickable, non-spectator entities,
   including nonliving entities. Placement inflates pickable projectile
   bodies by one block, using the merged redirectable projectile tag and

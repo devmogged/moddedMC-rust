@@ -54,7 +54,7 @@ stop
 start
 botstart captain
 await 15 \[bot\] joined as captain
-await-cmd 45 ^Test passed$ && execute positioned 1024 300 1020 if entity @e[type=minecraft:interaction,name=Longship,distance=..24,limit=1]
+await-cmd 90 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,name=Longship,x=1024.5,y=300,z=1020.5,distance=..24,limit=1]
 await-cmd 15 No items were found on player captain && clear captain smallships:fine_grain_powder 0
 bot quit
 stop

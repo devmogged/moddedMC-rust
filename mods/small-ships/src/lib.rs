@@ -541,9 +541,6 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
     let Some(ship) = Ship::new(wood, kind, view.yaw) else {
         return false;
     };
-    let Some(pr) = profile(kind) else {
-        return false;
-    };
     let p = point;
     if placement::placement_clear(world, &ship, p, player.id()) != Some(true) {
         return false;
@@ -557,8 +554,8 @@ fn launch(world: World<'_>, player: Entity<'_>, item: &str, point: [f64; 3]) -> 
         &Spawn {
             uuid: rand::random::<u128>().to_be_bytes(),
             position: p,
-            width: pr.width,
-            height: 1.5,
+            width: ship.physical_carrier_width() as f32,
+            height: boat_physics::HEIGHT as f32,
             physics: false,
             data: &data,
         },

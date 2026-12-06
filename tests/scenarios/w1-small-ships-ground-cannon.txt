@@ -20,7 +20,7 @@ cmd item replace entity captain hotbar.0 with smallships:cannon 1
 await 15 Replaced a slot on captain with
 bot hotbar 0
 bot use 1025 299 1023 up
-await-cmd 15 ^Test passed$ && execute positioned 1025.5 300 1023.5 if entity @e[type=minecraft:interaction,name="Ground Cannon",distance=..1,limit=1]
+await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,name="Ground Cannon",x=1025.5,y=300,z=1023.5,distance=..1,limit=1]
 await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
 cmd item replace entity captain hotbar.0 with minecraft:diamond 3
 await 15 Replaced a slot on captain with
@@ -40,7 +40,7 @@ stop
 start
 botstart captain
 await 15 \[bot\] joined as captain
-await-cmd 20 ^Test passed$ && execute positioned 1025.5 300 1023.5 if entity @e[type=minecraft:interaction,name="Ground Cannon",distance=..1,limit=1]
+await-cmd 20 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,name="Ground Cannon",x=1025.5,y=300,z=1023.5,distance=..1,limit=1]
 bot input sneak
 wait 1
 bot use-entity interaction 1025.5 300 1023.5 main

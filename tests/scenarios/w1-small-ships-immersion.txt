@@ -38,10 +38,10 @@ bot look 0 35
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
 # In one-block-deep source water, equilibrium is below the fluid surface.
-await-cmd 25 ^Test passed$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=299.08,z=1024.3,distance=..0.55,limit=1]
+await-cmd 25 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=299.08,z=1024.3,distance=..0.55,limit=1]
 # Remove the water without moving the surrounding floor. The dry hull settles on it.
 cmd fill 1016 299 1016 1035 299 1035 minecraft:air
 await 30 Successfully filled 400 block
-await-cmd 25 ^Test passed$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=299,z=1024.3,distance=..0.25,limit=1]
+await-cmd 25 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=299,z=1024.3,distance=..0.25,limit=1]
 bot quit
 stop
