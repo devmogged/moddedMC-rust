@@ -464,6 +464,13 @@ The SDK checks the named interface and both limits through
 data and 64 KiB of encoded NBT. The current host supports 128 KiB and 160 KiB,
 respectively.
 
+`Features::require_pool_placement` checks for filtered templates.
+`Features::add_filtered_pool_template` behaves like the ordinary registration
+and supplies a callback for each candidate that fits. The callback receives the
+transformed template origin and registration tag on a generation thread.
+Return false to skip that piece. Keep the callback thread-safe and use one
+callback per mod, dispatching on the tag.
+
 ## Packaging
 
 A `.mmc` is a zip with
