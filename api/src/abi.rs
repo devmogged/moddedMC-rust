@@ -4631,6 +4631,7 @@ pub struct GroundContainerInsertV1 {
     pub custom: unsafe extern "C" fn(WorldRef, Pos, u8, u32, EntityRef, Str, u32) -> bool,
 }
 
+/// Atomic ground item debit and credit to one owned block entity.
 #[repr(C)]
 pub struct GroundContainerInsertV1BlockEntity {
     pub base: GroundContainerInsertV1,
