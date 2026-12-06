@@ -1016,7 +1016,7 @@ unsafe extern "C" fn current_machine_choices(player: PlayerRef, limit: u16, out:
     let Some(player) = (unsafe { crate::native::player(player) }) else {
         return 0;
     };
-    if let Some(choices) = selection::other_machine_choices(player, limit, out) {
+    if let Some(choices) = selection::other_machine_choices(player, limit, &out) {
         return choices;
     }
     let Some(container) = opened_machine(player) else {

@@ -45,7 +45,7 @@ const fn cooking_serializer(kind: &CookingRecipeKind) -> &'static str {
 fn emit_machine_results(
     recipes: impl IntoIterator<Item = (ItemStack, String, &'static str)>,
     limit: u16,
-    out: Sink,
+    out: &Sink,
 ) -> u16 {
     let mut count = 0;
     for (stack, id, serializer) in recipes {
@@ -71,7 +71,7 @@ fn emit_machine_results(
 pub(super) fn other_machine_choices(
     player: &pumpkin_core::entity::player::Player,
     limit: u16,
-    out: Sink,
+    out: &Sink,
 ) -> Option<u16> {
     let handle = crate::lock(&player.current_screen_handler).clone();
     let screen = crate::lock(&handle);
