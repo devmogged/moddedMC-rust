@@ -335,11 +335,14 @@ pub fn open(
     {
         return false;
     }
-    let title = name.and_then(|json| runtime.apis.text.resolve(json));
-    let title = moddedmc_api::inventory_menu::layout_title(
-        "siegeweapons:cart",
-        title.as_deref().unwrap_or("Small Horse Cart"),
-    );
+    let name = name.and_then(|json| runtime.apis.text.resolve(json));
+    let title = name.as_deref().unwrap_or("Small Horse Cart");
+    let title = if cfg!(feature = "release-assets") {
+        // The upstream horse cart uses the vanilla six-row chest artwork.
+        title.to_owned()
+    } else {
+        moddedmc_api::inventory_menu::layout_title("siegeweapons:cart", title)
+    };
     runtime.apis.cart_menus.open(
         player,
         runtime.cart_menu,

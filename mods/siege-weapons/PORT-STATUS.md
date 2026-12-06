@@ -47,7 +47,8 @@ scripts/pack-mod.ps1 -Crate siege-weapons -AssetPack target/siege-weapons-assets
 ```
 
 The feature selects the release siege table model for the block and its
-inventory item. The other original item models use the Forge
+inventory item. It also uses the six-row vanilla chest screen used by the
+release horse cart. The other original item models use the Forge
 `builtin/entity` renderer. The 26.3 companion still draws its own vehicle
 and ammunition models and workshop layout. For audio and subtitle
 translations alone, omit `--client-art` and the Cargo feature. Keep the
