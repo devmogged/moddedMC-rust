@@ -11,7 +11,7 @@ use moddedmc_api::{
     content::{Content, EntitySnapshot, World},
     services::{
         self, Services,
-        create_fluid_tanks::{NAME, Table, VERSION},
+        create_fluid_tanks::{FluidFilter, NAME, Table, VERSION},
     },
 };
 
@@ -78,10 +78,51 @@ type Tag = HashMap<String, Value>;
 static HOST: OnceLock<Services> = OnceLock::new();
 static DECLARED: Mutex<Option<HashMap<String, Spec>>> = Mutex::new(None);
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
+static DECLARED_MULTIBLOCKS: Mutex<Vec<(String, FluidFilter)>> = Mutex::new(Vec::new());
+static MULTIBLOCKS: OnceLock<HashMap<String, FluidFilter>> = OnceLock::new();
 static TABLE: Table = Table {
     size: std::mem::size_of::<Table>(),
     declare_state,
+    declare_multiblock,
 };
+
+unsafe extern "C" fn declare_multiblock(id: abi::Str, accepts: FluidFilter) -> bool {
+    catch_unwind(|| {
+        if id.ptr.is_null() || !(3..=256).contains(&id.len) {
+            return false;
+        }
+        // SAFETY: the add-on borrows the identifier for this call.
+        let id = unsafe { id.str() };
+        let Some((namespace, path)) = id.split_once(':') else {
+            return false;
+        };
+        if namespace.is_empty()
+            || path.is_empty()
+            || namespace == "create"
+            || namespace == "minecraft"
+        {
+            return false;
+        }
+        let mut declared = DECLARED_MULTIBLOCKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if MULTIBLOCKS.get().is_some() || declared.iter().any(|(other, _)| other == id) {
+            return false;
+        }
+        declared.push((id.to_owned(), accepts));
+        true
+    })
+    .unwrap_or(false)
+}
+
+pub(super) fn multiblocks() -> &'static HashMap<String, FluidFilter> {
+    MULTIBLOCKS.get_or_init(|| {
+        let mut declared = DECLARED_MULTIBLOCKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *declared).into_iter().collect()
+    })
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = HOST.set(services::require_host()?);

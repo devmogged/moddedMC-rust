@@ -1,0 +1,41 @@
+# Survival placement forms a separate fuel controller and saves accepted fuel.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+await 20 registered content block railways:fuel_tank \(24 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1023.5 101 1022.5 0 20
+await 10 \[bot\] teleported
+cmd fill 1016 100 1016 1030 109 1030 minecraft:air
+cmd fill 1023 99 1024 1024 99 1024 minecraft:stone
+cmd item replace entity tester weapon.mainhand with railways:fuel_tank 2
+wait 0.5
+bot use 1023 99 1024 up
+wait 0.5
+bot use 1023 100 1024 up
+await-cmd 12 railways:fuel_tank.*Tank\(empty 0/16000 mB\) && fluidpipe 1023 101 1024
+cmd setblock 1024 100 1024 create:fluid_tank
+await-cmd 8 create:fluid_tank.*Tank\(empty 0/8000 mB\) && fluidpipe 1024 100 1024
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot use 1023 100 1024
+await-cmd 8 railways:fuel_tank.*Tank\(empty 0/16000 mB\) && fluidpipe 1023 100 1024
+cmd item replace entity tester weapon.mainhand with minecraft:lava_bucket
+wait 0.5
+bot use 1023 100 1024
+await-cmd 8 railways:fuel_tank.*Tank\(minecraft:lava 1000/16000 mB\) && fluidpipe 1023 101 1024
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 railways:fuel_tank.*Tank\(minecraft:lava 1000/16000 mB\) && fluidpipe 1023 101 1024
+cmd setblock 1023 101 1024 minecraft:air
+await-cmd 12 railways:fuel_tank.*Tank\(minecraft:lava 1000/8000 mB\) && fluidpipe 1023 100 1024
+await-cmd 8 create:fluid_tank.*Tank\(empty 0/8000 mB\) && fluidpipe 1024 100 1024
+reject (?i)panicked|trapped|failed to register|invalid tank split|\[bot\] error
+bot quit
+stop

@@ -1,9 +1,7 @@
 //! A semaphore follows the first Train Signal reached along its pole.
 use std::{
     collections::HashMap,
-    fs,
-    io::Read,
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{Mutex, OnceLock},
 };
 
 use moddedmc_api::{
@@ -16,7 +14,10 @@ use moddedmc_api::{
 };
 use serde::Deserialize;
 
-use super::hardware::{property, state_at};
+use super::{
+    hardware::{property, state_at},
+    server_config::CONFIG,
+};
 
 pub(super) const ID: &str = "railways:semaphore";
 const SIGNAL: &str = "create:track_signal";
@@ -38,45 +39,6 @@ const MODELS: [&str; 11] = [
     "yellow_lamp",
     "white_lamp",
 ];
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct ServerConfig {
-    semaphores: Config,
-}
-
-#[derive(Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Config {
-    simplified_placement: bool,
-    flip_yellow_order: bool,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            simplified_placement: true,
-            flip_yellow_order: false,
-        }
-    }
-}
-
-static CONFIG: LazyLock<Config> = LazyLock::new(|| {
-    let Ok(file) = fs::File::open("config/railways-server.toml") else {
-        return Config::default();
-    };
-    let mut text = String::new();
-    if file.take(64 * 1024).read_to_string(&mut text).is_err() {
-        return Config::default();
-    }
-    match toml::from_str::<ServerConfig>(&text) {
-        Ok(config) => config.semaphores,
-        Err(error) => {
-            moddedmc_api::warn(&format!("Could not load railways-server.toml: {error}"));
-            Config::default()
-        }
-    }
-});
 
 #[derive(Clone, Copy)]
 struct Mount {
@@ -249,7 +211,7 @@ pub(super) fn place(args: &Placement<'_>, content: Content) -> Option<u32> {
         facing,
         flipped: sideways < 0.0,
         full: false,
-        upside_down: !CONFIG.simplified_placement && args.face == 1,
+        upside_down: !CONFIG.semaphores.simplified_placement && args.face == 1,
     }
     .state(content)
 }
@@ -333,7 +295,7 @@ impl Semaphore {
                     tags,
                     position,
                     direction,
-                    !mount.upside_down || !CONFIG.flip_yellow_order,
+                    !mount.upside_down || !CONFIG.semaphores.flip_yellow_order,
                     cached_directions,
                 );
                 if self.connection.is_some() {
@@ -507,7 +469,7 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let hit = [2, 5, 3, 4].iter().position(|&face| face == context.face);
     match hit {
         Some(hit) if hit == mount.facing => mount.flipped = !mount.flipped,
-        Some(hit) if (hit + 2) % 4 == mount.facing && CONFIG.simplified_placement => {
+        Some(hit) if (hit + 2) % 4 == mount.facing && CONFIG.semaphores.simplified_placement => {
             mount.upside_down = !mount.upside_down;
         }
         Some(hit) => mount.facing = hit,

@@ -3204,6 +3204,14 @@ the entity state, incarnation and saved preimage and preserves other owner field
 This is a single-tank storage contract, not a general item-fluid capability or
 multi-tank callback interface.
 
+The appended declare_multiblock registers a separate vertical tank family
+with the standard bottom/shape/top state schema and controller NBT. The
+add-on registers every state and uses the block ID for its entity type.
+Create calls the process-lifetime fluid filter before incoming transfers.
+Families form and split independently, with the existing pipe and mounted
+tank storage. Changing the filter preserves fluid already stored.
+
+
 ### Create kinetics v1
 
 The SDK table `moddedmc_api::services::create_kinetics` is provided by Create.

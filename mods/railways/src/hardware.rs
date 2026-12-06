@@ -167,7 +167,9 @@ pub(super) fn register(
                 &Block {
                     id: block.id,
                     display_name: block.name,
-                    entity: if block.id == super::copycat::ID || block.kind == Kind::Bogey {
+                    entity: if matches!(block.id, super::copycat::ID | super::fuel::TANK)
+                        || block.kind == Kind::Bogey
+                    {
                         block.id
                     } else {
                         super::smokestacks::entity_type(block.id)

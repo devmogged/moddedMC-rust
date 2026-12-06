@@ -21,6 +21,10 @@ pub struct TankInventory {
     max_height: u16,
     millibuckets_per_block: u32,
     creative: bool,
+    addon: Option<(
+        &'static str,
+        moddedmc_api::services::create_fluid_tanks::FluidFilter,
+    )>,
     fluid: Option<FluidStack>,
     window: bool,
 }
@@ -58,6 +62,7 @@ impl TankInventory {
             max_height,
             millibuckets_per_block,
             creative: false,
+            addon: None,
             fluid: None,
             window: true,
         })
@@ -66,6 +71,25 @@ impl TankInventory {
     pub(super) fn creative(mut self, creative: bool) -> Self {
         self.creative = creative;
         self
+    }
+
+    pub(super) fn addon(
+        mut self,
+        id: &'static str,
+        filter: moddedmc_api::services::create_fluid_tanks::FluidFilter,
+    ) -> Self {
+        self.addon = Some((id, filter));
+        self
+    }
+
+    pub(super) fn family(&self) -> &'static str {
+        if let Some((id, _)) = self.addon {
+            id
+        } else if self.creative {
+            super::tank_runtime::CREATIVE_ID
+        } else {
+            super::tank_runtime::ID
+        }
     }
 
     pub(crate) fn is_creative(&self) -> bool {
@@ -102,6 +126,33 @@ impl TankInventory {
             * u32::from(self.width)
             * u32::from(self.height)
             * self.millibuckets_per_block
+    }
+
+    pub(super) fn fill_stored(&mut self, offered: &FluidStack, simulate: bool) -> u32 {
+        if self.creative {
+            return offered.amount;
+        }
+        if offered.is_empty()
+            || self
+                .fluid
+                .as_ref()
+                .is_some_and(|existing| !existing.same_fluid_same_components(offered))
+        {
+            return 0;
+        }
+        let accepted = offered
+            .amount
+            .min(self.capacity().saturating_sub(self.amount()));
+        if !simulate && accepted != 0 {
+            if let Some(stored) = &mut self.fluid {
+                stored.amount += accepted;
+            } else {
+                let mut stored = offered.clone();
+                stored.amount = accepted;
+                self.fluid = Some(stored);
+            }
+        }
+        accepted
     }
 
     pub fn amount(&self) -> u32 {
@@ -265,30 +316,14 @@ impl FluidHandler for TankInventory {
     }
 
     fn fill(&mut self, offered: &FluidStack, simulate: bool) -> u32 {
-        if self.creative {
-            return offered.amount;
-        }
-        if offered.is_empty()
-            || self
-                .fluid
-                .as_ref()
-                .is_some_and(|existing| !existing.same_fluid_same_components(offered))
+        // SAFETY: declaration guarantees a process-lifetime callback borrowing a fluid ID.
+        if self
+            .addon
+            .is_some_and(|(_, filter)| unsafe { !filter(offered.id.as_str().into()) })
         {
             return 0;
         }
-        let accepted = offered
-            .amount
-            .min(self.capacity().saturating_sub(self.amount()));
-        if !simulate && accepted != 0 {
-            if let Some(stored) = &mut self.fluid {
-                stored.amount += accepted;
-            } else {
-                let mut stored = offered.clone();
-                stored.amount = accepted;
-                self.fluid = Some(stored);
-            }
-        }
-        accepted
+        self.fill_stored(offered, simulate)
     }
 
     fn drain(&mut self, request: &FluidStack, simulate: bool) -> Option<FluidStack> {
@@ -326,6 +361,32 @@ mod tests {
     use crate::fluids::network::transfer_tick;
     use fastnbt::Value;
     use std::collections::HashMap;
+
+    #[test]
+    fn rejecting_new_fluid_does_not_discard_stored_contents_during_a_split() {
+        unsafe extern "C" fn reject(_fluid: moddedmc_api::abi::Str) -> bool {
+            false
+        }
+        let fluid = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 1000,
+            components: None,
+        };
+        let mut tank = TankInventory::new(8000, 32)
+            .unwrap()
+            .addon("fixture:tank", reject);
+        assert_eq!(tank.fill(&fluid, false), 0);
+        let mut saved = TankInventory::new(8000, 32).unwrap();
+        assert_eq!(saved.fill(&fluid, false), 1000);
+        tank.read_controller_nbt(&saved.write_controller_nbt())
+            .unwrap();
+        let moved = tank.drain_any(1000, false).unwrap();
+        let mut survivor = TankInventory::new(8000, 32)
+            .unwrap()
+            .addon("fixture:tank", reject);
+        assert_eq!(survivor.fill_stored(&moved, false), 1000);
+        assert_eq!(survivor.fluid(), Some(&fluid));
+    }
 
     fn water(amount: u32) -> FluidStack {
         FluidStack {
