@@ -128,7 +128,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
             DEFAULT_FILE.to_owned()
         }
     };
-    let chance = crate::config::general().equip_chance;
+    // GeneralConfig.java stores a float. MobEquipment widens it before slot rolls.
+    let chance = f64::from(crate::config::general().equip_chance);
     let mut pools = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -272,6 +273,24 @@ mod tests {
         assert_eq!(slots[4], [vec![1], vec![1], vec![2]]);
         assert_eq!(roll_bound(slots[4].len(), pool.chance), 3);
         assert_eq!(pool.resolve_slots(|_| panic!("registry is frozen")), slots);
+    }
+
+    #[test]
+    fn default_mob_chance_uses_release_float_precision() {
+        let general = crate::config::General::parse("equipChance=0.1");
+        let default_chance = f64::from(general.equip_chance);
+        let default = Pool::parse(
+            "minecraft:zombie * * | | | | | minecraft:bow |",
+            default_chance,
+        )
+        .unwrap();
+        let explicit = Pool::parse(
+            "minecraft:zombie * 0.1 | | | | | minecraft:bow |",
+            default_chance,
+        )
+        .unwrap();
+        assert_eq!(roll_bound(default.slots[4].len(), default.chance), 9);
+        assert_eq!(roll_bound(explicit.slots[4].len(), explicit.chance), 10);
     }
 
     #[test]
