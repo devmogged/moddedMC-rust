@@ -1,0 +1,22 @@
+# The client resolves the connector from two release wood variants.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:cherry_storage_connector[opaque=true]
+cmd setblock 1 149 0 sophisticatedstorage:bamboo_storage_connector[opaque=true]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":19}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/cherry_storage_connector"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/bamboo_storage_connector"}
+client screenshot {"name":"storage-connector-woods"}
+client assert_no_render_errors
+stop
