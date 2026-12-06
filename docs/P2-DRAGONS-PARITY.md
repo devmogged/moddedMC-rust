@@ -1260,7 +1260,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    A [solitary Nulljaw](../tests/scenarios/w1-sd-nulljaw-wander.txt) floated, moved from its
    spawn without a pack and approached a player holding chorus fruit in the offhand.
    Volitans combat takeoff tries a body-clear forward lane before the vertical fallback,
-   holding position when both lanes are blocked.
+   holding position when both lanes are blocked. Volitans melee uses the
+   target body's three-dimensional center. Aerial poison orb and roar begin
+   their own approach on admission and retain their released speed and bob.
    Species-specific flight and breach eligibility, approach and recovery transitions,
    owner and pack landing selection, goal arbitration and tactical attack spacing remain open.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for
@@ -1298,7 +1300,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Recruited Ivy also placed water during a fall, cleared the water afterward and retained full health.
    The [species scenario](../tests/scenarios/p2-species-details.txt) confirmed that a controlling
    player advances Nulljaw's hunger counter twice as fast as an empty seat.
-   Check the inventory binding, chest insertion, attachment changes and screen art in the companion.
+   The [rider cargo client fixture](../tests/client/pack/saints-dragons-rider-cargo.txt)
+   covers the inventory binding, chest removal and both screen states. Runtime validation is pending.
 6. **Ivy combat and venom** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Native ammunition and friendly-hit ordering are implemented. The
    [venom and friendly attacks scenario](../tests/scenarios/p21-ivy-final.txt) passed
@@ -1394,7 +1397,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     confirmed the new trade on the same merchant while retaining the released meal offer and excluding
     the trade with an unknown enchantment.
 14. **Diagnostics and fallback models** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199), [#1936](https://github.com/devmogged/moddedMC-rust/issues/1936)).
-    The companion has the brain, path, vision and ability overlays. Validate tracking and teardown in game.
+    Brain, path and vision snapshots expire individually after 40 ticks without
+    an update. Changing worlds clears the snapshots and boxes while keeping
+    the local ability-box toggle. Validate tracking and teardown in game.
     The asset-free Crucible and Nucleus use the existing 26.3 blast furnace and obsidian block models.
     Both model paths were verified in the vanilla client JAR. In the
     [strict client fixture](../tests/client/pack/saints-dragons-fallback-models.txt),
