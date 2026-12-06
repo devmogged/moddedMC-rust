@@ -40,10 +40,22 @@ pub(crate) fn recipes() -> impl Iterator<Item = String> {
             "sophisticatedstorage:oak_chest_from_vanilla_chest".into(),
             "sophisticatedstorage:spruce_barrel_from_vanilla_barrel".into(),
         ])
+        .chain(TYPES.iter().copied().chain(["generic"]).flat_map(|wood| {
+            [1, 2, 3, 4].map(|size| format!("sophisticatedstorage:{wood}_limited_barrel_{size}"))
+        }))
 }
 
 pub(crate) fn recipe_wood(recipe: &Finish<'_>) -> Option<&'static str> {
     let recipe_name = recipe.recipe.strip_prefix("sophisticatedstorage:")?;
+    if let Some((wood, size)) = recipe_name.split_once("_limited_barrel_")
+        && matches!(size, "1" | "2" | "3" | "4")
+    {
+        return if wood == "generic" && is_generic(recipe) {
+            Some("spruce")
+        } else {
+            TYPES.iter().copied().find(|known| *known == wood)
+        };
+    }
     match recipe_name {
         "spruce_barrel_from_vanilla_barrel" => Some("spruce"),
         "oak_chest_from_vanilla_chest" => Some("oak"),

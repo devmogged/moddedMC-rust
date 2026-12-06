@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PPP",
+    "SLS",
+    "PPP"
+  ],
+  "key": {
+    "L": "minecraft:lever",
+    "P": "minecraft:bamboo_planks",
+    "S": "minecraft:bamboo_slab"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_barrel_2",
+    "count": 1
+  }
+}

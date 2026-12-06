@@ -140,27 +140,75 @@ impl Inventory {
     }
 
     pub(crate) fn take_one(&mut self, index: usize, expected: Option<&[u8]>) -> Option<Vec<u8>> {
+        self.take(index, 1, expected)
+    }
+
+    pub(crate) fn take(
+        &mut self,
+        index: usize,
+        amount: u32,
+        expected: Option<&[u8]>,
+    ) -> Option<Vec<u8>> {
         let slot = self.slots.get_mut(index)?;
         let mut stack = slot.clone()?;
-        let Some(Value::Int(count)) = stack.insert("count".into(), Value::Int(1)) else {
+        let Some(Value::Int(count)) = stack.get("count") else {
             return None;
         };
-        if count < 1 {
+        let count = *count;
+        let amount = i32::try_from(amount).ok()?.min(count);
+        if amount < 1 {
             return None;
         }
+        stack.insert("count".into(), Value::Int(amount));
         let item = fastnbt::to_bytes(&stack).ok()?;
         if let Some(expected) = expected {
             if decode_stack(expected)? != stack {
                 return None;
             }
-            *slot = if count == 1 {
+            *slot = if count == amount {
                 None
             } else {
-                stack.insert("count".into(), Value::Int(count - 1));
+                stack.insert("count".into(), Value::Int(count - amount));
                 Some(stack)
             };
         }
         Some(item)
+    }
+
+    pub(crate) fn insert_slot(
+        &mut self,
+        index: usize,
+        bytes: &[u8],
+        limit: u32,
+        existing_only: bool,
+    ) -> Option<i32> {
+        let slot = self.slots.get_mut(index)?;
+        let mut item = decode_stack(bytes)?;
+        let Value::Int(count) = *item.get("count")? else {
+            return None;
+        };
+        let limit = i32::try_from(limit).ok()?;
+        let occupied = if let Some(stored) = slot {
+            let Value::Int(occupied) = *stored.get("count")? else {
+                return None;
+            };
+            item.insert("count".into(), Value::Int(occupied));
+            if *stored != item {
+                return None;
+            }
+            occupied
+        } else if existing_only {
+            return None;
+        } else {
+            0
+        };
+        if count < 1 || !(0..limit).contains(&occupied) {
+            return None;
+        }
+        let moved = count.min(limit - occupied);
+        item.insert("count".into(), Value::Int(occupied + moved));
+        *slot = Some(item);
+        Some(count - moved)
     }
 
     pub(crate) fn occupied(&self) -> impl Iterator<Item = u32> {
@@ -168,6 +216,43 @@ impl Inventory {
             .iter()
             .enumerate()
             .filter_map(|(index, slot)| slot.as_ref().map(|_| index as u32))
+    }
+
+    pub(crate) fn batches(&self) -> impl Iterator<Item = (u32, Vec<u8>)> {
+        self.slots.iter().flatten().filter_map(item_batch)
+    }
+
+    pub(crate) fn preview(&self, slot: usize) -> Option<(u32, Vec<u8>)> {
+        item_batch(self.slots.get(slot)?.as_ref()?)
+    }
+
+    pub(crate) fn entity_data(&self) -> &Compound {
+        &self.entity
+    }
+}
+
+fn item_batch(stack: &Compound) -> Option<(u32, Vec<u8>)> {
+    let Value::Int(count) = *stack.get("count")? else {
+        return None;
+    };
+    let count = u32::try_from(count).ok().filter(|count| *count > 0)?;
+    let mut template = stack.clone();
+    template.insert("count".into(), Value::Int(1));
+    Some((count, fastnbt::to_bytes(&template).ok()?))
+}
+
+pub(crate) fn stack_limit(multiplier: u32, template: &[u8], native: u32) -> u32 {
+    if multiplier == 1 {
+        return native;
+    }
+    let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
+        matches!(item.get("id"), Some(Value::String(id))
+            if id == "minecraft:bundle" || (id.starts_with("minecraft:") && id.ends_with("shulker_box")))
+    });
+    if unstackable {
+        native
+    } else {
+        native.saturating_mul(multiplier)
     }
 }
 

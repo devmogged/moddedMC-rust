@@ -1,0 +1,59 @@
+# Place a two-slot limited barrel and move two native stacks into one visible slot.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:limited_barrel_2[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}]
+client hotbar_select {"slot":4}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no,wood=spruce]
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_barrel"}
+client camera {"pos":[-2.5,149,0.5],"yaw":-90,"pitch":28}
+client look_at {"pos":[0.01,149.5,0.5]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 64
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond 36
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel II"}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client-step 12 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:100}]}
+expect Test passed
+client screenshot {"name":"storage-limited-barrel"}
+client close_screen
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot 4
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,149.25,0.01]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:1b,id:"minecraft:gold_ingot",count:4}]}
+expect Test passed
+client-step 10 attack {"ticks":1}
+cmd execute if data block 0 149 0 {Items:[{Slot:1b,id:"minecraft:gold_ingot",count:3}]}
+expect Test passed
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.4 with minecraft:red_dye 2
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {slotColors:{"1":"red"}}
+expect Test passed
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:red_dye",count:1}]
+expect Test passed
+client camera {"pos":[0.5,149,-2.3],"yaw":0,"pitch":26}
+client-step 12 wait_ticks {"ticks":8}
+client screenshot {"name":"storage-limited-barrel-face"}
+client assert_no_render_errors
+stop
