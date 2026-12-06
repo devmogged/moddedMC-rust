@@ -177,7 +177,85 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     random_ground_position,
     attack_equipped,
     clear_retaliation,
+    remember_attacker,
+    set_sprinting,
+    sample_land_pos,
 };
+
+unsafe extern "C" fn sample_land_pos(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    away_from: Vec3,
+    away: bool,
+    output: *mut Vec3,
+) -> bool {
+    use pumpkin_core::entity::ai::util::land_random_pos;
+    if !(1..=64).contains(&horizontal)
+        || !(0..=32).contains(&vertical)
+        || output.is_null()
+        || !away_from.0.into_iter().all(f64::is_finite)
+    {
+        return false;
+    }
+    // SAFETY: the mob is borrowed for this synchronous call.
+    let Some(mob) = (unsafe { mob(raw) }) else {
+        return false;
+    };
+    let [x, y, z] = away_from.0;
+    let position = if away {
+        land_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
+    } else {
+        land_random_pos::get_pos(mob, horizontal, vertical)
+    };
+    let Some(position) = position else {
+        return false;
+    };
+    // SAFETY: the caller provides storage for the output vector.
+    unsafe { output.write(Vec3([position.x, position.y, position.z])) };
+    true
+}
+
+unsafe extern "C" fn remember_attacker(raw: EntityRef, attacker: i32) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) =
+        (unsafe { entity(raw) }).filter(|base| crate::mobs::registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    if attacker == -1 {
+        living.set_last_hurt_by_mob(None);
+        return true;
+    }
+    let Some(target) = base.get_entity().world.load().get_entity_by_id(attacker) else {
+        return false;
+    };
+    if attacker == base.get_entity().entity_id
+        || !target.get_entity().is_alive()
+        || target.get_living_entity().is_none()
+    {
+        return false;
+    }
+    living.set_last_hurt_by_mob(Some(target.as_ref()));
+    true
+}
+
+unsafe extern "C" fn set_sprinting(raw: EntityRef, sprinting: bool) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if base.get_entity().is_sprinting() != sprinting {
+        if crate::mobs::registered_kind(base).is_none() {
+            return false;
+        }
+        base.set_sprinting(sprinting);
+    }
+    true
+}
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     size: size_of::<abi::MobGoalControlV1>(),

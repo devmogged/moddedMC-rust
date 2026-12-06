@@ -134,6 +134,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEMS).cast()
         }
+        (abi::MINING_OVERFLOW, 1) => ptr::from_ref(&crate::content::MINING_OVERFLOW).cast(),
         (abi::ITEM_DEFAULTS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEM_DEFAULTS).cast()
@@ -270,6 +271,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LOADED_CELL_REPLACE, 1) => ptr::from_ref(&crate::loaded_volume::CELL_REPLACE).cast(),
         (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
+        (abi::REMOTE_VIEW, 1) => ptr::from_ref(&crate::remote_view::REMOTE_VIEW).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
@@ -404,6 +406,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::mobs::ENTITY_CONTAINER_MOB_EXTRACT).cast()
         }
         (abi::VILLAGER_REPUTATION, 1) => ptr::from_ref(&crate::mobs::VILLAGER_REPUTATION).cast(),
+        (abi::MERCHANT_OFFERS, 1) => ptr::from_ref(&crate::mobs::MERCHANT_OFFERS).cast(),
         (abi::CONTAINER_ARCHIVE_INSERT, 1) => {
             ptr::from_ref(&crate::containers::ARCHIVE_INSERT).cast()
         }

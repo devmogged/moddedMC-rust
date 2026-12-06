@@ -14,11 +14,14 @@ bot hotbar 0
 wait 1
 bot use 1025 184 1027 up
 await 20 \[bot\] boss bar add: .*Void Worm
+await 5 \[bot\] boss bar flags: 1
 cmd tag @e[type=minecraft:phantom,nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}},limit=1] add void_worm_title_probe
 cmd data merge entity @e[tag=void_worm_title_probe,limit=1] {CustomName:"Named Worm"}
 await 15 \[bot\] boss bar title: .*Named Worm
 cmd data remove entity @e[tag=void_worm_title_probe,limit=1] CustomName
 await 15 \[bot\] boss bar title: .*Void Worm
+cmd tp tester 4096 185 4096
+await 20 \[bot\] boss bar remove
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

@@ -7,9 +7,157 @@ use super::{
 use moddedmc_api::{
     Pos, containers,
     content::{self, World},
-    entities::Entity,
+    entities::{self, Entity},
     mob_ai, mobs, stacks,
 };
+
+const MERCHANT_RAID: &str = "alexsmobs:raccoon_merchant_raid";
+
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct MerchantRaid {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target: Option<[u8; 16]>,
+    next_search: i64,
+    next_theft: i64,
+    flee_until: i64,
+}
+
+fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[u8]) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(offers), Some(now), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_merchant_offers(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let mut raid = mob
+        .data(MERCHANT_RAID)
+        .and_then(|bytes| fastnbt::from_bytes::<MerchantRaid>(&bytes).ok())
+        .unwrap_or_default();
+    if now < raid.flee_until {
+        if !ai.navigating(mob)
+            && let Some(destination) = ai.sample_land_pos(mob, 16, 7, None)
+        {
+            ai.walk_to(mob, destination, 1.3);
+        }
+        return true;
+    }
+    if !state.stack.is_empty() || now < raid.next_theft {
+        return false;
+    }
+    let golem_nearby = || {
+        items::nearest(world, mob, 25., |golem| {
+            golem.registry_id() == "minecraft:iron_golem" && golem.is_attackable() == Some(true)
+        })
+        .is_some()
+    };
+    if raid.target.is_none() {
+        if now < raid.next_search {
+            return false;
+        }
+        raid.next_search = now.saturating_add(150);
+        if !golem_nearby() {
+            raid.target = items::nearest(world, mob, 20., |merchant| {
+                matches!(
+                    merchant.registry_id(),
+                    "minecraft:villager" | "minecraft:wandering_trader"
+                ) && merchant.is_attackable() == Some(true)
+                    && mobs.health(merchant).is_some_and(|(health, _)| health > 2.)
+                    && offers.count(merchant) > 0
+            })
+            .and_then(|(id, _)| {
+                entities
+                    .with_entity(world, id, |merchant| mobs.uuid(merchant))
+                    .flatten()
+            });
+        }
+    }
+    let active = if let Some(id) = raid
+        .target
+        .as_ref()
+        .and_then(|uuid| mobs.by_uuid(world, uuid))
+    {
+        let checking_golems = now % 30 == 0 && random(2) == 0;
+        !(checking_golems && golem_nearby())
+            && entities
+                .with_entity(world, id, |merchant| {
+                    let Some(destination) = merchant.view().map(|view| view.position) else {
+                        return false;
+                    };
+                    if merchant.is_attackable() != Some(true)
+                        || mobs.health(merchant).is_none_or(|(health, _)| health <= 2.)
+                    {
+                        return false;
+                    }
+                    ai.look_at(mob, destination);
+                    if items::distance(view.position, destination) >= 1.7 {
+                        ai.walk_to(mob, destination, 1.);
+                        return true;
+                    }
+                    let count = offers.count(merchant);
+                    if count == 0 {
+                        return false;
+                    }
+                    let index = if count == 1 {
+                        0
+                    } else {
+                        random((count - 1) as u64) as usize
+                    };
+                    if offers.accept_use(merchant, index, |cost, result| {
+                        let selected =
+                            if items::item(result).as_deref() == Some("minecraft:emerald") {
+                                cost
+                            } else {
+                                result
+                            };
+                        let Some(mut stack) = fastnbt::from_bytes::<super::MobNbt>(selected).ok()
+                        else {
+                            return false;
+                        };
+                        stack.insert("count".into(), fastnbt::Value::Int(1));
+                        let Ok(stack) = fastnbt::to_bytes(&stack) else {
+                            return false;
+                        };
+                        if mobs.state(mob).as_deref().unwrap_or_default() != before {
+                            return false;
+                        }
+                        let mut held = state.clone();
+                        held.stack = stack;
+                        held.thrower = None;
+                        held.ticks = 0;
+                        held.timer = 120 + random(60) as i32;
+                        held.perch = None;
+                        if !held
+                            .encode()
+                            .is_some_and(|bytes| mobs.set_state(mob, &bytes))
+                        {
+                            return false;
+                        }
+                        *state = held;
+                        true
+                    }) {
+                        items::sync_hand(mob, &state.stack);
+                        raid.flee_until = now.saturating_add(60 + random(60) as i64);
+                        raid.next_theft = now.saturating_add(24000 + random(48000) as i64);
+                        ai.stop(mob);
+                    }
+                    false
+                })
+                .unwrap_or(false)
+    } else {
+        false
+    };
+    if !active && raid.target.take().is_some() {
+        raid.next_search = now.saturating_add(200 + random(200) as i64);
+    }
+    if let Ok(bytes) = fastnbt::to_bytes(&raid) {
+        mob.set_data(MERCHANT_RAID, &bytes);
+    }
+    active || now < raid.flee_until
+}
 fn food_with(
     stack: &[u8],
     edible: impl FnOnce(&[u8]) -> bool,
@@ -50,7 +198,7 @@ fn shore(world: World<'_>, p: Pos) -> Option<Pos> {
     if !water(world, p) {
         return None;
     }
-    [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    [(0, -1), (0, 1), (-1, 0), (1, 0)]
         .into_iter()
         .map(|(x, z)| Pos {
             x: p.x + x,
@@ -65,26 +213,26 @@ fn shore(world: World<'_>, p: Pos) -> Option<Pos> {
         })
 }
 fn find_water(world: World<'_>, at: Pos) -> Option<Pos> {
-    for radius in 0_i32..=16 {
-        for dx in -radius..=radius {
-            for dz in -radius..=radius {
-                if dx.abs().max(dz.abs()) != radius {
-                    continue;
-                }
-                for dy in [0, -1, 1] {
-                    let p = Pos {
-                        x: at.x + dx,
-                        y: at.y + dy,
-                        z: at.z + dz,
-                    };
-                    if shore(world, p).is_some() {
-                        return Some(p);
-                    }
-                }
-            }
+    let content = content::require().ok()?;
+    let min_y = world.min_y()?;
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let mut result = None;
+    for _ in 0..15 {
+        let mut p = Pos {
+            x: at.x + random(32) as i32 - 16,
+            y: at.y + 3,
+            z: at.z + random(32) as i32 - 16,
+        };
+        let mut state = [content::UNLOADED_STATE];
+        while p.y > min_y && world.read(&[p], &mut state) && air.contains(&Some(state[0])) {
+            p.y -= 1;
+        }
+        if shore(world, p).is_some() {
+            result = Some(p);
         }
     }
-    None
+    result
 }
 fn raidable(world: World<'_>, p: Pos) -> bool {
     let Ok(api) = content::require() else {
@@ -158,12 +306,29 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
-    let mut s = Held::load(mob);
+    let before = mobs.state(mob).unwrap_or_default();
+    let mut s = if before.is_empty() {
+        Held::load(mob)
+    } else {
+        Held::decode(&before)
+    };
+    let previous_stack = s.stack.clone();
+    if !s.stack.is_empty() && merchant_raid(world, mob, &mut s, &before) {
+        return;
+    }
     let at = pos(view.position);
     s.rest = (s.rest - 1).max(0);
     if !s.stack.is_empty() {
         let id = s.item().unwrap_or_default();
-        if s.animation != 1
+        let swimming = mob.water_contact().is_some_and(|(water, _, _)| water);
+        let washing_food = !swimming && food(&s.stack);
+        if !washing_food && s.perch.take().is_some() {
+            s.animation = 0;
+            s.ticks = 0;
+            s.timer = 100;
+        }
+        if washing_food
+            && s.animation != 1
             && s.timer > 0
             && s.perch.is_none()
             && (s.timer == 10 || s.timer.unsigned_abs().is_multiple_of(20))
@@ -175,13 +340,39 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         if let Some(p) = s.perch {
             if let Some(land) = shore(world, p) {
-                if wash_in_range(items::distance(view.position, center(p))) {
+                let target = center(p);
+                let distance = items::distance(view.position, target);
+                if wash_in_range(distance) {
                     s.animation = 1;
                     ai.stop(mob);
-                    ai.look_at(mob, center(p));
+                    let yaw = ((target[2] - view.position[2])
+                        .atan2(target[0] - view.position[0])
+                        .to_degrees()
+                        - 90.) as f32;
+                    mob.change(&entities::EntityChange {
+                        mask: entities::SET_YAW | entities::SET_BODY_YAW | entities::SET_HEAD_YAW,
+                        yaw,
+                        body_yaw: yaw,
+                        head_yaw: yaw,
+                        ..Default::default()
+                    });
                     s.timer = 0;
                     if s.ticks.unsigned_abs().is_multiple_of(10) {
-                        super::desert::mob_sound(world, mob, "minecraft:entity.generic.swim", 0.7);
+                        world.emit_game_event(
+                            "minecraft:block_activate",
+                            view.position,
+                            Some(mob.id()),
+                        );
+                        if let Ok(effects) = moddedmc_api::effects::require() {
+                            effects.play_entity_sound(
+                                world,
+                                mob.id(),
+                                "minecraft:entity.generic.swim",
+                                moddedmc_api::effects::SOUND_NEUTRAL,
+                                0.7,
+                                0.5 + random(1000) as f32 / 1000.,
+                            );
+                        }
                     }
                     s.ticks += 1;
                     let dissolves = items::tagged("alexsmobs:raccoon_dissolves", &id);
@@ -204,12 +395,22 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         s.timer = 0;
                     }
                 } else {
-                    s.animation = 0;
-                    s.ticks = 0;
-                    if s.timer == 0 {
+                    if distance.powi(2) > 2. {
+                        s.animation = 0;
+                    }
+                    if s.timer == 0 && s.animation != 1 {
                         s.timer = 1800;
                     }
-                    ai.walk_to(mob, center(land), 1.2);
+                    let approach = center(land);
+                    ai.walk_to(
+                        mob,
+                        [
+                            target[0] + (approach[0] - target[0]) * 0.55,
+                            f64::from(land.y),
+                            target[2] + (approach[2] - target[2]) * 0.55,
+                        ],
+                        1.2,
+                    );
                 }
             } else {
                 s.perch = None;
@@ -238,24 +439,46 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             let p = s.perch.unwrap();
             if let Some((container, slot)) = chest_food(world, p) {
                 let d = items::distance(view.position, center(p));
-                if d * d <= 3.
-                    && world
-                        .raycast(view.position, center(p), Some(mob.id()))
-                        .is_some_and(|(b, _)| b.is_none() || b == Some(p))
-                {
-                    if let Some(stack) = container.extract(slot, 1, false) {
-                        s.stack = stack;
-                        s.thrower = None;
-                        s.timer = 10;
-                        s.ticks = 0;
-                        s.perch = None;
-                        if !s.save(mob) {
-                            let _ = container.insert(slot, &s.stack, false);
-                            s.clear();
+                let visible = world
+                    .raycast(view.position, center(p), Some(mob.id()))
+                    .is_some_and(|(b, _)| b.is_none() || b == Some(p));
+                if d * d <= 3. && visible {
+                    if let (Some(expected), Some(stack), Ok(extract)) = (
+                        container.stack(slot),
+                        container.extract(slot, 1, true),
+                        containers::require_mob_extract(),
+                    ) {
+                        let mut after = s.clone();
+                        after.stack = stack;
+                        after.thrower = None;
+                        after.timer = 10;
+                        after.ticks = 0;
+                        after.perch = None;
+                        if after.encode().is_some_and(|state| {
+                            extract.extract(
+                                mob,
+                                p,
+                                containers::NO_FACE,
+                                slot,
+                                &expected,
+                                1,
+                                &before,
+                                &state,
+                            )
+                        }) {
+                            items::sync_hand(mob, &after.stack);
+                            ai.stop(mob);
+                            return;
                         }
                     }
                     ai.stop(mob);
                 } else {
+                    if d * d < 5.
+                        && visible
+                        && let Ok(containers) = containers::require()
+                    {
+                        containers.open_chest_for(world, p, 10);
+                    }
                     ai.walk_to(mob, center(p), 1.);
                 }
             } else {
@@ -281,7 +504,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             s.rest = 200 + random(200) as i32;
             s.perch = find_chest(world, at);
         } else if let Some((_, p)) = items::nearest(world, mob, 32., |e| {
-            e.type_id() == "minecraft:player"
+            e.registry_id() == "minecraft:player"
                 && !matches!(mobs.game_mode(e), Some(3))
                 && [e.player_selected_slot().unwrap_or(0), 40]
                     .into_iter()
@@ -294,7 +517,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 ai.walk_to(mob, p, 0.65);
             }
-        } else if !items::follow(world, mob, s.owner, 10.) && random(120) == 0 {
+        } else if merchant_raid(world, mob, &mut s, &before)
+            || items::follow(world, mob, s.owner, 10.)
+        {
+        } else if random(120) == 0 {
             ai.walk_to(
                 mob,
                 [
@@ -318,14 +544,27 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    s.save(mob);
+    if s.encode().is_some_and(|bytes| mobs.set_state(mob, &bytes))
+        && (s.stack != previous_stack || mob.age() == Some(1))
+    {
+        items::sync_hand(mob, &s.stack);
+    }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
-    (Held::load(mob).animation == 1).then_some([0.; 3])
+    let state = mobs::require()
+        .ok()?
+        .state(mob)
+        .filter(|state| !state.is_empty());
+    let held = state
+        .as_deref()
+        .map_or_else(|| Held::load(mob), Held::decode);
+    (held.animation == 1).then_some([0.; 3])
 }
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
+    containers::require_mob_extract()
+        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, RACCOON)
 }
 #[cfg(test)]

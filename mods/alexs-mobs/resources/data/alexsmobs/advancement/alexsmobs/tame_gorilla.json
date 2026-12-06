@@ -1,0 +1,24 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexsmobs:tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.tame_gorilla.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.tame_gorilla.desc"
+    }
+  },
+  "parent": "alexsmobs:alexsmobs/banana",
+  "criteria": {
+    "tame": {
+      "trigger": "minecraft:tame_animal",
+      "conditions": {
+        "entity": {
+          "type": "alexsmobs:gorilla"
+        }
+      }
+    }
+  }
+}

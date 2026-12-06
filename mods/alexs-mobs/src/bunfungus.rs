@@ -96,7 +96,7 @@ impl State {
     }
 }
 pub fn defends(mob: Entity<'_>, attacker: Entity<'_>) -> bool {
-    State::load(mob).defends(attacker.type_id() == "minecraft:player")
+    State::load(mob).defends(attacker.registry_id() == "minecraft:player")
 }
 pub fn owns(key: u64) -> bool {
     matches!(key, TARGET | MELEE | BEG | WANDER | LEAP)
@@ -470,7 +470,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             } else if !s.food && s.beg_delay == 0 {
                 // Java selects the nearest player first, then tests their hands.
                 if let Some((id, p, d)) = nearest(world, mob, |t| {
-                    t.type_id() == "minecraft:player" && t.flags() & entities::ENTITY_ALIVE != 0
+                    t.registry_id() == "minecraft:player" && t.flags() & entities::ENTITY_ALIVE != 0
                 }) {
                     if es.with_entity(world, id, carrot).unwrap_or(false) {
                         if phase == goal_phase::TICK {

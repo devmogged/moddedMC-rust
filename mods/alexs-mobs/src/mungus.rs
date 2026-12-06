@@ -538,7 +538,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
         TEMPT => {
             let near = items::nearest(world, mob, 10., |p| {
-                p.type_id() == "minecraft:player"
+                p.registry_id() == "minecraft:player"
                     && mobs::require().is_ok_and(|m| m.game_mode(p) != Some(3))
             });
             let near = near.filter(|(id, _)| {

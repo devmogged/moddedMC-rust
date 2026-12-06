@@ -624,7 +624,13 @@ fn log_boss_bar(payload: &[u8]) {
         return;
     };
     match payload.get_var_int().map(|v| v.0) {
-        Ok(0) => println!("[bot] boss bar add: {}", printable_text(payload)),
+        Ok(0) => {
+            println!("[bot] boss bar add: {}", printable_text(payload));
+            // The last field of Add is always the one-byte presentation flags.
+            if let Some(flags) = payload.last() {
+                println!("[bot] boss bar flags: {flags}");
+            }
+        }
         Ok(1) => println!("[bot] boss bar remove"),
         Ok(2) => {
             if let Ok(progress) = payload.get_f32() {

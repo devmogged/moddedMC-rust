@@ -709,6 +709,19 @@ fn commit_archive_items(
         return None;
     }
     let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
+    if let Some((before_balance, after_balance)) = experience {
+        use menu_checkpoint::transfer::player::combine_inventory_experience;
+        let inventory = &mut transfer.edits[1];
+        inventory.target = Target::PlayerInventoryExperience(id);
+        inventory.before = Some(combine_inventory_experience(
+            inventory.before.take()?,
+            before_balance,
+        ));
+        inventory.after = Some(combine_inventory_experience(
+            inventory.after.take()?,
+            after_balance,
+        ));
+    }
     transfer.edits.extend(publications);
     let experience = if let Some(experience) = experience_edit {
         use menu_checkpoint::transfer::player::{experience_image, write_experience};
@@ -1237,6 +1250,50 @@ enum ArchiveHandMode {
     Reject,
     Block,
     Item,
+    LevelCost(u32),
+}
+
+unsafe extern "C" fn compare_archive_levels(
+    raw: WorldRef,
+    player: EntityRef,
+    edit: *const abi::ArchiveItemEdit,
+    levels: u32,
+) -> bool {
+    // SAFETY: the descriptor is borrowed during the call.
+    let Some(request) = (unsafe { edit.as_ref() }) else {
+        return false;
+    };
+    if levels > 100_000
+        || request.slot_count == 0
+        || !request.cursor.is_null()
+        || !request.item.is_null()
+    {
+        return false;
+    }
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        None,
+        false,
+        ArchiveHandMode::LevelCost(levels),
+    )
+}
+
+fn level_cost(player: &Player, save: &MenuSave<'_>, levels: u32) -> Option<(i32, i32)> {
+    use pumpkin_util::math::experience;
+    let bytes = menu_checkpoint::transfer::player::experience_image(&save.nbt)?;
+    let before = i32::from_le_bytes(bytes.try_into().ok()?);
+    let (level, points) = experience::total_to_level_and_points(before);
+    let cost = i32::try_from(levels).ok()?;
+    if level < cost && !player.is_creative() {
+        return None;
+    }
+    let reduced = level.saturating_sub(cost).max(0);
+    let old_width = i64::from(experience::points_in_level(level));
+    let new_width = i64::from(experience::points_in_level(reduced));
+    let points = i32::try_from(i64::from(points) * new_width / old_width).ok()?;
+    Some((before, experience::checked_balance(reduced, points)?))
 }
 
 #[allow(clippy::too_many_lines)] // Keep archive preimage validation and commit together.
@@ -1273,8 +1330,10 @@ fn compare_archive_with_hand(
         || (edit.replacement.len != 0 && edit.replacement.ptr.is_null())
         || (!edit.expected_present && edit.expected.len != 0)
         || (cell.is_some() && !edit.item.is_null())
-        || (matches!(hand_mode, ArchiveHandMode::Reject)
-            && crate::interaction::has_staged_hand_use(player))
+        || (matches!(
+            hand_mode,
+            ArchiveHandMode::Reject | ArchiveHandMode::LevelCost(_)
+        ) && crate::interaction::has_staged_hand_use(player))
         || !std::ptr::eq(world, player.world().as_ref())
     {
         return false;
@@ -1423,9 +1482,12 @@ fn compare_archive_with_hand(
                         }
                     }
                 }
-                Some(commit)
+                Some((commit, experience))
             });
-    if let Some(commit) = result {
+    if let Some((commit, experience)) = result {
+        if let Some((old_level, level)) = experience {
+            player.notify_experience(old_level, level);
+        }
         for edit in slots {
             if !same(&edit.expected, &edit.replacement) {
                 player.sync_hand_slot(edit.slot, edit.replacement);

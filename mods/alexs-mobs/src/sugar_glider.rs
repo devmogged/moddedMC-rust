@@ -359,7 +359,9 @@ fn ride_tick(world: World<'_>, mob: Entity<'_>, s: &State, m: mobs::Mobs) {
         return;
     };
     es.with_entity(world, vehicle, |player| {
-        if s.owner.is_none() || m.uuid(player) != s.owner || player.type_id() != "minecraft:player"
+        if s.owner.is_none()
+            || m.uuid(player) != s.owner
+            || player.registry_id() != "minecraft:player"
         {
             return;
         }
@@ -497,7 +499,7 @@ pub fn travel(_: World<'_>, mob: Entity<'_>, _: [f64; 3]) -> Option<[f64; 3]> {
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()

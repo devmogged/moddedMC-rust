@@ -10,10 +10,22 @@ use std::{
 struct Settings {
     super_secret_settings: bool,
     wandering_trader_offers: bool,
+    add_loot_to_chests: bool,
     limit_guster_spawns_to_weather: bool,
     raccoon_steal_from_chests: bool,
     acacia_blossoms_drop_from_leaves: bool,
     acacia_blossom_chance: u32,
+    bananas_drop_from_leaves: bool,
+    banana_chance: u32,
+    cave_centipede_spawn_height: i32,
+    mimicube_spawn_in_end_city: bool,
+    beached_cachalot_whales: bool,
+    beached_cachalot_whale_spawn_chance: u64,
+    beached_cachalot_whale_spawn_delay: u32,
+    cachalot_destruction: bool,
+    cachalot_volume: f32,
+    #[serde(deserialize_with = "probability")]
+    leafcutter_anthill_spawn_chance: f64,
     seagull_stealing: bool,
     seagull_stealing_blacklist: Vec<String>,
     spawn_rolls: BTreeMap<String, u32>,
@@ -46,6 +58,21 @@ struct Settings {
     fireproof_tarantula_hawk: bool,
     mimicream_repair: bool,
     mimicream_blacklist: Vec<String>,
+    falconry_teleports_back: bool,
+    straddleboard_enchants: bool,
+    leafcutter_ant_colony_size: u32,
+    leafcutter_ant_repopulate_feedings: u32,
+    #[serde(deserialize_with = "probability")]
+    leafcutter_ant_fungus_grow_chance: f64,
+    #[serde(deserialize_with = "probability")]
+    leafcutter_ant_break_leaves_chance: f64,
+    give_book_on_startup: bool,
+    transmutation_blacklist: Vec<String>,
+    limit_transmuting_to_loot_tables: bool,
+    transmuting_experience_cost: u32,
+    transmuting_table_explodes: bool,
+    transmuting_weight_add_step: f64,
+    transmuting_weight_remove_step: f64,
 }
 
 impl Default for Settings {
@@ -53,10 +80,21 @@ impl Default for Settings {
         Self {
             super_secret_settings: false,
             wandering_trader_offers: true,
+            add_loot_to_chests: true,
             limit_guster_spawns_to_weather: true,
             raccoon_steal_from_chests: true,
             acacia_blossoms_drop_from_leaves: true,
             acacia_blossom_chance: 130,
+            bananas_drop_from_leaves: true,
+            banana_chance: 200,
+            cave_centipede_spawn_height: 0,
+            mimicube_spawn_in_end_city: true,
+            beached_cachalot_whales: true,
+            beached_cachalot_whale_spawn_chance: 5,
+            beached_cachalot_whale_spawn_delay: 24_000,
+            cachalot_destruction: true,
+            cachalot_volume: 3.,
+            leafcutter_anthill_spawn_chance: 0.005_f32 as f64,
             seagull_stealing: true,
             seagull_stealing_blacklist: Vec::new(),
             spawn_rolls: BTreeMap::new(),
@@ -88,8 +126,25 @@ impl Default for Settings {
                 "alexsmobs:blood_sprayer".into(),
                 "alexsmobs:hemolymph_blaster".into(),
             ],
+            falconry_teleports_back: false,
+            straddleboard_enchants: true,
+            leafcutter_ant_colony_size: 10,
+            leafcutter_ant_repopulate_feedings: 25,
+            leafcutter_ant_fungus_grow_chance: 0.3_f32 as f64,
+            leafcutter_ant_break_leaves_chance: 0.2_f32 as f64,
+            give_book_on_startup: true,
+            transmutation_blacklist: vec!["minecraft:beacon".into()],
+            limit_transmuting_to_loot_tables: false,
+            transmuting_experience_cost: 3,
+            transmuting_table_explodes: true,
+            transmuting_weight_add_step: 3.,
+            transmuting_weight_remove_step: 4.,
         }
     }
+}
+
+pub fn falconry_teleports_back() -> bool {
+    with_settings(|settings| settings.falconry_teleports_back)
 }
 
 fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
@@ -158,6 +213,56 @@ pub fn fireproof_tarantula_hawk() -> bool {
     with_settings(|s| s.fireproof_tarantula_hawk)
 }
 
+pub fn straddleboard_enchants() -> bool {
+    with_settings(|settings| settings.straddleboard_enchants)
+}
+
+pub fn give_book_on_startup() -> bool {
+    with_settings(|s| s.give_book_on_startup)
+}
+
+pub fn can_transmute(item: &str) -> bool {
+    with_settings(|s| {
+        !s.transmutation_blacklist
+            .iter()
+            .any(|blocked| blocked == item)
+    })
+}
+
+pub fn transmuting_table_explodes() -> bool {
+    with_settings(|s| s.transmuting_table_explodes)
+}
+
+pub fn transmuting_experience_cost() -> u32 {
+    with_settings(|s| s.transmuting_experience_cost.min(100_000))
+}
+
+pub fn transmuting_weights() -> (bool, f64, f64) {
+    with_settings(|s| {
+        (
+            s.limit_transmuting_to_loot_tables,
+            s.transmuting_weight_add_step.clamp(1., 10_000.),
+            s.transmuting_weight_remove_step.clamp(1., 10_000.),
+        )
+    })
+}
+
+pub fn leafcutter_colony_size() -> usize {
+    with_settings(|settings| settings.leafcutter_ant_colony_size.clamp(2, 100_000) as usize)
+}
+
+pub fn leafcutter_repopulate_feedings() -> u32 {
+    with_settings(|settings| settings.leafcutter_ant_repopulate_feedings.max(1))
+}
+
+pub fn leafcutter_fungus_grow_chance() -> f64 {
+    with_settings(|settings| settings.leafcutter_ant_fungus_grow_chance)
+}
+
+pub fn leafcutter_break_leaves_chance() -> f64 {
+    with_settings(|settings| settings.leafcutter_ant_break_leaves_chance)
+}
+
 fn underminer_distance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     let value = <f64 as serde::Deserialize>::deserialize(d)?;
     if (1. ..=10000.).contains(&value) {
@@ -183,6 +288,49 @@ pub fn limit_guster_spawns_to_weather() -> bool {
 
 pub fn raccoon_steal_from_chests() -> bool {
     with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn add_loot_to_chests() -> bool {
+    with_settings(|settings| settings.add_loot_to_chests)
+}
+
+pub fn bananas() -> (bool, u32) {
+    with_settings(|s| {
+        (
+            s.bananas_drop_from_leaves,
+            s.banana_chance.min(i32::MAX as u32),
+        )
+    })
+}
+
+pub fn cave_centipede_spawn_height() -> i32 {
+    with_settings(|s| s.cave_centipede_spawn_height.clamp(-64, 320))
+}
+
+pub fn mimicube_spawn_in_end_city() -> bool {
+    with_settings(|s| s.mimicube_spawn_in_end_city)
+}
+
+pub fn beached_cachalot_schedule() -> (bool, u32, u64) {
+    with_settings(|s| {
+        (
+            s.beached_cachalot_whales,
+            s.beached_cachalot_whale_spawn_delay.min(i32::MAX as u32),
+            s.beached_cachalot_whale_spawn_chance.min(100),
+        )
+    })
+}
+
+pub fn cachalot_destruction() -> bool {
+    with_settings(|s| s.cachalot_destruction)
+}
+
+pub fn cachalot_volume() -> f32 {
+    with_settings(|s| s.cachalot_volume.clamp(0., 10.))
+}
+
+pub fn anthills_generate() -> bool {
+    with_settings(|s| s.leafcutter_anthill_spawn_chance > 0.)
 }
 
 pub fn acacia_blossoms() -> (bool, u32) {

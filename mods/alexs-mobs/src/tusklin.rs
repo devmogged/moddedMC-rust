@@ -688,11 +688,11 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
         mob_ai::require().ok()?,
     );
     let rider = controlling_player(State::load(mob).saddled, &m.passengers(mob), |id| {
-        es.with_entity(world, id, |e| e.type_id() == "minecraft:player")
+        es.with_entity(world, id, |e| e.registry_id() == "minecraft:player")
             .unwrap_or(false)
     })?;
     es.with_entity(world, rider, |player| {
-        if player.type_id() != "minecraft:player" {
+        if player.registry_id() != "minecraft:player" {
             return None;
         }
         let view = player.view()?;
@@ -738,7 +738,7 @@ fn ridden_tick(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if s.animation == Animation::Buck
         && s.tick >= 6
         && let Some(rider) = controlling_player(s.saddled, &passengers, |id| {
-            es.with_entity(world, id, |e| e.type_id() == "minecraft:player")
+            es.with_entity(world, id, |e| e.registry_id() == "minecraft:player")
                 .unwrap_or(false)
         })
     {

@@ -86,6 +86,12 @@ pub use abi::{
     SOUND_AMBIENT, SOUND_BLOCKS, SOUND_MASTER, SOUND_NEUTRAL, SOUND_PLAYERS, SOUND_RECORDS,
 };
 
+pub mod boss_bar_flags {
+    pub const DARKEN_SKY: u8 = 1;
+    pub const DRAGON_MUSIC: u8 = 2;
+    pub const CREATE_FOG: u8 = 4;
+}
+
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
@@ -672,6 +678,32 @@ impl Effects {
         }
     }
 
+    /// Run a native explosion attributed to this entity, with explicit damage
+    /// type, no fire, and no block destruction.
+    pub fn entity_explosion_keep(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        damage_type: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, entity_explosion_keep))
+        else {
+            return false;
+        };
+        // SAFETY: checked table prefix; source and damage type are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).entity_explosion_keep).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                s(damage_type),
+            )
+        }
+    }
+
     /// Require native block explosions with an explicit damage type.
     /// Publish a short viewer-only camera pose for the player's current mount.
     pub fn mounted_view(self, player: Entity<'_>, action: &str, pose: abi::MountedView) -> bool {
@@ -1051,6 +1083,48 @@ impl Effects {
         };
         // SAFETY: table prefix checked; all data is borrowed for this call.
         unsafe { ((&raw const (*api).remove_boss_bar).read())(world.raw(), player, s(id)) }
+    }
+
+    pub fn require_tracked_boss_bar(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, tracked_boss_bar))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.tracked_boss_bar",
+                version: 1,
+            })
+    }
+
+    /// Refresh each tick. A viewer sees the bar only while tracking the source.
+    /// The default title is a JSON text component. A native custom name overrides it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tracked_boss_bar(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        id: &str,
+        default_title: &str,
+        progress: f32,
+        color: u8,
+        style: u8,
+        flags: u8,
+    ) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, tracked_boss_bar)) else {
+            return false;
+        };
+        // SAFETY: table prefix checked; the source and text are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).tracked_boss_bar).read())(
+                world.raw(),
+                source.raw(),
+                s(id),
+                s(default_title),
+                progress,
+                color,
+                style,
+                flags,
+            )
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1482,6 +1556,39 @@ impl Effects {
                 s(ambient),
                 s(hurt),
                 s(death),
+                s(step),
+            )
+        })
+    }
+
+    /// Add alternate ambient and step sounds to a mob already configured
+    /// with mob_sounds. The alternate pair plays for a matching custom name
+    /// or when forced. Otherwise only ambient has a one-in-frequency chance
+    /// of using it. A zero frequency disables random selection.
+    #[allow(clippy::too_many_arguments)]
+    pub fn alternate_mob_sounds(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        name_contains: &str,
+        always: bool,
+        ambient_frequency: u32,
+        ambient: &str,
+        step: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, alternate_mob_sounds))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked table includes the callback and the strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).alternate_mob_sounds).read())(
+                reg.reg,
+                s(kind),
+                s(name_contains),
+                always,
+                ambient_frequency,
+                s(ambient),
                 s(step),
             )
         })

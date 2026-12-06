@@ -18,6 +18,7 @@ pub const WANDER: u64 = 0x554e_1002;
 const MINESHAFTS: &[&str] = &["minecraft:mineshaft", "minecraft:mineshaft_mesa"];
 const PICK: &str = super::ghostly_pickaxe::ID;
 const ORES: &str = "alexsmobs:underminer_ores";
+const UNDERMINE: &str = "alexsmobs:undermine_underminer";
 const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mushroom&!minecraft:deep_dark|terralith:cave/andesite_caves|terralith:cave/desert_caves|terralith:cave/diorite_caves|terralith:cave/granite_caves|terralith:cave/ice_caves|terralith:cave/infested_caves|terralith:cave/thermal_caves|terralith:cave/crystal_caves|terralith:cave/frostfire_caves|terralith:cave/mantle_caves|terralith:cave/deep_caves|terralith:cave/tuff_caves";
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -547,7 +548,25 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::STOP => {
             ai.stop(mob);
-            // Custom advancement registration is not exposed by the host.
+            if s.target.is_some_and(|(p, state)| {
+                raw(world, pos(p)).is_some_and(|current| current != state)
+            }) && let (Some(body), Ok(es), Ok(m)) =
+                (mob.body(), entities::require(), mobs::require())
+            {
+                for id in es.entities_matching(
+                    world,
+                    body.min.map(|v| v - 12.),
+                    body.max.map(|v| v + 12.),
+                    mob.id(),
+                    0,
+                ) {
+                    es.with_entity(world, id, |player| {
+                        if player.as_player().is_some() {
+                            m.fire_criterion_trigger(player, UNDERMINE, "{}");
+                        }
+                    });
+                }
+            }
             s.stop_mining(random(200));
         }
         goal_phase::TICK => {
@@ -685,6 +704,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     }
     let m = mobs::require()?;
     m.require_extension(MobsExtension::Taming)?;
+    m.require_extension(MobsExtension::CriterionTriggers)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Carriers)?;
     mobs::require_lifecycle()?;
     mobs::require_presentation()?;
     mobs::require_loot()?;
@@ -699,6 +720,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, UNDERMINE)?;
     m.add_mob(
         reg,
         &Mob {

@@ -58,16 +58,25 @@ impl Default for State {
         }
     }
 }
-impl State {
-    fn load(m: mobs::Mobs, e: Entity<'_>) -> Self {
-        m.state(e)
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
-    }
-    fn save(&self, m: mobs::Mobs, e: Entity<'_>) {
-        if let Ok(b) = serde_json::to_vec(self) {
-            m.set_state(e, &b);
+const BUCKET_STATE: &str = "alexsmobs:devils_hole_pupfish";
+
+fn bucket_released(mob: Entity<'_>) {
+    if let Some(state) = super::fish_bucket::load::<State>(mob, BUCKET_STATE) {
+        State {
+            scale: state.scale,
+            baby_age: state.baby_age,
+            ..State::default()
         }
+        .save(mob);
+    }
+}
+
+impl State {
+    fn load(e: Entity<'_>) -> Self {
+        super::fish_bucket::load(e, BUCKET_STATE).unwrap_or_default()
+    }
+    fn save(&self, e: Entity<'_>) {
+        super::fish_bucket::save(e, BUCKET_STATE, self);
     }
     fn feed(&mut self, reward: bool, breed: bool) -> Option<bool> {
         self.feed_time += 1;
@@ -223,10 +232,10 @@ fn reward(w: World<'_>, at: [f64; 3]) {
 }
 
 pub fn tick(w: World<'_>, e: Entity<'_>) {
-    let (Ok(m), Some(v)) = (mobs::require(), e.view()) else {
+    let Some(v) = e.view() else {
         return;
     };
-    let mut s = State::load(m, e);
+    let mut s = State::load(e);
     if e.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
@@ -253,7 +262,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
         e.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
     }
     // The cod carrier supplies native out-of-water flop and swimming physics.
-    s.save(m, e);
+    s.save(e);
 }
 fn partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, s: &State) -> Option<i32> {
     let id = m.by_uuid(w, &s.partner?)?;
@@ -261,7 +270,7 @@ fn partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, s: &State) -> Option<i32>
     es.with_entity(w, id, |other| {
         m.kind(other) == Some(KIND)
             && m.health(other).is_some_and(|(hp, _)| hp > 0.)
-            && State::load(m, other).partner == m.uuid(e)
+            && State::load(other).partner == m.uuid(e)
     })
     .unwrap_or(false)
     .then_some(id)
@@ -277,7 +286,7 @@ fn find_partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, at: [f64; 3]) -> Opt
                 if m.kind(o) != Some(KIND) || !m.health(o).is_some_and(|(hp, _)| hp > 0.) {
                     return None;
                 }
-                let other = State::load(m, o);
+                let other = State::load(o);
                 (other.partner.is_none() && other.chase_cooldown == 0)
                     .then(|| (id, dist(at, o.view().map_or(at, |v| v.position))))
             })
@@ -298,7 +307,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     ) else {
         return false;
     };
-    let mut s = State::load(m, e);
+    let mut s = State::load(e);
     let p = pos(v.position);
     let in_water = wet(w, e, p);
     let result = match (key, phase) {
@@ -381,12 +390,12 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                     if let Some(id) = find_partner(w, m, e, v.position) {
                         es.with_entity(w, id, |o| {
                             if let (Some(ours), Some(theirs)) = (m.uuid(e), m.uuid(o)) {
-                                let mut other = State::load(m, o);
+                                let mut other = State::load(o);
                                 s.partner = Some(theirs);
                                 s.driver = true;
                                 other.partner = Some(ours);
                                 other.driver = false;
-                                other.save(m, o);
+                                other.save(o);
                             }
                         });
                     }
@@ -418,9 +427,9 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                         );
                         if random(50) == 0 {
                             s.driver = false;
-                            let mut state = State::load(m, o);
+                            let mut state = State::load(o);
                             state.driver = true;
-                            state.save(m, o);
+                            state.save(o);
                         }
                     }
                 });
@@ -430,7 +439,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         (CHASE, goal_phase::STOP) => {
             if let Some(id) = partner(w, m, e, &s) {
                 es.with_entity(w, id, |o| {
-                    let mut other = State::load(m, o);
+                    let mut other = State::load(o);
                     if (s.breed || other.breed)
                         && let Some(baby) = m.spawn(w, KIND, v.position)
                     {
@@ -439,14 +448,14 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                                 baby_age: -24000,
                                 ..Default::default()
                             };
-                            state.save(m, b);
+                            state.save(b);
                             m.make_persistent(b);
                         });
                         s.breed = false;
                         other.breed = false;
                     }
                     other.end_chase(random(100), random(20));
-                    other.save(m, o);
+                    other.save(o);
                 });
             }
             s.end_chase(random(100), random(20));
@@ -499,7 +508,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         }
         _ => false,
     };
-    s.save(m, e);
+    s.save(e);
     result
 }
 
@@ -519,7 +528,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     stacks::require()?;
     tags::require()?;
     effects::require()?.require_mob_sounds()?;
@@ -601,12 +610,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/cod_bucket",
         },
     )?;
-    // shortcut: native fish buckets preserve health, name and persistence but not
-    // custom scale, age or breed state; extend the generic bucket state interface.
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, KIND)?;
-    Ok(())
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, KIND)?;
+    buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)
 }
 #[cfg(test)]
 mod tests {

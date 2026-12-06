@@ -242,6 +242,27 @@ pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 #[derive(Clone, Copy)]
 pub struct MagnetTransfers(&'static abi::ArchiveItemTransferV4);
 
+#[derive(Clone, Copy)]
+pub struct LevelTransfers(ArchiveLevelTransfers);
+
+pub fn require_level_transfers() -> Result<LevelTransfers, InterfaceUnavailable> {
+    require_archive_level_transfers().map(LevelTransfers)
+}
+
+impl LevelTransfers {
+    /// Settle exact slots, the mod archive and the level cost in one journaled
+    /// transfer. Creative can spend down to zero. Zero levels leaves XP alone.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        levels: u32,
+    ) -> bool {
+        i32::try_from(levels).is_ok_and(|levels| self.0.compare(world, player, edit, None, levels))
+    }
+}
+
 pub fn require_magnet_transfers() -> Result<MagnetTransfers, InterfaceUnavailable> {
     // SAFETY: the entire published v4 table is required.
     unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 4) }.map(MagnetTransfers)

@@ -13,6 +13,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:skunk";
+const SPRAYED: &str = "alexsmobs:skunk_spray";
 pub const SPRAY: u64 = 0x534b_5501;
 pub const PANIC: u64 = 0x534b_5502;
 pub const TEMPT: u64 = 0x534b_5503;
@@ -143,7 +144,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && e.flags() & entities::ENTITY_ALIVE != 0
             && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && [e.player_selected_slot(), Some(40)]
@@ -161,7 +162,7 @@ fn feared(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
         return None;
     };
     items::nearest(world, mob, 10., |e| {
-        let id = m.kind(e).unwrap_or_else(|| e.type_id());
+        let id = m.kind(e).unwrap_or_else(|| e.registry_id());
         e.flags() & entities::ENTITY_ALIVE != 0
             && !matches!(m.game_mode(e), Some(1 | 3))
             && t.contains("entity_type", FEARS, id)
@@ -221,6 +222,9 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
                 return;
             }
             target.add_effect("minecraft:nausea", 300, 0, false, true);
+            if m.game_mode(target).is_some() {
+                m.fire_criterion_trigger(target, SPRAYED, "{}");
+            }
             for (_, effect) in &active {
                 if let Some(i) = fx.effect_instance(mob, effect) {
                     fx.add_effect_with_flags(
@@ -477,6 +481,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, SPRAYED)?;
     m.add_mob(
         reg,
         &Mob {

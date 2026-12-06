@@ -3,7 +3,7 @@ use super::{pack2::CROCODILE, random};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Difficulty, World},
-    entities::{self, Entity},
+    entities::{self, Entity, EntityChange},
     interaction::{UseMob, UseResult},
     mob_ai,
     mobs::{self, Mobs},
@@ -20,10 +20,13 @@ struct State {
     lunge: u8,
     roll: u8,
     held_ticks: u16,
+    stun: u8,
+    desert: bool,
+    owner: Option<[u8; 16]>,
 }
 impl State {
     fn decode(b: &[u8]) -> Self {
-        if b.len() != 15 {
+        if !matches!(b.len(), 15 | 32 | 33) {
             return Self {
                 swim: -1000,
                 ..Self::default()
@@ -38,13 +41,19 @@ impl State {
             lunge: b[11],
             roll: b[12],
             held_ticks: u16::from_le_bytes(b[13..15].try_into().unwrap()),
+            desert: b.get(15) == Some(&1),
+            stun: b.get(32).copied().unwrap_or(0).min(44),
+            owner: b
+                .get(16..32)
+                .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
+                .filter(|uuid| *uuid != [0; 16]),
         }
     }
     fn read(mobs: Mobs, mob: Entity<'_>) -> Self {
         Self::decode(&mobs.state(mob).unwrap_or_default())
     }
-    fn encode(self) -> [u8; 15] {
-        let mut b = [0; 15];
+    fn encode(self) -> [u8; 33] {
+        let mut b = [0; 33];
         b[..4].copy_from_slice(&self.bask.to_le_bytes());
         b[4..8].copy_from_slice(&self.swim.to_le_bytes());
         b[8] = self.sitting.into();
@@ -52,7 +61,10 @@ impl State {
         b[10] = self.courtship;
         b[11] = self.lunge;
         b[12] = self.roll;
-        b[13..].copy_from_slice(&self.held_ticks.to_le_bytes());
+        b[13..15].copy_from_slice(&self.held_ticks.to_le_bytes());
+        b[15] = self.desert.into();
+        b[16..32].copy_from_slice(&self.owner.unwrap_or_default());
+        b[32] = self.stun;
         b
     }
     fn save(self, mobs: Mobs, mob: Entity<'_>) {
@@ -67,7 +79,7 @@ impl State {
         } else {
             self.swim.saturating_sub(1)
         };
-        if !wet && grounded {
+        if !wet && grounded && self.owner.is_none() {
             if !self.sitting && self.bask == 0 && !target && idle {
                 self.sitting = true;
                 self.bask = 1000 + random(750) as i32;
@@ -81,6 +93,34 @@ impl State {
             }
         }
     }
+}
+
+pub(super) fn hatch(world: World<'_>, pos: Pos, state: u32) {
+    super::caiman::hatch_reptile(
+        world,
+        pos,
+        state,
+        super::pack2::EGG,
+        CROCODILE,
+        |mobs, mob, owner| {
+            State {
+                owner,
+                sitting: owner.is_some(),
+                desert: owner.is_some()
+                    && world.in_biome(pos, "#alexsmobs:spawns_desert_crocodiles") == Some(true),
+                swim: -1000,
+                ..State::default()
+            }
+            .save(mobs, mob);
+            if owner.is_some() {
+                mobs.tame_effect(world, mob, true);
+            }
+        },
+    );
+}
+
+pub(super) fn owner(mob: Entity<'_>, mobs: Mobs) -> Option<[u8; 16]> {
+    State::read(mobs, mob).owner.or_else(|| mobs.pet_owner(mob))
 }
 
 fn death_roll_damage(animation_tick: u32) -> bool {
@@ -164,18 +204,18 @@ fn valid(mobs: Mobs, mob: Entity<'_>, other: Entity<'_>) -> bool {
         && !matches!(mobs.game_mode(other), Some(1 | 3))
         && !mobs.allied(mob, other)
 }
-fn seek_water(world: World<'_>, origin: Pos, range: i32) -> Option<Pos> {
+fn seek_water(world: World<'_>, origin: Pos, range: i32, home: Option<Pos>) -> Option<Pos> {
     (0..15).fold(None, |last, _| {
         let x = origin.x + random(range as u64) as i32 - range / 2;
         let z = origin.z + random(range as u64) as i32 - range / 2;
         (origin.y - 4..=origin.y + 3)
             .rev()
             .map(|y| Pos { x, y, z })
-            .find(|&p| water(world, p))
+            .find(|&p| super::caiman::inside_home(home, p) && water(world, p))
             .or(last)
     })
 }
-fn seek_egg_site(world: World<'_>, origin: Pos) -> Option<Pos> {
+fn seek_egg_site(world: World<'_>, origin: Pos, home: Option<Pos>) -> Option<Pos> {
     for radius in 0_i32..=16 {
         for dx in -radius..=radius {
             for dz in -radius..=radius {
@@ -188,7 +228,7 @@ fn seek_egg_site(world: World<'_>, origin: Pos) -> Option<Pos> {
                         y: origin.y + dy,
                         z: origin.z + dz,
                     };
-                    if habitat(world, p) {
+                    if super::caiman::inside_home(home, p) && habitat(world, p) {
                         return Some(p);
                     }
                 }
@@ -220,7 +260,7 @@ pub(super) fn wake(mob: Entity<'_>) {
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let state = State::read(mobs::require().ok()?, mob);
-    (state.sitting || state.roll != 0).then_some([0.; 3])
+    (state.sitting || state.roll != 0 || state.stun != 0).then_some([0.; 3])
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs), Ok(tags), Ok(_stacks)) = (
@@ -232,19 +272,17 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     ) else {
         return UseResult::Pass;
     };
-    let Some(item) = click
+    let item = click
         .stack
         .read()
-        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(&b).ok())
-        .and_then(|mut b| match b.remove("id") {
-            Some(fastnbt::Value::String(id)) => Some(id),
-            _ => None,
-        })
-    else {
+        .and_then(|b| super::pack2_items::item(&b))
+        .unwrap_or_default();
+    let mut state = State::read(mobs, mob);
+    if item == "minecraft:name_tag" {
         return UseResult::Pass;
-    };
+    }
     if tags.contains("item", "alexsmobs:crocodile_breedables", &item) {
-        if State::read(mobs, mob).egg {
+        if state.egg {
             return UseResult::Fail;
         }
         return if mobs.feed_breeding(mob, player, &mut click.stack) {
@@ -252,6 +290,11 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         } else {
             UseResult::Fail
         };
+    }
+    if state.owner.is_some() && state.owner == mobs.uuid(player) {
+        state.sitting = !state.sitting;
+        state.save(mobs, mob);
+        return UseResult::Success;
     }
     if mobs.is_breeding_food(mob, &item) || item == "minecraft:bone" {
         UseResult::Fail
@@ -274,51 +317,45 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let at = pos(view.position);
     let adult = mobs.age(mob).is_some_and(|a| a >= 0);
     let difficulty = world.difficulty();
-    let mut target = ai.target(mob).filter(|&id| {
-        adult
-            && api
-                .with_entity(world, id, |e| {
-                    valid(mobs, mob, e)
-                        && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
-                })
-                .unwrap_or(false)
-    });
-    if mobs.is_in_love(mob) == Some(true) || s.egg {
+    let owner = s.owner.or_else(|| mobs.pet_owner(mob));
+    let home = super::caiman::hatch_home(world, mob);
+    let eligible = |entity: Entity<'_>| {
+        (owner.is_none() || mobs.uuid(entity) != owner)
+            && valid(mobs, mob, entity)
+            && difficulty_allows_target(difficulty, entity.registry_id() == "minecraft:player")
+    };
+    let mut target = ai
+        .target(mob)
+        .filter(|&id| adult && api.with_entity(world, id, eligible).unwrap_or(false));
+    if mobs.is_in_love(mob) == Some(true) || s.egg || (s.sitting && owner.is_some()) {
         target = None;
     } else if adult && target.is_none() {
         target = ai
             .last_hurt_by(mob)
             .filter(|&(_, t)| mob.age().is_some_and(|age| age.saturating_sub(t) < 100))
             .map(|(id, _)| id)
-            .filter(|&id| {
-                api.with_entity(world, id, |e| {
-                    valid(mobs, mob, e)
-                        && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
-                })
-                .unwrap_or(false)
-            });
+            .filter(|&id| api.with_entity(world, id, eligible).unwrap_or(false));
         if target.is_none()
             && difficulty_allows_target(difficulty, true)
             && random(80) == 0
-            && mobs.pet_owner(mob).is_none()
+            && owner.is_none()
         {
             target = nearest(world, mob, 15., |e| {
-                e.type_id() == "minecraft:player" && valid(mobs, mob, e)
+                e.registry_id() == "minecraft:player" && eligible(e)
             })
             .map(|p| p.0);
         }
         if target.is_none()
             && random(180) == 0
-            && mobs.pet_owner(mob).is_none()
+            && owner.is_none()
             && let Ok(tags) = tags::require()
         {
             target = nearest(world, mob, 15., |e| {
-                valid(mobs, mob, e)
-                    && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
+                eligible(e)
                     && tags.contains(
                         "entity_type",
                         "alexsmobs:crocodile_targets",
-                        mobs.kind(e).unwrap_or(e.type_id()),
+                        mobs.kind(e).unwrap_or(e.registry_id()),
                     )
             })
             .map(|p| p.0);
@@ -334,7 +371,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         target.is_some(),
         !ai.navigating(mob),
     );
-    if !passengers.is_empty() {
+    if s.stun != 0 {
+        ai.stop(mob);
+        s.stun -= 1;
+        if s.lunge != 0 {
+            s.lunge = if s.lunge >= 23 { 0 } else { s.lunge + 1 };
+        }
+    } else if !passengers.is_empty() {
         s.sitting = false;
         s.held_ticks = s.held_ticks.wrapping_add(1);
         for &id in &passengers {
@@ -356,7 +399,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             s.roll = 0;
             if now % 10 == 0
-                && let Some(p) = seek_water(world, at, 45)
+                && let Some(p) = seek_water(world, at, 45, home)
             {
                 ai.walk_to(mob, center(p), 1.);
             }
@@ -372,29 +415,56 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 if s.lunge == 0 && d < 3.5 {
                     s.lunge = 1;
                 }
-                if s.lunge == 6
-                    && d < 3.5
-                    && world
-                        .raycast(view.position, v.position, Some(mob.id()))
-                        .is_some_and(|(b, h)| b.is_none() || h == Some(id))
-                {
-                    let damage = mob
-                        .attribute_value("minecraft:attack_damage")
-                        .unwrap_or(10.) as f32;
-                    if ai.attack(world, mob, id, damage)
-                        && other.flags() & entities::ENTITY_SNEAKING == 0
-                        && mob
-                            .body()
-                            .zip(other.body())
-                            .is_some_and(|(a, b)| b.max[0] - b.min[0] < a.max[0] - a.min[0])
+                if (6..=8).contains(&s.lunge) {
+                    let angle = f64::from(view.yaw).to_radians();
+                    let (sin, cos) = angle.sin_cos();
+                    mob.change(&EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: [
+                            view.motion[0] - sin * 0.02,
+                            view.motion[1],
+                            view.motion[2] + cos * 0.02,
+                        ],
+                        ..Default::default()
+                    });
+                    let mut source_eye = view.position;
+                    source_eye[1] += mob.eye_height().unwrap_or(0.5);
+                    let mut target_eye = v.position;
+                    target_eye[1] += other.eye_height().unwrap_or(0.5);
+                    if d < 3.5
+                        && world
+                            .raycast(source_eye, target_eye, Some(mob.id()))
+                            .is_some_and(|(block, _)| block.is_none())
                     {
-                        other.start_riding(mob.id(), true);
+                        let damage = mob
+                            .attribute_value("minecraft:attack_damage")
+                            .unwrap_or(10.);
+                        if other.flags() & entities::ENTITY_BLOCKING != 0 {
+                            other.player_damage_blocking_item(if damage >= 3. {
+                                (damage.floor() as u32).saturating_add(1)
+                            } else {
+                                0
+                            });
+                            s.stun = 25 + random(20) as u8;
+                            ai.stop(mob);
+                        } else {
+                            if other.flags() & entities::ENTITY_SNEAKING == 0
+                                && mob
+                                    .body()
+                                    .zip(other.body())
+                                    .is_some_and(|(a, b)| b.max[0] - b.min[0] < a.max[0] - a.min[0])
+                            {
+                                other.start_riding(mob.id(), true);
+                            }
+                            ai.attack(world, mob, id, damage as f32);
+                        }
+                        super::desert::mob_sound(world, mob, "alexsmobs:crocodile_bite", 1.);
                     }
                 }
                 if s.lunge > 0 {
                     s.lunge = if s.lunge >= 23 { 0 } else { s.lunge + 1 };
                 }
-                if !s.sitting {
+                if !s.sitting && s.stun == 0 {
                     ai.walk_to(mob, v.position, 1.);
                 }
             });
@@ -402,7 +472,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             s.sitting = false;
             s.bask = -100;
             if now % 20 == 0
-                && let Some(p) = seek_egg_site(world, at)
+                && let Some(p) = seek_egg_site(world, at, home)
             {
                 if !in_water && distance(view.position, center(p)) < 2.5 {
                     if let Ok(content) = content::require()
@@ -410,7 +480,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                             content.state("minecraft:air"),
                             content.state("alexsmobs:crocodile_egg[eggs=1,hatch=0]"),
                         )
-                        && world.compare_state(p, air, egg)
+                        && super::replace_block(world, p, air, egg)
                     {
                         s.egg = false;
                         mobs.set_love_ticks(mob, 600);
@@ -459,7 +529,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         } else if s.sitting {
             ai.stop(mob);
         } else if !in_water && view.on_ground && s.swim <= -1000 && s.bask <= 0 && random(30) == 0 {
-            if let Some(p) = seek_water(world, at, 15) {
+            if let Some(p) = seek_water(world, at, 15, home) {
                 ai.walk_to(mob, center(p), 1.);
             }
         } else if in_water && s.swim > 600 && random(30) == 0 {
@@ -469,7 +539,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     y: at.y,
                     z: at.z + random(23) as i32 - 11,
                 };
-                if !water(world, p)
+                if super::caiman::inside_home(home, p)
+                    && !water(world, p)
                     && world.block_solid(Pos { y: p.y - 1, ..p }) == Some(true)
                     && ai.walk_to(mob, center(p), 1.)
                 {
@@ -479,7 +550,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     if let Ok(presentation) = mobs::require_presentation() {
-        let pose = if s.roll > 0 {
+        let pose = if s.stun > 0 {
+            "stunned"
+        } else if s.roll > 0 {
             "deathroll"
         } else if s.sitting {
             "basking"
@@ -488,7 +561,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        presentation.set(world, mob, pose, "");
+        presentation.set(world, mob, pose, if s.desert { "desert" } else { "" });
     }
     s.save(mobs, mob);
 }
@@ -529,12 +602,32 @@ mod tests {
         let s = State {
             egg: true,
             roll: 12,
+            stun: 33,
             swim: -800,
             ..State::default()
         };
         let decoded = State::decode(&s.encode());
         assert!(decoded.egg);
         assert_eq!(decoded.roll, 12);
+        assert_eq!(decoded.stun, 33);
+        assert_eq!(State::decode(&s.encode()[..32]).stun, 0);
         assert_eq!(decoded.swim, -800);
+    }
+
+    #[test]
+    fn hatch_owner_and_biome_variant_survive_reload() {
+        let state = State {
+            sitting: true,
+            desert: true,
+            owner: Some([4; 16]),
+            ..State::default()
+        };
+        let saved = state.encode();
+        let restored = State::decode(&saved);
+        assert!(restored.sitting && restored.desert);
+        assert_eq!(restored.owner, Some([4; 16]));
+        let legacy = State::decode(&saved[..15]);
+        assert!(legacy.sitting && !legacy.desert);
+        assert_eq!(legacy.owner, None);
     }
 }

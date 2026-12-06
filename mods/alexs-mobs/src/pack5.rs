@@ -677,7 +677,7 @@ fn valid_target(mobs: mobs::Mobs, mob: Entity<'_>, target: Entity<'_>) -> bool {
         && !matches!(mobs.game_mode(target), Some(1 | 3))
         && !mobs.allied(mob, target)
         && (mobs.kind(mob) != Some(ANACONDA)
-            || target.type_id() != "minecraft:player"
+            || target.registry_id() != "minecraft:player"
             || counter(mob, PASSIVE) == 0
             || mob_ai::require()
                 .ok()
@@ -710,6 +710,7 @@ fn write_bytes(mob: Entity<'_>, key: &str, bytes: &[u8]) -> bool {
 
 const PET: &str = "alexsmobs:pack5_pet";
 const BREED: &str = "alexsmobs:komodo_breed";
+const KOMODO_RIDER_BITE: &str = "alexsmobs:komodo_rider_bite";
 const PASSIVE: &str = "alexsmobs:anaconda_passive";
 
 fn counter(mob: Entity<'_>, key: &str) -> u32 {
@@ -793,6 +794,101 @@ pub(crate) fn is_tamed(mob: Entity<'_>) -> bool {
     pet(mob).is_some()
 }
 
+fn komodo_ridden_tick(world: World<'_>, mob: Entity<'_>) {
+    let (Some(now), Some(view), Ok(entities), Ok(mobs), Ok(ai)) = (
+        world.game_time(),
+        mob.view(),
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+    ) else {
+        return;
+    };
+    let Some(rider) = mobs.passengers(mob).first().copied() else {
+        ai.set_sprinting(mob, false);
+        return;
+    };
+    let Some(state) = pet(mob) else {
+        return;
+    };
+    entities.with_entity(world, rider, |player| {
+        if player.as_player().is_none() || mobs.uuid(player) != Some(state.owner) {
+            return;
+        }
+        if let (Some(rider_view), Some(keys)) = (player.view(), mobs.player_input(player)) {
+            let [strafe, _, forward] = super::pack3_elephant::ridden_input(keys);
+            ai.set_sprinting(mob, forward != 0.);
+            if keys
+                & (mobs::PLAYER_INPUT_FORWARD
+                    | mobs::PLAYER_INPUT_BACKWARD
+                    | mobs::PLAYER_INPUT_LEFT
+                    | mobs::PLAYER_INPUT_RIGHT)
+                != 0
+            {
+                let (sin, cos) = f64::from(rider_view.yaw).to_radians().sin_cos();
+                let speed = mob
+                    .attribute_value("minecraft:movement_speed")
+                    .unwrap_or(0.23)
+                    * 2.;
+                ai.stop(mob);
+                ai.set_target(world, mob, None);
+                mob.set_pitch(rider_view.pitch * 0.25);
+                mob.set_step_height(1.);
+                mob.change(&EntityChange {
+                    mask: entities::SET_YAW
+                        | entities::SET_BODY_YAW
+                        | entities::SET_HEAD_YAW
+                        | SET_MOTION,
+                    yaw: rider_view.yaw,
+                    body_yaw: rider_view.yaw,
+                    head_yaw: rider_view.yaw,
+                    motion: [
+                        (strafe * cos - forward * sin) * speed,
+                        view.motion[1],
+                        (strafe * sin + forward * cos) * speed,
+                    ],
+                    ..Default::default()
+                });
+            }
+        }
+        if mob
+            .opaque_data(KOMODO_RIDER_BITE)
+            .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+            .is_some_and(|bytes| i64::from_le_bytes(bytes) > now)
+        {
+            return;
+        }
+        let Some((target, _)) = mobs.last_hurt_mob(player).filter(|(id, _)| *id != mob.id()) else {
+            return;
+        };
+        entities.with_entity(world, target, |prey| {
+            let Some(prey_view) = prey.view() else {
+                return;
+            };
+            let reach = mob.body().map_or(1.9, |body| body.max[0] - body.min[0]) + 3.;
+            if super::pack2_items::distance(view.position, prey_view.position) >= reach
+                || mobs.uuid(prey) == Some(state.owner)
+                || mobs.pet_owner(prey) == Some(state.owner)
+                || pet(prey).is_some_and(|other| other.owner == state.owner)
+                || mobs.allied(mob, prey)
+                || mobs.allied(player, prey)
+            {
+                return;
+            }
+            let damage = mob.attribute_value("minecraft:attack_damage").unwrap_or(4.) as f32;
+            if ai.attack(world, mob, target, damage) {
+                let duration = match world.difficulty() {
+                    Some(content::Difficulty::Normal) => 200,
+                    Some(content::Difficulty::Hard) => 400,
+                    _ => 100,
+                };
+                prey.add_effect("minecraft:poison", duration, 0, false, true);
+            }
+            mob.set_opaque_data(KOMODO_RIDER_BITE, &(now + 20).to_le_bytes());
+        });
+    });
+}
+
 fn komodo_tames(count: u32, roll: u64) -> bool {
     u64::from(count) > 58 + roll
 }
@@ -868,6 +964,14 @@ fn use_toad_or_hawk(
         }
         if !click.creative {
             click.stack.shrink(1);
+        }
+        if success {
+            let advancement = if kind == TOAD {
+                "alexsmobs:alexsmobs/tame_warped_toad"
+            } else {
+                "alexsmobs:alexsmobs/tame_tarantula_hawk"
+            };
+            mobs.award_advancement(player, advancement, "tame");
         }
         mobs.tame_effect(click.world, mob, success);
         if kind == HAWK {
@@ -1040,6 +1144,9 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Success;
     }
     if state.saddled && !click.sneaking && mobs.age(mob).is_some_and(|age| age >= 0) {
+        if let Some(body) = mob.body() {
+            mobs.set_seat_offset(mob, 0, [0., body.max[1] - body.min[1] - 0.2, 0.]);
+        }
         return if player.start_riding(mob.id(), false) {
             UseResult::Success
         } else {
@@ -1515,12 +1622,12 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
                 0,
             ) {
                 entities.with_entity(world, id, |target| {
-                    let kind = mobs.kind(target).unwrap_or_else(|| target.type_id());
+                    let kind = mobs.kind(target).unwrap_or_else(|| target.registry_id());
                     let prey = if key == HAWK_PREY {
                         matches!(kind, "minecraft:spider" | "minecraft:cave_spider")
                             && ai.can_see(mob, target)
                     } else if key == ANACONDA_PLAYER {
-                        target.type_id() == "minecraft:player"
+                        target.registry_id() == "minecraft:player"
                     } else {
                         tags.contains("entity_type", prey_tag, kind)
                     };
@@ -1838,7 +1945,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(SERPENT) => super::bone_serpent::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
-        Some(super::insects::ANT) => super::insects::ant_tick(mob),
+        Some(super::insects::ANT) => super::insects::ant_tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
         Some(super::mantis_shrimp::KIND) => super::mantis_shrimp::tick(world, mob),
@@ -1864,6 +1971,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 }
             }
             spit_tick(world, mob);
+            komodo_ridden_tick(world, mob);
         }
         Some(TOAD) => mob.set_step_height(1.),
         Some(HAWK) => hawk_tick(world, mob),
@@ -2314,13 +2422,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
-    lifecycle.configure(
-        reg,
-        SERPENT,
-        0,
-        Some(lifecycle_tick),
-        Some(lifecycle_travel),
-    )?;
+    lifecycle.configure(reg, SERPENT, 0, Some(lifecycle_tick), None)?;
     let interactions = interaction::require().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;

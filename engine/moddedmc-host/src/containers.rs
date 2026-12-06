@@ -47,12 +47,12 @@ mod ground_insert;
 pub mod mixed;
 pub use archive_insert::ARCHIVE_SLOT_TRANSFER;
 pub use archive_insert::JOURNALED_TRANSFER;
-pub use archive_insert::extract_to;
 #[cfg(test)]
 pub use archive_insert::native_move_decision;
 #[cfg(test)]
 pub use archive_insert::transfer as native_insert_transfer;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
+pub use archive_insert::{extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 #[cfg(test)]
 pub use ground_insert::debit;

@@ -22,6 +22,55 @@ pub const MAX_STATE: usize = 64 * 1024;
 #[derive(Clone, Copy)]
 pub struct VillagerReputation(&'static abi::VillagerReputationV1);
 
+#[derive(Clone, Copy)]
+pub struct MerchantOffers(&'static abi::MerchantOffersV1);
+
+pub fn require_merchant_offers() -> Result<MerchantOffers, InterfaceUnavailable> {
+    // SAFETY: this is the published complete merchant offers table.
+    unsafe { crate::require_interface(abi::MERCHANT_OFFERS, 1) }.map(MerchantOffers)
+}
+
+impl MerchantOffers {
+    /// Count the live native offers, generating a merchant's initial offers if needed.
+    pub fn count(self, merchant: Entity<'_>) -> usize {
+        // SAFETY: the borrowed merchant remains live during the call.
+        unsafe { (self.0.count)(merchant.raw()) }
+    }
+
+    /// Commit one use only if `accept` admits the exact current base cost and result.
+    /// `accept` may update the consumer's state and must not reenter merchant operations.
+    pub fn accept_use<F: FnOnce(&[u8], &[u8]) -> bool>(
+        self,
+        merchant: Entity<'_>,
+        index: usize,
+        accept: F,
+    ) -> bool {
+        unsafe extern "C" fn visit<F: FnOnce(&[u8], &[u8]) -> bool>(
+            ctx: *mut std::ffi::c_void,
+            cost: abi::Str,
+            result: abi::Str,
+        ) -> bool {
+            crate::guard("merchant offer use", false, || {
+                // SAFETY: the callback and both stack snapshots live through this visit.
+                let callback = unsafe { &mut *ctx.cast::<Option<F>>() };
+                callback
+                    .take()
+                    .is_some_and(|accept| unsafe { accept(cost.bytes(), result.bytes()) })
+            })
+        }
+        let mut callback = Some(accept);
+        // SAFETY: the merchant and callback remain live for the synchronous call.
+        unsafe {
+            (self.0.accept_use)(
+                merchant.raw(),
+                index,
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
+    }
+}
+
 pub fn require_villager_reputation() -> Result<VillagerReputation, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { crate::require_interface(abi::VILLAGER_REPUTATION, 1) }.map(VillagerReputation)
@@ -757,6 +806,25 @@ impl MobStorage {
 #[derive(Clone, Copy)]
 pub struct FishBuckets(InterfacePrefix<abi::FishBucketsV1>);
 
+type FishBucketRestored = fn(Entity<'_>);
+static FISH_BUCKET_RESTORED: Mutex<BTreeMap<String, FishBucketRestored>> =
+    Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn fish_bucket_restored(raw: abi::EntityRef, key: abi::Str) {
+    guard("fish bucket restoration", (), || {
+        // SAFETY: the key and entity are borrowed for the callback.
+        let key = unsafe { key.str() };
+        let callback = FISH_BUCKET_RESTORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .copied();
+        if let (Some(callback), Some(mob)) = (callback, Entity::borrowed(raw)) {
+            callback(mob);
+        }
+    });
+}
+
 pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
     // SAFETY: the original registration-only prefix is still supported.
     unsafe {
@@ -770,6 +838,50 @@ pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
 }
 
 impl FishBuckets {
+    pub fn require_preserved_data(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, preserve_data))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.preserve_data",
+                version: 1,
+            })
+    }
+
+    /// Preserve a named entity data compound through an already bound bucket.
+    pub fn preserve_data(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        key: &str,
+        restore: FishBucketRestored,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, preserve_data))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut callbacks = FISH_BUCKET_RESTORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if callbacks
+            .get(key)
+            .is_some_and(|callback| !std::ptr::fn_addr_eq(*callback, restore))
+        {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked table and borrowed registration arguments are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).preserve_data).read())(
+                reg.reg,
+                s(item),
+                s(key),
+                fish_bucket_restored,
+            )
+        })?;
+        callbacks.insert(key.to_owned(), restore);
+        Ok(())
+    }
+
     /// Bind a custom cod-bucket item to a registered fish mob. Both must be staged in
     /// the same registration call before binding. Each item and mob can have one binding.
     pub fn bind(
@@ -1951,6 +2063,10 @@ impl Mobs {
             MobsExtension::SpawnPoolWeight => (
                 std::mem::offset_of!(abi::MobsV1, spawn_pool_weight),
                 "moddedmc:mobs.spawn_pool_weight",
+            ),
+            MobsExtension::SpawnContext => (
+                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
+                "moddedmc:mobs.spawn_context",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

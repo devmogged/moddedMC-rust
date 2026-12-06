@@ -550,6 +550,28 @@ impl ProjectileWorld {
         }
     }
 
+    pub fn require_clear_piercing(self) -> Result<(), InterfaceUnavailable> {
+        self.1
+            .and_then(|api| api.upto(std::mem::offset_of!(abi::ProjectileWorldV2, clear_piercing)))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:projectile_world.clear_piercing",
+                version: 2,
+            })
+    }
+
+    /// Disable multi-target piercing on a live native arrow or trident.
+    pub fn clear_piercing(self, projectile: crate::entities::Entity<'_>) -> bool {
+        let Some(api) = self
+            .1
+            .and_then(|api| api.upto(std::mem::offset_of!(abi::ProjectileWorldV2, clear_piercing)))
+        else {
+            return false;
+        };
+        // SAFETY: the table prefix was checked and the entity is borrowed for the call.
+        unsafe { ((&raw const (*api).clear_piercing).read())(projectile.raw()) }
+    }
+
     /// Spawn a leased native projectile with no owner, for dispenser-like sources.
     pub fn spawn_ownerless_controlled(
         self,

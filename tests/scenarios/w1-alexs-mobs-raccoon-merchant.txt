@@ -1,0 +1,26 @@
+# A raccoon takes one copy of a merchant's output and increments the offer's use count.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamemode creative tester
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1029 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 194 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd summon minecraft:villager 1030.5 185 1029.5 {Tags:["raid_merchant"],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:3},Xp:145,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:golden_carrot",count:3,components:{"minecraft:custom_data":{Probe:93}}},uses:0,maxUses:12,xp:5}]}}
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=raid_merchant,limit=1] Offers.Recipes[0].uses
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_raccoon
+bot hotbar 0
+wait 1
+bot use 1029 184 1029 up
+await-cmd 15 following entity data: 1$ && data get entity @e[tag=raid_merchant,limit=1] Offers.Recipes[0].uses
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:fox,nbt={data:{moddedmc:{mob:"alexsmobs:raccoon"}},equipment:{mainhand:{id:"minecraft:golden_carrot",count:1,components:{"minecraft:custom_data":{Probe:93}}}}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

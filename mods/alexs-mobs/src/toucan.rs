@@ -503,7 +503,7 @@ fn wander_destination(
 }
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
                 .flatten()

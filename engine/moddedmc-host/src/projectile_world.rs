@@ -35,6 +35,7 @@ pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
     arrow_post_hurt,
     block_impact,
     firework_payload,
+    clear_piercing,
 };
 
 pub static ACTOR_CONTACT: abi::ActorProjectileContactV1 = abi::ActorProjectileContactV1 {
@@ -313,6 +314,23 @@ unsafe extern "C" fn arrow_post_hurt(raw: abi::EntityRef, target: abi::EntityRef
         return false;
     }
     arrow.do_post_hurt_effects(living, target);
+    true
+}
+
+unsafe extern "C" fn clear_piercing(raw: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::projectile::{arrow::ArrowEntity, trident::TridentEntity};
+
+    // SAFETY: the projectile is borrowed for this synchronous call.
+    let Some(projectile) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    if let Some(arrow) = projectile.cast_any().downcast_ref::<ArrowEntity>() {
+        arrow.set_pierce_level(0);
+    } else if let Some(trident) = projectile.cast_any().downcast_ref::<TridentEntity>() {
+        trident.set_pierce_level(0);
+    } else {
+        return false;
+    }
     true
 }
 

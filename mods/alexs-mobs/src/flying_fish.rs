@@ -45,18 +45,24 @@ impl Default for State {
     }
 }
 
+const BUCKET_STATE: &str = "alexsmobs:flying_fish";
+
+fn bucket_released(mob: Entity<'_>) {
+    if let Some(state) = super::fish_bucket::load::<State>(mob, BUCKET_STATE) {
+        State {
+            variant: state.variant,
+            ..State::default()
+        }
+        .save(mob);
+    }
+}
+
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        super::fish_bucket::load(e, BUCKET_STATE).unwrap_or_default()
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &bytes);
-        }
+        super::fish_bucket::save(e, BUCKET_STATE, self);
     }
     fn stop_glide(&mut self, roll: u16) {
         self.surface = None;
@@ -464,7 +470,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::Raycast)?;
     moddedmc_api::worldgen_lookup::require()?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
     mob_ai::require_goal_control()?;
@@ -529,10 +535,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/cod_bucket",
         },
     )?;
-    // Native bucket binding preserves vanilla data, but cannot carry arbitrary mod variant state.
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, KIND)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, KIND)?;
+    buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,

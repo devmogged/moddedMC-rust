@@ -858,6 +858,9 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
     if context.item == super::pack6f_extras::ENDOLOCATOR {
         return super::pack6f_extras::use_endolocator(context);
     }
+    if context.item == super::pack6n_items::DICTIONARY {
+        return super::pack6n_items::use_item(context);
+    }
     if context.item != MARACA {
         return super::pack2::use_item(context);
     }
@@ -885,9 +888,6 @@ fn use_maraca(context: &mut UseItem<'_>) -> UseResult {
         0.8 + super::random(10000) as f32 * 0.00004,
     );
     context.cooldown(3);
-    if let Ok(mobs) = mobs::require() {
-        let _ = mobs.award_stat(player, "minecraft:used", MARACA, 1);
-    }
     UseResult::Success
 }
 

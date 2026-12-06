@@ -440,7 +440,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     || !tags.contains(
                         "entity_type",
                         PREY,
-                        m.kind(t).unwrap_or_else(|| t.type_id()),
+                        m.kind(t).unwrap_or_else(|| t.registry_id()),
                     )
                 {
                     return None;
@@ -460,7 +460,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 if let Some(tv) = t.view() {
                     s.begin_hunt(
                         dist2(v.position, tv.position).sqrt(),
-                        t.type_id() == "minecraft:player"
+                        t.registry_id() == "minecraft:player"
                             && ai
                                 .last_hurt_by(mob)
                                 .is_some_and(|(attacker, _)| attacker == id),
@@ -792,7 +792,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     {
                         s.begin_hunt(
                             dist2(v.position, tv.position).sqrt(),
-                            t.type_id() == "minecraft:player"
+                            t.registry_id() == "minecraft:player"
                                 && ai
                                     .last_hurt_by(mob)
                                     .is_some_and(|(attacker, _)| attacker == id),

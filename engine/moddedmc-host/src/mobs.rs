@@ -17,7 +17,7 @@ use pumpkin_core::{
         EntityBase,
         ai::goal::breed::{EmbedderBreeding, install_embedder_breeding},
         attributes::ModifierOperation,
-        sound_overrides::{MobSoundOverrides, SoundOverride},
+        sound_overrides::{AlternateMobSounds, MobSoundOverrides, SoundOverride},
         r#type::{from_type, load_entity},
     },
     world::{
@@ -854,6 +854,74 @@ pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputat
     size: size_of::<abi::VillagerReputationV1>(),
     reputation: villager_reputation,
 };
+
+pub static MERCHANT_OFFERS: abi::MerchantOffersV1 = abi::MerchantOffersV1 {
+    size: size_of::<abi::MerchantOffersV1>(),
+    count: merchant_offer_count,
+    accept_use: accept_merchant_offer_use,
+};
+
+fn merchant_offers(
+    base: &dyn EntityBase,
+) -> Option<&Mutex<Vec<pumpkin_protocol::java::client::play::MerchantOffer>>> {
+    use pumpkin_core::entity::passive::{
+        villager::VillagerEntity, wandering_trader::WanderingTraderEntity,
+    };
+    let entity = base.get_mob()?.cast_any();
+    if let Some(villager) = entity.downcast_ref::<VillagerEntity>() {
+        villager.ensure_merchant_offers();
+        Some(&villager.offers)
+    } else if let Some(trader) = entity.downcast_ref::<WanderingTraderEntity>() {
+        if crate::lock(&trader.offers).is_empty() {
+            trader.generate_trades();
+        }
+        Some(&trader.offers)
+    } else {
+        None
+    }
+}
+
+unsafe extern "C" fn merchant_offer_count(raw: EntityRef) -> usize {
+    // SAFETY: the merchant is borrowed for this call.
+    unsafe { entity(raw) }
+        .and_then(merchant_offers)
+        .map_or(0, |offers| crate::lock(offers).len())
+}
+
+unsafe extern "C" fn accept_merchant_offer_use(
+    raw: EntityRef,
+    index: usize,
+    ctx: *mut std::ffi::c_void,
+    accept: abi::MerchantOfferAccept,
+) -> bool {
+    // SAFETY: the merchant and receiver are borrowed for this call.
+    let Some(offers) = (unsafe { entity(raw) }).and_then(merchant_offers) else {
+        return false;
+    };
+    let mut offers = crate::lock(offers);
+    let Some(offer) = offers.get_mut(index) else {
+        return false;
+    };
+    let (Some(cost), Some(result), Some(next)) = (
+        offer.base_cost_a.0.to_nbt(),
+        offer.output.0.to_nbt(),
+        offer.uses.checked_add(1),
+    ) else {
+        return false;
+    };
+    let cost = Nbt::from(cost).write_canonical();
+    let result = Nbt::from(result).write_canonical();
+    if cost.len() > abi::MAX_STACK_BYTES || result.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the encoded stacks and receiver context are live for this synchronous callback.
+    if unsafe { accept(ctx, Str::new(&cost), Str::new(&result)) } {
+        offer.uses = next;
+        true
+    } else {
+        false
+    }
+}
 
 unsafe extern "C" fn villager_reputation(raw: EntityRef, player: EntityRef, out: *mut i32) -> bool {
     use pumpkin_core::entity::passive::villager::VillagerEntity;
@@ -2619,22 +2687,13 @@ pub unsafe extern "C" fn mob_sound_profile(
     if !profile.voice_volume.is_finite() || profile.voice_volume < 0.0 {
         return code::INVALID_DEFINITION;
     }
-    let valid = |key: &str| {
-        key.is_empty()
-            || key.split_once(':').is_some_and(|(namespace, path)| {
-                !namespace.is_empty()
-                    && namespace.chars().all(crate::ns_char)
-                    && !path.is_empty()
-                    && path.chars().all(|c| crate::ns_char(c) || c == '/')
-            })
-    };
     let decode = |value: Str| {
         if value.ptr.is_null() {
             return (value.len == 0).then_some(None);
         }
         // SAFETY: a present profile key is borrowed for registration.
         let key = unsafe { value.str() };
-        valid(key).then(|| Some(SoundOverride::from_key(key)))
+        valid_mob_sound(key).then(|| Some(SoundOverride::from_key(key)))
     };
     let [
         Some(ambient),
@@ -2668,7 +2727,62 @@ pub unsafe extern "C" fn mob_sound_profile(
         step,
         blocking_hurt,
         voice_volume: profile.voice_volume,
+        alternate: None,
     }));
+    code::OK
+}
+
+fn valid_mob_sound(key: &str) -> bool {
+    key.is_empty()
+        || key.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && namespace.chars().all(crate::ns_char)
+                && !path.is_empty()
+                && path.chars().all(|c| crate::ns_char(c) || c == '/')
+        })
+}
+
+pub unsafe extern "C" fn alternate_mob_sounds(
+    reg: Reg,
+    kind: Str,
+    name_contains: Str,
+    always: bool,
+    ambient_frequency: u32,
+    ambient: Str,
+    step: Str,
+) -> i32 {
+    // SAFETY: the staging handle and strings are borrowed for registration.
+    let (staging, kind, name_contains, ambient, step) = unsafe {
+        (
+            native::staging(reg),
+            kind.str(),
+            name_contains.str(),
+            ambient.str(),
+            step.str(),
+        )
+    };
+    if name_contains.len() > 256 || ![ambient, step].into_iter().all(valid_mob_sound) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(profile) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind)
+        .and_then(|mob| mob.sounds.as_mut())
+        .and_then(Arc::get_mut)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if profile.alternate.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    profile.alternate = Some(AlternateMobSounds {
+        name_contains: name_contains.to_lowercase(),
+        always,
+        ambient_frequency,
+        ambient: SoundOverride::from_key(ambient),
+        step: SoundOverride::from_key(step),
+    });
     code::OK
 }
 
@@ -2709,6 +2823,29 @@ pub unsafe extern "C" fn mob_geometry(
         pass_through: pass_through.to_owned(),
     });
     code::OK
+}
+
+pub unsafe extern "C" fn set_mob_dimensions(
+    raw: EntityRef,
+    width: f32,
+    height: f32,
+    eyes: f32,
+) -> bool {
+    use pumpkin_util::math::boundingbox::EntityDimensions;
+    if !(0.01..=32.0).contains(&width)
+        || !(0.01..=32.0).contains(&height)
+        || !(0.0..=height).contains(&eyes)
+    {
+        return false;
+    }
+    // SAFETY: the entity is borrowed synchronously.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    base.get_entity()
+        .set_native_dimensions(EntityDimensions::new(width, height, eyes));
+    true
 }
 
 fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
@@ -3816,10 +3953,14 @@ unsafe extern "C" fn compare_state_archive(
     .is_some()
 }
 
-pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1 = abi::ContainerMobExtractV1 {
-    size: size_of::<abi::ContainerMobExtractV1>(),
-    extract: compare_state_container,
-};
+pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1Insert =
+    abi::ContainerMobExtractV1Insert {
+        base: abi::ContainerMobExtractV1 {
+            size: size_of::<abi::ContainerMobExtractV1Insert>(),
+            extract: compare_state_container,
+        },
+        insert: compare_state_container_insert,
+    };
 
 mod entity_container;
 pub use entity_container::ENTITY_CONTAINER_MOB_EXTRACT;
@@ -3836,6 +3977,13 @@ enum StateDebit<'a> {
         slot: u32,
         stack: pumpkin_data::item_stack::ItemStack,
         amount: u8,
+    },
+    Insert {
+        position: abi::Pos,
+        face: u8,
+        slot: u32,
+        expected: pumpkin_data::item_stack::ItemStack,
+        offered: pumpkin_data::item_stack::ItemStack,
     },
     Entity {
         source: &'a dyn EntityBase,
@@ -3899,6 +4047,65 @@ unsafe extern "C" fn compare_state_container(
         },
     )
     .is_some()
+}
+
+unsafe extern "C" fn compare_state_container_insert(
+    raw: EntityRef,
+    position: abi::Pos,
+    face: u8,
+    slot: u32,
+    expected_stack: Str,
+    offered: Str,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    use pumpkin_data::item_stack::ItemStack;
+    // SAFETY: entity and byte slices are borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    if (expected_stack.len != 0 && expected_stack.ptr.is_null())
+        || offered.len == 0
+        || offered.ptr.is_null()
+        || expected.len > MAX_STATE_BYTES
+        || replacement.len > MAX_STATE_BYTES
+        || replacement.ptr.is_null()
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    let Some(offered) = crate::stacks::read_stack(offered).filter(|stack| !stack.is_empty()) else {
+        return false;
+    };
+    let expected_stack = if expected_stack.len == 0 {
+        ItemStack::EMPTY.clone()
+    } else if let Some(stack) = crate::stacks::read_stack(expected_stack) {
+        stack
+    } else {
+        return false;
+    };
+    // SAFETY: each nonempty buffer was checked and is borrowed for the ABI call.
+    let expected = if expected.len == 0 {
+        &[]
+    } else {
+        unsafe { expected.bytes() }
+    };
+    let replacement = unsafe { replacement.bytes() };
+    expected != replacement
+        && journal_state(
+            base.get_entity(),
+            expected,
+            replacement,
+            StateDebit::Insert {
+                position,
+                face,
+                slot,
+                expected: expected_stack,
+                offered,
+            },
+        )
+        .is_some()
 }
 
 #[allow(clippy::too_many_lines)]
@@ -4050,6 +4257,27 @@ fn journal_state(
                 slot,
                 stack,
                 amount,
+                edit,
+                &mut storage,
+            ) {
+                return None;
+            }
+        }
+        StateDebit::Insert {
+            position,
+            face,
+            slot,
+            expected,
+            offered,
+        } => {
+            if !crate::containers::insert_from(
+                &world,
+                &server,
+                &gate,
+                position,
+                face,
+                Some((slot, expected)),
+                &offered,
                 edit,
                 &mut storage,
             ) {

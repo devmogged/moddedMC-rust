@@ -122,6 +122,18 @@ fn write_part(mob: Entity<'_>, part: &Part) -> bool {
     }
 }
 
+fn refresh_void_dimensions(mob: Entity<'_>, part: &Part) {
+    let size = if part.tail {
+        [1.6, 2., 1.7]
+    } else {
+        [1.2, 1.35, 1.]
+    };
+    mob.set_mob_dimensions(size);
+    if let Ok(health) = mobs::require_health() {
+        health.set_attribute(mob, "minecraft:scale", part.scale + 0.5);
+    }
+}
+
 fn configure_part(mob: Entity<'_>, part: &Part, void: bool) -> bool {
     if !write_part(mob, part) {
         return false;
@@ -130,9 +142,8 @@ fn configure_part(mob: Entity<'_>, part: &Part, void: bool) -> bool {
         m.set_no_gravity(mob, true);
         m.make_persistent(mob);
     }
-    if void && let Ok(h) = mobs::require_health() {
-        // shortcut: native uniform scaling cannot reproduce the distinct tail geometry.
-        h.set_attribute(mob, "minecraft:scale", part.scale + 0.5);
+    if void {
+        refresh_void_dimensions(mob, part);
     }
     true
 }
@@ -349,11 +360,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if parent.flags() & entities::ENTITY_ALIVE == 0 {
                 return None;
             }
-            parent.view()
+            parent.view().zip(parent.previous_position())
         })
         .flatten()
     });
-    let Some(parent) = parent else {
+    let Some((parent, previous)) = parent else {
         part.missing_ticks = part.missing_ticks.saturating_add(1);
         if part.missing_ticks > 20 {
             mob.discard();
@@ -368,7 +379,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let r = radius(&part, kind);
     let distance = if void {
-        let motion_sq: f64 = parent.motion.iter().map(|v| v * v).sum();
+        let motion_sq: f64 = parent
+            .position
+            .iter()
+            .zip(previous)
+            .map(|(&coordinate, before)| (coordinate - before).powi(2))
+            .sum();
         (r - motion_sq * 0.25).clamp(r * 0.5, r)
             * if part.index == 0 {
                 if part.tail { 0.8 } else { 0.4 }
@@ -378,18 +394,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         r
     };
-    // shortcut: the carrier does not expose the parent's previous pose.
-    let previous = std::array::from_fn(|i| parent.position[i] - parent.motion[i]);
     let at = if void {
         let mut at = parent.position;
-        if parent.motion[1].abs() <= 1.2 * (part.scale + 0.5) {
+        let width = mob.body().map_or(1.2, |body| body.max[0] - body.min[0]);
+        if (at[1] - previous[1]).abs() <= width {
             at[1] = previous[1];
         }
         behind(at, parent.yaw, distance, part.offset_y * part.scale)
     } else {
         behind(previous, parent.yaw, distance, 0.)
     };
-    let delta: [f64; 3] = std::array::from_fn(|i| parent.position[i] - view.position[i]);
+    let delta: [f64; 3] = if void {
+        std::array::from_fn(|i| previous[i] - view.position[i])
+    } else {
+        std::array::from_fn(|i| parent.position[i] - at[i])
+    };
     let yaw = if void && delta[0].hypot(delta[2]) > 1e-6 {
         delta[2].atan2(delta[0]).to_degrees() as f32 - 90.
     } else {

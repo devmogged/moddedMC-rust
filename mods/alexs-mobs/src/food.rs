@@ -20,30 +20,34 @@ const COMPOSTABLES: &[(&str, f32)] = &[
     ("alexsmobs:gongylidia", 0.9),
 ];
 
-fn blossom_pools(key: &str, context: LootContext<'_>, enabled: bool, chance: u32) -> Vec<LootPool> {
-    if key != "minecraft:blocks/acacia_leaves"
-        || !enabled
-        || context.silk_touch > 0
-        || context.tool_id == Some("minecraft:shears")
-    {
+fn leaf_item_pools(
+    item: &str,
+    context: LootContext<'_>,
+    enabled: bool,
+    chance: u32,
+) -> Vec<LootPool> {
+    if !enabled || context.silk_touch > 0 || context.tool_id == Some("minecraft:shears") {
         return Vec::new();
     }
     // BlossomLootModifier.java uses a floored float tenth of the configured chance.
     let step = (chance as f32 * 0.1).floor() as i64;
     let denominator = (i64::from(chance) - i64::from(context.fortune) * step).max(1);
     vec![LootPool {
-        item: "alexsmobs:acacia_blossom".into(),
+        item: item.into(),
         count: 1,
         chance: 1. / denominator as f64,
     }]
 }
 
-fn acacia_loot(key: &str, context: LootContext<'_>) -> Vec<LootPool> {
-    if key != "minecraft:blocks/acacia_leaves" {
-        return Vec::new();
-    }
-    let (enabled, chance) = super::config::acacia_blossoms();
-    blossom_pools(key, context, enabled, chance)
+fn leaf_loot(key: &str, context: LootContext<'_>) -> Vec<LootPool> {
+    let (item, (enabled, chance)) = match key {
+        "minecraft:blocks/acacia_leaves" => {
+            ("alexsmobs:acacia_blossom", super::config::acacia_blossoms())
+        }
+        "minecraft:blocks/jungle_leaves" => ("alexsmobs:banana", super::config::bananas()),
+        _ => return Vec::new(),
+    };
+    leaf_item_pools(item, context, enabled, chance)
 }
 
 // ServerEvents.onWanderingTradeSetup: unconditional offers. The banana peel
@@ -189,7 +193,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     container_loot::require()
         .map_err(missing)?
-        .register_context_pools(reg, acacia_loot)?;
+        .register_context_pools(reg, leaf_loot)?;
     let ai = mob_ai::require().map_err(missing)?;
     for (kind, priority) in [
         (super::bison::KIND, 4),
@@ -542,10 +546,10 @@ mod tests {
 
     #[test]
     fn blossom_loot_uses_release_fortune_and_tool_conditions() {
-        let leaf = "minecraft:blocks/acacia_leaves";
-        let pools = |key, tool, silk_touch, fortune, enabled, chance| {
-            blossom_pools(
-                key,
+        let item = "alexsmobs:acacia_blossom";
+        let pools = |item, tool, silk_touch, fortune, enabled, chance| {
+            leaf_item_pools(
+                item,
                 LootContext {
                     tool_id: tool,
                     tool_nbt: &[],
@@ -558,18 +562,29 @@ mod tests {
             )
         };
         for (fortune, denominator) in [(0, 130), (1, 117), (3, 91), (10, 1)] {
-            let result = pools(leaf, None, 0, fortune, true, 130);
+            let result = pools(item, None, 0, fortune, true, 130);
             assert_eq!(result.len(), 1);
             assert_eq!(result[0].item, "alexsmobs:acacia_blossom");
             assert_eq!(result[0].count, 1);
             assert!((result[0].chance - 1. / f64::from(denominator)).abs() < f64::EPSILON);
         }
-        assert!((pools(leaf, None, 0, 3, true, 19)[0].chance - 1. / 16.).abs() < f64::EPSILON);
-        assert_eq!(pools(leaf, None, 0, 0, true, 0)[0].chance, 1.);
-        assert!(pools(leaf, Some("minecraft:shears"), 0, 3, true, 130).is_empty());
-        assert!(pools(leaf, Some("minecraft:diamond_axe"), 1, 0, true, 130).is_empty());
-        assert!(pools(leaf, None, 0, 0, false, 130).is_empty());
-        assert!(pools("minecraft:blocks/oak_leaves", None, 0, 0, true, 130).is_empty());
+        assert!((pools(item, None, 0, 3, true, 19)[0].chance - 1. / 16.).abs() < f64::EPSILON);
+        assert_eq!(pools(item, None, 0, 0, true, 0)[0].chance, 1.);
+        assert!(pools(item, Some("minecraft:shears"), 0, 3, true, 130).is_empty());
+        assert!(pools(item, Some("minecraft:diamond_axe"), 1, 0, true, 130).is_empty());
+        assert!(pools(item, None, 0, 0, false, 130).is_empty());
+        let bare_hand = || LootContext {
+            tool_id: None,
+            tool_nbt: &[],
+            silk_touch: 0,
+            fortune: 0,
+            luck: 0.,
+        };
+        assert!(leaf_loot("minecraft:blocks/oak_leaves", bare_hand()).is_empty());
+        assert_eq!(
+            leaf_item_pools("alexsmobs:banana", bare_hand(), true, 200)[0].item,
+            "alexsmobs:banana"
+        );
     }
 
     #[test]

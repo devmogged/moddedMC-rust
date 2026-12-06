@@ -60,15 +60,12 @@ pub fn publish(
         return Err(RegistrationError::InvalidDefinition);
     }
     // SAFETY: this is the process-lifetime table for the named version.
-    unsafe { host.publish(registry, PACKAGE_NAME, 1, (&raw const TABLE).cast()) }
+    unsafe { host.publish(registry, NAME, 1, (&raw const TABLE).cast()) }
 }
 
 pub fn vessel(ship: Entity<'_>) -> Option<Vessel> {
     // SAFETY: this module defines the published version and its table layout.
-    let table = unsafe {
-        services::require::<Table>(PACKAGE_NAME, 1).or_else(|_| services::require::<Table>(NAME, 1))
-    }
-    .ok()?;
+    let table = unsafe { services::require::<Table>(NAME, 1) }.ok()?;
     let mut vessel = Vessel::default();
     // SAFETY: the entity and output remain borrowed through the call.
     unsafe { (table.inspect)(ship.raw(), &raw mut vessel) }.then_some(vessel)
@@ -77,9 +74,7 @@ pub fn vessel(ship: Entity<'_>) -> Option<Vessel> {
 /// Request a sail setting from the current helm. Steering uses native actor controls.
 pub fn set_sail(ship: Entity<'_>, rider: Entity<'_>, setting: u8) -> bool {
     // SAFETY: this module defines the published version and its table layout.
-    let Ok(table) = (unsafe {
-        services::require::<Table>(PACKAGE_NAME, 1).or_else(|_| services::require::<Table>(NAME, 1))
-    }) else {
+    let Ok(table) = (unsafe { services::require::<Table>(NAME, 1) }) else {
         return false;
     };
     // SAFETY: both entity handles remain borrowed through the synchronous call.

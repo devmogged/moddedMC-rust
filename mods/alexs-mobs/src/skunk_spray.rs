@@ -6,7 +6,7 @@ use moddedmc_api::{
     effects,
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
-    loaded_volume, mobs,
+    loaded_volume,
 };
 use std::{
     collections::HashMap,
@@ -289,9 +289,6 @@ pub fn bottle_place(ctx: &mut UseOnBlock<'_>) -> UseResult {
             center,
             ctx.player.map(|player| player.id()),
         );
-    }
-    if let (Some(player), Ok(mobs)) = (ctx.player, mobs::require()) {
-        let _ = mobs.award_stat(player, "minecraft:used", BOTTLE, 1);
     }
     UseResult::Success
 }

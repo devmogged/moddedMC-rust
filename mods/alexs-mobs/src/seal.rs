@@ -306,7 +306,7 @@ fn feeder_position(world: World<'_>, s: &State) -> Option<[f64; 3]> {
     entities::require()
         .ok()?
         .with_entity(world, id, |e| {
-            (e.type_id() == "minecraft:player" && e.flags() & entities::ENTITY_ALIVE != 0)
+            (e.registry_id() == "minecraft:player" && e.flags() & entities::ENTITY_ALIVE != 0)
                 .then(|| e.view().map(|v| v.position))
                 .flatten()
         })
@@ -733,7 +733,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             let Some((_, at)) = items::nearest(world, mob, 10., |e| {
-                e.type_id() == "minecraft:player"
+                e.registry_id() == "minecraft:player"
                     && [
                         e.player_selected_slot()
                             .and_then(|i| e.player_inventory_item(i)),

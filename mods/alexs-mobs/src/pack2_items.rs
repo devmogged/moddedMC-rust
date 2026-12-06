@@ -5,10 +5,22 @@ use moddedmc_api::{
     Pos,
     content::World,
     entities::{self, Entity},
+    equipment::{self, Slot},
     mob_ai, mobs, stacks, tags,
 };
 
-#[derive(Default)]
+pub fn sync_hand(mob: Entity<'_>, stack: &[u8]) {
+    if let Ok(equipment) = equipment::require() {
+        equipment.set_living_equipment(
+            mob,
+            Slot::MainHand,
+            (!stack.is_empty()).then_some(stack),
+            true,
+        );
+    }
+}
+
+#[derive(Clone, Default)]
 pub(super) struct Held {
     pub stack: Vec<u8>,
     pub thrower: Option<[u8; 16]>,
@@ -37,10 +49,18 @@ fn int(nbt: &MobNbt, key: &str) -> i32 {
 }
 impl Held {
     pub fn load(mob: Entity<'_>) -> Self {
-        let nbt = mob
-            .data("alexsmobs:pack2_held")
-            .and_then(|b| fastnbt::from_bytes::<MobNbt>(&b).ok())
-            .unwrap_or_default();
+        if let Ok(mobs) = mobs::require()
+            && mobs.kind(mob) == Some(super::pack2::CROW)
+            && let Some(saved) = mobs.state(mob).filter(|saved| !saved.is_empty())
+        {
+            return Self::decode(&saved);
+        }
+        mob.data("alexsmobs:pack2_held")
+            .as_deref()
+            .map_or_else(Self::default, Self::decode)
+    }
+    pub fn decode(bytes: &[u8]) -> Self {
+        let nbt = fastnbt::from_bytes::<MobNbt>(bytes).unwrap_or_default();
         Self {
             stack: get_bytes(&nbt, "held"),
             thrower: get_bytes(&nbt, "thrower").try_into().ok(),
@@ -61,6 +81,17 @@ impl Held {
         }
     }
     pub fn save(&self, mob: Entity<'_>) -> bool {
+        self.encode().is_some_and(|bytes| {
+            if let Ok(mobs) = mobs::require()
+                && mobs.kind(mob) == Some(super::pack2::CROW)
+            {
+                mobs.set_state(mob, &bytes)
+            } else {
+                mob.set_data("alexsmobs:pack2_held", &bytes)
+            }
+        })
+    }
+    pub fn encode(&self) -> Option<Vec<u8>> {
         let mut nbt = MobNbt::from([
             ("held".into(), bytes(&self.stack)),
             ("ticks".into(), Value::Int(self.ticks)),
@@ -81,7 +112,7 @@ impl Held {
                 Value::IntArray(fastnbt::IntArray::new(vec![p.x, p.y, p.z])),
             );
         }
-        fastnbt::to_bytes(&nbt).is_ok_and(|b| mob.set_data("alexsmobs:pack2_held", &b))
+        fastnbt::to_bytes(&nbt).ok()
     }
     pub fn clear(&mut self) {
         self.stack.clear();

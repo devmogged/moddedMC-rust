@@ -1,0 +1,15 @@
+{
+  "worm_portal": {
+    "lifetime": 10,
+    "start_size": 0.35,
+    "end_size": 0,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 1,
+    "flat": false,
+    "spinning": {
+      "lifetime_choices": 12,
+      "roll_speed": 0.25,
+      "drag": 0.8
+    }
+  }
+}

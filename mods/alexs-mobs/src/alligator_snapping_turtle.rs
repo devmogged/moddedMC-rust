@@ -171,7 +171,7 @@ fn eligible(target: Entity<'_>) -> bool {
     let Ok(m) = mobs::require() else { return false };
     m.kind(target) != Some(KIND)
         && target.flags() & entities::ENTITY_ALIVE != 0
-        && target.type_id() != "minecraft:armor_stand"
+        && target.registry_id() != "minecraft:armor_stand"
         && !matches!(m.game_mode(target), Some(1 | 3))
         && target.is_attackable() == Some(true)
 }
@@ -302,7 +302,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             let limit = es
                 .with_entity(world, id, |e| {
-                    if e.type_id() == "minecraft:player" {
+                    if e.registry_id() == "minecraft:player" {
                         5.
                     } else {
                         10.
@@ -467,7 +467,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         },
         LOOK => {
-            let player = items::nearest(world, mob, 6., |e| e.type_id() == "minecraft:player");
+            let player = items::nearest(world, mob, 6., |e| e.registry_id() == "minecraft:player");
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => player.is_some(),
                 goal_phase::TICK => {

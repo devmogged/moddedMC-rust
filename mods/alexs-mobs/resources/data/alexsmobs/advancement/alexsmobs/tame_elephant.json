@@ -1,0 +1,19 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexsmobs:tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.tame_elephant.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.tame_elephant.desc"
+    }
+  },
+  "parent": "alexsmobs:alexsmobs/acacia_blossom",
+  "criteria": {
+    "tame": {
+      "trigger": "alexsmobs:tame_elephant"
+    }
+  }
+}

@@ -8,6 +8,24 @@ use crate::{
 
 type Step = fn(World<'_>, Pos, u32, Entity<'_>, bool);
 static STEP: OnceLock<Step> = OnceLock::new();
+type Land = fn(World<'_>, Pos, u32, Entity<'_>, f64);
+static LAND: OnceLock<Land> = OnceLock::new();
+
+unsafe extern "C" fn landed(
+    world: abi::WorldRef,
+    pos: Pos,
+    state: u32,
+    entity: abi::EntityRef,
+    distance: f64,
+) {
+    guard("block landing", (), || {
+        if let (Some(world), Some(entity), Some(callback)) =
+            (World::borrowed(world), Entity::borrowed(entity), LAND.get())
+        {
+            callback(world, pos, state, entity, distance);
+        }
+    });
+}
 
 unsafe extern "C" fn stepped(
     world: abi::WorldRef,
@@ -164,6 +182,38 @@ pub struct SoundProfile<'a> {
 }
 
 impl BlockPhysics {
+    pub fn require_land(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, on_land))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Observe native landings on staged blocks without replacing their fall damage calculation.
+    pub fn on_land(
+        self,
+        registry: &mut Registry<'_>,
+        blocks: &[&str],
+        callback: Land,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, on_land))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        LAND.set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the field is present and registration and block ID are borrowed.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*table).on_land).read())(registry.reg, s(block), landed)
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn require_step(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockPhysicsV1, on_step))

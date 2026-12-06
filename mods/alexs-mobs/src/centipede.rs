@@ -130,11 +130,11 @@ fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
         ) {
             es.with_entity(world, id, |e| {
                 // Independent equal-priority Java goals run in registration order.
-                let priority = if hunt_players && e.type_id() == "minecraft:player" {
+                let priority = if hunt_players && e.registry_id() == "minecraft:player" {
                     0
                 } else if hunt_villagers
                     && matches!(
-                        e.type_id(),
+                        e.registry_id(),
                         "minecraft:villager" | "minecraft:wandering_trader"
                     )
                 {
@@ -359,7 +359,8 @@ const BIOMES: &str = "#minecraft:is_overworld&!#forge:no_default_monsters&!#mine
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     // The carrier supplies ordinary monster placement and darkness checks.
-    check.position.y <= 0 && !world.can_see_sky(check.position)
+    check.position.y <= super::config::cave_centipede_spawn_height()
+        && !world.can_see_sky(check.position)
 }
 
 fn death(_: World<'_>, mob: Entity<'_>) {

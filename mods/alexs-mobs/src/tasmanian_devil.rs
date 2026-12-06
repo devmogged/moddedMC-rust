@@ -305,7 +305,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         ai.set_target(world, mob, None);
         if random(120) == 0
             && let Some((id, _)) = items::nearest(world, mob, 32., |e| {
-                prey(e.type_id()) && e.is_attackable() == Some(true)
+                prey(e.registry_id()) && e.is_attackable() == Some(true)
             })
         {
             ai.set_target(world, mob, Some(id));
@@ -364,7 +364,7 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
 
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()

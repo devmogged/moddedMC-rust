@@ -17,7 +17,7 @@ pub const OCTOPUS: &str = "alexsmobs:mimic_octopus";
 pub const BEAR: &str = "alexsmobs:grizzly_bear";
 pub const RACCOON: &str = "alexsmobs:raccoon";
 pub const CROW: &str = "alexsmobs:crow";
-const EGG: &str = "alexsmobs:crocodile_egg";
+pub(super) const EGG: &str = "alexsmobs:crocodile_egg";
 const BUCKET: &str = "alexsmobs:mimic_octopus_bucket";
 const DUST: &str = "alexsmobs:bear_dust";
 
@@ -205,10 +205,14 @@ const SPECIES: &[Species] = &[
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require_fish_buckets()?;
+    mobs::require_merchant_offers()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     items::require_defaults()?;
     moddedmc_api::stacks::require_inspection()?;
+    moddedmc_api::equipment::require()?.require_living_hands()?;
     content::require()?.require_block_material()?;
+    content::require()?.require_extension(content::WorldExtension::LocalRain)?;
+    content::require()?.require_extension(content::WorldExtension::BeehiveHarvest)?;
     Ok(())
 }
 
@@ -261,6 +265,7 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             super::alligator_snapping_turtle::interact(click)
         }
         Some(OCTOPUS) => super::mimic_octopus::interact(click),
+        Some(BEAR) => super::grizzly::interact(click),
         Some(super::pack5::KOMODO) => super::pack5::use_pet(click),
         Some(super::snow_leopard::KIND) => super::snow_leopard::interact(click),
         Some(super::tiger::KIND) => super::tiger::interact(click),
@@ -500,12 +505,6 @@ fn register_items(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:item/rabbit_foot",
         ),
         (
-            "alexsmobs:banner_pattern_bear",
-            "Bear Banner Pattern",
-            "minecraft:paper",
-            "minecraft:item/flower_banner_pattern",
-        ),
-        (
             BUCKET,
             "Bucket of Mimic Octopus",
             "minecraft:cod_bucket",
@@ -584,8 +583,7 @@ fn register_egg(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             shape: &[],
         })
         .collect();
-    // The physical template supplies the egg shape; hatching into an actual baby
-    // is deferred until native age-aware spawning can be used.
+    // The physical template supplies the single-egg and clutch shapes.
     content.add_block(
         reg,
         &Block {
@@ -654,9 +652,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             )?;
         }
     }
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, OCTOPUS)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, OCTOPUS)?;
+    buckets.preserve_data(
+        reg,
+        BUCKET,
+        super::mimic_octopus::STATE,
+        super::mimic_octopus::bucket_released,
+    )?;
     super::crocodile::register(reg)?;
     super::grizzly::register(reg)?;
     super::raccoon::register(reg)?;
@@ -698,9 +701,6 @@ pub fn use_item(context: &mut UseItem<'_>) -> UseResult {
         0.9 + super::random(10000) as f32 * 0.00002,
     );
     context.cooldown(3);
-    if let Ok(mobs) = mobs::require() {
-        let _ = mobs.award_stat(player, "minecraft:used", DUST, 1);
-    }
     UseResult::Success
 }
 

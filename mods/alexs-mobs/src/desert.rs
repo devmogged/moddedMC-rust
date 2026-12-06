@@ -51,6 +51,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Senses)?;
     effects::require()?.require_effect_veto()?;
     effects::require()?.require_game_events()?;
+    effects::require()?.require_mob_sounds()?;
     stacks::require()?;
     tags::require()?;
     mobs::require_storage()?;
@@ -153,12 +154,33 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        let (ambient, hurt, step) = if kind == ROADRUNNER {
+            (
+                "alexsmobs:roadrunner_idle",
+                "alexsmobs:roadrunner_hurt",
+                "minecraft:entity.chicken.step",
+            )
+        } else {
+            ("", "alexsmobs:rattlesnake_hurt", "")
+        };
+        effects::require()
+            .map_err(missing)?
+            .mob_sounds(reg, kind, ambient, hurt, hurt, step)?;
         ai.replace_goals(reg, kind)?;
         mobs.add_breeding_goal(reg, kind, 2, 1.)?;
         interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, kind, super::pack2::use_mob)?;
         if kind == ROADRUNNER {
+            effects::require().map_err(missing)?.alternate_mob_sounds(
+                reg,
+                kind,
+                "meep",
+                super::config::seasons().april_fools,
+                2000,
+                "alexsmobs:roadrunner_meep",
+                "",
+            )?;
             // EntityRoadrunner.java:125-144: feathers, never chicken eggs.
             mobs::require_lifecycle().map_err(missing)?.configure(
                 reg,
@@ -266,7 +288,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 fn breeding_food(kind: &str, id: &str, edible: bool, tagged: impl Fn(&str, &str) -> bool) -> bool {
     match kind {
         ROADRUNNER => tagged("alexsmobs:roadrunner_breedables", id),
-        RATTLESNAKE => edible && super::snow_leopard::meat(id),
+        RATTLESNAKE => {
+            edible
+                && (super::snow_leopard::meat(id)
+                    || tagged("minecraft:meat", id)
+                    || tagged("c:foods/meat", id))
+        }
         _ => false,
     }
 }
@@ -489,7 +516,7 @@ fn retaliation_candidate(
             {
                 return None;
             }
-            let carrier = target.type_id();
+            let carrier = target.registry_id();
             let universal_anger = carrier == "minecraft:player"
                 && mobs.boolean_gamerule(world, "minecraft:universal_anger") == Some(true);
             Some((
@@ -535,7 +562,8 @@ fn choose_target(
                 if target.is_attackable() != Some(true) || mobs.allied(mob, target) {
                     return None;
                 }
-                let priority = search.priority(kind, other_kind, target.type_id(), player, dist)?;
+                let priority =
+                    search.priority(kind, other_kind, target.registry_id(), player, dist)?;
                 if priority == 4 && baby(mob) {
                     return None;
                 }
@@ -887,18 +915,7 @@ pub(super) fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: 
     }
 }
 
-// All three release species use the same sound for hurt and death.
-// Accepted damage is dispatched after health and death processing by the host.
-pub fn hurt_sound(world: World<'_>, mob: Entity<'_>, kind: &str) {
-    let sound = match kind {
-        super::GAZELLE => "alexsmobs:gazelle_hurt",
-        ROADRUNNER => "alexsmobs:roadrunner_hurt",
-        RATTLESNAKE => "alexsmobs:rattlesnake_hurt",
-        _ => return,
-    };
-    mob_sound(world, mob, sound, 1.);
-}
-
+// Gazelle still dispatches the release hurt sound from the accepted-damage hook.
 // EntityRattlesnake.tick: first active tick, then every 51 rattling ticks.
 fn rattle_due(counter: &mut u8) -> bool {
     let due = *counter == 0;
@@ -1804,7 +1821,11 @@ mod tests {
     #[test]
     fn desert_breeding_uses_species_food_and_requires_edible_meat() {
         let tagged = |tag: &str, item: &str| {
-            tag == "alexsmobs:roadrunner_breedables" && item == "alexsmobs:maggot"
+            matches!(
+                (tag, item),
+                ("alexsmobs:roadrunner_breedables", "alexsmobs:maggot")
+                    | ("minecraft:meat", "example:jerky")
+            )
         };
         assert!(breeding_food(ROADRUNNER, "alexsmobs:maggot", true, tagged));
         assert!(!breeding_food(
@@ -1814,6 +1835,8 @@ mod tests {
             tagged
         ));
         assert!(breeding_food(RATTLESNAKE, "minecraft:beef", true, tagged));
+        assert!(breeding_food(RATTLESNAKE, "example:jerky", true, tagged));
+        assert!(!breeding_food(RATTLESNAKE, "example:jerky", false, tagged));
         assert!(!breeding_food(RATTLESNAKE, "minecraft:beef", false, tagged));
         assert!(!breeding_food(
             RATTLESNAKE,

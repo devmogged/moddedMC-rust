@@ -514,7 +514,7 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                         if !valid(m, mob, t) {
                             return None;
                         }
-                        let is_player = t.type_id() == "minecraft:player";
+                        let is_player = t.registry_id() == "minecraft:player";
                         let d = dist2(v.position, t.view()?.position);
                         if is_player && player_roll && d <= 16.
                             || !is_player
@@ -522,7 +522,7 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                                 && tags.contains(
                                     "entity_type",
                                     PREY,
-                                    m.kind(t).unwrap_or_else(|| t.type_id()),
+                                    m.kind(t).unwrap_or_else(|| t.registry_id()),
                                 )
                         {
                             Some((d, m.uuid(t)?, is_player))
@@ -823,7 +823,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                     {
                         let granted = e
                             .with_entity_uuid(world, uuid, |_, player| {
-                                player.type_id() == "minecraft:player"
+                                player.registry_id() == "minecraft:player"
                                     && player.add_effect(BLESSING, 12000, 0, false, true)
                             })
                             .unwrap_or(false);

@@ -124,7 +124,7 @@ fn wardens(world: World<'_>, mob: Entity<'_>, min: [f64; 3], max: [f64; 3]) -> V
     es.entities_in(world, min, max, mob.id())
         .into_iter()
         .filter(|&id| {
-            es.with_entity(world, id, |e| e.type_id() == WARDEN && living(e))
+            es.with_entity(world, id, |e| e.registry_id() == WARDEN && living(e))
                 .unwrap_or(false)
         })
         .collect()
@@ -225,7 +225,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         mob.id(),
     ) {
         if let Some(Some(d)) = es.with_entity(world, id, |e| {
-            (e.type_id() == "minecraft:player" && valid(e) && visible(world, mob, e))
+            (e.registry_id() == "minecraft:player" && valid(e) && visible(world, mob, e))
                 .then(|| e.view().map(|t| distance2(v.position, t.position)))
                 .flatten()
         }) && d < best.0

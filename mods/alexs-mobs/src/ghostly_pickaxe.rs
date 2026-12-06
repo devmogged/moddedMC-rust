@@ -85,7 +85,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/iron_pickaxe",
             },
             &defaults()?,
-        )
+        )?;
+    items::require_mining_overflow()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(reg, ID, 9)
 }
 
 type Stack = super::MobNbt;

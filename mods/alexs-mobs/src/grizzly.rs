@@ -5,8 +5,11 @@ use super::{
     random,
 };
 use moddedmc_api::{
+    abi,
     content::World,
-    entities::{self, Entity},
+    entities::{self, Entity, EntityChange, EntityView},
+    equipment::{self, Slot},
+    interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks,
 };
 
@@ -14,6 +17,103 @@ const HONEY: &str = "alexsmobs:grizzly_honey";
 const SALMON: &str = "alexsmobs:grizzly_tameables";
 const FOOD: &str = "alexsmobs:grizzly_foodstuffs";
 const FUR_TIMER: &str = "alexsmobs:grizzly_fur_timer";
+const COMMAND: &str = "alexsmobs:grizzly_command";
+
+fn command(mob: Entity<'_>) -> u8 {
+    mob.opaque_data(COMMAND)
+        .and_then(|bytes| bytes.first().copied())
+        .unwrap_or_default()
+}
+
+pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
+    let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
+        return UseResult::Pass;
+    };
+    let Some(owner) = Held::load(mob).owner else {
+        return UseResult::Pass;
+    };
+    if mobs.uuid(player) != Some(owner)
+        || click
+            .stack
+            .read()
+            .is_some_and(|stack| items::item(&stack).is_some_and(|id| items::tagged(FOOD, &id)))
+    {
+        return UseResult::Pass;
+    }
+    if !click.sneaking && mobs.age(mob).is_some_and(|age| age >= 0) {
+        if mobs.passengers(mob).is_empty() && player.start_riding(mob.id(), true) {
+            return UseResult::Success;
+        }
+        return UseResult::Pass;
+    }
+    let next = (command(mob) + 1) % 3;
+    if !mob.set_opaque_data(COMMAND, &[next]) {
+        return UseResult::Fail;
+    }
+    if let Some(player) = player.as_player() {
+        player.action_bar(["Wandering", "Following", "Sitting"][usize::from(next)]);
+    }
+    UseResult::Success
+}
+
+fn ridden(
+    world: World<'_>,
+    mob: Entity<'_>,
+    rider: Entity<'_>,
+    view: EntityView,
+    mobs: mobs::Mobs,
+    ai: mob_ai::MobAi,
+) -> Option<i32> {
+    let input = mobs.player_input(rider).unwrap_or_default();
+    let axis = |positive, negative| {
+        f64::from(i32::from(input & positive != 0) - i32::from(input & negative != 0))
+    };
+    let forward = axis(abi::PLAYER_INPUT_FORWARD, abi::PLAYER_INPUT_BACKWARD);
+    let side = axis(abi::PLAYER_INPUT_LEFT, abi::PLAYER_INPUT_RIGHT);
+    ai.stop(mob);
+    let rider_view = rider.view()?;
+    ai.set_sprinting(mob, forward != 0.);
+    if forward != 0. || side != 0. {
+        let (sin, cos) = f64::from(rider_view.yaw).to_radians().sin_cos();
+        let speed = mob
+            .attribute_value("minecraft:movement_speed")
+            .unwrap_or(0.25);
+        let forward = forward * if forward < 0. { 0.25 } else { 0.5 };
+        let side = if forward == 0. { 0. } else { side * 0.25 };
+        mob.set_step_height(1.);
+        mob.set_pitch(rider_view.pitch * 0.25);
+        mob.change(&EntityChange {
+            mask: entities::SET_YAW
+                | entities::SET_HEAD_YAW
+                | entities::SET_BODY_YAW
+                | entities::SET_MOTION,
+            yaw: rider_view.yaw,
+            head_yaw: rider_view.yaw,
+            body_yaw: rider_view.yaw,
+            motion: [
+                (side * cos - forward * sin) * speed,
+                view.motion[1],
+                (side * sin + forward * cos) * speed,
+            ],
+            ..Default::default()
+        });
+    }
+    let entities = entities::require().ok()?;
+    let (target, _) = mobs.last_hurt_mob(rider)?;
+    entities
+        .with_entity(world, target, |victim| {
+            victim.id() != mob.id()
+                && victim.is_attackable() == Some(true)
+                && victim.flags() & entities::ENTITY_ALIVE != 0
+                && !mobs.allied(mob, victim)
+                && victim.view().is_some_and(|victim| {
+                    items::distance(view.position, victim.position)
+                        < mob.body().map_or(1.4, |body| body.max[0] - body.min[0]) + 3.
+                })
+        })
+        .filter(|&admitted| admitted)
+        .map(|_| target)
+}
 fn fur_tick(remaining: u32, adult_pet: bool) -> (u32, bool) {
     if adult_pet {
         (remaining.saturating_sub(1), remaining == 1)
@@ -82,6 +182,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = Held::load(mob);
+    let previous_owner = s.owner;
+    let previous_hand = s.stack.clone();
+    let command = command(mob);
+    let rider = mobs.passengers(mob).into_iter().find(|&id| {
+        entities.with_entity(world, id, |rider| {
+            rider.as_player().is_some() && mobs.uuid(rider) == s.owner
+        }) == Some(true)
+    });
     tick_fur(
         world,
         mob,
@@ -111,7 +219,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .map(|p| p.0);
         if target.is_none() && s.owner.is_none() && s.timer == 0 && random(3) == 0 {
             target = items::nearest(world, mob, 5., |e| {
-                e.type_id() == "minecraft:player"
+                e.registry_id() == "minecraft:player"
                     && !matches!(mobs.game_mode(e), Some(1 | 3))
                     && e.is_attackable() == Some(true)
             })
@@ -121,11 +229,18 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if s.timer > 0
         && target.is_some_and(|id| {
             entities
-                .with_entity(world, id, |e| e.type_id() == "minecraft:player")
+                .with_entity(world, id, |e| e.registry_id() == "minecraft:player")
                 .unwrap_or(false)
         })
     {
         target = None;
+    }
+    if let Some(rider) = rider {
+        target = entities
+            .with_entity(world, rider, |rider| {
+                ridden(world, mob, rider, view, mobs, ai)
+            })
+            .flatten();
     }
     if target != ai.target(mob) {
         ai.set_target(world, mob, target);
@@ -157,9 +272,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             let Some(v) = e.view() else { return };
             let d = items::distance(view.position, v.position);
             let width = e.body().map_or(0.6, |b| b.max[0] - b.min[0]);
-            ai.look_at(mob, v.position);
-            ai.walk_to(mob, v.position, 1.25);
-            if s.animation == 0 && d * d <= 3. + width {
+            if rider.is_none() && command != 2 {
+                ai.look_at(mob, v.position);
+                ai.walk_to(mob, v.position, 1.25);
+            }
+            if s.animation == 0 && (rider.is_some() || d * d <= 3. + width) {
                 s.animation = if random(2) == 0 {
                     1
                 } else {
@@ -178,6 +295,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         id,
                         mob.attribute_value("minecraft:attack_damage").unwrap_or(8.) as f32,
                     );
+                    if matches!(s.animation, 2 | 3) {
+                        let offset = if s.animation == 2 { 90. } else { -90. };
+                        let (sin, cos) = (f64::from(view.yaw) + offset).to_radians().sin_cos();
+                        mobs.projectile_knockback(e, 0.5, [-sin, cos], None);
+                    }
                 }
                 if s.anim_tick >= duration(s.animation) {
                     s.animation = 0;
@@ -187,7 +309,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     } else {
         s.animation = 0;
-        if s.rest > 0 {
+        if rider.is_some() || command == 2 {
+            ai.stop(mob);
+        } else if s.rest > 0 {
             s.rest -= 1;
             ai.stop(mob);
         } else if random(1500) == 0 {
@@ -197,7 +321,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 let tameable = s.item().is_some_and(|id| items::tagged(SALMON, &id));
                 remember_salmon_thrower(&mut s, honeyed_at_pickup, tameable);
             }
-        } else if !items::follow(world, mob, s.owner, 5.) && random(120) == 0 {
+        } else if let Some(standing) = super::grizzly_hive::tick(world, mob, view) {
+            s.animation = i32::from(standing);
+        } else if (command != 1 || !items::follow(world, mob, s.owner, 5.)) && random(120) == 0 {
             let p = [
                 view.position[0] + random(15) as f64 - 7.,
                 view.position[1],
@@ -214,7 +340,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 "standing"
             } else if !s.stack.is_empty() {
                 "eating"
-            } else if s.rest > 0 {
+            } else if s.rest > 0 || command == 2 {
                 "sitting"
             } else {
                 ""
@@ -222,11 +348,28 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.timer > 0 { "honeyed" } else { "" },
         );
     }
-    s.save(mob);
+    if s.save(mob) {
+        if previous_owner.is_none()
+            && let Some(owner) = s.owner
+        {
+            super::advancements::award_owner(world, owner, "alexsmobs:alexsmobs/tame_grizzly_bear");
+        }
+        if (s.stack != previous_hand || (!s.stack.is_empty() && mob.age() == Some(1)))
+            && let Ok(equipment) = equipment::require()
+        {
+            equipment.set_living_equipment(
+                mob,
+                Slot::MainHand,
+                (!s.stack.is_empty()).then_some(s.stack.as_slice()),
+                false,
+            );
+        }
+    }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let s = Held::load(mob);
-    (s.rest > 0 || !s.stack.is_empty()).then_some([0.; 3])
+    let riding = mobs::require().is_ok_and(|mobs| !mobs.passengers(mob).is_empty());
+    (!riding && (s.rest > 0 || !s.stack.is_empty() || command(mob) == 2)).then_some([0.; 3])
 }
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,

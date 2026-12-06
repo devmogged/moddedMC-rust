@@ -1,0 +1,34 @@
+# Breaking the last durability point spills cargo already stored by native mining.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1030 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1029 185 1028 minecraft:coal_ore
+cmd setblock 1030 185 1028 minecraft:stone
+cmd clear tester
+cmd item replace entity tester hotbar.0 with alexsmobs:ghostly_pickaxe[minecraft:damage=698]
+cmd give tester minecraft:cobblestone 2240
+await-cmd 10 following entity data: 64$ && data get entity tester Inventory[{Slot:35b}].count
+bot hotbar 0
+wait 1
+bot dig start 1029 185 1028 west
+wait 1
+bot dig finish
+await-cmd 10 following entity data: "minecraft:coal" && data get entity tester Inventory[{Slot:0b}].components."minecraft:container"[0].item.id
+await-cmd 5 following entity data: 699$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot dig start 1030 185 1028 west
+wait 1
+bot dig finish
+await-cmd 10 ^Test passed && execute if block 1030 185 1028 minecraft:air
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,nbt={Inventory:[{id:"alexsmobs:ghostly_pickaxe"}]}]
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{id:"minecraft:coal"}].count
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

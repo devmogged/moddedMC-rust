@@ -834,6 +834,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
     match target {
         Target::Player(id)
         | Target::PlayerExperience(id)
+        | Target::PlayerInventoryExperience(id)
         | Target::PlayerArrival(id)
         | Target::PlayerLiving(id)
         | Target::PlayerVitals(id)

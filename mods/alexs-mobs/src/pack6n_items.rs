@@ -1,12 +1,118 @@
 //! The dictionary and inventory icon from Alex's Mobs 1.22.9.
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    Menu, MenuButton, Player, RegistrationError, Registry,
+    content::World,
+    entities::Entity,
+    interaction::{self, UseItem, UseMob, UseResult},
     items::{self, Item},
+    lifecycle, mobs, player_transactions, saved_data, tags,
 };
 
-const DICTIONARY: &str = "alexsmobs:animal_dictionary";
+use std::{
+    collections::BTreeSet,
+    sync::{Mutex, OnceLock},
+};
+
+pub(super) const DICTIONARY: &str = "alexsmobs:animal_dictionary";
+const ACTION: &str = "alexsmobs:dictionary/";
+const PAGE: usize = 12;
+static GIFT: OnceLock<saved_data::Key> = OnceLock::new();
+static GIFT_LOCK: Mutex<()> = Mutex::new(());
 const TAB_ICON: &str = "alexsmobs:tab_icon";
+
+const ENTRIES: &[&str] = &[
+    "alligator_snapping_turtle",
+    "anaconda",
+    "anteater",
+    "bald_eagle",
+    "banana_slug",
+    "bison",
+    "blobfish",
+    "blue_jay",
+    "bone_serpent",
+    "bunfungus",
+    "cachalot_whale",
+    "caiman",
+    "capuchin_monkey",
+    "catfish",
+    "cave_centipede",
+    "cockroach",
+    "comb_jelly",
+    "cosmaw",
+    "cosmic_cod",
+    "crimson_mosquito",
+    "crocodile",
+    "crow",
+    "devils_hole_pupfish",
+    "dropbear",
+    "elephant",
+    "emu",
+    "endergrade",
+    "enderiophage",
+    "farseer",
+    "flutter",
+    "fly",
+    "flying_fish",
+    "frilled_shark",
+    "froststalker",
+    "gazelle",
+    "gelada_monkey",
+    "giant_squid",
+    "gorilla",
+    "grizzly_bear",
+    "guster",
+    "hammerhead_shark",
+    "hummingbird",
+    "jerboa",
+    "kangaroo",
+    "komodo_dragon",
+    "laviathan",
+    "leafcutter_ant",
+    "lobster",
+    "maned_wolf",
+    "mantis_shrimp",
+    "mimic_octopus",
+    "mimicube",
+    "moose",
+    "mudskipper",
+    "mungus",
+    "murmur",
+    "orca",
+    "platypus",
+    "potoo",
+    "raccoon",
+    "rain_frog",
+    "rattlesnake",
+    "rhinoceros",
+    "roadrunner",
+    "rocky_roller",
+    "sea_bear",
+    "seagull",
+    "seal",
+    "shoebill",
+    "skelewag",
+    "skreecher",
+    "skunk",
+    "snow_leopard",
+    "soul_vulture",
+    "spectre",
+    "straddler",
+    "stradpole",
+    "sugar_glider",
+    "sunbird",
+    "tarantula_hawk",
+    "tasmanian_devil",
+    "terrapin",
+    "tiger",
+    "toucan",
+    "triops",
+    "tusklin",
+    "underminer",
+    "void_worm",
+    "warped_mosco",
+    "warped_toad",
+];
 
 fn tab_icon() -> Item<'static> {
     Item {
@@ -35,8 +141,19 @@ fn dictionary_defaults() -> Result<Vec<u8>, RegistrationError> {
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    // shortcut: the original illustrated dictionary screen and mob-specific page
-    // navigation require a companion client screen interface.
+    let missing = |_| RegistrationError::InvalidDefinition;
+    player_transactions::require_durable_overflow_give().map_err(missing)?;
+    let gift = saved_data::require()
+        .map_err(missing)?
+        .register(reg, "dictionary_recipients")?;
+    GIFT.set(gift).map_err(|_| RegistrationError::DuplicateId)?;
+    lifecycle::require()
+        .map_err(missing)?
+        .require_player_join()
+        .map_err(missing)?
+        .on_player_join(reg, player_join)?;
+    let interaction = interaction::require().map_err(missing)?;
+    interaction.on_use_living(reg, use_living)?;
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
@@ -54,6 +171,194 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     items::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(reg, &tab_icon())
+}
+
+fn title(name: &str) -> String {
+    name.split('_')
+        .map(|part| {
+            let mut chars = part.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn button(label: impl Into<String>, action: &str) -> MenuButton {
+    MenuButton {
+        label: label.into(),
+        tooltip: String::new(),
+        action: format!("{ACTION}{action}"),
+    }
+}
+
+fn index(player: &Player<'_>, page: usize) {
+    let pages = ENTRIES.len().div_ceil(PAGE);
+    let page = page.min(pages - 1);
+    let start = page * PAGE;
+    let mut buttons: Vec<_> = ENTRIES
+        .iter()
+        .skip(start)
+        .take(PAGE)
+        .map(|entry| button(title(entry), &format!("entry/{entry}")))
+        .collect();
+    if page > 0 {
+        buttons.push(button("Previous", &format!("index/{}", page - 1)));
+    }
+    if page + 1 < pages {
+        buttons.push(button("Next", &format!("index/{}", page + 1)));
+    }
+    player.show_menu(&Menu {
+        title: "Animal Dictionary".into(),
+        body: format!(
+            "Species {}?{} of {}",
+            start + 1,
+            (start + PAGE).min(ENTRIES.len()),
+            ENTRIES.len()
+        ),
+        buttons,
+    });
+}
+
+fn entry(player: &Player<'_>, name: &str, target: Option<Entity<'_>>) {
+    let Ok(place) = ENTRIES.binary_search(&name) else {
+        index(player, 0);
+        return;
+    };
+    let mut lines = Vec::new();
+    if let Some((health, max)) = target.and_then(|target| mobs::require().ok()?.health(target)) {
+        lines.push(format!("Health {health} / {max}"));
+    }
+    if let Ok(tags) = tags::require() {
+        for (suffix, label) in [
+            ("foodstuffs", "Food"),
+            ("breedables", "Breeding"),
+            ("tameables", "Taming"),
+        ] {
+            if let Some(items) = tags.values("item", &format!("alexsmobs:{name}_{suffix}"))
+                && !items.is_empty()
+            {
+                let items = items
+                    .iter()
+                    .map(|item| title(item.split_once(':').map_or(item.as_str(), |(_, path)| path)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                lines.push(format!("{label} ? {items}"));
+            }
+        }
+    }
+    if lines.is_empty() {
+        lines.push(format!("alexsmobs:{name}"));
+    }
+    player.show_menu(&Menu {
+        title: title(name),
+        body: lines.join("\n"),
+        buttons: vec![button("Index", &format!("index/{}", place / PAGE))],
+    });
+}
+
+pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
+    if let Some(entity) = click.player
+        && let Some(player) = entity.as_player()
+    {
+        index(&player, 0);
+        UseResult::Consume
+    } else {
+        UseResult::Pass
+    }
+}
+
+fn use_living(click: &mut UseMob<'_>) -> UseResult {
+    if click
+        .stack
+        .read()
+        .as_deref()
+        .and_then(super::pack2_items::item)
+        .as_deref()
+        != Some(DICTIONARY)
+    {
+        return UseResult::Pass;
+    }
+    let (Some(entity), Some(target), Ok(mobs)) = (click.player, click.mob, mobs::require()) else {
+        return UseResult::Consume;
+    };
+    let Some(player) = entity.as_player() else {
+        return UseResult::Consume;
+    };
+    mobs.award_stat(entity, "minecraft:used", DICTIONARY, 1);
+    if let Some(name) = mobs
+        .kind(target)
+        .and_then(|id| id.strip_prefix("alexsmobs:"))
+    {
+        let name = match name {
+            "bone_serpent_part" => "bone_serpent",
+            "centipede_head" | "centipede_body" | "centipede_tail" => "cave_centipede",
+            "void_worm_part" => "void_worm",
+            "anaconda_part" => "anaconda",
+            "murmur_head" => "murmur",
+            other => other,
+        };
+        entry(&player, name, Some(target));
+    }
+    UseResult::Consume
+}
+
+pub(super) fn menu_click(player: &Player<'_>, action: &str) {
+    let Some(action) = action.strip_prefix(ACTION) else {
+        return;
+    };
+    if let Some(name) = action.strip_prefix("entry/") {
+        entry(player, name, None);
+    } else if let Some(page) = action
+        .strip_prefix("index/")
+        .and_then(|value| value.parse().ok())
+    {
+        index(player, page);
+    }
+}
+
+fn player_join(world: World<'_>, player: Player<'_>, uuid: [u8; 16]) {
+    if !super::config::give_book_on_startup() {
+        return;
+    }
+    let (Some(&key), Ok(data), Ok(transfer), Ok(overflow)) = (
+        GIFT.get(),
+        saved_data::require(),
+        player_transactions::require_archive_transfers(),
+        player_transactions::require_durable_overflow_give(),
+    ) else {
+        return;
+    };
+    let _guard = GIFT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(existing) = transfer.read(world, key) else {
+        return;
+    };
+    let existing = if let Some(existing) = existing {
+        existing
+    } else {
+        if data.commit(&world, key, b"[]") != Some(true) {
+            return;
+        }
+        b"[]".to_vec()
+    };
+    let Ok(mut recipients) = serde_json::from_slice::<BTreeSet<[u8; 16]>>(&existing) else {
+        return;
+    };
+    if !recipients.insert(uuid) {
+        return;
+    }
+    let stack = super::MobNbt::from([
+        ("id".into(), Value::String(DICTIONARY.into())),
+        ("count".into(), Value::Int(1)),
+    ]);
+    let (Ok(replacement), Ok(stack)) = (serde_json::to_vec(&recipients), fastnbt::to_bytes(&stack))
+    else {
+        return;
+    };
+    player.with_entity_context(|world, entity| {
+        overflow.give_archive(world, entity, &stack, key, &existing, &replacement)
+    });
 }
 
 #[cfg(test)]

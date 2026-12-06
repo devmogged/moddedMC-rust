@@ -247,7 +247,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 fn targetable(m: mobs::Mobs, e: Entity<'_>) -> bool {
-    let kind = m.kind(e).unwrap_or_else(|| e.type_id());
+    let kind = m.kind(e).unwrap_or_else(|| e.registry_id());
     tags::require()
         .is_ok_and(|t| t.contains("entity_type", "alexsmobs:crimson_mosquito_targets", kind))
 }
@@ -354,7 +354,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .into_iter()
             .filter_map(|id| {
                 es.with_entity(world, id, |e| {
-                    let player = e.type_id() == "minecraft:player";
+                    let player = e.registry_id() == "minecraft:player";
                     let flags = g.target_predicates(mob, id);
                     (e.flags() & entities::ENTITY_ALIVE != 0
                         && ((player
@@ -740,6 +740,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, MOSQUITO_SICK)?;
     m.add_mob(
         reg,
         &Mob {
@@ -902,6 +903,7 @@ fn fire(world: World<'_>, mob: Entity<'_>, target: i32) {
 }
 
 const SICK_STATE: &str = "alexsmobs:mosco_conversion";
+const MOSQUITO_SICK: &str = "alexsmobs:mosquito_sick";
 const DRINK_STATE: &str = "alexsmobs:mosco_drink";
 const SPIT_STATE: &str = "alexsmobs:mosquito_spit_clock";
 const SPIT_POSITION: &str = "alexsmobs:mosquito_spit_position";
@@ -1285,7 +1287,7 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
         {
             return None;
         }
-        let kind = m.kind(e).unwrap_or_else(|| e.type_id());
+        let kind = m.kind(e).unwrap_or_else(|| e.registry_id());
         let mungus = enabled && kind == super::mungus::KIND && super::mungus::mosco_ready(e);
         transformation_hit(mungus, &triggers, kind)
     };
@@ -1321,7 +1323,21 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                         super::mungus::disable_explosion(victim);
                     }
                     if conversion.is_some() {
-                        save_counter(mob, SICK_STATE, 0);
+                        if sick_ticks(mob).is_none()
+                            && save_counter(mob, SICK_STATE, 0)
+                            && let Some(body) = mob.body()
+                        {
+                            let extent = [40., 25., 40.];
+                            let min = std::array::from_fn(|i| body.min[i] - extent[i]);
+                            let max = std::array::from_fn(|i| body.max[i] + extent[i]);
+                            for id in es.entities_matching(world, min, max, mob.id(), 0) {
+                                es.with_entity(world, id, |entity| {
+                                    if m.game_mode(entity).is_some() {
+                                        m.fire_criterion_trigger(entity, MOSQUITO_SICK, "{}");
+                                    }
+                                });
+                            }
+                        }
                         return true;
                     }
                 }

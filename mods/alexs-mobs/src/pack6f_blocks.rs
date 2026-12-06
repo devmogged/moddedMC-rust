@@ -1,7 +1,7 @@
 //! Capsid and void worm blocks from the 1.22.9 release.
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_physics,
     content::{
         self, Block, BlockMaterial, ContentEvent, Placement, ShapeBox, State, World, WorldExtension,
     },
@@ -29,6 +29,12 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::BlockEntities)?;
     c.require_extension(WorldExtension::NeighborSignal)?;
     c.require_extension(WorldExtension::DescribeState)?;
+    c.require_extension(WorldExtension::Random)?;
+    c.require_extension(WorldExtension::CompareTransition)?;
+    moddedmc_api::effects::require()?.require_particle_options()?;
+    let physics = block_physics::require()?;
+    physics.require_step()?;
+    physics.require_land()?;
     item_input::require()?;
     Ok(())
 }
@@ -145,18 +151,53 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_light_blue"),
         },
     )?;
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let reptile_eggs = [
+        super::caiman::EGG,
+        super::pack2::EGG,
+        super::terrapin::EGG,
+        super::platypus::EGG,
+    ];
+    physics.on_step(reg, &reptile_eggs, super::caiman::step_on_egg)?;
+    physics.on_land(
+        reg,
+        &[
+            super::caiman::EGG,
+            super::pack2::EGG,
+            super::terrapin::EGG,
+            super::platypus::EGG,
+            super::anthill::HILL,
+        ],
+        land,
+    )?;
     c.on_random_tick(
         reg,
         &[
             super::platypus::EGG,
             super::terrapin::EGG,
             super::caiman::EGG,
+            super::pack2::EGG,
             super::pack6m_blocks::MUCUS,
             super::skunk_spray::SPRAY,
+            super::anthill::CHAMBER,
             RESIDUE,
         ],
         random_tick,
     )
+}
+
+fn land(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    entity: moddedmc_api::entities::Entity<'_>,
+    distance: f64,
+) {
+    if super::anthill::is_hill(state) {
+        super::anthill::land(world, pos, state, entity, distance);
+    } else {
+        super::caiman::land_on_egg(world, pos, state, entity, distance);
+    }
 }
 
 fn residue_props(c: content::Content, state: u32) -> Option<(u8, bool)> {
@@ -188,7 +229,7 @@ fn increment(
     let next = advance_age(age);
     let selector = next.map_or_else(|| "minecraft:air".into(), |age| residue_selector(age, slow));
     c.state(&selector)
-        .is_some_and(|id| world.compare_state(pos, state, id))
+        .is_some_and(|id| super::replace_block(world, pos, state, id))
         && next.is_some()
 }
 
@@ -209,6 +250,10 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     let Ok(c) = content::require() else { return };
+    if is_block(c, state, super::anthill::CHAMBER) {
+        super::anthill::random_tick(world, pos, state);
+        return;
+    }
     if is_block(c, state, super::skunk_spray::SPRAY) {
         super::skunk_spray::random_tick(world, pos, state);
         return;
@@ -219,6 +264,10 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     }
     if is_block(c, state, super::caiman::EGG) {
         super::caiman::hatch(world, pos, state);
+        return;
+    }
+    if is_block(c, state, super::pack2::EGG) {
+        super::crocodile::hatch(world, pos, state);
         return;
     }
     if is_block(c, state, super::terrapin::EGG) {

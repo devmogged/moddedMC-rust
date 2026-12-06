@@ -1,0 +1,27 @@
+# Smoke drives a hurt gazelle to the closest water before ordinary flight.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 106 1023.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1027
+cmd fill 1024 103 1024 1034 104 1034 minecraft:grass_block
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd setblock 1027 104 1027 minecraft:water
+await 10 Changed the block
+cmd setblock 1031 104 1027 minecraft:water
+await 10 Changed the block
+cmd alexsmobs gazelle 1025 105 1027
+await 15 Gazelle spawned:
+cmd data merge entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] {Fire:200s}
+cmd damage @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] 1 minecraft:mob_attack by tester
+await 10 Applied 1 damage to Sheep
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:sheep,x=1027.5,y=104.5,z=1027.5,distance=..1,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

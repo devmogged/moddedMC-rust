@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "#forge:is_sandy", "required": false},
+    {"id": "#c:is_sandy", "required": false},
+    "minecraft:desert"
+  ]
+}

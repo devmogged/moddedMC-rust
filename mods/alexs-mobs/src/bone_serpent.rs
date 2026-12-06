@@ -176,10 +176,44 @@ fn native_goals(neutral: bool) -> impl Iterator<Item = (u32, u8, f64, &'static s
     })
 }
 
-pub(super) fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
-    // The carrier's ordinary input is suppressed in fluid: the tick controller
-    // applies the swimming velocity directly, with native collision integration.
-    liquid(world, pos(mob.view()?.position)).then_some([0.; 3])
+fn swimming(mob: Entity<'_>) -> bool {
+    mob.water_contact()
+        .is_some_and(|(water, _, lava)| water || lava)
+}
+
+fn motion_after_swim(motion: [f64; 3], pursuing: bool) -> [f64; 3] {
+    let mut motion = motion.map(|component| component * 0.9);
+    if !pursuing {
+        motion[1] -= 0.005;
+    }
+    motion
+}
+
+pub(super) fn travel(mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(lifecycle), Some(view)) =
+        (mob_ai::require(), mobs::require_lifecycle(), mob.view())
+    else {
+        return false;
+    };
+    if !swimming(mob) || lifecycle.no_ai(mob) != Some(false) {
+        return false;
+    }
+    let mut motion = view.motion;
+    motion[1] += 0.005;
+    mob.change(&EntityChange {
+        mask: entities::SET_MOTION,
+        motion,
+        ..Default::default()
+    });
+    mob.move_by(motion);
+    if let Some(view) = mob.view() {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: motion_after_swim(view.motion, ai.target(mob).is_some()),
+            ..Default::default()
+        });
+    }
+    true
 }
 
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -210,7 +244,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.jump = s.jump.saturating_sub(1);
     s.attack = s.attack.saturating_sub(1);
     let p = pos(v.position);
-    let wet = liquid(world, p);
+    let wet = swimming(mob);
     let target = ai.target(mob).and_then(|id| {
         es.with_entity(world, id, |e| {
             (e.flags() & entities::ENTITY_ALIVE != 0)
@@ -331,7 +365,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         {
             s.destination = swim_destination(world, p);
         }
-        let mut motion = v.motion.map(|x| x * 0.9);
+        let mut motion = v.motion;
         if let Some(at) = s.destination {
             let delta: [f64; 3] = std::array::from_fn(|i| at[i] - v.position[i]);
             let len = delta.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -396,5 +430,11 @@ mod tests {
         }
         assert_eq!(jump_direction(90.), (-1, 0));
         assert_eq!(jump_direction(-90.), (1, 0));
+    }
+
+    #[test]
+    fn water_and_lava_apply_linear_drag_with_sinking_only_without_prey() {
+        assert_eq!(motion_after_swim([1., 0., -1.], true), [0.9, 0., -0.9]);
+        assert_eq!(motion_after_swim([1., 0., -1.], false), [0.9, -0.005, -0.9]);
     }
 }

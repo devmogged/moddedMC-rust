@@ -170,7 +170,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 10., |e| {
-        e.type_id() == "minecraft:player"
+        e.registry_id() == "minecraft:player"
             && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
             && [e.player_selected_slot(), Some(40)]
                 .into_iter()
@@ -353,7 +353,7 @@ fn attract(world: World<'_>, mob: Entity<'_>) {
         mob.id(),
     ) {
         es.with_entity(world, id, |e| {
-            let kind = m.kind(e).unwrap_or(e.type_id());
+            let kind = m.kind(e).unwrap_or(e.registry_id());
             if kind == KIND || e.flags() & entities::ENTITY_ALIVE == 0 {
                 return;
             }

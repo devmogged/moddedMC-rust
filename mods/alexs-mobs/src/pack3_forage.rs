@@ -104,7 +104,7 @@ fn save(mob: Entity<'_>, pos: Pos, ticks: u8) -> bool {
     bytes[4..8].copy_from_slice(&pos.y.to_le_bytes());
     bytes[8..12].copy_from_slice(&pos.z.to_le_bytes());
     bytes[12] = ticks;
-    mob.set_data(TARGET, &bytes)
+    mob.set_opaque_data(TARGET, &bytes)
 }
 
 fn drop_stack(world: World<'_>, pos: Pos, item: &str) {
@@ -134,7 +134,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if phase == goal_phase::STOP {
-        mob.set_data(TARGET, &[]);
+        mob.set_opaque_data(TARGET, &[]);
         ai.stop(mob);
         return false;
     }
@@ -148,14 +148,14 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if phase == goal_phase::CAN_START {
         let next = mob
-            .data(NEXT)
+            .opaque_data(NEXT)
             .and_then(|bytes| bytes.try_into().ok())
             .map(i64::from_le_bytes)
             .unwrap_or(0);
         if now < next {
             return false;
         }
-        if !mob.set_data(
+        if !mob.set_opaque_data(
             NEXT,
             &(now.saturating_add(200 + super::random(200) as i64)).to_le_bytes(),
         ) {
@@ -164,7 +164,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let [x, y, z] = view.position.map(|v| v.floor() as i32);
         return find(world, Pos { x, y, z }).is_some_and(|pos| save(mob, pos, 0));
     }
-    let Some((pos, ticks)) = mob.data(TARGET).and_then(|bytes| decode(&bytes)) else {
+    let Some((pos, ticks)) = mob.opaque_data(TARGET).and_then(|bytes| decode(&bytes)) else {
         return false;
     };
     let mut state = [UNLOADED_STATE];
@@ -203,7 +203,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             drop_stack(world, pos, "alexsmobs:banana");
         }
     }
-    mob.set_data(TARGET, &[]);
+    mob.set_opaque_data(TARGET, &[]);
     false
 }
 

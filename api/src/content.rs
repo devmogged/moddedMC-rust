@@ -694,6 +694,9 @@ pub enum WorldExtension {
     HarvestReplant,
     RandomDistributions,
     OutlineWithFluids,
+    ClipColliders,
+    LocalRain,
+    BeehiveHarvest,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -907,6 +910,18 @@ impl WorldExtension {
             Self::HarvestReplant => (
                 std::mem::offset_of!(abi::BlockWorldV1, harvest_replant),
                 "moddedmc:block_world.harvest_replant",
+            ),
+            Self::ClipColliders => (
+                std::mem::offset_of!(abi::BlockWorldV1, clip_colliders),
+                "moddedmc:block_world.clip_colliders",
+            ),
+            Self::LocalRain => (
+                std::mem::offset_of!(abi::BlockWorldV1, raining_at),
+                "moddedmc:block_world.raining_at",
+            ),
+            Self::BeehiveHarvest => (
+                std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive),
+                "moddedmc:block_world.harvest_beehive",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -3818,6 +3833,54 @@ impl World<'_> {
         // SAFETY: the optional field is size-checked and the world is borrowed.
         WorldExtension::Surface.available(self.api)
             && unsafe { ((&raw const (*self.api.ptr).can_see_sky).read())(self.raw, pos) }
+    }
+
+    /// First collision-shape hit, ignoring fluids and entities, or the miss endpoint and face.
+    /// The trace never loads chunks and uses air for unloaded blocks.
+    pub fn clip_colliders(self, from: [f64; 3], to: [f64; 3]) -> Option<abi::OutlineHit> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, clip_colliders))?;
+        let mut out = abi::OutlineHit::default();
+        // SAFETY: size-checked field, borrowed world and writable output.
+        unsafe {
+            ((&raw const (*api).clip_colliders).read())(
+                self.raw,
+                abi::Vec3(from),
+                abi::Vec3(to),
+                &raw mut out,
+            )
+        }
+        .then_some(out)
+    }
+
+    /// Harvest the honey of an exact native hive state, releasing the saved occupants.
+    /// The caller owns the resulting item drops. Radius and durations control nearby bees.
+    pub fn harvest_beehive(
+        self,
+        pos: Pos,
+        expected: u32,
+        raider: crate::entities::Entity<'_>,
+        radius: f64,
+        anger_ticks: i32,
+        stay_out_ticks: i32,
+    ) -> Option<u8> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive))?;
+        // SAFETY: the field is present and both handles are borrowed for the call.
+        let result = unsafe {
+            ((&raw const (*api).harvest_beehive).read())(
+                self.raw,
+                pos,
+                expected,
+                raider.raw(),
+                radius,
+                anger_ticks,
+                stay_out_ticks,
+            )
+        };
+        u8::try_from(result).ok()
     }
 
     /// Native rain exposure, including sky, shelter and biome precipitation.

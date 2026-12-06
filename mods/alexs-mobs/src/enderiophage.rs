@@ -144,7 +144,7 @@ pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32
     if let (Ok(ai), Ok(es), Ok(m)) = (mob_ai::require(), entities::require(), mobs::require())
         && let Some((source, _)) = ai.damage_source()
         && let Some(Some(uuid)) = es.with_entity(world, source, |e| {
-            (e.type_id() == ENDERMAN).then(|| m.uuid(e)).flatten()
+            (e.registry_id() == ENDERMAN).then(|| m.uuid(e)).flatten()
         })
     {
         mob.set_incoming_damage((amount + 1.) * 0.35);
@@ -180,11 +180,11 @@ fn valid(world: World<'_>, mob: Entity<'_>, e: Entity<'_>, s: &State, retaliatio
         && dist2(a.position, b.position) <= 256.
         && g.target_predicates(mob, e.id()) & abi::native_target_predicate::CAN_ATTACK != 0
         && (if retaliation {
-            e.type_id() != ENDERMAN && !s.missing_eye
+            e.registry_id() != ENDERMAN && !s.missing_eye
         } else {
             target_class(
                 s.missing_eye,
-                m.kind(e).unwrap_or(e.type_id()),
+                m.kind(e).unwrap_or(e.registry_id()),
                 fx.effect_instance(e, FLU).is_some(),
             )
         })
@@ -519,7 +519,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
                     == Some(true)
             {
                 s.dismount = 100;
-                if e.type_id() == ENDERMAN {
+                if e.registry_id() == ENDERMAN {
                     s.missing_eye = false;
                     m.heal(mob, 5.);
                     e.add_effect("minecraft:blindness", 400, 0, false, true);
@@ -555,7 +555,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
             }
             m.health(e).is_none_or(|(h, _)| h <= 0.)
                 || s.flee > 0
-                || s.missing_eye != (e.type_id() == ENDERMAN)
+                || s.missing_eye != (e.registry_id() == ENDERMAN)
         })
         .unwrap_or(true);
     if detach {

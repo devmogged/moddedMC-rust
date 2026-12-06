@@ -1,0 +1,14 @@
+# The native Jungle Temple chest and dispenser tables each append a dart.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd loot give tester loot minecraft:chests/jungle_temple
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:ancient_dart 0
+cmd loot give tester loot minecraft:chests/jungle_temple_dispenser
+await-cmd 5 Found 2 matching item && clear tester alexsmobs:ancient_dart 0
+cmd loot give tester loot minecraft:chests/simple_dungeon
+await-cmd 5 Found 2 matching item && clear tester alexsmobs:ancient_dart 0
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

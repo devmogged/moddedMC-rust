@@ -2,7 +2,7 @@
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::World,
+    content::{self, BlockUpdate, World},
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase},
@@ -44,9 +44,9 @@ struct State {
     speed: Option<f64>,
     portal: Option<PortalPlan>,
     portal_cooldown: u16,
+    entered_portal_cooldown: u16,
     idle_portal: Option<u16>,
     still_ticks: u16,
-    previous: Option<[f64; 3]>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -90,7 +90,7 @@ impl State {
 fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
-fn unit_random() -> f64 {
+pub(super) fn unit_random() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
 fn normalize(v: [f64; 3]) -> [f64; 3] {
@@ -101,7 +101,7 @@ fn normalize(v: [f64; 3]) -> [f64; 3] {
         v.map(|x| x / len)
     }
 }
-fn gaussian() -> f64 {
+pub(super) fn gaussian() -> f64 {
     (-2. * (1. - unit_random()).ln()).sqrt() * (std::f64::consts::TAU * unit_random()).cos()
 }
 fn shot_interval(health: f32, max: f32, splitter: bool) -> u16 {
@@ -379,7 +379,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         return;
     };
     let valid = |e: Entity<'_>| {
-        target_priority(e.type_id()).is_some()
+        target_priority(e.registry_id()).is_some()
             && e.flags() & entities::ENTITY_ALIVE != 0
             && !matches!(m.game_mode(e), Some(1 | 3))
             && !m.allied(mob, e)
@@ -409,7 +409,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             0,
         ) {
             let Some(Some((priority, d, uuid))) = es.with_entity(world, id, |e| {
-                let priority = target_priority(e.type_id())?;
+                let priority = target_priority(e.registry_id())?;
                 if !rolls[priority as usize] || !valid(e) {
                     return None;
                 }
@@ -483,7 +483,7 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
                     e.hurt_by(
                         mob.id(),
                         "minecraft:mob_attack",
-                        if e.type_id() == "minecraft:ender_dragon" {
+                        if e.registry_id() == "minecraft:ender_dragon" {
                             damage * 0.5
                         } else {
                             damage
@@ -506,50 +506,24 @@ fn boss_progress(health: f32, max: f32) -> f32 {
     }
 }
 
-fn boss_title(name: Option<&str>) -> String {
-    // Older hosts may only supply the untranslated fallback for a registered mob.
-    let name = match name {
-        None | Some("entity.alexsmobs.void_worm") => "Void Worm",
-        Some(name) => name,
-    };
-    serde_json::json!({ "text": name }).to_string()
-}
-
 fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Ok(es), Ok(fx), Some(v)) = (
-        mobs::require(),
-        entities::require(),
-        effects::require(),
-        mob.view(),
-    ) else {
+    let (Ok(m), Ok(fx)) = (mobs::require(), effects::require()) else {
         return;
     };
     let (Some(uuid), Some((health, max))) = (m.uuid(mob), m.health(mob)) else {
         return;
     };
     let id = format!("alexsmobs:void_worm/{:032x}", u128::from_be_bytes(uuid));
-    let title = boss_title(mob.display_name().as_deref());
-    // shortcut: approximate the native tracking set with a leased nearby-player display.
-    for player in es.entities_matching(
+    fx.tracked_boss_bar(
         world,
-        v.position.map(|x| x - 80.),
-        v.position.map(|x| x + 80.),
-        mob.id(),
+        mob,
+        &id,
+        r#"{"text":"Void Worm"}"#,
+        boss_progress(health, max),
+        1,
         0,
-    ) {
-        if es.with_entity(world, player, |e| e.type_id() == "minecraft:player") == Some(true) {
-            fx.boss_bar(
-                world,
-                player,
-                &id,
-                &title,
-                boss_progress(health, max),
-                1,
-                0,
-                20,
-            );
-        }
-    }
+        effects::boss_bar_flags::DARKEN_SKY,
+    );
 }
 
 fn random_portal_destination(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
@@ -599,14 +573,11 @@ fn create_portal(
     let desired = std::array::from_fn(|i| v.position[i] + direction[i] * 20.);
     let mut eye = v.position;
     eye[1] += mob.eye_height().unwrap_or(2.55);
-    let entry = match world.raycast(eye, desired, Some(mob.id())) {
-        Some((Some(block), _)) => {
-            // Use the near face of the collider; the ray ABI exposes the hit block, not its face.
-            let point = center(block);
-            std::array::from_fn(|i| point[i] - direction[i])
-        }
-        Some((None, _)) => desired,
-        None => return false,
+    let Some(hit) = world.clip_colliders(eye, desired) else {
+        return false;
+    };
+    let Some(entry) = portal_entry(hit) else {
+        return false;
     };
     let exit = center(pos(exit));
     let entry_direction = std::array::from_fn(|i| entry[i] - v.position[i]);
@@ -626,17 +597,25 @@ fn create_portal(
     true
 }
 
+fn portal_entry(hit: abi::OutlineHit) -> Option<[f64; 3]> {
+    let mut location = hit.location.0;
+    let axis = *[1, 2, 0].get(usize::from(hit.face / 2))?;
+    location[axis] += if hit.face.is_multiple_of(2) { -1. } else { 1. };
+    Some(location)
+}
+
 fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
     s.portal_cooldown = s.portal_cooldown.saturating_sub(1);
-    s.still_ticks = if s
-        .previous
-        .is_some_and(|p| p.into_iter().zip(at).all(|(a, b)| (a - b).abs() < 0.01))
-    {
+    s.entered_portal_cooldown = s.entered_portal_cooldown.saturating_sub(1);
+    s.still_ticks = if mob.previous_position().is_some_and(|p| {
+        p.into_iter()
+            .zip(at)
+            .all(|(a, b)| (a - b).abs() < f64::from(0.01_f32))
+    }) {
         s.still_ticks.saturating_add(1)
     } else {
         0
     };
-    s.previous = Some(at);
     let idle = s
         .idle_portal
         .get_or_insert_with(|| 200 + random(800) as u16);
@@ -659,6 +638,7 @@ fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
             }
         } else if plan.age > 20 && dist2(at, plan.entry) < 9. {
             plan.transit = 10;
+            s.entered_portal_cooldown = 300;
             s.chain.begin_portal(world, at, plan.exit);
         } else if plan.age >= super::void_portal::LIFESPAN - 20 {
             s.portal = None;
@@ -703,6 +683,28 @@ fn portal_tick(world: World<'_>, mob: Entity<'_>, s: &mut State, at: [f64; 3]) {
     }
 }
 
+pub(super) fn enter_portal(world: World<'_>, mob: Entity<'_>, exit: [f64; 3]) {
+    let Some(view) = mob.view() else { return };
+    let mut state = State::load(mob);
+    if mob.flags() & entities::ENTITY_ALIVE == 0
+        || state.entered_portal_cooldown != 0
+        || state.portal.is_some_and(|plan| plan.transit != 0)
+    {
+        return;
+    }
+    let entry = view.position;
+    state.portal = Some(PortalPlan {
+        entry,
+        exit,
+        age: 0,
+        transit: 10,
+    });
+    state.entered_portal_cooldown = 300;
+    state.still_ticks = 0;
+    state.chain.begin_portal(world, entry, exit);
+    state.save(mob);
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
@@ -738,11 +740,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
     if key == PORTAL {
         if phase == goal_phase::STOP {
+            if let Ok(physics) = mobs::require_physics() {
+                physics.set_no_physics(mob, false);
+            }
             return false;
         }
         let Some(plan) = s.portal else { return false };
+        if phase == goal_phase::TICK
+            && let Ok(physics) = mobs::require_physics()
+        {
+            physics.set_no_physics(mob, true);
+        }
         if phase == goal_phase::TICK && plan.transit == 0 {
             let mut delta: [f64; 3] = std::array::from_fn(|i| plan.entry[i] - v.position[i]);
+            delta[1] += (0.5 - HEIGHT) * 0.5;
             let length = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
             if length > 1. {
                 delta = delta.map(|d| d / length);
@@ -753,10 +764,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 motion,
                 ..Default::default()
             });
-            // Java disables collisions while entering a portal. The host has no noPhysics hook.
-            if mobs::require().is_ok_and(|m| m.movement_collided(mob) == Some(true)) {
-                mob.set_position(std::array::from_fn(|i| v.position[i] + delta[i] * 0.4));
-            }
         }
         return true;
     }
@@ -909,7 +916,11 @@ pub fn hurt_allowed(damage: &str) -> bool {
 }
 fn death(world: World<'_>, mob: Entity<'_>) {
     let splitter = State::load(mob).splitter;
+    if let Ok(health) = mobs::require_health() {
+        health.set_death_animation_ticks(mob, if splitter { 20 } else { 80 });
+    }
     if let Ok(loot) = mobs::require_loot() {
+        loot.defer_death_drops(mob, Some(if splitter { 8 } else { 50 }));
         if splitter {
             loot.suppress(mob);
         } else {
@@ -1091,10 +1102,15 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let es = entities::require()?;
     es.require_extension(entities::EntitiesExtension::GlobalLookup)?;
     es.require_extension(entities::EntitiesExtension::Carriers)?;
+    es.require_extension(entities::EntitiesExtension::PreviousPosition)?;
     entities::require_portal_travel()?;
+    entities::require_dimension_destinations()?;
     let content = moddedmc_api::content::require()?;
     content.require_extension(moddedmc_api::content::WorldExtension::Surface)?;
     content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::ClipColliders)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::MovementProperties)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::CompareTransition)?;
     moddedmc_api::tags::require()?;
     stacks::require_ground_entities()?.require_item_tick()?;
     effects::require()?.require_encounter_display()?;
@@ -1102,6 +1118,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
     mobs::require()?.require_extension(MobsExtension::DeathSource)?;
+    mobs::require()?.require_extension(MobsExtension::DeathTicks)?;
     mobs::require()?.require_extension(MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectileHit)?;
@@ -1217,6 +1234,29 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portal_entry_offsets_the_exact_hit_point_on_each_face() {
+        for (face, expected) in [
+            [3.25, 7.75, 1.5],
+            [3.25, 9.75, 1.5],
+            [3.25, 8.75, 0.5],
+            [3.25, 8.75, 2.5],
+            [2.25, 8.75, 1.5],
+            [4.25, 8.75, 1.5],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let hit = abi::OutlineHit {
+                location: abi::Vec3([3.25, 8.75, 1.5]),
+                face: face as u8,
+                hit: face.is_multiple_of(2),
+                ..Default::default()
+            };
+            assert_eq!(portal_entry(hit), Some(expected));
+        }
+    }
     #[test]
     fn boss_progress_uses_current_max_health() {
         assert!((boss_progress(40., 80.) - 0.5).abs() < 1e-6);
@@ -1224,18 +1264,6 @@ mod tests {
         assert_eq!(boss_progress(100., 80.), 1.);
         assert_eq!(boss_progress(1., 0.), 0.);
     }
-    #[test]
-    fn boss_title_uses_literal_custom_names_and_the_default_name() {
-        let name = r#"The "Named" Worm \ End"#;
-        let title: serde_json::Value = serde_json::from_str(&boss_title(Some(name))).unwrap();
-        assert_eq!(title["text"], name);
-        assert_eq!(boss_title(None), r#"{"text":"Void Worm"}"#);
-        assert_eq!(
-            boss_title(Some("entity.alexsmobs.void_worm")),
-            boss_title(None)
-        );
-    }
-
     #[test]
     fn ranged_attack_windows() {
         assert_eq!(shot_interval(160., 160., false), 40);

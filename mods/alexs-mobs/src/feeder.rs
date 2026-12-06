@@ -177,6 +177,7 @@ fn full_state(content: content::Content, id: u32) -> Option<Feeder> {
 }
 
 fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    super::anthill::tick(world, now, events);
     super::carver::tick(world, now);
     super::triops::tick_eggs(world, events);
     super::jerboa::tick_fleet(world);
@@ -675,11 +676,22 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
     let Ok(content) = content::require() else {
         return BlockUseResult::Pass;
     };
+    if let Some(block) = content.describe_state(click.state)
+        && let Some(result) = super::anthill::use_block(click, &block)
+    {
+        return result;
+    }
     if content
         .describe_state(click.state)
         .is_some_and(|name| name.starts_with(super::skunk_spray::SPRAY))
     {
         return super::skunk_spray::bottle_collect(click);
+    }
+    if content
+        .describe_state(click.state)
+        .is_some_and(|state| state.split('[').next() == Some(super::pack6n_table::ID))
+    {
+        return super::transmutation::use_block(click);
     }
     if content
         .describe_state(click.state)

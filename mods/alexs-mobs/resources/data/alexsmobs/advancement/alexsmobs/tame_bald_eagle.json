@@ -1,0 +1,19 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexsmobs:tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.tame_bald_eagle.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.tame_bald_eagle.desc"
+    }
+  },
+  "parent": "alexsmobs:alexsmobs/root",
+  "criteria": {
+    "tame": {
+      "trigger": "alexsmobs:tame_bald_eagle"
+    }
+  }
+}

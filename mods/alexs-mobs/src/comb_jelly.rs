@@ -60,13 +60,22 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
+const BUCKET_STATE: &str = "alexsmobs:comb_jelly";
+
+fn bucket_released(mob: Entity<'_>) {
+    if let Some(mut state) = super::fish_bucket::load::<State>(mob, BUCKET_STATE) {
+        state.reset_transient();
+        super::fish_bucket::save(mob, BUCKET_STATE, &state);
+    }
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let world = content::require()?;
     world.require_extension(WorldExtension::Survival)?;
     world.require_extension(WorldExtension::SkyLight)?;
     world.require_extension(WorldExtension::RawBrightness)?;
     mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
     effects::require()?.require_mob_sounds()?;
@@ -293,11 +302,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/cod_bucket",
         },
     )?;
-    // shortcut: native fish buckets preserve vanilla health/name/persistence,
-    // but do not yet transfer arbitrary mod state (variant and jelly scale).
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, KIND)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, KIND)?;
+    buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
     let food = fastnbt::Value::Compound(super::MobNbt::from([
         ("nutrition".into(), fastnbt::Value::Int(1)),
         ("saturation".into(), fastnbt::Value::Float(0.4)),
@@ -444,15 +451,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
     };
-    let mut s: State = m
-        .state(mob)
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| {
-            State::new(
-                super::random(3) as usize,
-                super::random(1 << 24) as f32 / (1 << 24) as f32,
-            )
-        });
+    let mut s: State = super::fish_bucket::load(mob, BUCKET_STATE).unwrap_or_else(|| {
+        State::new(
+            super::random(3) as usize,
+            super::random(1 << 24) as f32 / (1 << 24) as f32,
+        )
+    });
     if mob.age() == Some(1) {
         // Java saves only variant and scale; motion target and presentation
         // progress are transient fields.
@@ -529,9 +533,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             VARIANTS[s.variant.min(2)],
         );
     }
-    if let Ok(bytes) = serde_json::to_vec(&s) {
-        m.set_state(mob, &bytes);
-    }
+    super::fish_bucket::save(mob, BUCKET_STATE, &s);
 }
 
 #[cfg(test)]

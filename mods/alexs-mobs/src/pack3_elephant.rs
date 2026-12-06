@@ -37,7 +37,7 @@ pub fn mount(click: &UseMob<'_>, item: &str) -> UseResult {
     }
 }
 
-fn ridden_input(keys: i32) -> [f64; 3] {
+pub(super) fn ridden_input(keys: i32) -> [f64; 3] {
     let axis = |positive, negative| {
         f64::from(i32::from(keys & positive != 0) - i32::from(keys & negative != 0))
     };
@@ -63,7 +63,7 @@ pub fn travel(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let rider = *mobs.passengers(mob).first()?;
     entities
         .with_entity(world, rider, |player| {
-            if mobs.uuid(player) != Some(owner) || player.type_id() != "minecraft:player" {
+            if mobs.uuid(player) != Some(owner) || player.registry_id() != "minecraft:player" {
                 return None;
             }
             let keys = mobs.player_input(player)?;

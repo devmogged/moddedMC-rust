@@ -310,6 +310,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let mut s = State::load(mob);
+    let previous_owner = s.owner;
     select_target(world, mob, &mut s);
     if s.bite_step()
         && let Some((id, at)) = target(world, mob, &s)
@@ -396,7 +397,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    s.save(mob);
+    if s.save(mob)
+        && previous_owner.is_none()
+        && let Some(owner) = s.owner
+    {
+        super::advancements::award_owner(world, owner, "alexsmobs:alexsmobs/tame_cosmaw");
+    }
 }
 
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
@@ -560,7 +566,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         let at = items::nearest(world, mob, 25., |e| {
-            e.type_id() == "minecraft:player"
+            e.registry_id() == "minecraft:player"
                 && m.game_mode(e) != Some(3)
                 && [e.player_selected_slot(), Some(40)]
                     .into_iter()

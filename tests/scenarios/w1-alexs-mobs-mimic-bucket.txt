@@ -1,0 +1,38 @@
+# Capture a configured Mimic Octopus, restart, and release it with its saved form.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1025.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+cmd fill 1024 105 1024 1028 108 1029 minecraft:air
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_mimic_octopus
+bot hotbar 0
+bot use 1025 104 1027 up
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}}]
+cmd data merge entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] {NoAI:1b,Health:8f,CustomName:{text:"Tide"},data:{"alexsmobs:mimic_octopus":{form:"guardian",locked:1,upgraded:1,moist:4000}}}
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+await-cmd 10 following entity data: "minecraft:water_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot use-entity cod 1025.5 105 1027.5 main
+await-cmd 15 following entity data: "alexsmobs:mimic_octopus_bucket" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: "guardian" && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data"."moddedmc:fish_state".form
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+await-cmd 10 following entity data: "alexsmobs:mimic_octopus_bucket" && data get entity tester Inventory[{Slot:0b}].id
+bot look 0 39
+bot use-item main
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"},"alexsmobs:mimic_octopus":{form:"guardian",locked:1,upgraded:1,moist:60000}}}]
+await-cmd 5 following entity data: 8(\.0)?f && data get entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexsmobs:mimic_octopus"}}},limit=1] Health
+await-cmd 5 following entity data: "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

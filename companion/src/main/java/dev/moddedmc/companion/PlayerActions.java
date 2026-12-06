@@ -45,6 +45,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -78,6 +79,8 @@ public final class PlayerActions {
     private static final Identifier CYCLE_TEXTURE =
             Identifier.fromNamespaceAndPath("easy_villagers", "textures/gui/container/arrow_button.png");
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
+    private static final String ITEM_ATTACK = "moddedmc:item_attack/";
+    private static final Map<ItemAttack, Definition> itemAttack = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
     private static final String MOUNTED_USE_KEY = "moddedmc:mounted_use";
@@ -294,6 +297,35 @@ public final class PlayerActions {
         if (action == null) return false;
         send(client, action, PRESSED);
         return true;
+    }
+
+    private record ItemAttack(Identifier model, Identifier passenger) {
+        static ItemAttack parse(Definition action) {
+            if (action.targeted || action.phases != PRESSED) return null;
+            String binding = action.key.substring(ITEM_ATTACK.length());
+            int slash = binding.lastIndexOf('/');
+            if (slash <= 0 || slash == binding.length() - 1) return null;
+            var model = Identifier.tryParse(binding.substring(0, slash));
+            var passenger = Identifier.tryParse(binding.substring(slash + 1));
+            return model == null || passenger == null ? null : new ItemAttack(model, passenger);
+        }
+    }
+
+    public static boolean attackHeldItem(Minecraft client) {
+        var player = client.player;
+        if (!enabled || itemAttack.isEmpty() || client.getConnection() == null || player == null
+                || player.isSpectator() || !player.isAlive() || !player.isVehicle()) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        if (model == null) return false;
+        for (var passenger : player.getPassengers()) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getKey(passenger.getType());
+            var action = itemAttack.get(new ItemAttack(model, type));
+            if (action != null) {
+                send(client, action, PRESSED);
+                return true;
+            }
+        }
+        return false;
     }
 
     private record SneakAction(Entity vehicle, int tick, String id) {}

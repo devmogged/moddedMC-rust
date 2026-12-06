@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexsmobs:tab_icon"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.tame_elephant_tusked.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.tame_elephant_tusked.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexsmobs:alexsmobs/tame_elephant",
+  "criteria": {
+    "tame": {
+      "trigger": "alexsmobs:tame_elephant",
+      "conditions": {
+        "tusked": true
+      }
+    }
+  }
+}
