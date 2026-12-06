@@ -1,9 +1,14 @@
 use std::sync::Arc;
 
 use moddedmc_api::abi::{EntityRef, MAX_ENTITY_DATA_BYTES, Str, WorldRef};
-use pumpkin_core::{entity::EntityBase, world::World};
+use pumpkin_core::{
+    entity::{Entity, EntityBase},
+    server::Server,
+    world::World,
+};
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
-use pumpkin_util::math::position::BlockPos;
+use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
+use tokio::sync::MutexGuard;
 use uuid::Uuid;
 
 use super::{DATA_KEY, DATA_NAMESPACE, seated_carrier};
@@ -41,7 +46,9 @@ pub(super) unsafe extern "C" fn dismount_persistent(
     let Some(rider) = world.get_entity_by_id(passenger_id) else {
         return false;
     };
-    checkpoint(world, vehicle, &rider, unsafe { expected.bytes() }).is_some()
+    // SAFETY: the caller keeps the payload valid for reads of expected.len bytes for this call.
+    let expected = unsafe { expected.bytes() };
+    checkpoint(world, vehicle, &rider, expected).is_some()
 }
 
 fn checkpoint(
@@ -105,50 +112,7 @@ fn checkpoint_with(
     before_saved_lookup();
     let source = actor.chunk_pos.load();
     let destination = BlockPos::floored_v(prepared.position).chunk_position();
-    let mut saved = [None; 2];
-    for (index, (peer, peer_gate)) in peers.iter().zip(&gates).enumerate() {
-        wait(
-            &server,
-            peer.level.drain_entity_checkpoint_writes(peer_gate),
-        )
-        .ok()?;
-        for (slot, entity) in [actor, passenger].into_iter().enumerate() {
-            let id = entity.entity_uuid;
-            let (live, dormant) = peer.entity_uuid_locations(id)?;
-            let disk = peer
-                .level
-                .unique_saved_entity_uuid_location(peer_gate, id)?;
-            let active = peer
-                .level
-                .dirty_active_entity_uuid_locations(peer_gate, id)?;
-            if index != own {
-                if !(live.is_empty() && disk.is_none() && dormant.is_empty() && active.is_empty()) {
-                    return None;
-                }
-                continue;
-            }
-            if live.as_slice() != [entity.chunk_pos.load()] {
-                return None;
-            }
-            if slot == 0 && disk.is_some_and(|pos| pos != source) {
-                return None;
-            }
-            if dormant.iter().any(|pos| {
-                slot == 0
-                    || Some(*pos) != disk
-                    || peer
-                        .level
-                        .get_entity_chunk_sync(pos)
-                        .is_some_and(|chunk| chunk.live.load(std::sync::atomic::Ordering::Acquire))
-            }) || active
-                .iter()
-                .any(|&pos| pos != source && (slot == 0 || Some(pos) != disk))
-            {
-                return None;
-            }
-            saved[slot] = disk.map(|pos| [pos.x, pos.y]);
-        }
-    }
+    let saved = saved_entity_locations(&server, &peers, &gates, own, [actor, passenger], source)?;
     let source = [source.x, source.y];
     let target = DismountTarget {
         layout: DismountLayout::Saved {
@@ -197,6 +161,57 @@ fn checkpoint_with(
         }
         TransferOutcome::Applied => Some(()),
     }
+}
+
+fn saved_entity_locations(
+    server: &Server,
+    peers: &[&Arc<World>],
+    gates: &[MutexGuard<'_, ()>],
+    own: usize,
+    entities: [&Entity; 2],
+    source: Vector2<i32>,
+) -> Option<[Option<[i32; 2]>; 2]> {
+    let mut saved = [None; 2];
+    for (index, (peer, peer_gate)) in peers.iter().zip(gates).enumerate() {
+        wait(server, peer.level.drain_entity_checkpoint_writes(peer_gate)).ok()?;
+        for (slot, entity) in entities.into_iter().enumerate() {
+            let id = entity.entity_uuid;
+            let (live, dormant) = peer.entity_uuid_locations(id)?;
+            let disk = peer
+                .level
+                .unique_saved_entity_uuid_location(peer_gate, id)?;
+            let active = peer
+                .level
+                .dirty_active_entity_uuid_locations(peer_gate, id)?;
+            if index != own {
+                if !(live.is_empty() && disk.is_none() && dormant.is_empty() && active.is_empty()) {
+                    return None;
+                }
+                continue;
+            }
+            if live.as_slice() != [entity.chunk_pos.load()] {
+                return None;
+            }
+            if slot == 0 && disk.is_some_and(|pos| pos != source) {
+                return None;
+            }
+            if dormant.iter().any(|pos| {
+                slot == 0
+                    || Some(*pos) != disk
+                    || peer
+                        .level
+                        .get_entity_chunk_sync(pos)
+                        .is_some_and(|chunk| chunk.live.load(std::sync::atomic::Ordering::Acquire))
+            }) || active
+                .iter()
+                .any(|&pos| pos != source && (slot == 0 || Some(pos) != disk))
+            {
+                return None;
+            }
+            saved[slot] = disk.map(|pos| [pos.x, pos.y]);
+        }
+    }
+    Some(saved)
 }
 
 #[cfg(test)]
@@ -449,7 +464,7 @@ mod tests {
                 .lock()
                 .unwrap();
             equipment.put(&EquipmentSlot::SADDLE, ItemStack::new(1, &Item::SADDLE));
-            equipment.put(&EquipmentSlot::BODY, armor);
+            let _ = equipment.put(&EquipmentSlot::BODY, armor);
         }
         let mut horse_nbt = NbtCompound::new();
         horse.write_nbt(&mut horse_nbt);

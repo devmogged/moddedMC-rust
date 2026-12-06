@@ -30,11 +30,11 @@ pub enum DismountLayout {
 }
 
 impl DismountTarget {
-    pub fn ids(&self) -> [Uuid; 2] {
+    pub const fn ids(&self) -> [Uuid; 2] {
         [self.vehicle, self.passenger]
     }
 
-    fn prior(&self) -> Option<[i32; 2]> {
+    const fn prior(&self) -> Option<[i32; 2]> {
         match self.layout {
             DismountLayout::Legacy => None,
             DismountLayout::Saved { prior } => prior,
@@ -231,7 +231,7 @@ fn position(record: &NbtCompound) -> Option<Vector3<f64>> {
         .then_some(Vector3::new(x, y, z))
 }
 
-fn chunk(position: Vector3<f64>) -> [i32; 2] {
+const fn chunk(position: Vector3<f64>) -> [i32; 2] {
     let pos = BlockPos::floored_v(position).chunk_position();
     [pos.x, pos.y]
 }
@@ -703,7 +703,7 @@ mod tests {
         );
         assert!(
             before
-                .collect(&target, target.source, &[horse.clone()])
+                .collect(&target, target.source, std::slice::from_ref(&horse))
                 .is_none()
         );
         let mut wrong_kind = horse.clone();
