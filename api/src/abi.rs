@@ -349,6 +349,19 @@ pub struct WorldV1 {
     pub dimension: unsafe extern "C" fn(index: usize) -> Str,
     /// The command source's dimension, or empty if it has none. Static.
     pub command_dimension: unsafe extern "C" fn(source: *const c_void) -> Str,
+    /// Read spawn and border parameters for an already loaded dimension.
+    pub selection_bounds: unsafe extern "C" fn(Str, *mut DimensionBounds) -> bool,
+    /// Check whether at least this many players are online across loaded dimensions.
+    pub has_online_players: unsafe extern "C" fn(usize) -> bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DimensionBounds {
+    pub spawn: Pos,
+    pub border_center_x: f64,
+    pub border_center_z: f64,
+    pub border_diameter: f64,
 }
 
 pub const LOADED_WORLDS: &str = "moddedmc:loaded_worlds";
@@ -566,6 +579,7 @@ pub const COMMAND_PLAYERS: u32 = 6;
 pub const COMMAND_FLOAT: u32 = 7;
 pub const COMMAND_WORD: u32 = 8;
 pub const COMMAND_UUID: u32 = 9;
+pub const COMMAND_IDENTIFIER: u32 = 10;
 
 pub type CommandEntityVisit = unsafe extern "C" fn(*mut c_void, WorldRef, EntityRef, Str);
 
@@ -608,7 +622,7 @@ pub struct CommandsV1 {
     pub integer: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut i32) -> bool,
     /// Send feedback, respecting the command source's feedback settings.
     pub feedback: unsafe extern "C" fn(source: *const c_void, message: Str),
-    /// Copy a parsed string or word through the sink.
+    /// Copy a parsed string, word or resource identifier through the sink.
     pub string: unsafe extern "C" fn(source: *const c_void, name: Str, out: Sink) -> bool,
     /// Resolve a selector using its declared kind and visit borrowed entities and names.
     pub select: unsafe extern "C" fn(
@@ -668,6 +682,8 @@ pub struct LifecycleV1 {
     pub send_component: unsafe extern "C" fn(PlayerRef, Str, bool) -> bool,
     /// Register one callback, run synchronously at the next server tick after an operator reload.
     pub on_config_reload: unsafe extern "C" fn(reg: Reg, callback: ConfigReloadCallback) -> i32,
+    /// Register one callback to run once after all modules register and the worlds are ready.
+    pub on_started: unsafe extern "C" fn(reg: Reg, callback: StopCallback) -> i32,
 }
 
 /// A mod, as seen by the server. Returned by `moddedmc_mod`; lives for the whole process. Calls

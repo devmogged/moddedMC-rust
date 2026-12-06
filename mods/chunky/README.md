@@ -79,6 +79,17 @@ paces requests and budgets both in-flight work and recent completions on a
 rolling 30-second window. The per-task region cache identifies full chunks
 before acquiring tickets and lets partial chunks continue to full generation.
 
-The current lifecycle API exposes a shutdown hook but no matching server-start
-hook, so task admission is re-armed by a process restart. An in-process
-integrated-server restart needs a host lifecycle extension.
+`/chunky world <dimension>` selects an explicit dimension. `spawn` and
+`worldborder [dimension]` read the server's live world settings. `start`
+also accepts the dimension, shape, center and radii as arguments. With
+no dimension argument, pause, continue, progress and cancellation consider
+the loaded dimensions. `/chunky confirm` authorizes cancellation or replacing
+a saved task, and a stale confirmation cannot cancel a newer task.
+
+The host invokes Chunky after world startup. Configure `continueOnRestart`,
+`forceLoadExistingChunks`, `silent`, `updateInterval` and `playerPauseCount`
+in `config/port-chunky/chunky.json`. By default, tasks wait for a manual
+continue after a restart. `quiet` and `silent` change live reporting without
+changing how often checkpoints are saved. `reload config` applies a valid
+file, and `reload tasks` clears confirmations and re-reads tasks from disk.
+The embedded host supports a dedicated server process lifecycle.

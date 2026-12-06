@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod config;
 mod patterns;
 mod shapes;
 
@@ -22,7 +23,7 @@ use shapes::Shape;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
     chunks::{self, Chunks},
-    commands::{self, Argument, Commands, Node},
+    commands::{self, Argument, Branch, Commands, Node},
     lifecycle::{self, Lifecycle},
     world::{self, World},
 };
@@ -33,6 +34,7 @@ struct ChunkPos(i32, i32);
 /// Chunky's defaults: a 500 block square around 0, 0.
 const DEFAULT_RADIUS: f64 = 500.0;
 const PROGRESS_EVERY: Duration = Duration::from_secs(5);
+const PLAYER_CHECK_EVERY: Duration = Duration::from_secs(3);
 /// The world border's limit; nothing generates past it.
 const MAX_RADIUS: f64 = 30_000_000.0;
 
@@ -467,6 +469,7 @@ struct Task {
     /// Chunks a resumed task counted before the restart; not part of this run's rate.
     resumed_at: u64,
     paused: AtomicBool,
+    paused_for_players: AtomicBool,
     cancelled: AtomicBool,
     /// The server is stopping: end the run but keep the saved task.
     stopping: AtomicBool,
@@ -573,6 +576,7 @@ fn launch(
         done: AtomicU64::new(skip),
         resumed_at: skip,
         paused: AtomicBool::new(false),
+        paused_for_players: AtomicBool::new(false),
         cancelled: AtomicBool::new(false),
         stopping: AtomicBool::new(false),
         events,
@@ -935,14 +939,28 @@ fn run(
     let limit = in_flight();
     let mut pending = BTreeMap::new();
     let mut failed_at = u64::MAX;
-    let mut report_at = Instant::now() + PROGRESS_EVERY;
+    let world = world::require().ok();
+    let mut report_at = Instant::now();
+    let mut checkpoint_at = report_at + PROGRESS_EVERY;
+    let mut player_check_at = report_at;
     let mut rate = CompletionRate::new(Instant::now());
     // Replace a previous selection's checkpoint before submitting new work.
     // A stop before the first periodic report must still retain this task.
     save_task(task, sent);
     loop {
-        rate.update(Instant::now(), task.rate_limit.load(Relaxed));
-        while sent < total && pending.len() < limit && !task.paused.load(Relaxed) && !ended() {
+        let now = Instant::now();
+        let config = config::get();
+        if now >= player_check_at {
+            let paused = config.player_pause_count > 0
+                && world
+                    .and_then(|world| world.has_online_players(config.player_pause_count))
+                    .unwrap_or(false);
+            task.paused_for_players.store(paused, Relaxed);
+            player_check_at = now + PLAYER_CHECK_EVERY;
+        }
+        let paused = || task.paused.load(Relaxed) || task.paused_for_players.load(Relaxed);
+        rate.update(now, task.rate_limit.load(Relaxed));
+        while sent < total && pending.len() < limit && !paused() && !ended() {
             let Some(&pos) = positions.peek() else {
                 task.stopping.store(true, Relaxed);
                 break;
@@ -956,7 +974,11 @@ fn run(
                 task.done.fetch_add(1, Relaxed);
                 continue;
             }
-            let status = cache.status(chunks, &task.world, pos);
+            let status = if config.force_load_existing_chunks {
+                moddedmc_api::abi::REGION_STATUS_UNKNOWN
+            } else {
+                cache.status(chunks, &task.world, pos)
+            };
             if status == moddedmc_api::abi::REGION_STATUS_FULL {
                 positions.next();
                 sent += 1;
@@ -983,7 +1005,9 @@ fn run(
                     generated,
                 });
             };
-            let accepted = if patterns::requires_full_generation(status) {
+            let accepted = if config.force_load_existing_chunks
+                || patterns::requires_full_generation(status)
+            {
                 chunks.generate_full(&task.world, pos.0, pos.1, complete)
             } else {
                 chunks.ensure_generated(&task.world, pos.0, pos.1, complete)
@@ -1002,23 +1026,23 @@ fn run(
 
         let now = Instant::now();
         if now >= report_at {
-            if !task.paused.load(Relaxed) && !ended() {
+            if !config.silent && !paused() && !ended() {
                 moddedmc_api::info(&task.progress_line("running"));
             }
+            report_at = now + Duration::from_secs(u64::from(config.update_interval.max(1)));
+        }
+        if now >= checkpoint_at {
             // Only a completed prefix can be skipped on resume.
             save_task(task, completed_prefix(&pending, sent, failed_at));
-            report_at = now + PROGRESS_EVERY;
+            checkpoint_at = now + PROGRESS_EVERY;
         }
-        let next_wake = if sent < total
-            && pending.len() < limit
-            && !task.paused.load(Relaxed)
-            && !ended()
-            && rate.limit > 0
-        {
-            report_at.min(rate.wake_at(now, pending.len()))
-        } else {
-            report_at
-        };
+        let next_periodic = checkpoint_at.min(report_at).min(player_check_at);
+        let next_wake =
+            if sent < total && pending.len() < limit && !paused() && !ended() && rate.limit > 0 {
+                next_periodic.min(rate.wake_at(now, pending.len()))
+            } else {
+                next_periodic
+            };
         match receive.recv_timeout(next_wake.saturating_duration_since(Instant::now())) {
             Ok(Event::Chunk {
                 index,
@@ -1039,7 +1063,7 @@ fn run(
             Ok(Event::Checkpoint) => {
                 let prefix = completed_prefix(&pending, sent, failed_at);
                 save_task(task, prefix);
-                report_at = Instant::now() + PROGRESS_EVERY;
+                checkpoint_at = Instant::now() + PROGRESS_EVERY;
             }
             Ok(Event::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => task.stopping.store(true, Relaxed),
@@ -1080,6 +1104,23 @@ fn stopping() {
     drop(DRAINED.wait_while(tasks, |tasks| !tasks.running.is_empty()));
 }
 
+fn started() {
+    lock(&TASKS).stopping = false;
+    if !config::get().continue_on_restart {
+        return;
+    }
+    let (Ok(chunks), Ok(world)) = (chunks::require(), world::require()) else {
+        return;
+    };
+    for dimension in world.dimensions() {
+        if let Some((selection, prefix)) = read_task(dimension)
+            && launch(chunks, dimension, selection, prefix, None)
+        {
+            moddedmc_api::info(&format!("[Chunky] Task continuing for {dimension}."));
+        }
+    }
+}
+
 const CENTER: u64 = 0;
 const RADIUS: u64 = 1;
 const CORNERS: u64 = 2;
@@ -1093,6 +1134,67 @@ const LIMIT: u64 = 9;
 const PATTERN: u64 = 10;
 const CSV: u64 = PATTERN + 7;
 const SHAPE: u64 = 20;
+const WORLD: u64 = 30;
+const SPAWN: u64 = 31;
+const WORLD_BORDER: u64 = 32;
+const CONFIRM: u64 = 33;
+const HELP: u64 = 34;
+const QUIET: u64 = 35;
+const SILENT: u64 = 36;
+const RELOAD: u64 = 37;
+const RELOAD_TASKS: u64 = 38;
+
+static SELECTED_WORLD: Mutex<Option<String>> = Mutex::new(None);
+static PENDING: LazyLock<Mutex<HashMap<Option<String>, PendingAction>>> =
+    LazyLock::new(Default::default);
+static COMMAND_SERIAL: Mutex<()> = Mutex::new(());
+
+enum PendingAction {
+    Start {
+        dimension: String,
+        selection: CommandSelection,
+        expected: String,
+    },
+    Cancel(Vec<TaskTarget>),
+}
+
+struct TaskTarget {
+    dimension: String,
+    running: Option<Arc<Task>>,
+    saved: Option<String>,
+}
+
+impl TaskTarget {
+    fn capture(dimension: &str) -> Self {
+        let running = lock(&TASKS).running.get(dimension).cloned();
+        let saved = if running.is_none() {
+            checkpoint_contents(dimension)
+        } else {
+            None
+        };
+        Self {
+            dimension: dimension.to_owned(),
+            running,
+            saved,
+        }
+    }
+
+    fn exists(&self) -> bool {
+        self.running.is_some() || self.saved.is_some()
+    }
+
+    fn current(&self) -> bool {
+        match (&self.running, lock(&TASKS).running.get(&self.dimension)) {
+            (Some(expected), Some(live)) => Arc::ptr_eq(expected, live),
+            (None, None) => self.saved == checkpoint_contents(&self.dimension),
+            _ => false,
+        }
+    }
+}
+
+fn checkpoint_contents(dimension: &str) -> Option<String> {
+    read_task(dimension).map(|(selection, done)| task_text(selection, done))
+}
 
 const fn lit(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
     Node {
@@ -1115,6 +1217,17 @@ fn words(nodes: &mut Vec<Node<'static>>, parent: u32, names: &[(&'static str, Op
         });
         parent = index;
     }
+}
+
+fn world_node(nodes: &mut Vec<Node<'static>>, parent: u32, tag: u64) -> u32 {
+    let index = nodes.len() as u32;
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "world",
+        argument: Argument::Identifier,
+        tag: Some(tag),
+    });
+    index
 }
 
 fn bounded_number(value: f64) -> Option<f64> {
@@ -1160,6 +1273,8 @@ impl Mod for Chunky {
             lifecycle: lifecycle::require()?,
         };
         interfaces.chunks.require_region_status()?;
+        interfaces.commands.require_tree()?;
+        config::reload();
         let _ = self.0.set(interfaces);
         Ok(())
     }
@@ -1167,6 +1282,8 @@ impl Mod for Chunky {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let api = self.0.get().ok_or(RegistrationError::InvalidDefinition)?;
         api.lifecycle.on_stopping(registry, stopping)?;
+        api.lifecycle.on_started(registry, started)?;
+        api.lifecycle.on_config_reload(registry, config::reload)?;
         let mut nodes = vec![
             lit(None, "center", Some(CENTER)),
             lit(None, "radius", None),
@@ -1189,6 +1306,46 @@ impl Mod for Chunky {
                 tag: Some(LIMIT),
             },
         ];
+        let start_world = world_node(&mut nodes, 6, START);
+        words(
+            &mut nodes,
+            start_world,
+            &[
+                ("shape", Some(START)),
+                ("x", None),
+                ("z", Some(START)),
+                ("radius_x", Some(START)),
+                ("radius_z", Some(START)),
+            ],
+        );
+        for (parent, tag) in [(7, PAUSE), (8, CONTINUE), (9, CANCEL), (10, PROGRESS)] {
+            world_node(&mut nodes, parent, tag);
+        }
+        let world = nodes.len() as u32;
+        nodes.push(lit(None, "world", Some(WORLD)));
+        world_node(&mut nodes, world, WORLD);
+        let border = nodes.len() as u32;
+        nodes.push(lit(None, "worldborder", Some(WORLD_BORDER)));
+        world_node(&mut nodes, border, WORLD_BORDER);
+        nodes.push(lit(None, "spawn", Some(SPAWN)));
+        nodes.push(lit(None, "confirm", Some(CONFIRM)));
+        nodes.push(lit(None, "help", Some(HELP)));
+        nodes.push(lit(None, "silent", Some(SILENT)));
+        let quiet = nodes.len() as u32;
+        nodes.push(lit(None, "quiet", None));
+        nodes.push(Node {
+            parent: Some(quiet),
+            name: "interval",
+            argument: Argument::Integer {
+                min: i32::MIN,
+                max: i32::MAX,
+            },
+            tag: Some(QUIET),
+        });
+        let reload = nodes.len() as u32;
+        nodes.push(lit(None, "reload", Some(RELOAD)));
+        nodes.push(lit(Some(reload), "config", Some(RELOAD)));
+        nodes.push(lit(Some(reload), "tasks", Some(RELOAD_TASKS)));
         words(&mut nodes, 0, &[("x", None), ("z", Some(CENTER))]);
         words(&mut nodes, 1, &[("x", Some(RADIUS)), ("z", Some(RADIUS))]);
         words(
@@ -1219,25 +1376,99 @@ impl Mod for Chunky {
                 });
             }
         }
-        api.commands.add(
+        let branches: Vec<_> = nodes
+            .into_iter()
+            .map(|node| Branch { node, op_level: 0 })
+            .collect();
+        api.commands.add_tree(
             registry,
             "chunky",
             "Pregenerates the world around a center.",
             4,
-            &nodes,
+            Some(HELP),
+            &branches,
         )
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
         let Some(api) = self.0.get() else { return 0 };
-        let Some(name) = api
-            .world
-            .command_dimension(&command)
-            .or_else(|| api.world.dimensions().next())
+        let _serial = lock(&COMMAND_SERIAL);
+        let source_world = api.world.command_dimension(&command);
+        let requested = api.commands.string(&command, "world");
+        let selected = lock(&SELECTED_WORLD).clone();
+        let name = requested
+            .as_deref()
+            .or_else(|| {
+                if tag == WORLD {
+                    source_world
+                } else {
+                    selected.as_deref().or(source_world)
+                }
+            })
+            .or_else(|| api.world.dimensions().next());
+        let Some(name) = name.filter(|name| api.world.dimensions().any(|world| world == *name))
         else {
+            api.commands
+                .feedback(&command, "[Chunky] That world is unavailable.");
             return 0;
         };
+        let actor = || {
+            command
+                .player
+                .as_ref()
+                .map(|player| player.name().to_owned())
+        };
         let (message, result) = match tag {
+            HELP => (
+                "[Chunky] Selection: world, center, spawn, worldborder, radius, corners, shape, pattern, selection. Tasks: start, pause, continue, cancel, confirm, progress, limit, quiet, silent, reload.".to_owned(), 1,
+            ),
+            SILENT => {
+                let silent = !config::get().silent;
+                config::update(|config| config.silent = silent);
+                (format!("[Chunky] Silent mode: {silent}."), 1)
+            }
+            QUIET => {
+                let Some(interval) = api.commands.integer(&command, "interval") else { return 0 };
+                let interval = interval.max(0) as u32;
+                config::update(|config| config.update_interval = interval);
+                (format!("[Chunky] Progress interval: {interval} seconds."), 1)
+            }
+            RELOAD => if config::reload() {
+                ("[Chunky] Configuration reloaded.".to_owned(), 1)
+            } else {
+                ("[Chunky] Configuration reload rejected.".to_owned(), 0)
+            },
+            RELOAD_TASKS => {
+                if lock(&TASKS).running.is_empty() {
+                    lock(&PENDING).clear();
+                    ("[Chunky] Checkpoints reloaded.".to_owned(), 1)
+                } else {
+                    ("[Chunky] Wait for running tasks before reloading checkpoints.".to_owned(), 0)
+                }
+            }
+            WORLD => {
+                *lock(&SELECTED_WORLD) = Some(name.to_owned());
+                (format!("[Chunky] Selected world {name}."), 1)
+            }
+            SPAWN | WORLD_BORDER => match api.world.selection_bounds(name) {
+                Some(bounds) if tag == SPAWN => (update_selection(name, |s| {
+                    s.center_x = f64::from(bounds.spawn.x);
+                    s.center_z = f64::from(bounds.spawn.z);
+                }), 1),
+                Some(bounds) => {
+                    if requested.is_some() {
+                        *lock(&SELECTED_WORLD) = Some(name.to_owned());
+                    }
+                    (update_selection(name, |s| {
+                        s.center_x = bounds.border_center_x;
+                        s.center_z = bounds.border_center_z;
+                        s.shape = Shape::Square;
+                        let radius = (bounds.border_diameter / 2.0).clamp(0.0, MAX_RADIUS);
+                        s.set_radii(radius, radius);
+                    }), 1)
+                }
+                None => ("[Chunky] World bounds are unavailable.".to_owned(), 0),
+            },
             CENTER => {
                 let target = match (
                     api.commands.string(&command, "x"),
@@ -1339,22 +1570,60 @@ impl Mod for Chunky {
                 }
             }
             START => {
-                let configured = lock(&SELECTIONS).get(name).cloned().unwrap_or_default();
-                let mut selection = configured.selection;
-                selection.pattern = selection.effective_pattern();
-                if launch(api.chunks, name, selection, 0, configured.csv_name) {
-                    (
-                        format!(
-                            "[Chunky] Task started for {name} at {}, {} with radius {}.",
-                            selection.center_x, selection.center_z, selection.radius
-                        ),
-                        1,
-                    )
-                } else {
+                let Some(configured) = start_selection(api.commands, &command, name) else {
+                    api.commands.feedback(&command, "[Chunky] Invalid start selection.");
+                    return 0;
+                };
+                if lock(&TASKS).running.contains_key(name) {
                     (format!("[Chunky] A task is already running for {name}."), 0)
+                } else if let Some(expected) = checkpoint_contents(name) {
+                    lock(&PENDING).insert(actor(), PendingAction::Start {
+                        dimension: name.to_owned(), selection: configured, expected,
+                    });
+                    (format!("[Chunky] {name} has a saved task. Use /chunky continue or /chunky confirm to replace it."), 1)
+                } else {
+                    start_task(api.chunks, name, configured)
                 }
             }
-            PAUSE | CONTINUE | CANCEL | PROGRESS => task_command(api.chunks, name, tag),
+            CANCEL => {
+                let targets: Vec<_> = task_worlds(api.world, requested.as_deref())
+                    .map(TaskTarget::capture).filter(TaskTarget::exists).collect();
+                if targets.is_empty() {
+                    (format!("[Chunky] No task is running or saved for {name}."), 0)
+                } else {
+                    lock(&PENDING).insert(actor(), PendingAction::Cancel(targets));
+                    ("[Chunky] Use /chunky confirm to cancel the selected tasks.".to_owned(), 1)
+                }
+            },
+            CONFIRM => match lock(&PENDING).remove(&actor()) {
+                Some(PendingAction::Start { dimension, selection, expected })
+                    if checkpoint_contents(&dimension).as_deref() == Some(expected.as_str()) => {
+                    start_task(api.chunks, &dimension, selection)
+                }
+                Some(PendingAction::Cancel(targets)) => {
+                    let mut result = 0;
+                    for target in targets.into_iter().filter(TaskTarget::current) {
+                        let (message, success) = task_command(api.chunks, &target.dimension, CANCEL);
+                        api.commands.feedback(&command, &message);
+                        result |= success;
+                    }
+                    if result != 0 { return result; }
+                    ("[Chunky] None of the tasks still match the confirmation.".to_owned(), 0)
+                }
+                _ => ("[Chunky] No current action to confirm.".to_owned(), 0),
+            },
+            PAUSE | CONTINUE | PROGRESS => {
+                let mut result = 0;
+                for dimension in task_worlds(api.world, requested.as_deref()) {
+                    let (message, success) = task_command(api.chunks, dimension, tag);
+                    if success != 0 {
+                        api.commands.feedback(&command, &message);
+                        result |= success;
+                    }
+                }
+                if result != 0 { return result; }
+                (format!("[Chunky] No task is running for {name}."), 0)
+            }
             tag if tag >= SHAPE => {
                 let Some(&(_, shape)) = Shape::NAMES.get((tag - SHAPE) as usize) else {
                     return 0;
@@ -1393,6 +1662,53 @@ impl Mod for Chunky {
         };
         api.commands.feedback(&command, &message);
         result
+    }
+}
+
+fn task_worlds<'a>(world: World, requested: Option<&'a str>) -> impl Iterator<Item = &'a str> {
+    world
+        .dimensions()
+        .filter(move |name| requested.is_none_or(|requested| *name == requested))
+}
+
+fn start_selection(
+    commands: Commands,
+    command: &Command<'_>,
+    name: &str,
+) -> Option<CommandSelection> {
+    let mut configured = lock(&SELECTIONS).get(name).cloned().unwrap_or_default();
+    let s = &mut configured.selection;
+    if let Some(shape) = commands.string(command, "shape") {
+        s.shape = Shape::parse(&shape)?;
+    }
+    if let Some(x) = commands.string(command, "x") {
+        s.center_x = measure(&x)?;
+        s.center_z = measure(&commands.string(command, "z")?)?;
+    }
+    if let Some(x) = commands.string(command, "radius_x") {
+        s.radius = measure(&x).filter(|v| *v >= 0.0)?;
+        s.radius_z = None;
+    }
+    if let Some(z) = commands.string(command, "radius_z") {
+        s.radius_z = Some(measure(&z).filter(|v| *v >= 0.0)?);
+    }
+    Some(configured)
+}
+
+fn start_task(chunks: Chunks, name: &str, configured: CommandSelection) -> (String, i32) {
+    let mut selection = configured.selection;
+    selection.pattern = selection.effective_pattern();
+    if launch(chunks, name, selection, 0, configured.csv_name.clone()) {
+        lock(&SELECTIONS).insert(name.to_owned(), configured);
+        (
+            format!(
+                "[Chunky] Task started for {name} at {}, {} with radius {}.",
+                selection.center_x, selection.center_z, selection.radius
+            ),
+            1,
+        )
+    } else {
+        (format!("[Chunky] Could not start a task for {name}."), 0)
     }
 }
 
@@ -1461,11 +1777,13 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
                 remove_task_checkpoint(&task);
                 format!("[Chunky] Cancelling the task for {name}.")
             }
-            _ => task.progress_line(if task.paused.load(Relaxed) {
-                "paused"
-            } else {
-                "running"
-            }),
+            _ => task.progress_line(
+                if task.paused.load(Relaxed) || task.paused_for_players.load(Relaxed) {
+                    "paused"
+                } else {
+                    "running"
+                },
+            ),
         };
         return (message, 1);
     }

@@ -18,6 +18,7 @@ use pumpkin_core::{
                 float::FloatArgumentType, integer::IntegerArgumentType, string::StringArgumentType,
             },
             entity::EntityArgumentType,
+            identifier::IdentifierArgumentType,
             uuid::UuidArgumentType,
         },
         context::{CommandContext, command_source::CommandSource},
@@ -43,6 +44,8 @@ static WORLD: abi::WorldV1 = abi::WorldV1 {
     size: size_of::<abi::WorldV1>(),
     dimension: native::dimension,
     command_dimension,
+    selection_bounds,
+    has_online_players,
 };
 static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     size: size_of::<abi::ChunksV1>(),
@@ -103,6 +106,7 @@ static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     on_player_join,
     send_component,
     on_config_reload,
+    on_started,
 };
 
 #[allow(clippy::too_many_lines)] // One flat nameÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢table match; splitting hides the registry.
@@ -398,6 +402,42 @@ unsafe extern "C" fn command_dimension(source: *const c_void) -> Str {
         .map_or(Str::EMPTY, |world| {
             Str::from(world.dimension.minecraft_name)
         })
+}
+
+unsafe extern "C" fn selection_bounds(dimension: Str, out: *mut abi::DimensionBounds) -> bool {
+    // SAFETY: the caller borrows the identifier and output for the synchronous call.
+    let (name, Some(out)) = (unsafe { dimension.str() }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let (spawn, _, _) = world.get_spawn_location();
+    let border = lock(&world.worldborder);
+    *out = abi::DimensionBounds {
+        spawn: abi::Pos {
+            x: spawn.0.x,
+            y: spawn.0.y,
+            z: spawn.0.z,
+        },
+        border_center_x: border.center_x,
+        border_center_z: border.center_z,
+        border_diameter: border.new_diameter,
+    };
+    true
+}
+
+unsafe extern "C" fn has_online_players(count: usize) -> bool {
+    SERVER
+        .get()
+        .is_some_and(|server| server.has_n_players(count))
 }
 
 unsafe extern "C" fn is_generated(
@@ -1097,6 +1137,30 @@ unsafe extern "C" fn on_stopping(reg: Reg, callback: StopCallback) -> i32 {
     code::OK
 }
 
+static START_CALLBACKS: Mutex<Vec<StopCallback>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_started(reg: Reg, callback: StopCallback) -> i32 {
+    // SAFETY: live staging for this registration.
+    let slot = &mut unsafe { staging(reg) }.on_started;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_started(callback: StopCallback) {
+    lock(&START_CALLBACKS).push(callback);
+}
+
+pub fn server_started() {
+    let callbacks = std::mem::take(&mut *lock(&START_CALLBACKS));
+    for callback in callbacks {
+        // SAFETY: successfully registered modules remain loaded.
+        unsafe { callback() };
+    }
+}
+
 static CONFIG_RELOAD_CALLBACKS: Mutex<Vec<(&'static str, abi::ConfigReloadCallback)>> =
     Mutex::new(Vec::new());
 
@@ -1273,7 +1337,7 @@ unsafe extern "C" fn add_command(
     if nodes.iter().any(|node| {
         matches!(
             node.kind,
-            abi::COMMAND_FLOAT | abi::COMMAND_WORD | abi::COMMAND_UUID
+            abi::COMMAND_FLOAT | abi::COMMAND_WORD | abi::COMMAND_UUID | abi::COMMAND_IDENTIFIER
         )
     }) {
         return code::INVALID_DEFINITION;
@@ -1307,7 +1371,12 @@ unsafe extern "C" fn add_branches(
     // SAFETY: definitions are borrowed for the call, with validated count and non-null pointer.
     if unsafe { std::slice::from_raw_parts(nodes, count) }
         .iter()
-        .any(|branch| matches!(branch.node.kind, abi::COMMAND_WORD | abi::COMMAND_UUID))
+        .any(|branch| {
+            matches!(
+                branch.node.kind,
+                abi::COMMAND_WORD | abi::COMMAND_UUID | abi::COMMAND_IDENTIFIER
+            )
+        })
     {
         return code::INVALID_DEFINITION;
     }
@@ -1379,6 +1448,7 @@ fn command_tree<'a>(
             | abi::COMMAND_STRING
             | abi::COMMAND_WORD
             | abi::COMMAND_UUID
+            | abi::COMMAND_IDENTIFIER
             | abi::COMMAND_ENTITY
             | abi::COMMAND_ENTITIES
             | abi::COMMAND_PLAYER
@@ -1473,6 +1543,7 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
             }
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
             abi::COMMAND_WORD => build!(argument(node.name, StringArgumentType::SingleWord)),
+            abi::COMMAND_IDENTIFIER => build!(argument(node.name, IdentifierArgumentType)),
             abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
@@ -1550,10 +1621,17 @@ unsafe extern "C" fn feedback(source: *const c_void, message: Str) {
 unsafe extern "C" fn string(source: *const c_void, name: Str, out: abi::Sink) -> bool {
     // SAFETY: context, name and sink are borrowed throughout the call.
     unsafe {
-        if let Some(context) = source.cast::<CommandContext<'_>>().as_ref()
-            && let Ok(value) = StringArgumentType::get(context, name.str())
-        {
+        let Some(context) = source.cast::<CommandContext<'_>>().as_ref() else {
+            return false;
+        };
+        let name = name.str();
+        if let Ok(value) = StringArgumentType::get(context, name) {
             (out.put)(out.ctx, 0, Str::from(value));
+            return true;
+        }
+        if let Ok(value) = IdentifierArgumentType::get(context, name) {
+            let text = value.to_string();
+            (out.put)(out.ctx, 0, Str::from(text.as_str()));
             return true;
         }
     }

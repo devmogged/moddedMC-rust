@@ -179,7 +179,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
-| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload` |
+| `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
@@ -226,7 +226,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
-| `moddedmc:world` | v1 | `dimension`, `command_dimension` |
+| `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
@@ -386,6 +386,8 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `on_first_strike(reg, callback)` | Stage one observer per mod. Once per non-cosmetic bolt, after initial rod and copper effects, with borrowed world, exact position, marker presence and marker value. Natural/unmarked bolts have no marker. Later flashes do not dispatch. SDK: `lightning::require()`, `Lightning`. |
 | `moddedmc:world` | `dimension(index)` | Static dimension name, or empty past the end. |
 | | `command_dimension(source)` | Static dimension name for the current command source. Empty when the source has no world. |
+| | `selection_bounds(dimension, out)` | Read the current spawn block and configured border center and target diameter in a loaded dimension. Returns false for unavailable dimensions. No chunk loads. |
+| | `has_online_players(count)` | Test a player-count threshold across loaded dimensions without copying player handles. |
 | `moddedmc:loaded_worlds` | `with_world(dimension, ctx, visit)` | Resolve a uniquely matched loaded dimension by canonical ID and visit its borrowed content world inline. |
 | `moddedmc:chunks` | `is_generated(dimension, x, z, ctx, completed)` | Check whether a chunk is loaded or saved. The callback receives the result. |
 | | `ensure_generated(dimension, x, z, ctx, completed)` | Skip an existing chunk, otherwise load or generate it. The callback receives true after the operation returns, or false if interrupted. |
@@ -415,6 +417,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `on_player_join(reg, callback)` | Appended at byte 16. Stage one callback per mod, called after successful login with borrowed world, player and UUID. SDK: `Lifecycle::require_player_join()`. |
 | | `send_component(player, json, action_bar)` | Appended at byte 24. Send a modern Minecraft JSON text component (including click and hover styles); false for invalid input or over 64 KiB. SDK: `Lifecycle::require_components()`. |
 | | `on_config_reload(reg, callback)` | Appended at byte 32, prefix size 40. Stage one callback per mod, committed only after successful registration. `/moddedmc reload` (operator level 2 by default or server console) queues callbacks for the start of the next server tick. Each mod validates and atomically publishes its own configuration, returning true on success or false on rejection; the host logs the result and continues with the remaining mods. Other game callbacks may run concurrently. No datapack, content registry or binary reload. SDK: `Lifecycle::require_config_reload()`. |
+| | `on_started(reg, callback)` | Appended at byte 40. Run once at the first server tick after mod registration and dimension initialization. Start background work here and return promptly. |
 | `moddedmc:worldgen_lookup` | `biomes(world, out)` | Enumerate biome identifiers from the active dimension generator, including its datapack biome source. Does not load chunks. |
 | | `noise_biomes(world, positions, count, out)` | Sample up to 256 quart-coordinate positions; the sink key is the input index. False on invalid input or unsupported generator. |
 | | `height_bounds(world, bottom, top)` | Dimension's minimum block Y and exclusive maximum block Y. |
