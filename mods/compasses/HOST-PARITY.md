@@ -153,3 +153,13 @@ revocation, hand changes, and a target retained across restart.
 The dedicated server has no integrated singleplayer cheats context. The native
 action uses a dry, collision-checked landing on safe support instead of the
 source's permissive block check or fixed Y=256 fallback.
+
+## Exhausted searches
+
+The optimized seed-42 protocol scenarios verified both terminal results
+across process restart. `compasses-nature-exhaustion.txt` exhausted the
+one-sample Nature search, retained its zero-block radius and one sample,
+and had no tracker component. `compasses-absent.txt` exhausted Explorer's
+vanilla desert-pyramid search after a datapack placement override, retained
+a 12,500-block radius with no tracker, and then found the namespaced
+pyramid at the expected coordinates.

@@ -30,9 +30,12 @@ remainders still match after a reload. A recipe absent from the live catalog
 cannot authorize a craft.
 
 The placed vanilla Crafter also supports `list` and `choose`. Its selection is
-machine-local, persists in its block entity, and is resolved again on redstone
-activation. See `polymorph-crafter-machine.txt` and
-`polymorph-crafter-restart.txt`.
+machine-local and persists in its block entity. Reopening the Crafter
+resolves the saved recipe for the current grid. Redstone activation also
+rechecks the recipe. If a datapack removes a pinned recipe, the Crafter
+clears it on the next activation and keeps the input for a subsequent pulse.
+See `polymorph-crafter-machine.txt` and
+`polymorph-two-crafters-multiplayer-restart.txt`.
 
 At a smithing table, `/polymorph list` and `/polymorph choose N` operate on
 the displayed inputs. Right-click cycles the preview when the cursor is empty
@@ -92,17 +95,23 @@ These are **protocol-bot gameplay checks**. Right-click selection needs no
 text command and is stock-client compatible; it does not establish the
 source mod's original graphical button/arrow model in a graphical client.
 
+The optimized server and native package also passed these protocol scenarios.
+
+- `polymorph-chooser.txt` selected emerald, rejected replay, and crafted
+  exactly two emeralds from two stone.
+- `polymorph-cooking-restart.txt` retained the selected result across restart
+  in a furnace, blast furnace, and smoker.
+- `polymorph-smithing-restart.txt` restored the selected golden sword and
+  consumed exactly one of each smithing ingredient.
+- `polymorph-full-inventory-crash.txt` exercised a refused shift-click when
+  inventory was full and the dropped bottle when the grid slot stayed
+  occupied. An explicit save flush preserved the result through a forced stop.
+
 ## Remaining parity
 
-- Integrations with other mods` recipe handlers are separate from the vanilla
+- Integrations with other mods' recipe handlers are separate from the vanilla
   Crafter path. Stonecutting and merchant selection are outside the checked
   1.1.0 release handlers.
-- `polymorph-full-inventory-crash.txt` covers refusing a shift-click when
-  inventory is full, dropping a remainder when the grid slot stays occupied,
-  and recovering the saved result after a forced stop following a flush.
-  These are staged assertions and do not establish crash-atomic crafting.
-- `polymorph-smithing-restart.txt` stages selection of an alternate result
-  before restart and consumption of exactly one of each input afterward.
 - Real-client check: in player crafting, a table, Crafter, smithing table and
   each furnace type, open a conflict and use the recipe button. Verify that
   the chooser returns to the original menu with the selected result or starts

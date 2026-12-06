@@ -109,4 +109,14 @@ retained or loaded chunks and refuses to run over a saved generation
 checkpoint. The `inhabited=<min>..<max>` filter uses ticks by default and
 accepts `s`, `m`, `h` and `d`. Use `unmodified=<age>` to require an older
 per-chunk save timestamp. Chunks without a recorded timestamp are skipped
-when that filter is set. Anvil and Linear store those timestamps.
+when that filter is set. Anvil and Linear store per-chunk timestamps.
+Pumpkin's default Pump format lacks them. Trimming without the age filter
+works on Pump.
+
+The optimized server and native package passed `chunky-selection.txt`
+(live border and spawn, unit suffixes, and a 35-position ellipse),
+`chunky-auto-resume.txt` (25-position task recovered after restart), and
+`chunky-trim-saved.txt` (Anvil preserves a recent chunk with a one-hour
+cutoff, removes it with the zero-age and uninhabited filters, and removes
+zero on a repeated trim). The debug-map check also decoded a 5 by 7 PNG
+for a saved ellipse after restart.
