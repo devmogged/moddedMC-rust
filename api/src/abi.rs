@@ -7356,8 +7356,7 @@ pub struct WorldgenLookupRegistry {
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
 
-/// Native noise-world decoration, registered before worlds load.
-
+/// Native biome selection and surface rules, registered before worlds load.
 pub const WORLDGEN_BIOMES: &str = "moddedmc:worldgen_biomes";
 pub const NO_BIOME_CANDIDATE: u32 = u32::MAX;
 
@@ -7434,6 +7433,7 @@ pub struct WorldgenBiomesV1 {
         unsafe extern "C" fn(*mut std::ffi::c_void, Pos, *mut WorldgenClimate) -> bool,
 }
 
+/// Native noise-world decoration, registered before worlds load.
 /// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 
