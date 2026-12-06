@@ -39,6 +39,11 @@ SOUND_EVENTS = (
     "void_portal_close",
 )
 PORTAL_PARTICLE = ("particles/worm_portal.json", "textures/particle/worm_portal.png")
+BANNER_TEXTURES = tuple(
+    f"textures/entity/{surface}/{pattern}.png"
+    for surface in ("banner", "shield")
+    for pattern in ("australia_0", "australia_1", "bear", "brazil", "new_mexico")
+)
 DESERT_MODELS = {
     "gazelle": ("Gazelle", ("gazelle",)),
     "roadrunner": ("Roadrunner", ("roadrunner", "roadrunner_meep")),
@@ -230,6 +235,9 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
                     output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
                 for asset in PORTAL_PARTICLE:
                     output.writestr(PREFIX + asset, read_asset(source, PREFIX + asset))
+                for asset in BANNER_TEXTURES:
+                    path = PREFIX + asset
+                    output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
                 if source_root is not None:
                     for kind, (class_name, textures) in DESERT_MODELS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"

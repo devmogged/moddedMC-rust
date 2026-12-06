@@ -506,12 +506,6 @@ fn register_items(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:item/rabbit_foot",
         ),
         (
-            "alexsmobs:banner_pattern_bear",
-            "Bear Banner Pattern",
-            "minecraft:paper",
-            "minecraft:item/flower_banner_pattern",
-        ),
-        (
             BUCKET,
             "Bucket of Mimic Octopus",
             "minecraft:cod_bucket",

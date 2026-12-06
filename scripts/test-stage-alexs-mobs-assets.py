@@ -72,6 +72,8 @@ class StageAssetsTest(unittest.TestCase):
             source.writestr(prefix + "sounds/unrelated.ogg", b"unrelated")
             for path in assets.PORTAL_PARTICLE:
                 source.writestr(prefix + path, b"particle fixture")
+            for path in assets.BANNER_TEXTURES:
+                source.writestr(prefix + path, b"banner texture fixture")
             source.writestr(prefix + "lang/en_us.json", json.dumps({
                 assets.SOUND_EVENTS[0]: "subtitle",
                 "unrelated": "do not copy",
@@ -90,6 +92,7 @@ class StageAssetsTest(unittest.TestCase):
                     prefix + "sounds.json", prefix + "sounds/shared.ogg",
                     prefix + "lang/en_us.json",
                     *(prefix + path for path in assets.PORTAL_PARTICLE),
+                    *(prefix + path for path in assets.BANNER_TEXTURES),
                 })
                 self.assertEqual(set(json.loads(staged.read(prefix + "sounds.json"))),
                                  set(assets.SOUND_EVENTS))

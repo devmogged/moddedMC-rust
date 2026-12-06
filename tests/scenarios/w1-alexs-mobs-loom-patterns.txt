@@ -1,0 +1,37 @@
+# A native loom takes a released Bear pattern, retains it, and saves the custom layer.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1029 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1029 185 1028 minecraft:loom
+cmd item replace entity tester hotbar.1 with minecraft:white_banner
+cmd item replace entity tester hotbar.2 with minecraft:red_dye
+cmd item replace entity tester hotbar.3 with alexsmobs:banner_pattern_bear
+bot hotbar 8
+wait 1
+bot use 1029 185 1028 west
+wait 1
+bot inventory-click 32 shift-left
+bot inventory-click 33 shift-left
+bot inventory-click 34 shift-left
+wait 1
+bot inventory-click 3 shift-left
+bot inventory-close
+await-cmd 10 following entity data: "alexsmobs:bear" && data get entity tester Inventory[{id:"minecraft:white_banner"}].components."minecraft:banner_patterns"[0].pattern
+await-cmd 5 following entity data: "red" && data get entity tester Inventory[{id:"minecraft:white_banner"}].components."minecraft:banner_patterns"[0].color
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{id:"alexsmobs:banner_pattern_bear"}].count
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 following entity data: "alexsmobs:bear" && data get entity tester Inventory[{id:"minecraft:white_banner"}].components."minecraft:banner_patterns"[0].pattern
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

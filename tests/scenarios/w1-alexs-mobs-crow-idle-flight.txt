@@ -1,0 +1,23 @@
+# A wild crow takes off above water and eventually lands over solid ground.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1028.5
+cmd forceload add 1008 1008 1071 1071
+await-cmd 20 ^Test passed && execute if loaded 1064 184 1064
+cmd fill 1008 184 1008 1071 184 1071 minecraft:stone
+await-cmd 30 ^Test passed && execute if block 1040 184 1040 minecraft:stone
+cmd fill 1037 185 1037 1043 185 1043 minecraft:water
+await-cmd 20 ^Test passed && execute if block 1040 185 1040 minecraft:water
+cmd alexsmobs crow 1040 186 1040
+await-cmd 20 ^Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crow"}}}]
+await-cmd 20 following entity data: \[B; && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crow"}}},limit=1] data."alexsmobs:crow_idle_flight"
+await-cmd 5 following entity data: 1b$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crow"}}},limit=1] NoGravity
+cmd fill 1037 185 1037 1043 185 1043 minecraft:air
+await-cmd 20 ^Test passed && execute if block 1040 185 1040 minecraft:air
+await-cmd 35 following entity data: 1b$ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crow"}}},limit=1] OnGround
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
