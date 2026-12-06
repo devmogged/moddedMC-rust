@@ -20,10 +20,9 @@ cmd tick freeze
 await 10 The game is frozen
 cmd fill 1010 201 1017 1054 206 1038 minecraft:air
 cmd fill 1010 200 1017 1054 200 1038 minecraft:stone
-cmd execute if block 1025 200 1025 minecraft:stone
-await 10 ^Test passed$
-cmd execute if block 1049 200 1025 minecraft:stone
-await 10 ^Test passed$
+# A newly generated arena can delay the queued fill while chunks settle.
+await-cmd 35 ^\[bot\] chat: .*Recruits patrol target floor ready$ && execute if block 1025 200 1025 minecraft:stone run tellraw alice {"text":"Recruits patrol target floor ready"}
+await-cmd 35 ^\[bot\] chat: .*Recruits patrol relocation floor ready$ && execute if block 1049 200 1025 minecraft:stone run tellraw alice {"text":"Recruits patrol relocation floor ready"}
 cmd execute if entity @a[name=alice,gamemode=spectator,x=1025.5,y=201,z=1025.5,distance=..0.01]
 await 10 ^Test passed\. Count: 1$
 # The forced tiny composition includes one witch. Identify it at the exact
@@ -54,8 +53,13 @@ await 10 ^Test passed$
 cmd tp @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1] 1049.5 201 1025.5
 cmd execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1049.5,y=201,z=1025.5,distance=..0.01]
 await 10 ^Test passed
-cmd tick step 240t
-await 10 Stepping 240 tick
+# Wait for the sprint report so the query sees all 240 ticks.
+cmd tick sprint 240
+await 120 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 15 ^\[bot\] chat: .*Recruits patrol 240-tick progress$ && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..9,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b}] run tellraw alice {"text":"Recruits patrol 240-tick progress"}
+# At native follower speed the witch is still about 8.09 blocks away.
+cmd tick sprint 20
+await 30 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 35 ^Test passed && execute if entity @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,x=1025.5,y=201,z=1025.5,distance=..8,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b}]
 cmd execute if score @e[type=minecraft:witch,tag=recruits_witch_patrol_probe,limit=1,nbt={PatrolTargetX:1025,PatrolTargetY:200,PatrolTargetZ:1025,Patrolling:1b,PatrolLeader:0b,CanJoinRaid:1b,PersistenceRequired:1b}] r_witch_uuid matches 2124
 await 10 ^Test passed$
