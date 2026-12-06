@@ -269,6 +269,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     harvest_replant,
     random_float,
     random_gaussian,
+    outline_with_fluids,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1390,7 +1391,7 @@ unsafe extern "C" fn filtered_outline(
             from,
             to,
             Some(&|block| members.contains(&block.id)),
-            false,
+            OutlineFluids::None,
             out,
         )
     }
@@ -1403,7 +1404,7 @@ pub unsafe extern "C" fn outline(
     out: *mut abi::OutlineHit,
 ) -> bool {
     // SAFETY: forwarded borrowed world and output pointer.
-    unsafe { outline_impl(raw, from, to, None, false, out) }
+    unsafe { outline_impl(raw, from, to, None, OutlineFluids::None, out) }
 }
 
 pub unsafe extern "C" fn source_outline(
@@ -1413,7 +1414,23 @@ pub unsafe extern "C" fn source_outline(
     out: *mut abi::OutlineHit,
 ) -> bool {
     // SAFETY: forwarded borrowed world and output pointer.
-    unsafe { outline_impl(raw, from, to, None, true, out) }
+    unsafe { outline_impl(raw, from, to, None, OutlineFluids::Source, out) }
+}
+
+unsafe extern "C" fn outline_with_fluids(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    // SAFETY: forwarded borrowed world and output pointer.
+    unsafe { outline_impl(raw, from, to, None, OutlineFluids::Any, out) }
+}
+
+enum OutlineFluids {
+    None,
+    Source,
+    Any,
 }
 
 unsafe fn outline_impl(
@@ -1421,7 +1438,7 @@ unsafe fn outline_impl(
     from: abi::Vec3,
     to: abi::Vec3,
     filter: Option<&dyn Fn(&Block) -> bool>,
-    source_fluids: bool,
+    fluids: OutlineFluids,
     out: *mut abi::OutlineHit,
 ) -> bool {
     use pumpkin_world::clip::{
@@ -1464,8 +1481,12 @@ unsafe fn outline_impl(
             .is_none_or(|matches| matches(state.id.to_block()))
             .then(|| clip_outline_with_interaction_override(state, pos, from, to))
             .flatten();
-        if source_fluids
-            && let Some(fluid_hit) = crate::fluid_world::clip_source(world, pos, state.id, from, to)
+        let fluid_hit = match fluids {
+            OutlineFluids::None => None,
+            OutlineFluids::Source => crate::fluid_world::clip_source(world, pos, state.id, from, to),
+            OutlineFluids::Any => crate::fluid_world::outline_hit(world, pos, state.id, from, to),
+        };
+        if let Some(fluid_hit) = fluid_hit
             && block_hit.is_none_or(|hit| {
                 (fluid_hit.location - from).length_squared()
                     < (hit.location - from).length_squared()
