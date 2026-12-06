@@ -850,8 +850,8 @@ fn find_endergrade_flower(
             if world.read(locations, results)
                 && let Some((&pos, _)) = locations
                     .iter()
-                    .zip(results)
-                    .find(|&(_, state)| *eligible.entry(*state).or_insert_with(|| accepts(*state)))
+                    .zip(results.iter().copied())
+                    .find(|&(_, state)| *eligible.entry(state).or_insert_with(|| accepts(state)))
             {
                 return Some(pos);
             }
