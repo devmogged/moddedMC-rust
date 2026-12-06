@@ -341,6 +341,7 @@ impl Mod for Quark {
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        endermosh::require()?;
         abacus::require()?;
         gold_bars::require()?;
         vertical_slabs::require()?;
