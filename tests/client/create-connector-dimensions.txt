@@ -1,0 +1,69 @@
+# A player cannot spend a saved belt or track selection in a different dimension.
+seed 20261126
+area 2 98 2 14 108 14
+gamerules deterministic
+properties save-player-data=true
+start
+cmd execute in minecraft:the_nether run forceload add 0 0
+cmd fill 2 101 2 14 106 14 minecraft:air
+cmd fill 2 100 2 14 100 14 minecraft:smooth_stone
+cmd setblock 8 101 6 create:shaft[axis=x,waterlogged=false]
+cmd setblock 6 101 12 create:track[shape=xo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:belt_connector 2
+cmd item replace entity TestClient hotbar.1 with create:track 8
+client camera {"pos":[8.5,101,8.5],"yaw":180,"pitch":30}
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.5,101.5,6.5]}
+client-step 4 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+client camera {"pos":[8.5,101,11.5],"yaw":90,"pitch":45}
+client-step 5 hotbar_select {"slot":1}
+client look_at {"pos":[6.5,101.07,12.5]}
+client-step 4 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd execute in minecraft:the_nether run fill 2 101 2 14 106 14 minecraft:air
+cmd execute in minecraft:the_nether run fill 2 100 2 14 100 14 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run setblock 8 101 6 create:shaft[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 8 101 10 create:shaft[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 6 101 12 create:track[shape=xo,turn=false,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 10 101 12 create:track[shape=xo,turn=false,waterlogged=false]
+cmd execute in minecraft:the_nether run tp TestClient 8.5 101 8.5 0 30
+client wait_chunks
+client wait_position {"pos":[8.5,101,8.5],"tolerance":0.2}
+client-step 5 hotbar_select {"slot":0}
+client look_at {"pos":[8.5,101.5,10.5]}
+client-step 4 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 8 101 8 minecraft:air
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect data: 2$
+cmd execute in minecraft:the_nether run tp TestClient 8.5 101 11.5 -90 45
+client wait_position {"pos":[8.5,101,11.5],"tolerance":0.2}
+client-step 5 hotbar_select {"slot":1}
+client look_at {"pos":[10.5,101.07,12.5]}
+client-step 4 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 8 101 12 minecraft:air
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 8$
+client assert_no_render_errors
+stop
