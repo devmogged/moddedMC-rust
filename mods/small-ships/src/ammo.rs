@@ -1,4 +1,51 @@
+use moddedmc_api::entities::Entity;
 use rand::Rng;
+use serde::{Deserialize, Serialize};
+
+const PREFERENCE: &str = "smallships:preferred_round";
+
+#[derive(Deserialize, Serialize)]
+struct Preference {
+    kind: u8,
+}
+
+pub(crate) fn preference(player: Entity<'_>) -> Option<Ammo> {
+    let bytes = player.data(PREFERENCE)?;
+    Ammo::from_code(fastnbt::from_bytes::<Preference>(&bytes).ok()?.kind)
+}
+
+pub(crate) fn cycle_ammo(
+    player: Entity<'_>,
+    available: impl Iterator<Item = Ammo>,
+    wheel: i8,
+) -> Option<Ammo> {
+    let owned = available.fold(0u8, |mask, ammo| mask | (1 << ammo.code()));
+    let current = preference(player)
+        .filter(|ammo| owned & (1 << ammo.code()) != 0)
+        .or_else(|| {
+            (0..3)
+                .find(|&kind| owned & (1 << kind) != 0)
+                .and_then(Ammo::from_code)
+        })?;
+    let kind = (1..=3)
+        .map(|step| {
+            (i8::try_from(current.code()).unwrap() + step * wheel.signum()).rem_euclid(3) as u8
+        })
+        .find(|&kind| owned & (1 << kind) != 0)?;
+    let bytes = fastnbt::to_bytes(&Preference { kind }).ok()?;
+    player
+        .set_data(PREFERENCE, &bytes)
+        .then(|| Ammo::from_code(kind))
+        .flatten()
+}
+
+pub(crate) fn preference_message(ammo: Ammo) -> &'static str {
+    match ammo {
+        Ammo::Ball => "Cannon ball",
+        Ammo::Chain => "Chained shot",
+        Ammo::Grape => "Grape shot",
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ammo {
@@ -144,7 +191,7 @@ impl Ammo {
         (!in_water && power > 0. && power <= 64.).then_some(power)
     }
 
-    fn speed(self) -> f64 {
+    pub(crate) fn speed(self) -> f64 {
         2.6 * match self {
             Self::Ball => 1.,
             Self::Chain => 0.75,
@@ -277,6 +324,11 @@ impl Aim {
         Self::new(-pitch, if right { offset } else { -offset })
     }
 
+    pub(crate) fn pointer(self, right: bool, [dx, dy]: [f32; 2]) -> Option<Self> {
+        let traverse = f64::from(dx) * if right { 0.15 } else { -0.15 };
+        Self::new(self.angle - f64::from(dy) * 0.15, self.rotation + traverse)
+    }
+
     pub fn angles(self, right: bool) -> (f64, f64) {
         (
             if right { self.rotation } else { -self.rotation },
@@ -349,9 +401,8 @@ impl CannonData {
         Some(old != aim)
     }
 
-    pub fn aim(&self, slot: u8, manned: bool) -> (f64, f64) {
-        let right = slot.is_multiple_of(2);
-        let aim = if manned {
+    pub(crate) fn stored_aim(&self, right: bool, station: Option<u8>) -> Aim {
+        if let Some(slot) = station {
             self.guns
                 .iter()
                 .find(|gun| gun.slot == Some(slot))
@@ -359,8 +410,12 @@ impl CannonData {
                 .unwrap_or_default()
         } else {
             self.broadside_aim[usize::from(right)]
-        };
-        aim.angles(right)
+        }
+    }
+
+    pub fn aim(&self, slot: u8, manned: bool) -> (f64, f64) {
+        let right = slot.is_multiple_of(2);
+        self.stored_aim(right, manned.then_some(slot)).angles(right)
     }
 
     pub fn ready_mounts(&self, slots: u16, now: i64) -> impl Iterator<Item = u8> + '_ {
@@ -546,6 +601,19 @@ pub(crate) fn firing_slots(right: bool, manned: u16, station: Option<u8>, driver
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pointer_traverse_tracks_both_sides_and_clamps_elevation() {
+        let aim = Aim::default();
+        assert_eq!(
+            aim.pointer(true, [100., -500.]).unwrap().angles(true),
+            (10., -30.)
+        );
+        assert_eq!(
+            aim.pointer(false, [100., 500.]).unwrap().angles(false),
+            (10., 10.)
+        );
+    }
 
     #[test]
     fn carriage_removal_preserves_other_slots() {

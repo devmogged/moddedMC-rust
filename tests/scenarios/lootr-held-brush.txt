@@ -2,33 +2,37 @@
 mods target/mods/lootr.mmc
 start
 await 10 moddedmc: loaded lootr
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 botstart alice
 await 10 \[bot\] joined as alice
-cmd tp alice 1025.5 105 1024.5 0 30
-wait 2
-cmd fill 1023 105 1023 1028 109 1029 minecraft:air
-cmd fill 1023 104 1023 1028 104 1029 minecraft:stone
-cmd setblock 1025 105 1026 lootr:suspicious_sand[dusted=0]
-cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+cmd tp alice 1025.5 300 1024.5 0 30
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 300 1020 if loaded 1031 300 1031
+cmd fill 1023 300 1023 1028 304 1029 minecraft:air
+cmd fill 1023 299 1023 1028 299 1029 minecraft:stone
+cmd setblock 1025 300 1026 lootr:suspicious_sand[dusted=0]
+cmd data merge block 1025 300 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
 cmd gamemode survival alice
 cmd item replace entity alice weapon.mainhand with minecraft:air
 cmd item replace entity alice weapon.offhand with minecraft:brush
 wait 0.5
-bot use 1025 105 1026 north off
+bot use 1025 300 1026 north off
 bot release-item
 wait 0.6
-bot use 1025 105 1026 north off
+bot use 1025 300 1026 north off
 bot release-item
 wait 0.6
-bot use 1025 105 1026 north off
+bot use 1025 300 1026 north off
 bot release-item
 wait 0.6
-bot use 1025 105 1026 north off
+bot use 1025 300 1026 north off
 bot release-item
-await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025.5,y=105,z=1026.5,distance=..3]
-bot use 1025 105 1026 north off
-await-cmd 12 ^Test passed$ && execute if items entity alice weapon.offhand minecraft:brush[minecraft:damage=1]
-await-cmd 5 ^Test passed$ && execute if block 1025 105 1026 lootr:suspicious_sand[dusted=0]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
+bot use 1025 300 1026 north off
+await-cmd 25 following entity data: 1$ && data get entity alice equipment.offhand.components."minecraft:damage"
+await-cmd 5 ^Test passed$ && execute if block 1025 300 1026 lootr:suspicious_sand[dusted=0]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
 bot release-item
 bot quit
 stop

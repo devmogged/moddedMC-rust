@@ -90,6 +90,20 @@ impl Conversion {
         )
     }
 
+    /// Retry deferred container proposals in loaded ticking chunks.
+    /// A radius of zero selects the source chunk. None selects the dimension.
+    pub fn queue_loaded(self, world: World<'_>, center: Pos, radius: Option<i32>) -> Option<u32> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::ContainerConversionV1,
+            queue_loaded
+        ))?;
+        // SAFETY: the appended field is size checked and the world is borrowed.
+        let queued = unsafe {
+            ((&raw const (*api).queue_loaded).read())(world.raw(), center, radius.unwrap_or(-1))
+        };
+        u32::try_from(queued).ok()
+    }
+
     fn register_with(
         registry: &mut Registry<'_>,
         propose: Propose,

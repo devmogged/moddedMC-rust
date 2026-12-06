@@ -1,8 +1,5 @@
 //! Loaded solid/fluid placement and waterline support for non-vanilla actors.
-use crate::{
-    API, LIVE,
-    ship::{Ship, profile},
-};
+use crate::{API, LIVE, boat_physics::HEIGHT, ship::Ship};
 use moddedmc_api::{Pos, abi::CollisionBox, content::World, entities::Entity};
 
 // Parameter of the first intersection along a finite segment. Collision shapes
@@ -151,22 +148,10 @@ fn contains_eye(eye: [f64; 3], min: [f64; 3], max: [f64; 3], radius: f64) -> boo
     (0..3).all(|i| eye[i] >= min[i] - radius && eye[i] < max[i] + radius)
 }
 
-fn body(ship: &Ship, p: [f64; 3], below: f64, above: f64) -> Option<CollisionBox> {
-    let pr = profile(ship.kind)?;
-    let x = f64::from(pr.width) * 0.5;
-    let z = f64::from(pr.length) * 0.5;
-    Some(CollisionBox {
-        min: [p[0] - x, p[1] + below, p[2] - z],
-        max: [p[0] + x, p[1] + above, p[2] + z],
-    })
-}
-
 fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
     let (sin, cos) = f64::from(ship.yaw).to_radians().sin_cos();
-    crate::dockyard::hull_parts(ship.kind)
-        .iter()
-        .chain(crate::damage::mast_parts(ship.kind))
-        .map(move |&[fore, y, lateral, width, height]| {
+    ship.hull_parts().iter().chain(ship.mast_parts()).map(
+        move |&[fore, y, lateral, width, height]| {
             let x = p[0] - fore * sin - lateral * cos;
             let z = p[2] + fore * cos - lateral * sin;
             let half = width / 2.;
@@ -174,7 +159,8 @@ fn parts(ship: &Ship, p: [f64; 3]) -> impl Iterator<Item = CollisionBox> {
                 min: [x - half, p[1] + y, z - half],
                 max: [x + half, p[1] + y + height, z + half],
             }
-        })
+        },
+    )
 }
 
 pub(crate) struct Vessel {
@@ -195,7 +181,7 @@ pub(crate) fn boarding_boxes(
     carrier: CollisionBox,
 ) -> Vec<CollisionBox> {
     std::iter::once(carrier)
-        .chain(parts(ship, position).take(crate::dockyard::hull_parts(ship.kind).len()))
+        .chain(parts(ship, position).take(ship.hull_parts().len()))
         .map(|mut bounds| {
             for axis in [0, 2] {
                 bounds.min[axis] -= 0.2;
@@ -216,8 +202,7 @@ pub(crate) fn touches(ship: &Ship, position: [f64; 3], vessel: &Vessel) -> bool 
     parts(ship, position).any(|part| vessel.boxes.iter().any(|other| overlaps(part, *other)))
 }
 
-/// Use a complete entity query padded for the largest built-in hull rather
-/// than the native carrier's much smaller bounding box.
+/// Include carriers whose built-in or add-on parts can reach this sweep.
 pub(crate) fn nearby_vessels(
     world: World<'_>,
     origin: [f64; 3],
@@ -227,7 +212,7 @@ pub(crate) fn nearby_vessels(
     let Some(api) = API.get() else {
         return Vec::new();
     };
-    let padding = [20., 20., 20.];
+    let padding = [20., crate::ship::ADDON_VERTICAL_SPAN, 20.];
     let min = std::array::from_fn(|i| origin[i] + motion[i].min(0.) - padding[i]);
     let max = std::array::from_fn(|i| origin[i] + motion[i].max(0.) + padding[i]);
     let mut vessels = Vec::new();
@@ -392,19 +377,23 @@ pub(crate) fn placement_clear(
     placer: i32,
 ) -> Option<bool> {
     let api = API.get()?;
-    let bounds = body(ship, p, 0.0001, 1.5)?;
-    if !clear_parts(world, ship, p, None, &[])? {
+    // ShipItem.java checks the native carrier before spawning the multipart hull.
+    let bounds = immersion_bounds(ship.physical_carrier_width(), p, 0.0001, HEIGHT);
+    if api
+        .volumes
+        .inspect(world, bounds.min, bounds.max, 0., &[])?
+        .blocked
+    {
         return Some(false);
     }
     if nearby_vessels(world, p, [0.; 3], placer)
         .iter()
-        .any(|v| touches(ship, p, v))
+        .any(|v| v.boxes.iter().any(|part| overlaps(bounds, *part)))
     {
         return Some(false);
     }
-    for bounds in parts(ship, p).chain(std::iter::once(bounds)) {
-        if !api
-            .contacts
+    Some(
+        api.contacts
             .entities(
                 world,
                 moddedmc_api::abi::RotatedBox {
@@ -413,49 +402,51 @@ pub(crate) fn placement_clear(
                 },
                 placer,
             )?
-            .is_empty()
-        {
-            return Some(false);
-        }
-    }
-    Some(true)
+            .is_empty(),
+    )
 }
 
 // ModEntityTypesImpl.java:69-108 registers an axis-aligned carrier separate
 // from the multipart hull. Vanilla Boat's water queries use that carrier.
-pub(crate) fn immersion_bounds(
-    kind: usize,
-    p: [f64; 3],
-    below: f64,
-    above: f64,
-) -> Option<CollisionBox> {
-    let half = crate::ship::carrier_width(kind)? * 0.5;
-    Some(CollisionBox {
+pub(crate) fn immersion_bounds(width: f64, p: [f64; 3], below: f64, above: f64) -> CollisionBox {
+    let half = width * 0.5;
+    CollisionBox {
         min: [p[0] - half, p[1] + below, p[2] - half],
         max: [p[0] + half, p[1] + above, p[2] + half],
-    })
+    }
 }
 
 /// The native boat's body contacts fluid inside its contracted carrier box.
 pub(crate) fn in_water(world: World<'_>, ship: &Ship, position: [f64; 3]) -> Option<bool> {
     let bounds = immersion_bounds(
-        ship.kind,
+        ship.physical_carrier_width(),
         position,
         0.001,
         crate::boat_physics::HEIGHT - 0.001,
-    )?;
+    );
     let min = [bounds.min[0] + 0.001, bounds.min[1], bounds.min[2] + 0.001];
     let max = [bounds.max[0] - 0.001, bounds.max[1], bounds.max[2] - 0.001];
     let inspection = API.get()?.volumes.inspect(world, min, max, 0., &[])?;
     Some(inspection.water_volume > 0.)
 }
 
-/// Clip inertial vertical movement against the swept multipart hull.
+/// The release clips horizontal part movement and leaves Y to the native carrier.
 pub(crate) fn vertical(world: World<'_>, ship: &Ship, p: [f64; 3], delta: f64) -> Option<f64> {
     if delta.abs() < 1e-5 {
         return Some(0.);
     }
-    let clear = |distance| clear_parts(world, ship, p, Some((1, distance)), ignored(ship));
+    let api = API.get()?;
+    let mut body = immersion_bounds(ship.physical_carrier_width(), p, 0., HEIGHT);
+    body.min = body.min.map(|value| value + 1e-5);
+    body.max = body.max.map(|value| value - 1e-5);
+    let clear = |distance| {
+        let bounds = swept_box(body, 1, distance);
+        Some(
+            !api.volumes
+                .inspect(world, bounds.min, bounds.max, 0., ignored(ship))?
+                .blocked,
+        )
+    };
     if clear(delta)? {
         return Some(delta);
     }
@@ -479,13 +470,18 @@ mod tests {
     #[test]
     fn immersion_uses_released_carrier_not_multipart_hull() {
         for (kind, width) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
-            let bounds = immersion_bounds(kind, [10., 64., -5.], -0.25, 0.1).unwrap();
+            let bounds = immersion_bounds(
+                crate::ship::carrier_width(kind).unwrap(),
+                [10., 64., -5.],
+                -0.25,
+                0.1,
+            );
             assert_eq!(bounds.max[0] - bounds.min[0], width);
             assert_eq!(bounds.max[2] - bounds.min[2], width);
             assert_eq!(bounds.min[1], 63.75);
             assert_eq!(bounds.max[1], 64.1);
         }
-        assert!(immersion_bounds(7, [0.; 3], -0.25, 0.1).is_none());
+        assert!(crate::ship::carrier_width(7).is_none());
     }
 
     #[test]

@@ -105,6 +105,9 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     float,
     add_tree,
     uuid,
+    cached_player_uuid,
+    origin: command_origin,
+    cached_player_name,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
@@ -380,6 +383,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ATOMIC_GIVE, 4) => ptr::from_ref(&crate::player_transactions::ATOMIC_GIVE_V4).cast(),
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
+        (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
@@ -2009,6 +2013,83 @@ unsafe extern "C" fn online_player(
         visit_entity(player.as_ref(), ctx, visit);
         true
     })
+}
+
+unsafe extern "C" fn cached_player_uuid(
+    source: *const c_void,
+    name: Str,
+    out: *mut [u8; 16],
+) -> bool {
+    // SAFETY: the command context, name and output slot are borrowed for this call.
+    let (Some(context), name, Some(out)) = (unsafe {
+        (
+            source.cast::<CommandContext<'_>>().as_ref(),
+            name.str(),
+            out.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    let server = context.source.server();
+    let Some(profile) = server
+        .data
+        .user_cache
+        .write()
+        .ok()
+        .and_then(|mut cache| cache.get_by_name(name))
+    else {
+        return false;
+    };
+    *out = *profile.uuid.as_bytes();
+    true
+}
+
+unsafe extern "C" fn command_origin(
+    source: *const c_void,
+    pos: *mut abi::Vec3,
+    angles: *mut [f32; 2],
+) -> bool {
+    // SAFETY: command context and both outputs are borrowed for the duration of the call.
+    let (Some(context), Some(pos), Some(angles)) = (unsafe {
+        (
+            source.cast::<CommandContext<'_>>().as_ref(),
+            pos.as_mut(),
+            angles.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    let position = context.source.position;
+    let rotation = context.source.rotation;
+    *pos = abi::Vec3([position.x, position.y, position.z]);
+    *angles = [rotation.x, rotation.y];
+    true
+}
+
+unsafe extern "C" fn cached_player_name(
+    source: *const c_void,
+    uuid: *const [u8; 16],
+    sink: abi::Sink,
+) -> bool {
+    // SAFETY: command context, UUID and sink are borrowed for this call.
+    let (Some(context), Some(uuid)) =
+        (unsafe { (source.cast::<CommandContext<'_>>().as_ref(), uuid.as_ref()) })
+    else {
+        return false;
+    };
+    let server = context.source.server();
+    let Some(profile) = server
+        .data
+        .user_cache
+        .write()
+        .ok()
+        .and_then(|mut cache| cache.get_by_uuid(uuid::Uuid::from_bytes(*uuid)))
+    else {
+        return false;
+    };
+    // SAFETY: the profile name is live until the synchronous sink returns.
+    unsafe { (sink.put)(sink.ctx, 0, Str::from(profile.name.as_str())) };
+    true
 }
 
 unsafe extern "C" fn failure(source: *const c_void, message: Str) {

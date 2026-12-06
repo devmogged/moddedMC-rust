@@ -731,7 +731,13 @@ fn commit_archive_items(
                 if let Some(edit) = edit {
                     transfer.edits.push(edit);
                 }
-                complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+                complete_archive(commit_with_publications(
+                    &path,
+                    &transfer,
+                    world,
+                    &server,
+                    &mut storage,
+                ))?;
                 publish();
                 Some(())
             })
@@ -894,6 +900,7 @@ fn compare_archive_impl(
         cell,
         allow_finite_delay,
         ArchiveHandMode::Reject,
+        Vec::new(),
     )
 }
 
@@ -913,7 +920,15 @@ unsafe extern "C" fn compare_equipped_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Block)
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        None,
+        false,
+        ArchiveHandMode::Block,
+        Vec::new(),
+    )
 }
 
 unsafe extern "C" fn compare_item_use_archive(
@@ -932,7 +947,15 @@ unsafe extern "C" fn compare_item_use_archive(
     {
         return false;
     }
-    compare_archive_with_hand(raw, player, edit, None, false, ArchiveHandMode::Item)
+    compare_archive_with_hand(
+        raw,
+        player,
+        edit,
+        None,
+        false,
+        ArchiveHandMode::Item,
+        Vec::new(),
+    )
 }
 
 fn borrowed_stack_edit(
@@ -996,6 +1019,57 @@ pub unsafe extern "C" fn compare_borrowed_stack_archive(
         } else {
             ArchiveHandMode::Block
         },
+        Vec::new(),
+    )
+}
+
+pub fn compare_held_archive_outputs(
+    raw: WorldRef,
+    archive: &abi::OutputArchiveEdit,
+    held: &abi::OutputHeldEdit,
+    cell: &abi::ArchiveCellEdit,
+    publications: Vec<TransferEdit>,
+) -> bool {
+    // SAFETY: the player is borrowed for the synchronous ABI call.
+    let Some(player) =
+        (unsafe { crate::content::entity(held.player) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Some((slot, false)) = crate::interaction::borrowed_stack_slot(player, held.stack) else {
+        return false;
+    };
+    let Some(cell) = parse_archive_cell(cell) else {
+        return false;
+    };
+    let Ok(slot) = u32::try_from(slot) else {
+        return false;
+    };
+    let slot = abi::PlayerSlotEdit {
+        slot,
+        expected: held.expected,
+        replacement: held.replacement,
+    };
+    let edit = abi::ArchiveItemEdit {
+        key: archive.key,
+        expected_present: archive.expected_present,
+        expected: archive.expected,
+        replacement: archive.replacement,
+        slots: &raw const slot,
+        slot_count: 1,
+        selected: -1,
+        selected_after: -1,
+        cursor: std::ptr::null(),
+        item: std::ptr::null(),
+    };
+    compare_archive_with_hand(
+        raw,
+        held.player,
+        &raw const edit,
+        Some(cell),
+        false,
+        ArchiveHandMode::Block,
+        publications,
     )
 }
 
@@ -1027,6 +1101,7 @@ fn compare_archive_with_hand(
     cell: Option<ArchiveCell>,
     allow_finite_delay: bool,
     hand_mode: ArchiveHandMode,
+    publications: Vec<TransferEdit>,
 ) -> bool {
     // SAFETY: ABI borrows the descriptors, world and entities for this call.
     let (Some(world), Some(player), Some(edit)) = (
@@ -1179,7 +1254,7 @@ fn compare_archive_with_hand(
                     cursor,
                     source,
                     cell,
-                    Vec::new(),
+                    publications,
                 )?;
                 // The journal decision is durable and the live inventory has
                 // been published. Suppress the outer staged hand writeback.
@@ -6373,9 +6448,14 @@ mod tests {
         record.put_uuid("UUID", Uuid::new_v4());
         record.put_int("Unrelated", 42);
         record.put_compound("data", current.clone());
+        let mut rider = NbtCompound::new();
+        rider.put_uuid("UUID", Uuid::new_v4());
+        rider.put_string("id", "minecraft:pig".into());
+        record.put_list("Passengers", vec![NbtTag::Compound(rider)]);
         let after = actor_record_after(&record, &current, &replacement).unwrap();
         assert_eq!(after.get_compound("data"), Some(&replacement));
         assert_eq!(after.get_int("Unrelated"), Some(42));
+        assert_eq!(after.get("Passengers"), record.get("Passengers"));
         assert!(actor_record_after(&record, &replacement, &current).is_none());
         assert_eq!(record.get_compound("data"), Some(&current));
     }

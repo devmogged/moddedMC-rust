@@ -32,6 +32,78 @@ pub static TABLE_V2: abi::ArchiveDropsV2Actor = abi::ArchiveDropsV2Actor {
     discard_actor: crate::entities::discard_actor_drop,
 };
 
+pub static TABLE_V3: abi::ArchiveDropsV3 = abi::ArchiveDropsV3 {
+    base: abi::ArchiveDropsV2 {
+        base: abi::ArchiveDropsV1 {
+            size: size_of::<abi::ArchiveDropsV3>(),
+            spawn,
+        },
+        discard: crate::entities::discard_archive_drops,
+    },
+    spawn_with_held,
+};
+
+unsafe extern "C" fn spawn_with_held(
+    raw: WorldRef,
+    origin: abi::Vec3,
+    stacks: *const Str,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+    guard: *const abi::OutputCellGuard,
+    held: *const abi::OutputHeldEdit,
+) -> bool {
+    if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count)
+        || stacks.is_null()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: every descriptor is borrowed until return.
+    let (Some(world), Some(archive), Some(guard), Some(held)) = (
+        unsafe { content::world(raw) },
+        unsafe { archive.as_ref() },
+        unsafe { guard.as_ref() },
+        unsafe { held.as_ref() },
+    ) else {
+        return false;
+    };
+    if guard.incarnation == 0 {
+        return false;
+    }
+    let [x, y, z] = origin.0;
+    let origin = Vector3::new(x, y, z);
+    if ![x, y, z].into_iter().all(f64::is_finite) {
+        return false;
+    }
+    let pos = BlockPos::floored_v(origin);
+    if !world.is_in_build_limit(pos) || !world.level.is_chunk_loaded(&pos.chunk_position()) {
+        return false;
+    }
+    // SAFETY: count was bounded and the stack array is borrowed for this call.
+    let stacks = unsafe { std::slice::from_raw_parts(stacks, count) };
+    let Some(publications) =
+        super::ground_drop_plans_with(world, origin, stacks, crate::stacks::read_exact_stack)
+            .and_then(|plans| plans.iter().map(publication).collect())
+    else {
+        return false;
+    };
+    let cell = abi::ArchiveCellEdit {
+        position: guard.position,
+        state: guard.state,
+        incarnation: guard.incarnation,
+        expected: guard.expected,
+        replacement_state: guard.state,
+        replacement: guard.expected,
+    };
+    crate::player_transactions::compare_held_archive_outputs(
+        raw,
+        archive,
+        held,
+        &cell,
+        publications,
+    )
+}
+
 pub fn transfer(archive: Edit, plans: &[DropPlan]) -> Option<Transfer> {
     if !matches!(archive.target, Target::Archive(_)) || plans.len() > abi::MAX_BLOCK_BREAK_DROPS {
         return None;
@@ -263,12 +335,12 @@ mod tests {
             name: kind.into(),
             display_name: "Drop source".into(),
             entity: Some(kind.into()),
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::new(),
                 physical: Block::STONE.default_state,

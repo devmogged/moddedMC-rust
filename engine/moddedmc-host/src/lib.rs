@@ -337,6 +337,10 @@ pub fn attach(server: &Arc<Server>) {
     console::register_reload_command(server);
     let _ = pumpkin_core::data::player_server::install_menu_recovery(saved_data::recover_menu);
     let _ = pumpkin_core::world::install_durable_entity_pending_hook(saved_data::drop_pending);
+    let _ = pumpkin_core::world::install_player_break_hook(
+        content::has_player_break_output,
+        content::player_break_output,
+    );
     let _ = pumpkin_core::world::install_protected_cell_hook(
         content::protected_cell,
         content::protected_break,

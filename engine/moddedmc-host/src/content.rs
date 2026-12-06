@@ -2071,6 +2071,7 @@ struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
+    player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2122,6 +2123,7 @@ pub struct Hooks {
     pub protected_break: Option<abi::ProtectedBreakFn>,
     piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
+    pub player_break_output: Option<abi::PlayerBreakOutputFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub content_block_loot: Option<abi::ContentBlockLootFn>,
@@ -2151,6 +2153,7 @@ pub struct Hooks {
 #[derive(Default)]
 struct Pending {
     blocks: Vec<(usize, Registration)>,
+    player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2184,6 +2187,7 @@ struct Pending {
 }
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    player_break_outputs: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     piston_block_entity_policies: Vec::new(),
     piston_connection_policies: Vec::new(),
@@ -5299,6 +5303,9 @@ pub fn register(
     if let Some(policy) = hooks.piston_connection_policy {
         pending.piston_connection_policies.push(policy);
     }
+    if let Some(callback) = hooks.player_break_output {
+        pending.player_break_outputs.insert(owner, callback);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -6008,6 +6015,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     load_mods();
     let Pending {
         mut blocks,
+        player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -6119,6 +6127,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         blocks: HashMap::new(),
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
+        player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -6510,7 +6519,21 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     register: register_container_conversion,
     extended_families: conversion_extended_families,
     register_ignoring_world_border: register_conversion_ignoring_world_border,
+    queue_loaded: queue_loaded_conversion,
 };
+
+unsafe extern "C" fn queue_loaded_conversion(raw: WorldRef, pos: Pos, radius: i32) -> i32 {
+    // SAFETY: the world is borrowed for the call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let area = match radius {
+        -1 => None,
+        0.. => Some((block_pos(pos).chunk_position(), radius as u32)),
+        _ => return -1,
+    };
+    i32::try_from(world.queue_loaded_block_entity_migrations(area)).unwrap_or(i32::MAX)
+}
 
 const unsafe extern "C" fn conversion_extended_families() -> bool {
     true
@@ -7731,6 +7754,60 @@ pub unsafe extern "C" fn protect_cells(reg: Reg, callback: abi::ProtectedBreakFn
     }
     *slot = Some(callback);
     code::OK
+}
+
+pub unsafe extern "C" fn on_player_break_output(
+    reg: Reg,
+    callback: abi::PlayerBreakOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .player_break_output;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn has_player_break_output(state: BlockStateId) -> bool {
+    owner(state).is_some_and(|owner| {
+        RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.player_break_outputs.contains_key(&owner))
+    })
+}
+
+pub fn player_break_output(
+    args: &pumpkin_core::world::PlayerBreakRequest<'_>,
+) -> pumpkin_core::world::PlayerBreakOutcome {
+    use pumpkin_core::world::PlayerBreakOutcome;
+    let Some(callback) =
+        owner(args.state).and_then(|owner| RUNTIME.get()?.player_break_outputs.get(&owner))
+    else {
+        return PlayerBreakOutcome::Pass;
+    };
+    let player: &dyn EntityBase = args.player;
+    // SAFETY: world and player handles are borrowed through the synchronous callback.
+    match unsafe {
+        callback(
+            ptr::from_ref(args.world).cast(),
+            ptr::from_ref(&player).cast(),
+            abi_pos(args.position),
+            args.state.as_u32(),
+            args.allowed,
+            args.drop,
+            args.player.get_entity().is_sneaking(),
+        )
+    } {
+        abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
+        abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
+        _ => PlayerBreakOutcome::Denied,
+    }
 }
 
 pub fn protected_cell(state: BlockStateId) -> bool {
@@ -10061,6 +10138,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_equine: crate::entities::is_equine,
     equine_control: crate::entities::equine_control,
     notify_arrow_hit: crate::entities::notify_arrow_hit,
+    is_simulated_player: crate::entities::is_simulated_player,
+    launch_from_vehicle: crate::entities::launch_from_vehicle,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -10952,11 +11031,11 @@ mod tests {
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -11155,12 +11234,12 @@ mod tests {
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,

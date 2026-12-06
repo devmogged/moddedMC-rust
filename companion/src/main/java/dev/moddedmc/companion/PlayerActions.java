@@ -101,6 +101,7 @@ public final class PlayerActions {
             if (enabled) {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 9})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 12})));
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
@@ -153,6 +154,16 @@ public final class PlayerActions {
         });
         ClientTickEvents.START_CLIENT_TICK.register(PlayerActions::tickMounted);
         ClientTickEvents.END_CLIENT_TICK.register(PlayerActions::tick);
+    }
+
+    /** Send one aggregated pointer frame for the current leased vehicle. */
+    public static void sendMountedPointer(Minecraft client, Entity mount, float x, float y, int wheel) {
+        if (!enabled || client.getConnection() == null) return;
+        UUID uuid = mount.getUUID();
+        var data = ByteBuffer.allocate(31).put((byte) VERSION).put((byte) 13)
+                .putInt(mount.getId()).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits())
+                .putFloat(x).putFloat(y).put((byte) wheel);
+        client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
     }
 
     private record Definition(String id, String translation, String key, int phases, boolean targeted) {}

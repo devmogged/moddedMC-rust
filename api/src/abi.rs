@@ -705,6 +705,14 @@ pub struct CommandsV1 {
     ) -> i32,
     /// Read a parsed UUID in network byte order.
     pub uuid: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
+    /// Resolve a name in the live server profile cache without a network lookup.
+    pub cached_player_uuid:
+        unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
+    /// The resolved command position and [yaw, pitch], including execute overrides.
+    pub origin:
+        unsafe extern "C" fn(source: *const c_void, pos: *mut Vec3, angles: *mut [f32; 2]) -> bool,
+    /// Lookup a cached profile name without an external lookup.
+    pub cached_player_name: unsafe extern "C" fn(*const c_void, *const [u8; 16], Sink) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -943,7 +951,10 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, float), 72);
         assert_eq!(offset_of!(CommandsV1, add_tree), 80);
         assert_eq!(offset_of!(CommandsV1, uuid), 88);
-        assert_eq!(size_of::<CommandsV1>(), 96);
+        assert_eq!(offset_of!(CommandsV1, cached_player_uuid), 96);
+        assert_eq!(offset_of!(CommandsV1, origin), 104);
+        assert_eq!(offset_of!(CommandsV1, cached_player_name), 112);
+        assert_eq!(size_of::<CommandsV1>(), 120);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -1244,7 +1255,9 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_equine), 856);
         assert_eq!(offset_of!(EntitiesV1, equine_control), 864);
         assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
-        assert_eq!(size_of::<EntitiesV1>(), 880);
+        assert_eq!(offset_of!(EntitiesV1, is_simulated_player), 880);
+        assert_eq!(offset_of!(EntitiesV1, launch_from_vehicle), 888);
+        assert_eq!(size_of::<EntitiesV1>(), 896);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1287,7 +1300,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, exchange_at_use_ray), 440);
         assert_eq!(offset_of!(InteractionV1, capture_target_mob), 448);
         assert_eq!(offset_of!(InteractionV1, restore_held_mob), 456);
-        assert_eq!(size_of::<InteractionV1>(), 464);
+        assert_eq!(offset_of!(InteractionV1, block_use_hand_side), 464);
+        assert_eq!(offset_of!(InteractionV1, block_use_allowed), 472);
+        assert_eq!(size_of::<InteractionV1>(), 480);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3141,6 +3156,11 @@ pub struct EntitiesV1 {
     pub equine_control: unsafe extern "C" fn(EntityRef, bool, f32) -> bool,
     /// Send the native arrow hit notification to a player who hit another player.
     pub notify_arrow_hit: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Whether the server owns the player's simulated client.
+    pub is_simulated_player: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Detach from this exact vehicle, place at a nearby launch point and impart motion.
+    pub launch_from_vehicle:
+        unsafe extern "C" fn(rider: EntityRef, vehicle: EntityRef, Vec3, Vec3, u8) -> bool,
 }
 
 #[repr(C)]
@@ -3489,6 +3509,10 @@ pub struct InteractionV1 {
         unsafe extern "C" fn(EntityRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
     /// Publish a saved mob and debit one item from the borrowed physical hand.
     pub restore_held_mob: unsafe extern "C" fn(EntityRef, StackRef, Str, Str, Vec3) -> bool,
+    /// The physical side of an active block-use hand: -1 unavailable, 0 left, 1 right.
+    pub block_use_hand_side: unsafe extern "C" fn(StackRef) -> i32,
+    /// Block use requires the world border and normally spawn protection admission.
+    pub block_use_allowed: unsafe extern "C" fn(WorldRef, EntityRef, Pos, bool) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
@@ -5608,9 +5632,34 @@ pub struct ArchiveDropsV2Actor {
     pub discard_actor: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
 }
 
+/// A borrowed block-use hand and its exact before and after saved stacks.
+#[repr(C)]
+pub struct OutputHeldEdit {
+    pub player: EntityRef,
+    pub stack: StackRef,
+    pub expected: Str,
+    pub replacement: Str,
+}
+
+/// Archive drops with one journaled block-use hand participant.
+#[repr(C)]
+pub struct ArchiveDropsV3 {
+    pub base: ArchiveDropsV2,
+    /// Checkpoint the source cell and settle held stack, archive and output together.
+    pub spawn_with_held: unsafe extern "C" fn(
+        WorldRef,
+        Vec3,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+        *const OutputCellGuard,
+        *const OutputHeldEdit,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
-fn archive_drops_v1_layout() {
+fn archive_drops_layout() {
     assert_eq!(std::mem::offset_of!(OutputCellGuard, incarnation), 16);
     assert_eq!(std::mem::offset_of!(OutputCellGuard, expected), 24);
     assert_eq!(size_of::<OutputCellGuard>(), 40);
@@ -5619,6 +5668,8 @@ fn archive_drops_v1_layout() {
     assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
     assert_eq!(size_of::<ArchiveDropsV2>(), 24);
     assert_eq!(std::mem::offset_of!(ArchiveDropsV2Actor, discard_actor), 24);
+    assert_eq!(std::mem::offset_of!(ArchiveDropsV3, spawn_with_held), 24);
+    assert_eq!(size_of::<ArchiveDropsV3>(), 32);
 }
 
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
@@ -5683,6 +5734,29 @@ pub struct BlockOutputV1ItemAt {
     pub item_at: unsafe extern "C" fn(WorldRef, *const OutputCellEdit, Str, Vec3, Vec3) -> bool,
 }
 
+pub const PLAYER_BREAK_PASS: i32 = 0;
+pub const PLAYER_BREAK_COMMITTED: i32 = 1;
+pub const PLAYER_BREAK_DENIED: i32 = -1;
+
+pub type PlayerBreakOutputFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool, bool, bool) -> i32;
+
+/// Journal extensions for completed player mining attempts.
+#[repr(C)]
+pub struct BlockOutputV1PlayerBreak {
+    pub base: BlockOutputV1ItemAt,
+    /// Handle a completed player mining decision outside the ordinary mutation fence.
+    pub on_player_break: unsafe extern "C" fn(Reg, PlayerBreakOutputFn) -> i32,
+    /// Commit exact removal, an optional claim archive, and the complete output list.
+    pub break_drops_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[test]
 fn block_output_protected_layout() {
     assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
@@ -5698,6 +5772,14 @@ fn block_output_protected_layout() {
     assert_eq!(
         std::mem::offset_of!(BlockOutputV1ItemAt, item_at),
         size_of::<BlockOutputV1BreakDrops>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1PlayerBreak, on_player_break),
+        size_of::<BlockOutputV1ItemAt>()
+    );
+    assert_eq!(
+        std::mem::offset_of!(BlockOutputV1PlayerBreak, break_drops_archive),
+        size_of::<BlockOutputV1ItemAt>() + size_of::<usize>()
     );
 }
 
@@ -8771,6 +8853,23 @@ pub struct InventoryMenuV1ManagedView {
     pub managed_view_open: unsafe extern "C" fn(WorldRef, u64, u64) -> bool,
 }
 
+/// Validated stock menus with an optional native component title.
+#[repr(C)]
+pub struct InventoryMenuV1ComponentTitle {
+    pub base: InventoryMenuV1ManagedView,
+    /// The title is a named-root NBT compound with a `title` text component.
+    /// A zero incarnation omits opener tracking.
+    pub open_component_title: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        Pos,
+        u64,
+        Str,
+    ) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -8828,6 +8927,11 @@ fn inventory_menu_v1_managed_layout() {
         208
     );
     assert_eq!(size_of::<InventoryMenuV1ManagedView>(), 216);
+    assert_eq!(
+        offset_of!(InventoryMenuV1ComponentTitle, open_component_title),
+        216
+    );
+    assert_eq!(size_of::<InventoryMenuV1ComponentTitle>(), 224);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
@@ -9272,6 +9376,12 @@ pub struct ContainerLootV1 {
     pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
     /// Query the active loot catalog without rolling. -1 is invalid/unavailable, 0 absent, 1 present.
     pub table_exists: unsafe extern "C" fn(WorldRef, Str) -> i32,
+    /// Copy the active loot table IDs in lexicographic order.
+    pub table_ids: unsafe extern "C" fn(WorldRef, Sink) -> bool,
+    /// Test saved container lock data against the live player's main-hand stack.
+    pub unlocks: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Return the first generated stack before inventory-slot distribution.
+    pub first_stack: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, Sink) -> bool,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
@@ -9360,12 +9470,25 @@ pub struct PrivateContainersV1 {
     ) -> bool,
 }
 
+/// Optional append-only private cart creation operation.
+#[repr(C)]
+pub struct PrivateContainersV1Spawn {
+    pub base: PrivateContainersV1,
+    /// Create and reserve a native chest minecart before it becomes visible.
+    pub spawn_cart: unsafe extern "C" fn(WorldRef, Pos, f32, Str, Str, i64) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 mod private_container_layout {
     use super::*;
     #[test]
     fn native_container_table_layout() {
         assert_eq!(size_of::<PrivateContainersV1>(), 32);
+        assert_eq!(size_of::<PrivateContainersV1Spawn>(), 40);
+        assert_eq!(
+            std::mem::offset_of!(PrivateContainersV1Spawn, spawn_cart),
+            32
+        );
         assert_eq!(std::mem::offset_of!(PrivateContainersV1, inspect), 16);
         assert_eq!(std::mem::offset_of!(PrivateContainersV1, claim_drops), 24);
         assert_eq!(std::mem::offset_of!(PrivateContainerEvent, uuid), 24);
@@ -9400,6 +9523,9 @@ pub struct ContainerConversionV1 {
     /// Register with configuration that permits conversion outside the world border.
     /// All 25 surrounding chunks, including the source chunk, must be loaded.
     pub register_ignoring_world_border: unsafe extern "C" fn(Reg, ContainerConversionFn) -> i32,
+    /// Queue loaded ticking chunks in a square radius, or the whole world for radius -1.
+    /// Returns the number queued, or -1 for an invalid request.
+    pub queue_loaded: unsafe extern "C" fn(WorldRef, Pos, i32) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -9409,7 +9535,8 @@ mod container_conversion_layout {
 
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
-        assert_eq!(size_of::<ContainerConversionV1>(), 32);
+        assert_eq!(offset_of!(ContainerConversionV1, queue_loaded), 32);
+        assert_eq!(size_of::<ContainerConversionV1>(), 40);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
         assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(
@@ -9542,6 +9669,7 @@ pub const ACTION_HELD: u8 = 2;
 pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
 pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
+pub type MountedPointerCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, i8);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -9551,6 +9679,16 @@ pub struct PlayerActionsV1 {
     pub subscribe: unsafe extern "C" fn(Reg, Str, u8, PlayerActionCallback) -> i32,
     /// Register a key action requiring a server-validated entity target.
     pub add_target: unsafe extern "C" fn(Reg, Str, Str, Str, u8, TargetActionCallback) -> i32,
+    /// Register a regular binding with an optional pointer-capable mounted-view lease.
+    pub add_mounted_pointer: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u8,
+        PlayerActionCallback,
+        MountedPointerCallback,
+    ) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -9560,7 +9698,11 @@ fn player_actions_layout() {
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add), 8);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, subscribe), 16);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add_target), 24);
-    assert_eq!(size_of::<PlayerActionsV1>(), 32);
+    assert_eq!(
+        std::mem::offset_of!(PlayerActionsV1, add_mounted_pointer),
+        32
+    );
+    assert_eq!(size_of::<PlayerActionsV1>(), 40);
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

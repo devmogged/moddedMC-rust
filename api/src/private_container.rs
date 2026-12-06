@@ -1,11 +1,12 @@
 //! Private loot sources attached to real native chest carts and item frames.
 use crate::{
-    InterfaceUnavailable, RegistrationError, Registry, abi, content::World, entities::Entity,
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
+    entities::Entity,
 };
 use std::{ffi::c_void, sync::OnceLock};
 
 #[derive(Clone, Copy)]
-pub struct PrivateContainers(&'static abi::PrivateContainersV1);
+pub struct PrivateContainers(InterfacePrefix<abi::PrivateContainersV1Spawn>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -50,8 +51,15 @@ type Callback = fn(Event<'_>) -> bool;
 static CALLBACK: OnceLock<Callback> = OnceLock::new();
 
 pub fn require() -> Result<PrivateContainers, InterfaceUnavailable> {
-    // SAFETY: this is the complete published private-container table.
-    unsafe { crate::require_interface(abi::PRIVATE_CONTAINERS, 1) }.map(PrivateContainers)
+    // SAFETY: the published prefix ends with claim_drops.
+    unsafe {
+        InterfacePrefix::require(
+            abi::PRIVATE_CONTAINERS,
+            1,
+            std::mem::offset_of!(abi::PrivateContainersV1, claim_drops),
+        )
+    }
+    .map(PrivateContainers)
 }
 
 impl PrivateContainers {
@@ -64,7 +72,38 @@ impl PrivateContainers {
             .set(callback)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration and the callback are live for this call.
-        RegistrationError::from_code(unsafe { (self.0.register)(registry.reg, dispatch) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).base.register).read())(registry.reg, dispatch)
+        })
+    }
+
+    /// Spawn a native chest cart whose table is owned by a registered provider.
+    pub fn spawn_cart(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        yaw: f32,
+        owner: &str,
+        table: &str,
+        seed: i64,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::PrivateContainersV1Spawn,
+            spawn_cart
+        )) else {
+            return false;
+        };
+        // SAFETY: checked field, borrowed world and identifiers.
+        unsafe {
+            ((&raw const (*api).spawn_cart).read())(
+                world.raw(),
+                pos,
+                yaw,
+                abi::Str::from(owner),
+                abi::Str::from(table),
+                seed,
+            )
+        }
     }
 
     pub fn inspect(self, entity: Entity<'_>, owner: &str) -> Option<(Family, Vec<u8>)> {
@@ -74,7 +113,14 @@ impl PrivateContainers {
             put: collect,
         };
         // SAFETY: the handle, owner and output slot are borrowed synchronously.
-        unsafe { (self.0.inspect)(entity.raw(), abi::Str::from(owner), sink) }.then_some(())?;
+        unsafe {
+            ((&raw const (*self.0.ptr).base.inspect).read())(
+                entity.raw(),
+                abi::Str::from(owner),
+                sink,
+            )
+        }
+        .then_some(())?;
         output
     }
 
@@ -101,7 +147,7 @@ impl PrivateContainers {
         };
         // SAFETY: the entity and all descriptors are borrowed for this call.
         unsafe {
-            (self.0.claim_drops)(
+            ((&raw const (*self.0.ptr).base.claim_drops).read())(
                 entity.raw(),
                 abi::Str::from(owner),
                 abi::Str::new(expected),

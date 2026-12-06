@@ -20,6 +20,8 @@ pub type Action = fn(World<'_>, Entity<'_>, &str, u8);
 static CALLBACK: OnceLock<Action> = OnceLock::new();
 pub type TargetAction = fn(World<'_>, Entity<'_>, Entity<'_>, &str, u8);
 static TARGET_CALLBACK: OnceLock<TargetAction> = OnceLock::new();
+pub type MountedPointer = fn(World<'_>, Entity<'_>, &str, [f32; 2], i8);
+static POINTER_CALLBACK: OnceLock<MountedPointer> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct PlayerActions(InterfacePrefix<abi::PlayerActionsV1>);
@@ -39,6 +41,43 @@ pub fn require() -> Result<PlayerActions, InterfaceUnavailable> {
 }
 
 impl PlayerActions {
+    /// A mounted-view lease for this action may capture mouse movement and wheel input.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_mounted_pointer(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+        translation: &str,
+        key: &str,
+        phases: u8,
+        action: Action,
+        pointer: MountedPointer,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::PlayerActionsV1,
+            add_mounted_pointer
+        )) else {
+            return self.add(reg, id, translation, key, phases, action);
+        };
+        if !std::ptr::fn_addr_eq(*CALLBACK.get_or_init(|| action), action)
+            || !std::ptr::fn_addr_eq(*POINTER_CALLBACK.get_or_init(|| pointer), pointer)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the size check includes the appended field and the arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_mounted_pointer).read())(
+                reg.reg,
+                id.into(),
+                translation.into(),
+                key.into(),
+                phases,
+                dispatch,
+                dispatch_pointer,
+            )
+        })
+    }
+
     pub fn require_target(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::PlayerActionsV1, add_target))
@@ -137,6 +176,26 @@ impl PlayerActions {
             ((&raw const (*api).subscribe).read())(reg.reg, id.into(), phases, dispatch)
         })
     }
+}
+
+unsafe extern "C" fn dispatch_pointer(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    id: abi::Str,
+    x: f32,
+    y: f32,
+    wheel: i8,
+) {
+    guard("mounted pointer", (), || {
+        if let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            POINTER_CALLBACK.get(),
+        ) {
+            // SAFETY: the action ID is borrowed for the callback.
+            callback(world, player, unsafe { id.str() }, [x, y], wheel);
+        }
+    });
 }
 
 unsafe extern "C" fn dispatch_target(

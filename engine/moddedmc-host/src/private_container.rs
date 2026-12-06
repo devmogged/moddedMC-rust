@@ -11,7 +11,7 @@ use pumpkin_core::entity::{
     decoration::item_frame::ItemFrameEntity,
     player::Player,
     private_container::{self, Source},
-    vehicle::minecart::AbstractMinecart,
+    vehicle::minecart::{AbstractMinecart, MinecartType},
 };
 use pumpkin_data::damage::DamageType;
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
@@ -20,12 +20,54 @@ type Providers = BTreeMap<&'static str, abi::PrivateContainerCallback>;
 static PENDING: Mutex<Providers> = Mutex::new(BTreeMap::new());
 static PROVIDERS: OnceLock<Providers> = OnceLock::new();
 
-pub static TABLE: abi::PrivateContainersV1 = abi::PrivateContainersV1 {
-    size: size_of::<abi::PrivateContainersV1>(),
-    register,
-    inspect,
-    claim_drops,
+pub static TABLE: abi::PrivateContainersV1Spawn = abi::PrivateContainersV1Spawn {
+    base: abi::PrivateContainersV1 {
+        size: size_of::<abi::PrivateContainersV1Spawn>(),
+        register,
+        inspect,
+        claim_drops,
+    },
+    spawn_cart,
 };
+
+unsafe extern "C" fn spawn_cart(
+    raw: abi::WorldRef,
+    pos: abi::Pos,
+    yaw: f32,
+    owner: Str,
+    table: Str,
+    seed: i64,
+) -> bool {
+    if !(1..=256).contains(&table.len) || !(1..=128).contains(&owner.len) || !yaw.is_finite() {
+        return false;
+    }
+    // SAFETY: the world and resource identifiers are borrowed for the call.
+    let (world, owner, table) = unsafe { (crate::content::world(raw), owner.str(), table.str()) };
+    let Some(world) = world.and_then(crate::content::shared) else {
+        return false;
+    };
+    if !PROVIDERS
+        .get()
+        .is_some_and(|registered| registered.contains_key(owner))
+        || world
+            .get_block_state_id_if_loaded(&crate::content::block_pos(pos))
+            .is_none()
+        || !crate::valid_resource_id(table)
+        || world.get_loot_table(table).is_none()
+    {
+        return false;
+    }
+    let position = crate::content::block_pos(pos).to_f64()
+        + pumpkin_util::math::vector3::Vector3::new(0.5, 0.5, 0.5);
+    let cart = AbstractMinecart::new(world.clone(), position, MinecartType::Chest);
+    cart.get_entity().yaw.store(yaw);
+    let mut data = NbtCompound::new();
+    data.put_string("LootTable", table.to_owned());
+    data.put_long("LootTableSeed", seed);
+    cart.read_custom_nbt(&data);
+    cart.reserve_private_source(&(table.to_owned(), seed), owner)
+        && world.spawn_entity(Arc::new(cart))
+}
 
 unsafe extern "C" fn register(reg: Reg, callback: abi::PrivateContainerCallback) -> i32 {
     // SAFETY: registration handle is live only during this callback.
