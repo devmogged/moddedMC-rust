@@ -301,10 +301,10 @@ pub(super) fn use_block(click: &UseBlock<'_>) -> BlockUseResult {
     if !click.main_hand {
         return BlockUseResult::Pass;
     }
-    if open(click.world, click.position, player).is_none() {
-        if let Some(player) = player.as_player() {
-            player.action_bar("Hold a stackable item to transmute it.");
-        }
+    if open(click.world, click.position, player).is_none()
+        && let Some(player) = player.as_player()
+    {
+        player.action_bar("Hold a stackable item to transmute it.");
     }
     BlockUseResult::Success
 }

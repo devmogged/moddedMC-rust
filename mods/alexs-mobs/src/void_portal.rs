@@ -433,26 +433,45 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         release_sister_load(&mut portal, event.actor.uuid);
     }
     if let Ok(fx) = effects::require() {
-        if portal.age == 1 || portal.age == portal.closing_age() {
+        let sound = if portal.age == 1 {
             fx.emit_game_event(
                 event.world,
                 "minecraft:entity_place",
                 v.position,
                 Some(actor.id()),
             );
+            Some("alexsmobs:void_portal_open")
+        } else if portal.age == portal.closing_age() {
+            Some("alexsmobs:void_portal_close")
+        } else {
+            None
+        };
+        if let Some(sound) = sound {
             fx.play_sound(
                 event.world,
                 v.position,
-                "minecraft:block.portal.trigger",
-                5,
+                sound,
+                effects::SOUND_NEUTRAL,
                 1.,
-                1.,
+                1. + super::random(200) as f32 / 1000.,
             );
         }
-        if portal.open() && portal.age.is_multiple_of(2) {
-            let mut spread = [0.85; 3];
-            spread[portal.axis.min(2)] = 0.1;
-            fx.particles(event.world, "minecraft:portal", v.position, spread, 0.04, 3);
+        if portal.age >= TRANSITION && portal.age <= portal.closing_age() && super::random(2) == 0 {
+            let mut half_extents = [1.5; 3];
+            half_extents[portal.axis.min(2)] = 0.15;
+            let position = std::array::from_fn(|axis| {
+                v.position[axis] + half_extents[axis] * (2. * super::void_worm::unit_random() - 1.)
+            });
+            let direction = std::array::from_fn(|_| super::void_worm::gaussian());
+            fx.custom_particles(
+                event.world,
+                "alexsmobs:worm_portal",
+                position,
+                direction,
+                0.1,
+                0,
+                32.,
+            );
         }
     }
     if portal.open() {

@@ -90,7 +90,7 @@ impl State {
 fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
-fn unit_random() -> f64 {
+pub(super) fn unit_random() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
 fn normalize(v: [f64; 3]) -> [f64; 3] {
@@ -101,7 +101,7 @@ fn normalize(v: [f64; 3]) -> [f64; 3] {
         v.map(|x| x / len)
     }
 }
-fn gaussian() -> f64 {
+pub(super) fn gaussian() -> f64 {
     (-2. * (1. - unit_random()).ln()).sqrt() * (std::f64::consts::TAU * unit_random()).cos()
 }
 fn shot_interval(health: f32, max: f32, splitter: bool) -> u16 {

@@ -56,7 +56,9 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     chunks::require_tickets(OWNER)?;
     native_entity::require_staged_actor_pair()?;
     fluid_world::require_geometry()?;
-    effects::require()?.require_game_events()?;
+    let effects = effects::require()?;
+    effects.require_game_events()?;
+    effects.require_custom_particles()?;
     moddedmc_api::equipment::require()?.require_living_actions()?;
     let content = content::require()?;
     content.require_extension(WorldExtension::Outline)?;
