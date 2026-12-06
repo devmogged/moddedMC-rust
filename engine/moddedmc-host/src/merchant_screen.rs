@@ -1,5 +1,8 @@
 //! A native merchant screen whose result click settles through a mod callback.
-use std::sync::{Arc, Mutex, OnceLock, Weak, atomic::Ordering};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex, OnceLock, Weak, atomic::Ordering},
+};
 
 use moddedmc_api::abi::{self, Str};
 use pumpkin_core::{
@@ -114,6 +117,10 @@ fn valid(world: &World, player: &Player, pos: BlockPos, incarnation: u64) -> boo
             .is_some_and(|(_, id, _)| id == incarnation)
 }
 
+type StationId = (uuid::Uuid, u64);
+static OPEN: LazyLock<Mutex<HashMap<StationId, Weak<View>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 struct View {
     world: Weak<World>,
     pos: BlockPos,
@@ -204,6 +211,15 @@ unsafe extern "C" fn open(raw: *const abi::MerchantScreenOpen) -> bool {
         screen: OnceLock::new(),
         revision: Mutex::new(quotes.revision.clone()),
     });
+    {
+        let mut open = crate::lock(&OPEN);
+        open.retain(|_, view| view.strong_count() != 0);
+        let key = (world.uuid, raw.incarnation);
+        if open.get(&key).is_some_and(|view| view.strong_count() > 0) {
+            return false;
+        }
+        open.insert(key, Arc::downgrade(&view));
+    }
     player.increment_screen_handler_sync_id();
     let window = player.screen_handler_sync_id.load(Ordering::Relaxed);
     let mut handler = MerchantScreenHandler::new(

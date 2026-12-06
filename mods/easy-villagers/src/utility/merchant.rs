@@ -110,19 +110,39 @@ fn change(action: MerchantAction<'_>) -> Option<Vec<u8>> {
         let quotes = trading::merchant_quotes(&trade.villager, uuid, hero)?;
         machine.villagers[0] = Some(trade.villager);
         let replacement = machine.write(action.position)?;
-        return runtime
-            .transactions
-            .compare(
-                action.world,
+        if !runtime.transactions.compare(
+            action.world,
+            action.player,
+            &edits,
+            Some(BlockEntityEdit {
+                position: action.position,
+                expected: &snapshot,
+                replacement: &replacement,
+            }),
+        ) {
+            return None;
+        }
+        if let Some(mobs) = runtime.mobs {
+            let _ = mobs.award_stat(
                 action.player,
-                &edits,
-                Some(BlockEntityEdit {
-                    position: action.position,
-                    expected: &snapshot,
-                    replacement: &replacement,
-                }),
-            )
-            .then_some(quotes);
+                "minecraft:custom",
+                "minecraft:traded_with_villager",
+                1,
+            );
+            if trade.reward_experience > 0 {
+                let pos = action.position;
+                let _ = mobs.award_experience(
+                    action.world,
+                    [
+                        f64::from(pos.x) + 0.5,
+                        f64::from(pos.y) + 1.5,
+                        f64::from(pos.z) + 0.5,
+                    ],
+                    trade.reward_experience,
+                );
+            }
+        }
+        return Some(quotes);
     }
     if !crate::config::get().trade_cycling
         || machine.input.iter().any(Option::is_some)

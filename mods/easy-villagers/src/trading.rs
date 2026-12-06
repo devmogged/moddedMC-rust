@@ -1081,6 +1081,7 @@ pub(crate) struct WalletTrade {
     pub remaining: Vec<Option<Vec<u8>>>,
     pub result: Vec<u8>,
     pub max_count: u32,
+    pub reward_experience: u32,
 }
 
 pub(crate) fn trade_from_wallet(
@@ -1136,6 +1137,21 @@ pub(crate) fn trade_from_wallet(
         })
         .collect::<Option<Vec<_>>>()?;
     let result = write_stack(&offer.result)?;
+    let reward_experience = match get_recipes(&villager)?.get(selected)? {
+        Value::Compound(recipe)
+            if !matches!(
+                recipe.get("rewardExp"),
+                Some(Value::Byte(0) | Value::Int(0))
+            ) =>
+        {
+            let next_xp = get_int(&villager, "Xp", 0).saturating_add(offer.xp);
+            let level_up = next_merchant_level(&villager, next_xp).is_some();
+            let salt = world.game_time()?.wrapping_add(i64::from(offer.uses));
+            let bonus = (crate::utility::random_seed(pos, salt) % 4) as u32;
+            3 + bonus + 5 * u32::from(level_up)
+        }
+        _ => 0,
+    };
     let (villager, _) =
         finish_trade(villager, &offer, selected, Some(player), Some((world, pos))).ok()?;
     Some(WalletTrade {
@@ -1143,6 +1159,7 @@ pub(crate) fn trade_from_wallet(
         remaining,
         result,
         max_count,
+        reward_experience,
     })
 }
 

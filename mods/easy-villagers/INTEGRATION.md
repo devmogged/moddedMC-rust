@@ -24,6 +24,8 @@
    a quote and clicking the result settles one trade directly from the
    player's inventory and durably updates resident offers, XP and gossip.
    The payment slots project prices without taking custody of the items.
+   The screen admits one player per station. A successful result click
+   records the trading statistic and awards the offer's player XP.
 4. **Other machine interaction.** A book opens managed inventory slots for
    the Auto Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The
    slots enforce machine input predicates and take-only output. Changes use

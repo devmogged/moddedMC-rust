@@ -1154,7 +1154,7 @@ fn scramble(mut value: u64) -> u64 {
     value ^ (value >> 31)
 }
 
-fn random_seed(pos: Pos, salt: i64) -> u64 {
+pub(crate) fn random_seed(pos: Pos, salt: i64) -> u64 {
     scramble(
         (pos.x as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ (pos.y as i64 as u64).rotate_left(21)
