@@ -1126,12 +1126,14 @@ pub fn recover_transfers(path: &Path, external: &mut impl Storage) -> Result<(),
         };
         let id = Uuid::parse_str(id).map_err(|_| ReplayError::Stale)?;
         let transfer = Transfer::decode(id, bytes).ok_or(ReplayError::Stale)?;
-        for edit in transfer.edits {
-            if targets.iter().any(|target| target.overlaps(&edit.target)) {
-                return Err(ReplayError::Stale);
-            }
-            targets.push(edit.target);
+        if transfer
+            .edits
+            .iter()
+            .any(|edit| targets.iter().any(|target| target.overlaps(&edit.target)))
+        {
+            return Err(ReplayError::Stale);
         }
+        targets.extend(transfer.edits.into_iter().map(|edit| edit.target));
         ids.push(id);
     }
     for id in ids {
