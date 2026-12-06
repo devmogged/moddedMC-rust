@@ -2707,13 +2707,8 @@ unsafe fn mob_attack(
     let Some(target) = world.get_entity_by_id(target) else {
         return false;
     };
-    let weapon = equipped
-        .then(|| {
-            attacker
-                .get_living_entity()
-                .map(|living| living.held_item(attacker))
-        })
-        .flatten();
+    let equipped = attacker.get_living_entity().filter(|_| equipped);
+    let weapon = equipped.map(|living| living.held_item(attacker));
     let amount = weapon.as_ref().map_or(amount, |weapon| {
         EnchantmentHelper::modify_damage_against(
             weapon,
@@ -2733,7 +2728,18 @@ unsafe fn mob_attack(
     {
         return false;
     }
-    if let Some(weapon) = &weapon {
+    if let (Some(weapon), Some(living)) = (&weapon, equipped) {
+        let knockback = EnchantmentHelper::modify_knockback(
+            weapon,
+            living.get_attribute_value(&pumpkin_data::attributes::Attributes::ATTACK_KNOCKBACK)
+                as f32,
+        );
+        pumpkin_core::entity::combat::cause_extra_knockback(
+            attacker.get_entity(),
+            target.as_ref(),
+            f64::from(knockback) * 0.5,
+            amount,
+        );
         EnchantmentHelper::on_post_attack(
             attacker,
             target.as_ref(),
