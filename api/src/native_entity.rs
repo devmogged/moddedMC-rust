@@ -183,6 +183,41 @@ impl StagedActorSpawn {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct StagedActorPair(&'static abi::StagedActorSpawnV2);
+
+pub fn require_staged_actor_pair() -> Result<StagedActorPair, InterfaceUnavailable> {
+    // SAFETY: this is the published table for moddedmc:staged_actor_spawn v2.
+    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 2) }.map(StagedActorPair)
+}
+
+impl StagedActorPair {
+    /// Queue both actors and replace the exact held stack in one durable decision.
+    /// The first actor must be in the player's current world. Both dimensions
+    /// must share the same server save and both destination chunks must be loaded.
+    /// An empty survival replacement is accepted only when one damage breaks the stack.
+    pub fn compare_spawn_pair(
+        self,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+        kind: ActorKind,
+        actors: [(World<'_>, &Spawn<'_>); 2],
+        edit: crate::player_transactions::StackEdit<'_>,
+    ) -> bool {
+        let actors = actors.map(|(world, spawn)| spawn.raw(world, kind));
+        // SAFETY: the descriptors, bytes and handles are borrowed until the call returns.
+        unsafe {
+            (self.0.compare_spawn_pair)(
+                &raw const actors,
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(edit.expected),
+                abi::Str::new(edit.replacement),
+            )
+        }
+    }
+}
+
 pub struct Spawn<'a> {
     pub uuid: [u8; 16],
     pub position: [f64; 3],

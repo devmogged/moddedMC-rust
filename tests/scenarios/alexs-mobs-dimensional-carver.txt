@@ -1,0 +1,38 @@
+# A released charge leaves the last use intact. A completed charge uses the
+# personal respawn and spends the last durability on both linked endpoints.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1028.5 -90 0
+cmd forceload add 1025 1025
+await 30 Marked chunk|already marked
+cmd fill 1024 104 1024 1039 104 1039 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 105 1024 1039 110 1039 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd spawnpoint tester 1034 104 1028
+await 15 Set spawn point
+cmd item replace entity tester hotbar.0 with alexsmobs:dimensional_carver[minecraft:damage=19]
+bot hotbar 0
+bot look -90 0
+bot use-item main
+wait 2
+bot release-item
+await-cmd 5 ^Test passed && execute if items entity tester weapon.mainhand alexsmobs:dimensional_carver[minecraft:damage=19]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:interaction,x=1034.5,y=106.5,z=1028.5,distance=..1]
+bot use-item main
+await-cmd 25 ^Test passed && execute if entity @e[type=minecraft:interaction,x=1034.5,y=106.5,z=1028.5,distance=..1]
+await-cmd 5 ^Test passed && execute unless items entity tester weapon.mainhand alexsmobs:dimensional_carver
+bot release-item
+wait 2
+cmd tp tester 1027.9 105 1028.5
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,x=1036.5,y=105,z=1028.5,distance=..2]
+wait 1
+cmd tp tester 1034.5 105 1028.5
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,x=1025.9,y=105,z=1028.5,distance=..2]
+reject (?i)panic|failed to register|\[bot\] error
+bot quit
+stop
