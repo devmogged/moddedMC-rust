@@ -1,0 +1,48 @@
+# A campfire on a straw bale emits signal smoke on the real client.
+seed 12345
+area -8 96 -8 8 111 8
+properties gamemode=survival
+gamerules deterministic
+world-file ../fixtures/farmersdelight-trades/data/minecraft/trade_set/farmer/level_1.json datapacks/crop-trades/data/minecraft/trade_set/farmer/level_1.json
+world-file ../fixtures/farmersdelight-trades/data/minecraft/trade_set/farmer/level_2.json datapacks/crop-trades/data/minecraft/trade_set/farmer/level_2.json
+world-file ../fixtures/farmersdelight-trades/data/minecraft/trade_set/wandering_trader/common.json datapacks/crop-trades/data/minecraft/trade_set/wandering_trader/common.json
+world-file ../fixtures/farmersdelight-trades/data/test/villager_trade/offer.json datapacks/crop-trades/data/test/villager_trade/offer.json
+world-file ../fixtures/farmersdelight-trades/pack.mcmeta datapacks/crop-trades/pack.mcmeta
+start
+cmd time set noon
+cmd fill -8 100 -8 8 108 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 farmersdelight:straw_bale
+cmd setblock 0 101 0 minecraft:campfire[lit=true,signal_fire=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-4.5],"yaw":0,"pitch":-6}
+client wait_chunks
+client-step 65 wait_ticks {"ticks":60}
+cmd execute if block 0 101 0 minecraft:campfire[lit=true,signal_fire=true]
+expect Test passed
+client assert_particle {"id":"minecraft:campfire_signal_smoke"}
+client screenshot {"name":"farmersdelight-straw-bale-signal-smoke","hide_hud":true}
+cmd summon minecraft:villager -2.5 100 2.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:1},Tags:["fd_grower"]}
+cmd summon minecraft:wandering_trader 3.5 100 2.5 {NoAI:1b,DespawnDelay:48000,Tags:["fd_wanderer"]}
+client camera {"pos":[-2.5,100,-0.5],"yaw":0,"pitch":9}
+client-step 15 wait_ticks {"ticks":12}
+client look_at {"pos":[-2.5,101.1,2.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd data get entity @e[tag=fd_grower,limit=1] Offers.Recipes[{buy:{id:"farmersdelight:onion"}}].buy.count
+expect entity data: 26$
+client screenshot {"name":"farmersdelight-farmer-crop-offer"}
+client-step 10 close_screen
+client camera {"pos":[3.5,100,-0.5],"yaw":0,"pitch":9}
+client look_at {"pos":[3.5,101.1,2.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd data get entity @e[tag=fd_wanderer,limit=1] Offers.Recipes[{sell:{id:"farmersdelight:cabbage_seeds"}}].buy.count
+expect entity data: 1$
+client screenshot {"name":"farmersdelight-wandering-trader-crop-offer"}
+client close_screen
+client assert_no_render_errors
+stop
