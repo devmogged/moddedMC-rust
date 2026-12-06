@@ -1,0 +1,66 @@
+# Place the release's waterloggable foliage and craft Vesper Stew in survival.
+mods target/mods/alexscaves.mmc
+start
+await 10 registered content block alexscaves:thornwood_branch
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1022 105 1026 minecraft:oak_leaves[persistent=true]
+cmd setblock 1025 105 1026 minecraft:stone
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+cmd tp mason 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival mason
+cmd item replace entity mason hotbar.0 with alexscaves:tree_star
+cmd item replace entity mason hotbar.1 with alexscaves:thornwood_branch 3
+cmd item replace entity mason hotbar.2 with alexscaves:vesper_wing
+cmd item replace entity mason hotbar.3 with minecraft:brown_mushroom
+cmd item replace entity mason hotbar.4 with minecraft:bowl
+
+bot hotbar 0
+bot use 1022 105 1026 up
+await-cmd 10 Test passed && execute if block 1022 106 1026 alexscaves:tree_star[facing=up,waterlogged=false]
+bot hotbar 1
+bot use 1025 105 1026 north
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:thornwood_branch[facing=north,waterlogged=false]
+bot use 1025 105 1025 east
+await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:thornwood_branch[facing=east,waterlogged=false]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1022 106 1026 alexscaves:tree_star[facing=up] if block 1025 105 1025 alexscaves:thornwood_branch[facing=north] if block 1026 105 1025 alexscaves:thornwood_branch[facing=east]
+cmd setblock 1022 105 1026 minecraft:air
+cmd setblock 1025 105 1026 minecraft:air
+await-cmd 10 Test passed && execute if block 1022 106 1026 minecraft:air if block 1025 105 1025 minecraft:air if block 1026 105 1025 minecraft:air
+
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+bot use 1024 105 1023 south
+wait 1
+bot inventory-click 38 left
+bot inventory-click 1 left
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot inventory-click 40 left
+bot inventory-click 4 left
+bot inventory-click 41 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear mason alexscaves:vesper_stew 0
+bot hotbar 0
+wait 0.5
+bot use-item main
+wait 2
+await-cmd 10 Found 1 matching item && clear mason minecraft:bowl 0
+await-cmd 10 Test passed && execute if entity @a[name=mason,nbt={active_effects:[{id:"minecraft:night_vision"}]}]
+bot quit
+reject (?i)panicked|\[bot\] error:|failed to load loot table
+stop

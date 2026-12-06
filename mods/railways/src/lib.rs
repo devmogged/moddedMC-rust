@@ -12,8 +12,10 @@ use moddedmc_api::{
     },
 };
 
+mod boilers;
 mod caps;
 mod crossing;
+mod hinged_doors;
 mod ladders;
 mod materials;
 mod palettes;
@@ -36,12 +38,14 @@ impl Mod for Railways {
             content::WorldExtension::DescribeState,
             content::WorldExtension::GameTime,
             content::WorldExtension::Destroy,
+            content::WorldExtension::NeighborShapes,
         ] {
             content.require_extension(ext)?;
         }
-        block_physics::require()?;
+        block_physics::require()?.require_state_predicates()?;
         let interaction = interaction::require()?;
         interaction.require_extension(interaction::InteractionExtension::BlockUse)?;
+        interaction.require_extension(interaction::InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
         moddedmc_api::entities::require()?;
         moddedmc_api::stacks::require()?;
@@ -77,6 +81,8 @@ impl Mod for Railways {
         palettes::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
+        hinged_doors::register(content, physics, registry)?;
+        boilers::register(content, physics, registry)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,
@@ -166,9 +172,14 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     match trapdoors::wrench(context) {
-        BlockUseResult::Pass => crossing::use_block(context),
-        result => result,
+        BlockUseResult::Pass => {}
+        result => return result,
     }
+    match hinged_doors::use_block(context) {
+        BlockUseResult::Pass => {}
+        result => return result,
+    }
+    boilers::use_block(context).unwrap_or_else(|| crossing::use_block(context))
 }
 
 moddedmc_api::export_mod!(Railways);
