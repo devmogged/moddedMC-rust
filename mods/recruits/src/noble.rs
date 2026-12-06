@@ -821,7 +821,7 @@ pub(crate) fn menu_click(player: moddedmc_api::Player<'_>, action: &str) {
 
 fn show_offers(player: moddedmc_api::Player<'_>, merchant: [u8; 16], trader: &Trader) {
     let merchant = crate::unit_counts::id(merchant);
-    let buttons = CLASSES
+    let mut buttons: Vec<_> = CLASSES
         .into_iter()
         .filter(|class| trader.stock[index(*class)] != 0)
         .map(|class| moddedmc_api::MenuButton {
@@ -835,6 +835,11 @@ fn show_offers(player: moddedmc_api::Player<'_>, merchant: [u8; 16], trader: &Tr
             action: format!("{OFFER_ACTION}{merchant}/{}", class.serialized()),
         })
         .collect();
+    buttons.push(moddedmc_api::MenuButton {
+        label: "Close".into(),
+        tooltip: String::new(),
+        action: "recruits:close".into(),
+    });
     player.show_menu(&moddedmc_api::Menu {
         title: "Recruitment".into(),
         body: trader.offers(),

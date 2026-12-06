@@ -120,6 +120,20 @@ impl Member {
             && (self.group == state.group || self.previous_group == Some(state.group))
     }
 
+    fn queue(&mut self, order: ArmyOrder) {
+        if let ArmyOrder::Disband { keep_team } = order {
+            self.dismiss_keep_team = Some(keep_team);
+            return;
+        }
+        let mut pending = self
+            .orders
+            .into_iter()
+            .flatten()
+            .filter(|previous| previous.slot() != order.slot())
+            .chain(std::iter::once(order));
+        self.orders = std::array::from_fn(|_| pending.next());
+    }
+
     fn move_to(&mut self, group: Id) {
         if self.group != group {
             self.previous_group = self.previous_group.or(Some(self.group));
@@ -472,11 +486,7 @@ pub(crate) fn queue_order(
             if nearby.contains(uuid) {
                 continue;
             }
-            if let ArmyOrder::Disband { keep_team } = order {
-                member.dismiss_keep_team = Some(keep_team);
-            } else {
-                member.orders[order.slot()] = Some(order);
-            }
+            member.queue(order);
             queued += 1;
         }
     }
@@ -1022,6 +1032,23 @@ mod tests {
             orders: [None, None, Some(ArmyOrder::Shield(true))],
             dismiss_keep_team: None,
         };
+        member.queue(ArmyOrder::Movement {
+            kind: Order::Follow.encode(),
+            center: [0.; 3],
+        });
+        member.queue(ArmyOrder::Aggression(Aggression::Raid.encode()));
+        member.queue(ArmyOrder::Movement {
+            kind: Order::Hold.encode(),
+            center: [0.; 3],
+        });
+        assert!(matches!(
+            member.orders,
+            [
+                Some(ArmyOrder::Shield(true)),
+                Some(ArmyOrder::Aggression(_)),
+                Some(ArmyOrder::Movement { .. })
+            ]
+        ));
         let original = member.clone();
         member.move_to([3; 16]);
         member.move_to([4; 16]);
