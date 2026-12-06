@@ -2419,6 +2419,8 @@ pub struct BlockWorldV1 {
     pub outline_with_fluids: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Native rain exposure at a loaded cell. -1 unavailable, 0 dry, 1 rain.
     pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Turn an unsupported exact loaded block into a falling entity moving toward the ceiling.
+    pub fall_block_upward: unsafe extern "C" fn(WorldRef, Pos, u32) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2556,7 +2558,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, fall_block_upward) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
