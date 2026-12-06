@@ -96,6 +96,11 @@ def jar_for(slug, version):
 
 def original(jar, ns):
     """The original's content as {(kind, name)}: blocks, items and mobs, else its recipe files."""
+    if ns == "legendary_monsters":
+        # ModBlocks, ModItems and ModEntities in 2.2.4 define the registry.
+        # en_us also contains tooltip aliases and omits unlocalized effects.
+        catalog = Path("mods/legendary-monsters/catalog/registries-2.2.4.json")
+        return {(kind, name) for kind, names in json.loads(catalog.read_text(encoding="utf-8")).items() for name in names}
     z = zipfile.ZipFile(jar)
     keys = set()
     for n in z.namelist():
