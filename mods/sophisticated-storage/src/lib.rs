@@ -1,5 +1,6 @@
 mod automation;
 mod blocks;
+mod connectors;
 mod controller;
 mod double_chests;
 mod inventory;
@@ -104,6 +105,7 @@ impl Mod for SophisticatedStorage {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
         controller::register(api.content, registry)?;
+        connectors::register(api.content, registry)?;
         tanks::register(api.content, registry)?;
         storage_io::register(api.content, registry)?;
         links::register(api.content, api.interaction, registry)?;
