@@ -43,17 +43,15 @@ bot use-entity ravager 1027.5 100 1025.5 off
 wait 0.5
 expect Volitans is ready to breed!
 bot input none
-wait 8
-# They are still in love on land; adding water enables their courtship.
-bot input sneak
-wait 0.5
-bot use-entity ravager 1023.5 100 1025.5 off
-wait 0.5
-expect Volitans is already ready to breed
-bot input none
-cmd fill 1017 100 1017 1033 103 1033 minecraft:water
 cmd data merge entity @e[tag=volitans_female,limit=1] {NoAI:0b}
 cmd data merge entity @e[tag=volitans_male,limit=1] {NoAI:0b}
+# After at least 70 loaded ticks they are still in love on land.
+await-cmd 60 following entity data: (?:[1-4][0-9]{2}|5[0-2][0-9]|530)$ && data get entity @e[tag=volitans_female,limit=1] data."saintsdragons:breeding".love
+await-cmd 15 following entity data: [1-9][0-9]{0,2}$ && data get entity @e[tag=volitans_male,limit=1] data."saintsdragons:breeding".love
+cmd fill 1017 100 1017 1033 103 1033 minecraft:water
+await 15 Successfully filled 1156 block
+cmd tp @e[tag=volitans_female,limit=1] 1023.5 100 1025.5
+cmd tp @e[tag=volitans_male,limit=1] 1027.5 100 1025.5
 cmd gamemode spectator tester
 await-cmd 25 (?i)filled 1 block && fill 1017 100 1017 1033 103 1033 saintsdragons:volitans_egg[hatch=1,waterlogged=true] replace saintsdragons:volitans_egg[hatch=0,waterlogged=true]
 await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={sd_breeding:volitans_pair=true,sd_breeding:volitans_child=false}]
