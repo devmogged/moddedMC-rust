@@ -354,7 +354,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
         radius,
         duration,
         "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png",
-        0.0,
+        true,
     );
 }
 
@@ -366,7 +366,7 @@ pub fn ground_crack(world: World<'_>, at: [f64; 3], yaw: f32) {
         7.0,
         34,
         "saintsdragons:textures/particle/shared/ground/ground_crack.png",
-        0.005,
+        false,
     );
 }
 
@@ -442,7 +442,7 @@ fn ground_decal(
     radius: f32,
     duration: u32,
     texture: &str,
-    y_offset: f32,
+    fissure: bool,
 ) {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
@@ -456,7 +456,15 @@ fn ground_decal(
                 ("yaw".to_owned(), Value::Float(yaw)),
                 ("radius".to_owned(), Value::Float(radius)),
                 ("lifetime".to_owned(), Value::Int(duration as i32)),
-                ("y_offset".to_owned(), Value::Float(y_offset)),
+                (
+                    "y_offset".to_owned(),
+                    Value::Float(if fissure { 0.0 } else { 0.005 }),
+                ),
+                (
+                    "growth_start".to_owned(),
+                    Value::Float(if fissure { 0.72 } else { 4.0 / 7.0 }),
+                ),
+                ("quadratic_fade".to_owned(), Value::Byte(i8::from(!fissure))),
             ])),
         )]),
     );
