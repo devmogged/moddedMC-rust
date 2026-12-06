@@ -40,6 +40,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
     entities.require_extension(EntitiesExtension::Damage)?;
+    entities.require_extension(EntitiesExtension::WorldRandom)?;
     effects::require()?.require_custom_effects()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     tags::require()?;
@@ -363,8 +364,19 @@ fn armor_piercing_wear_factor(percentage: Option<u8>) -> f32 {
 }
 
 // MedievalWeaponItem.java:213-216,252-267 (10.18).
-fn parry_succeeds(weight: f32, direct: bool, roll: u8) -> bool {
-    direct && f32::from(roll) > weight
+fn parry_succeeds(
+    weight: f32,
+    direct: bool,
+    damage_type: &str,
+    always_parry: bool,
+    draw: impl FnOnce(i32) -> Option<i32>,
+) -> bool {
+    direct
+        && !matches!(
+            damage_type,
+            "minecraft:explosion" | "minecraft:player_explosion"
+        )
+        && (always_parry || draw(18).is_some_and(|roll| roll as f32 > weight))
 }
 
 fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f32, i32) {
@@ -396,16 +408,15 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         (limit, true)
     } else if let Some((weapon, _)) = weapon_profile(hit.item) {
         let direct = hit.attacker.map(Entity::id) == hit.direct.map(Entity::id);
-        let explosion = matches!(
-            hit.damage_type,
-            "minecraft:explosion" | "minecraft:player_explosion"
-        );
         (
             weapon.block_limit,
-            !explosion
-                && direct
-                && (config.disable_randomized_parrying
-                    || parry_succeeds(weapon.weight, direct, rand::random_range(0..18))),
+            parry_succeeds(
+                weapon.weight,
+                direct,
+                hit.damage_type,
+                config.disable_randomized_parrying,
+                |bound| hit.defender.world_random_int(bound),
+            ),
         )
     } else {
         return resolution;
@@ -894,15 +905,48 @@ mod tests {
         for (weight, successes) in [(0.0, 17), (4.0, 13), (4.5, 13), (17.0, 0)] {
             assert_eq!(
                 (0..18)
-                    .filter(|&roll| parry_succeeds(weight, true, roll))
+                    .filter(|&roll| {
+                        parry_succeeds(weight, true, "minecraft:mob_attack", false, |bound| {
+                            assert_eq!(bound, 18);
+                            Some(roll)
+                        })
+                    })
                     .count(),
                 successes
             );
-            assert!((0..18).all(|roll| !parry_succeeds(weight, false, roll)));
         }
         assert_eq!(blocking_reaction(12.0, 8.0, false, 1.0), (12.0, 12));
         assert_eq!(blocking_reaction(12.0, 8.0, true, 1.0), (4.0, 18));
         assert_eq!(blocking_reaction(8.0, 8.0, true, 1.0), (0.0, 8));
+    }
+
+    #[test]
+    fn only_randomized_direct_non_explosions_consume_a_parry_roll() {
+        let no_draw = |_| panic!("the hit should not sample world randomness");
+        assert!(!parry_succeeds(
+            4.0,
+            false,
+            "minecraft:arrow",
+            false,
+            no_draw
+        ));
+        for source in ["minecraft:explosion", "minecraft:player_explosion"] {
+            assert!(!parry_succeeds(4.0, true, source, false, no_draw));
+        }
+        assert!(parry_succeeds(
+            4.0,
+            true,
+            "minecraft:mob_attack",
+            true,
+            no_draw
+        ));
+        assert!(!parry_succeeds(
+            4.0,
+            true,
+            "minecraft:mob_attack",
+            false,
+            |_| None
+        ));
     }
 
     #[test]

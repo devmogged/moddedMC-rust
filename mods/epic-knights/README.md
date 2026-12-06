@@ -150,10 +150,10 @@ recipes or additional equipment.
   secondary damage sources before the original hit continues.
   Halberd dismount rolls use a uniform integer from 0 through 19 scaled by
   incoming damage relative to the active built-in weapon damage modifier.
-  Lance and halberd impacts, monster equipment and native ranged sound pitch
-  use the shared world-seeded Java-compatible gameplay stream. Admitted weapon
-  parries still use the mod's local random stream. Other vanilla randomness
-  and restart persistence of the world stream remain unsynchronized with Java.
+  Admitted weapon parries, lance and halberd impacts, monster equipment and
+  native ranged sound pitch use the shared world-seeded Java-compatible gameplay
+  stream. Other vanilla randomness and restart persistence of the world stream
+  remain unsynchronized with Java.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated
