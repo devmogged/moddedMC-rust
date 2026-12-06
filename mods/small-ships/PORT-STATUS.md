@@ -121,6 +121,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   completion. Staff and sail banner jobs validate their saved stack before
   changing either slot; regression coverage checks distinct components and
   exact sail removal after both the job and ship are reloaded.
+  The hold also offers a take-only fittings page for an installed sail banner.
+  At sea, the exact saved banner moves to the player's cursor or inventory
+  in the same durable decision that clears the sail slot. The staff slot is
+  independent; installation still requires dockyard work.
   A loaded ship that becomes sunken during paid service can finish its
   existing job without becoming afloat; new service still excludes wrecks.
   This follows DockyardBlockEntity.java:215-221,570-574,743-756.
