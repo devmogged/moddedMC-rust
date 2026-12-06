@@ -61,8 +61,8 @@ fn emit_machine_results(
         unsafe {
             (out.put)(out.ctx, key, Str::new(&result));
             (out.put)(out.ctx, key + 1, Str::from(id.as_str()));
-            (out.put)(out.ctx, key + 2, Str::from(serializer));
-        }
+            (out.put)(out.ctx, key + 2, Str::from(serializer))
+        };
         count += 1;
     }
     count | 0x4000

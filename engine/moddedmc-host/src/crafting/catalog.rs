@@ -56,10 +56,6 @@ impl RecipeCatalog<'_> {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "group the catalog by its native recipe types"
-)]
 pub(super) unsafe extern "C" fn recipe_catalog(out: Sink) -> bool {
     let Some(server) = crate::native::SERVER.get() else {
         return false;
@@ -113,7 +109,7 @@ pub(super) unsafe extern "C" fn recipe_catalog(out: Sink) -> bool {
                 }
             }
             DynamicRecipe::SpecialCrafting(recipe) => {
-                catalog.emit(&recipe.recipe_id, 0, (0, 0), &[])
+                catalog.emit(&recipe.recipe_id, 0, (0, 0), &[]);
             }
             DynamicRecipe::Cooking(cooking) => {
                 let (kind, recipe) = match cooking {
