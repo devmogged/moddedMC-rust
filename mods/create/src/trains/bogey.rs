@@ -4,7 +4,10 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ShapeBox, State, World},
 };
-use std::sync::OnceLock;
+use std::{
+    collections::BTreeMap,
+    sync::{OnceLock, RwLock},
+};
 
 const IDS: [&str; 2] = ["create:small_bogey", "create:large_bogey"];
 const PROPERTIES: [&str; 4] = [
@@ -98,22 +101,54 @@ struct AddonBogey {
     spacing: f64,
 }
 
-static ADDONS: std::sync::RwLock<std::collections::BTreeMap<String, AddonBogey>> =
-    std::sync::RwLock::new(std::collections::BTreeMap::new());
+struct AddonBogeys {
+    blocks: BTreeMap<String, AddonBogey>,
+    sizes: [Option<[String; 2]>; 3],
+}
+
+static ADDONS: RwLock<AddonBogeys> = RwLock::new(AddonBogeys {
+    blocks: BTreeMap::new(),
+    sizes: [None, None, None],
+});
 
 pub(super) fn add(id: &str, gauge: Gauge, spacing: f64) -> bool {
     let Ok(mut addons) = ADDONS.write() else {
         return false;
     };
-    if IDS.contains(&id) || addons.contains_key(id) {
+    if IDS.contains(&id) || addons.blocks.contains_key(id) {
         return false;
     }
-    addons.insert(id.into(), AddonBogey { gauge, spacing });
+    addons
+        .blocks
+        .insert(id.into(), AddonBogey { gauge, spacing });
+    true
+}
+
+pub(super) fn add_sizes(gauge: Gauge, sizes: [&str; 2]) -> bool {
+    let Ok(mut addons) = ADDONS.write() else {
+        return false;
+    };
+    let index = gauge as usize;
+    if sizes[0] == sizes[1]
+        || addons.sizes[index].is_some()
+        || sizes.iter().any(|id| {
+            addons
+                .blocks
+                .get(*id)
+                .is_none_or(|bogey| bogey.gauge != gauge)
+        })
+    {
+        return false;
+    }
+    addons.sizes[index] = Some(sizes.map(str::to_owned));
     true
 }
 
 pub(crate) fn is_bogey(id: &str) -> bool {
-    IDS.contains(&id) || ADDONS.read().is_ok_and(|addons| addons.contains_key(id))
+    IDS.contains(&id)
+        || ADDONS
+            .read()
+            .is_ok_and(|addons| addons.blocks.contains_key(id))
 }
 
 pub(super) fn wheel_spacing(content: Content, state: u32) -> Option<f64> {
@@ -122,7 +157,16 @@ pub(super) fn wheel_spacing(content: Content, state: u32) -> Option<f64> {
     if IDS.contains(&id) {
         return Some(2.0);
     }
-    Some(ADDONS.read().ok()?.get(id)?.spacing)
+    Some(ADDONS.read().ok()?.blocks.get(id)?.spacing)
+}
+
+fn resize_addon(content: Content, gauge: Gauge, state: u32) -> Option<u32> {
+    let name = content.describe_state(state)?;
+    let (id, properties) = name.split_once('[')?;
+    let addons = ADDONS.read().ok()?;
+    let sizes = addons.sizes[gauge as usize].as_ref()?;
+    let size = sizes.iter().position(|candidate| candidate == id)?;
+    content.state(&format!("{}[{properties}", sizes[1 - size]))
 }
 
 impl AssemblyTrack {
@@ -154,7 +198,7 @@ impl AssemblyTrack {
                 let allowed = if IDS.contains(&id) {
                     gauge == Gauge::Standard
                 } else {
-                    ADDONS.read().ok()?.get(id)?.gauge == gauge
+                    ADDONS.read().ok()?.blocks.get(id)?.gauge == gauge
                 };
                 (allowed
                     && properties
@@ -231,6 +275,20 @@ impl AssemblyTrack {
                     Placement::Rejected
                 };
             }
+            if let Some(current) = current
+                && let Some(state) = resize_addon(content, gauge, current)
+                && world.compare_transition(
+                    BlockUpdate {
+                        position: bogey,
+                        state,
+                        flags: content::UPDATE_ALL,
+                    },
+                    current,
+                    None,
+                )
+            {
+                return Placement::Resized;
+            }
             return Placement::Rejected;
         }
         if !has_casing
@@ -256,7 +314,15 @@ impl AssemblyTrack {
             states[0][row]
         } else {
             ADDONS.read().ok().and_then(|addons| {
-                let (id, _) = addons.iter().find(|(_, bogey)| bogey.gauge == gauge)?;
+                let id = if let Some(sizes) = &addons.sizes[gauge as usize] {
+                    &sizes[0]
+                } else {
+                    addons
+                        .blocks
+                        .iter()
+                        .find(|(_, bogey)| bogey.gauge == gauge)?
+                        .0
+                };
                 content.state(&format!("{id}[{}]", PROPERTIES[row]))
             })
         };

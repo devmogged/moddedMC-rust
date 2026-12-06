@@ -91,6 +91,7 @@ impl Mod for Railways {
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
         tracks.require_gauges()?;
+        tracks.require_bogey_sizes()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
         let _ = animated_doors::SERVICE.set(create_doors::require()?);
