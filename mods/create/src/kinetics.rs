@@ -808,6 +808,7 @@ pub struct Kinetics {
     pub(crate) redstone_links: HashMap<Pos, crate::redstone_link::Link>,
     pub(crate) analog_lever_visuals: HashMap<Pos, crate::analog_lever::Visual>,
     pub(crate) brass_diodes: HashMap<Pos, crate::brass_diodes::Data>,
+    pub(crate) redstone_memory: HashMap<Pos, u64>,
     pub(crate) desk_bells: crate::desk_bell::Active,
     pub(crate) large_bells: crate::large_bells::Active,
     pub(crate) vaults: crate::item_vault::Connectivity,
