@@ -870,15 +870,13 @@ fn merchant_offers(
     let entity = base.get_mob()?.cast_any();
     if let Some(villager) = entity.downcast_ref::<VillagerEntity>() {
         villager.ensure_merchant_offers();
-        Some(&villager.offers)
-    } else if let Some(trader) = entity.downcast_ref::<WanderingTraderEntity>() {
-        if crate::lock(&trader.offers).is_empty() {
-            trader.generate_trades();
-        }
-        Some(&trader.offers)
-    } else {
-        None
+        return Some(&villager.offers);
     }
+    let trader = entity.downcast_ref::<WanderingTraderEntity>()?;
+    if crate::lock(&trader.offers).is_empty() {
+        trader.generate_trades();
+    }
+    Some(&trader.offers)
 }
 
 unsafe extern "C" fn merchant_offer_count(raw: EntityRef) -> usize {
@@ -4085,12 +4083,13 @@ unsafe extern "C" fn compare_state_container_insert(
     } else {
         return false;
     };
-    // SAFETY: each nonempty buffer was checked and is borrowed for the ABI call.
     let expected = if expected.len == 0 {
         &[]
     } else {
+        // SAFETY: this nonempty buffer was checked and is borrowed for the ABI call.
         unsafe { expected.bytes() }
     };
+    // SAFETY: the replacement buffer was checked and is borrowed for the ABI call.
     let replacement = unsafe { replacement.bytes() };
     expected != replacement
         && journal_state(

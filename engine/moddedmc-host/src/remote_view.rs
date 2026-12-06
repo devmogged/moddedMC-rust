@@ -137,12 +137,10 @@ unsafe extern "C" fn input(pilot: EntityRef, target: EntityRef, out: *mut Remote
     }) else {
         return -1;
     };
-    if let Some(value) = lease.input {
+    lease.input.map_or(0, |value| {
         *out = value;
         1
-    } else {
-        0
-    }
+    })
 }
 
 unsafe extern "C" fn end(pilot: EntityRef, target: EntityRef) -> bool {

@@ -5360,7 +5360,7 @@ impl CustomFishBuckets for FishBucketRegistry {
                 (data.restore)(
                     (&raw const mob).cast_mut().cast(),
                     Str::from(data.key.as_str()),
-                )
+                );
             };
         }
     }

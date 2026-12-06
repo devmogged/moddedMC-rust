@@ -2279,7 +2279,7 @@ pub unsafe extern "C" fn item_frame(
             out.ctx,
             0,
             abi::Str::new(bytes.as_deref().unwrap_or_default()),
-        )
+        );
     };
     true
 }

@@ -196,8 +196,8 @@ mod tests {
         // SAFETY: the sink reads the borrowed bytes before each call returns.
         unsafe {
             (out.put)(out.ctx, 0, Str::new(&Nbt::from(nbt).write_canonical()));
-            (out.put)(out.ctx, 1, Str::new(b"invalid NBT"));
-        }
+            (out.put)(out.ctx, 1, Str::new(b"invalid NBT"))
+        };
         true
     }
 
@@ -232,8 +232,8 @@ mod tests {
         // SAFETY: the sink reads the borrowed NBT before returning.
         unsafe {
             (out.put)(out.ctx, 0, original);
-            (out.put)(out.ctx, 1, Str::new(&Nbt::from(nbt).write_canonical()));
-        }
+            (out.put)(out.ctx, 1, Str::new(&Nbt::from(nbt).write_canonical()))
+        };
         true
     }
 

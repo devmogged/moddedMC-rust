@@ -1176,7 +1176,7 @@ unsafe extern "C" fn set_living_equipment(
 }
 
 /// The caller holds the entity's mutation or checkpoint guard.
-pub(crate) fn apply_living_equipment(
+pub fn apply_living_equipment(
     living: &LivingEntity,
     slot: &EquipmentSlot,
     stack: ItemStack,

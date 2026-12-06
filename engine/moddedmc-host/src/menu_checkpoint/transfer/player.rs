@@ -386,6 +386,10 @@ impl Storage for PlayerStorage<'_> {
             .transpose()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "keep journal target checks with the durable write"
+    )]
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
         if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) =
             &edit.target
