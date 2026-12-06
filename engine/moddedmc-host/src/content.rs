@@ -7083,12 +7083,14 @@ fn remove_overlay(world: &World, overlay: &Overlay) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn overlay_display(
     world: &Arc<World>,
     pos: BlockPos,
     id: &str,
     orientation: [f32; 4],
     bounded: bool,
+    rescaled: bool,
     wall: Option<content_walls::WallSelector>,
     position_tint: bool,
 ) -> Arc<ItemDisplayEntity> {
@@ -7129,11 +7131,16 @@ fn overlay_display(
     }
     display.set_item(stack);
     display.display.set_right_rotation(orientation);
+    if rescaled {
+        // The model's Fixed transform restores the original geometry size.
+        display.set_item_display_mode(8);
+    }
     if bounded {
         // Java anchors its culling box at the entity's lower Y.
         display.display.set_translation(Vector3::new(0.0, 0.5, 0.0));
-        display.display.set_display_width(1.0);
-        display.display.set_display_height(1.0);
+        let extent = if rescaled { 6.0 } else { 1.0 };
+        display.display.set_display_width(extent);
+        display.display.set_display_height(extent);
         // New trackers receive the initial non-default metadata when they pair.
         display.get_entity().synched_data.clear_dirty();
     }
@@ -7182,12 +7189,21 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 &model.id,
                 model.orientation,
                 model.bounded,
+                model.rescaled,
                 model.wall,
                 model.position_tint,
             );
             let body = model.body.as_ref().map(|body| {
-                let display =
-                    overlay_display(world, pos, &body.id, body.orientation, true, None, false);
+                let display = overlay_display(
+                    world,
+                    pos,
+                    &body.id,
+                    body.orientation,
+                    true,
+                    body.rescaled,
+                    None,
+                    false,
+                );
                 world.spawn_entity_non_save(display.clone());
                 display
             });
