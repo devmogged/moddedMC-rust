@@ -293,6 +293,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_gaussian,
     outline_with_fluids,
     raining_at,
+    fall_block_upward,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -3834,6 +3835,7 @@ pub static BLOCK_TICKS: abi::BlockTicksV1 = abi::BlockTicksV1 {
     register: register_scheduled_block_tick,
     schedule: schedule_content_block_tick,
     register_neighbor: register_scheduled_block_neighbor,
+    schedule_with_priority: schedule_content_block_tick_with_priority,
 };
 
 unsafe extern "C" fn register_scheduled_block_tick(
@@ -3890,8 +3892,22 @@ unsafe extern "C" fn register_scheduled_block_neighbor(
 }
 
 unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay: u32) -> bool {
+    // SAFETY: both callbacks borrow the same synchronous world handle.
+    unsafe { schedule_content_block_tick_with_priority(raw, pos, delay, 0) }
+}
+
+unsafe extern "C" fn schedule_content_block_tick_with_priority(
+    raw: WorldRef,
+    pos: Pos,
+    delay: u32,
+    priority: i32,
+) -> bool {
     // SAFETY: the world is borrowed until this synchronous call returns.
-    let (Some(world), Ok(delay)) = (unsafe { world(raw) }, i32::try_from(delay)) else {
+    let (Some(world), Ok(delay), Ok(priority)) = (
+        unsafe { world(raw) },
+        i32::try_from(delay),
+        pumpkin_world::tick::TickPriority::try_from(priority),
+    ) else {
         return false;
     };
     let pos = block_pos(pos);
@@ -3902,12 +3918,7 @@ unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay:
     if runtime_block(block.id).is_none_or(|block| block.scheduled_tick.is_none()) {
         return false;
     }
-    world.schedule_block_tick_with_delay(
-        block,
-        pos,
-        delay,
-        pumpkin_world::tick::TickPriority::Normal,
-    )
+    world.schedule_block_tick_with_delay(block, pos, delay, priority)
 }
 
 unsafe extern "C" fn set_multipart_model(reg: Reg, id: Str) -> i32 {
@@ -10561,6 +10572,19 @@ unsafe extern "C" fn fall_block(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
         return -1;
     };
     FallingEntity::fall_exact(&world, block_pos(pos), expected)
+        .map_or(-1, |entity| entity.get_entity().entity_id)
+}
+
+unsafe extern "C" fn fall_block_upward(raw: WorldRef, pos: Pos, expected: u32) -> i32 {
+    use pumpkin_core::entity::falling::FallingEntity;
+    // SAFETY: the callback borrows the world for this call.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return -1;
+    };
+    let Some(expected) = BlockStateId::from_runtime_id(expected) else {
+        return -1;
+    };
+    FallingEntity::fall_exact_upward(&world, block_pos(pos), expected)
         .map_or(-1, |entity| entity.get_entity().entity_id)
 }
 

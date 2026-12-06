@@ -22,6 +22,7 @@ mod corundum;
 mod crab_items;
 mod cut_vine;
 mod double_doors;
+mod ender_watcher;
 mod endermosh;
 mod fence_gates;
 mod foliage;
@@ -29,6 +30,7 @@ mod framed_glass;
 mod furniture;
 mod glass_shards;
 mod gold_bars;
+mod gravisand;
 mod hedges;
 mod iron_rod;
 mod ladders;
@@ -419,6 +421,9 @@ impl Mod for Quark {
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
+        redstone_randomizer::require_redstone()?;
+        ender_watcher::require(content)?;
+        gravisand::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
         variant_furnaces::require()?;
@@ -479,6 +484,9 @@ impl Mod for Quark {
         redstone_randomizer::register(content, physics, registry)?;
         chute::register(content, physics, registry)?;
         automation_catalogue::register(content, physics, registry)?;
+        ender_watcher::register(content, registry)?;
+        gravisand::register(content, registry)?;
+        redstone_randomizer::register_redstone(registry)?;
         mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
         iron_rod::register(content, physics, registry)?;
@@ -509,8 +517,6 @@ impl Mod for Quark {
         content.on_tick(registry, |world, tick, events| {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
-            redstone_randomizer::on_tick(world, events);
-            chute::on_tick(world, events);
         })?;
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
