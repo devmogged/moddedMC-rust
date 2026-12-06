@@ -33,7 +33,8 @@ fn next_face(role: Role, face: u8) -> Option<u8> {
         | Role::CraftingGrid
         | Role::PatternGrid
         | Role::Monitor
-        | Role::StorageMonitor => Some(match face {
+        | Role::StorageMonitor
+        | Role::AutocrafterManager => Some(match face {
             2 => 5,
             5 => 3,
             3 => 4,
