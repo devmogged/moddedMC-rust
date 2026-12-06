@@ -5,8 +5,8 @@ use std::{
 };
 
 use moddedmc_api::{
-    RegistrationError, Registry,
-    content::{Content, World},
+    Pos, RegistrationError, Registry,
+    content::{self, BlockUpdate, Content, World},
     items::Item,
 };
 use serde::{Deserialize, Serialize};
@@ -269,7 +269,7 @@ impl Schedule {
     pub(super) fn remove_flag(&mut self, world: World<'_>, content: Content) {
         if let Some((position, state)) = self.flag
             && let Some(air) = content.state("minecraft:air")
-            && world.compare_state(pos(position), state, air)
+            && replace_flag(world, pos(position), state, air)
         {
             self.flag = None;
         }
@@ -366,6 +366,18 @@ impl Schedule {
             self.finished = true;
         }
     }
+}
+
+pub(super) fn replace_flag(world: World<'_>, position: Pos, expected: u32, state: u32) -> bool {
+    world.compare_transition(
+        BlockUpdate {
+            position,
+            state,
+            flags: content::UPDATE_ALL,
+        },
+        expected,
+        None,
+    )
 }
 
 fn station_point<'a>(
