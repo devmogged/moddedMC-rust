@@ -55,9 +55,18 @@ static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     release: release_ticket,
     count: ticket_count,
 };
-static DIMENSION_TRAVEL: abi::DimensionTravelV1 = abi::DimensionTravelV1 {
-    size: size_of::<abi::DimensionTravelV1>(),
-    teleport: dimension_teleport,
+static DIMENSION_TRAVEL: abi::DimensionTravelV4 = abi::DimensionTravelV4 {
+    v3: abi::DimensionTravelV3 {
+        v2: abi::DimensionTravelV2 {
+            v1: abi::DimensionTravelV1 {
+                size: size_of::<abi::DimensionTravelV4>(),
+                teleport: dimension_teleport,
+            },
+            guarded_local: guarded_local_travel,
+        },
+        guarded_local_hand: guarded_local_hand_travel,
+    },
+    guarded_dimension: guarded_dimension_teleport,
 };
 
 struct OwnedTicket {
@@ -383,6 +392,177 @@ unsafe extern "C" fn ensure_generated(
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
 pub static STOP: Mutex<Option<Vec<StopCallback>>> = Mutex::new(Some(Vec::new()));
+
+unsafe extern "C" fn guarded_local_travel(
+    raw: abi::PlayerRef,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(*mut c_void) -> bool,
+) -> bool {
+    // SAFETY: the caller supplies a borrowed player for this synchronous request.
+    let Some(player) = (unsafe { native::player(raw) }) else {
+        return false;
+    };
+    player.teleport_with_points(
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+        || {
+            // SAFETY: the validation callback and its context remain live until return.
+            unsafe { validate(ctx) }
+        },
+    )
+}
+
+unsafe extern "C" fn guarded_local_hand_travel(
+    raw: abi::PlayerRef,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(*mut c_void) -> bool,
+) -> bool {
+    // SAFETY: the player and descriptor remain live through the synchronous request.
+    let (Some(player), Some(edit)) = (unsafe { (native::player(raw), edit.as_ref()) }) else {
+        return false;
+    };
+    let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
+        return false;
+    };
+    let mut committed = None;
+    let moved = player.teleport_with_points(
+        pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+        || {
+            // SAFETY: the validation callback and its context remain live until return.
+            if !unsafe { validate(ctx) } {
+                return false;
+            }
+            committed = change.commit(player);
+            committed.is_some()
+        },
+    );
+    if let Some((slot, stack)) = committed {
+        player.sync_hand_slot(slot, stack);
+    }
+    moved
+}
+
+unsafe extern "C" fn guarded_dimension_teleport(
+    raw: abi::PlayerRef,
+    dimension: Str,
+    abi::Vec3([x, y, z]): abi::Vec3,
+    yaw: f32,
+    pitch: f32,
+    expected_points: i32,
+    cost: i32,
+    edit: *const abi::TravelHandEdit,
+    ctx: *mut c_void,
+    validate: unsafe extern "C" fn(
+        *mut c_void,
+        abi::PlayerRef,
+        abi::WorldRef,
+        abi::WorldRef,
+    ) -> bool,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the player, dimension, and optional edit are borrowed during submission.
+    let (Some(player), dimension) = (unsafe { native::player(raw) }, unsafe { dimension.str() })
+    else {
+        return false;
+    };
+    if cost < 0
+        || expected_points < cost
+        || ![x, y, z]
+            .into_iter()
+            .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+        || !yaw.is_finite()
+        || !pitch.is_finite()
+    {
+        return false;
+    }
+    // SAFETY: a non-null edit is borrowed from the caller for this submission.
+    let change = if let Some(edit) = unsafe { edit.as_ref() } {
+        let Some(change) = crate::player_transactions::TravelHandChange::read(edit) else {
+            return false;
+        };
+        Some(change)
+    } else {
+        None
+    };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let source = player.world();
+    let Some(live) = source
+        .get_player_by_uuid(player.gameprofile.id)
+        .filter(|current| std::ptr::eq(current.as_ref(), player))
+    else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let mut matches = worlds
+        .iter()
+        .filter(|world| world.dimension.minecraft_name == dimension);
+    let Some(destination) = matches.next() else {
+        return false;
+    };
+    if matches.next().is_some() || Arc::ptr_eq(&source, destination) {
+        return false;
+    }
+    let request = pumpkin_core::server::GuardedDimensionTeleport {
+        source,
+        destination: destination.clone(),
+        position: pumpkin_util::math::vector3::Vector3::new(x, y, z),
+        yaw,
+        pitch,
+        expected_points,
+        cost,
+    };
+    let address = ctx.expose_provenance();
+    let completion = PendingCompletion {
+        ctx,
+        completed,
+        generated: false,
+    };
+    server.request_guarded_dimension_teleport(
+        live,
+        request,
+        move |player, source, destination| {
+            // SAFETY: validation borrows the callback context before the single completion.
+            unsafe {
+                validate(
+                    ptr::with_exposed_provenance_mut(address),
+                    abi::PlayerRef(ptr::from_ref(player).cast()),
+                    ptr::from_ref(source).cast(),
+                    ptr::from_ref(destination).cast(),
+                )
+            }
+        },
+        move |player| change.is_none_or(|change| change.commit(player).is_some()),
+        move |moved| {
+            let mut pending = completion;
+            pending.generated = moved;
+        },
+    );
+    true
+}
 
 unsafe extern "C" fn dimension_teleport(
     raw: abi::EntityRef,

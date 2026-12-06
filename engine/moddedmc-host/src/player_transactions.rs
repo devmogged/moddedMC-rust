@@ -1588,6 +1588,52 @@ struct Edit {
     replacement: ItemStack,
 }
 
+/// A validated held-stack edit used by the guarded player teleport commit.
+pub struct TravelHandChange {
+    main_hand: bool,
+    expected: ItemStack,
+    replacement: ItemStack,
+}
+
+impl TravelHandChange {
+    pub fn read(input: &abi::TravelHandEdit) -> Option<Self> {
+        let expected = parse_stack(input.expected)?;
+        let replacement = parse_stack(input.replacement)?;
+        if expected.is_empty()
+            || (!replacement.is_empty()
+                && replacement.item_count > replacement.get_max_stack_size())
+        {
+            return None;
+        }
+        Some(Self {
+            main_hand: input.main_hand,
+            expected,
+            replacement,
+        })
+    }
+
+    pub fn commit(self, player: &Player) -> Option<(usize, ItemStack)> {
+        if crate::interaction::has_staged_hand_use(player) {
+            return None;
+        }
+        let inventory = player.inventory();
+        let _selection = inventory.try_selection_gate()?;
+        let slot = if self.main_hand {
+            usize::from(inventory.get_selected_slot())
+        } else {
+            PlayerInventory::OFF_HAND_SLOT
+        };
+        let edit = [Edit {
+            slot,
+            expected: self.expected,
+            replacement: self.replacement,
+        }];
+        prepare(inventory, &edit)?.commit(&edit);
+        let [edit] = edit;
+        Some((slot, edit.replacement))
+    }
+}
+
 fn parse_stack(data: Str) -> Option<ItemStack> {
     if data.len == 0 {
         return Some(ItemStack::EMPTY.clone());
