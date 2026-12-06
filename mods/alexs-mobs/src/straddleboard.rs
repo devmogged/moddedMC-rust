@@ -6,6 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange},
     interaction::{ItemUse, ItemUseResult, ItemUseStagePhase, UseOnBlock, UseResult},
     items::{self, Item},
+    mob_ai::target_reason,
     mobs,
     native_entity::{self, DamageEvent, Event, Phase},
     player_transactions, stacks,
@@ -304,6 +305,32 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_damage(reg, damage)
 }
 
+fn serpentfriend_filters(reason: u32) -> bool {
+    matches!(
+        reason,
+        target_reason::CLOSEST_PLAYER | target_reason::CLOSEST_ENTITY
+    )
+}
+
+pub(super) fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -> bool {
+    if !serpentfriend_filters(reason) {
+        return false;
+    }
+    let (Some(vehicle), Ok(entities), Ok(actors)) = (
+        rider.vehicle(),
+        entities::require(),
+        native_entity::require(),
+    ) else {
+        return false;
+    };
+    entities.with_entity(world, vehicle, |board| {
+        actors
+            .data(board)
+            .and_then(|data| serde_json::from_slice::<Board>(&data).ok())
+            .is_some_and(|board| board.enchant("alexsmobs:serpentfriend") > 0)
+    }) == Some(true)
+}
+
 fn damage(event: DamageEvent<'_>) -> bool {
     let _guard = ACTION.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(actors) = native_entity::require() else {
@@ -543,6 +570,83 @@ mod tests {
         board.jump = 3;
         assert!((board.motion(false, false)[1] + 0.2).abs() < 1e-6);
     }
+    #[test]
+    fn serpentfriend_filters_proactive_targets_but_allows_retaliation() {
+        assert!(serpentfriend_filters(target_reason::CLOSEST_PLAYER));
+        assert!(serpentfriend_filters(target_reason::CLOSEST_ENTITY));
+        assert!(!serpentfriend_filters(target_reason::RETALIATION));
+        assert!(!serpentfriend_filters(target_reason::ALLY_RETALIATION));
+    }
+
+    #[test]
+    fn straddleboard_enchantments_have_release_costs_and_board_only_admission() {
+        let definitions = [
+            (
+                "straddle_jump",
+                include_str!("../resources/data/alexsmobs/enchantment/straddle_jump.json"),
+                10,
+                3,
+                1,
+                [4, 5],
+                [28, 6],
+            ),
+            (
+                "lavawax",
+                include_str!("../resources/data/alexsmobs/enchantment/lavawax.json"),
+                5,
+                1,
+                2,
+                [18, 6],
+                [21, 10],
+            ),
+            (
+                "serpentfriend",
+                include_str!("../resources/data/alexsmobs/enchantment/serpentfriend.json"),
+                2,
+                1,
+                4,
+                [18, 6],
+                [21, 10],
+            ),
+            (
+                "board_return",
+                include_str!("../resources/data/alexsmobs/enchantment/board_return.json"),
+                5,
+                1,
+                2,
+                [18, 6],
+                [21, 10],
+            ),
+        ];
+        for (id, definition, weight, level, anvil, min, max) in definitions {
+            let def: serde_json::Value = serde_json::from_str(definition).unwrap();
+            assert_eq!(def["supported_items"], ITEM);
+            assert_eq!(def["slots"], serde_json::json!(["mainhand"]));
+            assert_eq!(def["weight"], weight);
+            assert_eq!(def["max_level"], level);
+            assert_eq!(def["anvil_cost"], anvil);
+            for (key, [base, per_level]) in [("min_cost", min), ("max_cost", max)] {
+                assert_eq!(def[key]["base"], base);
+                assert_eq!(def[key]["per_level_above_first"], per_level);
+            }
+            for tag in [
+                include_str!(
+                    "../resources/data/minecraft/tags/enchantment/in_enchanting_table.json"
+                ),
+                include_str!("../resources/data/minecraft/tags/enchantment/non_treasure.json"),
+                include_str!("../resources/data/minecraft/tags/enchantment/tradeable.json"),
+            ] {
+                let tag: serde_json::Value = serde_json::from_str(tag).unwrap();
+                assert!(
+                    tag["values"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&serde_json::json!(format!("alexsmobs:{id}")))
+                );
+            }
+        }
+    }
+
     #[test]
     fn stored_stack_preserves_components() {
         let nbt = Nbt::from([
