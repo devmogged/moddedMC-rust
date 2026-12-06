@@ -86,6 +86,7 @@ impl Mod for Railways {
         resources.require_packaged_mod_presence()?;
         release_items::start()?;
         painting::start()?;
+        smokestacks::start()?;
         moddedmc_api::multi_entity_cas::require_player()?;
         carts::start()?;
         casing::require()?;
@@ -135,6 +136,7 @@ impl Mod for Railways {
         flywheels::register(content, physics, registry)?;
         hardware::register(content, physics, items, registry)?;
         casing::register(content, registry, *tracks)?;
+        smokestacks::register(registry)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
         hinged_doors::register(content, physics, registry)?;

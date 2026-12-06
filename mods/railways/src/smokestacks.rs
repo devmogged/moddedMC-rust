@@ -1,8 +1,13 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{BuildHasher, RandomState},
+    sync::LazyLock,
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos,
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    block_ticks::{self, ScheduledBlock},
     content::{self, Content, ContentEvent, NeighborShape, World},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas::Participant,
@@ -15,6 +20,14 @@ const PREFIX: &str = "railways:smokestack_";
 const EXTENSION: &str = "_extension";
 const MAX_EXTENSIONS: i32 = 7;
 const SOUL_BASES: &str = "minecraft:soul_fire_base_blocks";
+const STATIONARY: [&str; 5] = [
+    "railways:smokestack_long",
+    "railways:smokestack_coalburner",
+    "railways:smokestack_oilburner",
+    "railways:smokestack_streamlined",
+    "railways:smokestack_woodburner",
+];
+static RNG: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 const DYES: [&str; 16] = [
     "white",
     "orange",
@@ -35,6 +48,135 @@ const DYES: [&str; 16] = [
 ];
 
 type Tag = HashMap<String, Value>;
+
+pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    block_ticks::require()?;
+    moddedmc_api::effects::require()?.require_custom_particles()
+}
+
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let ticks = block_ticks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for id in STATIONARY {
+        ticks.register::<SmokeTick>(registry, id)?;
+    }
+    Ok(())
+}
+
+struct SmokeTick;
+
+impl ScheduledBlock for SmokeTick {
+    fn tick(world: World<'_>, pos: Pos, state: u32) {
+        if let Some((content, selector)) = content::require()
+            .ok()
+            .and_then(|content| Some((content, content.describe_state(state)?)))
+            && let Some((id, properties)) = split(&selector)
+            && property(properties, "enabled") == Some("true")
+        {
+            let pulse = RNG.hash_one((pos, world.game_time()));
+            if pulse % 100 < 11 {
+                stationary_smoke(world, content, pos, id, properties, pulse);
+            }
+            schedule_smoke(world, pos);
+        }
+    }
+}
+
+fn schedule_smoke(world: World<'_>, pos: Pos) {
+    if let Ok(ticks) = block_ticks::require() {
+        ticks.schedule(world, pos, 1);
+    }
+}
+
+fn stationary_smoke(
+    world: World<'_>,
+    content: Content,
+    pos: Pos,
+    id: &str,
+    props: &str,
+    pulse: u64,
+) {
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return;
+    };
+    let Ok(data) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+        return;
+    };
+    let Ok(effects) = moddedmc_api::effects::require() else {
+        return;
+    };
+    let [y_offset, spread_x, spread_y, spread_z] = match id {
+        "railways:smokestack_long" => [0.625, 0.3, 2.0, 0.3],
+        "railways:smokestack_coalburner" => [1.0, 0.3, 2.0, 0.3],
+        "railways:smokestack_oilburner" => [0.4, 0.2, 0.2, 0.2],
+        "railways:smokestack_streamlined" => [0.2, 0.25, 0.2, 0.25],
+        "railways:smokestack_woodburner" => [0.25, 0.3, 2.0, 0.3],
+        _ => return,
+    };
+    let offset = height_offset(world, content, pos, id, props);
+    let dye = match data.get("color") {
+        Some(Value::Int(dye)) => usize::try_from(*dye)
+            .ok()
+            .and_then(|index| DYES.get(index))
+            .copied(),
+        _ => None,
+    };
+    let color = dye.unwrap_or(if data.get("isSoul") == Some(&Value::Byte(1)) {
+        "soul"
+    } else {
+        "default"
+    });
+    let count = 2 + ((pulse >> 8) & 1);
+    for index in 0..count {
+        let sample = RNG.hash_one((pulse, index));
+        let roll = |shift: u32| f64::from((sample >> shift) as u16) / f64::from(u16::MAX);
+        let size = if (sample >> 48) % 3 == 0 {
+            "small"
+        } else {
+            "medium"
+        };
+        let position = [
+            f64::from(pos.x) + 0.5 + roll(0) * spread_x * (2.0 * roll(8) - 1.0),
+            f64::from(pos.y) + y_offset + 0.5 + offset + roll(16) * spread_y,
+            f64::from(pos.z) + 0.5 + roll(32) * spread_z * (2.0 * roll(40) - 1.0),
+        ];
+        effects.custom_particles(
+            world,
+            &format!("railways:stack_puff/{size}/{color}"),
+            position,
+            [0.0, 0.015, 0.0],
+            1.0,
+            0,
+            64.0,
+        );
+    }
+}
+
+fn height_offset(world: World<'_>, content: Content, pos: Pos, id: &str, props: &str) -> f64 {
+    let mut height = match property(props, "part") {
+        Some("double" | "segment") => 0.5,
+        _ => return 0.0,
+    };
+    for index in 1..=MAX_EXTENSIONS {
+        let Some(selector) = vertical(pos, index)
+            .and_then(|pos| state_at(world, pos))
+            .and_then(|state| content.describe_state(state))
+        else {
+            break;
+        };
+        let Some((extension, props)) = split(&selector) else {
+            break;
+        };
+        if extension.strip_suffix(EXTENSION) != Some(id) {
+            break;
+        }
+        height += if property(props, "part") == Some("single") {
+            0.5
+        } else {
+            1.0
+        };
+    }
+    height
+}
 
 pub(super) fn is_stack(id: &str) -> bool {
     id.starts_with(PREFIX)
@@ -118,7 +260,10 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     for event in events {
-        if event.reason != content::NEIGHBOR_CHANGED {
+        if !matches!(
+            event.reason,
+            content::NEIGHBOR_CHANGED | content::STATE_CHANGED | content::LOADED
+        ) {
             continue;
         }
         let Some(state) = state_at(world, event.position) else {
@@ -131,6 +276,12 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
             continue;
         };
         if !is_stack(id) || is_extension(id) {
+            continue;
+        }
+        if STATIONARY.contains(&id) && property(properties, "enabled") == Some("true") {
+            schedule_smoke(world, event.position);
+        }
+        if event.reason != content::NEIGHBOR_CHANGED {
             continue;
         }
         let powered = world.has_neighbor_signal(event.position);

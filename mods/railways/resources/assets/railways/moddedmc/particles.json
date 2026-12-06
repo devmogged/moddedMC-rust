@@ -1,0 +1,686 @@
+{
+  "stack_puff/small/default": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/soul": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/white": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/orange": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/magenta": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/light_blue": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/yellow": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/lime": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/pink": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/gray": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/light_gray": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/cyan": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/purple": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/blue": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/brown": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/green": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/red": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/small/black": {
+    "lifetime": 125,
+    "start_size": 0.2,
+    "end_size": 0.24,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/default": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/soul": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/white": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/orange": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/magenta": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/light_blue": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/yellow": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/lime": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/pink": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/gray": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/light_gray": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/cyan": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/purple": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/blue": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/brown": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/green": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/red": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  },
+  "stack_puff/medium/black": {
+    "lifetime": 125,
+    "start_size": 0.32,
+    "end_size": 0.384,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 0.15,
+    "flat": false,
+    "rising_smoke": {
+      "lifetime_variation": 40,
+      "fade_start_progress": 0.8,
+      "fade_end_progress": 1,
+      "alpha": 1,
+      "growth": 1.002,
+      "roll_speed": 0,
+      "horizontal_friction": 0.99,
+      "rise_acceleration": 0,
+      "rise_limit": 0.03
+    }
+  }
+}
