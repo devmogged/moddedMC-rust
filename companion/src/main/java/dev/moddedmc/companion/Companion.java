@@ -88,6 +88,7 @@ public final class Companion implements ClientModInitializer {
         dev.moddedmc.companion.rig.ShipCamera.register();
         ArmorCatalog.register();
         SoundVolumes.register();
+        GlidingIndicator.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
