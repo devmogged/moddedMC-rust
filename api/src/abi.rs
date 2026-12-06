@@ -6071,6 +6071,18 @@ pub struct BlockPlacementV2 {
     pub set_double_height: unsafe extern "C" fn(Reg, Str, SelectUpperPlacementFn) -> i32,
 }
 
+pub const BLOCK_TICKS: &str = "moddedmc:block_ticks";
+pub type ScheduledBlockTick = unsafe extern "C" fn(WorldRef, Pos, u32);
+
+/// Registration and scheduling for persistent native block ticks.
+#[repr(C)]
+pub struct BlockTicksV1 {
+    pub size: usize,
+    pub register:
+        unsafe extern "C" fn(Reg, Str, ScheduledBlockTick, Option<ScheduledBlockTick>) -> i32,
+    pub schedule: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
+}
+
 /// An entity resting on a native block. The world and entity are borrowed for the call.
 pub type BlockStepFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, bool);
 
