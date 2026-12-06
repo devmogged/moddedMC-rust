@@ -2617,7 +2617,7 @@ pub fn fixture_staged_projectile_launch(
         image.player,
         before,
         after,
-        shots.iter().map(publication).collect::<Option<_>>()?,
+        shots.iter().map(publication).collect::<Option<Vec<_>>>()?,
     ))
 }
 
