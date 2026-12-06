@@ -204,18 +204,18 @@ fn valid(mobs: Mobs, mob: Entity<'_>, other: Entity<'_>) -> bool {
         && !matches!(mobs.game_mode(other), Some(1 | 3))
         && !mobs.allied(mob, other)
 }
-fn seek_water(world: World<'_>, origin: Pos, range: i32) -> Option<Pos> {
+fn seek_water(world: World<'_>, origin: Pos, range: i32, home: Option<Pos>) -> Option<Pos> {
     (0..15).fold(None, |last, _| {
         let x = origin.x + random(range as u64) as i32 - range / 2;
         let z = origin.z + random(range as u64) as i32 - range / 2;
         (origin.y - 4..=origin.y + 3)
             .rev()
             .map(|y| Pos { x, y, z })
-            .find(|&p| water(world, p))
+            .find(|&p| super::caiman::inside_home(home, p) && water(world, p))
             .or(last)
     })
 }
-fn seek_egg_site(world: World<'_>, origin: Pos) -> Option<Pos> {
+fn seek_egg_site(world: World<'_>, origin: Pos, home: Option<Pos>) -> Option<Pos> {
     for radius in 0_i32..=16 {
         for dx in -radius..=radius {
             for dz in -radius..=radius {
@@ -228,7 +228,7 @@ fn seek_egg_site(world: World<'_>, origin: Pos) -> Option<Pos> {
                         y: origin.y + dy,
                         z: origin.z + dz,
                     };
-                    if habitat(world, p) {
+                    if super::caiman::inside_home(home, p) && habitat(world, p) {
                         return Some(p);
                     }
                 }
@@ -318,6 +318,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let adult = mobs.age(mob).is_some_and(|a| a >= 0);
     let difficulty = world.difficulty();
     let owner = s.owner.or_else(|| mobs.pet_owner(mob));
+    let home = super::caiman::hatch_home(world, mob);
     let eligible = |entity: Entity<'_>| {
         (owner.is_none() || mobs.uuid(entity) != owner)
             && valid(mobs, mob, entity)
@@ -398,7 +399,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             s.roll = 0;
             if now % 10 == 0
-                && let Some(p) = seek_water(world, at, 45)
+                && let Some(p) = seek_water(world, at, 45, home)
             {
                 ai.walk_to(mob, center(p), 1.);
             }
@@ -471,7 +472,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             s.sitting = false;
             s.bask = -100;
             if now % 20 == 0
-                && let Some(p) = seek_egg_site(world, at)
+                && let Some(p) = seek_egg_site(world, at, home)
             {
                 if !in_water && distance(view.position, center(p)) < 2.5 {
                     if let Ok(content) = content::require()
@@ -528,7 +529,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         } else if s.sitting {
             ai.stop(mob);
         } else if !in_water && view.on_ground && s.swim <= -1000 && s.bask <= 0 && random(30) == 0 {
-            if let Some(p) = seek_water(world, at, 15) {
+            if let Some(p) = seek_water(world, at, 15, home) {
                 ai.walk_to(mob, center(p), 1.);
             }
         } else if in_water && s.swim > 600 && random(30) == 0 {
@@ -538,7 +539,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     y: at.y,
                     z: at.z + random(23) as i32 - 11,
                 };
-                if !water(world, p)
+                if super::caiman::inside_home(home, p)
+                    && !water(world, p)
                     && world.block_solid(Pos { y: p.y - 1, ..p }) == Some(true)
                     && ai.walk_to(mob, center(p), 1.)
                 {

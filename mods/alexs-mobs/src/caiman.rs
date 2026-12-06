@@ -579,6 +579,8 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
             } else {
                 water_destination(w, p, in_water)
             };
+            let home = hatch_home(w, e);
+            let candidate = candidate.filter(|at| inside_home(home, pos(*at)));
             s.destinations[slot] = candidate;
             s.save(e);
             return candidate.is_some();
@@ -630,6 +632,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
         s.swim = 1000;
         if e.age().is_some_and(|a| a % 20 == 0) {
             let p = pos(v.position);
+            let home = hatch_home(w, e);
             let site = (0_i32..=16).find_map(|r| {
                 (-r..=r).find_map(|x| {
                     (-r..=r).find_map(|z| {
@@ -643,7 +646,7 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                                 y: p.y + y,
                                 z: p.z + z,
                             })
-                            .find(|&q| habitat(w, q))
+                            .find(|&q| inside_home(home, q) && habitat(w, q))
                     })
                 })
             });
@@ -892,6 +895,46 @@ pub(super) fn egg_fragments(world: World<'_>, pos: Pos, state: u32, eggs: u32) {
     }
 }
 
+const HATCH_HOME: &str = "alexsmobs:reptile_hatch_home";
+
+pub(super) fn hatch_home(world: World<'_>, mob: Entity<'_>) -> Option<Pos> {
+    let data = fastnbt::from_bytes::<super::MobNbt>(&mob.data(HATCH_HOME)?).ok()?;
+    let (fastnbt::Value::String(dimension), fastnbt::Value::IntArray(position)) =
+        (data.get("dimension")?, data.get("position")?)
+    else {
+        return None;
+    };
+    if Some(dimension.as_str()) != world.dimension_id() {
+        return None;
+    }
+    let [x, y, z] = <[i32; 3]>::try_from(&**position).ok()?;
+    Some(Pos { x, y, z })
+}
+
+pub(super) fn inside_home(home: Option<Pos>, point: Pos) -> bool {
+    home.is_none_or(|home| {
+        let dx = f64::from(home.x) - f64::from(point.x);
+        let dy = f64::from(home.y) - f64::from(point.y);
+        let dz = f64::from(home.z) - f64::from(point.z);
+        dx * dx + dy * dy + dz * dz < 400.
+    })
+}
+
+fn set_hatch_home(world: World<'_>, mob: Entity<'_>, home: Pos) {
+    if let Some(dimension) = world.dimension_id() {
+        let data = super::MobNbt::from([
+            ("dimension".into(), fastnbt::Value::String(dimension.into())),
+            (
+                "position".into(),
+                fastnbt::Value::IntArray(fastnbt::IntArray::new(vec![home.x, home.y, home.z])),
+            ),
+        ]);
+        if let Ok(bytes) = fastnbt::to_bytes(&data) {
+            mob.set_data(HATCH_HOME, &bytes);
+        }
+    }
+}
+
 pub(super) fn hatch_reptile(
     w: World<'_>,
     p: Pos,
@@ -964,6 +1007,7 @@ pub(super) fn hatch_reptile(
             es.with_entity(w, id, |e| {
                 m.set_age(e, -24000);
                 m.make_persistent(e);
+                set_hatch_home(w, e, p);
                 initialize(m, e, owner);
             });
         }

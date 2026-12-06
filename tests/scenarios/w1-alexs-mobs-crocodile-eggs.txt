@@ -9,6 +9,7 @@ cmd gamerule minecraft:random_tick_speed 0
 cmd time set 22000
 cmd tp tester 1025.5 185 1025.5
 cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1027 184 1025
 cmd setblock 1025 184 1025 minecraft:stone
 cmd setblock 1027 183 1025 minecraft:stone
 cmd setblock 1027 184 1025 minecraft:sand
@@ -17,13 +18,10 @@ cmd setblock 1028 184 1025 minecraft:stone
 cmd setblock 1028 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
 await-cmd 15 ^Test passed && execute if block 1027 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
 cmd gamerule minecraft:random_tick_speed 4096
-await-cmd 20 ^Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}},limit=1]
+await-cmd 20 ^Test passed. Count: 2$ && execute if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}}]
 cmd gamerule minecraft:random_tick_speed 0
 await-cmd 5 ^Test passed && execute if block 1027 185 1025 minecraft:air
 await-cmd 5 ^Test passed && execute if block 1028 185 1025 alexsmobs:crocodile_egg[eggs=2,hatch=0]
-cmd scoreboard objectives add hatch_count dummy
-cmd execute store result score alive hatch_count if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}}]
-await-cmd 5 ^Test passed && execute if score alive hatch_count matches 2
 await-cmd 5 following entity data: -[0-9]+ && data get entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:crocodile"}}},limit=1] Age
 reject (?i)panic|panicked|\[bot\] error
 bot quit

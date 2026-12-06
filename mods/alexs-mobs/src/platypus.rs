@@ -293,9 +293,11 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     if s.sensing && hurt {
         s.clear_dig();
     }
+    let home = super::caiman::hatch_home(world, e);
+    let at_home = |q| super::caiman::inside_home(home, q);
     if s.egg {
         if now % 20 == 0
-            && let Some(site) = seek(p, 16, |q| air(world, q) && habitat(world, q))
+            && let Some(site) = seek(p, 16, |q| at_home(q) && air(world, q) && habitat(world, q))
         {
             if !wet && distance(v.position, center(site)) < 1.3_f64.powi(2) {
                 if let Ok(c) = content::require()
@@ -408,7 +410,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
         }
     } else if now % 20 == 0 {
         if !wet && s.enter(hurt) {
-            if let Some(q) = seek(p, 10, |q| water(world, q)) {
+            if let Some(q) = seek(p, 10, |q| at_home(q) && water(world, q)) {
                 ai.walk_to(e, center(q), 1.);
             }
         } else if wet && s.leave() {
@@ -640,71 +642,8 @@ fn death(world: World<'_>, e: Entity<'_>) {
         drop_item(world, v.position, FEDORA, 1);
     }
 }
-pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
-    if !habitat(world, p) || random(15) != 0 {
-        return;
-    }
-    let (Ok(c), Ok(m), Ok(es)) = (content::require(), mobs::require(), entities::require()) else {
-        return;
-    };
-    let Some(desc) = c.describe_state(state) else {
-        return;
-    };
-    let Some(props) = desc
-        .strip_prefix("alexsmobs:platypus_egg[")
-        .and_then(|s| s.strip_suffix(']'))
-    else {
-        return;
-    };
-    let get = |key: &str| {
-        props.split(',').find_map(|s| {
-            s.split_once('=')
-                .filter(|(k, _)| *k == key)
-                .and_then(|(_, v)| v.parse::<u32>().ok())
-        })
-    };
-    let (Some(eggs), Some(stage)) = (get("eggs"), get("hatch")) else {
-        return;
-    };
-    if stage < 2 {
-        if let Some(next) = c.state(&format!("{EGG}[eggs={eggs},hatch={}]", stage + 1))
-            && world.compare_state(p, state, next)
-        {
-            world.emit_game_event("minecraft:block_destroy", center(p), None);
-            sound(
-                world,
-                center(p),
-                "minecraft:block.turtle_egg.crack",
-                0.7,
-                1.,
-            );
-        }
-    } else if let Some(air) = c.state("minecraft:air")
-        && super::replace_block(world, p, state, air)
-    {
-        world.emit_game_event("minecraft:block_destroy", center(p), None);
-        super::caiman::egg_fragments(world, p, state, eggs);
-        sound(
-            world,
-            center(p),
-            "minecraft:block.turtle_egg.hatch",
-            0.7,
-            1.,
-        );
-        for j in 0..eggs {
-            if let Some(id) = m.spawn(
-                world,
-                KIND,
-                [
-                    p.x as f64 + 0.3 + j as f64 * 0.2,
-                    p.y as f64,
-                    p.z as f64 + 0.3,
-                ],
-            ) {
-                es.with_entity(world, id, |baby| m.set_age(baby, -24000));
-            }
-        }
-    }
+pub(super) fn hatch(world: World<'_>, pos: Pos, state: u32) {
+    super::caiman::hatch_reptile(world, pos, state, EGG, KIND, |_, _, _| {});
 }
 fn register_egg(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let c = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
