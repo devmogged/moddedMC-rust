@@ -246,10 +246,21 @@ public final class DisplayRigs {
     private static Map<Identifier, RigRenderer> load(
             ResourceManager resources, BakedModelCache models, BakedAnimationCache animations) {
         var loaded = new HashMap<Identifier, RigRenderer>();
+        var cloths = new HashMap<Identifier, ClothModels.Model>();
         var hidden = new HashSet<Identifier>();
         FILES.listMatchingResources(resources).forEach((file, resource) -> {
             try (var reader = resource.openAsReader()) {
-                var definition = Definition.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseReader(reader)).getOrThrow();
+                var json = JsonParser.parseReader(reader);
+                var definition = Definition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+                var cloth = json.getAsJsonObject().get("cloth");
+                if (cloth != null) {
+                    try {
+                        var model = ClothModels.parse(cloth);
+                        cloths.put(Identifier.fromNamespaceAndPath(file.getNamespace(), model.id()), model);
+                    } catch (RuntimeException error) {
+                        LOGGER.warn("Ignoring invalid cloth on rig {}: {}", file, error.getMessage());
+                    }
+                }
                 var clips = animations.cache().get(definition.animations());
                 if (!models.cache().containsKey(definition.geometry())
                         || clips == null || !clips.animations().containsKey(definition.clip())
@@ -269,6 +280,7 @@ public final class DisplayRigs {
                 LOGGER.warn("Ignoring invalid rig {}: {}", file, error.getMessage());
             }
         });
+        ClothModels.install(cloths);
         hiddenParts = Set.copyOf(hidden);
         return loaded;
     }

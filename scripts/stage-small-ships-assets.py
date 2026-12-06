@@ -1,6 +1,7 @@
 """Stage locally authorized Small Ships 2.0.2 client assets for pack-mod."""
 
 import argparse
+from hashlib import file_digest
 import importlib.util
 import json
 import os
@@ -13,6 +14,10 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 PREFIX = "assets/smallships/"
 MAX_ASSET = 8 * 1024 * 1024
+RELEASE_SHA512 = (
+    "d23753dee182bbf191c6267cff8b96d5136839d2a40dcd2903bf7ddfd0b4c98edd8c1"
+    "23fa56810681e3c8b49c868ce1f1ce21185d27376605a452cc27a81cfbf"
+)
 EVENTS = {
     event: tuple(f"entity/ship/{event}_{i}" for i in range(1, 6))
     for event in ("cannon_shot", "ship_hit", "sail_hit", "soft_hit")
@@ -62,6 +67,9 @@ def stage_item_art(source, files):
 def stage(jar: Path, output: Path, item_art=False, rigs_source=None):
     if jar.resolve() == output.resolve():
         raise ValueError("Output must differ from source JAR")
+    with jar.open("rb") as stream:
+        if file_digest(stream, "sha512").hexdigest() != RELEASE_SHA512:
+            raise ValueError("Expected the exact Modrinth Small Ships release EVC4lV4p")
     with ZipFile(jar) as source:
         metadata = json.loads(read(source, "fabric.mod.json"))
         if (metadata.get("id"), metadata.get("version")) != ("smallships", "2.0.2"):

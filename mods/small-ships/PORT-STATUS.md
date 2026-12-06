@@ -4,8 +4,8 @@ Issue: https://github.com/devmogged/moddedMC-rust/issues/198
 
 Behavior reference: Modrinth release EVC4lV4p; upstream 1.20.1 branch
 commit 628cb82ee0273a902409b80054d02392529272b1 (version 2.0.2).
-The release is ARR. This implementation contains independent Rust logic and
-uses stock Minecraft item models and block displays, not upstream code or assets.
+The release is ARR. The Rust port can use stock Minecraft displays or load the
+authorized release artwork at pack time from local inputs.
 
 ## Current parity checklist
 
@@ -65,7 +65,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
   once per tick through normal damage and leaves a saved 15-second fire timer.
   Rain exposure at the carrier clears the remaining fire timer through the
-  native biome and shelter checks. Locked or towed water drift remains open.
+  native biome and shelter checks. A locked or towed hull receives passive
+  current before the boat drag and can slide with the flow. Live water drift
+  checks for those two states remain.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
@@ -147,7 +149,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   dockyard installation use it. A previously fitted shield remains removable
   if its tag membership changes. Stock item displays attach the exact saved
   shields to their Drakkar anchors and the saved sail banner to deployed canvas.
-  Optional rig-specific layers, cloth animation and real-client checks remain.
+  The companion also renders their vanilla banner patterns on segmented mast
+  cloth and reefed sail panels. Hull-specific release canvas placement and
+  real-client checks remain.
   Field fitting also permits unlocked wrecks as in Ship.java:1225-1238.
   The next actor tick compares the saved shield record and physical hand
   slot together through the actor transaction, rejecting a changed slot,
@@ -282,12 +286,15 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   The host sends the configured vanilla boat factor to the controlling
   companion, which scales the native oar acceleration. The short boat-identity
   lease expires after dismount or disabling slowdown. Real-client speed
-  measurements remain pending. The helm's action bar shows wind strength,
-  its compass source and its relation to the bow. Cannon aim takes priority.
+  measurements remain pending. The companion's mounted HUD shows wind
+  strength, compass direction and its relation to the bow. Cannon aim takes
+  priority. Older hosts use the action bar.
   Onboard companion clients receive directional wind streaks at the released
-  strength-dependent rate, speed, and spawn radius. Staff banner displays turn
-  with world wind. The pack uses an independently made streak sprite. Exact
-  segmented cloth motion and licensed hull and sail visuals still need checks.
+  strength-dependent rate, speed, and spawn radius. The pack uses an
+  independently made streak sprite. Staff flags bend with wind and rain, and
+  the sail overlay exposes one cloth row per reefing stage. The companion's
+  131 existing tests and two new cloth tests passed. Real-client presentation
+  and licensed hull and sail visuals still need checks.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
@@ -297,8 +304,17 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 1. Verify contextual terrain collision on slabs and in an existing overlap.
    Verify alternate dismount poses and locked or towed water drift.
 2. Exercise construction and multi-step fitting refunds across restart.
-   A crash between native hull
-   destruction and its durable yard marker still needs an atomic removal seam.
+   Wreck expiry, breaking up a wreck and creative hull discard now persist
+   removal intent. The host journals hull removal together with the matching
+   dockyard claim and exact held cargo and cannon outputs in a save-global
+   archive. Replaced staff banners use the same durable output archive.
+   Each output batch is published together with its retirement from the
+   archive. A rejected decision leaves the hull and its cargo available
+   for retry. Existing dockyard removal records still load. A focused fixture
+   covers an exact component-bearing hold larger than one native drop batch,
+   claim preservation, stale payload rejection and creative discard.
+   `tests/scenarios/w1-small-ships-wreck-crash.txt` adds the live rollback,
+   replay and double-restart checks. Its execution remains pending.
 3. Exercise Recruits captain route orders and broadside fire with both mods.
    Recruits needs its pending native mob transaction and replacement support
    before this runs on the same server.
@@ -307,16 +323,45 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    Use and Jump rebindings in the companion.
 4. Verify native mast and hull hit routing, wreck discard and shield return
    in a live world.
-5. Verify recipe unlocks and the published item and entity tags in the merged
-   datapack. Paid add-on hull construction has the earlier evidence below.
+5. Five item tag definitions match the pinned JAR after JSON decoding, and
+   both recipe unlocks match its triggers, requirements and rewards. The live
+   merged-datapack assertions are in `tests/scenarios/w1-small-ships-datapack.txt`.
+   Paid add-on hull construction has the earlier evidence below.
 6. Verify cabin and canvas presentation, stock boat slowdown, private wind
-   particles and fitting anchors. Exact release meshes and textures require
-   licensed assets. Segmented cloth remains open. The stock pack now sends the
-   same ship camera profile as the optional release rig, including the 5–20
+   particles and fitting anchors. The release pack uses the original hull and
+   sail textures and source geometry, including hull-specific patterned cloth.
+   The stock pack sends the same ship camera profile as the optional release rig, including the 5–20
    zoom range and helm-only perspective change. This needs a live client check.
 7. Rebuild the integrated pack, record artifact hashes, and run the relevant
    bot and Java scenarios against that pack. Earlier results below belong to
    their recorded artifacts.
+
+## Round 3 verification
+
+- The merged SDK passed 168 Rust unit tests and the lifetime compile-fail
+  doctest. Small Ships passed 186 unit tests with both optional asset features
+  enabled, including the 108-stack wreck recovery fixture. Both crates passed
+  strict Clippy on their test targets using the pinned compiler and cached
+  dependencies in separate output directories.
+- The companion suite passed 131 tests. Both new patterned cloth tests also
+  passed in a focused Gradle run. The synthetic rig converter's three tests,
+  the ABI index, the root formatting check and the scenario runner's
+  acknowledgement self-test passed.
+- The SHA-512 of the local JAR matched Modrinth EVC4lV4p. The optional asset
+  importer reads model source only from the corresponding release commit.
+  Round 3 used synthetic model data and stock banner textures. See the
+  release asset pack below for validation with the authorized original files.
+- A fresh integrated server and the new live wreck and datapack scenarios
+  remain unverified. The recorded prior runtime results apply to their own
+  artifacts. Recruits' mob-hand transaction has its own owner.
+
+In a Java 26.3 client, fit a multicolor staff banner and sail banner on each
+hull. Watch the staff flag in calm weather and rain, and reef the sail through
+all four stages. Check that the patterns stay linked across the strip seams
+and that each back face reads correctly. Aim a cannon from the helm and check
+that the cannon status replaces the wind HUD until aim ends. With an authorized
+rig pack, check hull and sail appearance for all seven hulls and compare the
+canvas, banner and shield positions with the source release.
 
 ## Follow-up build verification
 
@@ -811,34 +856,36 @@ referenced textures. The default build continues to register vanilla models;
 the feature requires the staged artwork (missing files otherwise use the host's
 placeholder).
 
-### Optional deployed ship rigs
+### Release asset pack
 
-With permission for the release geometry as well as textures, pass
-`--rigs-source cache/smallships-2.0.2-src` to the importer (source reference
-628cb82e). It converts the fourteen release Java hull/sail model builders to
-the existing companion GeckoLib format, including their nested pivots, rotations,
-mirroring, cube UV origins, render scale and per-hull render height. The five
-release cargo stages and five sail stages are generated from the source visibility
-conditions. The local generated pack also contains the eleven hull wood textures
-and all sixteen sail colors with their torn variants. None are committed.
-
-Enable the independent `original-rigs` feature and add the generated manifest
-to the server asset copies when packing:
+Run this using the authorized Fabric 1.20.1 JAR and source checkout in the
+repository's ignored cache. An isolated worktree finds the shared cache through
+Git. Use `-ReleaseJar` and `-ReleaseSource` for other local paths.
 
 ```powershell
-python scripts/stage-small-ships-assets.py cache/smallships-2.0.2-fabric-1.20.1.jar target/small-ships-client.zip --authorized --item-art --rigs-source cache/smallships-2.0.2-src
-scripts/pack-mod.ps1 -Crate small-ships -AssetPack target/small-ships-client.zip -Features original-assets,original-rigs -ServerAssetCopies @{'assets/smallships/sounds.json'='data/smallships/client_audio/sounds'; 'assets/smallships/moddedmc/small_ships_rigs.json'='data/smallships/client_rigs/manifest'}
+scripts/pack-small-ships-release.ps1
 ```
 
-The server drives two transient item displays from the loaded actor's position,
-yaw, wood, cargo fill and sail stage. Unload/removal deletes the displays; a
-failed spawn restores the stock hull path. Without the feature or manifest,
-the normal stock block displays remain active. The enabled rig pack requires
-the companion and GeckoLib for faithful rendering; without them the displays
-show their stock item models. The coordinator must inspect all hull families
-and stages in a real client, including UV orientation, hull alignment, stage
-switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
-animation, heraldry and HUD remain outstanding.
+The wrapper stages the pinned Modrinth JAR (EVC4lV4p) and the model builders
+from source commit `628cb82e`, then calls the normal packer with both asset
+features. The output is `target/mods/small-ships.mmc`. The importer uses the JAR
+bytes for 85 item models and their textures, 11 hull textures, 32 sail textures
+and 22 sounds. The release defines entity meshes in Java model builders. The
+importer converts the 14 hull and sail meshes to the companion's GeckoLib
+format and preserves their nested part poses, texture mapping, and cargo and
+sail stages. It also generates 14 cloth definitions for the staff and sail
+banners. The companion applies the patterns from the fitted banner item to the
+release's UV windows and picks the visible strips for the current reefing stage.
+
+The server drives transient displays from position, yaw, wood, cargo fill and
+sail state. Stock displays still work with the ordinary pack command. The release
+path requires the matching companion and GeckoLib. The staging check compared
+236 entries byte for byte to the release JAR and validated the references in all
+14 rigs and 14 cloth definitions. The [real-client smoke scenario](../../tests/client/small-ships-release-art.txt)
+covers the hull and fitted staff banner and awaits execution. Compare all
+seven hulls and sail stages in a stock
+26.3 client before recording visual parity. Rudder, cannon, paddle and wave
+animation remain open.
 
 The rig metadata publishes the mounted actor UUID and actual helm entity ID
 through the generic version 1 mounted-camera profile. The companion validates

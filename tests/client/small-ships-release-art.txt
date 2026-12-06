@@ -1,0 +1,23 @@
+# Pack the subject with scripts/pack-small-ships-release.ps1 and use the matching companion.
+seed 198
+area -10 148 -10 10 165 14
+properties gamemode=creative
+gamerules deterministic
+start
+cmd fill -10 149 -10 10 149 14 minecraft:stone
+cmd fill -10 150 -10 10 156 14 minecraft:air
+client join
+client wait_resource_pack
+cmd item replace entity TestClient hotbar.0 with smallships:oak_cog
+client assert_item_context {"slot":"hand","item":"smallships:oak_cog","context":"gui","expected":"smallships:oak_cog","different":"minecraft:oak_boat"}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":28.37}
+client-step 12 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:item_display,x=0.5,y=150,z=3.5,distance=..1,limit=1]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:red_banner[minecraft:banner_patterns=[{pattern:"minecraft:cross",color:"white"}]]
+client look_at {"pos":[0.5,150.6,3.5]}
+client-step 12 use {"ticks":1}
+client camera {"pos":[7.5,154,8.5],"yaw":132,"pitch":14}
+client screenshot {"name":"oak-cog-release-hull-and-staff-banner","pos":[0.5,152.5,3.5]}
+client assert_no_render_errors
+stop

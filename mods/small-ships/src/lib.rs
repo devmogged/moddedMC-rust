@@ -72,6 +72,9 @@ struct Interfaces {
     controls: native_entity::Controls,
     stacks: ItemStacks,
     block_outputs: moddedmc_api::block_output::BlockOutputs,
+    hull_discard: moddedmc_api::block_output::ArchiveDiscard,
+    hull_drops: moddedmc_api::block_output::ArchiveDrops,
+    actor_archive: moddedmc_api::native_entity::JournaledData,
     saved_data: moddedmc_api::saved_data::SavedData,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
@@ -247,6 +250,7 @@ impl Mod for SmallShips {
         actors.require_journaled_spawn()?;
         actors.require_seat_policies()?;
         actors.require_passenger_seats()?;
+        actors.require_persistent_dismount()?;
         let leashes = native_entity::require_leashes()?;
         leashes.require_fence_actions()?;
         leashes.require_shear()?;
@@ -268,6 +272,9 @@ impl Mod for SmallShips {
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             block_outputs: moddedmc_api::block_output::require()?,
+            hull_discard: moddedmc_api::block_output::require_archive_discard()?,
+            hull_drops: moddedmc_api::block_output::require_archive_drops()?,
+            actor_archive: actors.require_journaled_data()?,
             saved_data: moddedmc_api::saved_data::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
@@ -698,10 +705,12 @@ fn actor_event(event: Event<'_>) -> bool {
         return ground_cannon::event(api, event);
     }
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
-        if matches!(event.phase, Phase::Removed) {
+        let live = LIVE.lock().unwrap().remove(&id);
+        if matches!(event.phase, Phase::Removed)
+            && !live.as_ref().is_some_and(|live| live.discard_without_drops)
+        {
             let _ = dockyard::target_removed(event.world, actor.entity, actor.uuid);
         }
-        let live = LIVE.lock().unwrap().remove(&id);
         if let Some(mut live) = live {
             if should_drop_cargo(event.phase, live.discard_without_drops, || {
                 api.mobs
@@ -768,6 +777,10 @@ fn actor_event(event: Event<'_>) -> bool {
     else {
         return false;
     };
+    if matches!(event.phase, Phase::Tick) && ship.removal.is_some() {
+        damage::remove_hull(api, event.world, actor.entity, &ship);
+        return true;
+    }
     let Some(pr) = profile(ship.kind) else {
         return false;
     };
@@ -1285,7 +1298,15 @@ fn actor_event(event: Event<'_>) -> bool {
                             })
                         })
                     {
-                        player.action_bar(&wind.helm_message(ship.yaw));
+                        let text = wind.helm_message(ship.yaw);
+                        if !cannon_controls::PRESENTATION
+                            .get()
+                            .is_some_and(|presentation| {
+                                presentation.set_mount_hint(&player, id, 34, &text)
+                            })
+                        {
+                            player.action_bar(&text);
+                        }
                     }
                 });
             }
@@ -1334,21 +1355,32 @@ fn actor_event(event: Event<'_>) -> bool {
         }
         let mut live = LIVE.lock().unwrap();
         if let Some(live) = live.get_mut(&id) {
-            live.banner
-                .draw(api.item_displays, event.world, &ship, view.position);
-            live.sail_banner
-                .draw_sail(api.item_displays, event.world, &ship, view.position);
-            live.shield_visuals
-                .draw(api, event.world, actor.entity, &ship, view.position);
             let mount = visuals::Mount {
                 id,
                 uuid: actor.uuid,
                 helm,
             };
-            if live
+            let rig = live
                 .rig
-                .draw(event.world, mount, &ship, view.position, &live.cargo_fills)
-            {
+                .draw(event.world, mount, &ship, view.position, &live.cargo_fills);
+            let release = rig && visuals::release_cloth();
+            live.banner.draw(
+                api.item_displays,
+                event.world,
+                &ship,
+                view.position,
+                release,
+            );
+            live.sail_banner.draw_sail(
+                api.item_displays,
+                event.world,
+                &ship,
+                view.position,
+                release,
+            );
+            live.shield_visuals
+                .draw(api, event.world, actor.entity, &ship, view.position);
+            if rig {
                 for display in live.displays.iter_mut().filter_map(Option::take) {
                     api.displays.remove(event.world, display);
                 }

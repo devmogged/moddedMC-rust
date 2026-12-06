@@ -6,8 +6,11 @@ the literal builder subset used by the seven Small Ships 2.0.2 hull/sail models.
 import json
 import math
 import re
+import subprocess
 
 
+RELEASE_COMMIT = "628cb82ee0273a902409b80054d02392529272b1"
+RELEASE_PACKAGE = "common/src/main/java/com/talhanation/smallships"
 NUMBER = r"-?(?:\d+(?:\.\d*)?|\.\d+)[fF]?"
 PART = re.compile(
     r'PartDefinition\s+(\w+)\s*=\s*(\w+)\.addOrReplaceChild\("([^"]+)",'
@@ -143,18 +146,109 @@ def clips(source, geometry, sail):
     }}
 
 
+
+def cloth_model(source, identifier, height, sail):
+    """Read section poses and UV bounds from a release banner model builder."""
+    geometry = parse_model(source, identifier)["minecraft:geometry"][0]
+    labels = {match[1]: match[3] for match in PART.finditer(source)}
+    branches = {}
+    parts = []
+    groups = {}
+    for index, bone in enumerate(geometry["bones"]):
+        name = bone["name"]
+        parent = branches.get(bone.get("parent"))
+        pivot = bone["pivot"]
+        relative = [a - b for a, b in zip(pivot, parent[1])] if parent else pivot
+        group = parent[2] if parent else name
+        branches[name] = (index, pivot, group)
+        part = {
+            "parent": parent[0] if parent else -1,
+            "offset": [relative[0], -relative[1], relative[2]],
+            "rotation": [math.radians(value) for value in bone["rotation"]],
+        }
+        parts.append(part)
+        boxes = bone.get("cubes", [])
+        label = re.fullmatch(r"segment_(\d+)", labels[name])
+        if not label:
+            if boxes:
+                raise ValueError(f"Unexpected banner cube in {identifier}: {name}")
+            continue
+        if len(boxes) != 1:
+            raise ValueError(f"Expected one strip cube in {identifier}: {name}")
+        box = boxes[0]
+        sx, sy, sz = box["size"]
+        flat_x = sx <= sz
+        x, y, z = [a - b for a, b in zip(box["origin"], pivot)]
+        width = sz if flat_x else sx
+        part["strip"] = {
+            "x_plane": flat_x,
+            "plane": x + sx / 2 if flat_x else z + sz / 2,
+            "left": z if flat_x else x,
+            "top": -y - sy,
+            "width": width,
+            "height": sy,
+        }
+        groups.setdefault(group, []).append((int(label[1]), index))
+
+    reefed_counts = {}
+    if sail:
+        for stages, expression in re.findall(r"case\s+([\d, ]+)\s*->\s*\{\s*return\s+([^;]+);", source):
+            visible = re.findall(r"segment\s*==\s*(\d+)", expression)
+            if expression != "false" and not re.fullmatch(r"segment\s*==\s*\d+(?:\s*\|\|\s*segment\s*==\s*\d+)*", expression):
+                raise ValueError(f"Unsupported banner stage in {identifier}: {expression}")
+            if [int(i) for i in visible] != list(range(len(visible))):
+                raise ValueError(f"Noncontiguous banner stage in {identifier}")
+            for stage in stages.split(","):
+                reefed_counts[int(stage)] = len(visible)
+        if set(reefed_counts) != {0, 1, 2, 3}:
+            raise ValueError(f"Incomplete banner visibility in {identifier}")
+
+    for group, strips in groups.items():
+        if not sail:
+            parts[branches[group][0]]["wind_pivot"] = True
+        u, v, row_height = 0, 0, 0
+        for rank, (_, index) in enumerate(sorted(strips)):
+            strip = parts[index]["strip"]
+            width, strip_height = strip["width"], strip["height"]
+            if u and u + width > 20.01:
+                u, v, row_height = 0, v + row_height, 0
+            strip["u"] = u / 20
+            strip["v"] = v / 40
+            strip["first_stage"] = next((stage for stage, count in sorted(reefed_counts.items())
+                                          if rank < count), 4) if sail else 0
+            if not sail:
+                parts[index]["bend_weight"] = 1 / len(strips)
+            u += width
+            row_height = max(row_height, strip_height)
+        if abs(v + row_height - 40) > 0.01 or u > 20.01:
+            raise ValueError(f"Invalid banner UV bounds in {identifier}: {group}")
+    if not groups:
+        raise ValueError(f"No banner strips in {identifier}")
+    return {"version": 1, "y_offset": height, "parts": parts}
+
+
+def release_source(checkout, path):
+    result = subprocess.run(
+        ["git", "-C", str(checkout), "show", f"{RELEASE_COMMIT}:{path}"],
+        capture_output=True, check=False,
+    )
+    if result.returncode:
+        raise ValueError(f"Missing {path} in the pinned Small Ships source commit {RELEASE_COMMIT}")
+    return result.stdout.decode("utf-8")
+
+
 def stage_rigs(source_root, jar, files, read, prefix, hulls, woods):
-    properties = (source_root / "gradle.properties").read_text(encoding="utf-8")
+    properties = release_source(source_root, "gradle.properties")
     if not re.search(r"(?m)^mod_version\s*=\s*2\.0\.2\s*$", properties):
         raise ValueError("Expected Small Ships 2.0.2 model sources")
-    model_dir = source_root / "common/src/main/java/com/talhanation/smallships/client/model"
     colors = "white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black".split()
     for hull in hulls:
         for sail in (False, True):
             part = "sail" if sail else "hull"
             identifier = f"rig_{hull}_{part}"
-            path = model_dir / ("sail" if sail else "") / (hull.capitalize() + ("Sail" if sail else "") + "Model.java")
-            source = path.read_text(encoding="utf-8")
+            directory = f"{RELEASE_PACKAGE}/client/model" + ("/sail" if sail else "")
+            model = hull.capitalize() + ("Sail" if sail else "") + "Model.java"
+            source = release_source(source_root, f"{directory}/{model}")
             geometry = parse_model(source, identifier)
             animations = clips(source, geometry, sail)
             textures = ({color: f"textures/entity/sail/{color}_sail.png" for color in colors}
@@ -168,17 +262,24 @@ def stage_rigs(source_root, jar, files, read, prefix, hulls, woods):
                     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
                         raise ValueError(f"Invalid texture: {asset}")
                     files[asset] = data
-            entity_source = (model_dir.parent.parent / "world/entity/ship" / (hull.capitalize() + "Entity.java")).read_text(encoding="utf-8")
+            entity_source = release_source(source_root, f"{RELEASE_PACKAGE}/world/entity/ship/{hull.capitalize()}Entity.java")
             height = re.search(r"float getRenderPoseHeight\(\)\s*\{\s*return\s+(" + NUMBER + r")\s*;", entity_source)
             if not height:
                 raise ValueError(f"Missing release render height: {hull}")
+            render_height = float(height[1].rstrip("fF"))
+            banner_part = "sail" if sail else "mast"
+            banner_source = release_source(
+                source_root, f"{RELEASE_PACKAGE}/client/model/sail/banner/{hull.capitalize()}{banner_part.capitalize()}BannerModel.java"
+            )
+            cloth = cloth_model(banner_source, identifier, render_height, sail)
+            cloth["id"] = f"{hull}_{banner_part}"
             descriptor = {
                 "geometry": "smallships:" + identifier, "animations": "smallships:" + identifier,
                 "texture": "smallships:" + textures["white" if sail else "oak"],
                 "textures": {name: "smallships:" + texture for name, texture in textures.items()},
                 "clip": "animation.smallships.stage_0", "scale": 1.3, "yaw_offset": -90,
-                "y_offset": float(height[1].rstrip("fF")),
-                "transition_ticks": 0, "mounted_inventory": not sail,
+                "y_offset": render_height,
+                "transition_ticks": 0, "mounted_inventory": not sail, "cloth": cloth,
             }
             for filename, data in [
                 (f"geckolib/models/{identifier}.geo.json", geometry),
@@ -186,4 +287,7 @@ def stage_rigs(source_root, jar, files, read, prefix, hulls, woods):
                 (f"moddedmc/rigs/{identifier}.json", descriptor),
             ]:
                 files[prefix + filename] = json.dumps(data, separators=(",", ":")).encode("utf-8")
-    files[prefix + "moddedmc/small_ships_rigs.json"] = json.dumps({"release": "2.0.2", "hulls": hulls}).encode("utf-8")
+    files[prefix + "moddedmc/small_ships_rigs.json"] = json.dumps({
+        "release": "2.0.2", "artifact": "EVC4lV4p", "source": RELEASE_COMMIT, "hulls": hulls,
+        "cloth": 1,
+    }).encode("utf-8")

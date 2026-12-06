@@ -1,10 +1,12 @@
 """Synthetic release fixtures; no original Small Ships assets are needed."""
+from hashlib import file_digest
 import importlib.util
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 spec = importlib.util.spec_from_file_location(
@@ -15,6 +17,12 @@ spec.loader.exec_module(stage)
 
 
 class StageTests(unittest.TestCase):
+    def stage_fixture(self, source, output, **options):
+        with source.open("rb") as stream:
+            digest = file_digest(stream, "sha512").hexdigest()
+        with patch.object(stage, "RELEASE_SHA512", digest):
+            stage.stage(source, output, **options)
+
     def fixture(self, path, *, missing=None, version="2.0.2", wrong_event=False,
                 item_art=False, bad_texture=False):
         events = {event: {"sounds": [{"name": "smallships:" + name, "stream": True}
@@ -47,7 +55,9 @@ class StageTests(unittest.TestCase):
             root = Path(directory)
             source, output = root / "source.jar", root / "pack.zip"
             self.fixture(source)
-            stage.stage(source, output)
+            with self.assertRaisesRegex(ValueError, "exact Modrinth"):
+                stage.stage(source, output)
+            self.stage_fixture(source, output)
             with ZipFile(output) as pack:
                 self.assertEqual(len(pack.namelist()), 24)
                 self.assertEqual(json.loads(pack.read(stage.PREFIX + "lang/en_us.json")),
@@ -63,7 +73,7 @@ class StageTests(unittest.TestCase):
                             {"version": "2.0.1"}, {"wrong_event": True}):
                 self.fixture(source, **options)
                 with self.assertRaises(ValueError):
-                    stage.stage(source, output)
+                    self.stage_fixture(source, output)
                 self.assertEqual(output.read_bytes(), b"previous")
 
     def test_optional_inventory_art_and_invalid_texture(self):
@@ -71,7 +81,7 @@ class StageTests(unittest.TestCase):
             root = Path(directory)
             source, output = root / "source.jar", root / "pack.zip"
             self.fixture(source, item_art=True)
-            stage.stage(source, output, item_art=True)
+            self.stage_fixture(source, output, item_art=True)
             with ZipFile(output) as pack:
                 self.assertEqual(len(stage.ITEMS), 85)
                 for item in stage.ITEMS:
@@ -80,7 +90,7 @@ class StageTests(unittest.TestCase):
             previous = output.read_bytes()
             self.fixture(source, item_art=True, bad_texture=True)
             with self.assertRaises(ValueError):
-                stage.stage(source, output, item_art=True)
+                self.stage_fixture(source, output, item_art=True)
             self.assertEqual(output.read_bytes(), previous)
 
 
