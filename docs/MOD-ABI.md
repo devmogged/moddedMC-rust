@@ -3524,7 +3524,7 @@ interface; a provider must publish the query/transfer callbacks.
 
 `moddedmc:archive_item_transfer` v5 appends `compare_levels(world, player, edit, levels)`.
 The archive edit supplies exact inventory preimages and may pin the selected hotbar slot.
-The host journals those preimages and the native spendable XP change together. The cost
+The host journals the inventory update and native spendable XP change as one player record. The cost
 is expressed in levels and preserves progress within the resulting level to the nearest
 representable point. Survival requires the full cost. Creative can spend down to zero.
 This variant accepts neither a staged use hand nor a cursor or dropped-item edit.

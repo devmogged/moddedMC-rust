@@ -795,7 +795,10 @@ fn transfer_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> boo
 
 fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool {
     match target {
-        Target::Player(id) | Target::PlayerExperience(id) | Target::PlayerArrival(id) => {
+        Target::Player(id)
+        | Target::PlayerExperience(id)
+        | Target::PlayerInventoryExperience(id)
+        | Target::PlayerArrival(id) => {
             !values.contains_key(&checkpoint_key(*id)) && transfer_available(values, target)
         }
         Target::Entity(id) | Target::Publication(id) => {
