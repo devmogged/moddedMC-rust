@@ -36,6 +36,16 @@ pub(super) fn freeze(mob: Entity<'_>, air: bool) {
     mob.reset_fall_distance();
 }
 
+pub(super) fn animation(s: &State) -> &'static str {
+    if s.skyfall_air {
+        "skyfall_air"
+    } else if s.skyfall_offset != 0 {
+        "skyfall_phase2"
+    } else {
+        "skyfall"
+    }
+}
+
 pub(super) fn begin(
     world: World<'_>,
     mob: Entity<'_>,
@@ -63,14 +73,14 @@ pub(super) fn begin(
         ai.stop(mob);
     }
     freeze(mob, s.skyfall_air);
-    let (cue, duration) = if s.skyfall_air {
-        ("skyfall_air", 300)
-    } else if s.skyfall_offset != 0 {
-        ("skyfall_phase2", 264)
-    } else {
-        ("skyfall", 280)
+    let clip = animation(s);
+    crate::multipart::trigger(world, mob, clip);
+    let duration = match clip {
+        "skyfall_air" => 300,
+        "skyfall_phase2" => 264,
+        _ => 280,
     };
-    tracked_sound(world, mob, view.position, cue, 1.0, 1.0, duration);
+    tracked_sound(world, mob, view.position, clip, 1.0, 1.0, duration);
 }
 
 pub(super) fn unlock(mob: Entity<'_>, s: &mut State) {
@@ -80,6 +90,11 @@ pub(super) fn unlock(mob: Entity<'_>, s: &mut State) {
         mobs.set_no_gravity(mob, false);
     }
     s.locked_until = now();
+}
+
+pub(super) fn interrupt(world: World<'_>, mob: Entity<'_>, s: &mut State) {
+    crate::multipart::stop(world, mob, animation(s));
+    unlock(mob, s);
 }
 
 pub(super) fn finish_ai(mob: Entity<'_>, s: &mut State) {

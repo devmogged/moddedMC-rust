@@ -5,3 +5,17 @@ Native port of [Alex's Caves 2.0.2](https://modrinth.com/version/lC8HHXOF), base
 Galena and Packed Galena are registered with their upstream loot, crafting, smelting, and blasting recipes. Galena construction includes bricks, slabs, stairs, and connecting pillars with crafting-table recipes. Galena Iron Ore drops raw iron or the ore itself with Silk Touch and cooks into iron ingots in both furnaces. Raw Neodymium crafts the Energized Galena variants, which emit light at level five, and combines with iron ingots to make Neodymium Ingots. Nine ingots of either color compress into a light-emitting storage block and unpack into nine matching ingots. The survival scenarios supply terrain and raw Neodymium until Magnetic Caves generation is ported.
 
 The packaged mod omits the original art. For local client testing, set `MODDEDMC_ASSET_JARS` to the path of your original `alexscaves-2.0.2.jar` before starting the server. Its SHA-256 is `131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0`.
+
+Worn armor uses 26.3 equipment textures. Stage them from the same local JAR and pass the generated ZIP when packaging a local copy.
+
+```powershell
+py -3 scripts/stage-alexscaves-equipment-assets.py $releaseJar cache/alexscaves-equipment.zip
+scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-equipment.zip
+```
+
+To include Pewen and Thornwood sign art and the connected fixture models, stage the 2.0.2 and Minecraft 26.3 client assets into a local ZIP. Pass the equipment ZIP as the base pack for a single package with both sets of assets.
+
+```powershell
+py -3 scripts/stage-alexscaves-fixture-assets.py $releaseJar $javaClientJar cache/alexscaves-fixtures.zip --base-pack cache/alexscaves-equipment.zip
+scripts/pack-mod.ps1 -Crate alexscaves -AssetPack cache/alexscaves-fixtures.zip
+```

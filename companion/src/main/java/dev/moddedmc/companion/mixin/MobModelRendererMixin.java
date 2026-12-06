@@ -87,5 +87,9 @@ abstract class MobModelRendererMixin {
                 : RenderTypes.outline(texture);
         int color = living.isInvisible && !living.isInvisibleToPlayer ? 0x26ffffff : -1;
         collector.submitModel(frame.definition().model(), frame, pose, replacement, light, overlay, color, null, outline);
+        if (!living.isInvisible && frame.overlay() != null) {
+            collector.submitModel(frame.definition().model(), frame, pose,
+                    RenderTypes.entityTranslucent(frame.overlay()), light, overlay, color, null, 0);
+        }
     }
 }

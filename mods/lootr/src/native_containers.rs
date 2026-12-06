@@ -561,7 +561,7 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
     let now = clock(world)?;
     let dimension = world.dimension_id()?;
     let (id, award, expires_at, statuses) = {
-        let _guard = LOCK.lock().ok()?;
+        let guard = LOCK.lock().ok()?;
         let mut store = ShardStore { runtime, world };
         shards::load_or_init(&mut store, index)?;
         let before = runtime.api.saved.read(&world, runtime.keys[index])?;
@@ -594,11 +594,40 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
             schedule.refresh_at = None;
         }
         let first = !shard.archive.has_owner_claim(&container, owner);
-        let id = shard
+        let mut table_failure = None;
+        let Some(id) = shard
             .archive
             .open_native(&native, owner, shards::MAX_ID, || {
-                cart_slots(runtime, world, &player, pos, &source)
-            })?;
+                let slots = roll_private_loot(
+                    runtime,
+                    world,
+                    &player,
+                    &source.table,
+                    source.seed,
+                    pos,
+                    SIZE,
+                )
+                .map_err(|failure| table_failure = Some(failure))
+                .ok()?;
+                slots
+                    .iter()
+                    .flatten()
+                    .all(|stack| {
+                        runtime
+                            .api
+                            .stacks
+                            .info(stack)
+                            .is_some_and(|info| info.count > 0 && info.count <= info.max_count)
+                    })
+                    .then_some(slots)
+            })
+        else {
+            drop(guard);
+            if let Some(failure) = table_failure {
+                report_loot_failure(&player, dimension, pos, &source.table, failure);
+            }
+            return None;
+        };
         shard.archive.mark_visual(&container, owner, true);
         schedule.begin(
             policy,

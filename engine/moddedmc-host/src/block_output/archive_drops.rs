@@ -30,12 +30,15 @@ pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
     spawn,
 };
 
-pub static TABLE_V2: abi::ArchiveDropsV2 = abi::ArchiveDropsV2 {
-    base: abi::ArchiveDropsV1 {
-        size: size_of::<abi::ArchiveDropsV2>(),
-        spawn,
+pub static TABLE_V2: abi::ArchiveDropsV2Actor = abi::ArchiveDropsV2Actor {
+    base: abi::ArchiveDropsV2 {
+        base: abi::ArchiveDropsV1 {
+            size: size_of::<abi::ArchiveDropsV2Actor>(),
+            spawn,
+        },
+        discard: crate::entities::discard_archive_drops,
     },
-    discard: crate::entities::discard_archive_drops,
+    discard_actor: crate::entities::discard_actor_drop,
 };
 
 pub static TABLE_V3: abi::ArchiveDropsV3 = abi::ArchiveDropsV3 {
@@ -297,7 +300,8 @@ fn commit(
     let mut transfer = transfer(archive, &plans)?;
     if let Some((edit, source)) = edit {
         transfer.edits.push(edit);
-        let mut storage = crate::entities::EntityDropStorage {
+        let mut storage = crate::entities::DeathDropStorage {
+            id: source.id,
             source,
             outputs: OutputAbsence {
                 server: &server,
@@ -479,12 +483,12 @@ mod tests {
             name: kind.into(),
             display_name: "Drop source".into(),
             entity: Some(kind.into()),
+            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::new(),
                 physical: Block::STONE.default_state,

@@ -182,6 +182,20 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    /// Check the active native catalog without rolling. Empty tables still exist.
+    /// None means an older host, invalid input, or an unavailable world.
+    pub fn table_exists(self, world: World<'_>, table: &str) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, table_exists))?;
+        // SAFETY: the appended field is present, and the world and ID are borrowed for the call.
+        match unsafe { ((&raw const (*api).table_exists).read())(world.raw(), table.into()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Snapshot of the current datapack loot table IDs.
     pub fn table_ids(self, world: World<'_>) -> Option<Vec<String>> {
         unsafe extern "C" fn id(ctx: *mut c_void, _: u64, value: abi::Str) {
@@ -524,9 +538,10 @@ fn pools_are_appended() {
         std::mem::offset_of!(abi::ContainerLootV1, register_weighted_entry),
         72
     );
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 80);
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, unlocks), 88);
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, first_stack), 96);
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 104);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_exists), 80);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 88);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, unlocks), 96);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, first_stack), 104);
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 112);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

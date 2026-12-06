@@ -35,6 +35,8 @@ pub struct Cart {
     pub revision: u64,
     #[serde(default)]
     pub custom_name: Option<String>,
+    #[serde(default)]
+    pub discard_without_drops: bool,
 }
 
 impl Cart {
@@ -53,6 +55,7 @@ impl Cart {
             horse_attached: false,
             revision: 0,
             custom_name: None,
+            discard_without_drops: false,
         };
         (owner != [0; 16] && yaw.is_finite()).then_some(cart)
     }
@@ -69,6 +72,7 @@ impl Cart {
             && self.steering.is_finite()
             && (-30.0..=30.0).contains(&self.steering)
             && (self.kind == CartKind::SmallHorse || !self.horse_attached)
+            && (!self.discard_without_drops || self.health == 0.0)
             && valid_custom_name(self.custom_name.as_deref())
     }
 
@@ -174,6 +178,16 @@ impl Cart {
         self.revision = self.revision.saturating_add(1);
         self.health == 0.0
     }
+
+    /// Keep creative removal pending across a rejected archive transaction or
+    /// restart, without converting it into a lethal inventory drop.
+    pub fn mark_creative_discard(&mut self) {
+        if self.health > 0.0 {
+            self.health = 0.0;
+            self.discard_without_drops = true;
+            self.revision = self.revision.saturating_add(1);
+        }
+    }
 }
 
 fn approach_zero(value: f32, step: f32) -> f32 {
@@ -270,7 +284,7 @@ impl Ammunition {
         }
     }
 
-    pub const fn fire_radius(self) -> u8 {
+    pub const fn fire_radius(self) -> u16 {
         if matches!(self, Self::FirePot) { 2 } else { 0 }
     }
 
@@ -704,12 +718,7 @@ impl Machine {
                             origin,
                             self.yaw,
                             self.pitch,
-                            f64::from(
-                                CATAPULT_MIN_SPEED as f32
-                                    + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED) as f32
-                                        * *range
-                                        * 0.01,
-                            ),
+                            catapult_speed(*range),
                         )
                     });
                 }
@@ -746,58 +755,6 @@ impl Machine {
             }
         }
         Vec::new()
-    }
-
-    /// Resolve a firing transition against the host's individual spawn results.
-    /// A cluster is one loaded item, so any accepted pellet spends the round.
-    pub fn emit_shots(
-        &mut self,
-        shots: Vec<Shot>,
-        spent_state_saved: bool,
-        mut spawn: impl FnMut(Shot) -> bool,
-    ) -> usize {
-        let Some(ammunition) = shots.first().map(|shot| shot.ammunition) else {
-            return 0;
-        };
-        let mut accepted = 0;
-        if spent_state_saved {
-            for shot in shots {
-                if spawn(shot) {
-                    accepted += 1;
-                }
-            }
-        }
-        if accepted == 0 {
-            // Restore a drawn, loaded round rather than replaying a spent
-            // firing animation or refunding an item into the player's inventory.
-            match &mut self.weapon {
-                Weapon::Catapult {
-                    phase,
-                    angle,
-                    ammunition: slot,
-                    loading_ticks,
-                    ..
-                } => {
-                    *phase = CatapultPhase::ProjectileLoaded;
-                    *angle = -0.65;
-                    *slot = Some(ammunition);
-                    *loading_ticks = 0;
-                }
-                Weapon::Ballista {
-                    phase,
-                    ammunition: slot,
-                    loading_ticks,
-                } => {
-                    *phase = BallistaPhase::ProjectileLoaded;
-                    *slot = Some(ammunition);
-                    *loading_ticks = 0;
-                }
-            }
-            self.cooldown = 0;
-            // Supersede the already published spent revision.
-            self.revision = self.revision.saturating_add(1);
-        }
-        accepted
     }
 
     pub fn set_aim(&mut self, yaw: f32, pitch: f32) -> bool {
@@ -962,6 +919,20 @@ pub struct EmbeddedBolt {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PendingIgnition {
+    pub block: [i32; 3],
+    pub explosion: [f64; 3],
+    pub next_column: u32,
+}
+
+impl PendingIgnition {
+    pub fn columns(radius: u16) -> u32 {
+        let side = 2 * u32::from(radius) + 1;
+        side * side
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Projectile {
     pub version: u32,
     pub ammunition: Ammunition,
@@ -983,13 +954,13 @@ pub struct Projectile {
     pub age: u16,
     pub damage: f32,
     pub blast_power: f32,
-    pub fire_radius: u8,
+    pub fire_radius: u16,
     #[serde(default)]
     configured_damage: Option<f32>,
     #[serde(default)]
     configured_blast: Option<f32>,
     #[serde(default)]
-    configured_fire_radius: Option<u8>,
+    configured_fire_radius: Option<u16>,
     pub hit_count: u8,
     #[serde(default)]
     pub hit_entities: Vec<[u8; 16]>,
@@ -997,6 +968,12 @@ pub struct Projectile {
     pub embedded: Option<EmbeddedBolt>,
     #[serde(default)]
     pub recovered: bool,
+    #[serde(default)]
+    bolt_spent: bool,
+    #[serde(default)]
+    pub drop_pending: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignition: Option<PendingIgnition>,
 }
 
 impl Projectile {
@@ -1060,8 +1037,19 @@ impl Projectile {
             hit_entities: Vec::new(),
             embedded: None,
             recovered: false,
+            bolt_spent: false,
+            drop_pending: false,
+            ignition: None,
         };
         projectile.validate().then_some(projectile)
+    }
+
+    pub fn set_summoned_arrow_damage(&mut self, damage: Option<f64>) {
+        if let Some(damage) = damage {
+            let damage = damage as f32;
+            self.damage = damage;
+            self.configured_damage = Some(damage);
+        }
     }
 
     /// Catapult projectile classes do not serialize their custom damage
@@ -1072,6 +1060,13 @@ impl Projectile {
             return true;
         }
         if self.ammunition == Ammunition::BallistaBolt {
+            if self.embedded.is_some() && !self.bolt_spent {
+                self.clear_bolt_piercing();
+                return true;
+            }
+            return false;
+        }
+        if self.ignition.is_some() {
             return false;
         }
         self.damage = config.damage(self.ammunition);
@@ -1128,6 +1123,25 @@ impl Projectile {
             && self.hit_count <= 64
             && self.hit_entities.len() <= 64
             && (!self.recovered || self.embedded.is_some())
+            && (!self.bolt_spent || self.ammunition == Ammunition::BallistaBolt)
+            && (!self.drop_pending
+                || (self.allows_pickup()
+                    && self.embedded.is_none()
+                    && !self.fresh_launch
+                    && self.velocity.iter().map(|v| v * v).sum::<f64>() < 1e-7))
+            && self.ignition.as_ref().is_none_or(|ignition| {
+                self.ammunition == Ammunition::FirePot
+                    && self.fire_radius > 8
+                    && ignition.next_column < PendingIgnition::columns(self.fire_radius)
+                    && ignition
+                        .block
+                        .iter()
+                        .all(|axis| axis.unsigned_abs() <= 30_000_000)
+                    && ignition
+                        .explosion
+                        .iter()
+                        .all(|axis| axis.abs() <= 30_000_000.0)
+            })
             && (self.ammunition != Ammunition::BallistaBolt
                 || (self.damage == base_damage && self.hit_count <= 2))
             && self.embedded.as_ref().is_none_or(|bolt| {
@@ -1224,6 +1238,7 @@ impl Projectile {
     }
 
     pub fn embed(&mut self, block: [i32; 3], impact: [f64; 3], direction: [f64; 3]) {
+        self.clear_bolt_piercing();
         self.position = impact;
         let speed = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
         if speed > 0.0 {
@@ -1235,6 +1250,12 @@ impl Projectile {
             impact,
             ticks: 0,
         });
+    }
+
+    fn clear_bolt_piercing(&mut self) {
+        self.bolt_spent = true;
+        self.hit_count = 0;
+        self.hit_entities.clear();
     }
 
     /// An embedded arrow expires after 1,200 ticks; the release also has a
@@ -1265,7 +1286,7 @@ impl Projectile {
         let base = (speed * f64::from(self.damage))
             .ceil()
             .clamp(0.0, f64::from(i32::MAX)) as i32;
-        if self.owner == [0; 16] {
+        if !self.bolt_pierces() {
             return base as f32;
         }
         let bonus = rand::random_range(0..base / 2 + 2);
@@ -1276,9 +1297,13 @@ impl Projectile {
         self.ammunition == Ammunition::BallistaBolt && self.owner != [0; 16]
     }
 
+    pub fn bolt_pierces(&self) -> bool {
+        self.ammunition == Ammunition::BallistaBolt && !self.bolt_spent && self.owner != [0; 16]
+    }
+
     pub fn entity_hit_limit(&self) -> u8 {
         if self.ammunition == Ammunition::BallistaBolt {
-            if self.owner == [0; 16] { 1 } else { 2 }
+            if self.bolt_pierces() { 2 } else { 1 }
         } else {
             64
         }
@@ -1348,15 +1373,25 @@ impl Projectile {
     }
 }
 
-fn make_shots(
-    ammunition: Ammunition,
-    owner: [u8; 16],
-    team_owner: [u8; 16],
-    origin: [f64; 3],
-    yaw: f32,
-    pitch: f32,
-    speed: f64,
-) -> Vec<Shot> {
+#[test]
+fn pending_ignition_keeps_its_radius_and_cursor_across_restore() {
+    let config = serde_json::from_str(r#"{"firePotRange":1453}"#).unwrap();
+    let mut projectile = Projectile::new_ownerless(Ammunition::FirePot, [0.0; 3], config).unwrap();
+    assert!(projectile.on_actor_loaded(config));
+    projectile.ignition = Some(PendingIgnition {
+        block: [10, 70, -17],
+        explosion: [9.75, 70.0, -16.5],
+        next_column: 4_000_000,
+    });
+    let mut restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
+    assert!(!restored.on_actor_loaded(Config::default()));
+    assert_eq!(restored.fire_radius, 1453);
+    assert_eq!(restored.ignition.as_ref().unwrap().next_column, 4_000_000);
+    restored.ignition.as_mut().unwrap().next_column = PendingIgnition::columns(1453);
+    assert!(!restored.validate());
+}
+
+fn aim_vector(ammunition: Ammunition, yaw: f32, pitch: f32) -> [f64; 3] {
     let yaw = f64::from(yaw).to_radians();
     let pitch = f64::from(pitch).to_radians();
     let vertical_offset = if ammunition == Ammunition::BallistaBolt {
@@ -1378,6 +1413,45 @@ fn make_shots(
             *component /= magnitude;
         }
     }
+    base
+}
+
+fn catapult_speed(range: f32) -> f64 {
+    f64::from(
+        CATAPULT_MIN_SPEED as f32 + (CATAPULT_MAX_SPEED - CATAPULT_MIN_SPEED) as f32 * range * 0.01,
+    )
+}
+
+impl Machine {
+    pub fn launch_height(&self) -> f64 {
+        match self.weapon {
+            Weapon::Catapult { .. } => 3.75,
+            Weapon::Ballista { .. } => 1.3,
+        }
+    }
+
+    pub fn aim_preview(&self) -> ([f64; 3], f64) {
+        let (ammo, speed, gravity) = match self.weapon {
+            Weapon::Catapult { range, .. } => (Ammunition::Cobble, catapult_speed(range), 0.06),
+            Weapon::Ballista { .. } => (Ammunition::BallistaBolt, BALLISTA_SPEED, 0.05),
+        };
+        (
+            aim_vector(ammo, self.yaw, self.pitch).map(|axis| axis * speed),
+            gravity,
+        )
+    }
+}
+
+fn make_shots(
+    ammunition: Ammunition,
+    owner: [u8; 16],
+    team_owner: [u8; 16],
+    origin: [f64; 3],
+    yaw: f32,
+    pitch: f32,
+    speed: f64,
+) -> Vec<Shot> {
+    let base = aim_vector(ammunition, yaw, pitch);
     let count = ammunition.pellets();
     (0..count)
         .map(|index| {
@@ -1458,6 +1532,9 @@ mod tests {
         assert!(restored.advance(false));
         assert!(restored.position[0] < bolt.position[0]);
         assert!(!restored.bounce([0.0; 3], [0.0001, 0.0, 0.0], 0.0));
+        restored.drop_pending = true;
+        let pending = Projectile::decode(&restored.encode().unwrap()).unwrap();
+        assert!(pending.drop_pending);
     }
 
     #[test]
@@ -1472,9 +1549,13 @@ mod tests {
             pellet_count: 1,
         })
         .unwrap();
+        assert!(bolt.bolt_pierces());
+        assert!(bolt.record_entity_contact([8; 16], Some(true)));
         bolt.embed([2, 0, 0], [2.0, 0.5, 0.5], [3.5, 0.0, 0.0]);
         assert_eq!(bolt.position, [1.95, 0.5, 0.5]);
         let mut restored = Projectile::decode(&bolt.encode().unwrap()).unwrap();
+        assert_eq!(restored.hit_count, 0);
+        assert!(restored.hit_entities.is_empty());
         assert!(restored.tick_embedded(true));
         assert_eq!(restored.position, bolt.position);
         let mut recovered = restored.clone();
@@ -1484,6 +1565,8 @@ mod tests {
         assert!(!recovered.tick_embedded(true));
         assert!(restored.tick_embedded(false));
         assert!(restored.embedded.is_none());
+        assert!(!restored.bolt_pierces());
+        assert_eq!(restored.entity_hit_limit(), 1);
         assert!((0.0..0.7).contains(&restored.velocity[0]));
         bolt.embedded.as_mut().unwrap().ticks = 1199;
         assert!(!bolt.tick_embedded(true));
@@ -1604,72 +1687,6 @@ mod tests {
                 .iter()
                 .all(|shot| shot.velocity.iter().all(|v| v.is_finite()))
         );
-    }
-
-    #[test]
-    fn rejected_launch_retains_round_and_partial_cluster_spends_it() {
-        for ammunition in [
-            Ammunition::BallistaBolt,
-            Ammunition::Cobble,
-            Ammunition::Cluster,
-            Ammunition::FirePot,
-            Ammunition::ExplosivePot,
-        ] {
-            let kind = if ammunition == Ammunition::BallistaBolt {
-                WeaponKind::Ballista
-            } else {
-                WeaponKind::Catapult
-            };
-            let mut machine = Machine::new(kind, OWNER, 0.0).unwrap();
-            assert!(machine.load_ammunition(ammunition));
-            let fire = |machine: &mut Machine| {
-                (0..7)
-                    .map(|_| machine.tick(true, [0.0, 3.75, 0.0], OWNER))
-                    .find(|shots| !shots.is_empty())
-                    .expect("loaded weapon fires")
-            };
-            let shots = fire(&mut machine);
-            let spent_revision = machine.revision;
-            let mut attempted = 0;
-            assert_eq!(
-                machine.emit_shots(shots, true, |_| {
-                    attempted += 1;
-                    false
-                }),
-                0
-            );
-            assert_eq!(attempted, ammunition.pellets());
-            assert!(machine.revision > spent_revision);
-            assert_eq!(machine.cooldown, 0);
-            assert!(!machine.ready_for_ammunition());
-            machine = Machine::decode(&machine.encode().unwrap()).unwrap();
-            assert!(!machine.load_ammunition(ammunition));
-            assert!(machine.tick(false, [0.0; 3], OWNER).is_empty());
-            let shots = fire(&mut machine);
-            assert_eq!(
-                machine.emit_shots(shots, false, |_| panic!("unpublished launch")),
-                0
-            );
-            assert_eq!(machine.cooldown, 0);
-            machine = Machine::decode(&machine.encode().unwrap()).unwrap();
-            let shots = fire(&mut machine);
-            let spent_revision = machine.revision;
-            attempted = 0;
-            assert_eq!(
-                machine.emit_shots(shots, true, |shot| {
-                    attempted += 1;
-                    assert_eq!(shot.ammunition, ammunition);
-                    usize::from(shot.pellet_index) + 1 == ammunition.pellets()
-                }),
-                1
-            );
-            assert_eq!(attempted, ammunition.pellets());
-            assert_eq!(machine.revision, spent_revision);
-            assert!(machine.cooldown > 0);
-            machine = Machine::decode(&machine.encode().unwrap()).unwrap();
-            assert!(!machine.load_ammunition(ammunition));
-            assert!(machine.tick(true, [0.0; 3], OWNER).is_empty());
-        }
     }
 
     #[test]
@@ -2375,6 +2392,31 @@ mod tests {
         assert_eq!(cart.health, 0.0);
         assert!(!cart.damage(1.0));
         assert_eq!(cart.revision, revision + 2);
+    }
+
+    #[test]
+    fn cart_creative_discard_preserves_no_drop_disposition_after_reload() {
+        let mut cart = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert!(!cart.damage(1.0));
+        cart.mark_creative_discard();
+        let restored: Cart = serde_json::from_slice(&serde_json::to_vec(&cart).unwrap()).unwrap();
+        assert!(restored.validate());
+        assert_eq!(restored.health, 0.0);
+        assert!(restored.discard_without_drops);
+        assert!(!cart.repair(1));
+
+        let mut lethal = Cart::new(CartKind::SmallHorse, OWNER, 0.0).unwrap();
+        assert!(lethal.damage(250.0));
+        lethal.mark_creative_discard();
+        assert!(!lethal.discard_without_drops);
+        let mut legacy = serde_json::to_value(&lethal).unwrap();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("discard_without_drops");
+        let legacy: Cart = serde_json::from_value(legacy).unwrap();
+        assert!(legacy.validate());
+        assert!(!legacy.discard_without_drops);
     }
 
     #[test]

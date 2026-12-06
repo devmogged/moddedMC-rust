@@ -305,11 +305,40 @@ pub(crate) fn manager_color(color: &str) -> Option<&'static str> {
         .map(|def| def.id)
 }
 
-pub(crate) fn manager_active(content: Content, current: u32, active: bool) -> Option<u32> {
+pub(crate) fn active_state(content: Content, current: u32, active: bool) -> Option<u32> {
     let descriptor = content.describe_state(current)?;
     let (id, direction) = descriptor.split_once('[')?;
     let (_, direction) = direction.split_once(",direction=")?;
     content.state(&format!("{id}[active={active},direction={direction}"))
+}
+
+pub(crate) fn portable_id(content: Content, state: u32) -> Option<&'static str> {
+    static STATES: std::sync::OnceLock<Vec<(u32, &'static str)>> = std::sync::OnceLock::new();
+    STATES
+        .get_or_init(|| {
+            BLOCKS
+                .iter()
+                .filter(|def| def.family == Family::Portable)
+                .flat_map(|def| {
+                    HORIZONTAL
+                        .into_iter()
+                        .chain(UP)
+                        .chain(DOWN)
+                        .flat_map(move |direction| {
+                            [false, true].into_iter().filter_map(move |active| {
+                                let state = content.state(&format!(
+                                    "{}[active={active},direction={direction}]",
+                                    def.id
+                                ))?;
+                                Some((state, def.id))
+                            })
+                        })
+                })
+                .collect()
+        })
+        .iter()
+        .find(|(candidate, _)| *candidate == state)
+        .map(|(_, id)| *id)
 }
 
 pub(crate) fn contains_state(content: Content, state: u32) -> bool {
@@ -392,7 +421,7 @@ pub(crate) fn register(
             &Block {
                 id: def.id,
                 display_name: def.name,
-                entity: if def.family == Family::Manager {
+                entity: if def.family != Family::Relay {
                     def.id
                 } else {
                     ""

@@ -163,9 +163,14 @@ pub(super) fn claim(
     }
     // PotLootrType.canRefresh/canDecay both return false.
     let first = !data.has_owner_claim(&chest.id, owner);
-    let id = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
-        match chest.table.as_deref() {
-            Some(table) if kind.brushable() => runtime
+    let table = chest.table.as_deref();
+    let mut table_failure = None;
+    let Some(id) = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
+        let Some(table) = table else {
+            return Some(vec![None]);
+        };
+        let slots = if kind.brushable() {
+            runtime
                 .api
                 .loot
                 .first_stack(
@@ -175,18 +180,27 @@ pub(super) fn claim(
                     loot_seed(chest.seed, runtime.randomise_seed),
                     pos,
                 )
-                .map(|first| vec![first]),
-            Some(table) => runtime.api.loot.generate(
-                world,
-                &player,
-                table,
-                loot_seed(chest.seed, runtime.randomise_seed),
-                pos,
-                1,
-            ),
-            None => Some(vec![None]),
+                .map(|first| vec![first])
+                .ok_or_else(|| {
+                    if runtime.api.loot.table_exists(world, table) == Some(false) {
+                        "could not resolve"
+                    } else {
+                        "could not resolve or generate"
+                    }
+                })
+        } else {
+            roll_private_loot(runtime, world, &player, table, chest.seed, pos, 1)
+        };
+        slots
+            .map_err(|failure| table_failure = Some((table, failure)))
+            .ok()
+    }) else {
+        drop(guard);
+        if let Some((table, failure)) = table_failure {
+            report_loot_failure(&player, dimension, pos, table, failure);
         }
-    })?;
+        return None;
+    };
     let record = data.get_mut(id, owner)?;
     if record.site.as_ref().is_some_and(|old| old != &site) {
         return None;

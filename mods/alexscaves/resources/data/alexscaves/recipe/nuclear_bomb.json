@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IFI",
+    "UBU",
+    "IFI"
+  ],
+  "key": {
+    "U": "alexscaves:uranium_rod",
+    "B": "#forge:storage_blocks/uranium",
+    "F": "alexscaves:fissile_core",
+    "I": "#forge:storage_blocks/iron"
+  },
+  "result": {
+    "count": 1,
+    "id": "alexscaves:nuclear_bomb"
+  }
+}

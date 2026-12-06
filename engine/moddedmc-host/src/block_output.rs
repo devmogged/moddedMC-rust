@@ -15,8 +15,8 @@ use pumpkin_core::{
     world::{BlockCellSnapshot, DURABLE_ENTITY_MARKER, World},
 };
 use pumpkin_data::{BlockStateId, entity::EntityType, item_stack::ItemStack};
-use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::math::vector3::Vector3;
+use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
+use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
 mod archive_drops;
@@ -28,15 +28,18 @@ pub use archive_drops::transfer as archive_drop_batch_transfer;
 pub use archive_drops::{CartSettlement, commit_cart as archive_cart_settlement};
 
 pub static TABLE: abi::BlockOutputV1PlayerBreak = abi::BlockOutputV1PlayerBreak {
-    base: abi::BlockOutputV1BreakDrops {
-        base: abi::BlockOutputV1Protected {
-            base: abi::BlockOutputV1 {
-                size: size_of::<abi::BlockOutputV1PlayerBreak>(),
-                item,
+    base: abi::BlockOutputV1ItemAt {
+        base: abi::BlockOutputV1BreakDrops {
+            base: abi::BlockOutputV1Protected {
+                base: abi::BlockOutputV1 {
+                    size: size_of::<abi::BlockOutputV1PlayerBreak>(),
+                    item,
+                },
+                protect: content::protect_cells,
             },
-            protect: content::protect_cells,
+            break_drops,
         },
-        break_drops,
+        item_at,
     },
     on_player_break: content::on_player_break_output,
     break_drops_archive,
@@ -166,6 +169,42 @@ unsafe extern "C" fn item(
     };
     // SAFETY: the optional archive descriptor is borrowed for this call.
     commit(world, cell, unsafe { archive.as_ref() }, &plans).is_some()
+}
+
+unsafe extern "C" fn item_at(
+    raw: WorldRef,
+    cell: *const abi::OutputCellEdit,
+    stack: Str,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+) -> bool {
+    // SAFETY: these handles and the cell edit are borrowed for the call.
+    let (Some(world), Some(cell)) = (unsafe { content::world(raw) }, unsafe { cell.as_ref() })
+    else {
+        return false;
+    };
+    let [x, y, z] = position.0;
+    if !position.0.iter().all(|axis| axis.abs() <= 30_000_000.0)
+        || !velocity.0.iter().all(|axis| axis.is_finite())
+        || cell.incarnation == 0
+        || cell.replacement.len == 0
+    {
+        return false;
+    }
+    let position = Vector3::new(x, y, z);
+    let block = BlockPos::floored_v(position);
+    if !world.is_in_build_limit(block) || world.get_block_state_if_loaded(&block).is_none() {
+        return false;
+    }
+    let Some(mut plans) =
+        ground_drop_plans_with(world, position, &[stack], crate::stacks::read_exact_stack)
+    else {
+        return false;
+    };
+    plans[0]
+        .record
+        .put_list("Motion", velocity.0.map(NbtTag::Double).to_vec());
+    commit(world, cell, None, &plans).is_some()
 }
 
 unsafe extern "C" fn break_drops(

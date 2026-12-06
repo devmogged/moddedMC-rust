@@ -1,5 +1,6 @@
 //! Feeding upgrades: persistent food filters, hunger policy and retry intervals.
 use super::*;
+use moddedmc_api::interaction::FoodArchiveResult;
 use moddedmc_api::stacks::{FoodInfo, StacksExtension};
 
 type Schedule = HashMap<(usize, u64, usize), u64>;
@@ -38,8 +39,7 @@ fn candidate(
     })
 }
 
-// A rejected native use may be followed by another food, but only once the
-// previous debit has been restored. None means persistence failed: stop.
+// Native rejection advances to the next food. A persistence failure stops the search.
 fn try_candidates(
     store: &mut Store,
     sources: &[u64],
@@ -185,14 +185,39 @@ fn feed(
                 )
             },
             |store, id, slot, _, remaining| {
+                let consumed =
+                    processing::with_amount(store.bags.get(&id)?.items[slot].as_deref()?, 1)?;
+                if let Ok(archive) = interaction::require_food_archive() {
+                    let key = *KEY.get()?;
+                    let expected = host.saved.read(&world, key)?;
+                    let original = store.bags.get(&id)?.items.clone();
+                    let revision = store.food_revision;
+                    let next_revision = revision.checked_add(1)?;
+                    let result = archive.finish(world, entity, &consumed, key, &expected, |rest| {
+                        let bag = store.bags.get_mut(&id)?;
+                        bag.items[slot].clone_from(&remaining);
+                        let give = !rest.is_empty() && !insert_remainder(bag, rest, host.stacks);
+                        store.food_revision = next_revision;
+                        Some((store.encode()?, give))
+                    });
+                    if result == FoodArchiveResult::Applied {
+                        return Some(true);
+                    }
+                    store.bags.get_mut(&id)?.items = original;
+                    store.food_revision = revision;
+                    match result {
+                        FoodArchiveResult::Rejected => return Some(false),
+                        FoodArchiveResult::SaveFailed => return None,
+                        FoodArchiveResult::Unsupported => (),
+                        FoodArchiveResult::Applied => return Some(true),
+                    }
+                }
                 let stack = &mut store.bags.get_mut(&id)?.items[slot];
-                let consumed = processing::with_amount(stack.as_deref()?, 1)?;
                 let original = std::mem::replace(stack, remaining);
-                // shortcut: needs host food compare-and-commit transaction for crash
-                // atomicity. Commit the debit first; never grant food on a failed write.
-                // Native rejection restores the exact stack while the store is locked.
+                // Native effects outside the food checkpoint still use the
+                // legacy path, which commits the exact debit before use.
                 if !write(world, store) {
-                    store.bags.get_mut(&id).unwrap().items[slot] = original;
+                    store.bags.get_mut(&id)?.items[slot] = original;
                     return None;
                 }
                 if let Some(remainder) = finish.finish(entity, &consumed) {
@@ -201,7 +226,7 @@ fn feed(
                     }
                     return Some(true);
                 }
-                store.bags.get_mut(&id).unwrap().items[slot] = original;
+                store.bags.get_mut(&id)?.items[slot] = original;
                 if !write(world, store) {
                     moddedmc_api::error("Feeding upgrade could not restore rejected food debit");
                     return None;
@@ -215,6 +240,26 @@ fn feed(
     player_upgrades::feeding_cooldown(consumed, after) == 10
 }
 
+fn insert_remainder(
+    bag: &mut Bag,
+    remainder: &[u8],
+    stacks: moddedmc_api::stacks::ItemStacks,
+) -> bool {
+    if bag.infinity() != 0 {
+        return false;
+    }
+    let mut items = bag.items.clone();
+    if processing::insert(&mut items, remainder, |raw| {
+        stacks.info(raw).map(|info| info.max_count)
+    })
+    .is_none()
+    {
+        return false;
+    }
+    bag.items = items;
+    true
+}
+
 fn place_remainder(
     world: World<'_>,
     entity: Entity<'_>,
@@ -223,14 +268,9 @@ fn place_remainder(
     remainder: &[u8],
     stacks: moddedmc_api::stacks::ItemStacks,
 ) {
-    if let Some(bag) = store.bags.get_mut(&id).filter(|bag| bag.infinity() == 0) {
-        let mut next = bag.items.clone();
-        if processing::insert(&mut next, remainder, |raw| {
-            stacks.info(raw).map(|info| info.max_count)
-        })
-        .is_some()
-        {
-            let previous = std::mem::replace(&mut bag.items, next);
+    if let Some(bag) = store.bags.get_mut(&id) {
+        let previous = bag.items.clone();
+        if insert_remainder(bag, remainder, stacks) {
             if write(world, store) {
                 return;
             }

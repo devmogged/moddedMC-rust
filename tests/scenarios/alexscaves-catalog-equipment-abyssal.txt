@@ -1,0 +1,34 @@
+# Place an elbow above the waterline and grow a sponge stack in source water.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:tube_worm
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1025 107 1027 minecraft:stone
+cmd setblock 1024 105 1026 minecraft:water
+cmd setblock 1024 106 1026 minecraft:water
+botstart diver
+await 30 \[bot\] joined as diver
+bot physics manual
+cmd tp diver 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival diver
+cmd item replace entity diver hotbar.0 with alexscaves:ping_pong_sponge 2
+cmd item replace entity diver hotbar.1 with alexscaves:tube_worm
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:ping_pong_sponge[top=true]
+bot use 1024 105 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:ping_pong_sponge[top=false] if block 1024 106 1026 alexscaves:ping_pong_sponge[top=true]
+bot hotbar 1
+bot use 1025 107 1027 north
+await-cmd 10 Test passed && execute if block 1025 107 1026 alexscaves:tube_worm[facing=south,type=elbow,waterlogged=false]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:ping_pong_sponge[top=false] if block 1024 106 1026 alexscaves:ping_pong_sponge[top=true] if block 1025 107 1026 alexscaves:tube_worm[facing=south,type=elbow,waterlogged=false]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

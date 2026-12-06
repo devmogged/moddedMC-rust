@@ -1103,6 +1103,18 @@ fn placed_refill_in_range(body: &moddedmc_api::abi::EntityBody, block: [i32; 3])
     })
 }
 
+fn placed_primary_tier(store: &Store, root: u64) -> Option<u8> {
+    let (carrier, tier) = single_bag(&store.placed.get(&root)?.stack)?;
+    (carrier == root
+        && store.canonical(root) == root
+        && !store.nested(root)
+        && store
+            .bags
+            .get(&root)
+            .is_some_and(|bag| bag.valid() && bag.tier == tier))
+    .then_some(tier)
+}
+
 fn placed_refill_candidates(
     store: &Store,
     root: u64,
@@ -1110,15 +1122,8 @@ fn placed_refill_candidates(
     active: &[u64],
     foreign_clear: impl Fn(u64) -> bool,
 ) -> Option<Vec<u64>> {
-    let (carrier, tier) = single_bag(&store.placed.get(&root)?.stack)?;
-    if carrier != root
-        || store.canonical(root) != root
-        || store.nested(root)
-        || !store
-            .bags
-            .get(&root)
-            .is_some_and(|bag| bag.valid() && bag.tier == tier)
-        || active.iter().any(|id| store.canonical(*id) == root)
+    placed_primary_tier(store, root)?;
+    if active.iter().any(|id| store.canonical(*id) == root)
         || snapshot
             .slots
             .iter()
@@ -1370,10 +1375,7 @@ fn placed_magnet_members(
     root: u64,
 ) -> Option<(Vec<u64>, Pos, content::EntitySnapshot)> {
     let placement = store.placed.get(&root)?;
-    let (_, tier) = single_bag(&placement.stack)?;
-    if store.group_view(root, tier).is_some() {
-        return None;
-    }
+    let tier = placed_primary_tier(store, root)?;
     let cell =
         placed_transfer::live_carrier_snapshot(world, store, root, tier, placement.position)?;
     if !no_foreign_carrier(world, None, root) {
@@ -1381,7 +1383,9 @@ fn placed_magnet_members(
     }
     let mut members = inception::members(store, root);
     let views = ACTIVE.lock().ok()?;
-    if members.iter().any(|id| views.contains_key(id)) {
+    if views.keys().any(|id| store.canonical(*id) == root)
+        || members.iter().any(|id| views.contains_key(id))
+    {
         return None;
     }
     drop(views);
@@ -2660,7 +2664,7 @@ mod tests {
     }
 
     #[test]
-    fn linked_refill_only_runs_at_the_primary_carrier() {
+    fn placed_automation_and_refill_use_only_the_linked_primary_carrier() {
         let mut store = Store::default();
         let primary = store.reserve(0).unwrap();
         let secondary = store.reserve(0).unwrap();
@@ -2715,6 +2719,8 @@ mod tests {
             );
         }
         let store = Store::decode(&store.encode().unwrap()).unwrap();
+        assert_eq!(placed_primary_tier(&store, primary), Some(0));
+        assert_eq!(placed_primary_tier(&store, secondary), None);
         assert_eq!(
             placed_refill_candidates(&store, primary, &inventory, &[], |_| true),
             Some(vec![primary])

@@ -1628,6 +1628,48 @@ fn uncertain(mut at: [f64; 3], radius: f64) -> [f64; 3] {
     at
 }
 
+fn estimate_scent(at: [f64; 3], uncertainty: f64, draws: [f64; 3]) -> [f64; 3] {
+    [
+        at[0] + (draws[0] * 2.0 - 1.0) * uncertainty,
+        at[1] + (draws[1] - 0.5) * (uncertainty * 0.35).min(1.5),
+        at[2] + (draws[2] * 2.0 - 1.0) * uncertainty,
+    ]
+}
+
+fn scent_assessment_ticks(name: &str) -> Option<u64> {
+    match name {
+        "atroxiia" | "varasuchus" => Some(70),
+        "ignivorus" => Some(120),
+        "raevyx" => Some(129),
+        "volitans" => Some(90),
+        _ => None,
+    }
+}
+
+#[test]
+fn scent_is_limited_to_brains_with_the_released_sensor() {
+    assert_eq!(scent_assessment_ticks("atroxiia"), Some(70));
+    assert_eq!(scent_assessment_ticks("ignivorus"), Some(120));
+    assert_eq!(scent_assessment_ticks("raevyx"), Some(129));
+    assert_eq!(scent_assessment_ticks("varasuchus"), Some(70));
+    assert_eq!(scent_assessment_ticks("volitans"), Some(90));
+    for species in ["cindervane", "nulljaw", "stegonaut"] {
+        assert_eq!(scent_assessment_ticks(species), None);
+    }
+}
+
+#[test]
+fn scent_estimate_uses_independent_axes_and_caps_vertical_uncertainty() {
+    assert_eq!(
+        estimate_scent([1.0, 2.0, 3.0], 6.0, [0.0, 1.0, 1.0]),
+        [-5.0, 2.75, 9.0]
+    );
+    assert_eq!(
+        estimate_scent([1.0, 2.0, 3.0], 2.0, [0.5, 0.0, 0.5]),
+        [1.0, 1.65, 3.0]
+    );
+}
+
 // DragonHearingListener.java:213-221 leaves sufficiently precise sounds
 // at their actual position without consuming random numbers.
 fn heard_position(at: [f64; 3], confidence: f64) -> [f64; 3] {
@@ -2423,8 +2465,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             crate::senses::set_combat_target(ai_api, world, mob, Some(id));
         }
     }
+    let Some(assessment_ticks) = scent_assessment_ticks(name) else {
+        return;
+    };
     if ai_api.target(mob).is_some()
         || !can_investigate(mob)
+        || crate::breed::in_love(mob)
+        || crate::combat::active_attack(mob).is_some()
         || !memory(mob.id(), |m| m.track.is_none() && now >= m.scent_next)
     {
         return;
@@ -2436,11 +2483,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let horizontal = (18.0 + (body.max[0] - body.min[0]) * 2.0).clamp(20.0, 30.0);
     let vertical = (6.0 + (body.max[1] - body.min[1]) * 0.75).clamp(8.0, 14.0);
     let extent = [horizontal, vertical, horizontal];
+    let hungry = crate::config::gameplay("hungerDecayEnabled") && hunger::level(mob) <= 60;
+    let wild_aggression = aggressive(name, mob);
     let candidate = entities
         .entities_matching(
             world,
-            std::array::from_fn(|i| view.position[i] - extent[i]),
-            std::array::from_fn(|i| view.position[i] + extent[i]),
+            std::array::from_fn(|i| body.min[i] - extent[i]),
+            std::array::from_fn(|i| body.max[i] + extent[i]),
             mob.id(),
             0,
         )
@@ -2450,12 +2499,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 .with_entity(world, id, |e| {
                     let v = e.view()?;
                     let player = v.kind & ENTITY_PLAYER != 0;
-                    let prey = hunger::level(mob) <= 60 && hunt::prey_type(name, e.type_id());
+                    let prey = hungry && hunt::prey_type(name, e.type_id());
+                    let [dx, _, dz] = flight::offset(v.position, view.position);
                     let d = distance(view.position, v.position);
-                    (d <= horizontal
-                        && (prey || (player && aggressive(name, mob)))
+                    (dx.hypot(dz) <= horizontal
+                        && (prey || (player && wild_aggression))
                         && abilities::enemy(world, mob, e)
-                        && !recognizes(mob, e)
+                        && !ai_api.can_see(mob, e)
                         && mobs.uuid(e).is_some_and(|uuid| {
                             memory(mob.id(), |m| {
                                 m.familiarity
@@ -2471,21 +2521,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         .min_by(|a, b| a.2.total_cmp(&b.2));
     if let Some((uuid, at, d, hostile)) = candidate {
         let fraction = (d / horizontal).clamp(0.0, 1.0);
-        let assessment = if crate::swim_route::wet(world, view.position) {
-            0
-        } else {
-            match name {
-                "atroxiia" | "varasuchus" => 70,
-                "ignivorus" => 120,
-                "raevyx" => 129,
-                "volitans" => 90,
-                _ => 24 + ai::random(13),
-            }
-        };
+        let wet = mob.water_contact().map_or_else(
+            || crate::swim_route::wet(world, view.position),
+            |(body, eyes, _)| body || eyes,
+        );
+        let assessment = if wet { 0 } else { assessment_ticks };
         let assess_until = now + assessment;
         memory(mob.id(), |m| {
-            m.scent_next = assess_until + 240 + ai::random(161);
-            let at = uncertain(at, 1.5 + fraction * 4.5);
+            m.scent_next = now + 240 + ai::random(161);
+            let at = estimate_scent(
+                at,
+                1.5 + fraction * 4.5,
+                [(); 3].map(|()| random_fraction()),
+            );
             let confidence = 0.85 - fraction * 0.5;
             m.familiarity(Some(uuid), now, true, false);
             m.remember_attention(Sound::Scent, Some(uuid), at, confidence, false, now);
@@ -2504,10 +2552,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
 }
 
 pub(crate) fn assessment_clip(mob: Entity<'_>, name: &str) -> Option<&'static str> {
-    (matches!(
-        name,
-        "atroxiia" | "varasuchus" | "ignivorus" | "raevyx" | "volitans"
-    ) && free(mob)
+    (scent_assessment_ticks(name).is_some()
+        && free(mob)
         && MOB_AI.get().is_some_and(|ai| ai.target(mob).is_none())
         && memory(mob.id(), |m| {
             m.track.is_some_and(|t| tick_count() < t.assess_until)
@@ -2532,6 +2578,11 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         goal_phase::TICK => {
             if let Some(track) = track {
+                if now < track.assess_until {
+                    ai.look_at(mob, track.at);
+                    ai.stop(mob);
+                    return false;
+                }
                 if let Some(id) = track.source.and_then(|uuid| mobs.by_uuid(world, &uuid))
                     && entities
                         .with_entity(world, id, |e| {
@@ -2544,11 +2595,6 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         crate::senses::set_combat_target(ai, world, mob, Some(id));
                     }
                     memory(mob.id(), |m| m.track = None);
-                    return false;
-                }
-                if now < track.assess_until {
-                    ai.look_at(mob, track.at);
-                    ai.stop(mob);
                     return false;
                 }
                 let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
@@ -2788,55 +2834,83 @@ fn dangerous_fall(world: World<'_>, player: Entity<'_>) -> bool {
     {
         return false;
     }
-    let [x, y, z] = view.position;
-    // Scan the vertical landing column, including water which the block ray ignores.
-    for step in 1..=96 {
-        let cell = flight::cell([x, y - f64::from(step), z]);
-        let Some((block, _)) = world.raycast(
-            [x, y - f64::from(step - 1), z],
-            [x, y - f64::from(step), z],
-            Some(player.id()),
-        ) else {
-            return false;
-        };
-        // A collision in the preceding cell takes priority over fluid below it.
-        // In a waterlogged collider cell Java rejects rescue on water.
-        if block.is_none_or(|b| b.y <= cell.y) {
-            let Some(fluid) = world.fluid_id(cell) else {
-                return false;
-            };
-            if matches!(
-                fluid.as_str(),
-                "minecraft:water" | "minecraft:flowing_water"
-            ) {
-                return false;
-            }
-        }
-        if let Some(block) = block {
-            if matches!(
-                world.fluid_id(block).as_deref(),
-                Some("minecraft:water" | "minecraft:flowing_water")
-            ) {
-                return false;
-            }
+    let Some(&fluid_geometry) = crate::FLUID_GEOMETRY.get() else {
+        return false;
+    };
+    let from = view.position;
+    let [x, y, z] = from;
+    let to = [x, y - 96.0, z];
+    let Some((block, _)) = world.raycast(from, to, Some(player.id())) else {
+        return false;
+    };
+    let mut landing = match block {
+        Some(block) => {
             let Some(shapes) = world.collision_shape(block) else {
                 return false;
             };
-            let top = shapes
+            let [local_x, local_z] = [x - f64::from(block.x), z - f64::from(block.z)];
+            let base = f64::from(block.y);
+            let Some(top) = shapes
                 .iter()
                 .filter(|shape| {
-                    let local_x = x - f64::from(block.x);
-                    let local_z = z - f64::from(block.z);
                     (shape.min[0]..=shape.max[0]).contains(&local_x)
                         && (shape.min[2]..=shape.max[2]).contains(&local_z)
+                        && base + shape.min[1] <= y
                 })
-                .map(|shape| f64::from(block.y) + shape.max[1])
-                .filter(|top| *top <= y)
-                .max_by(f64::total_cmp);
-            return top.is_some_and(|top| y - top >= 20.0);
+                .map(|shape| (base + shape.max[1]).min(y))
+                .max_by(f64::total_cmp)
+            else {
+                return false;
+            };
+            let Some(fluid) = world.fluid_id(block) else {
+                return false;
+            };
+            Some((top, rescue_water(&fluid)))
+        }
+        None => None,
+    };
+    // A nearer fluid surface wins over the collider. A solid waterlogged
+    // hit still counts as water, even when its collider wins the ray.
+    let Some((min_y, max_y)) = moddedmc_api::worldgen_lookup::require()
+        .ok()
+        .and_then(|lookup| lookup.height_bounds(world))
+    else {
+        return false;
+    };
+    let bottom = block
+        .map_or(to[1].floor() as i32, |block| block.y)
+        .max(min_y);
+    let column = flight::cell(from);
+    for y in (bottom..=column.y.min(max_y - 1)).rev() {
+        let pos = moddedmc_api::Pos { y, ..column };
+        let Some(fluid) = world.fluid_id(pos) else {
+            return false;
+        };
+        if fluid != "minecraft:empty"
+            && let Some(hit) = fluid_geometry.clip(world, pos, from, to)
+            && landing.is_none_or(|(surface, _)| hit[1] >= surface)
+        {
+            landing = Some((hit[1], rescue_water(&fluid)));
+            break;
         }
     }
-    true
+    rescue_drop_allows(y, landing)
+}
+
+fn rescue_water(fluid: &str) -> bool {
+    matches!(fluid, "minecraft:water" | "minecraft:flowing_water")
+}
+
+fn rescue_drop_allows(start_y: f64, landing: Option<(f64, bool)>) -> bool {
+    landing.is_none_or(|(surface, water)| !water && start_y - surface >= 20.0)
+}
+
+#[test]
+fn rescue_requires_twenty_blocks_above_the_first_nonwater_hit() {
+    assert!(rescue_drop_allows(80.0, None));
+    assert!(rescue_drop_allows(80.0, Some((60.0, false))));
+    assert!(!rescue_drop_allows(80.0, Some((60.125, false))));
+    assert!(!rescue_drop_allows(80.0, Some((20.0, true))));
 }
 
 pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {

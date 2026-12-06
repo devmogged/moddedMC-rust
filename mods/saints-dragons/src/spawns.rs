@@ -109,7 +109,7 @@ pub const DRAGONS: &[&str] = &[
 ];
 
 /// `DragonSpawnRules`.
-const MIN_COMPETING_CREATURE_WEIGHT: i32 = 5;
+const MIN_COMPETING_CREATURE_WEIGHT: i64 = 5;
 const SAME_SPECIES_RADIUS: f64 = 96.0;
 const ANY_DRAGON_RADIUS: f64 = 160.0;
 const SAME_SPECIES_LIMIT: usize = 1;
@@ -153,7 +153,16 @@ fn check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     match spawn.kind {
         "saintsdragons:cindervane" => {
             spawn.biome != "minecraft:snowy_slopes"
-                && spawn.vanilla_weight >= MIN_COMPETING_CREATURE_WEIGHT
+                && (i64::from(spawn.vanilla_weight) >= MIN_COMPETING_CREATURE_WEIGHT
+                    || MOBS.get().is_some_and(|mobs| {
+                        mobs.spawn_pool_weight(
+                            world,
+                            spawn.position,
+                            SpawnCategory::Creature,
+                            "saintsdragons",
+                        )
+                        .is_some_and(|weight| weight >= MIN_COMPETING_CREATURE_WEIGHT)
+                    }))
                 && dry_ground(world, spawn.position)
                 && natural_density(world, spawn)
         }

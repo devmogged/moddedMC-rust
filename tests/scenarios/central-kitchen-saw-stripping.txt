@@ -1,0 +1,54 @@
+# The saw strips wood and bamboo, retaining their separate byproducts through a restart.
+# -Seed 1795489417605656088
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2864.5 301 2861.5
+await-cmd 30 Test passed && execute if loaded 2858 300 2858 if loaded 2872 308 2868
+cmd fill 2858 301 2858 2872 308 2868 minecraft:air
+cmd fill 2858 300 2858 2872 300 2868 minecraft:stone
+cmd setblock 2864 301 2862 create:creative_motor[facing=east]
+cmd setblock 2865 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2865 301 2861 create:depot
+cmd setblock 2867 301 2862 create:creative_motor[facing=east]
+cmd setblock 2868 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2868 301 2861 create:depot
+await-cmd 10 ^create:mechanical_saw.*Speed= && kinetics 2865 301 2862
+await-cmd 10 ^create:mechanical_saw.*Speed= && kinetics 2868 301 2862
+cmd kinetics 2864 301 2862 128
+cmd kinetics 2867 301 2862 128
+await-cmd 10 ^create:mechanical_saw.*Speed=128 && kinetics 2865 301 2862
+await-cmd 10 ^create:mechanical_saw.*Speed=128 && kinetics 2868 301 2862
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"minecraft:oak_log",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 2868.5 302.25 2862.5 {Item:{id:"minecraft:bamboo_block",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "minecraft:stripped_oak_log"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 15 block data: "minecraft:stripped_bamboo_block"$ && data get block 2868 301 2861 HeldItem.Item.id
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 block data: "minecraft:stripped_oak_log"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 8 block data: "minecraft:stripped_bamboo_block"$ && data get block 2868 301 2861 HeldItem.Item.id
+cmd tp tester 2866.5 301 2860.5
+await 10 \[bot\] teleported
+bot hotbar 0
+bot use 2865 301 2861 up
+await-cmd 8 Found 1 matching item && clear tester minecraft:stripped_oak_log 0
+bot hotbar 8
+wait 0.3
+bot use 2868 301 2861 up
+await-cmd 8 Found 1 matching item && clear tester minecraft:stripped_bamboo_block 0
+await-cmd 15 block data: "farmersdelight:tree_bark"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 15 block data: "farmersdelight:straw"$ && data get block 2868 301 2861 HeldItem.Item.id
+await-cmd 8 ^2865, 301, 2861 has the following block data: 1$ && data get block 2865 301 2861 HeldItem.Item.count
+await-cmd 8 ^2868, 301, 2861 has the following block data: 1$ && data get block 2868 301 2861 HeldItem.Item.count
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

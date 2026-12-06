@@ -8,6 +8,45 @@ use std::sync::OnceLock;
 #[derive(Clone, Copy)]
 pub struct BlockOutputs(InterfacePrefix<abi::BlockOutputV1PlayerBreak>);
 
+#[derive(Clone, Copy)]
+pub struct PositionedBlockOutput(&'static abi::BlockOutputV1ItemAt);
+
+pub fn require_positioned() -> Result<PositionedBlockOutput, InterfaceUnavailable> {
+    // SAFETY: this operation requires the complete appended chunk output interface.
+    unsafe { crate::require_interface(abi::BLOCK_OUTPUT, 1) }.map(PositionedBlockOutput)
+}
+
+impl PositionedBlockOutput {
+    /// Replace the exact cell and queue a persistent item with the supplied position and motion.
+    pub fn item(
+        self,
+        world: World<'_>,
+        edit: crate::player_transactions::BlockEntityEdit<'_>,
+        stack: &[u8],
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> bool {
+        let cell = abi::OutputCellEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement_state: edit.expected.state,
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: the world, descriptor and borrowed byte images are live for this call.
+        unsafe {
+            (self.0.item_at)(
+                world.raw(),
+                &raw const cell,
+                abi::Str::new(stack),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        }
+    }
+}
+
 pub fn require() -> Result<BlockOutputs, InterfaceUnavailable> {
     // SAFETY: the whole published v1 table is required.
     unsafe {
@@ -108,6 +147,36 @@ pub fn require_archive_drops() -> Result<ArchiveDrops, InterfaceUnavailable> {
 
 #[derive(Clone, Copy)]
 pub struct ArchiveDiscard(&'static abi::ArchiveDropsV2);
+
+#[derive(Clone, Copy)]
+pub struct ActorDiscardDrop(&'static abi::ArchiveDropsV2Actor);
+
+pub fn require_actor_discard_drop() -> Result<ActorDiscardDrop, InterfaceUnavailable> {
+    // SAFETY: require the complete append-only table with the actor drop operation.
+    unsafe { crate::require_interface(abi::ARCHIVE_DROPS, 2) }.map(ActorDiscardDrop)
+}
+
+impl ActorDiscardDrop {
+    /// During the serial world tick, remove the root actor with this exact
+    /// payload and publish the supplied saved stack from the same decision.
+    pub fn discard(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        expected: &[u8],
+        stack: &[u8],
+    ) -> bool {
+        // SAFETY: the handles and both byte slices are borrowed for the call.
+        unsafe {
+            (self.0.discard_actor)(
+                world.raw(),
+                actor.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(stack),
+            )
+        }
+    }
+}
 
 pub fn require_archive_discard() -> Result<ArchiveDiscard, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:archive_drops v2.

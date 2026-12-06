@@ -1,6 +1,11 @@
-# Seed 42. Stage the zero-frequency datapack (see compasses-fixtures.md).
+# Seed 42. Disable the staged override for the baseline search.
 # Check the existing item target, enable an override, and retry after restart.
 mods target\mods\compasses.mmc
+datapack tests/scenarios/compasses-fixtures/zero-frequency zero-frequency
+start
+cmd datapack disable "file/zero-frequency"
+await 5 Disabling data pack \[file/zero-frequency\]
+stop
 start
 botstart tester
 wait 3
@@ -43,7 +48,16 @@ wait 1
 expect \[bot\] expect inventory ok tracker 36 absent
 bot use-item main
 wait 1
-expect \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed
+expect \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed.*Radius: [0-9]+ blocks
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+bot hotbar 0
+bot expect tracker 36 absent
+bot use-item main
+await 10 \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed.*Radius: [0-9]+ blocks
 cmd gamemode creative tester
 cmd tp tester -1368 100 -1752
 wait 3

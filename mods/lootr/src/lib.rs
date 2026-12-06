@@ -1430,6 +1430,59 @@ fn chest_data(world: World<'_>, pos: moddedmc_api::Pos) -> Option<(ChestData, u6
     state::valid_id(&data.id).then_some((data, snapshot.incarnation))
 }
 
+// Resolve only when an actual first claim needs loot. A failed roll never
+// publishes an empty claim or hides a known missing table behind a generic error.
+fn roll_private_loot(
+    runtime: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    table: &str,
+    seed: i64,
+    pos: moddedmc_api::Pos,
+    size: usize,
+) -> Result<Vec<Option<Vec<u8>>>, &'static str> {
+    runtime
+        .api
+        .loot
+        .generate(
+            world,
+            player,
+            table,
+            loot_seed(seed, runtime.randomise_seed),
+            pos,
+            size,
+        )
+        .ok_or_else(|| {
+            if runtime.api.loot.table_exists(world, table) == Some(false) {
+                "could not resolve"
+            } else {
+                "could not resolve or generate"
+            }
+        })
+}
+
+fn report_loot_failure(
+    player: &Player<'_>,
+    dimension: &str,
+    pos: moddedmc_api::Pos,
+    table: &str,
+    failure: &str,
+) {
+    let name: String = table.chars().take(256).collect();
+    moddedmc_api::warn(&format!(
+        "Lootr {failure} loot table {name:?} in {dimension} at {}, {}, {}",
+        pos.x, pos.y, pos.z,
+    ));
+    if POLICY
+        .get()
+        .is_some_and(|policy| policy.report_unresolved_tables)
+    {
+        player.send_message(&format!(
+            "Lootr could not load loot from table {name:?}. Check the server log. No private inventory was claimed."
+        ));
+    }
+}
+
 fn loot_seed(stored: i64, randomise: bool) -> i64 {
     select_seed(stored, randomise, rand::random)
 }
@@ -1779,7 +1832,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             }
         }
         let data = &mut shard.archive;
-        let mut table_failure = false;
+        let mut table_failure = None;
         let first_open = !data.has_owner_claim(&chest.id, owner);
         let Some(id) = data.open_bounded(&chest.id, owner, SIZE, shards::MAX_ID, || {
             let slots = if chest.reference != 0 {
@@ -1787,16 +1840,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             } else {
                 match chest.table.as_deref() {
                     Some(table) => {
-                        let generated = runtime.api.loot.generate(
-                            world,
-                            &player,
-                            table,
-                            loot_seed(chest.seed, runtime.randomise_seed),
-                            pos,
-                            SIZE,
-                        );
-                        table_failure = generated.is_none();
-                        generated
+                        roll_private_loot(runtime, world, &player, table, chest.seed, pos, SIZE)
+                            .map_err(|failure| table_failure = Some(failure))
+                            .ok()
                     }
                     None => Some(vec![None; SIZE]),
                 }
@@ -1818,19 +1864,8 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
                 .then_some(slots)
         }) else {
             drop(guard);
-            if table_failure && let Some(table) = chest.table.as_deref() {
-                // The host returns one failure bit for missing tables and failed
-                // generation/encoding. Do not falsely assert that a table is absent.
-                let name: String = table.chars().take(256).collect();
-                moddedmc_api::warn(&format!(
-                    "Lootr could not resolve or generate loot table {name:?} in {dimension} at {}, {}, {}",
-                    pos.x, pos.y, pos.z,
-                ));
-                if policy.report_unresolved_tables {
-                    player.send_message(&format!(
-                        "Lootr could not load loot from table {name:?}. Check the server log. No private inventory was claimed."
-                    ));
-                }
+            if let (Some(failure), Some(table)) = (table_failure, chest.table.as_deref()) {
+                report_loot_failure(&player, dimension, pos, table, failure);
             }
             return failed("archive open / loot generation failed");
         };

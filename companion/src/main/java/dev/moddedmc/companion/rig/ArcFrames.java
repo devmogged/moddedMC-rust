@@ -68,11 +68,11 @@ public final class ArcFrames {
 
     record DecalWindow(float size, float alpha) {}
 
-    static DecalWindow decalWindow(float radius, int lifetime, float age) {
+    static DecalWindow decalWindow(float radius, int lifetime, float age, float growthStart, boolean quadraticFade) {
         if (lifetime < 1 || age >= lifetime) return null;
-        float size = Math.max(0.5f, radius) * (0.72f + (1 - 0.72f) * clamp(age / 5));
+        float size = Math.max(0.5f, radius) * (growthStart + (1 - growthStart) * clamp(age / 5));
         float progress = clamp(age / lifetime);
-        float alpha = progress < 0.82f ? 1 : clamp((1 - progress) / (1 - 0.82f));
+        float alpha = quadraticFade ? 1 - progress * progress : clamp((1 - progress) / (1 - 0.82f));
         return new DecalWindow(size, alpha);
     }
 
@@ -86,7 +86,10 @@ public final class ArcFrames {
         if (texture == null || !texture.getPath().startsWith("textures/") ||
                 !Float.isFinite(radius) || radius <= 0 || radius > 100 || !Float.isFinite(yaw) ||
                 !Float.isFinite(yOffset) || Math.abs(yOffset) > 0.1f || lifetime > 72000) return HIDDEN;
-        DecalWindow window = decalWindow(radius, lifetime, age);
+        float growthStart = decal.getFloatOr("growth_start", 0.72f);
+        if (!Float.isFinite(growthStart) || growthStart < 0 || growthStart > 1) return HIDDEN;
+        DecalWindow window = decalWindow(radius, lifetime, age, growthStart,
+                decal.getBooleanOr("quadratic_fade", false));
         if (window == null) return HIDDEN;
         float size = window.size();
         float alpha = window.alpha();

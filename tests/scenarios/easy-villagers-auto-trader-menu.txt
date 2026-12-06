@@ -1,0 +1,58 @@
+# Real managed menu: browse quotes, preserve their custody, and witness a live dropper feed.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1025
+cmd fill 1023 101 1023 1028 104 1028 minecraft:air
+cmd fill 1023 100 1023 1028 100 1028 minecraft:stone
+cmd setblock 1026 101 1025 easy_villagers:auto_trader
+cmd setblock 1025 101 1025 minecraft:dropper[facing=east]
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1027.5
+await 15 Teleported alice
+cmd summon minecraft:villager 1027.5 101 1026.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:2},Xp:10,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:3},uses:0,maxUses:12,xp:5},{buy:{id:"minecraft:diamond",count:4},buyB:{id:"minecraft:book",count:1},sell:{id:"minecraft:iron_ingot",count:2},uses:0,maxUses:12,xp:5}]}}
+await-cmd 10 following entity data: 10$ && data get entity @e[type=minecraft:villager,limit=1] Xp
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1027.5 101 1026.5 main
+bot input none
+wait 1
+bot use 1026 101 1025
+wait 1
+bot expect slot 36 minecraft:air 0
+cmd item replace entity alice hotbar.0 with minecraft:book
+await-cmd 10 Found 1 matching item && clear alice minecraft:book 0
+bot use 1026 101 1025
+wait 1
+bot expect slot 14 minecraft:emerald 4
+bot expect slot 15 minecraft:air 0
+bot expect slot 16 minecraft:bread 3
+bot inventory-click 17 left
+wait 1
+bot expect slot 14 minecraft:diamond 4
+bot expect slot 15 minecraft:book 1
+bot expect slot 16 minecraft:iron_ingot 2
+bot inventory-click 16 shift-left
+bot inventory-click 13 left
+wait 1
+bot expect slot 14 minecraft:emerald 4
+bot expect slot 16 minecraft:bread 3
+await-cmd 10 No items were found on player alice && clear alice minecraft:iron_ingot 0
+
+cmd item replace block 1025 101 1025 container.4 with minecraft:emerald
+cmd setblock 1024 101 1025 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute unless data block 1025 101 1025 Items[{Slot:4b}]
+wait 1
+bot expect slot 0 minecraft:emerald 1
+bot inventory-click 0 shift-left
+wait 1
+bot expect slot 0 minecraft:air 0
+await-cmd 10 Found 1 matching item && clear alice minecraft:emerald 0
+await-cmd 10 No items were found on player alice && clear alice minecraft:bread 0
+bot inventory-close
+bot quit
+stop

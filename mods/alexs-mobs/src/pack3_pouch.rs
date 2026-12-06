@@ -142,6 +142,7 @@ fn accessible(mob: Entity<'_>, player: Entity<'_>, uuid: [u8; 16], chest: bool) 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     inventory_menu::require_managed()?;
     inventory_menu::require_before_slots()?;
+    moddedmc_api::native_screen::require()?;
     entities::require()?.require_extension(EntitiesExtension::Player)?;
     entities::require()?.require_extension(EntitiesExtension::Carriers)?;
     Ok(())
@@ -278,6 +279,31 @@ pub(super) fn open(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) -> boo
         },
         || menu_slots(&load(mob, chest)?),
     );
+    if opened && let Ok(screens) = moddedmc_api::native_screen::require() {
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State};
+
+        let slots: Vec<_> = (0..size)
+            .map(|index| Slot {
+                index: index as u8,
+                role: Role::Storage,
+                x: 8 + (index % 9) as u16 * 18,
+                y: 24 + (index / 9) as u16 * 18,
+            })
+            .collect();
+        let inventory_y = 36 + size.div_ceil(9) as u16 * 18;
+        screens.show(
+            &player_ref,
+            *menu,
+            inventory(mob),
+            Layout {
+                width: 176,
+                height: inventory_y + 82,
+                inventory: [8, inventory_y, inventory_y + 58],
+                slots: &slots,
+            },
+            State::default(),
+        );
+    }
     if opened && !chest {
         for passenger in mobs.passengers(mob) {
             entities.with_entity(world, passenger, |rider| rider.stop_riding());

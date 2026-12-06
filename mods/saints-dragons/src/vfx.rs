@@ -354,7 +354,7 @@ pub fn fissure_decal(world: World<'_>, at: [f64; 3], yaw: f32, radius: f32, dura
         radius,
         duration,
         "saintsdragons:textures/particle/shared/ground/ground_crack_fissure.png",
-        0.0,
+        true,
     );
 }
 
@@ -366,7 +366,7 @@ pub fn ground_crack(world: World<'_>, at: [f64; 3], yaw: f32) {
         7.0,
         34,
         "saintsdragons:textures/particle/shared/ground/ground_crack.png",
-        0.005,
+        false,
     );
 }
 
@@ -442,7 +442,7 @@ fn ground_decal(
     radius: f32,
     duration: u32,
     texture: &str,
-    y_offset: f32,
+    fissure: bool,
 ) {
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
@@ -456,7 +456,15 @@ fn ground_decal(
                 ("yaw".to_owned(), Value::Float(yaw)),
                 ("radius".to_owned(), Value::Float(radius)),
                 ("lifetime".to_owned(), Value::Int(duration as i32)),
-                ("y_offset".to_owned(), Value::Float(y_offset)),
+                (
+                    "y_offset".to_owned(),
+                    Value::Float(if fissure { 0.0 } else { 0.005 }),
+                ),
+                (
+                    "growth_start".to_owned(),
+                    Value::Float(if fissure { 0.72 } else { 4.0 / 7.0 }),
+                ),
+                ("quadratic_fade".to_owned(), Value::Byte(i8::from(!fissure))),
             ])),
         )]),
     );
@@ -580,13 +588,13 @@ fn above(at: [f64; 3], height: f64) -> [f64; 3] {
     [at[0], at[1] + height, at[2]]
 }
 
-fn impact_visible(impact: [f64; 3], viewer: [f64; 3]) -> bool {
+fn impact_visible(impact: [f64; 3], viewer: [f64; 3], range: f64) -> bool {
     impact
         .into_iter()
         .zip(viewer)
         .map(|(a, b)| (a - b).powi(2))
         .sum::<f64>()
-        <= 256.0_f64.powi(2)
+        <= range * range
 }
 
 fn impact_ember_velocity(random: [f64; 3]) -> [f64; 3] {
@@ -606,17 +614,27 @@ struct ImpactEmbers {
     count: u32,
     height: f64,
     spread: [f64; 3],
+    forced: bool,
 }
 
 const FIREBALL_EMBERS: ImpactEmbers = ImpactEmbers {
     count: 24,
     height: 0.4,
     spread: [0.12, 0.08, 0.12],
+    forced: true,
 };
 const CRASH_EMBERS: ImpactEmbers = ImpactEmbers {
     count: 64,
     height: 0.8,
     spread: [1.5, 0.4, 1.5],
+    forced: true,
+};
+// IgnivorusMagmaPillarEntity.spawnImpactEffects uses normal particle range.
+const MAGMA_PILLAR_EMBERS: ImpactEmbers = ImpactEmbers {
+    count: 64,
+    height: 0.75,
+    spread: [0.35, 0.22, 0.35],
+    forced: false,
 };
 
 // IgnivorusFireballEntity.java:288-308,333-349 uses the same emitter.
@@ -628,12 +646,14 @@ fn ignivorus_embers(scale: f32) -> Option<ImpactEmbers> {
             count: 72,
             height: 0.9,
             spread: [0.3, 0.18, 0.3],
+            forced: true,
         })
     } else {
         Some(ImpactEmbers {
             count: 48,
             height: 0.6,
             spread: [0.18, 0.12, 0.18],
+            forced: true,
         })
     }
 }
@@ -643,6 +663,14 @@ impl ImpactEmbers {
         let origin = above(impact, self.height);
         std::array::from_fn(|i| origin[i] + self.spread[i] * gaussian[i])
     }
+
+    fn visible_to(self, impact: [f64; 3], viewer: [f64; 3]) -> bool {
+        if self.forced {
+            impact_visible(impact, viewer, 256.0)
+        } else {
+            impact_visible(above(impact, self.height), viewer, 32.0)
+        }
+    }
 }
 
 /// The release's impact emitter chooses its own outward/upward velocity for
@@ -651,6 +679,20 @@ fn impact_embers(world: World<'_>, at: [f64; 3], burst: ImpactEmbers) {
     let (Some(effects), Some(entities)) = (crate::EFFECTS.get(), crate::ENTITIES.get()) else {
         return;
     };
+    // Let the companion sample and render the released emitter from one burst packet.
+    if cfg!(feature = "original-assets")
+        && effects.custom_particles(
+            world,
+            "saintsdragons:cindervane_impact_emitter",
+            above(at, burst.height),
+            burst.spread,
+            0.0,
+            burst.count,
+            if burst.forced { 256.0 } else { 32.0 },
+        )
+    {
+        return;
+    }
     let viewers: Vec<_> = entities
         .players(world)
         .into_iter()
@@ -659,7 +701,7 @@ fn impact_embers(world: World<'_>, at: [f64; 3], burst: ImpactEmbers) {
                 .with_entity(world, *id, |player| {
                     player
                         .view()
-                        .is_some_and(|view| impact_visible(at, view.position))
+                        .is_some_and(|view| burst.visible_to(at, view.position))
                 })
                 .unwrap_or(false)
         })
@@ -673,8 +715,6 @@ fn impact_embers(world: World<'_>, at: [f64; 3], burst: ImpactEmbers) {
         let position = burst.position(at, std::array::from_fn(|_| gaussian()));
         let velocity = impact_ember_velocity(std::array::from_fn(|_| random()));
         for &viewer in &viewers {
-            // shortcut: use a vanilla ember sprite until the custom provider's
-            // friction, color and lifetime can be reproduced by the companion.
             effects.particles_with_options(
                 world,
                 "minecraft:small_flame",
@@ -885,6 +925,7 @@ pub(crate) fn magma_pillar_impact(world: World<'_>, at: [f64; 3], scale: f32) {
         0.5,
         (false, true),
     );
+    impact_embers(world, at, MAGMA_PILLAR_EMBERS);
 }
 
 pub fn ignivorus_impact(world: World<'_>, at: [f64; 3], scale: f32, source: i32) {
@@ -1185,8 +1226,22 @@ mod tests {
         assert!(velocity[0].abs() < 1e-9);
         assert!((velocity[1] - 0.171).abs() < 1e-9);
         assert!((velocity.into_iter().map(|v| v * v).sum::<f64>().sqrt() - 0.36).abs() < 1e-9);
-        assert!(impact_visible([0.0; 3], [0.0, 256.0, 0.0]));
-        assert!(!impact_visible([0.0; 3], [200.0, 200.0, 0.0]));
+        assert!(FIREBALL_EMBERS.visible_to([0.0; 3], [0.0, -256.0, 0.0]));
+        assert!(!FIREBALL_EMBERS.visible_to([0.0; 3], [200.0, 200.0, 0.0]));
+    }
+    #[test]
+    fn magma_pillar_embers_use_release_burst_and_normal_viewer_range() {
+        let burst = MAGMA_PILLAR_EMBERS;
+        let at = [10.0, 20.0, 30.0];
+        let center = burst.position(at, [0.0; 3]);
+        assert_eq!(burst.count, 64);
+        assert_eq!(center, [10.0, 20.75, 30.0]);
+        let point = burst.position(at, [-1.0, 2.0, 0.5]);
+        for (actual, expected) in point.into_iter().zip([9.65, 21.19, 30.175]) {
+            assert!((actual - expected).abs() < 1e-9);
+        }
+        assert!(burst.visible_to(at, [10.0, 20.75, 62.0]));
+        assert!(!burst.visible_to(at, [10.0, 20.75, 62.01]));
     }
     #[test]
     fn crash_impact_embers_use_release_count_height_and_spread() {

@@ -1,6 +1,5 @@
-# Explicit crash after a completed and saved recruit payment. Verifies the
-# purchased recruit does not duplicate on restart; a host journal is still
-# needed for the tighter unsaved transaction boundary.
+# Restart a purchased recruit, then force crashes immediately before and
+# after the journal decision that replaces its component-bearing armor.
 mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
@@ -41,7 +40,7 @@ await 15 Your 1 loaded recruits
 cmd save-all flush
 await 15 Saved the game
 crash
-start
+start-crash host_before_transfer_commit
 cmd forceload add 1020 1020 1032 1032
 botstart alice
 wait 3
@@ -57,7 +56,31 @@ await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\
 cmd item replace entity alice hotbar.0 with minecraft:diamond_chestplate
 wait 1
 bot use-entity villager 1025.5 101 1025.5 main
-await 15 Equipped minecraft:diamond_chestplate
+await-crash 20
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+bot expect slot 36 minecraft:diamond_chestplate 1
+await 10 \[bot\] did: expect slot 36 minecraft:diamond_chestplate 1
+cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:iron_chestplate"}]}]
+await 10 ^Test passed
+await-cmd 15 has the following entity data: .*\{base: 6d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
+bot hotbar 0
+bot use-entity villager 1025.5 101 1025.5 main
+await-crash 20
+expect injected process termination at host_after_transfer_commit
+start
+cmd forceload add 1020 1020 1032 1032
+botstart alice
+wait 3
+cmd tp alice 1024.5 101 1024.5
+wait 1
+cmd execute unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:diamond_chestplate"}]}]
+await 10 ^Test passed
 await-cmd 15 has the following entity data: 7$ && data get entity alice Inventory[{id:"minecraft:iron_chestplate"}].components."minecraft:damage"
 await-cmd 15 has the following entity data: .*\{base: 8d, id: "minecraft:armor"\} && data get entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit_shieldman"}}},limit=1] attributes
 cmd item replace entity alice hotbar.0 with minecraft:bell

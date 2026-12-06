@@ -3,6 +3,7 @@
 //! Restricted assets stay in the user's local original JAR, never in this library.
 
 use std::sync::OnceLock;
+mod ancient_guardian;
 mod annihilation_bottle;
 mod blocks;
 mod chorus_blade;
@@ -250,6 +251,7 @@ impl Mod for LegendaryMonsters {
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
+        ancient_guardian::require()?;
         Ok(())
     }
 

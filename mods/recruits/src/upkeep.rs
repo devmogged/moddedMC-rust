@@ -17,7 +17,7 @@ use crate::{
     units,
 };
 
-const FIRST: u64 = 1270;
+const FIRST: u64 = 1290;
 const COOLDOWN: u16 = 3000;
 const FORCED_FLAG: u16 = 1 << 15;
 static CONTAINERS: OnceLock<Containers> = OnceLock::new();
@@ -863,42 +863,57 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> b
             let _ = mob.stop_riding();
             return false;
         }
-        if let Some(uuid) = &upkeep.entity {
-            if let (Some(entities), Some(id)) = (ENTITIES.get(), mobile_id(world, uuid)) {
-                let _ = entities.with_entity(world, id, |entity| {
-                    visit(world, mob, state, &Source::Entity(entity));
-                });
-            }
-        } else if let Some(container) = CONTAINERS
-            .get()
-            .filter(|_| native_container(world, upkeep.position))
-            .and_then(|api| api.at(world, upkeep.position, NO_FACE))
-        {
-            visit(
-                world,
-                mob,
-                state,
-                &Source::Block(upkeep.position, container),
-            );
-        } else if let (Some(mobs), Some(owner)) = (MOBS.get(), state.owner) {
-            let mut next = state.clone();
-            let seed = moddedmc_api::tick_count() ^ u64::from(mob.id().unsigned_abs());
-            let replacement = replacement_container(world, upkeep.position, at, owner, seed);
-            if let Some(position) = replacement {
-                if let Some(upkeep) = &mut next.upkeep {
-                    upkeep.position = position;
-                }
-            } else {
-                next.upkeep = None;
-            }
-            if mobs.set_state(mob, &next.encode()) && replacement.is_none() {
-                notify_owner(world, mob, state.owner, "The upkeep container is missing");
-            }
-        }
+        crate::maintenance::enqueue(world, mob, state, false);
     } else if phase == goal_phase::START || moddedmc_api::tick_count().is_multiple_of(10) {
         let _ = api.walk_to(mob, target, 1.15);
     }
     false
+}
+
+pub(crate) fn complete_visit(world: World<'_>, mob: Entity<'_>) {
+    let Some(mut state) = ai::state(mob).filter(|state| needs_visit(world, mob, state)) else {
+        return;
+    };
+    let (Some(upkeep), Some(at)) = (&state.upkeep, mob.view().map(|view| view.position)) else {
+        return;
+    };
+    let radius = if upkeep.entity.is_some() { 50. } else { 9. };
+    if mob.vehicle().is_some()
+        || target_position(world, upkeep).is_none_or(|target| distance(at, target) > radius)
+    {
+        return;
+    }
+    if let Some(uuid) = &upkeep.entity {
+        if let (Some(entities), Some(id)) = (ENTITIES.get(), mobile_id(world, uuid)) {
+            let _ = entities.with_entity(world, id, |entity| {
+                visit(world, mob, &state, &Source::Entity(entity));
+            });
+        }
+    } else if let Some(container) = CONTAINERS
+        .get()
+        .filter(|_| native_container(world, upkeep.position))
+        .and_then(|api| api.at(world, upkeep.position, NO_FACE))
+    {
+        visit(
+            world,
+            mob,
+            &state,
+            &Source::Block(upkeep.position, container),
+        );
+    } else if let (Some(mobs), Some(owner)) = (MOBS.get(), state.owner) {
+        let seed = moddedmc_api::tick_count() ^ u64::from(mob.id().unsigned_abs());
+        let replacement = replacement_container(world, upkeep.position, at, owner, seed);
+        if let Some(position) = replacement {
+            if let Some(upkeep) = &mut state.upkeep {
+                upkeep.position = position;
+            }
+        } else {
+            state.upkeep = None;
+        }
+        if mobs.set_state(mob, &state.encode()) && replacement.is_none() {
+            notify_owner(world, mob, state.owner, "The upkeep container is missing");
+        }
+    }
 }
 
 #[cfg(test)]

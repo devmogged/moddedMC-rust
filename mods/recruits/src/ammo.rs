@@ -6,7 +6,7 @@ use moddedmc_api::{
     projectile_world::{self, ProjectileContext},
 };
 
-use crate::model::{Class, Recruit, item_id};
+use crate::model::{Class, Recruit, item_id, stack_count, with_stack_count};
 
 pub(crate) static PROJECTILES: OnceLock<ProjectileContext> = OnceLock::new();
 
@@ -41,12 +41,34 @@ pub(crate) fn accepts_special_arrow(class: Class, id: &str) -> bool {
         )
 }
 
-/// BowmanEntity.java:155-163, 216-224 passes getProjectile's actual stack to
-/// vanilla. NomadEntity.java:36 inherits this; CrossbowWeapon.java:58-60
-/// explicitly constructs a plain arrow, irrespective of held ammunition.
+pub(crate) fn can_reserve(class: Class, id: &str) -> bool {
+    matches!(class, Class::Bowman | Class::Nomad | Class::Crossbowman)
+        && ArrowKind::from_id(id).is_some()
+}
+
+fn reserve_slot(state: &Recruit) -> Option<usize> {
+    state.spare_equipment.iter().position(|stack| {
+        item_id(stack).is_some_and(|id| can_reserve(state.class, &id))
+            && stack_count(stack).is_some()
+    })
+}
+
+fn offhand_arrow(state: &Recruit) -> Option<(ArrowKind, &[u8])> {
+    if !matches!(state.class, Class::Bowman | Class::Nomad) {
+        return None;
+    }
+    let stack = state.equipment[1].as_deref()?;
+    Some((ArrowKind::from_id(item_id(stack)?.as_str())?, stack))
+}
+
+/// Bows use their held projectile before inventory; crossbows in the pinned
+/// release consume inventory ammunition but construct an ordinary arrow.
 pub(crate) fn selected(state: &Recruit) -> (ArrowKind, Option<&[u8]>) {
+    if let Some((kind, stack)) = offhand_arrow(state) {
+        return (kind, Some(stack));
+    }
     if matches!(state.class, Class::Bowman | Class::Nomad)
-        && let Some(stack) = state.equipment[1].as_deref()
+        && let Some(stack) = reserve_slot(state).and_then(|slot| state.spare_equipment.get(slot))
         && let Some(kind) = item_id(stack).as_deref().and_then(ArrowKind::from_id)
     {
         return (kind, Some(stack));
@@ -61,23 +83,36 @@ pub(crate) fn flame(state: &Recruit) -> bool {
         .is_some_and(|stack| crate::ranged::enchantment_level(stack, "minecraft:flame") > 0)
 }
 
-/// The draw gate and debit use the same ammunition selection.
 pub(crate) fn available(state: &Recruit, required: bool) -> bool {
-    !required || state.arrows > 0 || selected(state).1.is_some()
+    !required || state.arrows > 0 || offhand_arrow(state).is_some() || reserve_slot(state).is_some()
 }
 
-/// The port's offhand holds one arrow. Debit that slot before the plain
-/// reserve when ammunition is required, preserving the source Infinity rule.
 pub(crate) fn debit(state: &mut Recruit, required: bool, infinity: bool) -> Option<bool> {
     if !required {
         return Some(false);
     }
-    if selected(state).1.is_some() {
-        if infinity {
-            return Some(false);
+    if let Some((_, stack)) = offhand_arrow(state) {
+        if !infinity {
+            let count = stack_count(stack)?;
+            state.equipment[1] = if count == 1 {
+                None
+            } else {
+                Some(with_stack_count(stack, count - 1)?)
+            };
         }
-        state.equipment[1] = None;
-        return Some(true);
+        return Some(!infinity);
+    }
+    if let Some(slot) = reserve_slot(state) {
+        if !infinity {
+            let stack = &state.spare_equipment[slot];
+            let count = stack_count(stack)?;
+            if count == 1 {
+                state.spare_equipment.remove(slot);
+            } else {
+                state.spare_equipment[slot] = with_stack_count(stack, count - 1)?;
+            }
+        }
+        return Some(!infinity);
     }
     state.debit_arrow(required, infinity)
 }
@@ -85,6 +120,28 @@ pub(crate) fn debit(state: &mut Recruit, required: bool, infinity: bool) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserve_debits_one_arrow_without_losing_the_saved_stack() {
+        for class in [Class::Bowman, Class::Crossbowman] {
+            let mut recruit = Recruit::new(class, [0.; 3]);
+            recruit.arrows = 0;
+            let arrow = crate::model::stack("minecraft:spectral_arrow").unwrap();
+            assert!(recruit.stock_equipment(with_stack_count(&arrow, 3).unwrap()));
+            assert!(available(&recruit, true));
+            assert_eq!(
+                selected(&recruit).0,
+                if class == Class::Bowman {
+                    ArrowKind::Spectral
+                } else {
+                    ArrowKind::Plain
+                }
+            );
+            assert_eq!(debit(&mut recruit, true, false), Some(true));
+            let saved = Recruit::decode(&recruit.encode()).unwrap();
+            assert_eq!(stack_count(&saved.spare_equipment[0]), Some(2));
+        }
+    }
 
     #[test]
     fn flame_uses_selected_ammunition_before_consumption() {

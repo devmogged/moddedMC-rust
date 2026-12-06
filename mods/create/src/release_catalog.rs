@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use fastnbt::{Value, nbt};
 use moddedmc_api::{
-    RegistrationError, Registry, block_light,
-    content::{Block, BlockMaterial, Content, Placement, State},
+    InterfaceUnavailable, RegistrationError, Registry, block_light,
+    content::{Block, BlockMaterial, Content, Placement, State, placement},
     items::{self, Item},
 };
 
@@ -34,6 +34,14 @@ pub(super) enum PlacementKind {
     OppositeHorizontal,
     HorizontalWaterlogged,
     Rail,
+    CopycatPanel,
+    CopycatStep,
+    Girder,
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    placement::require()?;
+    Ok(())
 }
 
 pub(super) struct ReleasedItem {
@@ -79,10 +87,15 @@ pub(crate) fn register(
                 states: &states,
             },
             match block.placement {
-                PlacementKind::Default => None,
+                PlacementKind::Default | PlacementKind::CopycatStep => None,
                 _ => Some(crate::placed_state),
             },
         )?;
+        if matches!(block.placement, PlacementKind::CopycatStep) {
+            placement::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set(registry, block.id, place_copycat_step, |_| false, true)?;
+        }
         content.set_block_material(
             registry,
             block.id,
@@ -94,6 +107,12 @@ pub(crate) fn register(
         )?;
         if block.itemless {
             content.set_block_itemless(registry, block.id, None)?;
+        }
+        if matches!(block.id, "create:fake_track" | "create:minecart_anchor") {
+            for state in &states {
+                let selector = format!("{}[{}]", block.id, state.properties);
+                content.set_state_shapes(registry, &selector, &[], &[], None)?;
+            }
         }
     }
     block_light::require()
@@ -140,6 +159,16 @@ pub(crate) fn placed(args: &Placement<'_>) -> Option<u32> {
     let block = data::BLOCKS.iter().find(|block| block.id == id)?;
     let horizontal = nearest_looking_direction(args.yaw, 0.0);
     let waterlogged = || content.state("minecraft:water") == Some(read(args.world, args.position));
+    if matches!(block.placement, PlacementKind::Girder) {
+        let axis = face_axis(args.face);
+        let name = ["x", "y", "z"][usize::from(axis)];
+        return content.state(&format!(
+            "{id}[axis={name},bottom=false,top=false,waterlogged={},x={},z={}]",
+            waterlogged(),
+            axis == 0,
+            axis == 2,
+        ));
+    }
     if matches!(block.placement, PlacementKind::Rail) {
         let shape = if face_axis(horizontal) == 0 {
             "east_west"
@@ -157,16 +186,36 @@ pub(crate) fn placed(args: &Placement<'_>) -> Option<u32> {
         return content.state(&format!("{id}[{properties}]"));
     }
     let facing = match block.placement {
-        PlacementKind::Default | PlacementKind::Rail => return None,
+        PlacementKind::Default
+        | PlacementKind::Girder
+        | PlacementKind::Rail
+        | PlacementKind::CopycatStep => return None,
         PlacementKind::ClickedFace => args.face ^ 1,
+        PlacementKind::CopycatPanel => nearest_looking_direction(args.yaw, args.pitch) ^ 1,
         PlacementKind::OppositeHorizontal | PlacementKind::HorizontalWaterlogged => horizontal ^ 1,
     };
     let facing = DIRECTIONS.get(usize::from(facing))?;
     let selector = match block.placement {
-        PlacementKind::HorizontalWaterlogged => {
+        PlacementKind::HorizontalWaterlogged | PlacementKind::CopycatPanel => {
             format!("{id}[facing={facing},waterlogged={}]", waterlogged())
         }
         _ => format!("{id}[facing={facing}]"),
     };
     content.state(&selector)
+}
+
+fn place_copycat_step(context: placement::Context<'_>) -> Option<u32> {
+    let hit = context.hit;
+    let horizontal = nearest_looking_direction(hit.yaw, 0.0);
+    let facing = DIRECTIONS.get(usize::from(horizontal))?;
+    let half = match hit.clicked_face {
+        0 => "top",
+        1 => "bottom",
+        _ if hit.hit[1] > 0.5 => "top",
+        _ => "bottom",
+    };
+    CONTENT.get()?.state(&format!(
+        "create:copycat_step[facing={facing},half={half},waterlogged={}]",
+        hit.water_source
+    ))
 }

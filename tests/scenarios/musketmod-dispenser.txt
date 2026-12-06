@@ -1,0 +1,18 @@
+# A cartridge dispenser fires through the native stream and spends exactly one round.
+mods target\mods\musketmod.mmc
+start
+botstart dispenser_tester
+wait 3
+cmd tp dispenser_tester 1024.5 101 1024.5
+wait 3
+cmd fill 1020 101 1020 1030 106 1034 minecraft:air
+cmd fill 1020 100 1020 1030 100 1034 minecraft:stone
+cmd setblock 1024 102 1026 minecraft:dispenser[facing=south]
+cmd fill 1023 102 1028 1025 102 1028 minecraft:glass_pane
+cmd item replace block 1024 102 1026 container.0 with musketmod:cartridge 2
+cmd setblock 1023 102 1026 minecraft:redstone_block
+await-cmd 5 Test passed && execute if block 1024 102 1028 minecraft:air
+await-cmd 5 following block data: 1$ && data get block 1024 102 1026 Items[{Slot:0b}].count
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop

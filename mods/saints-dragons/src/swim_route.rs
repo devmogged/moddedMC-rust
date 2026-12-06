@@ -339,7 +339,47 @@ pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, targ
     true
 }
 
-/// IvySwimGoal uses the same asynchronous route and steering as dragons.
+fn live_swim_speed(distance: f64, speed: f64, arrival: f64) -> Option<f64> {
+    (distance > arrival)
+        .then(|| speed * ((distance - arrival) / (arrival * 2.5).max(2.0)).clamp(0.25, 1.0))
+}
+
+/// Ivy's owner and air goals steer at the current target without waiting for a route.
+pub(crate) fn ivy_swim_live(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    target: Point,
+    speed: f64,
+    turn: f64,
+    arrival: f64,
+) {
+    let mut course = take(mob);
+    let distance = length_squared(offset(target, v.position)).sqrt();
+    if let Some(speed) = live_swim_speed(distance, speed, arrival) {
+        steer(world, mob, v, &mut course, target, speed, turn);
+    } else {
+        let motion = v.motion.map(|component| component * 0.82);
+        course.velocity = Some(motion);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+    put(mob, course);
+}
+
+#[test]
+fn ivy_live_swimming_eases_near_the_target_and_slows_on_arrival() {
+    assert_eq!(live_swim_speed(0.75, 0.22, 0.75), None);
+    assert_eq!(live_swim_speed(0.8, 0.22, 0.75), Some(0.055));
+    assert_eq!(live_swim_speed(2.75, 0.22, 0.75), Some(0.22));
+    assert_eq!(live_swim_speed(1.75, 0.26, 1.75), None);
+    assert_eq!(live_swim_speed(3.9375, 0.26, 1.75), Some(0.13));
+}
+
+/// Ivy's combat pursuit and boarding use checked swim routes.
 pub(crate) fn ivy_swim(
     world: World<'_>,
     mob: Entity<'_>,
@@ -396,22 +436,46 @@ fn shore_exit(
         if dry && v.on_ground {
             ai.walk_to(mob, land, 1.0);
         } else {
-            ai.stop(mob);
-            let d = offset(land, v.position);
-            let norm = d[0].hypot(d[2]).max(0.01);
-            let motion = [
-                d[0] / norm * 0.22,
-                if dry { 0.08 } else { 0.26 },
-                d[2] / norm * 0.22,
-            ];
-            mob.change(&EntityChange {
-                mask: SET_MOTION,
-                motion,
-                ..Default::default()
-            });
+            let collision = mob.horizontal_collision().unwrap_or(false);
+            if let Some(motion) = shore_assist_motion(v.motion, offset(land, v.position), collision)
+            {
+                ai.stop(mob);
+                mob.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion,
+                    ..Default::default()
+                });
+            }
         }
     }
     true
+}
+
+// DragonAIMovementController.moveAcrossShore: keep horizontal momentum
+// and use the stronger lift only after native horizontal collision.
+fn shore_assist_motion(velocity: Point, toward: Point, collided: bool) -> Option<Point> {
+    let distance = toward[0].hypot(toward[2]);
+    if distance < 0.01 {
+        return None;
+    }
+    let (boost, lift) = if collided { (0.48, 0.58) } else { (0.36, 0.34) };
+    Some([
+        velocity[0] * 0.45 + toward[0] / distance * boost,
+        velocity[1].max(lift),
+        velocity[2] * 0.45 + toward[2] / distance * boost,
+    ])
+}
+
+#[test]
+fn shore_assist_uses_collision_lift_and_retains_existing_motion() {
+    let velocity = [0.0, 0.45, -0.2];
+    let land = [3.0, 7.0, 0.0];
+    let free = shore_assist_motion(velocity, land, false).unwrap();
+    let collided = shore_assist_motion(velocity, land, true).unwrap();
+    assert_eq!(&free[..2], &[0.36, 0.45]);
+    assert_eq!(&collided[..2], &[0.48, 0.58]);
+    assert!((collided[2] + 0.09).abs() < 1e-10);
+    assert_eq!(shore_assist_motion(velocity, [0.0, 7.0, 0.0], true), None);
 }
 
 /// Called by the species' combat movement, so attacks retain their own movement locks.

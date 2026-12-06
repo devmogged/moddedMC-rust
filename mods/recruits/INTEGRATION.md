@@ -75,29 +75,43 @@ cost is 64 and its initial equipment follows the shieldman table.
   level, progress, bounded stock, restock countdown and optional patrol state.
   A stock-client command selects an unlocked offer for the invoking player
   and expires after 60 seconds. The subsequent held-currency interaction
-  rechecks stock and uses the existing villager conversion and rollback path.
+  rechecks stock and journals payment, stock, optional villager retirement,
+  recruit publication and the population ledger together.
   The default `NobleVillagerNeedsVillagers=true` policy retains two adult
   villagers by requiring at least three within 32 blocks. The alternate
   no-villager setting spawns at the buyer, and optional banner color selects
   an owner-scoped group. Both hire paths follow the owner and grant companions
   four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
   offer selection and purchase check the noble's team embargo. Nobles without
-  a combat target sleep in nearby free beds at night using native bed occupancy.
+  a combat target sleep in free beds at night using native bed occupancy.
   A successful sleep rolls 1–3 uses per offer, capped by capacity, and starts
   a 60-second sleep cooldown. Regular restocks also start the sleep cooldown.
   Sleeping leaves the separate ten-minute countdown running. Both countdowns
   persist, and older records infer their initial sleep cooldown from the
   time left before the next regular restock.
-  Long-range bed navigation is not implemented. Starting stock and
-  capacity growth use deterministic values within the source's 2–4 range.
+  A night-time MOVE/LOOK goal queries loaded bed POIs in the source's
+  50 by 13 by 50 search box and paths to the farthest reachable free bed.
+  Unavailable, occupied or blocked destinations are skipped. Native bed
+  occupancy remains authoritative, and the noble walks into native sleep
+  range before restocking. Sleep heals at the source rate, and each 100
+  sleeping ticks below 60 morale restores one quarter point. Combat interrupts
+  rest. Specialization, starting
+  stock and separate capacity increases now use the world gameplay RNG.
+  Each offer rolls independently in the source's 2-4 range.
 
-- Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
-  create a tamed, saddled horse/camel once, save its UUID, and transfer
-  movement to the mount. The host exposes vanilla mob spawning and passenger
-  attachment, but not a native tame/saddle setter or recruit-controlled
-  horse/camel navigation. Do not spawn uncontrolled mounts as a substitute.
-  Mounted charge, circling and siege-weapon controls remain incomplete;
-  SiegeEngineer uses external `siegeweapons` controllers absent from this port.
+- Cavalry: `HorsemanEntity.java:118-166` and `NomadEntity.java:117-166`
+  provision a saddled mount once and remember its UUID. The port provisions
+  a native tamed and saddled horse or desert camel and steers its ground
+  navigation. Desert horsemen choose camels one time in two and nomads one
+  time in three. Wander-mode charges require clear space at the target,
+  and nomad circles use the target's elevation. Charges knock back eligible
+  enemies and clear leaves at a stalled mount's feet when mob griefing and
+  territory permissions allow it. With the Siege Weapons package installed,
+  siege engineers can mount their owner's catapult or ballista, drive toward
+  movement orders, crank the weapon and fire a loaded round at an eligible
+  target or strategic-fire position. The mounted engineer can reload a drawn
+  weapon and repair a damaged machine with an iron nugget and a plank.
+  Each supply debit and machine update share the persisted seat root.
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
@@ -160,9 +174,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   Explicit advance, face and stationary formation posts use the source's
   state 3 (the port's settled HoldHere), rather than the slower hunger
   consumption of state 2.
-  Mounted captain/siege distances and formation
-  rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
-  `FormationUtils.java:681–694`).
+  Mounted siege engineers advance 20 blocks and Small Ships captains advance
+  25 blocks. Both steer their mounted vehicle during face orders
+  (`CommandEvents.java:147–175,201–205`; `FormationUtils.java:681–694`).
   Native retaliation-memory clearing is not implemented by these commands.
   Explicit `/recruits formation <line|square|triangle|wedge|hollow-circle|hollow-square|v|circle|column>`
   and `/recruits group <color> formation <layout>` hold owned loaded units in
@@ -188,8 +202,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   (MessageFormationFollowMovement, MessageSaveFormationFollowMovement).
   Membership is selected at command time; ordinary movement releases the
   active offset while retaining the remembered index for later formations.
-  Saved stationary formation centers, mounted spacing and integration with
-  other movement/facing orders remain gaps.
+  Stationary centers persist per commander and dimension. The
+  `formation-hold`, `formation-face`, `formation-forward`,
+  `formation-backward` and `formation-move` commands choose the
+  recruits' median, rotate around the saved center, shift the saved center,
+  or place the formation using the commander's server-side look ray.
+  Group selection and tight spacing apply to each command.
   `protect-entity <target>` selects a living entity by server-side UUID,
   follows its live position and defends against eligible attackers;
   mount/dismount use native non-forced riding and a persisted ten-second
@@ -240,9 +258,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   The guard applies body, head and entity yaw for 40 idle goal ticks, pausing
   while navigation is active; rotation is transient and does not survive
   restart (Recruits 1.15.2, `CommandEvents.java:241–258`,
-  `AbstractRecruitEntity.java:192–198,260–267`). This covers the no-formation
-  branch; rotating selected formation layouts around their saved center and
-  rotating ships or siege weapons remain unsupported.
+  `AbstractRecruitEntity.java:192–198,260–267`). Formation face orders
+  rotate around their saved center. An admitted captain or siege engineer
+  also steers its vehicle during the face order.
 - `src/ranged.rs`: controlled arrow entities, source launch speeds and base
   elevation, gravity, drag, swept block/entity collision, friendly interception,
   shooter-attributed arrow damage and kill credit. Crossbows use transient
@@ -285,54 +303,60 @@ Inspect exit status, console logs and entity UUID/owner evidence. A bot
 exercises protocol behavior but is not a graphical-client rendering proof.
 Do not report any tests run until their actual output is inspected.
 
+The focused bed and arrow scenarios passed on the server built from
+`8a839da2d` with Pumpkin `5d64d2a98` and seed 451.
+
+- [Noble bed navigation](../../tests/scenarios/recruits-noble-bed-navigation.txt)
+  verified that the noble reached the far bed, occupied it at midnight and
+  freed it at noon.
+- [Recoverable arrow](../../tests/scenarios/recruits-recoverable-arrow.txt)
+  verified one embedded spectral arrow after the shot and after reload,
+  followed by survival pickup of the same one-item stack with its custom data.
+
 ## Known host work for prime
 
-1. Add **entity/player durable transfer transaction journal** to make
-   conscription, dismissal and payment crash-atomic across saves. The mod's
-   synchronous spawn→state→discard→emerald-shrink still has a crash window.
-2. Extend ballistic combat with target leads, native item-use animation, native charged-crossbow state, full vanilla
-   enchantment and tipped/spectral arrow effects, and recoverable arrows.
-   BowmanEntity.java:185–190 and CrossbowWeapon.java:154–157 allow pickup
-   only when ammunition is consumed. The existing controlled-arrow lease
-   suppresses native flight and expires by discarding the arrow; the stock
-   projectile spawn has pickup disabled. Expose a host operation to finish a
-   controlled arrow on a real block contact: validate the live lease and
-   contact, initialize native in-ground position, support block, velocity,
-   pickup policy and exact ammunition stack, then release the lease without
-   replaying the impact. Native pickup, support removal and despawn must
-   resume, including after reload. Keep unlimited/Infinity shots disallowed
-   and preserve entity-hit removal. Do not substitute an item drop for an
-   embedded arrow. Until that operation exists, all controlled arrows are
-   discarded on contact, including those that consumed ammunition.
-   The current reserve holds one plain arrow type (up to 64); the upstream
-   15-slot inventory can hold multiple tagged arrow stacks. To support them,
-   expose a controlled projectile spawn that accepts the complete ammunition
-   and firing-weapon stacks and applies vanilla projectile components and
-   enchantment effects without relinquishing mod-controlled flight. Add **mounted
-   entity/rider movement** for horsemen and siege operation. Controlled arrows
-   and friendly interception use the existing host interfaces.
-3. Expose **host-wide player damage and faction/party permissions** to
-   enforce treaties on player-to-player damage and declare war on player
-   victims. Recruit target acquisition, melee/controlled arrow damage and
-   incoming recruit damage now consult Recruits' persisted faction policy.
-   Native scoreboard team names, colors, player rosters and loaded recruit
-   UUID membership are reconciled using the appended scoreboard interface.
-   Faction archive and native scoreboard writes are not a cross-file
-   crash-atomic transaction. Merchant embargo enforcement still requires
-   host support.
-4. Add generic **villager trade generation and registration**, unlock new
-   source profession worksite sales and native recruitment UI.
-5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering, shield blocking and the source's 15-slot recruit inventory for
-   replacement equipment. Expose an armor-damage callback before lethal-hit
-   drops and a shield-block callback identifying the blocking equipment slot
-   and durability cost, so wear is applied before salvage. The six equipment
-   slots and armor/weapon gameplay values now
-   persist in mob state; the held-stack handoff still needs the host journal
-   to be crash-atomic.
-6. Add **army-wide ownership and population ledger** across unloaded chunks,
-   dimensions and reconnections for max 100 units/account, squad groups,
-   and UI commands. Nearby loaded UUID queries alone are incomplete.
+1. Standalone hiring journals the exact hand debit, mob state and population
+   ledger. Worksite conversion journals the villager snapshot, payment,
+   recruit publication and population ledger. Worksite dismissal journals
+   restoration of the original villager UUID, population debit and equipment
+   drops. Noble trades journal stock and the optional source villager alongside
+   payment, recruit publication and population. Natural noble conversion uses
+   the same root replacement. Run the forced-crash scenario before accepting
+   runtime durability.
+2. Extend ballistic combat with native item-use animation, native charged-crossbow
+   state, and full vanilla enchantment and tipped/spectral arrow effects.
+   BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
+   only when ammunition is consumed. Recruits now hand a swept terrain hit
+   to the native in-ground lifecycle with the exact consumed ammunition.
+   A plain reserve or crossbow yields a plain arrow. Bowmen and nomads retain
+   their tipped or spectral stack, including components. Unlimited and
+   Infinity shots, entity hits and border hits cannot enter the pickup path.
+   Embedded arrows use the host's ordinary pickup, persistence and despawn.
+   Recruits reserve component-bearing and spectral or tipped ammunition
+   in their general inventory alongside the legacy plain-arrow counter.
+   Bows recover exactly one consumed arrow, including its components.
+   The typed controlled spawn retains the ammunition and weapon stacks and
+   runs native post-hit effects after recruit-friendly-fire admission.
+   Exact vanilla weapon damage modifiers and charge momentum remain open.
+   A mounted engineer can reload owned siege
+   weapons and repair them using supplies from the committed reserve.
+3. Player incoming damage and recruit combat enforce saved treaties and team
+   permissions. Significant allowed hits can declare war. Vanilla village
+   trades check the player's embargo against the merchant's scoreboard team.
+   Faction archives and native scoreboard writes still use separate saves.
+4. The existing villager trade registration supplies the six profession
+   worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
+   equipment menu edits six gear slots and nine reserve slots. The custom
+   recruitment, orders and faction screens remain open.
+5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
+   The six equipped slots persist in mob state and the owner can edit them
+   through a journaled stock inventory menu. Direct held-item exchanges,
+   reserve supplies and prepaid wages use the same journal. Armor rendering,
+   and charged crossbow visuals remain open.
+6. The save-global UUID ledger enforces the configured player and faction
+   population caps across unloaded chunks. Hires, recruit transfers and
+   dismissals commit ownership with the ledger. Bulk orders and group
+   splitting still select loaded members.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -418,8 +442,9 @@ Do not report any tests run until their actual output is inspected.
   survival/adventure players with native gossip reputation at most -100
   with a nearby villager (30 horizontal, 8 vertical scan around the guard).
   Existing hold-post limits and target retention rules still apply.
-  Spawn-first removal uses UUID/passenger checks and synchronous rollback;
-  the host still lacks a durable replacement transaction. Noble inventories
+  The host compares the complete villager or native iron golem snapshot,
+  then journals source retirement and defender or noble publication together.
+  Player-created golems keep their native behavior. Noble inventories
   are preserved as death-salvage snapshots, not active native inventories.
   Native custom professions, POI/home/meeting memories, and exact entity-tick
   coverage need host hooks. The pinned
@@ -428,14 +453,15 @@ Do not report any tests run until their actual output is inspected.
   worksite and noble-trade paths remain available.
 
 - The optional pillager spawner has its own timer and weighted group
-  composition. Spawn checks avoid nearby loaded villagers as a proxy for
-  village POIs and restrict spawning to the vanilla overworld. Native mobs
-  are persistent and receive an initial navigation request and leader name;
-  native patrol metadata and repeated patrol pathing remain pending. The raid horn and player
-  notification use the existing effects and message interfaces.
-  Scripted patrol members now run native spawn initialization with the patrol
-  reason. The scoped illager equipment hook runs on that route, and the
-  type-wide targeting goals apply after reload.
+  composition. Natural spawns require a candidate outside two sections of
+  occupied village POIs and are restricted to the vanilla overworld.
+  Natural and commanded groups use native patrol spawn initialization and
+  persist the target and raid eligibility on each member. The first pillager
+  gets the leader flag and name. The state call preserves each member's
+  spawn equipment, including loadouts supplied by the illager equipment hook.
+  A rejected member is discarded. A rejected leader stops the spawn before the
+  followers, horn, and player notification. Patrol movement and persistence
+  still need integrated gameplay verification.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -446,9 +472,9 @@ Do not report any tests run until their actual output is inspected.
   BowmanEntity.java:128, CrossBowmanEntity.java:129,
   RecruitShieldmanEntity.java:75, HorsemanEntity.java:109,
   NomadEntity.java:105 and AbstractRecruitEntity.java:447,521.
-  Invalid configuration falls back to defaults. Survival payment still
-  uses a single held emerald stack, so prices above its stack limit need
-  the upstream multi-stack payment path.
+  Invalid configuration falls back to defaults. Paid clicks use the held
+  currency first, then debit matching stacks elsewhere in the player's
+  inventory in the same journal decision.
 
 - Default starting equipment includes both upstream weapon variants for
   infantry (wooden or stone sword), shieldmen (stone sword or wooden axe)
@@ -619,9 +645,10 @@ Do not report any tests run until their actual output is inspected.
   water-filled cells over sturdy ground; collisions, lava and unknown cells
   still fail closed. The 20-block land leash and 200–249-tick cadence remain
   intact. This is a conservative approximation to the source's LandRandomPos
-  and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
-  unsupported swimming destinations and captain
-  sailing remain unimplemented.
+  and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`).
+  Captain sailing from follow, move, hold and protect orders uses the native Small Ships
+  helm when that provider is loaded. The source's water routes and autonomous
+  naval attacks remain open.
   The admin owner-teleport dismounts a recruit from its mount before relocation.
   If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or
@@ -681,12 +708,14 @@ Do not report any tests run until their actual output is inspected.
   Committed spare replacements now play the equipped item's sound when present
   (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
   Equippable sound IDs may be strings or explicit sound-event compounds.
-  Native shield breakage also restores a compatible spare on the following tick.
+  Native shield breakage restores a compatible spare as soon as wear is reconciled.
+  The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
-  equipment synchronization remain unavailable. The crash scenario verifies
-  an equipped item with a damage component can be returned intact after reloading.
+  equipment synchronization remain unavailable. The forced-crash scenario
+  checks that an equipped item with a damage component returns intact after
+  reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
   emerald deduction and armor 6 before `save-all flush`. It immediately
@@ -756,25 +785,24 @@ Do not report any tests run until their actual output is inspected.
   point of wear for an accepted block, in addition to the pre-hurt wear.
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
-  Forced orders and replacement from spare inventory remain recruit
-  inventory and orders work. Live verification is pending.
+  Forced orders use the recruit's saved command state. A broken shield draws
+  one compatible stack from the saved reserve. Live verification is pending.
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
-  no separate bolt or firework projectile is fired. Bowmen/nomads can
-  receive one special arrow in their persisted offhand slot. Controlled
-  shots now preserve the original ammunition and weapon stack in the native
-  arrow, including spectral entity selection and tipped-arrow color. After
-  an accepted hostile hit the host applies native ammunition effects.
+  the crossbow fires the plain arrow carrier. Bowmen and nomads can
+  select typed reserve ammunition or an offhand arrow. Controlled shots
+  carry the complete stack and firing weapon. Spectral and tipped effects
+  use Pumpkin's native post-hit path after accepted hostile damage.
   Bowmen and nomads also read Power from the selected ammunition
   stack before consumption, adding 0.5 base damage per level as in
   `BowmanEntity.java:155–166`; the plain reserve and crossbow shots supply
-  no ammunition Power bonus. Native Flame and full weapon enchantment
-  effects remain unsupported.
+  no ammunition Power bonus. Controlled damage uses the recruit's own
+  ballistic damage calculation.
   `AbstractInventoryEntity.java:375-392` consumes the first stack
   tagged as arrows. With required ammunition, the port debits the single
-  offhand arrow before its plain reserve (except with Infinity); full
-  inventory selection and multiple typed stacks still need inventory support.
+  offhand arrow or a matching reserve stack, then uses its legacy plain
+  reserve. Infinity applies the same consumption exception as before.
 - Bowmen and nomads snapshot Flame from the selected ammunition before
   consumption (`BowmanEntity.java:155–169,211–226`; `NomadEntity.java:36`).
   A Flame shot ignites its carrier for 2,000 ticks and surviving hostile
@@ -782,11 +810,9 @@ Do not report any tests run until their actual output is inspected.
   Crossbows and the unenchanted reserve have no ammunition Flame. The
   controlled flight does not model extinguishing the arrow in water or
   native pre-damage combustion and rollback.
-- The projectile-world v2 interface provides native stack context and
-  post-hurt effects, including instant effects, undead reversal, attribution
-  and custom potion flags. Native impacts remain suppressed; Recruits
-  applies effects only after its friendly-fire filter and damage acceptance.
-  Integrated gameplay and CI verification remain pending.
+- The host's appended typed arrow interface uses native duration, effect
+  flags, source attribution, and instant effects. The sweeping recruit arrow
+  retains its lease until the hit is decided or terrain recovery embeds it.
 
 Keep the module's Rust source and fixtures independent from unrelated
 workers; do not edit shared host code from this scope. Report exact Cargo
@@ -821,8 +847,8 @@ error outputs to prime rather than assuming absent gates are code failures.
   it waits for health recovery rather than immediately cycling back into
   combat. Commander-directed resupply uses the persistent army roster described
   below; enemy-army strength assessment remains incomplete.
-  Unloaded surfaces pause navigation; captain sailing, companion army control
-  and the original map rendering are separate gaps.
+  Unloaded surfaces pause navigation. Captain sailing along authored
+  waypoints, companion army control and the original map rendering remain open.
 
 ## Named groups (Recruits 1.15.2)
 
@@ -860,8 +886,11 @@ error outputs to prime rather than assuming absent gates are code failures.
   placement/destruction, including vanilla blocks, with creative-operator
   bypass. The global explosion callback filters protected positions.
   Right-click ray interception, vanilla block tags and known container IDs
-  identify interactive targets. Arbitrary container detection and non-player
-  placement remain limited; ray interception can also handle a hit resolved
+  identify interactive targets. The non-player placement policy checks the same
+  claim flag, with a living source's team where present. It covers detached
+  native block items, falling blocks, snow golems, turtle eggs, frogspawn,
+  enderman placement and villager planting.
+  Arbitrary container detection remains limited; ray interception can also handle a hit resolved
   from an air-use packet. Bucket hits require membership independently of
   interaction flags; native fluid-inclusive ray targets and operator bypass
   on the pre-use callback remain unavailable. See `claim_protection.rs`.
@@ -901,3 +930,7 @@ Reassigning a member removes it from its previous army for that owner.
 Companion formation/listen behavior, unloaded resupply execution and
 captain-specific supply control remain incomplete. No runtime evidence is
 claimed here.
+
+### Patrol route map
+
+Run `/recruits route map <name>` for an owned route. The companion plots its ordered X/Z path and lists full waypoint coordinates and waits. Add your location, remove the last point, click a waypoint to copy a three-point segment, paste a segment to append it, or enter a player name to copy the route to someone in the same world. The server accepts changes against the opened route revision and rejects ownership changes. Terrain rendering, full map editing and the army command GUI remain open.

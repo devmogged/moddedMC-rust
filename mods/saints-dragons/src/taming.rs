@@ -981,7 +981,12 @@ fn mount_interact(click: &mut UseMob<'_>, item: &str) -> UseResult {
     }) {
         return UseResult::Pass;
     }
-    if click.sneaking {
+    let crouching = if kind == "saintsdragons:nulljaw" {
+        player.is_crouching() == Some(true)
+    } else {
+        click.sneaking
+    };
+    if crouching {
         if !owner
             || !matches!(
                 kind,

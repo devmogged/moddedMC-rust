@@ -294,44 +294,6 @@ impl BlockPhysics {
         })
     }
 
-    pub fn require_piston_block_entity_policy(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(
-                abi::BlockPhysicsV1,
-                on_piston_block_entity_policy
-            ))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:block_physics.on_piston_block_entity_policy",
-                version: 1,
-            })
-    }
-
-    /// Permit block-entity movement after the native piston checks succeed.
-    pub fn on_piston_block_entity_policy(
-        self,
-        registration: &mut Registry<'_>,
-        policy: fn(u32) -> bool,
-    ) -> Result<(), RegistrationError> {
-        let table = self
-            .0
-            .upto(std::mem::offset_of!(
-                abi::BlockPhysicsV1,
-                on_piston_block_entity_policy
-            ))
-            .ok_or(RegistrationError::InvalidDefinition)?;
-        PISTON_BLOCK_ENTITY_POLICY
-            .set(policy)
-            .map_err(|_| RegistrationError::DuplicateId)?;
-        // SAFETY: the appended field is size checked and the registration is live.
-        RegistrationError::from_code(unsafe {
-            ((&raw const (*table).on_piston_block_entity_policy).read())(
-                registration.reg,
-                piston_block_entity_policy,
-            )
-        })
-    }
-
     pub fn require_falling_with_entity(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -341,6 +303,19 @@ impl BlockPhysics {
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
                 name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    pub fn require_piston_block_entity_policy(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_block_entity_policy
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.on_piston_block_entity_policy",
                 version: 1,
             })
     }
@@ -377,6 +352,31 @@ impl BlockPhysics {
             })?;
         }
         Ok(())
+    }
+
+    /// Permit block-entity movement after the native piston checks succeed.
+    pub fn on_piston_block_entity_policy(
+        self,
+        registration: &mut Registry<'_>,
+        policy: fn(u32) -> bool,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                on_piston_block_entity_policy
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PISTON_BLOCK_ENTITY_POLICY
+            .set(policy)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field is size checked and the registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_piston_block_entity_policy).read())(
+                registration.reg,
+                piston_block_entity_policy,
+            )
+        })
     }
 
     pub fn require_sound_profile(self) -> Result<(), InterfaceUnavailable> {

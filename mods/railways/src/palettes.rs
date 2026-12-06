@@ -218,18 +218,47 @@ pub fn register(
             let horizontal = format!("{model}_horizontal");
             let window = matches!(orientation, Window);
             let physical = if window { GLASS } else { GOLD };
-            let states: Vec<_> = orientation
-                .variants()
+            let mut visuals = Vec::new();
+            let vertical = matches!(orientation, Axis | Face);
+            for (tile, suffix) in super::vertical_connections::CONNECTIONS
+                .into_iter()
+                .enumerate()
+            {
+                if tile > 0 && !vertical {
+                    break;
+                }
+                for &(properties, sideways, x, y) in orientation.variants() {
+                    let model = if sideways { &horizontal } else { &model };
+                    let path = if tile > 0 || matches!(orientation, Axis) {
+                        format!("{model}_ct_{tile}")
+                    } else {
+                        model.clone()
+                    };
+                    visuals.push((format!("{properties}{suffix}"), path, x, y, tile > 0));
+                }
+            }
+            let states: Vec<_> = visuals
                 .iter()
-                .map(|&(properties, sideways, x, y)| State {
-                    properties,
-                    physical,
-                    model: if sideways { &horizontal } else { &model },
-                    rotating_model: "",
-                    x,
-                    y,
-                    orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape: &[],
+                .map(|(properties, model, x, y, joined)| {
+                    let (model, rotating_model, orientation) = if *joined {
+                        (
+                            "",
+                            model.as_str(),
+                            super::vertical_connections::display_orientation(*x, *y),
+                        )
+                    } else {
+                        (model.as_str(), "", [0.0, 0.0, 0.0, 1.0])
+                    };
+                    State {
+                        properties,
+                        physical,
+                        model,
+                        rotating_model,
+                        x: *x,
+                        y: *y,
+                        orientation,
+                        shape: &[],
+                    }
                 })
                 .collect();
             content

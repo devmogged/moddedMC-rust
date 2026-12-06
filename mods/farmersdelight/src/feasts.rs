@@ -287,6 +287,29 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
     Some(world.face_sturdy(offset(pos, 0, -1, 0), 1))
 }
 
+fn portion_item(feast: Feast) -> Option<&'static str> {
+    let index = feast.servings.checked_sub(1)?;
+    if feast.kind == RICE_ROLL_MEDLEY {
+        ROLLS.get(index).copied()
+    } else {
+        MEALS.get(feast.kind).copied()
+    }
+}
+
+pub(super) fn arm_portion(state: u32, offered: Option<&str>) -> Option<super::cookware::Portion> {
+    let feast = variant(state)?;
+    let servings = match offered {
+        Some(item) if feast.servings == 1 && item == IDS[feast.kind] => max_servings(feast.kind),
+        None if feast.servings > 1 => feast.servings - 1,
+        _ => return None,
+    };
+    Some(super::cookware::Portion {
+        state: Feast { servings, ..feast }.state(*crate::CONTENT.get()?)?,
+        item: portion_item(feast)?,
+        sound: "farmersdelight:block.food.take_portion",
+    })
+}
+
 pub(super) fn comparator(state: u32) -> Option<u8> {
     Some(variant(state)?.servings as u8)
 }
@@ -318,12 +341,7 @@ pub(super) fn use_block(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         args.action_bar("You need a Bowl to eat this.");
         return Some(BlockUseResult::Pass);
     }
-    let item = if bowls {
-        MEALS[feast.kind]
-    } else {
-        ROLLS[feast.servings - 1]
-    };
-    let portion = Stack::plain(item).bytes()?;
+    let portion = Stack::plain(portion_item(feast)?).bytes()?;
     let next = Feast {
         servings: feast.servings - 1,
         ..feast

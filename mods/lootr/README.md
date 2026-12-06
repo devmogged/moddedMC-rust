@@ -77,10 +77,10 @@ fence. It supports proposals for untouched brushable blocks. Lootr leaves
 them vanilla until it has a private brush interaction.
 Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
-type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
-structure identity and bounding-box queries (#974).
-Additional lock subpredicates, richer text components and client-specific visuals
-remain pending. Structure/table restrictions and
+type ID using the current merged datapack tags (#977). Structure policies
+resolve the active tag members and check their loaded start and piece bounds
+through the structure query from #974.
+Full lock predicates, richer text components and client-specific visuals remain pending. Structure/table restrictions and
 player-break rules are implemented within the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
@@ -624,9 +624,11 @@ new claim, the server logs its name, dimension and position; the player
 receives a plain system message unless notifications are disabled. Unlike
 the release's empty-table fallback, the native port deliberately fails closed
 without claiming an empty inventory, so a repaired datapack can still supply
-the intended loot. The host does not distinguish unresolved tables from other
-generation/encoding errors, and the message therefore avoids claiming that a
-table is definitely missing. The gated debug package (571710 bytes, SHA-256
+the intended loot. The host checks the active table registry without rolling
+after a failed roll and logs a specific resolution failure for a missing
+table. This applies to block inventories, loot minecarts, decorated pots and
+brushables. On older hosts or if the table exists, the log retains the general
+resolution or generation error. The gated debug package (571710 bytes, SHA-256
 `C8C8D7901632BDEBB3E6364FB20097EA5BCCEA8200A84320E3E0C21BDB725965`)
 passed both v2 scenarios on `3c624f9697de`: enabled chat, disabled chat with
 server warning, successful repair, single sword withdrawal and persistence of

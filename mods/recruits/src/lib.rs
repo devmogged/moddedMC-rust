@@ -10,6 +10,7 @@
 
 pub mod ai;
 mod ammo;
+mod captain;
 mod chunk_loading;
 mod claim_commands;
 mod claim_protection;
@@ -18,6 +19,8 @@ mod config;
 mod eggs;
 pub mod factions;
 mod groups;
+mod inventory;
+mod maintenance;
 pub mod model;
 mod noble;
 mod orders;
@@ -27,6 +30,7 @@ mod projectile_policy;
 mod ranged;
 mod routes;
 pub mod shield;
+mod siege;
 mod special;
 mod unit_counts;
 pub mod units;
@@ -85,20 +89,39 @@ const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
 const FORMATION_TAG: u64 = 1000;
 const GROUP_FORMATION_TAG: u64 = 1100;
-const TIGHT_FORMATION_OFFSET: u64 = 10;
-const FOLLOW_FORMATION_OFFSET: u64 = 20;
-const FORMATIONS: [&str; 9] = [
-    "line",
-    "square",
-    "triangle",
-    "wedge",
-    "hollow-circle",
-    "hollow-square",
-    "v",
-    "circle",
-    "column",
+const FORMATION_MODES: [(&str, &str, units::FormationMode); 7] = [
+    ("formation", "formation-tight", units::FormationMode::Player),
+    (
+        "formation-follow",
+        "formation-follow-tight",
+        units::FormationMode::Follow,
+    ),
+    (
+        "formation-hold",
+        "formation-hold-tight",
+        units::FormationMode::Hold,
+    ),
+    (
+        "formation-face",
+        "formation-face-tight",
+        units::FormationMode::Face,
+    ),
+    (
+        "formation-forward",
+        "formation-forward-tight",
+        units::FormationMode::Forward,
+    ),
+    (
+        "formation-backward",
+        "formation-backward-tight",
+        units::FormationMode::Backward,
+    ),
+    (
+        "formation-move",
+        "formation-move-tight",
+        units::FormationMode::Move,
+    ),
 ];
-
 pub struct Recruits;
 
 mod trades;
@@ -114,6 +137,7 @@ impl Mod for Recruits {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::ControlledProjectiles)?;
         mobs.require_extension(MobsExtension::ControlledProjectileHit)?;
+        mobs.require_extension(MobsExtension::JournaledState)?;
         if !config::pillager_friendly_fire() {
             mobs.require_extension(MobsExtension::ProjectileImpacts)?;
             mobs.require_extension(MobsExtension::PetsSeats)?;
@@ -148,6 +172,7 @@ impl Mod for Recruits {
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::MobUse)?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::PreLivingUse)?;
         let content = content::require()?;
         content.require_block_material()?;
         content.require_extension(WorldExtension::CollisionShape)?;
@@ -155,6 +180,7 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::MobWorldQueries)?;
         content.require_extension(WorldExtension::Raycast)?;
         content.require_extension(WorldExtension::Surface)?;
+        content.require_extension(WorldExtension::Random)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::Survival)?;
         let ai = mob_ai::require()?;
@@ -170,11 +196,14 @@ impl Mod for Recruits {
         effects.require_pvp()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
-        commands.require_branches()?;
+        commands.require_tree()?;
         units::initialize()?;
+        inventory::initialize()?;
         unit_counts::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
+        ranged::initialize()?;
+        moddedmc_api::world_points::require()?;
         factions::initialize()?;
         groups::initialize()?;
         routes::initialize()?;
@@ -285,7 +314,11 @@ impl Mod for Recruits {
         trades::register(reg)?;
         interaction.on_use_block(reg, units::used_worksite)?;
         claim_protection::register(interaction, reg)?;
+        ai.on_hurt(reg, "minecraft:player", shield::hurt)?;
+        interaction.on_pre_use_living(reg, factions::villager_embargo)?;
         content.on_tick(reg, |world, time, events| {
+            siege::tick_supplies(world);
+            maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
             if config::arrow_cleaning()
                 && moddedmc_api::tick_count().is_multiple_of(100)
@@ -340,54 +373,26 @@ impl Mod for Recruits {
                 tag: Some(GROUP_TAG + index as u64 + 1),
             });
         }
-        for (parent, base, literal) in [
-            (None, FORMATION_TAG, "formation"),
-            (Some(group + 1), GROUP_FORMATION_TAG, "formation"),
-            (
-                None,
-                FORMATION_TAG + TIGHT_FORMATION_OFFSET,
-                "formation-tight",
-            ),
-            (
-                None,
-                FORMATION_TAG + FOLLOW_FORMATION_OFFSET,
-                "formation-follow",
-            ),
-            (
-                Some(group + 1),
-                GROUP_FORMATION_TAG + FOLLOW_FORMATION_OFFSET,
-                "formation-follow",
-            ),
-            (
-                None,
-                FORMATION_TAG + FOLLOW_FORMATION_OFFSET + TIGHT_FORMATION_OFFSET,
-                "formation-follow-tight",
-            ),
-            (
-                Some(group + 1),
-                GROUP_FORMATION_TAG + FOLLOW_FORMATION_OFFSET + TIGHT_FORMATION_OFFSET,
-                "formation-follow-tight",
-            ),
-            (
-                Some(group + 1),
-                GROUP_FORMATION_TAG + TIGHT_FORMATION_OFFSET,
-                "formation-tight",
-            ),
+        for (parent, base) in [
+            (None, FORMATION_TAG),
+            (Some(group + 1), GROUP_FORMATION_TAG),
         ] {
-            let formation = nodes.len() as u32;
-            nodes.push(Node {
-                parent,
-                name: literal,
-                argument: Argument::Literal,
-                tag: None,
-            });
-            for (index, name) in FORMATIONS.iter().enumerate() {
-                nodes.push(Node {
-                    parent: Some(formation),
-                    name,
-                    argument: Argument::Literal,
-                    tag: Some(base + index as u64),
-                });
+            for (index, (normal, tight, _)) in FORMATION_MODES.into_iter().enumerate() {
+                for (offset, literal) in [normal, tight].into_iter().enumerate() {
+                    let formation = nodes.len() as u32;
+                    nodes.push(Node {
+                        parent,
+                        name: literal,
+                        argument: Argument::Literal,
+                        tag: None,
+                    });
+                    nodes.push(Node {
+                        parent: Some(formation),
+                        name: "layout",
+                        argument: Argument::Word,
+                        tag: Some(base + (2 * index + offset) as u64),
+                    });
+                }
             }
         }
         let transfer = nodes.len() as u32;
@@ -510,6 +515,7 @@ impl Mod for Recruits {
                 tag: Some(noble::SELECT_GROUP),
             },
         ]);
+        inventory::register(reg, &mut nodes)?;
         routes::register(reg, &mut nodes)?;
         groups::register(reg, &mut nodes)?;
         orders::register(&mut nodes, group + 1);
@@ -551,14 +557,19 @@ impl Mod for Recruits {
                 op_level: if index >= admin_start { 2 } else { 0 },
             })
             .collect();
-        commands.add_branches(
+        commands.add_tree(
             reg,
             "recruits",
             "Orders nearby owned Recruits through stock Java commands",
             0,
+            None,
             &branches,
         )?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        routes::map_click(&player, action);
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
@@ -576,6 +587,11 @@ impl Mod for Recruits {
             return COMMANDS.get().map_or(0, |commands| {
                 unit_counts::admin_command(tag, command, *commands)
             });
+        }
+        if tag == inventory::COMMAND {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| inventory::command(command, *commands));
         }
         if tag == units::ADMIN_TELEPORT {
             return COMMANDS
@@ -657,21 +673,22 @@ impl Mod for Recruits {
             } else {
                 (tag - FORMATION_TAG, None)
             };
-            let follow = index >= FOLLOW_FORMATION_OFFSET;
-            let index = if follow {
-                index - FOLLOW_FORMATION_OFFSET
-            } else {
-                index
+            let Some((_, _, mode)) = FORMATION_MODES.get((index / 2) as usize) else {
+                return 0;
             };
-            let tight = index >= TIGHT_FORMATION_OFFSET;
-            let layout_index = if tight {
-                index - TIGHT_FORMATION_OFFSET
-            } else {
-                index
+            let Some(name) = COMMANDS
+                .get()
+                .and_then(|commands| commands.string(&command, "layout"))
+            else {
+                return 0;
             };
-            return FORMATIONS.get(layout_index as usize).map_or(0, |name| {
-                units::formation_command(command, name, color.as_deref(), tight, follow)
-            });
+            return units::formation_command(
+                command,
+                &name,
+                color.as_deref(),
+                index % 2 != 0,
+                *mode,
+            );
         }
         let (index, color) = if tag >= GROUP_TAG {
             let Some(color) = COMMANDS

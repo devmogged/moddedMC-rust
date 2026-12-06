@@ -6,6 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange},
     interaction::{ItemUse, ItemUseResult, ItemUseStagePhase, UseOnBlock, UseResult},
     items::{self, Item},
+    mob_ai::{self, target_reason},
     mobs,
     native_entity::{self, DamageEvent, Event, Phase},
     player_transactions, stacks,
@@ -284,9 +285,13 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?;
     stacks::require_displays()?;
     player_transactions::require_atomic_give()?;
+    mob_ai::require_target_veto()?.require_active_filter()?;
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    mob_ai::require_target_veto()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_active_filter(reg, super::pack5::SERPENT, active_target_filter)?;
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
@@ -302,6 +307,39 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     native_entity::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_damage(reg, damage)
+}
+
+fn serpentfriend_filters(reason: u32) -> bool {
+    matches!(
+        reason,
+        target_reason::CLOSEST_PLAYER | target_reason::CLOSEST_ENTITY
+    )
+}
+
+fn active_target_filter(world: World<'_>, _: Entity<'_>, rider: Entity<'_>, reason: u32) -> bool {
+    !protects_rider(world, rider, reason)
+}
+
+fn protects_rider(world: World<'_>, rider: Entity<'_>, reason: u32) -> bool {
+    if !serpentfriend_filters(reason) {
+        return false;
+    }
+    let (Some(vehicle), Ok(entities), Ok(actors)) = (
+        rider.vehicle(),
+        entities::require(),
+        native_entity::require(),
+    ) else {
+        return false;
+    };
+    entities.with_entity(world, vehicle, |board| serpentfriend_board(actors, board)) == Some(true)
+}
+
+pub(super) fn serpentfriend_board(actors: native_entity::Actors, entity: Entity<'_>) -> bool {
+    matches!(entity.type_id(), "interaction" | "minecraft:interaction")
+        && actors
+            .data(entity)
+            .and_then(|data| serde_json::from_slice::<Board>(&data).ok())
+            .is_some_and(|board| board.enchant("alexsmobs:serpentfriend") > 0)
 }
 
 fn damage(event: DamageEvent<'_>) -> bool {
@@ -543,6 +581,83 @@ mod tests {
         board.jump = 3;
         assert!((board.motion(false, false)[1] + 0.2).abs() < 1e-6);
     }
+    #[test]
+    fn serpentfriend_filters_proactive_targets_but_allows_retaliation() {
+        assert!(serpentfriend_filters(target_reason::CLOSEST_PLAYER));
+        assert!(serpentfriend_filters(target_reason::CLOSEST_ENTITY));
+        assert!(!serpentfriend_filters(target_reason::RETALIATION));
+        assert!(!serpentfriend_filters(target_reason::ALLY_RETALIATION));
+    }
+
+    #[test]
+    fn straddleboard_enchantments_have_release_costs_and_board_only_admission() {
+        let definitions = [
+            (
+                "straddle_jump",
+                include_str!("../resources/data/alexsmobs/enchantment/straddle_jump.json"),
+                10,
+                3,
+                1,
+                [4, 5],
+                [28, 6],
+            ),
+            (
+                "lavawax",
+                include_str!("../resources/data/alexsmobs/enchantment/lavawax.json"),
+                5,
+                1,
+                2,
+                [18, 6],
+                [21, 10],
+            ),
+            (
+                "serpentfriend",
+                include_str!("../resources/data/alexsmobs/enchantment/serpentfriend.json"),
+                2,
+                1,
+                4,
+                [18, 6],
+                [21, 10],
+            ),
+            (
+                "board_return",
+                include_str!("../resources/data/alexsmobs/enchantment/board_return.json"),
+                5,
+                1,
+                2,
+                [18, 6],
+                [21, 10],
+            ),
+        ];
+        for (id, definition, weight, level, anvil, min, max) in definitions {
+            let def: serde_json::Value = serde_json::from_str(definition).unwrap();
+            assert_eq!(def["supported_items"], ITEM);
+            assert_eq!(def["slots"], serde_json::json!(["mainhand"]));
+            assert_eq!(def["weight"], weight);
+            assert_eq!(def["max_level"], level);
+            assert_eq!(def["anvil_cost"], anvil);
+            for (key, [base, per_level]) in [("min_cost", min), ("max_cost", max)] {
+                assert_eq!(def[key]["base"], base);
+                assert_eq!(def[key]["per_level_above_first"], per_level);
+            }
+            for tag in [
+                include_str!(
+                    "../resources/data/minecraft/tags/enchantment/in_enchanting_table.json"
+                ),
+                include_str!("../resources/data/minecraft/tags/enchantment/non_treasure.json"),
+                include_str!("../resources/data/minecraft/tags/enchantment/tradeable.json"),
+            ] {
+                let tag: serde_json::Value = serde_json::from_str(tag).unwrap();
+                assert!(
+                    tag["values"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&serde_json::json!(format!("alexsmobs:{id}")))
+                );
+            }
+        }
+    }
+
     #[test]
     fn stored_stack_preserves_components() {
         let nbt = Nbt::from([
