@@ -161,6 +161,40 @@ impl BlockPhysics {
         Ok(())
     }
 
+    pub fn require_mining_experience(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_mining_experience
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::BLOCK_PHYSICS,
+                version: 1,
+            })
+    }
+
+    /// Register an inclusive experience range for an eligible mining drop.
+    pub fn set_mining_experience(
+        self,
+        registry: &mut Registry<'_>,
+        block: &str,
+        min: u16,
+        max: u16,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_mining_experience
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the appended field exists and the registry and ID are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_mining_experience).read())(registry.reg, s(block), min, max)
+        })
+    }
+
     pub fn require_falling(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockPhysicsV1, set_falling))

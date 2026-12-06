@@ -7,18 +7,36 @@ use pumpkin_util::{
 };
 use pumpkin_world::generation::structure::native::{self, Context, Handler, Pieces, Region};
 
-pub static TABLE: abi::WorldgenProceduralStructuresV1 = abi::WorldgenProceduralStructuresV1 {
-    size: size_of::<abi::WorldgenProceduralStructuresV1>(),
-    register,
-    start_biome,
-    start_ocean_floor,
-    start_next_int,
-    add_piece,
-    read,
-    replace,
-    has_fluid,
-    next_int,
-};
+pub static TABLE: abi::WorldgenProceduralStructuresV1BiomeSections =
+    abi::WorldgenProceduralStructuresV1BiomeSections {
+        base: abi::WorldgenProceduralStructuresV1 {
+            size: size_of::<abi::WorldgenProceduralStructuresV1BiomeSections>(),
+            register,
+            start_biome,
+            start_ocean_floor,
+            start_next_int,
+            add_piece,
+            read,
+            replace,
+            has_fluid,
+            next_int,
+        },
+        fill_biome_sections,
+    };
+
+unsafe extern "C" fn fill_biome_sections(
+    raw: *mut c_void,
+    min_y: i32,
+    max_y: i32,
+    biome: Str,
+) -> bool {
+    // SAFETY: the engine lends the placement region and the mod borrows the registered name.
+    let (Some(region), name) = (unsafe { (raw.cast::<Region<'_>>().as_mut(), biome.str()) }) else {
+        return false;
+    };
+    pumpkin_data::chunk::Biome::from_name(name.strip_prefix("minecraft:").unwrap_or(name))
+        .is_some_and(|biome| region.fill_biome_sections(min_y, max_y, biome))
+}
 
 static PENDING: Mutex<native::Registry> = Mutex::new(native::Registry::new());
 

@@ -1,0 +1,176 @@
+use std::{collections::HashMap, sync::OnceLock};
+
+use fastnbt::{Value, nbt};
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    items::{self, Item, ItemDefaults},
+};
+
+static DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
+
+struct Armor {
+    path: &'static str,
+    name: &'static str,
+    slot: &'static str,
+    durability: i32,
+    defense: f64,
+    material: Material,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Material {
+    Cardboard,
+    Copper,
+    Netherite,
+}
+
+const ARMOR: [Armor; 8] = [
+    Armor {
+        path: "cardboard_helmet",
+        name: "Cardboard Helmet",
+        slot: "head",
+        durability: 11 * 4,
+        defense: 1.0,
+        material: Material::Cardboard,
+    },
+    Armor {
+        path: "cardboard_chestplate",
+        name: "Cardboard Chestplate",
+        slot: "chest",
+        durability: 16 * 4,
+        defense: 1.0,
+        material: Material::Cardboard,
+    },
+    Armor {
+        path: "cardboard_leggings",
+        name: "Cardboard Leggings",
+        slot: "legs",
+        durability: 15 * 4,
+        defense: 1.0,
+        material: Material::Cardboard,
+    },
+    Armor {
+        path: "cardboard_boots",
+        name: "Cardboard Boots",
+        slot: "feet",
+        durability: 13 * 4,
+        defense: 1.0,
+        material: Material::Cardboard,
+    },
+    Armor {
+        path: "copper_diving_helmet",
+        name: "Copper Diving Helmet",
+        slot: "head",
+        durability: 11 * 7,
+        defense: 1.0,
+        material: Material::Copper,
+    },
+    Armor {
+        path: "copper_diving_boots",
+        name: "Copper Diving Boots",
+        slot: "feet",
+        durability: 13 * 7,
+        defense: 2.0,
+        material: Material::Copper,
+    },
+    Armor {
+        path: "netherite_diving_helmet",
+        name: "Netherite Diving Helmet",
+        slot: "head",
+        durability: 11 * 37,
+        defense: 3.0,
+        material: Material::Netherite,
+    },
+    Armor {
+        path: "netherite_diving_boots",
+        name: "Netherite Diving Boots",
+        slot: "feet",
+        durability: 13 * 37,
+        defense: 3.0,
+        material: Material::Netherite,
+    },
+];
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = DEFAULTS.set(items::require_defaults()?);
+    Ok(())
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    for armor in ARMOR {
+        let id = format!("create:{}", armor.path);
+        let netherite = armor.material == Material::Netherite;
+        let (asset, sound, repair, enchantable) = match armor.material {
+            Material::Cardboard => (
+                "create:cardboard",
+                "minecraft:item.armor.equip_leather",
+                "#create:cardboard_repair_materials",
+                4i32,
+            ),
+            Material::Copper => (
+                "create:copper_diving",
+                "create:copper_armor_equip",
+                "minecraft:copper_ingot",
+                7,
+            ),
+            Material::Netherite => (
+                "create:netherite_diving",
+                "minecraft:item.armor.equip_netherite",
+                "minecraft:netherite_ingot",
+                15,
+            ),
+        };
+        let modifier = |attribute: &str, amount: f64| {
+            nbt!({
+                "id": &id,
+                "type": attribute,
+                "amount": amount,
+                "operation": "add_value",
+                "slot": armor.slot,
+            })
+        };
+        let mut attributes = vec![modifier("minecraft:armor", armor.defense)];
+        if netherite {
+            attributes.extend([
+                modifier("minecraft:armor_toughness", 3.0),
+                modifier("minecraft:knockback_resistance", 0.1),
+            ]);
+        }
+        let mut components = HashMap::from([
+            ("minecraft:max_stack_size", Value::Int(1)),
+            ("minecraft:max_damage", Value::Int(armor.durability)),
+            ("minecraft:damage", Value::Int(0)),
+            ("minecraft:enchantable", nbt!({"value": enchantable})),
+            ("minecraft:repairable", nbt!({"items": repair})),
+            ("minecraft:attribute_modifiers", Value::List(attributes)),
+            (
+                "minecraft:equippable",
+                nbt!({"slot": armor.slot, "equip_sound": sound, "asset_id": asset}),
+            ),
+        ]);
+        if netherite {
+            components.insert(
+                "minecraft:damage_resistant",
+                nbt!({"types": "#minecraft:is_fire"}),
+            );
+        }
+        if armor.material == Material::Cardboard {
+            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": 1000}));
+        }
+        let carrier = "minecraft:paper";
+        let stack = fastnbt::to_bytes(&nbt!({"id": carrier, "components": components}))
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        defaults.add_item(
+            registry,
+            &Item {
+                id: &id,
+                display_name: armor.name,
+                carrier,
+                model: &format!("create:item/{}", armor.path),
+            },
+            &stack,
+        )?;
+    }
+    Ok(())
+}

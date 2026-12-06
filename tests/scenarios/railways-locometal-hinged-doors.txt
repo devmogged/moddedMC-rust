@@ -1,0 +1,51 @@
+# Normal two-block placement, wrench windows, redstone, and saved state.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:hinged_locometal_door \(128 states\) && registered content block railways:blue_hinged_locometal_door \(128 states\) && registered content block railways:red_hinged_locometal_door \(128 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1026.5 105 1024.5 0 20
+await 10 \[bot\] teleported to .*1026\.5.*1024\.5
+await-cmd 20 ^Test passed && execute if loaded 1024 104 1024 if loaded 1032 110 1032
+cmd fill 1024 105 1024 1032 110 1032 minecraft:air
+cmd fill 1024 104 1024 1032 104 1032 minecraft:stone
+cmd gamemode survival tester
+cmd recipe give tester railways:crafting/palettes/doors/blue_hinged_locometal_door
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with railways:blue_hinged_locometal_door
+await 8 Replaced a slot on tester
+bot place 1026 104 1027 up
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_hinged_locometal_door[half=lower,open=false,windowed=false] if block 1026 106 1027 railways:blue_hinged_locometal_door[half=upper,open=false,windowed=false]
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester
+bot use 1026 106 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_hinged_locometal_door[windowed=true] if block 1026 106 1027 railways:blue_hinged_locometal_door[windowed=true]
+bot hotbar 1
+wait 0.4
+bot use 1026 105 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_hinged_locometal_door[open=true,windowed=true] if block 1026 106 1027 railways:blue_hinged_locometal_door[open=true,windowed=true]
+cmd setblock 1027 106 1027 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_hinged_locometal_door[open=true,powered=true,windowed=true]
+cmd setblock 1027 106 1027 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 railways:blue_hinged_locometal_door[open=false,powered=false,windowed=true]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 1026 105 1027 railways:blue_hinged_locometal_door[windowed=true] if block 1026 106 1027 railways:blue_hinged_locometal_door[windowed=true]
+cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot hotbar 1
+bot dig start 1026 105 1027 north
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 minecraft:air if block 1026 106 1027 minecraft:air
+cmd tp tester 1026.5 105 1027.5
+await-cmd 8 Found 1 matching item && clear tester railways:blue_hinged_locometal_door 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

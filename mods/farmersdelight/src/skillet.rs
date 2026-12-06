@@ -513,29 +513,11 @@ fn interact(event: &UseBlock<'_>, facing: usize, wet: usize) -> Option<BlockUseR
     } else {
         held.clone().with_count(held.count - count).bytes()?
     };
-    pan.inventory.items.push(SavedItem {
-        slot: 0,
-        stack: held.with_count(count),
-    });
-    pan.total = cooking_time(
-        recipe?.cook_time,
-        pan.item.as_ref().map_or(0, |item| fire_aspect(host, item)),
-    );
-    pan.progress = 0;
+    set_ingredient(host, &mut pan, held.with_count(count), recipe?.cook_time);
     if !commit_hand(event, &bytes, &leftover, &snapshot, &pan)? {
         return Some(BlockUseResult::Fail);
     }
-    update(event.world, event.position, facing, Some(&pan));
-    if crate::pot::heated(event.world, event.position) {
-        host.effects.play_sound(
-            event.world,
-            position(event.position),
-            ADD_SOUND,
-            effects::SOUND_BLOCKS,
-            0.8,
-            1.0,
-        );
-    }
+    show_ingredient(host, event.world, event.position, facing, &pan);
     host.effects.play_sound(
         event.world,
         position(event.position),
@@ -545,6 +527,65 @@ fn interact(event: &UseBlock<'_>, facing: usize, wet: usize) -> Option<BlockUseR
         1.0,
     );
     Some(BlockUseResult::Success)
+}
+
+fn set_ingredient(host: &Host, pan: &mut Skillet, stack: Stack, campfire_time: u32) {
+    pan.inventory.items.push(SavedItem { slot: 0, stack });
+    pan.total = cooking_time(
+        campfire_time,
+        pan.item.as_ref().map_or(0, |item| fire_aspect(host, item)),
+    );
+    pan.progress = 0;
+}
+
+fn show_ingredient(host: &Host, world: World<'_>, pos: Pos, facing: usize, pan: &Skillet) {
+    update(world, pos, facing, Some(pan));
+    if crate::pot::heated(world, pos) {
+        host.effects.play_sound(
+            world,
+            position(pos),
+            ADD_SOUND,
+            effects::SOUND_BLOCKS,
+            0.8,
+            1.0,
+        );
+    }
+}
+
+pub(super) fn offer_food(
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+    bytes: &[u8],
+    simulate: bool,
+) -> Option<u32> {
+    let (facing, _, wet) = variant(state)?;
+    if wet != 0 {
+        return None;
+    }
+    let host = HOST.get()?;
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.state != state {
+        return None;
+    }
+    let mut pan = Skillet::read(&snapshot.nbt)?;
+    if pan.ingredient().is_some() {
+        return None;
+    }
+    let stack = Stack::read(bytes)?;
+    let recipe = campfire_recipe(host.resources, host.tags, &stack.id)?;
+    let count = stack.count.min(host.stacks.info(bytes)?.max_count).min(64);
+    if count == 0 {
+        return None;
+    }
+    if !simulate {
+        set_ingredient(host, &mut pan, stack.with_count(count), recipe.cook_time);
+        world
+            .compare_entity(pos, &snapshot, &pan.bytes()?)
+            .then_some(())?;
+        show_ingredient(host, world, pos, facing, &pan);
+    }
+    Some(count)
 }
 
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {

@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_fire` | v1 | `set` |
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
-| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_falling_with_entity` |
+| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_falling_with_entity` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
@@ -155,7 +155,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for` |
-| `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `on_content_block_loot` |
+| `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `set_potted_plant`, `set_state_map_color`, `set_axe_stripped`, `on_content_block_loot` |
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog` |
 | [moddedmc:dimension_destinations](#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5 | `journaled_dimension` |
@@ -1411,7 +1411,8 @@ before using the extension.
 | `moddedmc:block_physics` v1, byte 48 (size 56) | `set_falling(reg, block)` | Enable vanilla falling behavior on a staged custom block. Placement and neighbor updates schedule the normal persistent block tick, and the engine moves the exact state using a native falling block entity. SDK: `BlockPhysics::require_falling()` and `set_falling`. |
 
 | `moddedmc:block_physics` v1, byte 56 (size 64) | `on_step(reg, block, callback)` | Attach to a staged custom block. Receives a borrowed world, exact state, position, and entity along with the engine's careful-step check. Runs from the native supporting-block step event. SDK: `BlockPhysics::require_step()` and `on_step`. |
-| `moddedmc:block_physics` v1, byte 64 (size 72) | `set_falling_with_entity(reg, block, enabled, callback)` | Register one landing decision for a staged content block with a block entity. Enabled blocks schedule native support checks. Takeoff journals removal of the exact loaded cell and publication of a native falling actor carrying the complete entity NBT. `Landing::commit` consumes that actor and places the exact block state and relocated NBT into an unchanged destination cell. An optional caller-owned, already-persisted saved-data preimage is compared and replaced in the same decision. A rejected commit leaves the actor available to retry. A fall that cannot place its block produces no item. Disabling takeoff still lets existing actors land. SDK: `BlockPhysics::require_falling_with_entity()` and `set_falling_with_entity`. |
+| `moddedmc:block_physics` v1, byte 64 (size 72) | `set_mining_experience(reg, block, min, max)` | Stage an inclusive experience range once on a registered block. Both bounds are nonnegative 16-bit values and the minimum must not exceed the maximum. The native block drop path applies its normal eligibility, Silk Touch and block experience event rules. SDK: `BlockPhysics::require_mining_experience()` and `set_mining_experience`. |
+| `moddedmc:block_physics` v1, byte 72 (size 80) | `set_falling_with_entity(reg, block, enabled, callback)` | Register one landing decision for a staged content block with a block entity. Enabled blocks schedule native support checks. Takeoff journals removal of the exact loaded cell and publication of a native falling actor carrying the complete entity NBT. `Landing::commit` consumes that actor and places the exact block state and relocated NBT into an unchanged destination cell. An optional caller-owned, already-persisted saved-data preimage is compared and replaced in the same decision. A rejected commit leaves the actor available to retry. A fall that cannot place its block produces no item. Disabling takeoff still lets existing actors land. SDK: `BlockPhysics::require_falling_with_entity()` and `set_falling_with_entity`. |
 
 For furnace fuel, use the native `minecraft:cooking_fuel` default component
 with its integer `burn_time` (ticks). Supply it through
@@ -3563,6 +3564,17 @@ The resolver returns `-1` for an unrecognized state, `0` for a cold source or
 in its heat-source tag, either directly below cookware or below a conductor.
 The registered callback is borrowed for the lifetime of the process.
 
+### Create processing recipe conversion
+
+`create:recipe_conversion` v1 registers a synchronous provider before initial
+recipe loading. During a reload it receives a recipe path and the active
+source JSON as borrowed bytes. A converter may return up to eight standalone
+`create:deploying` or `create:cutting` JSON recipes through consecutive sink
+keys starting at zero. Inputs and outputs are limited to 64 KiB per recipe.
+Create reads the generated recipes through its own processing index.
+Deploying recipes can set `wear_held_item` to wear damageable tools and retain
+items without durability.
+
 ### Farmer's Delight cutting board service
 
 `farmersdelight:board` v1 accepts synchronous offers of complete saved item
@@ -3587,6 +3599,20 @@ commit and must not re-enter Create's locked world state. This v1 contract does
 not promise crash-atomic transfer between the target and arm.
 
 ### Create mechanical arm bidirectional providers
+
+`create:arm_deposit` v1 optionally appends `declare_transfer` at byte offset
+16. It registers a block-state selector with the original deposit callback
+and a take callback for cookware that synchronizes its own inventory. A take
+with no expected stack simulates up to the requested count. A committed take
+checks the expected item and components before changing the world, then
+returns the exact taken stack through sink key zero. Existing deposit-only
+and guarded `create:arm_io` providers continue to use their own callbacks.
+
+`farmersdelight:cookware` v1 supplies synchronous offers to stoves, skillets
+and the cooking pot container slot. Its take operation reads the pot serving
+slot, simulates when the expected stack is empty and commits against the
+current block entity otherwise. The upstream host owns access to the open
+pot menu, so a committed offer or take updates its displayed inventory.
 
 `create:arm_io` v1 is a separate named service for exact state declarations
 that support both insertion and extraction. Existing `create:arm_deposit`

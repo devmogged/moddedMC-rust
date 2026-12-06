@@ -1,0 +1,20 @@
+# Resolve the 2.0.2 Coprolith Coal Ore model from the local asset JAR.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock 0 150 1 alexscaves:coprolith_coal_ore
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":18}
+client wait_chunks
+client assert_model {"pos":[0,150,1],"expected":"alexscaves:block/coprolith_coal_ore"}
+client screenshot {"name":"coprolith-coal-ore","hide_hud":true}
+client assert_no_render_errors
+stop

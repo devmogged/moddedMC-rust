@@ -1,0 +1,32 @@
+# The flywheel's zero-impact coaxial transmission and saved placement.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 0.5 150 -2.5 0 12
+await-cmd 20 ^Test passed && execute if loaded -5 150 -5 if loaded 6 150 6
+cmd fill -5 149 -5 6 149 6 minecraft:smooth_stone
+cmd fill -5 150 -5 6 156 6 minecraft:air
+cmd gamemode survival tester
+cmd setblock 0 150 1 create:creative_motor[facing=north]
+await-cmd 10 create:creative_motor.*Speed=-16\b && kinetics 0 150 1
+cmd item replace entity tester weapon.mainhand with create:flywheel
+wait 0.5
+bot look 0 12
+bot use 0 150 1 north
+await-cmd 10 create:flywheel\[axis=z\].*Speed=-16 Stress=0\b && kinetics 0 150 0
+cmd setblock 0 150 -1 create:shaft[axis=z,waterlogged=false]
+cmd kinetics 0 150 1 -64
+await-cmd 10 create:shaft.*Speed=64 Stress=0\b && kinetics 0 150 -1
+cmd save-all flush
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 12 create:flywheel\[axis=z\].*Speed=64 Stress=0\b && kinetics 0 150 0
+await-cmd 12 create:shaft.*Speed=64 Stress=0\b && kinetics 0 150 -1
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

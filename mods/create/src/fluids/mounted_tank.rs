@@ -9,7 +9,9 @@ use super::{
     pipe_connection::FluidStack,
     tank::TankInventory,
     tank_connectivity::singles,
-    tank_runtime::{self, ID, controller_from_tag, controller_tag, from_tag, member_tag, parts},
+    tank_runtime::{
+        self, controller_from_tag, controller_tag, from_tag, is_tank_id, member_tag, parts,
+    },
 };
 use crate::{
     CONTENT,
@@ -64,7 +66,7 @@ fn tanks(blocks: &Blocks) -> impl Iterator<Item = &StructureBlockInfo> {
         blocks
             .palette
             .get(block.palette_index())
-            .is_some_and(|entry| entry.name == ID)
+            .is_some_and(|entry| is_tank_id(&entry.name))
     })
 }
 
@@ -179,6 +181,7 @@ pub(crate) fn placements(
 
 #[cfg(test)]
 mod tests {
+    use super::tank_runtime::ID;
     use super::*;
     use crate::{contraption::PaletteEntry, fluids::network::FluidHandler};
 
@@ -186,7 +189,7 @@ mod tests {
     fn mounted_group_requires_members_and_tracks_its_controller_across_carriage_joins() {
         let controller = Pos { x: 0, y: 0, z: 0 };
         let member = Pos { x: 0, y: 1, z: 0 };
-        let mut tank = tank_runtime::new_tank().unwrap();
+        let mut tank = tank_runtime::new_tank(false).unwrap();
         tank.resize(1, 2).unwrap();
         let mut blocks = Blocks::default();
         let mut palette = HashMap::new();
@@ -218,7 +221,7 @@ mod tests {
                 y: 0,
                 z: 0,
             };
-            let mut tank = tank_runtime::new_tank().unwrap();
+            let mut tank = tank_runtime::new_tank(false).unwrap();
             if let Some(fluid_id) = fluid_id {
                 tank.fill(
                     &FluidStack {

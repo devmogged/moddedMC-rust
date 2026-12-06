@@ -103,12 +103,14 @@ mod nixie_tube;
 mod placard;
 mod redstone_link;
 mod redstone_memory;
+mod release_armor;
 mod sequenced_gearshift;
 mod toolbox;
 mod value_settings;
 mod valve_handle;
 // WS-2 Create fluids
 mod addon_polishing;
+mod addon_recipe_conversion;
 mod backtank;
 pub mod fluids;
 mod gantry;
@@ -179,6 +181,7 @@ const SMALL: &str = "create:cogwheel";
 const LARGE: &str = "create:large_cogwheel";
 const MOTOR: &str = "create:creative_motor";
 const GEARBOX: &str = "create:gearbox";
+const FLYWHEEL: &str = "create:flywheel";
 const CLUTCH: &str = "create:clutch";
 const GEARSHIFT: &str = "create:gearshift";
 const ENCASED_SHAFT: &str = "create:andesite_encased_shaft";
@@ -280,6 +283,7 @@ impl Mod for Create {
         content.require_extension(WorldExtension::CompareTransition)?;
         decor::require()?;
         food::require()?;
+        release_armor::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -386,6 +390,7 @@ impl Mod for Create {
         addon_arm::publish(registry)?;
         addon_arm_io::publish(registry)?;
         addon_fan::publish(registry)?;
+        addon_recipe_conversion::publish(registry)?;
         sandpaper::publish(registry)?;
         addon_polishing::publish(registry)?;
         addon_item_input::publish(registry)?;
@@ -454,6 +459,7 @@ impl Mod for Create {
         experience_materials::register(*content, registry)?;
         decor::register(*content, registry)?;
         food::register(registry)?;
+        release_armor::register(registry)?;
         fluids::world_liquids::register(registry)?;
         metal_ladder::register(*content, registry)?;
         for (path, name) in [
@@ -910,6 +916,41 @@ fn register_relays(
     content: &Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    let variants = [1, 0, 2].map(|axis| {
+        (
+            format!("axis={}", AXES[usize::from(axis)]),
+            format!(
+                "minecraft:iron_chain[axis={},waterlogged=false]",
+                AXES[usize::from(axis)]
+            ),
+            relay_shape(Kind::Flywheel(axis)),
+            relay_orientation(axis),
+        )
+    });
+    let model = "create:block/flywheel/flywheel";
+    let states = variants
+        .each_ref()
+        .map(|(properties, physical, shape, orientation)| State {
+            properties,
+            physical,
+            model: "",
+            rotating_model: model,
+            x: 0,
+            y: 0,
+            orientation: *orientation,
+            shape,
+        });
+    content.add_block(
+        registry,
+        &Block {
+            id: FLYWHEEL,
+            display_name: "Flywheel",
+            entity: FLYWHEEL,
+            item_model: model,
+            states: &states,
+        },
+        Some(placed_state),
+    )?;
     for (id, name, relay) in RELAYS {
         let path = &id["create:".len()..];
         let item_model = format!("create:item/{path}");
@@ -1190,7 +1231,7 @@ fn relay_shape(kind: Kind) -> Vec<ShapeBox> {
             min: [2, 6, 2],
             max: [14, 10, 14],
         }),
-        Kind::Large(_) => boxes.push(ShapeBox {
+        Kind::Large(_) | Kind::Flywheel(_) => boxes.push(ShapeBox {
             min: [0, 6, 0],
             max: [16, 10, 16],
         }),
@@ -1407,6 +1448,12 @@ fn states() -> Option<&'static StateIds> {
                 GEARBOX,
                 &format!("axis={axis}"),
                 Some(Kind::Gearbox(axis_index)),
+            );
+            ids.add(
+                content,
+                FLYWHEEL,
+                &format!("axis={axis}"),
+                Some(Kind::Flywheel(axis_index)),
             );
             for block in [ENCASED_SHAFT, BRASS_ENCASED_SHAFT] {
                 ids.add(
@@ -1925,6 +1972,7 @@ fn placed_state(args: Placement<'_>) -> Option<u32> {
             format!("{}[axis={}]", crusher::ID, AXES[usize::from(pillar_axis)])
         }
         Some(Kind::Gearbox(_)) => format!("{GEARBOX}[axis=y]"),
+        Some(Kind::Flywheel(_)) => format!("{FLYWHEEL}[axis={}]", AXES[usize::from(pillar_axis)]),
         // AbstractEncasedShaftBlock.getStateForPlacement
         Some(Kind::EncasedShaft(_)) => format!(
             "{}[axis={}]",
