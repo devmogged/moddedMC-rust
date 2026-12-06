@@ -1,0 +1,47 @@
+# The Sand Cannon fires bombs without ammunition, only after a full draw.
+# Its cooldown prevents a repeat shot, and wear survives a restart.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart hunter
+await 10 \[bot\] joined as hunter
+cmd tp hunter 1025.5 101 1023.5 0 0
+wait 3
+cmd fill 1020 100 1020 1030 100 1040 minecraft:stone
+cmd fill 1020 101 1020 1030 109 1040 minecraft:air
+cmd gamemode survival hunter
+cmd item replace entity hunter hotbar.0 with legendary_monsters:sand_cannon
+cmd summon minecraft:iron_golem 1025.5 101 1035.5 {NoAI:1b,Tags:["cannon_target"]}
+bot hotbar 0
+bot use-item main
+wait 0.15
+bot release-item
+await-cmd 5 following entity data: 100(?:[.]0)?f$ && data get entity @e[tag=cannon_target,limit=1] Health
+await-cmd 5 Found no elements matching && data get entity hunter Inventory[{Slot:0b}].components."minecraft:damage"
+bot use-item main
+wait 1.2
+bot release-item
+await-cmd 5 following entity data: 1$ && data get entity hunter Inventory[{Slot:0b}].components."minecraft:damage"
+bot use-item main
+wait 1.2
+bot release-item
+await-cmd 5 following entity data: (?:[1-9]?[0-9])(?:[.][0-9]+)?f$ && data get entity @e[tag=cannon_target,limit=1] Health
+await-cmd 5 following entity data: 1$ && data get entity hunter Inventory[{Slot:0b}].components."minecraft:damage"
+bot quit
+stop
+start
+botstart hunter
+await 10 \[bot\] joined as hunter
+await-cmd 5 following entity data: 1$ && data get entity hunter Inventory[{Slot:0b}].components."minecraft:damage"
+cmd give hunter minecraft:arrow 1
+bot swap-hands
+await-cmd 5 following entity data: 1$ && data get entity hunter equipment.offhand.components."minecraft:damage"
+bot use-item off
+wait 1.2
+bot release-item
+await-cmd 5 following entity data: 2$ && data get entity hunter equipment.offhand.components."minecraft:damage"
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter minecraft:arrow 0
+reject (?i)\b(?:panic|panicked)\b|\[bot\] error:|failed to register
+bot quit
+stop
