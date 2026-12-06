@@ -1,0 +1,49 @@
+# Place Locometal windows on two axes, then check the saved states and Silk Touch loot.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content block railways:round_pane_locometal_window \(3 states\) && registered content block railways:red_single_pane_locometal_window \(3 states\) && registered content block railways:orange_two_pane_locometal_window \(3 states\) && registered content block railways:white_four_pane_locometal_window \(3 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2341.5 100 2343.5 180 30
+await 10 \[bot\] teleported to .*2341\.5.*2343\.5
+await-cmd 20 ^Test passed && execute if loaded 2337 99 2337 if loaded 2345 105 2345
+cmd fill 2337 99 2337 2345 99 2345 minecraft:stone
+cmd fill 2337 100 2337 2345 105 2345 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with railways:red_single_pane_locometal_window
+await 8 Replaced a slot on tester
+bot place 2340 99 2341 up
+await-cmd 10 ^Test passed && execute if block 2340 100 2341 railways:red_single_pane_locometal_window[axis=y]
+cmd item replace entity tester hotbar.0 with railways:orange_two_pane_locometal_window
+await 8 Replaced a slot on tester
+bot place 2340 100 2341 east
+await-cmd 10 ^Test passed && execute if block 2341 100 2341 railways:orange_two_pane_locometal_window[axis=x]
+await-cmd 8 No items were found && clear tester railways:orange_two_pane_locometal_window 0
+await-cmd 8 ^Test passed && execute if block 2341 100 2341 #railways:locometal if block 2341 100 2341 #minecraft:impermeable unless block 2341 100 2341 #create:wrench_pickup
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 2340 100 2341 railways:red_single_pane_locometal_window[axis=y] if block 2341 100 2341 railways:orange_two_pane_locometal_window[axis=x]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 2340 100 2341 south
+wait 0.7
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2340 100 2341 minecraft:air
+await-cmd 8 ^Test passed && execute positioned 2340.5 100.5 2341.5 unless entity @e[type=minecraft:item,distance=..2]
+cmd enchant tester minecraft:silk_touch 1
+await 8 Applied enchantment
+bot dig start 2341 100 2341 south
+wait 0.7
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2341 100 2341 minecraft:air
+cmd tp tester 2341.5 100 2341.5 180 30
+await-cmd 8 Found 1 matching item && clear tester railways:orange_two_pane_locometal_window 0
+reject (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -2881,16 +2881,49 @@ impl Pack {
     fn glass_render_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut entries = BTreeMap::new();
         let mut cull_groups = BTreeMap::new();
+        let mut pillar_windows = BTreeMap::new();
+        let mut windows_by_namespace = HashMap::new();
         for block in blocks {
             let Some(registered) = Block::from_name(&block.id) else {
                 continue;
             };
+            if !block
+                .states
+                .iter()
+                .any(|state| state.glass_render.is_some())
+            {
+                continue;
+            }
+            let (namespace, path) = block.id.split_once(':').unwrap_or(("minecraft", &block.id));
+            let windows = windows_by_namespace.entry(namespace).or_insert_with(|| {
+                let file = format!("assets/{namespace}/moddedmc/pillar_glass.json");
+                shipped_asset(&file)
+                    .and_then(|file| read_shipped_asset(&file))
+                    .and_then(|data| serde_json::from_slice::<BTreeMap<String, String>>(&data).ok())
+                    .unwrap_or_default()
+            });
+            let window = windows.get(path).filter(|sprite| {
+                valid_model(sprite) && sprite.starts_with(&format!("{namespace}:block/"))
+            });
+            if let Some((source, sprite)) = window.and_then(|sprite| sprite.split_once(':')) {
+                self.include_connected_texture(source, sprite);
+            }
             let mut block_group = None;
             for (state, assets) in registered.states.iter().zip(&block.states) {
                 if let Some(render) = assets.glass_render {
                     let carrier = state.id.vanilla_view().as_u16();
                     entries.insert(carrier, u8::from(render != GlassRender::Cutout));
-                    if render != GlassRender::Fluid {
+                    if let Some(sprite) = window
+                        && let Some(axis) = registered.properties(state.id).and_then(|properties| {
+                            properties.to_props().iter().find_map(|entry| {
+                                let value = entry.value_str();
+                                (entry.key_str() == "axis" && matches!(value, "x" | "y" | "z"))
+                                    .then(|| value.to_owned())
+                            })
+                        })
+                    {
+                        pillar_windows.insert(carrier, json!([axis, sprite]));
+                    } else if render != GlassRender::Fluid {
                         let group = *block_group.get_or_insert(carrier);
                         if carrier != group {
                             cull_groups.insert(carrier, group);
@@ -2909,6 +2942,12 @@ impl Pack {
             self.json(
                 "assets/moddedmc/moddedmc/glass_cull_groups.json",
                 &serde_json::to_value(cull_groups)?,
+            )?;
+        }
+        if !pillar_windows.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/pillar_glass.json",
+                &serde_json::to_value(pillar_windows)?,
             )?;
         }
         Ok(())
