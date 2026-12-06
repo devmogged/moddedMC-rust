@@ -260,7 +260,6 @@ mod tests {
             name: kind.into(),
             display_name: "Drop source".into(),
             entity: Some(kind.into()),
-            experience: None,
             item_carrier: &Item::STONE,
             item_alias: None,
             item_components: vec![],
