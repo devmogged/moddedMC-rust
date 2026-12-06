@@ -511,7 +511,7 @@ fn deposit_native(
     key: saved_data::Key,
     mut before: Vec<u8>,
     mut store: Store,
-    stacks: &stacks::Stacks,
+    stacks: &moddedmc_api::stacks::ItemStacks,
 ) -> Option<u32> {
     let journal = containers::require_archive_slot_transfer().ok()?;
     let count = u32::try_from(stack_count(offer)?).ok()?;

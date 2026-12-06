@@ -179,7 +179,7 @@ pub(super) fn set_template(
         };
         if previous.is_none() {
             let condition = match kind {
-                Kind::Potion => {
+                Kind::Potion | Kind::Splash => {
                     let Some(effects) = filters::ghost(raw).and_then(|one| inspect(&one)) else {
                         return false;
                     };
@@ -412,6 +412,7 @@ fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Potion,
+    Splash,
     Ominous,
     Milk,
     Effects,
@@ -426,7 +427,8 @@ impl Kind {
             "minecraft:potion" => Some(Self::Potion),
             "minecraft:ominous_bottle" => Some(Self::Ominous),
             "minecraft:milk_bucket" => Some(Self::Milk),
-            "minecraft:splash_potion" | "minecraft:lingering_potion" => None,
+            "minecraft:splash_potion" => Some(Self::Splash),
+            "minecraft:lingering_potion" => None,
             _ => Some(Self::Effects),
         }
     }
@@ -690,7 +692,7 @@ fn select_route(
                     return None;
                 }
                 let wanted = match kind {
-                    Kind::Potion => {
+                    Kind::Potion | Kind::Splash => {
                         let wanted = inspect.potion_effects(template)?;
                         let active = active_effects(host, entity, &wanted)?;
                         if !settings.matching.should_apply(&wanted, &active) {
@@ -711,7 +713,7 @@ fn select_route(
                 };
                 candidate(store, sources, kind, |bag, slot, candidate| {
                     let matched = match kind {
-                        Kind::Potion => matches_potion(
+                        Kind::Potion | Kind::Splash => matches_potion(
                             settings.matching,
                             &host.stacks,
                             candidate,
@@ -1221,7 +1223,7 @@ mod tests {
         assert!(!set_template(
             &mut filter,
             0,
-            &marker("minecraft:splash_potion").unwrap(),
+            &marker("minecraft:lingering_potion").unwrap(),
             |_| Some(vec![])
         ));
         assert!(edit(&mut filter, LOWER_HEALTH + 7, true, true));
@@ -1422,9 +1424,8 @@ mod tests {
         ));
         assert_eq!(filter.alchemy.rules[0].condition, Condition::Always);
         assert_eq!(filter.alchemy.rules[1].condition, Condition::NegativeEffect);
-        for id in ["minecraft:splash_potion", "minecraft:lingering_potion"] {
-            assert!(Kind::of(&marker(id).unwrap()).is_none());
-        }
+        assert!(Kind::of(&marker("minecraft:splash_potion").unwrap()) == Some(Kind::Splash));
+        assert!(Kind::of(&marker("minecraft:lingering_potion").unwrap()).is_none());
     }
 
     #[test]

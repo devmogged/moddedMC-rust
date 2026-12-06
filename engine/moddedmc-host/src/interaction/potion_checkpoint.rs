@@ -3,7 +3,7 @@ use crate::{
     block_output::archive_edit,
     content,
     menu_checkpoint::{
-        self,
+        self, DropPlan,
         transfer::{
             Edit, Storage, Target, Transfer,
             block::wait,
@@ -15,10 +15,13 @@ use crate::{
 };
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::{
-    entity::{EntityBase, living::LivingEntity},
-    world::World,
+    entity::{
+        EntityBase, living::LivingEntity, projectile::splash_potion::SplashPotionEntity,
+        r#type::load_entity_from_nbt,
+    },
+    world::{DURABLE_ENTITY_MARKER, World},
 };
-use pumpkin_data::{data_component_impl::FoodImpl, item_stack::ItemStack};
+use pumpkin_data::{data_component_impl::FoodImpl, item::Item, item_stack::ItemStack};
 use pumpkin_nbt::Nbt;
 use uuid::Uuid;
 
@@ -45,10 +48,13 @@ pub unsafe extern "C" fn finish_consumable(
 }
 
 pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -> bool {
-    let Some((duration, remainder)) = crate::stacks::read_stack(stack)
-        .as_ref()
-        .and_then(LivingEntity::checkpointed_consumable_info)
-    else {
+    let Some((duration, remainder)) = crate::stacks::read_stack(stack).as_ref().and_then(|stack| {
+        if stack.item == &Item::SPLASH_POTION && stack.item_count == 1 {
+            Some((1, ItemStack::EMPTY.clone()))
+        } else {
+            LivingEntity::checkpointed_consumable_info(stack)
+        }
+    }) else {
         return false;
     };
     if ticks.is_null() {
@@ -117,6 +123,9 @@ unsafe fn finish_inner(
         };
         Some(edit)
     };
+    if !potion_only && stack.item == &Item::SPLASH_POTION {
+        return commit_splash(world, base, stack, creative, archive).is_some();
+    }
     if commit_potion(world, base, &stack, creative, archive, potion_only).is_none() {
         return false;
     }
@@ -124,6 +133,34 @@ unsafe fn finish_inner(
         living.notify_checkpointed_potion(base, &stack);
     }
     true
+}
+
+fn commit_splash(
+    world: &World,
+    base: &dyn EntityBase,
+    stack: ItemStack,
+    creative: bool,
+    archive: Option<Edit>,
+) -> Option<()> {
+    if creative
+        != base
+            .get_player()
+            .is_some_and(pumpkin_core::entity::player::Player::is_creative)
+    {
+        return None;
+    }
+    let world = content::shared(world)?;
+    let mut record = SplashPotionEntity::fixed_impact_record(&world, base, stack)?;
+    if creative {
+        let splash = load_entity_from_nbt(&record, Default::default(), &world)?;
+        return world.spawn_entity(splash).then_some(());
+    }
+    record.put_bool(DURABLE_ENTITY_MARKER, true);
+    let plan = DropPlan {
+        dimension: menu_checkpoint::dimension_key(&world)?,
+        record,
+    };
+    crate::block_output::commit_archive_drop(&world, archive?, &plan)
 }
 
 fn settle(

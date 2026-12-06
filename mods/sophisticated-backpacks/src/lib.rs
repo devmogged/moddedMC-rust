@@ -66,6 +66,7 @@ const FILTER_PAGE: u8 = 16;
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
         || mob_catcher::menu_page(page).is_some()
+        || jukebox_slot(page).is_some()
         || page == processing::PAGE
         || processing::is_choice_page(page)
         || (SELECTOR..SELECTOR + UPGRADES).contains(&page)
@@ -88,6 +89,7 @@ fn placed_page_supported(page: u8) -> bool {
 fn linked_live_page(page: u8) -> bool {
     tank::index(page).is_some()
         || battery::index(page).is_some()
+        || jukebox_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
 }
 const GHOST: u64 = 100;
@@ -1304,6 +1306,7 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
         }
         Destination::SmithTake => processing::smith_index(page).is_some(),
         Destination::AnvilTake => processing::anvil_index(page).is_some(),
+        Destination::Jukebox(_) => jukebox_slot(page).is_some(),
         _ => false,
     }
 }
@@ -2292,13 +2295,16 @@ fn changed(mut event: ManagedChange<'_>) {
         return;
     }
     if let Some(index) = ctx.jukebox_slot() {
-        if ctx.link.is_some() || !store.valid_context(ctx) {
+        if !store.live_context(world, ctx) {
             return;
         }
-        let Some(bag) = store.bags.get_mut(&ctx.bag) else {
-            return;
-        };
-        let Some(raw) = bag.upgrades.get_mut(index).and_then(Option::as_mut) else {
+        let canonical = store.canonical(ctx.bag);
+        let Some(raw) = store
+            .bags
+            .get_mut(&canonical)
+            .and_then(|bag| bag.upgrades.get_mut(index))
+            .and_then(Option::as_mut)
+        else {
             return;
         };
         let Some(mut state) = jukebox::Jukebox::load(raw) else {
@@ -2549,7 +2555,7 @@ fn open(
                     }
                     Ok((
                         context.bag,
-                        context.tier,
+                        context.carrier_tier(),
                         context.page,
                         context.parent,
                         false,
@@ -3028,9 +3034,7 @@ fn open(
             return false;
         }
     }
-    if link.is_some()
-        && (parent.is_some() || jukebox_index.is_some() || xp_slot.is_some() || pump_slot.is_some())
-    {
+    if link.is_some() && (parent.is_some() || xp_slot.is_some() || pump_slot.is_some()) {
         return false;
     }
     let canonical = store.canonical(bag_id);
@@ -3684,10 +3688,7 @@ fn open(
                 {
                     let (page, _, icon) = processing::cooking_tab(kind);
                     control(MAX_UPGRADES + slot as u8, u64::from(page), icon);
-                } else if placed.is_none()
-                    && link.is_none()
-                    && raw.as_deref().and_then(jukebox::capacity).is_some()
-                {
+                } else if raw.as_deref().and_then(jukebox::capacity).is_some() {
                     control(
                         MAX_UPGRADES + slot as u8,
                         u64::from(JUKEBOX_PAGE) + slot as u64,
@@ -4754,11 +4755,10 @@ fn action(event: Action<'_>) {
         || (ctx.page == UPGRADES
             && ((u64::from(FILTER_PAGE)..u64::from(FILTER_PAGE + MAX_UPGRADES))
                 .contains(&event.tag)
-                || (ctx.link.is_none()
-                    && u8::try_from(event.tag)
-                        .ok()
-                        .and_then(jukebox_slot)
-                        .is_some())))
+                || (u8::try_from(event.tag)
+                    .ok()
+                    .and_then(jukebox_slot)
+                    .is_some())))
     {
         Destination::Page(event.tag as u8)
     } else if event.tag == RETURN_PARENT && ctx.parent.is_some() {

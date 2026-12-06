@@ -500,6 +500,10 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
+        if self.record.get_string("id") == Some("minecraft:splash_potion") {
+            return expected.is_none()
+                && pumpkin_core::entity::projectile::splash_potion::SplashPotionEntity::is_fixed_impact_record(&self.record);
+        }
         if self.record.get_string("id") != Some("minecraft:item") {
             return expected.is_none() && self.living_record();
         }

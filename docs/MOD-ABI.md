@@ -1179,8 +1179,11 @@ the local release jar. Audio and event references can use a different namespace.
   uses the v3 journal for duration effects, explicit effect removal and supported
   instant healing. Food use also journals hunger and saturation when the target
   is a player. The caller prepares the archive debit and exact remainder
-  placement. Teleport effects, tagged removal sets and instant damage reject
-  before the archive is changed.
+  placement. A splash potion reports a one-tick use and an empty remainder.
+  The host journals its debit with a native fixed-impact projectile. The normal
+  projectile path applies area effects after publication, including native
+  damage and potion events. Teleport effects, tagged removal sets and direct
+  instant damage from drinking reject before the archive is changed.
 - `moddedmc:player_food` v1: `eat(EntityRef, u8, f32, bool, Str) -> bool`.
   SDK: `interaction::require_player_food()?.eat(player, nutrition,
   saturation_modifier, always_edible, custom_stat)`. Requires a borrowed
