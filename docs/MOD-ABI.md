@@ -1635,6 +1635,7 @@ worlds are borrowed for the duration of the callback.
 - `sleep` receives the player or mob, the bed's head position and the new
   sleeping state after a successful native transition. A failed bed claim
   emits no event. Sleep callbacks run synchronously on the transition path.
+  Keep them nonblocking and avoid reentering bed or AI operations on the sleeper.
 - `veto_night_skip` runs when the native sleep quorum would advance a night
   to dawn. Each subscriber sees the source and proposed destination day
   times. If any callback returns true, the engine leaves the time, sleepers
@@ -1645,7 +1646,8 @@ worlds are borrowed for the duration of the callback.
 - `raid` receives the world-local raid ID, center, number of waves spawned
   and phase. Creation emits `Started`, a new wave emits `Wave` with a
   one-based count, and completion emits `Victory`, `Loss` or `Stopped`.
-  Victory and loss do not emit another end event on celebration cleanup.
+  The current native raid engine produces victory or stop. Loss is available
+  for native defeat handling. Celebration cleanup emits no additional end event.
   Events are delivered in order on the world tick after the native raid
   manager is restored and unlocked. Extending or loading a raid does not
   replay creation or previously spawned waves.
