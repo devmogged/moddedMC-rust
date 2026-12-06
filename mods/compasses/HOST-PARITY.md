@@ -22,7 +22,7 @@ The vanilla 26.3 item model selects between two compass range dispatches
 by the presence of the lodestone tracker component. The frame thresholds
 in the host's existing `compass_item_definition` already match those in
 both vanilla branches. The shared host now implements the following
-generic behavior in source; compilation and runtime verification are pending:
+generic behavior:
 
 1. Wrap the existing frame dispatch in a `minecraft:condition` with
    property `minecraft:has_component` and component
@@ -57,6 +57,8 @@ The host model-definition unit test checks the conditional property,
 component name, two target kinds and equality of all 33 frame entries.
 It does not substitute for checking the resource pack actually delivered
 to a stock client, or the actual presence of the component on the wire.
+The tracking client scenario in #2126 exercised the delivered items across
+reconnect and restart.
 
 ## Dimension catalog
 
@@ -101,9 +103,10 @@ plus one vanilla compass produces a fresh compass of the same mod type.
 The native resources already ship these recipes. A fresh result must not
 copy the input's custom data, damage, history or lodestone tracker.
 There is no upstream requirement for a damage-gated repair recipe.
-The stock dialog and result chat show remaining uses. The remaining
-presentation gap is graphical damage-bar projection without introducing
-vanilla breakage or alternate repair mechanics. Positive durability and
+The stock dialog and result chat show remaining uses. The companion projects
+wear onto the item bar without changing breakage or repair mechanics.
+The #2126 tracking scenario measured both wear bars after restart.
+Positive durability and
 independent same-ID stacks are verified in the coordinated protocol run;
 group exhaustion, search interruption, cancellation, and world transfer
 do not consume wear. Stock-grid repair produces a fresh blank compass.

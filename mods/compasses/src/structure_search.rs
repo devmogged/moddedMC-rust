@@ -57,6 +57,7 @@ pub struct Search {
     cursor: usize,
     samples: u32,
     radius: i32,
+    radius_reached: i32,
     max_radius: i32,
     max_samples: u32,
 }
@@ -94,6 +95,7 @@ impl Search {
             cursor: 0,
             samples: 0,
             radius: 0,
+            radius_reached: 0,
             max_radius,
             max_samples,
         }
@@ -112,18 +114,17 @@ impl Search {
         self.cursor = 0;
         self.samples = 0;
         self.radius = 0;
+        self.radius_reached = 0;
     }
 
-    /// Per-worker progress, as reported by the original Explorer workers.
-    /// Concentric ring positions are not ordered by radius in the source,
-    /// so the ring worker does not advertise a meaningful search radius.
+    /// The source updates the held compass only when crossing a new radius threshold.
     pub fn progress(&self) -> (u32, Option<i32>) {
-        let radius = self
-            .placements
-            .get(self.index)
-            .or_else(|| self.placements.last())
-            .and_then(|&(_, spacing)| (spacing != 0).then_some(self.radius));
-        (self.samples, radius)
+        (self.samples, Some(self.radius_reached))
+    }
+
+    /// Exhaustion records the last scanned position, including for concentric rings.
+    pub fn failure_progress(&self) -> (u32, Option<i32>) {
+        (self.samples, Some(self.radius))
     }
 
     pub fn advance(&mut self, resolver: &mut impl Resolver) -> Lookup<Pos> {
@@ -182,6 +183,8 @@ impl Search {
                 }
                 self.samples += 1;
                 self.cursor += 1;
+                self.radius = (distance as f32).sqrt() as i32;
+                self.radius_reached = self.radius_reached.max(self.radius);
                 if self.samples >= self.max_samples || self.cursor == chunks.len() {
                     if let Some((_, pos)) = self.closest {
                         self.found = Some(pos);
@@ -225,6 +228,7 @@ impl Search {
         // StructureUtils.getHorizontalDistanceToLocation uses Mth.sqrt(float)
         // followed by truncation to an integer.
         self.radius = (distance_sq(self.origin, candidate) as f32).sqrt() as i32;
+        self.radius_reached = self.radius_reached.max(self.radius);
         self.ring.next();
         if let Some(pos) = found {
             self.found = Some(pos);
@@ -315,7 +319,7 @@ mod tests {
             Lookup::Found(Pos { x: 48, y: 0, z: 0 })
         );
         assert_eq!(fake.calls, [(5, 0), (5, 0), (1, 0), (3, 0)]);
-        assert_eq!(search.progress(), (3, None));
+        assert_eq!(search.progress().0, 3);
     }
 
     #[test]
@@ -346,7 +350,7 @@ mod tests {
             Lookup::Found(Pos { x: 16, y: 0, z: 0 })
         );
         assert_eq!(fake.calls, [(5, 0), (1, 0)]);
-        assert_eq!(search.progress(), (3, None));
+        assert_eq!(search.progress().0, 3);
         for (radius, samples) in [(0, 3), (10_000, 0)] {
             fake.calls.clear();
             let mut search =
@@ -358,7 +362,25 @@ mod tests {
     }
 
     #[test]
-    fn progress_distinguishes_ring_and_spread_workers() {
+    fn exhausted_rings_keep_last_radius_separate_from_live_high_water_mark() {
+        let excluded = [5, 1, 3].map(|x| Pos {
+            x: x * 16,
+            y: 0,
+            z: 0,
+        });
+        let mut search = Search::new(Pos::default(), excluded.to_vec(), vec![(0, 0)]);
+        let mut resolver = Fake {
+            calls: vec![],
+            pending: false,
+        };
+        while search.advance(&mut resolver) == Lookup::Pending {}
+        assert_eq!(resolver.calls, [(5, 0), (1, 0), (3, 0)]);
+        assert_eq!(search.progress(), (3, Some(88)));
+        assert_eq!(search.failure_progress(), (3, Some(56)));
+    }
+
+    #[test]
+    fn progress_resets_when_switching_from_ring_to_spread() {
         let mut search = Search::with_limits(
             Pos::default(),
             vec![Pos { x: 80, y: 0, z: 0 }],
@@ -370,11 +392,11 @@ mod tests {
             calls: vec![],
             pending: true,
         };
-        assert_eq!(search.progress(), (0, None));
+        assert_eq!(search.progress().0, 0);
         assert_eq!(search.advance(&mut fake), Lookup::Pending);
-        assert_eq!(search.progress(), (0, None));
+        assert_eq!(search.progress().0, 0);
         assert_eq!(search.advance(&mut fake), Lookup::Pending);
-        assert_eq!(search.progress(), (1, None));
+        assert_eq!(search.progress().0, 1);
         assert_eq!(search.advance(&mut fake), Lookup::Pending);
         assert_eq!(search.progress(), (0, Some(0)));
         assert_eq!(search.advance(&mut fake), Lookup::Found(Pos::default()));
@@ -421,7 +443,7 @@ mod tests {
             Lookup::Found(Pos { x: 16, y: 0, z: 0 })
         );
         assert_eq!(resolver.0, [1]);
-        assert_eq!(search.progress(), (3, None));
+        assert_eq!(search.progress().0, 3);
     }
 
     #[test]
@@ -446,13 +468,13 @@ mod tests {
         let mut resolver = Farther { lookups: 0 };
         for samples in [64, 128, 192] {
             assert_eq!(search.advance(&mut resolver), Lookup::Pending);
-            assert_eq!(search.progress(), (samples, None));
+            assert_eq!(search.progress().0, samples);
         }
         assert_eq!(search.advance(&mut resolver), Lookup::Found(Pos::default()));
-        assert_eq!(search.progress(), (200, None));
+        assert_eq!(search.progress().0, 200);
         assert_eq!(resolver.lookups, 1);
         assert_eq!(search.advance(&mut resolver), Lookup::Found(Pos::default()));
-        assert_eq!(search.progress(), (200, None));
+        assert_eq!(search.progress().0, 200);
         assert_eq!(resolver.lookups, 1);
     }
 

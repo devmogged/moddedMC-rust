@@ -14,7 +14,7 @@ explicit log message. Restart the server after changing these files.
   "sampleSpaceModifier": 16,
   "maxSamples": 50000,
   "displayCoordinates": true,
-  "allowTeleport": false,
+  "allowTeleport": true,
   "defaultXpLevels": 0,
   "perBiomeXpLevels": [],
   "compassDurability": 0
@@ -30,7 +30,7 @@ explicit log message. Restart the server after changing these files.
   "maxRadius": 10000,
   "maxSamples": 100000,
   "displayCoordinates": true,
-  "allowTeleport": false,
+  "allowTeleport": true,
   "defaultXpLevels": 0,
   "perStructureXpLevels": [],
   "compassDurability": 0
@@ -97,12 +97,13 @@ Selecting a displayed group or retrying its found member cannot silently
 switch to a changed membership or another first-registered group.
 Using a searching compass explicitly reports its target and the live
 worker's completed sample count and rounded search radius (500 blocks
-for Nature, 250 for Explorer random-spread). Ring searches omit radius,
-as in the original ring worker. A concurrent in-flight probe may report
+for Nature, 250 for Explorer). Explorer reports the furthest sampled
+chunk on the active worker, including ring workers. A concurrent in-flight probe may report
 only the target. No per-tick network updates or inventory writes are
 performed just to display progress.
 
-An exhausted search saves its final sample count and rounded radius on the
+An exhausted search saves its final sample count and the last sampled
+position's rounded radius on the
 stack. The next use and the held-item display can report the radius after a
 restart. Nature's Compass also displays the sample count, as in the release.
 An interrupted or unavailable search has no completed-search statistics.
