@@ -18,6 +18,7 @@ use moddedmc_api::{
 
 use super::{
     carriage::{CarriageDisplays, Train},
+    fuel,
     graph::{TrackEdge, TrackGraph},
     observer::ObserverRuntime,
     railway,
@@ -84,9 +85,10 @@ impl Driver {
         })?
     }
 
-    fn accelerate(&mut self, target: f64) {
+    fn accelerate(&mut self, train: &Train, target: f64) {
         let countering = self.speed * target < 0.0;
-        let step = ACCELERATION * if countering { 2.0 } else { 1.0 };
+        let acceleration = fuel::acceleration(train, target.abs() > self.speed.abs(), ACCELERATION);
+        let step = acceleration * if countering { 2.0 } else { 1.0 };
         self.speed += (target - self.speed).clamp(-step, step);
     }
 
@@ -392,6 +394,7 @@ impl TrainRuntime {
                 if keys.is_none() {
                     driver.stop_driving(world);
                 }
+                let fuel_before = train.fuel_ticks;
                 if let (Some((_, network)), Some(signals)) = (&self.network, &mut signals)
                     && tick_driver(
                         world,
@@ -406,6 +409,8 @@ impl TrainRuntime {
                 {
                     occupancy_changed |= signals.update_train(train);
                     moved.push(*id);
+                    dirty.push(*id);
+                } else if train.fuel_ticks != fuel_before {
                     dirty.push(*id);
                 }
                 driver.seat != 0 || driver.speed != 0.0
@@ -636,10 +641,13 @@ fn tick_driver(
         .into_iter()
         .flatten()
         .any(|point| point.edge(graph).is_some_and(|edge| edge.turn.is_some()));
+    if throttle != 0.0 {
+        fuel::burn(train, !forward);
+    }
     let mut top_speed = if on_turn {
-        TURN_SPEED
+        fuel::speed_limit(train, true, TURN_SPEED)
     } else {
-        MANUAL_TOP_SPEED
+        fuel::speed_limit(train, false, TOP_SPEED) * (MANUAL_TOP_SPEED / TOP_SPEED)
     };
     if throttle < 0.0 {
         top_speed *= 0.25;
@@ -729,7 +737,7 @@ fn tick_driver(
             target = 0.0;
         }
     }
-    driver.accelerate(target);
+    driver.accelerate(train, target);
     let mut distance = driver.speed;
     if let Some((_, to_stop)) = &stop
         && (distance.abs() >= *to_stop || (distance == 0.0 && *to_stop <= ACCELERATION))

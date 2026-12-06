@@ -4,7 +4,7 @@ use moddedmc_api::{
     RegistrationError, Registry, abi, interaction,
     services::{
         self,
-        create_tracks::{Gauge, NAME, StandardTrack, Table, TrainDispatch, VERSION},
+        create_tracks::{FuelTicks, Gauge, NAME, StandardTrack, Table, TrainDispatch, VERSION},
     },
 };
 
@@ -23,7 +23,25 @@ static TABLE: Table = Table {
     dispatch_train,
     add_bogey_sizes,
     signal_aspect,
+    declare_liquid_fuel,
 };
+
+unsafe extern "C" fn declare_liquid_fuel(
+    family: abi::Str,
+    measure: u32,
+    require_fuel: bool,
+    ticks: FuelTicks,
+) -> bool {
+    catch_unwind(|| {
+        if family.ptr.is_null() || !(3..=256).contains(&family.len) {
+            return false;
+        }
+        // SAFETY: the add-on lends the family identifier only during registration.
+        let family = unsafe { family.str() };
+        super::fuel::declare(family, measure, require_fuel, ticks)
+    })
+    .unwrap_or(false)
+}
 
 unsafe extern "C" fn signal_aspect(raw: abi::WorldRef, position: moddedmc_api::Pos) -> u8 {
     catch_unwind(|| {

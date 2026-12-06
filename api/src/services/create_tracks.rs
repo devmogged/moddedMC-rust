@@ -44,7 +44,11 @@ pub struct Table {
     pub add_bogey_sizes: unsafe extern "C" fn(u8, abi::Str, abi::Str) -> bool,
     /// The current graph aspect at a loaded signal block. Zero means invalid or absent.
     pub signal_aspect: unsafe extern "C" fn(abi::WorldRef, crate::Pos) -> u8,
+    pub declare_liquid_fuel: unsafe extern "C" fn(abi::Str, u32, bool, FuelTicks) -> bool,
 }
+
+/// Returns the running time of one measure of the borrowed fluid ID.
+pub type FuelTicks = unsafe extern "C" fn(abi::Str) -> u32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -186,6 +190,34 @@ impl Tracks {
             2 => SignalAspect::Yellow,
             3 => SignalAspect::Green,
             _ => SignalAspect::Invalid,
+        }
+    }
+
+    /// Declare the mounted tank family and amount consumed to power a train.
+    ///
+    /// # Safety
+    /// The callback borrows a UTF-8 fluid ID and must remain callable while loaded.
+    pub unsafe fn declare_liquid_fuel(
+        self,
+        tank: &str,
+        measure: u32,
+        require_fuel: bool,
+        ticks: FuelTicks,
+    ) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_liquid_fuel))
+        else {
+            return false;
+        };
+        // SAFETY: the checked field borrows the family and stores a process-lifetime callback.
+        unsafe {
+            ((&raw const (*table).declare_liquid_fuel).read())(
+                tank.into(),
+                measure,
+                require_fuel,
+                ticks,
+            )
         }
     }
 

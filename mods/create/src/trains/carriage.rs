@@ -45,6 +45,8 @@ pub(super) struct Train {
     pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stopped_at: Option<Selection>,
+    #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
+    pub(super) fuel_ticks: u32,
     pub(super) carriages: Vec<Carriage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) schedule: Option<Schedule>,
@@ -70,6 +72,10 @@ pub(super) struct Carriage {
 struct CarriageFrame {
     center: [f64; 3],
     yaw: f32,
+}
+
+fn fuel_empty(ticks: &u32) -> bool {
+    *ticks == 0
 }
 
 impl Train {
@@ -203,6 +209,7 @@ impl Train {
             operator: None,
             name: super::train_names::default_component(),
             stopped_at: None,
+            fuel_ticks: 0,
             carriages,
             schedule: None,
         })

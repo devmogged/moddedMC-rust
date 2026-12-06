@@ -46,12 +46,14 @@ pub(super) static CONFIG: LazyLock<ServerConfig> = LazyLock::new(|| {
 #[serde(default, rename_all = "camelCase")]
 pub(super) struct Realism {
     pub(super) realistic_fuel_tanks: bool,
+    pub(super) realistic_trains: bool,
 }
 
 impl Default for Realism {
     fn default() -> Self {
         Self {
             realistic_fuel_tanks: true,
+            realistic_trains: false,
         }
     }
 }

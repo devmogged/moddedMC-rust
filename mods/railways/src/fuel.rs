@@ -22,6 +22,7 @@ pub(super) const TANK: &str = "railways:fuel_tank";
 pub(super) const PORT: &str = "railways:portable_fuel_interface";
 const DIRECTORY: &str = "railways_liquid_fuel";
 const FURNACE_TICKS_PER_TRAIN_TICK: u32 = 40;
+const FUEL_MEASURE: u32 = 100;
 
 #[derive(Deserialize)]
 struct Definition {
@@ -166,10 +167,34 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     stacks::require()?.require_extension(stacks::StacksExtension::Fuel)
 }
 
+unsafe extern "C" fn train_fuel_ticks(fluid: abi::Str) -> u32 {
+    catch_unwind(|| {
+        if fluid.ptr.is_null() || !(1..=256).contains(&fluid.len) {
+            return 0;
+        }
+        // SAFETY: Create borrows the fluid ID for this callback.
+        ticks(unsafe { fluid.str() }).unwrap_or(0)
+    })
+    .unwrap_or(0)
+}
+
 pub(super) fn register() -> Result<(), RegistrationError> {
     let tanks = create_fluid_tanks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    // SAFETY: accepts borrows the fluid ID and the mod library remains loaded.
-    if unsafe { tanks.declare_multiblock(TANK, accepts) } && tanks.declare_portable(PORT, TANK) {
+    let tracks = *super::TRACKS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    // SAFETY: both callbacks borrow the fluid ID and the mod library remains loaded.
+    if unsafe { tanks.declare_multiblock(TANK, accepts) }
+        && tanks.declare_portable(PORT, TANK)
+        && unsafe {
+            tracks.declare_liquid_fuel(
+                TANK,
+                FUEL_MEASURE,
+                CONFIG.realism.realistic_trains,
+                train_fuel_ticks,
+            )
+        }
+    {
         Ok(())
     } else {
         Err(RegistrationError::InvalidDefinition)

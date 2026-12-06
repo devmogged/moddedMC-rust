@@ -4108,6 +4108,12 @@ and returns Create's last graph aspect (invalid or absent = 0, red = 1,
 yellow = 2, green = 3). Call Tracks::require_signal_aspect to require it.
 It does not rebuild the graph or depend on the signal light display.
 
+The appended declare_liquid_fuel entry lets one add-on identify its mounted
+fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
+callback returning running ticks for one measure of a fluid. Create consumes
+fuel in carriage order, reverses that order when driving backwards, and
+persists remaining running ticks with the train.
+
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the
 gauge (1 for narrow, 2 for wide) and a collision flag. Create keeps the gauge with

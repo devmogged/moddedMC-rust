@@ -6,6 +6,7 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{Pos, content::World};
 
 use super::{
+    network::FluidHandler,
     pipe_connection::FluidStack,
     tank::TankInventory,
     tank_connectivity::singles,
@@ -92,6 +93,57 @@ pub(super) fn find_fluid(
         }
         tank.fluid().filter(|fluid| accepts(fluid)).cloned()
     })
+}
+
+/// Follow the mounted wrapper's first-fluid drain order within one carriage.
+pub(crate) fn burn_fuel(
+    blocks: &mut Blocks,
+    family: &str,
+    amount: u32,
+    fuel_ticks: impl FnOnce(&str) -> u32,
+) -> u32 {
+    let mut tanks: Vec<_> = blocks
+        .block_list
+        .iter_mut()
+        .filter_map(|block| {
+            let entry = blocks.palette.get(block.palette_index())?;
+            if entry.name != family {
+                return None;
+            }
+            let tag = block.nbt.as_mut()?;
+            if tag.contains_key("Controller") {
+                return None;
+            }
+            let tank = from_tag(tag)?;
+            (tank.family() == family).then_some((tag, tank))
+        })
+        .collect();
+    let Some(mut request) = tanks.iter().find_map(|(_, tank)| tank.fluid()).cloned() else {
+        return 0;
+    };
+    request.amount = amount;
+    let stored = tanks
+        .iter()
+        .filter_map(|(_, tank)| tank.fluid())
+        .filter(|fluid| fluid.same_fluid_same_components(&request))
+        .fold(0u32, |total, fluid| total.saturating_add(fluid.amount));
+    if stored < amount {
+        return 0;
+    }
+    let ticks = fuel_ticks(&request.id);
+    if ticks == 0 {
+        return 0;
+    }
+    for (tag, tank) in &mut tanks {
+        if let Some(drained) = tank.drain(&request, false) {
+            request.amount -= drained.amount;
+            tag.extend(tank.write_controller_nbt());
+            if request.amount == 0 {
+                break;
+            }
+        }
+    }
+    ticks
 }
 
 struct TankGroups<'a> {
