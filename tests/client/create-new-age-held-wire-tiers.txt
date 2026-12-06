@@ -1,0 +1,161 @@
+# Released ElectricalConnectorRenderer.renderHand: all wire textures, hand
+# precedence, self suppression and exact max/twice-max distance boundaries.
+# Mesh counts are actual companion submissions; lighting is a separate fixture.
+seed 576
+area -6 96 -6 36 112 9
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -6 36 99 9 minecraft:smooth_stone
+cmd fill -6 100 -6 36 112 9 minecraft:air
+cmd setblock 0 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 15 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 16 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 32 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 33 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 2.5 100 1.5
+client camera {"pos":[2.5,100,1.5],"yaw":0,"pitch":18}
+client-step 40 wait_ticks {"ticks":40}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire 1
+live 60000
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client look_at {"pos":[4.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","origin":[0.5,100.5,4.5],"quads":80}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":0}
+client screenshot {"name":"wire-copper","hide_hud":true,"wait_chunks":false}
+freeze
+cmd clear TestClient create_new_age:copper_wire 0
+expect Found 1 matching
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd item replace entity TestClient hotbar.0 with create_new_age:overcharged_iron_wire 1
+live 60000
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client look_at {"pos":[4.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_iron.png","origin":[0.5,100.5,4.5],"quads":80}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":0}
+client screenshot {"name":"wire-overcharged_iron","hide_hud":true,"wait_chunks":false}
+freeze
+cmd clear TestClient create_new_age:overcharged_iron_wire 0
+expect Found 1 matching
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd item replace entity TestClient hotbar.0 with create_new_age:overcharged_golden_wire 1
+live 60000
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client look_at {"pos":[4.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_gold.png","origin":[0.5,100.5,4.5],"quads":80}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":0}
+client screenshot {"name":"wire-overcharged_gold","hide_hud":true,"wait_chunks":false}
+freeze
+cmd clear TestClient create_new_age:overcharged_golden_wire 0
+expect Found 1 matching
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd item replace entity TestClient hotbar.0 with create_new_age:overcharged_diamond_wire 1
+live 60000
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client look_at {"pos":[4.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","origin":[0.5,100.5,4.5],"quads":80}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":0}
+client screenshot {"name":"wire-overcharged_diamond","hide_hud":true,"wait_chunks":false}
+freeze
+cmd clear TestClient create_new_age:overcharged_diamond_wire 0
+expect Found 1 matching
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+# Move the actually bound diamond spool into the offhand using real input.
+live 60000
+client key_press {"mapping":"key.swapOffhand","ticks":1}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","origin":[0.5,100.5,4.5],"quads":80}}}
+freeze
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire 1
+live 60000
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+freeze
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+live 60000
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","origin":[0.5,100.5,4.5],"quads":80}}}
+freeze
+cmd clear TestClient create_new_age:overcharged_diamond_wire 0
+expect Found 1 matching
+# At 15 blocks, the normal texture persists; at 16 it turns red.
+cmd tp TestClient 15.5 100 1.5
+client camera {"pos":[15.5,100,1.5],"yaw":0,"pitch":18}
+client wait_chunks
+live 60000
+client look_at {"pos":[15.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_2","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","origin":[0.5,100.5,4.5],"quads":44}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_3","count":0}
+client look_at {"pos":[16.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_2","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":64}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_3","count":0}
+client screenshot {"name":"wire-red-at-max","hide_hud":true,"wait_chunks":false}
+freeze
+# Offhand preserves the binding as the player moves past the main-hand
+# unbind radius; the release preview itself accepts exactly twice max.
+cmd tp TestClient 32.5 100 1.5
+client camera {"pos":[32.5,100,1.5],"yaw":0,"pitch":18}
+client wait_chunks
+live 60000
+client look_at {"pos":[32.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[32,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_2","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_3","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client assert_private_mesh {"key":"create_new_age:held_wire_4","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/red.png","origin":[0.5,100.5,4.5],"quads":128}}}
+client screenshot {"name":"wire-red-at-twice-max","hide_hud":true,"wait_chunks":false}
+client look_at {"pos":[33.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[33,100,4]}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client assert_private_mesh {"key":"create_new_age:held_wire_1","count":0}
+client assert_private_mesh {"key":"create_new_age:held_wire_2","count":0}
+client assert_private_mesh {"key":"create_new_age:held_wire_3","count":0}
+client assert_private_mesh {"key":"create_new_age:held_wire_4","count":0}
+freeze
+cmd clear TestClient create_new_age:overcharged_diamond_wire 0
+expect Found 1 matching
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+cmd data get block 0 100 4 connections
+expect Found no elements matching connections
+client assert_no_render_errors
+client disconnect
+stop

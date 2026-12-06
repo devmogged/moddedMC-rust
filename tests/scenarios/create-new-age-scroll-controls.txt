@@ -1,4 +1,4 @@
-# Stock-client value adjustments, live machine output, bounds and restart.
+# Released wrench/empty-hand policy, live machine output, bounds and restart.
 mods target/mods/create.mmc target/mods/create-new-age.mmc
 start
 botstart tester
@@ -15,43 +15,62 @@ cmd setblock 2532 100 2532 create_new_age:advanced_motor_extension[facing=east]
 cmd setblock 2530 100 2533 create_new_age:street_light
 wait 0.5
 cmd data merge block 2530 100 2530 {energy:80000L}
-cmd data merge block 2530 100 2533 {energy:10000L}
+cmd data merge block 2530 100 2533 {energy:10000L,ScrollValue:15}
 await-cmd 5 new_age_kinetics 2530 100 2530 rpm=16(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2530 100 2530
-bot use 2530 100 2530 north main 0.2 0.5 0
-await-cmd 5 new_age_kinetics 2530 100 2530 rpm=17(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2530 100 2530
-bot use 2529 100 2530 north main 0.2 0.5 0
+bot use 2530 100 2530 up main 0.4375 0.78125 0.5
+wait 0.5
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=16(?:\.0)? .*capacity=512(?:\.0)? overstressed=false && new_age_state 2530 100 2530
+bot use 2529 100 2530 up main 0.5625 0.84375 0.5
+wait 0.5
+bot click-label 101
 await-cmd 5 has the following block data: 101$ && data get block 2529 100 2530 ScrollValue
 await-cmd 5 has the following block data: 518(?:\.0)?f$ && data get block 2530 100 2530 actualStress
-bot input sneak
+cmd item replace entity tester hotbar.1 with create:wrench
+bot hotbar 1
 wait 0.5
-bot use 2530 100 2530 north main 0.8 0.5 0
+bot use 2530 100 2530 up main 0.4375 0.78125 0.5
 wait 0.5
-bot use 2530 100 2530 north main 0.8 0.5 0
+bot click-label Reverse
 wait 0.5
-bot input none
-await-cmd 5 new_age_kinetics 2530 100 2530 rpm=-15(?:\.0)? .*overstressed=false && new_age_state 2530 100 2530
+bot click-label 27
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=-27(?:\.0)? .*overstressed=false && new_age_state 2530 100 2530
 cmd tp tester 2532.5 101 2530.5
 wait 0.5
-bot use 2532 100 2532 north main 0.2 0.5 0
-await-cmd 5 has the following block data: 108$ && data get block 2532 100 2532 ScrollValue
+bot hotbar 0
+wait 0.5
+bot use 2532 100 2532 up main 0.5625 0.84375 0.5
+wait 0.5
+bot click-label 112
+await-cmd 5 has the following block data: 112$ && data get block 2532 100 2532 ScrollValue
 cmd tp tester 2530.5 101 2531.5
 wait 0.5
-bot use 2530 100 2533 north main 0.8 0.5 0
+bot use 2530 100 2533 north main 0.5 0.5625 0.21875
+wait 0.5
+await-cmd 5 has the following block data: 15$ && data get block 2530 100 2533 ScrollValue
+bot hotbar 1
+wait 0.5
+bot use 2530 100 2533 north main 0.5 0.5625 0.21875
+wait 0.5
+bot click-label 14
 await-cmd 5 has the following block data: 14$ && data get block 2530 100 2533 ScrollValue
 await-cmd 5 new_age_state 2530 100 2533 create_new_age:street_light\[.*light_level=14(?:,|\]) && new_age_state 2530 100 2533
-bot use 2530 100 2533 north main 0.2 0.5 0
-bot use 2530 100 2533 north main 0.2 0.5 0
+bot use 2530 100 2533 north main 0.5 0.5625 0.21875
+wait 0.5
+bot click-label 15
 await-cmd 5 has the following block data: 15$ && data get block 2530 100 2533 ScrollValue
-bot use 2530 100 2533 north main 0.8 0.5 0
+bot use 2530 100 2533 north main 0.5 0.5625 0.21875
+wait 0.5
+bot click-label 14
 await-cmd 5 has the following block data: 14$ && data get block 2530 100 2533 ScrollValue
+cmd data merge block 2530 100 2533 {energy:10000L}
 cmd save-all flush
 stop
 start
 botstart tester
 wait 3
 await-cmd 5 has the following block data: 101$ && data get block 2529 100 2530 ScrollValue
-await-cmd 5 has the following block data: 108$ && data get block 2532 100 2532 ScrollValue
-await-cmd 5 new_age_kinetics 2530 100 2530 rpm=-15(?:\.0)? .*overstressed=false && new_age_state 2530 100 2530
+await-cmd 5 has the following block data: 112$ && data get block 2532 100 2532 ScrollValue
+await-cmd 5 new_age_kinetics 2530 100 2530 rpm=-27(?:\.0)? .*overstressed=false && new_age_state 2530 100 2530
 await-cmd 5 has the following block data: 14$ && data get block 2530 100 2533 ScrollValue
 await-cmd 5 new_age_state 2530 100 2533 create_new_age:street_light\[.*light_level=14(?:,|\]) && new_age_state 2530 100 2533
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error

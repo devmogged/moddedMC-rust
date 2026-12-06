@@ -1,0 +1,79 @@
+# #1978: actual submitted lighting on all three powered coil axes and the
+# Stirling flywheel, including dark enclosure, reopening and server restart.
+# Compare packed light as well as the extracted skylight; never force fullbright.
+seed 576
+area -8 145 -8 13 158 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 13 157 12 minecraft:air
+cmd fill -8 148 -8 13 148 12 minecraft:smooth_stone
+cmd setblock -4 150 3 create_new_age:generator_coil[axis=x]
+cmd setblock -5 150 3 create:creative_motor[facing=east]
+cmd setblock 0 150 3 create_new_age:generator_coil[axis=y]
+cmd setblock 0 149 3 create:creative_motor[facing=up]
+cmd setblock 4 150 3 create_new_age:generator_coil[axis=z]
+cmd setblock 4 150 4 create:creative_motor[facing=north]
+cmd setblock 8 150 3 create_new_age:stirling_engine[axis=x]
+cmd data merge block 8 150 3 {heat:9000.0f}
+tick 40
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 149 -5.5
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":0}
+live 60000
+client assert_display_mesh {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client assert_item_displays {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"min_sky_light":12}
+client assert_display_mesh {"pos":[0,150,3],"model":"create_new_age:moddedmc/display/generator_coil/0","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client assert_item_displays {"pos":[0,150,3],"model":"create_new_age:moddedmc/display/generator_coil/0","count":1,"min_sky_light":12}
+client assert_display_mesh {"pos":[4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/2","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client assert_item_displays {"pos":[4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/2","count":1,"min_sky_light":12}
+client screenshot {"name":"powered-coil-initial-light","hide_hud":true}
+freeze
+cmd tp TestClient 8.5 149 -2.5
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":0}
+live 60000
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false,"packed_light":15728640}]}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client screenshot {"name":"flywheel-initial-light","hide_hud":true}
+freeze
+# Enclose the entire scene; even moving meshes must stop receiving sky light.
+cmd fill -8 154 -8 13 154 12 minecraft:stone
+cmd fill -8 149 -8 -8 153 12 minecraft:stone
+cmd fill 13 149 -8 13 153 12 minecraft:stone
+cmd fill -7 149 -8 12 153 -8 minecraft:stone
+cmd fill -7 149 12 12 153 12 minecraft:stone
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":0}
+client-step 80 wait_ticks {"ticks":80}
+live 60000
+client assert_display_mesh {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":0}]}
+client assert_display_mesh {"pos":[0,150,3],"model":"create_new_age:moddedmc/display/generator_coil/0","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":0}]}
+client assert_display_mesh {"pos":[4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/2","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":0}]}
+freeze
+cmd fill -8 154 -8 13 154 12 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+live 60000
+client assert_display_mesh {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client screenshot {"name":"powered-coil-reopened-light","hide_hud":true}
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+client camera {"pos":[0.5,149,-5.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+live 60000
+client assert_display_mesh {"pos":[-4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/1","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client assert_display_mesh {"pos":[0,150,3],"model":"create_new_age:moddedmc/display/generator_coil/0","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client assert_display_mesh {"pos":[4,150,3],"model":"create_new_age:moddedmc/display/generator_coil/2","count":1,"layers":[{"texture":"create_new_age:textures/block/generator_coil.png","quads":284,"full_bright":false,"packed_light":15728640}]}
+client screenshot {"name":"powered-coil-restarted-light","hide_hud":true}
+client assert_no_render_errors
+freeze
+client disconnect
+stop

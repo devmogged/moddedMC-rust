@@ -254,6 +254,16 @@ fn extension_multiplier(tier: usize, tag: &Tag) -> f32 {
         / 100.
 }
 
+pub(crate) fn tooltip_capacity(
+    content: Content,
+    world: World<'_>,
+    pos: Pos,
+    state: u32,
+) -> Option<i64> {
+    let motor = kind(content, state).filter(|kind| kind.motor())?;
+    Some(crate::config::get().motor_capacity[motor.tier] + extension(content, world, pos, motor).1)
+}
+
 #[derive(Debug, PartialEq)]
 struct Output {
     energy: i64,
@@ -331,66 +341,6 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos) -> bool {
     let value = !needs_power(&tag);
     tag.insert("needsPower".into(), Value::Byte(i8::from(value)));
     fastnbt::to_bytes(&tag).is_ok_and(|nbt| world.compare_entity(pos, &snapshot, &nbt))
-}
-
-/// The released value box is on every perpendicular face, except the bottom
-/// of a horizontal motor. Stock clients use the two halves of that face.
-pub fn adjustment(content: Content, state: u32, face: u8, hit: [f32; 3]) -> Option<bool> {
-    let kind = kind(content, state)?;
-    let axis = face_axis(kind.face);
-    if face > 5 || face_axis(face) == axis || (face == 0 && axis != 1) {
-        return None;
-    }
-    let (coordinate, right_positive) = if face == 1 {
-        (
-            hit[if axis == 0 { 2 } else { 0 }],
-            matches!(kind.face, 2 | 5),
-        )
-    } else {
-        (hit[if face < 4 { 0 } else { 2 }], matches!(face, 3 | 4))
-    };
-    Some((coordinate >= 0.5) == right_positive)
-}
-
-pub fn adjust(
-    content: Content,
-    world: World<'_>,
-    pos: Pos,
-    increase: bool,
-    coarse: bool,
-) -> Option<String> {
-    let snapshot = world.entity_snapshot(pos)?;
-    let kind = kind(content, snapshot.state)?;
-    let mut tag = fastnbt::from_bytes::<Tag>(&snapshot.nbt).ok()?;
-    let settings = crate::config::get();
-    let sign: i32 = if increase { 1 } else { -1 };
-    let (value, label) = if kind.motor() {
-        let max = settings.motor_speed[kind.tier];
-        let old = (number(&tag, "ScrollValue", 16.) as i32).clamp(-max, max);
-        let mut next = old
-            .saturating_add(sign * if coarse { 16 } else { 1 })
-            .clamp(-max, max);
-        // The released signed settings board never selects zero RPM.
-        if next == 0 {
-            next = sign;
-        }
-        (next, format!("Rotation speed {next} RPM"))
-    } else {
-        let tier = kind.tier - 3;
-        let max = (settings.extension_multiplier[tier] * 100.) as i32;
-        let step = settings.extension_step[tier];
-        let old = (extension_multiplier(tier, &tag) * 100.).round() as i32;
-        let next = old
-            .saturating_add(sign.saturating_mul(step.saturating_mul(if coarse { 16 } else { 1 })))
-            .clamp(step.min(max), max);
-        tag.insert("stressMultiplier".into(), Value::Float(next as f32 / 100.));
-        (next, format!("Stress multiplier {next}%"))
-    };
-    tag.insert("ScrollValue".into(), Value::Int(value));
-    let bytes = fastnbt::to_bytes(&tag).ok()?;
-    world
-        .compare_entity(pos, &snapshot, &bytes)
-        .then_some(label)
 }
 
 struct Motor {

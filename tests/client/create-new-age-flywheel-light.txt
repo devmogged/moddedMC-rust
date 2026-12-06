@@ -1,0 +1,53 @@
+# #576/#1978: independently gate the mod-owned transient Stirling flywheel.
+seed 576
+area -8 145 -8 13 158 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 13 157 12 minecraft:air
+cmd fill -8 148 -8 13 148 12 minecraft:smooth_stone
+cmd setblock 8 150 3 create_new_age:stirling_engine[axis=x]
+cmd data merge block 8 150 3 {heat:9000.0f}
+tick 40
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 12.5 149 -2.5
+client camera {"pos":[12.5,149,-2.5],"yaw":33.7,"pitch":1}
+live 60000
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false}]}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client screenshot {"name":"flywheel-exterior-light","hide_hud":true}
+freeze
+# The exterior flag still samples the world; an enclosed machine goes dark.
+cmd fill -8 154 -8 13 154 12 minecraft:stone
+cmd fill -8 149 -8 -8 153 12 minecraft:stone
+cmd fill 13 149 -8 13 153 12 minecraft:stone
+cmd fill -7 149 -8 12 153 -8 minecraft:stone
+cmd fill -7 149 12 12 153 12 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill -8 154 -8 13 154 12 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+# A fresh server must reconstruct the transient display and its lighting.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+client camera {"pos":[12.5,149,-2.5],"yaw":33.7,"pitch":1}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+live 60000
+client assert_display_mesh {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false}]}
+client assert_item_displays {"pos":[8,150,3],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client screenshot {"name":"flywheel-reconnected-light","hide_hud":true}
+client assert_no_render_errors
+freeze
+client disconnect
+stop
