@@ -703,7 +703,7 @@ pub(crate) fn action(
     if hopper.is_some() {
         hopper_upgrades::changed(world, position);
     }
-    if editor.kind == Kind::Magnet {
+    if matches!(editor.kind, Kind::Magnet | Kind::Pickup) {
         magnets::changed(world, position);
     }
     Some(())
