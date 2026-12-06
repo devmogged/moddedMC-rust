@@ -2655,7 +2655,7 @@ pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site:
     true
 }
 
-pub(crate) fn release_villager_pois(
+pub fn release_villager_pois(
     mob: &dyn pumpkin_core::entity::mob::Mob,
     release_job_site: bool,
 ) {
