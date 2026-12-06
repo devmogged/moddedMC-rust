@@ -16,10 +16,10 @@ use pumpkin_core::{
         BlockBehaviour, BlockHitResult, BlockIsReplacing, BrokenArgs, CanPlaceAtArgs,
         CanUpdateAtArgs, EmitsRedstonePowerArgs, ExplodeArgs, GetComparatorOutputArgs,
         GetRedstonePowerArgs, GetStateForNeighborUpdateArgs, ItemInputArgs, ItemOutputArgs,
-        ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnLandedUponArgs,
-        OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs, OnScheduledTickArgs,
-        PathComputationType, PlacedArgs, PlayerPlacedArgs, PlayerWillDestroyArgs, RandomTickArgs,
-        UseWithItemArgs,
+        ItemOutputCandidatesArgs, NormalUseArgs, OnEntityCollisionArgs, OnEntityStepArgs,
+        OnLandedUponArgs, OnNeighborUpdateArgs, OnPlaceArgs, OnProjectileHitArgs,
+        OnScheduledTickArgs, PathComputationType, PlacedArgs, PlayerPlacedArgs,
+        PlayerWillDestroyArgs, RandomTickArgs, UseWithItemArgs,
         blocks::{
             candles::CandleBlock,
             falling::FallingBlock,
@@ -263,6 +263,9 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     random_int,
     random_double,
     can_transform_block,
+    support_face_shape,
+    center_support,
+    can_support_center,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1906,6 +1909,7 @@ pub struct Registration {
     physics: Option<content::BlockPhysics>,
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
+    step: Option<abi::BlockStepFn>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
@@ -1980,6 +1984,7 @@ struct RuntimeBlock {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
+    step: Option<abi::BlockStepFn>,
     allows_sneak_use: bool,
 }
 
@@ -2486,6 +2491,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         physics: None,
         sound_profile: None,
         landing_damage_multiplier: None,
+        step: None,
         allows_sneak_use: false,
         fire: None,
         copper_stage: None,
@@ -2804,7 +2810,24 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_connection_overrides,
     set_sound_profile,
     set_falling,
+    on_step,
 };
+
+unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.step.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.step = Some(callback);
+    code::OK
+}
 
 unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     // SAFETY: this call borrows the active mod registration and identifier.
@@ -5436,6 +5459,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_candidates: block.item_output_candidates,
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
+                step: block.step,
                 allows_sneak_use: block.allows_sneak_use,
             },
         );
@@ -6292,6 +6316,23 @@ impl BlockBehaviour for Behaviour {
                 ptr::from_ref(&player).cast(),
                 abi_pos(*args.position),
                 args.state_id.as_u32(),
+            );
+        }
+    }
+
+    fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {
+        let Some(callback) = runtime_block(args.block.id).and_then(|block| block.step) else {
+            return;
+        };
+        let entity = args.entity;
+        // SAFETY: the world and the entity reference outlive this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(args.world.as_ref()).cast(),
+                abi_pos(*args.position),
+                args.state.id.as_u32(),
+                ptr::from_ref(&entity).cast(),
+                entity.is_stepping_carefully(),
             );
         }
     }
@@ -8209,6 +8250,66 @@ unsafe extern "C" fn collision_shape(
         count += 1;
     }
     i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+unsafe extern "C" fn support_face_shape(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    out: *mut abi::CollisionBox,
+    capacity: usize,
+) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    let Some(boxes) = world.support_face_shape_if_loaded(&pos, face) else {
+        return -1;
+    };
+    if !out.is_null() {
+        for (index, shape) in boxes.iter().take(capacity).enumerate() {
+            // SAFETY: the caller supplies capacity writable boxes.
+            unsafe {
+                out.add(index).write(abi::CollisionBox {
+                    min: [shape.min.x, shape.min.y, shape.min.z],
+                    max: [shape.max.x, shape.max.y, shape.max.z],
+                });
+            }
+        }
+    }
+    i32::try_from(boxes.len()).unwrap_or(i32::MAX)
+}
+
+unsafe extern "C" fn center_support(raw: WorldRef, pos: Pos, face: u8) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    world
+        .center_support_if_loaded(&pos, face, false)
+        .map_or(-1, i32::from)
+}
+
+unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i32 {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(face)) = (
+        unsafe { world(raw) },
+        BlockDirection::all().get(usize::from(face)).copied(),
+    ) else {
+        return -1;
+    };
+    let pos = block_pos(pos);
+    world
+        .center_support_if_loaded(&pos, face, true)
+        .map_or(-1, i32::from)
 }
 
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
@@ -10572,6 +10673,7 @@ mod tests {
             sound_profile: None,
             fire: None,
             landing_damage_multiplier: None,
+            step: None,
             allows_sneak_use: false,
             native_placement: None,
             copper_stage: None,
@@ -10927,6 +11029,7 @@ mod tests {
             physics: None,
             sound_profile: None,
             landing_damage_multiplier: None,
+            step: None,
             allows_sneak_use: false,
             fire: None,
             copper_stage: None,

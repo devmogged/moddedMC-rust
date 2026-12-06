@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.LogicalBlockShapes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
@@ -25,7 +26,16 @@ abstract class CarrierShapeMixin {
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
-        var shape = Companion.carrierShape((BlockState)(Object)this);
+        var shape = moddedmc$logicalOrCarrier(level, pos, true);
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+            + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            at = @At("HEAD"), cancellable = true)
+    private void moddedmc$contextOutline(BlockGetter level, BlockPos pos, CollisionContext context,
+            CallbackInfoReturnable<VoxelShape> result) {
+        var shape = moddedmc$logicalOrCarrier(level, pos, false);
         if (shape != null) result.setReturnValue(shape);
     }
 
@@ -35,25 +45,26 @@ abstract class CarrierShapeMixin {
             "getBlockSupportShape"},
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$shape(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> result) {
-        var shape = Companion.carrierShape((BlockState)(Object)this);
+        var shape = moddedmc$logicalOrCarrier(level, pos, true);
         if (shape != null) result.setReturnValue(shape);
     }
 
-    @Inject(method = "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
-            + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
-            at = @At("HEAD"), cancellable = true)
-    private void moddedmc$contextOutline(BlockGetter level, BlockPos pos, CollisionContext context,
-            CallbackInfoReturnable<VoxelShape> result) {
-        var shape = Companion.carrierOutline((BlockState)(Object)this);
-        if (shape != null) result.setReturnValue(shape);
-    }
-
-    @Inject(method = {"getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
-            + "Lnet/minecraft/world/phys/shapes/VoxelShape;", "getInteractionShape"},
+    @Inject(method = {
+            "getShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)"
+                    + "Lnet/minecraft/world/phys/shapes/VoxelShape;",
+            "getInteractionShape"},
             at = @At("HEAD"), cancellable = true)
     private void moddedmc$outline(BlockGetter level, BlockPos pos, CallbackInfoReturnable<VoxelShape> result) {
-        var shape = Companion.carrierOutline((BlockState)(Object)this);
+        var shape = moddedmc$logicalOrCarrier(level, pos, false);
         if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Unique
+    private VoxelShape moddedmc$logicalOrCarrier(BlockGetter level, BlockPos pos, boolean collision) {
+        var state = (BlockState)(Object)this;
+        var shape = LogicalBlockShapes.lookup(state, level, pos, collision);
+        if (shape != null) return shape;
+        return collision ? Companion.carrierShape(state) : Companion.carrierOutline(state);
     }
 
     @Inject(method = {"getFaceOcclusionShape", "getOcclusionShape"}, at = @At("HEAD"), cancellable = true)
@@ -67,8 +78,8 @@ abstract class CarrierShapeMixin {
     }
 
     @Inject(method = "isCollisionShapeFullBlock", at = @At("HEAD"), cancellable = true)
-    private void moddedmc$notFullCollision(CallbackInfoReturnable<Boolean> result) {
-        var shape = Companion.carrierShape((BlockState)(Object)this);
+    private void moddedmc$notFullCollision(BlockGetter level, BlockPos pos, CallbackInfoReturnable<Boolean> result) {
+        var shape = moddedmc$logicalOrCarrier(level, pos, true);
         if (shape != null) result.setReturnValue(Block.isShapeFullBlock(shape));
     }
 

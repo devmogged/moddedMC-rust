@@ -1,0 +1,81 @@
+# Exposed Super Enchanting with no rod: a real strike replaces the machine
+# with a regular lit burner. Vanilla lightning destroys ordinary item drops;
+# the publication-crash scenario separately verifies the exact unpaid input.
+# The full processing interval runs normally, without a timer override.
+seed 20261126
+properties save-player-data=true
+area -8 295 -8 8 319 8
+gamerules deterministic
+config-file ../fixtures/cei-classic-enchanter/processing-lightning.json create-enchantment-industry/processing.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 300 -8 8 319 8 minecraft:air
+cmd fill -8 299 -8 8 299 8 minecraft:smooth_stone
+cmd setblock 0 300 0 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40,"timeout_ms":30000}
+cmd data merge block 0 300 0 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+tick 15
+cmd execute if block 0 300 0 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=north]
+expect Test passed
+client camera {"pos":[0.5,300,-1.5],"yaw":0,"pitch":17}
+client assert_result {"pointer":"/target/block_pos","equals":[0,300,0]}
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_pickaxe[minecraft:custom_data={Marker:111}]
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd data get block 0 300 0 HeldItem.components
+expect Marker: 111
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect No items were found on player TestClient
+client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
+tick 15
+cmd data get block 0 300 0 ActiveEnchanting.StrikeLightning
+expect block data: 1b$
+cmd data get block 0 300 0 ActiveEnchanting.Cost
+expect block data: 2157$
+client screenshot {"name":"cei-no-rod-pending","hide_hud":true}
+client-step 100 wait_ticks {"ticks":100,"timeout_ms":30000}
+client-step 110 wait_ticks {"ticks":110,"timeout_ms":30000}
+client assert_sound {"id":"minecraft:entity.lightning_bolt.thunder","since_tick":0,"timeout_ms":12000}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:111}}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
+expect Test passed
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[0,300,0],"expected":"create:block/moddedmc/lit_burner_regular"}
+client assert_result {"pointer":"/quads","equals":42}
+client screenshot {"name":"cei-no-rod-destroyed","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,300,-5.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40,"timeout_ms":30000}
+cmd execute if block 0 300 0 create:lit_blaze_burner[flame_type=regular]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{Marker:111}}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
+expect Test passed
+cmd execute unless entity @e[type=minecraft:item,x=0,y=300,z=0,distance=..4,nbt={Item:{id:"create_enchantment_industry:blaze_enchanter"}}]
+expect Test passed
+client assert_model {"pos":[0,300,0],"expected":"create:block/moddedmc/lit_burner_regular"}
+client assert_result {"pointer":"/quads","equals":42}
+client screenshot {"name":"cei-no-rod-restarted","hide_hud":true}
+client assert_no_render_errors
+stop

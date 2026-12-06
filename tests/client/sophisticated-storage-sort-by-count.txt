@@ -1,0 +1,49 @@
+# Sort an installed Netherite Barrel's entire inventory from page two.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:netherite_barrel[facing=north]
+cmd data merge block 0 149 0 {Items:[{Slot:4b,id:"minecraft:gold_ingot",count:22},{Slot:72b,id:"minecraft:diamond",count:40},{Slot:86b,id:"minecraft:diamond",count:31},{Slot:-126b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{marker:5}}}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+client-step 12 use {"ticks":1}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Netherite Barrel (2/3)"}
+client assert_result {"pointer":"/slots/27/count","equals":40}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+client-step 14 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:book"}
+client-step 14 slot_click {"slot":51,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:clock"}
+client-step 14 slot_click {"slot":52,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:air"}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Netherite Barrel (1/3)"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":7}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":22}
+client assert_result {"pointer":"/slots/3/count","equals":11}
+client screenshot {"name":"storage-sorted-by-count"}
+client close_screen
+cmd execute if data block 0 149 0 {Items:[{Slot:3b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{marker:5}}}]}
+expect Test passed
+client assert_no_render_errors
+stop

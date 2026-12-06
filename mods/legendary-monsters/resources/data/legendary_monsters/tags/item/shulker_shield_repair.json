@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:planks",
+    "minecraft:shulker_shell"
+  ]
+}

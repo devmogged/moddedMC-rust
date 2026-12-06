@@ -13,7 +13,7 @@ use axum::{Router, extract::Path, http::StatusCode, routing::get};
 use bytes::Bytes;
 use pumpkin_config::resource_pack::JavaResourcePackConfig;
 use pumpkin_data::{
-    Block, BlockStateId, item::Item, item_stack::ItemStack, packet::CURRENT_MC_VERSION,
+    Block, BlockState, BlockStateId, item::Item, item_stack::ItemStack, packet::CURRENT_MC_VERSION,
 };
 use pumpkin_protocol::{
     VarInt, codec::item_stack_seralizer::ItemStackSerializer, ser::NetworkWriteExt,
@@ -598,6 +598,7 @@ fn build_pack(
         }}),
     )?;
     pack.fallback_models()?;
+    pack.custom_effect_assets();
 
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
@@ -1319,11 +1320,35 @@ impl Pack {
     fn wall_item(&mut self, namespace: &str, path: &str, post: &str) -> io::Result<String> {
         let post = self.model(post);
         let arm_prefix = format!("{namespace}:moddedmc/wall/{path}");
-        for (index, side) in content_walls::SIDES.into_iter().enumerate() {
-            for (shape, top) in [("low", 14), ("tall", 16)] {
+        for (shape, top, suffix) in [("low", 14, "_side"), ("tall", 16, "_side_tall")] {
+            // Models with explicit geometry can define separate textures for each wall face.
+            let source = post.strip_suffix("_post").and_then(|stem| {
+                let id = format!("{stem}{suffix}");
+                let (source_namespace, source_path) = id.split_once(':')?;
+                let key = format!("assets/{source_namespace}/models/{source_path}.json");
+                let bytes = self
+                    .files
+                    .get(&key)
+                    .cloned()
+                    .or_else(|| self.read_asset(source_namespace, &key))?;
+                let mut model: Value = serde_json::from_slice(&bytes).ok()?;
+                let Value::Array(elements) = model.get_mut("elements")?.take() else {
+                    return None;
+                };
+                Some((self.model(&id).to_owned(), elements))
+            });
+            for (index, side) in content_walls::SIDES.into_iter().enumerate() {
+                let model = source
+                    .as_ref()
+                    .and_then(|(parent, elements)| {
+                        let degrees = [0, 90, 180, 270][index];
+                        let oriented = content_panes::orient_elements(elements, degrees)?;
+                        Some(json!({"parent": parent, "elements": oriented}))
+                    })
+                    .unwrap_or_else(|| content_walls::arm_model(post, index, top));
                 self.json(
                     &format!("assets/{namespace}/models/moddedmc/wall/{path}_{side}_{shape}.json"),
-                    &content_walls::arm_model(post, index, top),
+                    &model,
                 )?;
             }
         }
@@ -1829,6 +1854,31 @@ impl Pack {
         };
         if let Some(bytes) = bytes {
             self.files.insert(path, bytes);
+        }
+    }
+
+    fn custom_effect_assets(&mut self) {
+        let ids = crate::custom_effects::registered_ids();
+        let mut keys = BTreeMap::<&str, Vec<String>>::new();
+        for (namespace, effect) in ids
+            .iter()
+            .filter(|id| valid_model(id))
+            .filter_map(|id| id.split_once(':'))
+        {
+            let path = format!("assets/{namespace}/textures/mob_effect/{effect}.png");
+            if let Some(bytes) = self.read_asset(namespace, &path) {
+                self.files.insert(path, bytes);
+            }
+            keys.entry(namespace)
+                .or_default()
+                .push(format!("effect.{namespace}.{}", effect.replace('/', ".")));
+        }
+        for (namespace, translations) in keys {
+            self.translations(
+                namespace,
+                &translations.iter().map(String::as_str).collect(),
+                true,
+            );
         }
     }
 
@@ -2607,6 +2657,27 @@ impl Pack {
         Ok(())
     }
 
+    fn logical_block_shape(state: &BlockState) -> Option<Value> {
+        let outline: ShapeBoxes = state
+            .get_block_selection_shapes()
+            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+            .collect();
+        let collision: ShapeBoxes = state
+            .get_block_collision_shapes()
+            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
+            .collect();
+        // The fallback matches when both shapes are full cubes.
+        (outline.len() <= 32
+            && collision.len() <= 32
+            && outline.iter().chain(&collision).all(|b| {
+                b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
+                    && (0..3).all(|i| b[i] < b[i + 3])
+            })
+            && (outline.as_slice() != [FULL_CARRIER_BOX]
+                || collision.as_slice() != [FULL_CARRIER_BOX]))
+        .then(|| json!({ "outline": outline, "collision": collision }))
+    }
+
     /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
     /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -2614,6 +2685,9 @@ impl Pack {
             .map(|(carrier, _)| carrier)
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
+        let mut logical_states = BTreeMap::new();
+        let mut logical_shapes = Vec::new();
+        let mut logical_shape_indices = BTreeMap::new();
         let mut liquids = Vec::new();
         for block in blocks
             .iter()
@@ -2646,6 +2720,19 @@ impl Pack {
                     });
                 shapes.record_explicit(entry.carrier.as_u16(), explicit);
                 shapes.record(entry.carrier.as_u16(), collision);
+                if let Some(shape) = Self::logical_block_shape(state) {
+                    let index = *logical_shape_indices
+                        .entry(serde_json::to_string(&shape)?)
+                        .or_insert_with(|| {
+                            let index = logical_shapes.len();
+                            logical_shapes.push(shape);
+                            index
+                        });
+                    logical_states.insert(
+                        state.id.as_u32(),
+                        [usize::from(entry.carrier.as_u16()), index],
+                    );
+                }
             }
         }
         let explicit: BTreeMap<_, _> = std::mem::take(&mut shapes.explicit)
@@ -2653,6 +2740,12 @@ impl Pack {
             .filter_map(|(id, shape)| shape.map(|shape| (id, shape)))
             .collect();
         let shapes = shapes.finish();
+        if !logical_states.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/logical_block_shapes.json",
+                &serde_json::json!({"shapes": logical_shapes, "states": logical_states}),
+            )?;
+        }
         if !shapes.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/carrier_shapes.json",
@@ -3731,6 +3824,49 @@ mod sound_volume_tests {
         );
         assert!(pack.files.contains_key(&sprite));
         assert!(pack.files.contains_key(&catalog));
+        Ok(())
+    }
+
+    #[test]
+    fn wall_arms_retain_the_source_models_directional_textures() -> std::io::Result<()> {
+        let mut pack = Pack::default();
+        let stem = "assets/test/models/block/directional_wall";
+        let post_path = format!("{stem}_post.json");
+        let post = "test:block/directional_wall_post";
+        pack.visited.insert(post_path.clone());
+        pack.json(
+            &post_path,
+            &super::json!({"textures": {"north": "minecraft:block/bricks"}}),
+        )?;
+        for (suffix, height) in [("_side", 14), ("_side_tall", 16)] {
+            let path = format!("{stem}{suffix}.json");
+            pack.visited.insert(path.clone());
+            pack.json(&path, &super::json!({
+                "textures": {"outer": "minecraft:block/bricks", "edge": "minecraft:block/smooth_stone"},
+                "elements": [{
+                    "from": [5, 0, 0], "to": [11, height, 8],
+                    "faces": {
+                        "north": {"texture": "#outer", "cullface": "north"},
+                        "west": {"texture": "#edge"}
+                    }
+                }]
+            }))?;
+        }
+
+        pack.wall_item("test", "directional_wall", post)?;
+        let model: super::Value = serde_json::from_slice(
+            &pack.files["assets/test/models/moddedmc/wall/directional_wall_east_low.json"],
+        )?;
+        assert_eq!(model["parent"], "test:block/directional_wall_side");
+        assert_eq!(
+            model["elements"][0]["faces"]["east"],
+            super::json!({"texture": "#outer"})
+        );
+        assert_eq!(
+            model["elements"][0]["faces"]["north"],
+            super::json!({"texture": "#edge"})
+        );
+        assert!(!pack.missing);
         Ok(())
     }
 

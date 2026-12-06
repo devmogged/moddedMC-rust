@@ -1,0 +1,83 @@
+# Stock import counts same-ID item variants together only when component
+# matching is disabled. The exact-match mode must preserve both source stacks.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 100 1025 minecraft:barrel
+cmd setblock 1026 100 1026 storagenetwork:import_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:barrel
+cmd item replace block 1026 100 1027 container.0 with minecraft:paper[minecraft:custom_name="Sharpness"] 3
+cmd item replace block 1026 100 1027 container.1 with minecraft:paper[minecraft:custom_name="Unbreaking"] 5
+# Configure a five-paper Sharpness reserve, exact component matching and allow-list mode.
+cmd item replace entity tester hotbar.0 with minecraft:paper[minecraft:custom_name="Sharpness"] 5
+bot hotbar 0
+bot use 1026 100 1026
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 1026 100 1026
+wait 1
+bot expect slot 0 minecraft:paper 5
+bot inventory-click 49 left
+bot inventory-click 45 left
+bot inventory-close
+cmd item replace entity tester hotbar.0 with storagenetwork:stock_upgrade 1
+bot use 1026 100 1026
+wait 5
+# Exact mode sees only three Sharpness papers, below the five-paper reserve.
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 3
+cmd data get block 1026 100 1027 Items[1].count
+wait 0.5
+expect 5
+cmd data get block 1028 100 1025 Items
+wait 0.5
+expect \[\]
+# Disabling component matching makes both custom-name paper variants contribute
+# to the same reserve. Three excess books move into the network.
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use 1026 100 1026
+wait 1
+bot inventory-click 49 left
+bot inventory-close
+wait 5
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 5
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 3
+cmd data get block 1028 100 1025 Items[0]
+wait 0.5
+expect Sharpness
+bot quit
+stop
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd data get block 1026 100 1027 Items[0].count
+wait 0.5
+expect 5
+cmd data get block 1028 100 1025 Items[0].count
+wait 0.5
+expect 3
+bot use 1026 100 1026
+wait 1
+bot expect slot 45 minecraft:lime_dye 1
+bot expect slot 49 minecraft:book 1
+bot inventory-close
+reject (?i)panicked|could not restore|\[bot\] error:
+bot quit
+stop

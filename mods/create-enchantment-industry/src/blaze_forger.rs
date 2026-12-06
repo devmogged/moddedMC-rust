@@ -509,6 +509,13 @@ pub(super) fn tick(
             Some(Value::Byte(1)) => 1,
             _ => return Idle,
         };
+        let strike = match active.get("StrikeLightning") {
+            // Pre-lightning Forger snapshots only supported covered operations.
+            // Preserve their completion after upgrading the mod.
+            None | Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return Idle,
+        };
         let Some(cost) = int(active.get("Cost")).and_then(|n| u32::try_from(n).ok()) else {
             return Idle;
         };
@@ -543,15 +550,12 @@ pub(super) fn tick(
             data.insert(SLOTS[3].into(), secondary);
         }
         cancel(data);
-        return Completed;
+        return if strike { Strike } else { Completed };
     }
     if !inputs_ready(data) {
         return Idle;
     }
     let special = heat == 3;
-    if special && !blocked {
-        return Idle;
-    }
     let first = compound(data.get(SLOTS[0])).unwrap();
     let second = compound(data.get(SLOTS[1])).unwrap();
     let mode = mode(data);
@@ -573,6 +577,10 @@ pub(super) fn tick(
         (SLOTS[2].into(), Value::Compound(result.primary)),
         ("Cost".into(), Value::Int(result.cost)),
         ("Special".into(), Value::Byte(i8::from(special))),
+        (
+            "StrikeLightning".into(),
+            Value::Byte(i8::from(special && !blocked)),
+        ),
     ]);
     if let Some(secondary) = result.secondary {
         active.insert(SLOTS[3].into(), Value::Compound(secondary));
@@ -897,6 +905,34 @@ mod tests {
             components(&result.primary).unwrap()["minecraft:damage"],
             Value::Int(680)
         );
+    }
+
+    #[test]
+    fn pre_lightning_forger_snapshot_completes_with_zero_configured_cost() {
+        let first = stack("minecraft:diamond_pickaxe", &[("efficiency", 4)]);
+        let second = stack(NORMAL, &[("efficiency", 4)]);
+        let output = stack("minecraft:diamond_pickaxe", &[("efficiency", 5)]);
+        let active = Tag::from([
+            (SLOTS[0].into(), Value::Compound(first.clone())),
+            (SLOTS[1].into(), Value::Compound(second.clone())),
+            (SLOTS[2].into(), Value::Compound(output.clone())),
+            ("Cost".into(), Value::Int(0)),
+            ("Special".into(), Value::Byte(0)),
+        ]);
+        let mut data = Tag::from([
+            (SLOTS[0].into(), Value::Compound(first)),
+            (SLOTS[1].into(), Value::Compound(second)),
+            (ACTIVE.into(), Value::Compound(active)),
+            (TIME.into(), Value::Int(0)),
+        ]);
+        let mut amounts = [100, 0];
+        assert_eq!(
+            tick(&mut data, &mut amounts, 1, false, false),
+            crate::blaze_cues::TickOutcome::Completed
+        );
+        assert_eq!(data.get(SLOTS[2]), Some(&Value::Compound(output)));
+        assert!(!data.contains_key(ACTIVE));
+        assert_eq!(amounts, [100, 0]);
     }
 
     #[test]

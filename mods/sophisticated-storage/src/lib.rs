@@ -13,6 +13,7 @@ mod names;
 mod packing;
 mod pages;
 mod shulkers;
+mod sort_order;
 mod stack_upgrades;
 mod storage_io;
 mod storage_tool;

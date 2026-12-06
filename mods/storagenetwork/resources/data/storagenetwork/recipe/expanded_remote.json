@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " i ",
+    "imi",
+    " i "
+  ],
+  "key": {
+    "i": "storagenetwork:import_filter_kabel",
+    "m": "storagenetwork:request_expanded"
+  },
+  "result": {
+    "id": "storagenetwork:expanded_remote"
+  }
+}

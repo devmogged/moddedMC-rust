@@ -292,6 +292,7 @@ pub(crate) fn has_portable_contents(storage: &Storage, saved: &[u8]) -> bool {
             || has_contents(saved, storage)
             || fastnbt::from_bytes(saved).ok().is_some_and(|data| {
                 crate::locking::preserves_settings(&data)
+                    || crate::sort_order::SortBy::preserves_settings(&data)
                     || crate::stack_upgrades::has_installed(&data)
             })
     } else {

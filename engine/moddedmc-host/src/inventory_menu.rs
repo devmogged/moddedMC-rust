@@ -660,7 +660,13 @@ unsafe extern "C" fn accept_cursor(
     inventory: u64,
     slots: u64,
 ) -> bool {
-    open_player(player).is_some_and(|player| {
+    let Some(player) = open_player(player) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let managed = managed::accept_cursor_clicks(&mut *lock(&handler), id, slots);
+    managed.unwrap_or_else(|| {
         with_open_view(player, kind, inventory, |menu| {
             menu.accept_cursor_clicks(slots)
         })
@@ -882,6 +888,7 @@ mod registration_tests {
             configured_features: crate::worldgen_configured_features::Types::new(),
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
+            procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "dkd",
+    "kck",
+    "dkd"
+  ],
+  "key": {
+    "k": "minecraft:crafting_table",
+    "d": "#c:ingots/gold",
+    "c": "storagenetwork:inventory"
+  },
+  "result": {
+    "id": "storagenetwork:request"
+  }
+}

@@ -1,0 +1,59 @@
+# #47: original release block models and distinct remote/upgrade inventory icons.
+seed 47
+area -8 145 -8 12 158 8
+properties gamemode=creative
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -7 150 -7 11 156 7 minecraft:air
+cmd fill -7 149 -7 11 149 7 minecraft:stone
+cmd setblock -4 150 0 storagenetwork:master
+cmd setblock -2 150 0 storagenetwork:request
+cmd setblock 0 150 0 storagenetwork:request_expanded
+cmd setblock 2 150 0 storagenetwork:inventory
+cmd setblock 4 150 0 storagenetwork:collector
+cmd setblock -3 150 3 storagenetwork:drawer[facing=north]
+cmd setblock -1 150 3 storagenetwork:exchange
+cmd setblock 1 150 3 storagenetwork:cradle
+cmd setblock 3 150 3 storagenetwork:receiver
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":8}
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-4,150,0],"expected":"storagenetwork:block/master"}
+client assert_model {"pos":[-2,150,0],"expected":"storagenetwork:block/request"}
+client assert_model {"pos":[0,150,0],"expected":"storagenetwork:block/request_expanded"}
+client assert_model {"pos":[2,150,0],"expected":"storagenetwork:block/inventory"}
+client assert_model {"pos":[4,150,0],"expected":"storagenetwork:block/collector"}
+client assert_model {"pos":[-3,150,3],"expected":"storagenetwork:block/drawer"}
+client assert_model {"pos":[-1,150,3],"expected":"storagenetwork:block/exchange"}
+client assert_model {"pos":[1,150,3],"expected":"storagenetwork:block/cradle"}
+client assert_model {"pos":[3,150,3],"expected":"storagenetwork:block/receiver"}
+client screenshot {"name":"released-network-blocks","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:inventory_remote
+cmd item replace entity TestClient hotbar.1 with storagenetwork:crafting_remote
+cmd item replace entity TestClient hotbar.2 with storagenetwork:expanded_remote
+cmd item replace entity TestClient hotbar.3 with storagenetwork:collector_remote
+cmd item replace entity TestClient hotbar.4 with storagenetwork:picker_remote
+cmd item replace entity TestClient hotbar.5 with storagenetwork:builder_remote
+cmd item replace entity TestClient hotbar.6 with storagenetwork:speed_upgrade
+cmd item replace entity TestClient hotbar.7 with storagenetwork:stack_upgrade
+cmd item replace entity TestClient hotbar.8 with storagenetwork:operation_upgrade
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"released-remote-icons","hide_hud":false}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:stock_upgrade
+cmd item replace entity TestClient hotbar.1 with storagenetwork:single_upgrade
+cmd item replace entity TestClient hotbar.2 with storagenetwork:slow_upgrade
+cmd item replace entity TestClient hotbar.3 with storagenetwork:void_upgrade
+cmd item replace entity TestClient hotbar.4 with storagenetwork:chunkload_upgrade
+cmd item replace entity TestClient hotbar.5 with storagenetwork:kabel
+cmd item replace entity TestClient hotbar.6 with storagenetwork:storage_kabel
+cmd item replace entity TestClient hotbar.7 with storagenetwork:import_kabel
+cmd item replace entity TestClient hotbar.8 with storagenetwork:export_kabel
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"released-upgrade-and-cable-icons","hide_hud":false}
+client assert_no_render_errors
+client disconnect
+stop

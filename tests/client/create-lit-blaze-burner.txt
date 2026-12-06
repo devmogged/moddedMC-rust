@@ -1,0 +1,40 @@
+# Released regular and soul cage/flame models before and after restart.
+seed 20261126
+area -8 145 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock -2 149 1 create:lit_blaze_burner[flame_type=regular]
+cmd setblock 1 149 1 create:lit_blaze_burner[flame_type=soul]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"lit-burner-regular-soul","hide_hud":true}
+client assert_model {"pos":[-2,149,1],"expected":"create:block/moddedmc/lit_burner_regular"}
+client assert_result {"pointer":"/quads","equals":42}
+client assert_model {"pos":[1,149,1],"expected":"create:block/moddedmc/lit_burner_soul"}
+client assert_result {"pointer":"/quads","equals":42}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if block -2 149 1 create:lit_blaze_burner[flame_type=regular]
+expect Test passed
+cmd execute if block 1 149 1 create:lit_blaze_burner[flame_type=soul]
+expect Test passed
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":12}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"lit-burner-restarted","hide_hud":true}
+client assert_model {"pos":[-2,149,1],"expected":"create:block/moddedmc/lit_burner_regular"}
+client assert_result {"pointer":"/quads","equals":42}
+client assert_model {"pos":[1,149,1],"expected":"create:block/moddedmc/lit_burner_soul"}
+client assert_result {"pointer":"/quads","equals":42}
+client assert_no_render_errors
+stop

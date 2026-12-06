@@ -18,6 +18,7 @@ pub(super) enum TickOutcome {
     Idle,
     Changed,
     Completed,
+    Strike,
 }
 
 impl TickOutcome {
