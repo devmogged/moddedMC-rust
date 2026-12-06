@@ -26,18 +26,23 @@ cmd fill 1014 299 1011 1037 299 1022 minecraft:stone
 await 30 Successfully filled 288 block
 cmd fill 1014 299 1023 1037 299 1036 minecraft:water
 await 30 Successfully filled 336 block
-cmd setblock 1025 300 1020 minecraft:stone
-await 15 Changed the block at 1025, 300, 1020
-cmd setblock 1032 300 1020 minecraft:stone
-await 15 Changed the block at 1032, 300, 1020
+# Cut berths into the bank for the cogs' sterns. The launch steps sit below the waterline.
+cmd fill 1024 299 1020 1026 299 1022 minecraft:water
+await 30 Successfully filled 9 block
+cmd fill 1031 299 1020 1033 299 1022 minecraft:water
+await 30 Successfully filled 9 block
+cmd setblock 1025 299 1020 minecraft:stone_slab[type=bottom,waterlogged=true]
+await 15 Changed the block at 1025, 299, 1020
+cmd setblock 1032 299 1020 minecraft:stone_slab[type=bottom,waterlogged=true]
+await 15 Changed the block at 1032, 299, 1020
 cmd setblock 1022 300 1022 minecraft:oak_fence
 await 15 Changed the block at 1022, 300, 1022
 cmd setblock 1030 300 1022 minecraft:oak_fence
 await 15 Changed the block at 1030, 300, 1022
-cmd tp captain 1025.5 301 1020.5
-await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
-cmd tp crew 1032.5 301 1020.5
-await 15 \[bot\] teleported to .*1032\.5.*301\.0.*1020\.5
+cmd tp captain 1025.5 299.5 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*299\.5.*1020\.5
+cmd tp crew 1032.5 299.5 1020.5
+await 15 \[bot\] teleported to .*1032\.5.*299\.5.*1020\.5
 cmd gamemode survival captain
 await 15 Set captain's game mode to Survival Mode
 cmd gamemode survival crew
@@ -47,7 +52,7 @@ botselect captain
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with
 wait 0.5
-bot look 0 35
+bot look 0 16.5
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
 wait 0.5
@@ -59,7 +64,7 @@ botselect crew
 cmd item replace entity crew hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on crew with
 wait 0.5
-bot look 0 35
+bot look 0 16.5
 bot use-item main
 await-cmd 15 No items were found on player crew && clear crew smallships:oak_cog 0
 wait 0.5
