@@ -1,0 +1,67 @@
+# Create 6.0.10 empty cage ignition, soul conversion, extinguish and restart.
+mods target\mods\create.mmc
+start
+expect registered content block create:lit_blaze_burner
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 1029.5 99 1026.5 90 45
+wait 3
+cmd fill 1021 99 1021 1033 106 1032 minecraft:air
+cmd fill 1021 98 1021 1033 98 1032 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 1027 99 1026 create:blaze_burner[blaze=none,facing=south]
+cmd item replace entity tester weapon.mainhand with minecraft:flint_and_steel
+wait 0.5
+bot use 1027 99 1026
+wait 0.5
+cmd execute if block 1027 99 1026 create:lit_blaze_burner[flame_type=regular]
+wait 0.5
+expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1027 99 1026
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect entity data: 1
+cmd item replace entity tester weapon.mainhand with minecraft:soul_sand 3
+wait 0.5
+bot use 1027 99 1026
+wait 0.5
+cmd execute if block 1027 99 1026 create:lit_blaze_burner[flame_type=soul]
+wait 0.5
+expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1027 99 1026
+bot expect slot 36 minecraft:soul_sand 3
+wait 0.5
+expect ^\[bot\] expect inventory ok
+cmd setblock 1030 99 1026 create:lit_blaze_burner[flame_type=regular]
+cmd save-all flush
+wait 0.5
+stop
+start
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd execute if block 1027 99 1026 create:lit_blaze_burner[flame_type=soul]
+wait 0.5
+expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1027 99 1026
+cmd execute if block 1030 99 1026 create:lit_blaze_burner[flame_type=regular]
+wait 0.5
+expect Test passed
+await-cmd 5 The target block is not a block entity && data get block 1030 99 1026
+cmd item replace entity tester weapon.mainhand with minecraft:iron_shovel
+wait 0.5
+bot use 1027 99 1026
+wait 0.5
+cmd execute if block 1027 99 1026 create:blaze_burner[blaze=none,facing=north]
+wait 0.5
+expect Test passed
+cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+wait 0.5
+expect entity data: 1
+cmd setblock 1030 99 1026 minecraft:air destroy
+wait 0.5
+cmd data get entity @e[type=minecraft:item,x=1030,y=99,z=1026,distance=..3,limit=1] Item.id
+wait 0.5
+expect create:empty_blaze_burner
+stop

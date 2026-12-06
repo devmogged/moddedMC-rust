@@ -39,9 +39,9 @@ cmd kill @e[type=minecraft:cat,tag=storage_test_cat]
 wait 1
 bot use 1025 100 1025 north
 wait 2
-bot expect slot 54 minecraft:diamond 5
-await 5 expect inventory ok slot 54 diamond 5
-bot inventory-click 54 shift-left
+bot expect slot 63 minecraft:diamond 5
+await 5 expect inventory ok slot 63 diamond 5
+bot inventory-click 63 shift-left
 wait 1
 bot expect slot 0 minecraft:diamond 5
 await 5 expect inventory ok slot 0 diamond 5

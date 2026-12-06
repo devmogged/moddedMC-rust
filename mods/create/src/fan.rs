@@ -240,7 +240,7 @@ fn is_fire_resistant(item: &Value) -> bool {
 #[derive(Default)]
 struct Catalysts {
     generation: u64,
-    blocks: HashMap<String, FanProcessingType>,
+    blocks: HashMap<String, Vec<FanProcessingType>>,
     fluids: HashMap<String, FanProcessingType>,
     transparent: HashSet<String>,
 }
@@ -259,7 +259,7 @@ impl Catalysts {
                 .values("block", kind.catalyst_tag())
                 .unwrap_or_default()
             {
-                catalysts.blocks.insert(id, kind.clone());
+                catalysts.blocks.entry(id).or_default().push(kind.clone());
             }
             for id in tags
                 .values("fluid", kind.catalyst_tag())
@@ -275,17 +275,40 @@ impl Catalysts {
         Some(catalysts)
     }
 
-    fn kind_at(&self, world: World<'_>, pos: Pos, selector: &str) -> Option<FanProcessingType> {
+    fn block_kind(&self, selector: &str) -> Option<FanProcessingType> {
         let (id, properties) = selector
             .strip_suffix(']')
             .and_then(|selector| selector.split_once('['))
             .unwrap_or((selector, ""));
-        let mut block = self.blocks.get(id).cloned();
         if matches!(id, "minecraft:campfire" | "minecraft:soul_campfire")
             && properties.split(',').any(|prop| prop == "lit=false")
         {
-            block = None;
+            return None;
         }
+        self.blocks
+            .get(id)?
+            .iter()
+            .filter(|kind| {
+                if id != "create:lit_blaze_burner" {
+                    return true;
+                }
+                match kind {
+                    FanProcessingType::Smoking => {
+                        properties.split(',').any(|p| p == "flame_type=regular")
+                    }
+                    FanProcessingType::Haunting => {
+                        properties.split(',').any(|p| p == "flame_type=soul")
+                    }
+                    _ => true,
+                }
+            })
+            .max_by_key(|kind| kind.native_priority())
+            .cloned()
+    }
+
+    fn kind_at(&self, world: World<'_>, pos: Pos, selector: &str) -> Option<FanProcessingType> {
+        let id = selector.split('[').next().unwrap_or(selector);
+        let block = self.block_kind(selector);
         let fluid = world
             .fluid_id(pos)
             .and_then(|id| self.fluids.get(&id).cloned());
@@ -794,6 +817,33 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lit_burner_selects_processing_by_flame_and_tag() {
+        let mut catalysts = Catalysts::default();
+        catalysts
+            .blocks
+            .insert("create:lit_blaze_burner".into(), vec![Smoking, Haunting]);
+        assert_eq!(
+            catalysts.block_kind("create:lit_blaze_burner[flame_type=regular]"),
+            Some(Smoking)
+        );
+        assert_eq!(
+            catalysts.block_kind("create:lit_blaze_burner[flame_type=soul]"),
+            Some(Haunting)
+        );
+        catalysts
+            .blocks
+            .insert("create:lit_blaze_burner".into(), vec![Haunting]);
+        assert_eq!(
+            catalysts.block_kind("create:lit_blaze_burner[flame_type=regular]"),
+            None
+        );
+        assert_eq!(
+            catalysts.block_kind("create:lit_blaze_burner[flame_type=soul]"),
+            Some(Haunting)
+        );
+    }
 
     #[test]
     fn flow_depth_is_the_last_of_five_first_intersections() {
