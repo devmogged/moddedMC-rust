@@ -1309,7 +1309,7 @@ vanilla interaction type predicate.
 Version 2 appends `on_summon(reg, id, callback)` at byte 24. Register it once
 for a type staged by the same mod, or use `require_named_commands()` and
 `NamedProjectileCommands::register` to install both factories at once.
-An explicit `/summon <id> <pos> {?}` supplies a bounded canonical NBT compound,
+An explicit `/summon <id> <pos> {nbt}` supplies a bounded canonical NBT compound,
 the resolved command position and validated base motion to
 `ProjectileFactory::summon_payload`. SDK helpers read root numbers and UUIDs
 during the callback. The mod interprets its release-specific tags and returns

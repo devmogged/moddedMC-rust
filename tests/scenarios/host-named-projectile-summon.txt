@@ -16,4 +16,3 @@ stop
 start
 cmd forceload add 1024 1024
 await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,tag=named_probe,x=1027,y=301,z=1027.5,distance=..1]
-
