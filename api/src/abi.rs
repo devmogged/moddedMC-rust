@@ -6675,6 +6675,8 @@ pub struct MobAiV1 {
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
     /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
     pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+    /// Sample native ground navigation candidates, optionally using vanilla Animal scoring.
+    pub random_ground_position: unsafe extern "C" fn(EntityRef, i32, i32, bool, *mut Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -6749,9 +6751,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
         assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(size_of::<MobAiV1>(), 224);
+        assert_eq!(size_of::<MobAiV1>(), 232);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
+        assert_eq!(offset_of!(MobAiV1, random_ground_position), 224);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);
