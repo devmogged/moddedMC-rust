@@ -21,14 +21,17 @@ bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
 await 10 \[bot\] did: use-entity villager
 bot input none
-await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:villager,tag=held_capture] unless items entity alice inventory.* easy_villagers:villager unless items entity alice hotbar.* easy_villagers:villager
+wait 1
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=held_capture]
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}}]
 cmd item replace entity alice hotbar.1 with minecraft:air
-await-cmd 10 ^Test passed$ && execute unless items entity alice hotbar.1 *
+await-cmd 10 Found 2176 matching item && clear alice minecraft:stone 0
 bot input sneak
 bot use-entity villager 1025.5 101 1025.5 main
 bot input none
-await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:villager,tag=held_capture] if items entity alice hotbar.1 easy_villagers:villager
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:villager,tag=held_capture]
+await-cmd 10 following entity data: "easy_villagers:villager"$ && data get entity alice Inventory[{Slot:1b}].id
 await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
 await-cmd 10 following entity data: 73$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 await-cmd 10 following entity data: 3$ && data get entity alice Inventory[{Slot:0b}].count
