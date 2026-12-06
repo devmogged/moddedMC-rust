@@ -3745,8 +3745,14 @@ mod tests {
         let item = capsule::encode_item(&fastnbt::to_bytes(&baby).unwrap()).unwrap();
         assert_eq!(incubator.receive(&item, 1), 1);
         assert!(incubator.tick(POS, 100, None, &TestHarvest, |_| false));
+        assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(-38));
+        for completed_tick in 101..=119 {
+            assert!(incubator.tick(POS, completed_tick, None, &TestHarvest, |_| false));
+        }
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(0));
-        assert!(incubator.tick(POS, 120, None, &TestHarvest, |_| false));
+        for completed_tick in 120..=139 {
+            assert!(incubator.tick(POS, completed_tick, None, &TestHarvest, |_| false));
+        }
         assert_eq!(age(incubator.villagers[0].as_deref().unwrap()), Some(20));
         assert!(incubator.tick(POS, 140, None, &TestHarvest, |_| false));
         assert!(incubator.villagers[0].is_none());

@@ -562,6 +562,7 @@ unsafe extern "C" fn dispatch_merchant_action(
             position,
             incarnation,
             offer: usize::try_from(offer).ok(),
+            // SAFETY: the revision is borrowed until this callback returns.
             revision: unsafe { revision.bytes() },
         }) else {
             return false;

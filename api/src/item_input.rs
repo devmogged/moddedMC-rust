@@ -54,7 +54,9 @@ unsafe extern "C" fn hopper_transfer(
             hopper: raw.hopper,
             hopper_state: raw.hopper_state,
             hopper_slot: raw.hopper_slot,
+            // SAFETY: the host lends the descriptor's bytes through this callback.
             expected: unsafe { raw.expected.bytes() },
+            // SAFETY: the host lends the descriptor's bytes through this callback.
             item: unsafe { raw.item.bytes() },
             position: raw.position,
             state: raw.state,
@@ -100,7 +102,9 @@ unsafe extern "C" fn hopper_entity_output(
             incarnation: output.incarnation,
             face: output.face,
             slot: output.slot,
+            // SAFETY: the host lends the descriptor's bytes through this callback.
             item: unsafe { output.item.bytes() },
+            // SAFETY: the host lends the descriptor's bytes through this callback.
             saved: unsafe { output.saved.bytes() },
             committed: output.committed,
         }) else {

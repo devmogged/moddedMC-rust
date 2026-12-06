@@ -360,6 +360,7 @@ pub struct WorldV1 {
     pub has_online_players: unsafe extern "C" fn(usize) -> bool,
 }
 
+/// Finite block-coordinate bounds for a dimension.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DimensionBounds {
@@ -419,6 +420,7 @@ pub struct ChunksV1 {
         unsafe extern "C" fn(Str, i32, i32, ChunkTrim, *mut c_void, ChunkCompletion) -> bool,
 }
 
+/// Bounds and age threshold for a saved chunk trim request.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ChunkTrim {
@@ -5863,6 +5865,7 @@ pub struct WorldgenStructureGroupsV1 {
 
 pub const ITEM_INPUT: &str = "moddedmc:item_input";
 
+/// Exact hopper slot and block snapshots for an item transfer.
 #[repr(C)]
 pub struct HopperTransfer {
     pub hopper: Pos,
@@ -5879,6 +5882,7 @@ pub struct HopperTransfer {
 
 pub type HopperTransferFn = unsafe extern "C" fn(WorldRef, *const HopperTransfer) -> bool;
 
+/// Exact content block entity output offered to a hopper minecart.
 #[repr(C)]
 pub struct HopperEntityOutput {
     pub position: Pos,
@@ -5929,6 +5933,7 @@ pub type EmitDispensedMob = unsafe extern "C" fn(*mut c_void, Str, Str, Vec3) ->
 pub type DispenseMobFn =
     unsafe extern "C" fn(WorldRef, Pos, u8, Str, *mut c_void, EmitDispensedMob) -> bool;
 
+/// Registration for checkpointed mob publication from a dispenser slot.
 #[repr(C)]
 pub struct DispenseMobsV1 {
     pub size: usize,
@@ -6905,6 +6910,7 @@ pub const MERCHANT_SCREEN: &str = "moddedmc:merchant_screen";
 pub type MerchantActionFn =
     unsafe extern "C" fn(WorldRef, EntityRef, Pos, u64, i32, Str, Sink) -> bool;
 
+/// Borrowed offer quotes and callbacks for a transactional merchant screen.
 #[repr(C)]
 pub struct MerchantScreenOpen {
     pub world: WorldRef,
@@ -6916,6 +6922,7 @@ pub struct MerchantScreenOpen {
     pub action: MerchantActionFn,
 }
 
+/// Open a native merchant screen backed by a mod-owned settlement.
 #[repr(C)]
 pub struct MerchantScreenV1 {
     pub size: usize,
@@ -7001,6 +7008,7 @@ pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";
 
 pub const ACTOR_RIDER_TRANSACTION: &str = "moddedmc:actor_rider_transaction";
 
+/// Compare and replace a native actor and its directly mounted mob's payloads.
 #[repr(C)]
 pub struct ActorRiderTransactionV1 {
     pub size: usize,
@@ -7008,6 +7016,7 @@ pub struct ActorRiderTransactionV1 {
     pub compare: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, Str, Str, Str) -> bool,
 }
 
+/// Borrowed descriptor for a registered mob to publish with a journaled edit.
 #[repr(C)]
 pub struct JournaledMobSpawn {
     pub uuid: [u8; 16],
@@ -7017,6 +7026,7 @@ pub struct JournaledMobSpawn {
     pub name: Str,
 }
 
+/// Journaled replacement or purchase of a native mob root.
 #[repr(C)]
 pub struct MobReplacementV1 {
     pub size: usize,
@@ -7066,6 +7076,7 @@ const _: () = {
     assert!(size_of::<MobReplacementV1>() == 32);
 };
 
+/// Durable exchange involving a borrowed held stack and a registered mob.
 #[repr(C)]
 pub struct MobHandTransactionV1 {
     pub size: usize,
@@ -7105,6 +7116,7 @@ pub struct ArrowRecoveryV1 {
     ) -> i32,
 }
 
+/// Arrow recovery with native typed ammunition spawn and post-hit effects.
 #[repr(C)]
 pub struct ArrowRecoveryV1Typed {
     pub base: ArrowRecoveryV1,

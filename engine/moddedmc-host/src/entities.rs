@@ -2655,10 +2655,7 @@ pub unsafe extern "C" fn discard_villager(raw: abi::EntityRef, release_job_site:
     true
 }
 
-pub fn release_villager_pois(
-    mob: &dyn pumpkin_core::entity::mob::Mob,
-    release_job_site: bool,
-) {
+pub fn release_villager_pois(mob: &dyn pumpkin_core::entity::mob::Mob, release_job_site: bool) {
     use pumpkin_core::entity::ai::brain::{
         behavior::poi_walk::release_poi::release_poi, memory::types,
     };
