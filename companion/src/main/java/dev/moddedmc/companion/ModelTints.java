@@ -95,7 +95,7 @@ final class ModelTints {
         return 0xff000000 | noise.color(noise.itemFallback() == 1 ? inventoryPosition(hit, player) : null);
     }
 
-    static Map<Identifier, Map<Integer, PositionNoise>> loadItems(Path verifiedPack) {
+    static Map<Identifier, Map<Integer, Tint>> loadItems(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
             var entry = zip.getEntry(ITEM_ENTRY);
             if (entry == null) return Map.of();
@@ -110,23 +110,23 @@ final class ModelTints {
         }
     }
 
-    static Map<Identifier, Map<Integer, PositionNoise>> parseItems(String json) throws IOException {
-        var catalog = new HashMap<Identifier, Map<Integer, PositionNoise>>();
+    static Map<Identifier, Map<Integer, Tint>> parseItems(String json) throws IOException {
+        var catalog = new HashMap<Identifier, Map<Integer, Tint>>();
         for (var entry : JsonParser.parseString(json).getAsJsonObject().entrySet()) {
             var id = Identifier.tryParse(entry.getKey());
             if (id == null) throw new IOException("Invalid item model id");
-            var tints = new HashMap<Integer, PositionNoise>();
+            var tints = new HashMap<Integer, Tint>();
             for (var item : entry.getValue().getAsJsonObject().entrySet()) {
                 int index = Integer.parseInt(item.getKey());
                 var value = item.getValue().getAsJsonObject();
                 int kind = value.get("kind").getAsBigDecimal().intValueExact();
                 int fallback = value.get("item_rgb").getAsBigDecimal().intValueExact();
-                if (index < 0 || index > 255 || kind < 0 || kind > 4 || fallback < 0 || fallback > 0xffffff)
+                int rgb = value.has("rgb") ? value.get("rgb").getAsBigDecimal().intValueExact() : fallback;
+                if (index < 0 || index > 255 || kind < 0 || kind > 4
+                        || rgb < 0 || rgb > 0xffffff || fallback < 0 || fallback > 0xffffff)
                     throw new IOException("Invalid item model tint");
-                if (kind == 4) {
-                    var noise = parsePositionNoise(value.getAsJsonObject("position_noise"), fallback);
-                    tints.put(index, noise);
-                }
+                var noise = kind == 4 ? parsePositionNoise(value.getAsJsonObject("position_noise"), fallback) : null;
+                tints.put(index, new Tint(kind, rgb, fallback, noise));
             }
             if (!tints.isEmpty()) catalog.put(id, Map.copyOf(tints));
         }

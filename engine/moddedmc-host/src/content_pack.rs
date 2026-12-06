@@ -23,8 +23,8 @@ use sha1::{Digest, Sha1};
 use sha2::Sha256;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use crate::content_panes;
 use crate::content_walls::{self, WallSelector};
+use crate::{content_multipart, content_panes};
 
 mod advancements;
 mod jukebox;
@@ -212,6 +212,7 @@ pub struct StateAssets {
     pub trapdoor: bool,
     pub wall: Option<WallSelector>,
     pub pane: bool,
+    pub multipart: bool,
     pub beacon_color: Option<u32>,
     pub glass_render: Option<GlassRender>,
 }
@@ -228,9 +229,15 @@ pub struct OverlayModel {
     pub orientation: [f32; 4],
     pub bounded: bool,
     pub rescaled: bool,
-    pub wall: Option<WallSelector>,
+    pub selector: Option<OverlaySelector>,
     pub body: Option<StaticBody>,
     pub position_tint: bool,
+}
+
+#[derive(Clone, Copy)]
+pub enum OverlaySelector {
+    Wall(WallSelector),
+    Multipart(u64),
 }
 
 pub struct StaticBody {
@@ -700,6 +707,33 @@ fn build_pack(
                 &block.model_tints,
             )?;
         }
+        if let Some(first) = block.states.first().filter(|assets| assets.multipart) {
+            let (id, multipart) =
+                pack.multipart_item(namespace, path, &first.model, &block.model_tints)?;
+            let position_tint = !block.model_tints.is_empty();
+            if position_tint {
+                item_tints.insert(id.clone(), &block.model_tints);
+            }
+            for state in registered.states {
+                let flags = multipart.as_ref().and_then(|parts| {
+                    let entry = pumpkin_data::content::state(state.id.as_u32())?;
+                    Some(parts.flags(&entry.properties))
+                });
+                display_models.insert(
+                    state.id.as_u32(),
+                    OverlayModel {
+                        id: id.clone(),
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        bounded: true,
+                        rescaled: false,
+                        selector: flags.map(OverlaySelector::Multipart),
+                        body: None,
+                        position_tint,
+                    },
+                );
+            }
+            continue;
+        }
         if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
             let id = pack.wall_item(namespace, path, &first.model, &block.model_tints)?;
             let position_tint = !block.model_tints.is_empty();
@@ -818,7 +852,7 @@ fn build_pack(
                         orientation,
                         bounded: static_display || assets.bounded,
                         rescaled: pack.half_size_models.contains(display_model),
-                        wall: None,
+                        selector: None,
                         body,
                         position_tint,
                     },
@@ -827,6 +861,7 @@ fn build_pack(
         }
     }
     pack.model_tint_catalog(blocks, item_tints)?;
+    pack.chest_material_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;
@@ -930,7 +965,7 @@ fn extend_pane_overlays(
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
                 rescaled: false,
-                wall: None,
+                selector: None,
                 body: None,
                 position_tint: false,
             },
@@ -953,7 +988,7 @@ fn extend_wall_overlays(
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 bounded: true,
                 rescaled: false,
-                wall: assets.wall,
+                selector: assets.wall.map(OverlaySelector::Wall),
                 body: None,
                 position_tint,
             },
@@ -1375,6 +1410,84 @@ fn oversized_cuboid_retains_its_geometry_under_the_fixed_transform() {
 }
 
 impl Pack {
+    fn chest_material_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        let mut catalog = BTreeMap::new();
+        let mut sprites = BTreeSet::new();
+        for assets in blocks {
+            let Some(block) = Block::from_name(&assets.id) else {
+                continue;
+            };
+            let Some(template) =
+                pumpkin_core::block::blocks::chests::registered_chest_template(block)
+            else {
+                continue;
+            };
+            let (namespace, path) = assets
+                .id
+                .split_once(':')
+                .ok_or_else(|| io::Error::other("registered chest id is missing its namespace"))?;
+            let entry = format!("assets/{namespace}/moddedmc/chests/{path}.json");
+            let material = self
+                .read_asset(namespace, &entry)
+                .and_then(|bytes| serde_json::from_slice::<[String; 3]>(&bytes).ok())
+                .filter(|entries| entries.iter().all(|entry| valid_model(entry)));
+            let vanilla = if template == &Block::TRAPPED_CHEST {
+                "minecraft:trapped"
+            } else {
+                "minecraft:normal"
+            };
+            let mut texture = vanilla.to_owned();
+            if let Some(material) = material {
+                let images: Vec<_> = material
+                    .iter()
+                    .filter_map(|source| {
+                        let (ns, name) = source.split_once(':')?;
+                        let image = self.asset(ns, &format!("assets/{ns}/textures/{name}.png"))?;
+                        Some((ns, name, image))
+                    })
+                    .collect();
+                if images.len() == material.len() {
+                    let mut variant = Vec::with_capacity(material.len());
+                    for (ns, name, image) in images {
+                        let sprite = format!("entity/chest/{name}");
+                        self.files
+                            .insert(format!("assets/{ns}/textures/{sprite}.png"), image);
+                        sprites.insert(format!("{ns}:{sprite}"));
+                        variant.push(format!("{ns}:{name}"));
+                    }
+                    texture.clone_from(&variant[0]);
+                    for state in block.states {
+                        catalog.insert(state.id.as_u32(), variant.clone());
+                    }
+                }
+            }
+            if assets.has_item {
+                let base = self.model(&assets.item_model);
+                self.json(
+                    &format!("assets/{namespace}/items/{path}.json"),
+                    &json!({"model": {
+                        "type": "minecraft:special",
+                        "base": base,
+                        "model": {"type": "minecraft:chest", "texture": texture},
+                    }}),
+                )?;
+            }
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/chest_materials.json",
+                &serde_json::to_value(catalog)?,
+            )?;
+            self.json(
+                "assets/minecraft/atlases/chests.json",
+                &json!({"sources": sprites.iter().map(|texture| {
+                    json!({"type": "minecraft:single", "resource": texture})
+                }).collect::<Vec<_>>()}),
+            )?;
+        }
+        Ok(())
+    }
+
     fn fallback_models(&mut self) -> io::Result<()> {
         self.json(
             "assets/moddedmc/models/block/empty.json",
@@ -1486,6 +1599,57 @@ impl Pack {
             )?;
         }
         Ok(Some(ids))
+    }
+
+    fn multipart_item(
+        &mut self,
+        namespace: &str,
+        path: &str,
+        fallback: &str,
+        tints: &BTreeMap<u8, ModelTint>,
+    ) -> io::Result<(String, Option<content_multipart::Multipart>)> {
+        let key = format!("assets/{namespace}/blockstates/{path}.json");
+        let model_path = format!("moddedmc/multipart/{path}");
+        let item_path = format!("assets/{namespace}/items/{model_path}.json");
+        let id = format!("{namespace}:{model_path}");
+        let Some(multipart) = self
+            .asset(namespace, &key)
+            .and_then(|bytes| content_multipart::Multipart::read(&bytes))
+        else {
+            self.missing = true;
+            self.tinted_item(&item_path, fallback, tints)?;
+            return Ok((id, None));
+        };
+        let mut oriented = Vec::with_capacity(multipart.parts.len());
+        for (index, part) in multipart.parts.iter().enumerate() {
+            let spec = &part.apply;
+            let parent = self.model(&spec.model).to_owned();
+            let oriented_path = format!("{model_path}/{index}");
+            let mut model = if spec.uvlock && spec.x == 0 {
+                self.oriented_pane_model(&parent, i32::from(spec.y))
+                    .unwrap_or_else(|| json!({"parent": parent}))
+            } else {
+                json!({"parent": parent, "display": {"fixed": {
+                    "rotation": content_multipart::fixed_angles(spec.x, spec.y),
+                    "translation": [0, 0, 0],
+                    "scale": [1, 1, 1],
+                }}})
+            };
+            if spec.uvlock && spec.x == 0 {
+                model["display"] = json!({"fixed": {"rotation": [0, 0, 0],
+                    "translation": [0, 0, 0], "scale": [1, 1, 1]}});
+            }
+            self.json(
+                &format!("assets/{namespace}/models/{oriented_path}.json"),
+                &model,
+            )?;
+            oriented.push(format!("{namespace}:{oriented_path}"));
+        }
+        self.json(
+            &item_path,
+            &content_multipart::item_model(&oriented, &tint_layers(tints)),
+        )?;
+        Ok((id, Some(multipart)))
     }
 
     fn oriented_pane_model(&mut self, original: &str, y: i32) -> Option<Value> {
@@ -1937,6 +2101,8 @@ impl Pack {
             #[serde(default)]
             textures: BTreeSet<String>,
             #[serde(default)]
+            texture_aliases: BTreeMap<String, String>,
+            #[serde(default)]
             translations: BTreeSet<String>,
             #[serde(default)]
             equipment_overlays: bool,
@@ -1948,6 +2114,7 @@ impl Pack {
         };
         let Ok(LocalAssets {
             textures,
+            texture_aliases,
             translations,
             equipment_overlays,
         }) = serde_json::from_slice(&bytes)
@@ -1955,15 +2122,20 @@ impl Pack {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         };
+        let valid_texture = |texture: &str| {
+            texture.starts_with("textures/")
+                && std::path::Path::new(texture)
+                    .extension()
+                    .is_some_and(|ext| ext == "png")
+                && valid_model(&format!("{namespace}:{texture}"))
+        };
         if textures.len() > 2048
+            || texture_aliases.len() > 256
             || translations.len() > 256
-            || textures.iter().any(|texture| {
-                !texture.starts_with("textures/")
-                    || std::path::Path::new(texture)
-                        .extension()
-                        .is_none_or(|ext| ext != "png")
-                    || !valid_model(&format!("{namespace}:{texture}"))
-            })
+            || textures.iter().any(|texture| !valid_texture(texture))
+            || texture_aliases
+                .iter()
+                .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
             || translations
                 .iter()
                 .any(|key| key.len() > 128 || key.split('.').nth(1) != Some(namespace))
@@ -1975,6 +2147,13 @@ impl Pack {
             let key = format!("assets/{namespace}/{texture}");
             if let Some(bytes) = self.read_asset(namespace, &key) {
                 self.files.insert(key, bytes);
+            }
+        }
+        for (target, source) in texture_aliases {
+            let key = format!("assets/{namespace}/{source}");
+            if let Some(bytes) = self.read_asset(namespace, &key) {
+                self.files
+                    .insert(format!("assets/{namespace}/{target}"), bytes);
             }
         }
         if equipment_overlays {
@@ -2389,7 +2568,7 @@ impl Pack {
                 continue;
             };
             for (state, visual) in block.states.iter().zip(&assets.states) {
-                if !visual.model.is_empty() && visual.wall.is_none() {
+                if !visual.model.is_empty() && visual.wall.is_none() && !visual.multipart {
                     catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
                 }
             }
@@ -2727,6 +2906,10 @@ impl Pack {
                 let Some(id) = value.as_str() else {
                     continue;
                 };
+                if matches!(id, "block/chain" | "minecraft:block/chain") {
+                    *value = json!("minecraft:block/iron_chain");
+                    continue;
+                }
                 let Some((namespace, path)) = id.split_once(':') else {
                     continue;
                 };
@@ -3012,11 +3195,11 @@ impl Pack {
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = BTreeMap::new();
         let mut liquids = Vec::new();
-        for block in blocks
+        for (block, assets) in blocks
             .iter()
-            .filter_map(|assets| Block::from_name(&assets.id))
+            .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
-            for state in block.states {
+            for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
                 };
@@ -3024,10 +3207,10 @@ impl Pack {
                 let door = crate::content_doors::CARRIERS
                     .iter()
                     .any(|(door, _)| *door == entry.carrier.to_block());
-                if !full_cube && !door {
+                if !full_cube && !door && !assets.multipart {
                     continue;
                 }
-                if pumpkin_data::content::fluid_at_state(state.id).is_some() {
+                if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
                     liquids.push(entry.carrier.as_u16());
                     continue;
                 }
@@ -3812,7 +3995,7 @@ mod item_gauge_tests {
             capacity: 1800,
             bar_color: 0x00bfff,
             text_color: 0x55ffff,
-            unit: "⚡".into(),
+            unit: "âš¡".into(),
             wear: None,
         };
         assert!(gauge.valid());
@@ -3838,7 +4021,7 @@ mod item_gauge_tests {
             value,
             json!({"fixture:charge": {
                 "data_key": "energy", "capacity": 1800, "bar_color": 49151,
-                "text_color": 5636095, "unit": "⚡"
+                "text_color": 5636095, "unit": "âš¡"
             }})
         );
         Ok(())
@@ -3981,6 +4164,7 @@ mod glass_render_tests {
                     trapdoor: false,
                     wall: None,
                     pane: false,
+                    multipart: false,
                     beacon_color: None,
                     glass_render: Some(render),
                 })
@@ -4342,6 +4526,7 @@ mod sound_volume_tests {
             root.join(format!("{prefix}/moddedmc/local_client_assets.json")),
             serde_json::to_vec(&super::json!({
                 "textures": ["textures/misc/tile.png"],
+                "texture_aliases": {"textures/block/tile.png": "textures/misc/tile.png"},
                 "translations": [&biome],
                 "equipment_overlays": true,
             }))?,
@@ -4363,6 +4548,10 @@ mod sound_volume_tests {
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
         assert_eq!(pack.files[&overlays], b"{}");
+        assert_eq!(
+            pack.files[&format!("{prefix}/textures/block/tile.png")],
+            super::TRANSPARENT_PNG
+        );
         let actual: serde_json::Value = serde_json::from_slice(&pack.files[&language])?;
         assert_eq!(actual, super::json!({biome: "Example Cave"}));
         Ok(())

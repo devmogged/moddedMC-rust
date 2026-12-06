@@ -26,6 +26,8 @@ use crate::{
 
 pub(crate) const BASIC: &str = "sophisticatedstorage:magnet_upgrade";
 pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_magnet_upgrade";
+pub(crate) const CONTACT: &str = "sophisticatedstorage:pickup_upgrade";
+pub(crate) const ADVANCED_CONTACT: &str = "sophisticatedstorage:advanced_pickup_upgrade";
 pub(crate) const PICKUP_ITEMS: &str = "pickup_items";
 pub(crate) const PICKUP_XP: &str = "pickup_xp";
 
@@ -69,13 +71,24 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     let key = api.saved_data.register(registry, "magnet_transfers")?;
-    JOURNAL.set(key).map_err(|_| RegistrationError::DuplicateId)
+    JOURNAL
+        .set(key)
+        .map_err(|_| RegistrationError::DuplicateId)?;
+    api.entities.on_entity_inside(registry, pickup_on_contact)
 }
 
 pub(crate) fn label(id: &str) -> Option<&'static str> {
     match id {
         BASIC => Some("Magnet Upgrade"),
         ADVANCED => Some("Advanced Magnet Upgrade"),
+        _ => None,
+    }
+}
+
+pub(crate) fn pickup_label(id: &str) -> Option<&'static str> {
+    match id {
+        CONTACT => Some("Pickup Upgrade"),
+        ADVANCED_CONTACT => Some("Advanced Pickup Upgrade"),
         _ => None,
     }
 }
@@ -297,102 +310,125 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
     if empty {
         return Some(true);
     }
-    let key = *JOURNAL.get()?;
-    let mut journal = journal(world, api, key)?;
     let mut moved = false;
     for id in ids {
         moved |= api
             .entities
             .with_entity(world, id, |item| {
-                let mut result = || {
-                    let current = Container::load(world, position)?;
-                    let inventory = current.inventory()?;
-                    let stacks = API.get()?.stacks;
-                    let raw = stacks.entity_stack(item)?;
-                    let stack = decode_stack(&raw)?;
-                    let stack_id = filters::item_id(&stack)?;
-                    let info = stacks.info(&raw)?;
-                    if !remote_allowed(item)
-                        || api.ground.pickup_delay(item)? == i32::from(i16::MAX)
-                    {
-                        return None;
-                    }
-                    if !item_magnets(&inventory).any(|(range, slots, settings)| {
+                if !remote_allowed(item)
+                    || !api
+                        .ground
+                        .pickup_delay(item)
+                        .is_some_and(|delay| delay != i32::from(i16::MAX))
+                {
+                    return false;
+                }
+                collect_item(world, position, item, |inventory, stack, stack_id| {
+                    item_magnets(inventory).any(|(range, slots, settings)| {
                         (range == radius || near.as_ref().is_some_and(|near| near.contains(&id)))
-                            && filters::matches_filter(
-                                slots, settings, &inventory, &stack, stack_id,
-                            )
-                    }) {
-                        return None;
-                    }
-                    let template = crate::limited::remainder(&raw, 1)?;
-                    for (target, saved) in std::iter::once((current.position, &current.snapshot))
-                        .chain(
-                            current
-                                .other
-                                .iter()
-                                .map(|(position, saved)| (*position, saved)),
-                        )
-                    {
-                        let mut destination = Inventory::read(&saved.nbt, current.storage.slots)?;
-                        let mut stored = false;
-                        let accepted = (0..info.count)
-                            .take_while(|_| {
-                                match insert(current.storage, &mut destination, &template) {
-                                    Some(voiding::Insertion::Stored(_)) => {
-                                        stored = true;
-                                        true
-                                    }
-                                    Some(voiding::Insertion::Voided) => true,
-                                    None => false,
-                                }
-                            })
-                            .count() as u32;
-                        if accepted == 0 {
-                            continue;
-                        }
-                        if stored {
-                            compacting::on_insert(
-                                world,
-                                current.storage,
-                                &mut destination,
-                                &template,
-                                false,
-                            );
-                        }
-                        let replacement = destination.encode()?;
-                        // The placed-item journal requires an archive transition with the ground and block edits.
-                        let next = journal.checked_add(u64::from(accepted))?;
-                        if api.ground_transfer.compare_item(
-                            world,
-                            item,
-                            BlockEntityEdit {
-                                position: target,
-                                expected: saved,
-                                replacement: &replacement,
-                            },
-                            key,
-                            &raw,
-                            accepted,
-                            &journal.to_le_bytes(),
-                            &next.to_le_bytes(),
-                        ) {
-                            journal = next;
-                            current.update_comparators(world);
-                            pages::schedule_refresh(world, current.position);
-                            if current.storage.is_limited() {
-                                crate::limited_visual::changed(world, current.position);
-                            }
-                            return Some(true);
-                        }
-                    }
-                    Some(false)
-                };
-                result().unwrap_or(false)
+                            && filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                    })
+                }) == Some(true)
             })
             .unwrap_or(false);
     }
     Some(empty || moved)
+}
+
+fn pickup_on_contact(world: World<'_>, position: Pos, state: u32, item: Entity<'_>) {
+    if storage(state).is_none() {
+        return;
+    }
+    collect_item(world, position, item, |inventory, stack, stack_id| {
+        let matches =
+            |slots, settings| filters::matches_filter(slots, settings, inventory, stack, stack_id);
+        item_magnets(inventory).any(|(_, slots, settings)| matches(slots, settings))
+            || stack_upgrades::installed(inventory.entity_data())
+                .iter()
+                .any(|entry| {
+                    let Value::Compound(upgrade) = entry else {
+                        return false;
+                    };
+                    let Some(id @ (CONTACT | ADVANCED_CONTACT)) = filters::item_id(upgrade) else {
+                        return false;
+                    };
+                    let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
+                    settings.get("enabled") != Some(&Value::Byte(0))
+                        && filters::slot_count(id).is_some_and(|slots| matches(slots, settings))
+                })
+    });
+}
+
+fn collect_item(
+    world: World<'_>,
+    position: Pos,
+    item: Entity<'_>,
+    admits: impl FnOnce(&Inventory, &Compound, &str) -> bool,
+) -> Option<bool> {
+    let api = INTERFACES.get()?;
+    let stacks = API.get()?.stacks;
+    let raw = stacks.entity_stack(item)?;
+    let current = Container::load(world, position)?;
+    let inventory = current.inventory()?;
+    let stack = decode_stack(&raw)?;
+    if !admits(&inventory, &stack, filters::item_id(&stack)?) {
+        return Some(false);
+    }
+    let template = crate::limited::remainder(&raw, 1)?;
+    let count = stacks.info(&raw)?.count;
+    for (target, saved) in std::iter::once((current.position, &current.snapshot)).chain(
+        current
+            .other
+            .iter()
+            .map(|(position, saved)| (*position, saved)),
+    ) {
+        let mut destination = Inventory::read(&saved.nbt, current.storage.slots)?;
+        let mut stored = false;
+        let accepted = (0..count)
+            .take_while(
+                |_| match insert(current.storage, &mut destination, &template) {
+                    Some(voiding::Insertion::Stored(_)) => {
+                        stored = true;
+                        true
+                    }
+                    Some(voiding::Insertion::Voided) => true,
+                    None => false,
+                },
+            )
+            .count() as u32;
+        if accepted == 0 {
+            continue;
+        }
+        if stored {
+            compacting::on_insert(world, current.storage, &mut destination, &template, false);
+        }
+        let replacement = destination.encode()?;
+        let key = *JOURNAL.get()?;
+        let journal = journal(world, api, key)?;
+        let next = journal.checked_add(u64::from(accepted))?;
+        if api.ground_transfer.compare_item(
+            world,
+            item,
+            BlockEntityEdit {
+                position: target,
+                expected: saved,
+                replacement: &replacement,
+            },
+            key,
+            &raw,
+            accepted,
+            &journal.to_le_bytes(),
+            &next.to_le_bytes(),
+        ) {
+            current.update_comparators(world);
+            pages::schedule_refresh(world, current.position);
+            if current.storage.is_limited() {
+                crate::limited_visual::changed(world, current.position);
+            }
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn insert(
