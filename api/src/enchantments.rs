@@ -149,6 +149,43 @@ impl Enchantments {
         })
     }
 
+    pub fn require_tag_rules(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EnchantmentsV1, add_enchantment_tag_rule))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ENCHANTMENTS,
+                version: 1,
+            })
+    }
+
+    /// For this mod's staged item, add admission from the effective item tag
+    /// formed by appending the enchantment path to the namespaced tag prefix.
+    /// Set supported_as_primary to also accept supported-only items at the enchanting table.
+    pub fn add_enchantment_tag_rule(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+        namespace: &str,
+        tag_prefix: &str,
+        supported_as_primary: bool,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EnchantmentsV1, add_enchantment_tag_rule))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is size-checked and all inputs are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).add_enchantment_tag_rule).read())(
+                registry.reg,
+                item.into(),
+                namespace.into(),
+                tag_prefix.into(),
+                supported_as_primary,
+            )
+        })
+    }
+
     /// Copy the registry and resolved exclusivity sets. Pass an item ID to also
     /// evaluate supported/primary predicates (plain books are eligible for either).
     /// None is returned when the host cannot produce a complete snapshot.
