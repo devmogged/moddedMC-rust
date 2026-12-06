@@ -476,8 +476,10 @@ stock-client substitutions. Exact source-level AI/combat parity cannot yet
 be claimed.
 
 Direct hires and held-item exchanges journal the recruit state and player
-inventory. Noble conversions and dismissal still use separate saves. Worksite hires journal the source villager, payment, population count and
-recruit publication. Mounted or passenger villagers are ineligible.
+inventory. Worksite hires journal the source villager, payment, population
+count and recruit publication. Dismissal restores the original villager and
+drops recruit gear in one journal decision. Noble conversions still use
+separate saves. Mounted or passenger villagers are ineligible.
 
 The crate has targeted Cargo validation and dedicated scenarios, but package
 and live gameplay validation remain coordinator gates. See

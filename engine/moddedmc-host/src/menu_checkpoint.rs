@@ -501,7 +501,8 @@ impl DropPlan {
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
         if self.record.get_string("id") != Some("minecraft:item") {
-            return expected.is_none() && self.is_registered_mob_record();
+            return expected.is_none()
+                && (self.is_registered_mob_record() || self.is_saved_villager_record());
         }
         let Some(item) = self.record.get_compound("Item") else {
             return false;
@@ -516,6 +517,16 @@ impl DropPlan {
                         .to_nbt()
                         .is_some_and(|nbt| Nbt::from(nbt).write_canonical() == bytes)
             })
+    }
+
+    fn is_saved_villager_record(&self) -> bool {
+        self.record.get_string("id") == Some("minecraft:villager")
+            && self.record.get_compound("VillagerData").is_some()
+            && self
+                .record
+                .get_compound("data")
+                .and_then(|data| data.get_compound("moddedmc"))
+                .is_none_or(|tag| tag.get("mob").is_none())
     }
 
     // Recovery validates the serialized contract without a loaded provider.

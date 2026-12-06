@@ -82,4 +82,40 @@ impl MobReplacement {
             )
         }
     }
+    /// Replace a registered root with its saved native villager and publish its
+    /// other belongings as drops. The old UUID must currently be absent.
+    pub fn restore_villager(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        expected: &[u8],
+        saved_villager: &[u8],
+        drops: &[&[u8]],
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        if drops.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let drops: Vec<_> = drops.iter().map(|stack| abi::Str::new(stack)).collect();
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        // SAFETY: all handles, descriptors and byte slices live through this call.
+        unsafe {
+            (self.0.restore)(
+                world.raw(),
+                source.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(saved_villager),
+                drops.as_ptr(),
+                drops.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
 }

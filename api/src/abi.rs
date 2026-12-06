@@ -6097,13 +6097,23 @@ pub struct MobReplacementV1 {
         replacement_hand: Str,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+    pub restore: unsafe extern "C" fn(
+        world: WorldRef,
+        source: EntityRef,
+        expected: Str,
+        saved_villager: Str,
+        drops: *const Str,
+        count: usize,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 const _: () = {
     assert!(std::mem::offset_of!(JournaledMobSpawn, kind) == 16);
     assert!(size_of::<JournaledMobSpawn>() == 88);
     assert!(std::mem::offset_of!(MobReplacementV1, replace) == 8);
-    assert!(size_of::<MobReplacementV1>() == 16);
+    assert!(std::mem::offset_of!(MobReplacementV1, restore) == 16);
+    assert!(size_of::<MobReplacementV1>() == 24);
 };
 
 #[repr(C)]

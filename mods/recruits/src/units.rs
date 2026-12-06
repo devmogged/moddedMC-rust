@@ -1216,47 +1216,43 @@ fn disband_with_faction(
         ai::clear(mob.id());
         return true;
     }
-    let Some(storage) = STORAGE.get() else {
+    let Some((storage, replacement, mobs)) = STORAGE
+        .get()
+        .zip(MOB_REPLACEMENT.get())
+        .zip(MOBS.get())
+        .map(|((storage, replacement), mobs)| (storage, replacement, mobs))
+    else {
         return false;
     };
-    let Some(position) = mob.view().map(|view| view.position) else {
+    let (Some(uuid), Some(expected), Some(original)) = (
+        mobs.uuid(mob),
+        storage.save(mob),
+        state.original_villager.as_deref(),
+    ) else {
         return false;
     };
-    let Some(original) = state.original_villager.as_deref() else {
+    // Only use the original snapshot if this is still the same recruit state.
+    if read_state(mob).as_ref() != Some(state) {
         return false;
-    };
-    let Some(restored) = storage.restore(world, "minecraft:villager", original, position) else {
-        return false;
-    };
-    if mob.discard() {
-        crate::unit_counts::forget(world, mob);
-        crate::factions::remove_recruit_holder(world, mob);
-        ai::clear(mob.id());
-        if let Some(stacks) = STACKS.get() {
-            for item in state
-                .equipment
-                .iter()
-                .flatten()
-                .chain(state.arrow_stack().iter())
-                .chain(state.food_reserve.iter())
-                .chain(state.spare_equipment.iter())
-            {
-                if stacks
-                    .spawn(world, position, [0., 0.18, 0.], item)
-                    .is_none()
-                {
-                    moddedmc_api::error("recruits: equipped item failed to drop on dismissal");
-                }
-            }
-        }
-        return true;
     }
-    // Roll back the restoration if the source soldier couldn't be discarded.
-    if let Some(entities) = ENTITIES.get() {
-        let _ = entities.with_entity(world, restored, |entity| entity.discard());
+    let arrows = state.arrow_stack();
+    let drops: Vec<_> = state
+        .equipment
+        .iter()
+        .flatten()
+        .chain(arrows.iter())
+        .chain(&state.food_reserve)
+        .chain(&state.spare_equipment)
+        .map(Vec::as_slice)
+        .collect();
+    if !crate::unit_counts::commit_removal(world, uuid, |archive| {
+        replacement.restore_villager(world, mob, &expected, original, &drops, archive)
+    }) {
+        return false;
     }
-    moddedmc_api::error("recruits: restored source villager but failed to discard soldier");
-    false
+    crate::factions::remove_recruit_holder(world, mob);
+    ai::clear(mob.id());
+    true
 }
 
 /// Returns true if payroll removed the entity or its owner.
@@ -1293,12 +1289,20 @@ pub(crate) fn tick_payment(
                 saved
             }
             crate::config::NoPaymentAction::Disband => {
-                removed = disband(world, mob, &state);
+                removed = read_state(mob)
+                    .filter(|current| current.owner == Some(owner))
+                    .is_some_and(|current| disband(world, mob, &current));
                 removed
             }
             crate::config::NoPaymentAction::DisbandKeepTeam => {
                 let faction = crate::factions::faction_of(world, owner);
-                removed = disband_with_faction(world, mob, &state, faction);
+                removed = if faction.is_some() {
+                    disband_with_faction(world, mob, &state, faction)
+                } else {
+                    read_state(mob)
+                        .filter(|current| current.owner == Some(owner))
+                        .is_some_and(|current| disband(world, mob, &current))
+                };
                 removed
             }
             crate::config::NoPaymentAction::Despawn => {

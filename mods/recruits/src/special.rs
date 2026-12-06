@@ -213,8 +213,6 @@ pub(crate) fn answer(
     } else {
         None
     };
-    let commit =
-        |archive| crate::units::commit_hand(ctx, expected, &next, 0, parcel.as_deref(), archive);
     let committed = match delivery {
         Delivery::Treaty { hours, from, to } if accepted => {
             crate::factions::accept_messenger_treaty(
@@ -223,10 +221,19 @@ pub(crate) fn answer(
                 uuid,
                 (from, to),
                 *hours,
-                |archive| commit(Some(archive)),
+                |archive| {
+                    crate::units::commit_hand(
+                        ctx,
+                        expected,
+                        &next,
+                        0,
+                        parcel.as_deref(),
+                        Some(archive),
+                    )
+                },
             )
         }
-        _ => commit(None),
+        _ => crate::units::commit_hand(ctx, expected, &next, 0, parcel.as_deref(), None),
     };
     if !committed {
         let _ = mobs.message(player, "Messenger response could not be committed", false);

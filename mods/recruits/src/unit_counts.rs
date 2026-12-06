@@ -214,6 +214,23 @@ pub(crate) fn commit_hire(
     owner: Uuid,
     commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
 ) -> bool {
+    commit_ownership(world, mob, Some(owner), commit)
+}
+
+pub(crate) fn commit_removal(
+    world: World<'_>,
+    mob: Uuid,
+    commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
+) -> bool {
+    commit_ownership(world, mob, None, commit)
+}
+
+fn commit_ownership(
+    world: World<'_>,
+    mob: Uuid,
+    owner: Option<Uuid>,
+    commit: impl FnOnce(Option<moddedmc_api::block_output::ArchiveEdit<'_>>) -> bool,
+) -> bool {
     let mob = id(mob);
     let (Some(data), Some(&key), Ok(mut observed)) = (DATA.get(), KEY.get(), OBSERVED.lock())
     else {
@@ -227,21 +244,25 @@ pub(crate) fn commit_hire(
         },
         None => Ledger::default(),
     };
-    let Some(factions) = crate::factions::load(world) else {
-        return false;
-    };
     let previous = ledger.recruits.get(&mob);
-    if !ledger.can_hire(owner, &factions, previous) {
+    if let Some(owner) = owner
+        && !crate::factions::load(world)
+            .is_some_and(|factions| ledger.can_hire(owner, &factions, previous))
+    {
         return false;
     }
-    let next = Ownership {
+    let next = owner.map(|owner| Ownership {
         owner: Some(owner),
         retained_faction: None,
-    };
-    let committed = if previous == Some(&next) {
+    });
+    let committed = if previous == next.as_ref() {
         commit(None)
     } else {
-        ledger.recruits.insert(mob.clone(), next.clone());
+        if let Some(next) = &next {
+            ledger.recruits.insert(mob.clone(), next.clone());
+        } else {
+            ledger.recruits.remove(&mob);
+        }
         let Ok(replacement) = serde_json::to_vec(&ledger) else {
             return false;
         };
@@ -252,7 +273,7 @@ pub(crate) fn commit_hire(
         }))
     };
     if committed {
-        observed.insert(mob, Some(next));
+        observed.insert(mob, next);
     }
     committed
 }

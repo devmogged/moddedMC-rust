@@ -308,9 +308,12 @@ The focused bed and arrow scenarios passed on the server built from
 
 ## Known host work for prime
 
-1. Add **entity/player durable transfer transaction journal** to make
-   conscription, dismissal and payment crash-atomic across saves. The mod's
-   synchronous spawn→state→discard→emerald-shrink still has a crash window.
+1. Standalone hiring journals the exact hand debit, mob state and population
+   ledger. Worksite conversion journals the villager snapshot, payment,
+   recruit publication and population ledger. Worksite dismissal journals
+   restoration of the original villager UUID, population debit and equipment
+   drops. Noble stock and automatic village conversion still need journal
+   integration. Run the forced-crash scenario before accepting runtime durability.
 2. Extend ballistic combat with native item-use animation, native charged-crossbow
    state, and full vanilla enchantment and tipped/spectral arrow effects.
    BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
@@ -338,8 +341,7 @@ The focused bed and arrow scenarios passed on the server built from
 4. Add a native recruitment UI. The existing villager trade registration
    supplies the six profession worksite offers when
    `ShouldProfessionBlocksTrade` is enabled.
-5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering and the source's 15-slot recruit inventory. The six equipment
+5. Add visible armor/weapon rendering and the source's 15-slot recruit inventory. The six equipment
    slots persist in mob state. Damage acceptance and native shield blocking
    drive wear. Clicked equipment, spare gear, arrows, food and prepaid wages
    commit the exact player hand and recruit state in the host journal; swapped

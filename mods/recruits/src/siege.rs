@@ -69,24 +69,24 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
                 }
                 firing_keys(machine, origin, target)
             } else {
-                let destination =
-                    state
-                        .move_target
-                        .or_else(|| match (state.order, state.target_order) {
-                            (Order::Protect, Some(TargetOrder::Protect(target))) => {
-                                let id = crate::MOBS.get()?.by_uuid(world, &target)?;
-                                entities
-                                    .with_entity(world, id, |target| {
-                                        target.view().map(|view| view.position)
-                                    })
-                                    .flatten()
-                            }
-                            (Order::Follow | Order::Protect, _) => state
-                                .owner
-                                .and_then(|owner| crate::ai::owner_position(world, owner)),
-                            (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
-                            _ => None,
-                        });
+                let destination = state
+                    .move_target
+                    .map(|pos| pos.map(|coordinate| f64::from(coordinate) + 0.5))
+                    .or_else(|| match (state.order, state.target_order) {
+                        (Order::Protect, Some(TargetOrder::Protect(target))) => {
+                            let id = crate::MOBS.get()?.by_uuid(world, &target)?;
+                            entities
+                                .with_entity(world, id, |target| {
+                                    target.view().map(|view| view.position)
+                                })
+                                .flatten()
+                        }
+                        (Order::Follow | Order::Protect, _) => state
+                            .owner
+                            .and_then(|owner| crate::ai::owner_position(world, owner)),
+                        (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
+                        _ => None,
+                    });
                 destination.map_or(0, |target| driving_keys(machine, origin, target))
             };
         let _ = controls.submit(actor, mob, keys);

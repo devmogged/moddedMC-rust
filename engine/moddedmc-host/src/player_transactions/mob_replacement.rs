@@ -12,6 +12,7 @@ use super::{
 pub static TABLE: abi::MobReplacementV1 = abi::MobReplacementV1 {
     size: size_of::<abi::MobReplacementV1>(),
     replace,
+    restore,
 };
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -183,4 +184,126 @@ fn prepare_output(world: &World, spawn: &abi::JournaledMobSpawn) -> Option<Trans
         dimension: menu_checkpoint::dimension_key(world)?,
         record,
     })
+}
+
+#[allow(clippy::too_many_lines)]
+unsafe extern "C" fn restore(
+    world: WorldRef,
+    source: EntityRef,
+    expected: Str,
+    saved: Str,
+    drops: *const Str,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: all handles are borrowed during the ABI call.
+    let (Some(world), Some(source)) =
+        (unsafe { (crate::content::world(world), crate::content::entity(source)) })
+    else {
+        return false;
+    };
+    if saved.len == 0
+        || saved.len > abi::MAX_STACK_BYTES
+        || saved.ptr.is_null()
+        || expected.len == 0
+        || expected.len > abi::MAX_STACK_BYTES
+        || expected.ptr.is_null()
+        || count > abi::MAX_BLOCK_BREAK_DROPS
+        || (count != 0 && drops.is_null())
+        || saved_data::external_checkpoint().is_some()
+        || crate::mobs::registered_kind(source).is_none()
+    {
+        return false;
+    }
+    let Some(mut saved) = crate::content::read_nbt(unsafe { saved.bytes() }) else {
+        return false;
+    };
+    // SAFETY: validated nonempty descriptors with lifetimes bounded by this call.
+    let expected = unsafe { expected.bytes() };
+    let drops = if count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(drops, count) }
+    };
+    let Some(snapshot) = crate::content::read_nbt(expected) else {
+        return false;
+    };
+    let actor = source.get_entity();
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    if !actor.is_alive() || actor.has_vehicle() || actor.has_passengers()
+        || snapshot.get_uuid("UUID") != Some(actor.entity_uuid)
+        || saved.get_uuid("UUID").is_none_or(|uuid| uuid.is_nil() || uuid == actor.entity_uuid)
+        || saved.get_string("id") != Some("minecraft:villager")
+        || saved.get("Passengers").is_some()
+        || server.plugin_manager.has_handlers::<
+            pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent,
+        >()
+    {
+        return false;
+    }
+    let position = actor.pos.load();
+    use pumpkin_nbt::tag::NbtTag;
+    saved.put_list(
+        "Pos",
+        [position.x, position.y, position.z]
+            .into_iter()
+            .map(NbtTag::Double)
+            .collect(),
+    );
+    saved.put_list("Motion", vec![NbtTag::Double(0.0); 3]);
+    saved.put_bool("OnGround", false);
+    saved.put_double("fall_distance", 0.0);
+    saved.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    let Some(dimension) = menu_checkpoint::dimension_key(world) else {
+        return false;
+    };
+    let Some(villager) = publication(&DropPlan {
+        dimension,
+        record: saved,
+    }) else {
+        return false;
+    };
+    let mut publications = vec![villager];
+    let Some(plans) = crate::block_output::ground_drop_plans_with(
+        world,
+        position,
+        drops,
+        crate::stacks::read_exact_stack,
+    ) else {
+        return false;
+    };
+    for plan in plans {
+        let Some(drop) = publication(&plan) else {
+            return false;
+        };
+        publications.push(drop);
+    }
+    // SAFETY: the optional descriptor is borrowed for this call.
+    if let Some(archive) = unsafe { archive.as_ref() } {
+        let Some(archive) = crate::block_output::archive_edit(archive) else {
+            return false;
+        };
+        publications.push(archive);
+    }
+    if durable_actor_compare(
+        world,
+        actor,
+        PayloadKind::RemoveRoot(&snapshot),
+        None,
+        &[],
+        None,
+        Vec::new(),
+        None,
+        None,
+        None,
+        publications,
+    )
+    .is_none()
+    {
+        return false;
+    }
+    actor.remove();
+    true
 }
