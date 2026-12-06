@@ -365,6 +365,10 @@ With the global override disabled, individual Recruits factions can set friendly
 The faction ID is the native team name; creation rejects an existing native
 team of the same name. Saved players are reconciled after membership changes
 and periodically, including offline members and profile-name updates on login.
+Attributed hits on players honor the recruit's assigned protection target.
+A significant hit from a dismissed recruit that kept its faction uses that
+faction for the same treaty and war rules as an owned unit.
+
 Loaded recruits join their owner's current faction (or their retained faction
 after a keep-team dismissal) by UUID. Unloaded recruits reconcile when they
 next tick. Disbanding removes the native team; normal scoreboard saves persist

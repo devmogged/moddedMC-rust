@@ -616,8 +616,9 @@ receives a plain system message unless notifications are disabled. Unlike
 the release's empty-table fallback, the native port deliberately fails closed
 without claiming an empty inventory, so a repaired datapack can still supply
 the intended loot. The host checks the active table registry without rolling
-before making a new claim and logs a specific resolution failure for a missing
-table. On older hosts or if the roll fails, the log retains the general
+after a failed roll and logs a specific resolution failure for a missing
+table. This applies to block inventories, loot minecarts, decorated pots and
+brushables. On older hosts or if the table exists, the log retains the general
 resolution or generation error. The gated debug package (571710 bytes, SHA-256
 `C8C8D7901632BDEBB3E6364FB20097EA5BCCEA8200A84320E3E0C21BDB725965`)
 passed both v2 scenarios on `3c624f9697de`: enabled chat, disabled chat with

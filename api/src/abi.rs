@@ -973,7 +973,11 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 160);
         assert_eq!(offset_of!(CraftingV1, register_native_serializer), 168);
         assert_eq!(offset_of!(CraftingV1, recipe_catalog), 176);
-        assert_eq!(size_of::<CraftingV1>(), 184);
+        assert_eq!(
+            offset_of!(CraftingV1, register_native_serializer_exact),
+            184
+        );
+        assert_eq!(size_of::<CraftingV1>(), 192);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -4625,6 +4629,9 @@ pub struct CraftingV1 {
     /// repeated UTF-8 item IDs. An empty value marks an unoccupied cell.
     /// A recipe with zero cells is special and has no fixed ingredient layout.
     pub recipe_catalog: unsafe extern "C" fn(Sink) -> bool,
+    /// Same grid contract, with no default remainder in omitted slots.
+    pub register_native_serializer_exact:
+        unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.

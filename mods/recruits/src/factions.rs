@@ -419,10 +419,10 @@ impl Factions {
         }
     }
 
-    fn declare_war(&mut self, attacker: PlayerId, target: PlayerId, now: u64) -> bool {
-        let (Some(a), Some(b)) = (self.team_of(attacker), self.team_of(target)) else {
+    fn declare_war(&mut self, a: &str, b: &str, now: u64) -> bool {
+        if !self.teams.contains_key(a) || !self.teams.contains_key(b) {
             return false;
-        };
+        }
         if a == b || self.treaty_active(a, b, now) || self.relation(a, b) == Relation::Ally {
             return false;
         }
@@ -725,26 +725,31 @@ fn veto_player_damage(world: World<'_>, victim: Player<'_>, source: DamageSource
     if attacker_player == Some(victim) {
         return false;
     }
-    let recruit_owner = attacker_recruit.as_ref().and_then(|recruit| recruit.owner);
-    if attacker_recruit.is_some()
-        && (recruit_owner == Some(victim) || matches!(game_mode, Some(1 | 3)))
+    if let Some(recruit) = &attacker_recruit
+        && (recruit.owner == Some(victim)
+            || recruit.target_order == Some(crate::orders::TargetOrder::Protect(victim))
+            || matches!(game_mode, Some(1 | 3)))
     {
         return true;
     }
     let Some(teams) = load(world) else {
         return false;
     };
-    let attacker_team = attacker_player
-        .and_then(|player| teams.team_of(player))
-        .or_else(|| {
-            attacker_recruit
-                .as_ref()
-                .and_then(|recruit| teams.recruit_team(recruit))
-        });
+    let attacker_team = |teams: &Factions| {
+        attacker_player
+            .and_then(|player| teams.team_of(player))
+            .or_else(|| {
+                attacker_recruit
+                    .as_ref()
+                    .and_then(|recruit| teams.recruit_team(recruit))
+            })
+            .map(str::to_owned)
+    };
+    let attacking = attacker_team(&teams);
     let victim_team = teams.team_of(victim);
     let rules = crate::config::faction_rules();
     if !teams.can_harm_factions(
-        attacker_team,
+        attacking.as_deref(),
         victim_team,
         now_seconds(),
         rules.global_team.then_some(rules.friendly_fire),
@@ -753,15 +758,11 @@ fn veto_player_damage(world: World<'_>, victim: Player<'_>, source: DamageSource
     }
     if !matches!(game_mode, Some(1 | 3))
         && significant_hit(health, source.amount)
-        && let (Some(attacker), Some(a), Some(b)) = (
-            attacker_player.or(recruit_owner),
-            attacker_team,
-            victim_team,
-        )
+        && let (Some(a), Some(b)) = (attacking.as_deref(), victim_team)
         && a != b
         && (teams.relation(a, b) != Relation::Enemy || teams.relation(b, a) != Relation::Enemy)
     {
-        declare_war(world, attacker, victim);
+        declare_war(world, attacker_team, victim);
     }
     false
 }
@@ -821,14 +822,24 @@ pub(crate) fn accept_messenger_treaty(
     serde_json::to_vec(&state).is_ok_and(|bytes| data.write(&world, *key, &bytes))
 }
 
-pub(crate) fn declare_war(world: World<'_>, attacker: PlayerId, target: PlayerId) {
+fn declare_war(
+    world: World<'_>,
+    attacking_faction: impl FnOnce(&Factions) -> Option<String>,
+    target: PlayerId,
+) {
     let (Ok(_guard), Some(data), Some(key)) = (EDIT.lock(), DATA.get(), KEY.get()) else {
         return;
     };
     let Ok(mut state) = decode(data.read(&world, *key).as_deref()) else {
         return;
     };
-    if state.declare_war(attacker, target, now_seconds())
+    let (Some(attacker), Some(target)) = (
+        attacking_faction(&state),
+        state.team_of(target).map(str::to_owned),
+    ) else {
+        return;
+    };
+    if state.declare_war(&attacker, &target, now_seconds())
         && let Ok(bytes) = serde_json::to_vec(&state)
     {
         let _ = data.write(&world, *key, &bytes);
@@ -1423,9 +1434,9 @@ mod tests {
         assert_eq!(state.relation("blue", "red"), Relation::Neutral);
         assert!(!state.can_harm([1; 16], [2; 16], 3699, None));
         assert!(!state.can_harm([2; 16], [1; 16], 3699, None));
-        assert!(!state.declare_war([1; 16], [2; 16], 3699));
+        assert!(!state.declare_war("red", "blue", 3699));
         assert!(state.can_harm([2; 16], [1; 16], 3700, None));
-        assert!(state.declare_war([1; 16], [2; 16], 3700));
+        assert!(state.declare_war("red", "blue", 3700));
         assert_eq!(state.relation("red", "blue"), Relation::Enemy);
         assert_eq!(state.relation("blue", "red"), Relation::Enemy);
         state.set_embargo([1; 16], [2; 16], true).unwrap();

@@ -148,19 +148,19 @@ pub(super) fn claim(
     }
     // PotLootrType.canRefresh/canDecay both return false.
     let first = !data.has_owner_claim(&chest.id, owner);
-    let id = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
-        match chest.table.as_deref() {
-            Some(table) => runtime.api.loot.generate(
-                world,
-                &player,
-                table,
-                loot_seed(chest.seed, runtime.randomise_seed),
-                pos,
-                1,
-            ),
-            None => Some(vec![None]),
+    let table = chest.table.as_deref()?;
+    let mut table_failure = None;
+    let Some(id) = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
+        roll_private_loot(runtime, world, &player, table, chest.seed, pos, 1)
+            .map_err(|failure| table_failure = Some(failure))
+            .ok()
+    }) else {
+        drop(guard);
+        if let Some(failure) = table_failure {
+            report_loot_failure(&player, dimension, pos, table, failure);
         }
-    })?;
+        return None;
+    };
     let record = data.get_mut(id, owner)?;
     if record.site.as_ref().is_some_and(|old| old != &site) {
         return None;

@@ -271,7 +271,7 @@ Fish Oil: the released shapeless four-blobfish and bottle recipe, 40-tick drink,
 
 Ancient Hogshoes: enchantability 1 and explicit non-curse foot enchantment admission (feather falling, depth strider, frost walker, soul speed) follow ItemPigshoes.java:15-24. Tusklin installs the complete stack in native feet equipment, migrates existing flag/stack saves, reads the equipped item ID for bucking and ride time, and clears native equipment before its mod-owned component-preserving drop (EntityTusklin.java:241-246,276-297,320-341). The SDK cannot read an arbitrary dead mob's full feet stack, so externally changed components after equipping may not be reflected in the retained drop. Native enchantment effects depend on the carrier implementation; original visual rendering and live verification remain pending.
 
-Tusklin herd retaliation: a fresh hit on an adult or juvenile alerts idle nearby adult Tusklins within the struck mob's bounding box inflated by follow range horizontally and 10 blocks vertically; juveniles do not select the attacker themselves (EntityTusklin.java:124-125; AnimalAIHurtByTargetNotBaby.java:17-29). Recipients retain the attacker ID and UUID with retaliation memory; occupied, allied and ridden recipients are skipped. Native target selector timing and live verification remain pending.
+Tusklin herd retaliation: a fresh hit on an adult or juvenile alerts idle nearby adult Tusklins within the struck mob's bounding box inflated by follow range horizontally and 10 blocks vertically; juveniles do not select the attacker themselves (EntityTusklin.java:124-125; AnimalAIHurtByTargetNotBaby.java:17-29). Alerts now start the recipient's priority-1 native retaliation goal synchronously. The selector guards NoAI and target control; the goal checks allies, riders and stable attacker identity. Ordinary player targeting uses a separate priority-2 goal. Live verification remains pending.
 
 Tusklin bucking: riding control selects the first player passenger only when saddled; bucking ejects all passengers but launches only that controlling rider, and does not eject when there is no controlling player (EntityTusklin.java:150–159,358–383). Native rider seat offsets follow the source gore, fling and buck keyframes and body height; the walk bob is estimated from displacement because the client walk animation is not exposed. The Rust tick-six release approximates Java's queued launch on the next tick; exact native impulse and live verification remain pending.
 
@@ -417,8 +417,10 @@ The bison fur upgrade matches one fur-block cell and uses the last eligible
 unfurred feet stack, including its components. The crafted boots carry the
 released `BisonFur` marker. Its powder-snow behavior and tooltip still need
 port work. Mimicream matches eight ingredient cells and a permitted damageable
-item in a 3?3 grid, copies it at maximum damage without Mending or a ghostly
-pickaxe's stored drops, and returns the original tool as a recipe remainder.
+item in a grid of at least 3?3. It copies the last eligible tool at maximum
+damage without Mending or a ghostly pickaxe's stored drops. The exact remainder
+scan keeps each native remainder it finds and stops after returning the first
+depletable item with no native remainder.
 The mod's reloadable settings use the release defaults for `mimicreamRepair`
 and `mimicreamBlacklist`. The datapack controls the two recipe definitions.
 Regression tests cover slot matching and stack changes. Live crafting remains

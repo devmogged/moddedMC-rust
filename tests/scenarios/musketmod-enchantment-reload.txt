@@ -1,0 +1,30 @@
+# Live item tags control native enchantment admission for each gun.
+mods target/mods/musketmod.mmc
+datapack tests/fixtures/musket-enchantment-reload musket-enchantment-reload
+start
+await 15 moddedmc: loaded musketmod
+botstart tester
+await 15 \[bot\] joined as tester
+cmd datapack disable "file/musket-enchantment-reload"
+wait 3
+bot hotbar 0
+cmd item replace entity tester weapon.mainhand with musketmod:musket
+cmd enchant tester minecraft:power 1
+await 5 cannot support that enchantment
+cmd datapack enable "file/musket-enchantment-reload" last
+wait 3
+cmd enchant tester minecraft:power 1
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:power"
+cmd item replace entity tester weapon.mainhand with musketmod:pistol
+cmd enchant tester minecraft:power 1
+await 5 cannot support that enchantment
+cmd enchant tester minecraft:quick_charge 1
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"."minecraft:quick_charge"
+cmd datapack disable "file/musket-enchantment-reload"
+wait 3
+cmd item replace entity tester weapon.mainhand with musketmod:musket
+cmd enchant tester minecraft:power 1
+await 5 cannot support that enchantment
+reject \[bot\] error:|panicked
+bot quit
+stop

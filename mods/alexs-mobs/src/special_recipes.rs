@@ -2,7 +2,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    crafting::{self, Finished, NativeRecipe},
+    crafting::{self, Crafting, Finished, NativeRecipe},
     stacks::{self, ItemStacks, StacksExtension},
 };
 use std::collections::HashMap;
@@ -16,13 +16,13 @@ const MIMICREAM: &str = "alexsmobs:mimicream";
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?.require_extension(StacksExtension::Component)?;
-    crafting::require()?.require_native_serializers()
+    crafting::require()?.require_native_exact_remainders()
 }
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .register_native_serializers(
+        .register_native_serializers_exact(
             registry,
             &[(BISON, Some(FUR)), (MIMIC, Some(MIMICREAM))],
             match_recipe,
@@ -124,14 +124,48 @@ fn mimic_output(
             Value::Compound(enchantments),
         );
     }
-    if ghostly && let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data") {
-        data.remove("Items");
+    if ghostly {
+        components.remove(super::ghostly_pickaxe::CONTENTS);
+        if let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data") {
+            data.remove("Items");
+        }
     }
     fastnbt::to_bytes(&stack).ok()
 }
 
+fn native_remainders(crafting: Crafting, grid: &[&[u8]]) -> Vec<(usize, Vec<u8>)> {
+    grid.iter()
+        .enumerate()
+        .filter_map(|(slot, raw)| crafting.remainder(raw).map(|item| (slot, item)))
+        .collect()
+}
+
+fn mimic_remainders(
+    grid: &[Option<Compound>],
+    native: impl Fn(usize) -> Option<Vec<u8>>,
+    depletable: impl Fn(usize, &Compound) -> bool,
+) -> Option<Vec<(usize, Vec<u8>)>> {
+    let mut result = Vec::new();
+    for (slot, stack) in grid
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| Some((i, s.as_ref()?)))
+    {
+        if let Some(remainder) = native(slot) {
+            result.push((slot, remainder));
+        } else if depletable(slot, stack) {
+            let mut original = stack.clone();
+            original.insert("count".into(), Value::Int(1));
+            result.push((slot, fastnbt::to_bytes(&original).ok()?));
+            break;
+        }
+    }
+    Some(result)
+}
+
 fn match_recipe(input: &NativeRecipe<'_>) -> Option<Finished> {
     let stacks = stacks::require().ok()?;
+    let crafting = crafting::require().ok()?;
     let mut grid = input
         .grid
         .iter()
@@ -151,10 +185,10 @@ fn match_recipe(input: &NativeRecipe<'_>) -> Option<Finished> {
             })?;
             Some(Finished {
                 result: bison_output(grid[slot].take()?)?,
-                remainders: Vec::new(),
+                remainders: native_remainders(crafting, input.grid),
             })
         }
-        MIMIC if input.width == 3 && input.height == 3 => {
+        MIMIC if input.width >= 3 && input.height >= 3 => {
             let (slot, max_damage) = mimic_slot(&grid, |i, item| {
                 if !super::config::mimicream_allowed(item)
                     || stacks
@@ -168,16 +202,24 @@ fn match_recipe(input: &NativeRecipe<'_>) -> Option<Finished> {
                     _ => None,
                 }
             })?;
-            let raw = input.grid[slot];
-            let mut original = grid[slot].take()?;
-            let enchantments = component(stacks, raw, "minecraft:enchantments");
-            let result = mimic_output(original.clone(), max_damage, enchantments)?;
-            let remainders = if crafting::require().ok()?.remainder(raw).is_some() {
-                Vec::new()
-            } else {
-                original.insert("count".into(), Value::Int(1));
-                vec![(slot, fastnbt::to_bytes(&original).ok()?)]
-            };
+            let remainders = mimic_remainders(
+                &grid,
+                |i| crafting.remainder(input.grid[i]),
+                |_, item| {
+                    let Some(id) = item_id(item) else {
+                        return false;
+                    };
+                    let bare = Compound::from([
+                        ("id".into(), Value::String(id.into())),
+                        ("count".into(), Value::Int(1)),
+                    ]);
+                    fastnbt::to_bytes(&bare).is_ok_and(|bytes| {
+                        matches!(component(stacks, &bytes, "minecraft:max_damage"), Some(Value::Int(max)) if max > 0)
+                    })
+                },
+            )?;
+            let enchantments = component(stacks, input.grid[slot], "minecraft:enchantments");
+            let result = mimic_output(grid[slot].take()?, max_damage, enchantments)?;
             Some(Finished { result, remainders })
         }
         _ => None,
@@ -212,10 +254,42 @@ mod tests {
     }
 
     #[test]
+    fn mimicream_return_stops_after_the_first_depletable_item_without_a_remainder() {
+        let grid = [
+            Some(stack("minecraft:water_bucket")),
+            Some(stack("minecraft:wooden_pickaxe")),
+            Some(stack("minecraft:diamond_pickaxe")),
+            Some(stack("minecraft:water_bucket")),
+        ];
+        let bucket = fastnbt::to_bytes(&stack("minecraft:bucket")).unwrap();
+        let remainders = mimic_remainders(
+            &grid,
+            |slot| (slot == 0 || slot == 3).then(|| bucket.clone()),
+            |slot, _| slot == 1 || slot == 2,
+        )
+        .unwrap();
+        assert_eq!(remainders.len(), 2);
+        assert_eq!(remainders[0], (0, bucket));
+        assert_eq!(remainders[1].0, 1);
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&remainders[1].1).ok(),
+            grid[1]
+        );
+    }
+
+    #[test]
     fn mimicream_matches_eight_cells_and_strips_only_mending_and_ghost_items() {
         let mut grid = std::array::from_fn::<_, 9, _>(|_| Some(stack(MIMICREAM)));
         let mut ghost = stack(super::super::ghostly_pickaxe::ID);
         let components = compound_entry(&mut ghost, "components").unwrap();
+        let contents = super::super::ghostly_pickaxe::CONTENTS;
+        components.insert(
+            contents.into(),
+            Value::List(vec![Value::Compound(Compound::from([
+                ("slot".into(), Value::Int(0)),
+                ("item".into(), Value::Compound(stack("minecraft:diamond"))),
+            ]))]),
+        );
         let data = compound_entry(components, "minecraft:custom_data").unwrap();
         data.insert("Items".into(), Value::List(Vec::new()));
         data.insert("Other".into(), Value::Int(7));
@@ -228,8 +302,15 @@ mod tests {
             ("minecraft:efficiency".into(), Value::Int(4)),
         ]));
         let mut output: Compound =
-            fastnbt::from_bytes(&mimic_output(ghost, 700, Some(enchants)).unwrap()).unwrap();
+            fastnbt::from_bytes(&mimic_output(ghost.clone(), 700, Some(enchants)).unwrap())
+                .unwrap();
+        assert!(
+            compound_entry(&mut ghost, "components")
+                .unwrap()
+                .contains_key(contents)
+        );
         let components = compound_entry(&mut output, "components").unwrap();
+        assert!(!components.contains_key(contents));
         assert_eq!(components["minecraft:damage"], Value::Int(700));
         let enchantments = compound_entry(components, "minecraft:enchantments").unwrap();
         assert!(!enchantments.contains_key("minecraft:mending"));
