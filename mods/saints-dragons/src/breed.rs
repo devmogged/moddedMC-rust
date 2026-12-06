@@ -300,7 +300,12 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
     let (player, mob) = (click.player?, click.mob?);
     let breeder = breeder(mob)?;
     let foods = format!("saintsdragons:foods/{}", breeder.name);
-    if !click.sneaking || !taming::is_tamed(mob) || !TAGS.get()?.contains("item", &foods, item) {
+    let crouching = if breeder.name == "nulljaw" {
+        player.is_crouching() == Some(true)
+    } else {
+        click.sneaking
+    };
+    if !crouching || !taming::is_tamed(mob) || !TAGS.get()?.contains("item", &foods, item) {
         return None;
     }
     if let Err(result) = breeding_access(

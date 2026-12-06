@@ -165,6 +165,34 @@
         ]
       ],
       "baseline": "The last 100 live server ticks. A Rust phase probe measured 38.9 mean MSPT before mod use, then 12.74 after Waystones, 8.15 after both Compass menus and 8.39 after Corpse recovery."
+    },
+    {
+      "id": "explorer-ring-progress",
+      "title": "Explorer compass ring progress",
+      "date": "2026-12-06",
+      "commit": "a269c0dab",
+      "setup": "Optimized Rust worker with a synthetic resolver, 128 ring candidates and 100,000 searches per trial. Five alternating trials on Windows. Durations exclude world reads.",
+      "source": "mods/compasses/src/structure_search.rs",
+      "columns": [
+        "Run",
+        "Median (ms)",
+        "Min (ms)",
+        "Max (ms)"
+      ],
+      "rows": [
+        [
+          "Convert every candidate radius",
+          91.88,
+          76.75,
+          114.17
+        ],
+        [
+          "Convert reported radii only",
+          64.03,
+          58.34,
+          69.17
+        ]
+      ]
     }
   ]
 }

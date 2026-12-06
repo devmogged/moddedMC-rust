@@ -90,12 +90,14 @@ Sleep entry now checks both incoming and outgoing combat timestamps for the
 released 600-tick exclusion and follows the owner's bed only at natural night
 (`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
 
-The operator `moddedmc reload` hook now atomically replaces the three server
-TOML settings snapshots after successful parsing. Malformed files reject the
-whole candidate; existing runtime settings survive. Gameplay, custom spawning,
-Ivy restock timing and runtime armor bonuses read the new values. Registered
-item components, native spawn tables and structure sets remain startup-only.
-Unit regression coverage added; CI and live reload verification are pending.
+On startup and `/moddedmc reload`, Saint's Dragons reads the three server TOML
+settings files and the local JSON overrides in `server/dragon_attributes/`.
+The reload publishes the settings and overrides together after successful
+parsing. An unreadable or malformed file rejects the candidate and preserves
+the live configuration. Deleting a file restores its default values or
+datapack profile. Gameplay, custom spawning, Ivy restock timing, runtime armor
+bonuses and dragon profiles use the refreshed values. Registered item
+components, native spawn tables and structure sets require a restart.
 
 Dragon attribute profiles merge numeric and boolean extras independently.
 Datapack `extra_booleans` fills absent boolean settings. A legacy server-local

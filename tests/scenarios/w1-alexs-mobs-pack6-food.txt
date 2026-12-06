@@ -42,6 +42,17 @@ await-cmd 10 tester has the following entity data: 6$ && data get entity tester 
 # Saturation is capped by the food level (source grants 7.8).
 await-cmd 5 tester has the following entity data: 6f$ && data get entity tester foodSaturationLevel
 await-cmd 5 No items were found on player tester && clear tester alexsmobs:cooked_lobster_tail 0
+# Blobfish poison must survive the native food-effect codec.
+cmd item replace entity tester hotbar.0 with alexsmobs:blobfish
+await-cmd 10 following entity data: "alexsmobs:blobfish" && data get entity tester Inventory[{Slot:0b}].id
+bot use-item main
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:poison",amplifier:0b}]}]
+cmd effect clear tester
+cmd item replace entity tester hotbar.0 with alexsmobs:mosquito_repellent_stew
+await-cmd 10 following entity data: "alexsmobs:mosquito_repellent_stew" && data get entity tester Inventory[{Slot:0b}].id
+bot use-item main
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:mosquito_repellent",amplifier:0b}]}]
+await-cmd 5 following entity data: "minecraft:bowl" && data get entity tester Inventory[{Slot:0b}].id
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

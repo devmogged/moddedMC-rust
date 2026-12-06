@@ -210,6 +210,33 @@ impl EquippedArchiveTransactions {
 pub struct ArchiveCellTransfers(&'static abi::ArchiveItemTransferV2);
 
 #[derive(Clone, Copy)]
+pub struct ArchivePlacementTransfers(&'static abi::ArchiveItemTransferV5);
+
+pub fn require_archive_placement_transfers()
+-> Result<ArchivePlacementTransfers, InterfaceUnavailable> {
+    // SAFETY: require the entire published v5 table.
+    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 5) }
+        .map(ArchivePlacementTransfers)
+}
+
+impl ArchivePlacementTransfers {
+    /// Journal a player placement into an exact replaceable cell. The host
+    /// checks native permission and candidate-state collision before commit.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: ArchiveEdit<'_>,
+        cell: CellEdit<'_>,
+    ) -> bool {
+        with_raw_archive_cell(edit, cell, |raw, cell| {
+            // SAFETY: world, player and both descriptors remain borrowed.
+            unsafe { (self.0.compare_placement)(world.raw(), player.raw(), raw, cell) }
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 
 #[derive(Clone, Copy)]
@@ -407,26 +434,34 @@ impl ArchiveCellTransfers {
         edit: ArchiveEdit<'_>,
         cell: CellEdit<'_>,
     ) -> bool {
-        if edit.item.is_some()
-            || (cell.incarnation == 0) != cell.expected.is_none()
-            || cell.expected.is_some_and(<[u8]>::is_empty)
-            || cell.replacement.is_some_and(<[u8]>::is_empty)
-        {
-            return false;
-        }
-        let cell = abi::ArchiveCellEdit {
-            position: cell.position,
-            state: cell.state,
-            incarnation: cell.incarnation,
-            expected: abi::Str::new(cell.expected.unwrap_or_default()),
-            replacement_state: cell.replacement_state,
-            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
-        };
-        with_raw_archive(edit, |raw| {
+        with_raw_archive_cell(edit, cell, |raw, cell| {
             // SAFETY: both descriptors and all borrowed data remain live.
-            unsafe { (self.0.compare_cell)(world.raw(), player.raw(), raw, &cell) }
+            unsafe { (self.0.compare_cell)(world.raw(), player.raw(), raw, cell) }
         })
     }
+}
+
+fn with_raw_archive_cell(
+    edit: ArchiveEdit<'_>,
+    cell: CellEdit<'_>,
+    call: impl FnOnce(*const abi::ArchiveItemEdit, *const abi::ArchiveCellEdit) -> bool,
+) -> bool {
+    if edit.item.is_some()
+        || (cell.incarnation == 0) != cell.expected.is_none()
+        || cell.expected.is_some_and(<[u8]>::is_empty)
+        || cell.replacement.is_some_and(<[u8]>::is_empty)
+    {
+        return false;
+    }
+    let cell = abi::ArchiveCellEdit {
+        position: cell.position,
+        state: cell.state,
+        incarnation: cell.incarnation,
+        expected: abi::Str::new(cell.expected.unwrap_or_default()),
+        replacement_state: cell.replacement_state,
+        replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+    };
+    with_raw_archive(edit, |raw| call(raw, &raw const cell))
 }
 
 fn with_raw_archive(
@@ -486,6 +521,14 @@ mod archive_cell_layout {
         assert_eq!(
             std::mem::offset_of!(crate::abi::ArchiveItemTransferV3, foreign_player_clear),
             std::mem::size_of::<crate::abi::ArchiveItemTransferV2>(),
+        );
+    }
+
+    #[test]
+    fn v5_preserves_the_complete_v4_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV5, compare_placement),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV4>(),
         );
     }
 

@@ -131,6 +131,9 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static FLUID_GEOMETRY: OnceLock<moddedmc_api::fluid_world::FluidGeometry> = OnceLock::new();
 
 struct SaintsDragons;
+
+static CLIENT_PRESENTATION: OnceLock<moddedmc_api::client_presentation::Presentation> =
+    OnceLock::new();
 mod effect_actors;
 mod raevyx_weather;
 mod rider_actions;
@@ -139,6 +142,7 @@ mod rider_flight;
 impl Mod for SaintsDragons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::load();
+        let _ = CLIENT_PRESENTATION.set(moddedmc_api::client_presentation::require()?);
         moddedmc_api::lifecycle::require()?.require_config_reload()?;
         let containers = moddedmc_api::containers::require()?;
         containers.require_furnace_heat()?;
@@ -206,6 +210,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::EntityEvents)?;
         entities.require_extension(EntitiesExtension::Senses)?;
         entities.require_extension(EntitiesExtension::PerceptionState)?;
+        entities.require_extension(EntitiesExtension::CrouchingPose)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
@@ -270,6 +275,7 @@ impl Mod for SaintsDragons {
         ai.require_extension(MobAiExtension::Heal)?;
         ai.require_extension(MobAiExtension::ArmorWear)?;
         ai.require_extension(MobAiExtension::NavigationGoals)?;
+        ai.require_extension(MobAiExtension::BoundedRoutes)?;
         ai.require_extension(MobAiExtension::NavigationQueries)?;
         ai.require_extension(MobAiExtension::RandomGroundPosition)?;
         ai.require_extension(MobAiExtension::RandomSwimming)?;

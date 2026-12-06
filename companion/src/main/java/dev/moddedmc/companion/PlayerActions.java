@@ -26,6 +26,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
@@ -40,9 +42,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.EntityHitResult;
 
@@ -57,7 +61,10 @@ public final class PlayerActions {
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
+    private static final String ITEM_ATTACK = "moddedmc:attack_click/";
+    private static final Map<Identifier, Definition> itemAttack = new HashMap<>();
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
+    private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
     private static final String BUILTIN_KEY = "moddedmc:mounted";
@@ -207,6 +214,27 @@ public final class PlayerActions {
         }
     }
 
+    record AttackClick(Identifier model) {
+        static AttackClick parse(String key, boolean targeted, int phases) {
+            if (!key.startsWith(ITEM_ATTACK) || !targeted || phases != PRESSED) return null;
+            var model = Identifier.tryParse(key.substring(ITEM_ATTACK.length()));
+            return model == null || model.getNamespace().equals("minecraft") ? null : new AttackClick(model);
+        }
+    }
+
+    public static boolean attackHeldItem(Minecraft client) {
+        var player = client.player;
+        if (!enabled || itemAttack.isEmpty() || player == null || !player.isAlive()
+                || player.isSpectator() || player.isBlocking() || client.gui.screen() != null
+                || client.getConnection() == null || !(client.hitResult instanceof EntityHitResult)) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        var action = model == null ? null : itemAttack.get(model);
+        if (action == null) return false;
+        send(client, action, PRESSED);
+        player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+        return true;
+    }
+
     private record ItemScroll(Identifier model, boolean forward) {
         static ItemScroll parse(Definition action) {
             if (action.targeted || action.phases != PRESSED) return null;
@@ -269,6 +297,11 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
+            if (action.key.startsWith(ITEM_ATTACK)) {
+                var binding = AttackClick.parse(action.key, action.targeted, action.phases);
+                if (binding != null) itemAttack.putIfAbsent(binding.model, action);
+                continue;
+            }
             if (action.key.startsWith(ITEM_SCROLL)) {
                 var binding = ItemScroll.parse(action);
                 if (binding != null) itemScroll.putIfAbsent(binding, action);
@@ -286,9 +319,12 @@ public final class PlayerActions {
                 }
                 continue;
             }
+            boolean merchant = action.key.startsWith(MERCHANT_KEY);
+            if (merchant && (action.targeted || action.phases != PRESSED)) continue;
             boolean ctrl = action.key.startsWith("ctrl+");
             boolean alt = action.key.startsWith("alt+");
-            String keyName = ctrl ? action.key.substring(5) : alt ? action.key.substring(4) : action.key;
+            String keyName = merchant ? action.key.substring(MERCHANT_KEY.length())
+                    : ctrl ? action.key.substring(5) : alt ? action.key.substring(4) : action.key;
             var mapping = keys.add(action.id, action.translation, keyName, saved, mappings);
             if (mapping == null) continue;
             if (action.id.equals(AutoWalk.ACTION)) AutoWalk.bind(mapping, saved);
@@ -311,6 +347,7 @@ public final class PlayerActions {
         active.clear();
         inventoryButtons.clear();
         itemScroll.clear();
+        itemAttack.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         keys.clear(mappings, KeyMappingAccessor.moddedmc$getAll(), KeyCategoryAccessor.moddedmc$getSortOrder());
@@ -435,6 +472,14 @@ public final class PlayerActions {
         mountedInput.mouse(index, eligible && key.isDown(), clicked, phase -> send(client, action, phase));
     }
 
+    public static boolean holding(Minecraft client, String id) {
+        var binding = active.get(id);
+        return enabled && binding != null && client.gui.screen() == null
+                && client.player != null && client.player.isAlive()
+                && binding.mapping.isDown() && (!binding.ctrl || client.hasControlDown())
+                && (!binding.alt || client.hasAltDown());
+    }
+
     private static final class Binding {
         final Definition definition;
         final KeyMapping mapping;
@@ -444,6 +489,19 @@ public final class PlayerActions {
         Binding(Definition definition, KeyMapping mapping, boolean ctrl, boolean alt) {
             this.definition = definition; this.mapping = mapping; this.ctrl = ctrl; this.alt = alt;
         }
+    }
+
+    public static boolean merchantKey(Screen screen, KeyEvent event) {
+        var client = Minecraft.getInstance();
+        if (!enabled || client.getConnection() == null || client.gui.screen() != screen
+                || !(screen instanceof MerchantScreen)) return false;
+        for (var binding : active.values()) {
+            if (binding.definition.key.startsWith(MERCHANT_KEY) && binding.mapping.matches(event)) {
+                send(client, binding.definition, PRESSED);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void tick(Minecraft client) {
@@ -470,7 +528,8 @@ public final class PlayerActions {
         for (var binding : active.values()) {
             boolean clicked = binding.mapping.consumeClick();
             while (binding.mapping.consumeClick()) {}
-            boolean eligible = client.gui.screen() == null && client.player.isAlive()
+            boolean eligible = !binding.definition.key.startsWith(MERCHANT_KEY)
+                    && client.gui.screen() == null && client.player.isAlive()
                     && (!binding.ctrl || client.hasControlDown())
                     && (!binding.alt || client.hasAltDown());
             boolean down = eligible && (binding.mapping.isDown() || binding.definition.id.equals(sneak));

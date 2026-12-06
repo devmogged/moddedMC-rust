@@ -21,12 +21,15 @@ pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
     spawn,
 };
 
-pub static TABLE_V2: abi::ArchiveDropsV2 = abi::ArchiveDropsV2 {
-    base: abi::ArchiveDropsV1 {
-        size: size_of::<abi::ArchiveDropsV2>(),
-        spawn,
+pub static TABLE_V2: abi::ArchiveDropsV2Actor = abi::ArchiveDropsV2Actor {
+    base: abi::ArchiveDropsV2 {
+        base: abi::ArchiveDropsV1 {
+            size: size_of::<abi::ArchiveDropsV2Actor>(),
+            spawn,
+        },
+        discard: crate::entities::discard_archive_drops,
     },
-    discard: crate::entities::discard_archive_drops,
+    discard_actor: crate::entities::discard_actor_drop,
 };
 
 pub fn transfer(archive: Edit, plans: &[DropPlan]) -> Option<Transfer> {

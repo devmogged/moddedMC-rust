@@ -4,7 +4,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World, WorldExtension},
     effects,
-    entities::{self, Entity, EntityChange},
+    entities::{self, EntitiesExtension, Entity, EntityChange},
     equipment,
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind as native},
@@ -437,8 +437,7 @@ fn highlight(world: World<'_>, mob: Entity<'_>) {
         mob.id(),
     ) {
         es.with_entity(world, id, |e| {
-            // shortcut: SDK has no Enemy classification, use shared vanilla monster list.
-            if super::tasmanian_devil::monster(e.type_id()) {
+            if e.is_enemy() == Some(true) {
                 fx.add_effect_with_flags(e, "minecraft:glowing", 1200, 0, true, false, true);
             }
         });
@@ -838,6 +837,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(EntitiesExtension::EnemyClass)?;
     let c = content::require()?;
     for ext in [
         WorldExtension::DescribeState,

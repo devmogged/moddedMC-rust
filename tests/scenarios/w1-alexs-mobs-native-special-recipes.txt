@@ -1,0 +1,55 @@
+# Native crafting assembles the damaged copy and returns the original in its cell.
+mods target/mods/alexs-mobs.mmc
+start
+await 20 moddedmc: loaded alexs-mobs
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1023.5
+cmd forceload add 1025 1025
+wait 3
+cmd fill 1021 104 1021 1030 104 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1021 105 1021 1030 110 1030 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd setblock 1025 105 1025 minecraft:crafting_table
+await 10 Changed the block
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexsmobs:mimicream 8
+cmd item replace entity tester hotbar.1 with minecraft:diamond_pickaxe[minecraft:damage=42,minecraft:enchantments={"minecraft:mending":1,"minecraft:efficiency":4}]
+bot use 1025 105 1025 north
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-click 5 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if items entity tester hotbar.0 minecraft:diamond_pickaxe[minecraft:damage=1561,minecraft:enchantments={"minecraft:efficiency":4}]
+await-cmd 10 ^Test passed$ && execute if items entity tester hotbar.1 minecraft:diamond_pickaxe[minecraft:damage=42,minecraft:enchantments={"minecraft:mending":1,"minecraft:efficiency":4}]
+await-cmd 10 No items were found on player tester && clear tester alexsmobs:mimicream 0
+cmd item replace entity tester hotbar.0 with alexsmobs:bison_fur_block
+cmd item replace entity tester hotbar.1 with minecraft:iron_boots[minecraft:damage=7]
+bot use 1025 105 1025 north
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot inventory-click 38 left
+bot inventory-click 7 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if items entity tester hotbar.0 minecraft:iron_boots[minecraft:damage=7,minecraft:custom_data={BisonFur:1b}]
+await-cmd 10 No items were found on player tester && clear tester alexsmobs:bison_fur_block 0
+reject \[bot\] error:|panicked
+bot quit
+stop

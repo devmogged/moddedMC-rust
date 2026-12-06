@@ -34,6 +34,7 @@ const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
+const NOBLE_REST: u64 = 12;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -143,8 +144,9 @@ fn tick_dismount(mob: Entity<'_>, state: &Recruit) {
 
 struct ChargeRun {
     target: i32,
-    exit: [f64; 3],
-    deadline: u64,
+    exit: Option<([f64; 3], u64)>,
+    sampled_at: u64,
+    last_block: Pos,
 }
 
 // AbstractRecruitEntity.java:193–198,261–266: rotate for 40 idle ticks,
@@ -170,12 +172,26 @@ impl FaceRotation {
     }
 }
 
-pub fn request_face(id: i32, yaw: f32) {
+pub fn request_face(world: World<'_>, mob: Entity<'_>, state: &Recruit, yaw: f32) {
+    let remaining = if crate::captain::mounted(world, mob, state) {
+        200
+    } else {
+        40
+    };
     FACE_ROTATIONS
         .get_or_init(Default::default)
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, FaceRotation { yaw, remaining: 40 });
+        .insert(mob.id(), FaceRotation { yaw, remaining });
+}
+
+pub(crate) fn face_yaw(id: i32) -> Option<f32> {
+    FACE_ROTATIONS
+        .get()?
+        .lock()
+        .ok()?
+        .get(&id)
+        .map(|rotation| rotation.yaw)
 }
 
 fn tick_face(ai: MobAi, mob: Entity<'_>) {
@@ -328,6 +344,17 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
             },
         )?;
     }
+    if Class::from_id(kind) == Some(Class::Noble) {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: NOBLE_REST,
+                priority: 4,
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+    }
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
@@ -354,6 +381,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    crate::noble::clear_bed(id);
     cancel_dismount(id);
     clear_cavalry_charge(id);
     clear_ranged_charge(id);
@@ -415,6 +443,41 @@ fn navigation_position(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     mounted_position(world, mob).or_else(|| mob.view().map(|view| view.position))
 }
 
+fn cavalry_mount_kind(
+    class: Class,
+    desert: bool,
+    draw: impl FnOnce(i32) -> Option<i32>,
+) -> &'static str {
+    let chance = if class == Class::Horseman { 2 } else { 3 };
+    if desert && draw(chance) == Some(0) {
+        "minecraft:camel"
+    } else {
+        "minecraft:horse"
+    }
+}
+
+fn desert_cavalry(world: World<'_>, state: &Recruit) -> bool {
+    if let Some(villager) = state.original_villager.as_deref()
+        && let Ok(snapshot) = fastnbt::from_bytes::<fastnbt::Value>(villager)
+        && let fastnbt::Value::Compound(fields) = snapshot
+        && let Some(fastnbt::Value::Compound(data)) = fields.get("VillagerData")
+        && let Some(fastnbt::Value::String(kind)) = data.get("type")
+    {
+        return matches!(kind.as_str(), "minecraft:desert" | "desert");
+    }
+    let [x, y, z] = state.anchor.map(|value| value.floor() as i32);
+    let pos = Pos { x, y, z };
+    [
+        "minecraft:desert",
+        "minecraft:eroded_badlands",
+        "#c:is_desert",
+    ]
+    .into_iter()
+    .any(|biome| world.in_biome(pos, biome) == Some(true))
+        || (world.in_biome(pos, "#c:is_sandy") == Some(true)
+            && world.in_biome(pos, "#c:is_wet_overworld") == Some(false))
+}
+
 // HorsemanEntity and NomadEntity provision their mount once. The saved flag
 // survives both deliberate dismounts and loss of a horse.
 fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -448,7 +511,10 @@ fn provision_horse(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
             let Some(view) = mob.view() else {
                 return false;
             };
-            let Some(id) = mobs.spawn(world, "minecraft:horse", view.position) else {
+            let kind = cavalry_mount_kind(state.class, desert_cavalry(world, state), |limit| {
+                world.random_int(limit)
+            });
+            let Some(id) = mobs.spawn(world, kind, view.position) else {
                 return false;
             };
             let prepared = entities
@@ -528,8 +594,26 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
     [owner[0] + dx, owner[1], owner[2] + dz]
 }
 
-fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
+pub(crate) fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     owner_pose(world, owner).map(|(position, _)| position)
+}
+
+pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[f64; 3]> {
+    state
+        .move_target
+        .map(|pos| pos.map(|value| f64::from(value) + 0.5))
+        .or_else(|| match (state.order, state.target_order) {
+            (Order::Protect, Some(crate::orders::TargetOrder::Protect(target))) => {
+                let id = MOBS.get()?.by_uuid(world, &target)?;
+                ENTITIES
+                    .get()?
+                    .with_entity(world, id, |target| target.view().map(|view| view.position))
+                    .flatten()
+            }
+            (Order::Follow | Order::Protect, _) => owner_position(world, state.owner?),
+            (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
+            _ => None,
+        })
 }
 
 fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
@@ -1444,7 +1528,8 @@ fn mount(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             let mut mounted = mob.vehicle().is_some();
             if !mounted
                 && (phase == goal_phase::START || now.is_multiple_of(10))
-                && let Some((id, target_pos)) = crate::orders::mount_position(world, target, owner)
+                && let Some((id, target_pos)) =
+                    crate::orders::mount_position(world, target, owner, state.class)
                 && let Some(view) = mob.view()
                 && near(view.position, target_pos, 32.)
             {
@@ -1568,8 +1653,22 @@ impl CrossbowCharge {
     }
 }
 
+fn bow_tick(mob: Entity<'_>, target: i32, now: u64, interval: u64, has_ammo: bool) -> bool {
+    let (ready, drawing) = {
+        let mut draws = BOW_DRAW
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let draw = draws.entry(mob.id()).or_default();
+        let ready = draw.tick(target, now, interval, has_ammo);
+        (ready, draw.started.is_some())
+    };
+    crate::shield::ranged_use(mob, drawing);
+    ready
+}
+
 fn crossbow_tick(world: World<'_>, mob: Entity<'_>, target: i32, now: u64, has_ammo: bool) -> bool {
-    let (ready, loaded) = {
+    let (ready, loaded, drawing) = {
         let mut charges = CROSSBOW_CHARGE
             .get_or_init(Default::default)
             .lock()
@@ -1580,8 +1679,10 @@ fn crossbow_tick(world: World<'_>, mob: Entity<'_>, target: i32, now: u64, has_a
         (
             ready,
             reloading && matches!(charge.stage, CrossbowStage::Aiming),
+            matches!(charge.stage, CrossbowStage::Reload(Some(_))),
         )
     };
+    crate::shield::ranged_use(mob, drawing);
     if loaded {
         crate::ranged::play_crossbow_load(world, mob);
     }
@@ -1608,6 +1709,7 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
         return false;
     };
     if phase == goal_phase::STOP {
+        crate::shield::ranged_use(mob, false);
         clear_ranged_charge(mob.id());
         return false;
     }
@@ -1636,18 +1738,13 @@ fn strategic_fire(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit
             let ready = if state.class == Class::Crossbowman {
                 crossbow_tick(world, mob, i32::MIN, tick_count(), true)
             } else {
-                BOW_DRAW
-                    .get_or_init(Default::default)
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .entry(mob.id())
-                    .or_default()
-                    .tick(
-                        i32::MIN,
-                        tick_count(),
-                        crate::ranged::bow_interval(distance) - 20,
-                        true,
-                    )
+                bow_tick(
+                    mob,
+                    i32::MIN,
+                    tick_count(),
+                    crate::ranged::bow_interval(distance) - 20,
+                    true,
+                )
             };
             if ready {
                 crate::ranged::strategic_fire(world, mob, target, state);
@@ -1797,6 +1894,24 @@ fn clear_cavalry_charge(id: i32) {
     }
 }
 
+fn cavalry_can_charge(world: World<'_>, enemy: [f64; 3]) -> bool {
+    let Pos { x, y, z } = cavalry_ground(enemy);
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let mut state = [0];
+    world.read(
+        &[Pos {
+            x,
+            y: y.saturating_add(1),
+            z,
+        }],
+        &mut state,
+    ) && ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+        .into_iter()
+        .any(|air| content.state(air) == Some(state[0]))
+}
+
 fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     let dx = enemy[0] - position[0];
     let dz = enemy[2] - position[2];
@@ -1806,20 +1921,119 @@ fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     } else {
         (1., 0.)
     };
-    [enemy[0] + dx * 10., position[1], enemy[2] + dz * 10.]
+    [
+        (enemy[0] + dx * 10.).trunc(),
+        position[1],
+        (enemy[2] + dz * 10.).trunc(),
+    ]
 }
 
-fn cavalry_retreat(id: i32, target: i32, position: [f64; 3], now: u64) -> Option<[f64; 3]> {
+fn cavalry_impact(world: World<'_>, rider: Entity<'_>, state: &Recruit, target: i32) {
+    let (Some(view), Some(entities), Some(mobs), Some(ai)) =
+        (rider.view(), ENTITIES.get(), MOBS.get(), MOB_AI.get())
+    else {
+        return;
+    };
+    let position = view.position;
+    let yaw = f64::from(view.yaw).to_radians();
+    let snapshot = std::cell::OnceCell::new();
+    for id in entities.entities_matching(
+        world,
+        position.map(|v| v - 2.0),
+        position.map(|v| v + 2.0),
+        rider.id(),
+        ENTITY_ALIVE,
+    ) {
+        if rider.vehicle() == Some(id) {
+            continue;
+        }
+        let _ = entities.with_entity(world, id, |enemy| {
+            if enemy.vehicle().is_none()
+                && enemy.view().is_some_and(|view| {
+                    view.kind & moddedmc_api::entities::ENTITY_LIVING != 0
+                        && distance_squared(position, view.position) < 3.75
+                })
+                && target_allowed(state, world, rider, id, id == target, &snapshot)
+            {
+                let _ = mobs.projectile_knockback(enemy, 0.85, [-yaw.sin(), yaw.cos()], None);
+                let _ = ai.attack(world, rider, id, 1.0);
+            }
+        });
+    }
+}
+
+fn cavalry_ground(position: [f64; 3]) -> Pos {
+    let [x, y, z] = [position[0], position[1] - 0.2, position[2]].map(|value| value.floor() as i32);
+    Pos { x, y, z }
+}
+
+fn cavalry_clear_leaves(world: World<'_>, rider: Entity<'_>, owner: Option<[u8; 16]>, ground: Pos) {
+    let pos = Pos {
+        y: ground.y.saturating_add(1),
+        ..ground
+    };
+    let Some(content) = crate::CONTENT.get() else {
+        return;
+    };
+    let mut state = [0];
+    if world.read(&[pos], &mut state)
+        && let Some(description) = content.describe_state(state[0])
+        && let Ok(tags) = moddedmc_api::tags::require()
+        && tags.contains(
+            "block",
+            "minecraft:leaves",
+            description.split('[').next().unwrap_or(&description),
+        )
+        && crate::claim_protection::recruit_break_allowed(world, owner, pos)
+    {
+        let _ = world.break_block_as_entity(rider, pos, state[0], true);
+    }
+}
+
+fn cavalry_motion(
+    id: i32,
+    target: i32,
+    position: [f64; 3],
+    now: u64,
+) -> (Option<[f64; 3]>, Option<Pos>) {
     let mut charges = CAVALRY_CHARGE
         .get_or_init(Default::default)
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let run = charges.get(&id)?;
-    if run.target != target || now >= run.deadline || distance_squared(position, run.exit) < 6. {
-        charges.remove(&id);
-        return None;
+    let ground = cavalry_ground(position);
+    let run = charges.entry(id).or_insert(ChargeRun {
+        target,
+        exit: None,
+        sampled_at: now,
+        last_block: ground,
+    });
+    if run.target != target {
+        *run = ChargeRun {
+            target,
+            exit: None,
+            sampled_at: now,
+            last_block: ground,
+        };
     }
-    Some(run.exit)
+    let mut stalled = None;
+    if now.saturating_sub(run.sampled_at) >= 15 {
+        stalled = (run.last_block == ground).then_some(ground);
+        run.last_block = ground;
+        run.sampled_at = now;
+    }
+    if run.exit.is_some_and(|(mut exit, deadline)| {
+        exit[1] = position[1];
+        now >= deadline || distance_squared(position, exit) < 6.
+    }) {
+        run.exit = None;
+    }
+    (
+        run.exit.map(|(mut exit, _)| {
+            exit[1] = position[1];
+            exit
+        }),
+        stalled,
+    )
 }
 
 fn nomad_circle(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
@@ -1831,7 +2045,7 @@ fn nomad_circle(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     } else {
         (1., 0.)
     };
-    [enemy[0] - dz * 20., position[1], enemy[2] + dx * 20.]
+    [enemy[0] - dz * 20., enemy[1], enemy[2] + dx * 20.]
 }
 
 fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -1839,11 +2053,15 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         return false;
     };
     if phase == goal_phase::STOP {
+        crate::shield::ranged_use(mob, false);
         clear_cavalry_charge(mob.id());
         clear_ranged_charge(mob.id());
         clear_melee_pathing(mob.id());
         clear_follow_retry(mob.id());
         ai.stop(mob);
+        return false;
+    }
+    if crate::siege::mounted(world, mob, state) || crate::captain::mounted(world, mob, state) {
         return false;
     }
     if phase == goal_phase::START {
@@ -1889,7 +2107,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         None
     };
     let mounted_nomad = state.class == Class::Nomad && mount_pos.is_some();
-    let charge_position = mount_pos.filter(|_| state.class == Class::Horseman);
+    let charge_position = mount_pos.filter(|_| {
+        state.class == Class::Horseman
+            && state.order == Order::Wander
+            && state.move_target.is_none()
+            && state.upkeep.as_ref().is_none_or(|upkeep| !upkeep.forced)
+            && cavalry_can_charge(world, enemy)
+    });
     let ranged_attack = state.is_ranged_weapon()
         && (mounted_nomad || distance >= crate::ranged::STOP_RANGE)
         && distance * distance < crate::ranged::ABANDON_SQUARED;
@@ -1912,13 +2136,22 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         }
         goal_phase::CONTINUE => distance < target_retention(state),
         goal_phase::TICK => {
-            if charge_position.is_none() {
+            let now = tick_count();
+            let (exit, stalled) = if let Some(position) = charge_position {
+                cavalry_motion(mob.id(), target, position, now)
+            } else {
                 clear_cavalry_charge(mob.id());
-            } else if let Some(exit) = charge_position
-                .and_then(|position| cavalry_retreat(mob.id(), target, position, tick_count()))
-            {
+                (None, None)
+            };
+            if let Some(ground) = stalled {
+                cavalry_clear_leaves(world, mob, state.owner, ground);
+            }
+            if let Some(exit) = exit {
+                if stalled.is_none() && now.is_multiple_of(2) {
+                    cavalry_impact(world, mob, state, target);
+                }
                 ai.look_at(mob, exit);
-                if !ai.navigating(mob) || tick_count().is_multiple_of(10) {
+                if stalled.is_some() || !ai.navigating(mob) || now.is_multiple_of(10) {
                     let _ = ai.walk_to(mob, exit, 1.15);
                 }
                 return false;
@@ -1934,8 +2167,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     if state.order == Order::Wander
                         && let Some(position) = mount_pos
                     {
-                        if tick_count().is_multiple_of(5) || !ai.navigating(mob) {
-                            let _ = ai.walk_to(mob, nomad_circle(position, enemy), 1.);
+                        let destination = nomad_circle(position, enemy);
+                        if distance_squared(position, destination) > 3.
+                            && (tick_count().is_multiple_of(5) || !ai.navigating(mob))
+                        {
+                            let _ = ai.walk_to(mob, destination, 1.);
                         }
                     } else if matches!(state.order, Order::Follow | Order::Protect) {
                         if follow(goal_phase::CAN_START, world, mob, state)
@@ -1974,18 +2210,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 let ready = if state.class == Class::Crossbowman {
                     crossbow_tick(world, mob, target, now, has_ammo)
                 } else {
-                    BOW_DRAW
-                        .get_or_init(|| Mutex::new(HashMap::new()))
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .entry(mob.id())
-                        .or_default()
-                        .tick(
-                            target,
-                            now,
-                            crate::ranged::bow_interval(distance) - 20,
-                            has_ammo,
-                        )
+                    bow_tick(
+                        mob,
+                        target,
+                        now,
+                        crate::ranged::bow_interval(distance) - 20,
+                        has_ammo,
+                    )
                 };
                 if ready {
                     crate::ranged::fire(world, mob, target, state);
@@ -1995,7 +2226,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     move_to(phase, world, mob, &next);
                 }
             } else if !within_melee_reach(squared) {
+                crate::shield::ranged_use(mob, false);
                 clear_ranged_charge(mob.id());
+                if charge_position.is_some() && stalled.is_none() && now.is_multiple_of(2) {
+                    cavalry_impact(world, mob, state, target);
+                }
                 let speed = {
                     let mut paths = MELEE_PATHING
                         .get_or_init(Default::default)
@@ -2023,19 +2258,18 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else {
                 clear_ranged_charge(mob.id());
                 if let Some(position) = charge_position {
+                    if stalled.is_none() && now.is_multiple_of(2) {
+                        cavalry_impact(world, mob, state, target);
+                    }
                     let exit = cavalry_exit(position, enemy);
-                    CAVALRY_CHARGE
+                    if let Some(run) = CAVALRY_CHARGE
                         .get_or_init(Default::default)
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .insert(
-                            mob.id(),
-                            ChargeRun {
-                                target,
-                                exit,
-                                deadline: tick_count().saturating_add(126),
-                            },
-                        );
+                        .get_mut(&mob.id())
+                    {
+                        run.exit = Some((exit, now.saturating_add(126)));
+                    }
                     let _ = ai.walk_to(mob, exit, 1.15);
                 } else {
                     ai.stop(mob);
@@ -2070,8 +2304,8 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     // for an attempted melee attack, even when damage fails.
                     if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
                         let previous_level = next.level;
-                        let kill_level = victim.is_some_and(|id| next.reward_kill(id));
-                        let swing_level = next.reward_melee_attempt();
+                        let kill_level = victim.is_some_and(|id| next.reward_kill(id, Some(world)));
+                        let swing_level = next.reward_melee_attempt(Some(world));
                         let broken = crate::units::wear_main_hand(&mut next)
                             .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
@@ -2404,8 +2638,11 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
-        if key == GUARD_TARGET && phase == goal_phase::TICK && state.owner.is_some() {
-            sync_level_attributes(mob, &state);
+        if key == GUARD_TARGET && phase == goal_phase::TICK {
+            crate::shield::sync_main_hand(mob, &state);
+            if state.owner.is_some() {
+                sync_level_attributes(mob, &state);
+            }
         }
     }
     match key {
@@ -2414,35 +2651,21 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if mob.flags() & ENTITY_ALIVE == 0 {
                 return false;
             }
-            if phase == goal_phase::TICK
-                && tick_count().is_multiple_of(20)
-                && state.owner.is_some()
-                && crate::config::payment().enabled
-                && let Some(current) = self::state(mob)
-                && crate::units::tick_payment(world, mob, current, false)
-            {
-                return false;
+            if phase == goal_phase::TICK && state.class == Class::SiegeEngineer {
+                crate::siege::tick(world, mob, &state);
             }
-            if phase == goal_phase::TICK && tick_count().is_multiple_of(20) {
-                crate::upkeep::advance(world, mob);
-                if state.route.is_some() {
-                    crate::routes::tick_resupply(world, mob);
-                }
+            if phase == goal_phase::TICK && state.class == Class::Captain {
+                crate::captain::tick(world, mob, &state);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
-                && state.mission.is_some()
-                && let Some(current) = self::state(mob)
+                && (state.class == Class::Noble
+                    || (state.owner.is_some() && crate::config::payment().enabled)
+                    || state.upkeep.is_some()
+                    || state.mission.is_some()
+                    || state.route.is_some())
             {
-                crate::special::tick(world, mob, current);
-            }
-            if phase == goal_phase::TICK
-                && tick_count().is_multiple_of(20)
-                && state.class == Class::Noble
-                && state.owner.is_none()
-                && let Some(current) = self::state(mob)
-            {
-                crate::noble::tick(world, mob, current);
+                crate::maintenance::enqueue(world, mob, &state, true);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)
@@ -2454,6 +2677,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
+        NOBLE_REST => crate::noble::rest(phase, world, mob, &state),
         UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),
@@ -3416,5 +3640,41 @@ mod tests {
             assert!(near(home, target, 9.));
             assert_eq!(target[1], home[1]);
         }
+    }
+}
+
+#[cfg(test)]
+mod cavalry_tests {
+    use super::*;
+
+    #[test]
+    fn desert_cavalry_rolls_the_source_mount_odds() {
+        assert_eq!(
+            cavalry_mount_kind(Class::Horseman, true, |bound| {
+                assert_eq!(bound, 2);
+                Some(0)
+            }),
+            "minecraft:camel"
+        );
+        assert_eq!(
+            cavalry_mount_kind(Class::Nomad, true, |bound| {
+                assert_eq!(bound, 3);
+                Some(2)
+            }),
+            "minecraft:horse"
+        );
+        assert_eq!(
+            cavalry_mount_kind(Class::Nomad, false, |_| panic!("no desert roll")),
+            "minecraft:horse"
+        );
+    }
+
+    #[test]
+    fn mounted_paths_use_release_geometry() {
+        assert_eq!(
+            cavalry_exit([-7.5, 65., 2.], [-3.5, 65., 2.]),
+            [6., 65., 2.]
+        );
+        assert_eq!(nomad_circle([0., 64., 0.], [10., 68., 0.]), [10., 68., 20.]);
     }
 }

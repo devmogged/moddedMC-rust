@@ -2,7 +2,9 @@
 use super::*;
 use fastnbt::Value;
 use moddedmc_api::{
-    interaction::UseMob, native_entity::PayloadEdit, player_transactions::SlotEdit,
+    interaction::{UseMob, UseResult},
+    native_entity::PayloadEdit,
+    player_transactions::SlotEdit,
 };
 
 struct PendingUse {
@@ -58,24 +60,25 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
         .entities
         .with_entity(world, player_id, |player| {
             if player.player_selected_slot() != Some(action.selected_slot)
-                || (action.mounted && player.vehicle() != Some(actor.entity.id()))
+                || (action.mounted
+                    && (player.vehicle() != Some(actor.entity.id())
+                        || actor.passenger_seat(player.id()) != Some(0)))
                 || !player
                     .view()
                     .is_some_and(|p| squared_distance(p.position, view.position) <= 64.0)
             {
                 return false;
             }
-            runtime.apis.actor_transactions.compare(
+            runtime.apis.held_actor_transaction.compare(
                 world,
                 actor.entity,
                 actor.uuid,
-                Some(player),
+                player,
                 &edits,
-                Some(PayloadEdit {
+                PayloadEdit {
                     expected: &action.expected,
                     replacement: &action.replacement,
-                }),
-                &[],
+                },
             )
         })
         .unwrap_or(false);
@@ -92,8 +95,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
             });
         return;
     }
-    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement) {
-        cache_insert(
+    if let Ok(ActorData::Machine(machine)) = serde_json::from_slice(&action.replacement)
+        && !cache_machine(
+            runtime,
+            world,
             uuid_key(&actor.uuid),
             MachineRecord {
                 dimension: world
@@ -103,10 +108,10 @@ pub(super) fn apply_pending(runtime: Runtime, world: World<'_>, actor: native_en
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after interaction");
     }
     if let Some(kind) = action.loaded {
         let (sound, volume) = audio::loaded(kind);
@@ -171,6 +176,7 @@ pub(super) fn detach_horse(actor: native_entity::Actor<'_>, horse: entities::Ent
     {
         return false;
     }
+    let _ = horse.equine_control(false, None);
     let _ = horse.change(&moddedmc_api::abi::EntityChange {
         mask: moddedmc_api::abi::SET_YAW | moddedmc_api::abi::SET_MOTION,
         yaw: view.yaw,
@@ -188,17 +194,33 @@ pub(super) fn orient(actor: entities::Entity<'_>, yaw: f32) {
     });
 }
 
-pub(super) fn orient_horse(horse: entities::Entity<'_>, cart: &Cart) {
-    let _ = horse.change(&moddedmc_api::abi::EntityChange {
-        mask: moddedmc_api::abi::SET_YAW
-            | moddedmc_api::abi::SET_BODY_YAW
-            | moddedmc_api::abi::SET_HEAD_YAW,
-        yaw: cart.yaw,
-        body_yaw: cart.yaw + cart.steering / 2.0,
-        head_yaw: cart.yaw + cart.steering,
+pub(super) fn drive_horse(
+    horse: entities::Entity<'_>,
+    cart: &Cart,
+    motion: [f64; 3],
+    has_driver: bool,
+) {
+    let _ = horse.equine_control(true, has_driver.then_some(cart.speed));
+    let motion = if cart.speed.abs() > 0.005 {
+        [motion[0], 0.0, motion[2]]
+    } else {
+        [0.0; 3]
+    };
+    let mut change = moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_MOTION,
+        motion,
         ..Default::default()
-    });
-    let _ = horse.set_pitch(0.0);
+    };
+    if has_driver {
+        change.mask |= moddedmc_api::abi::SET_YAW
+            | moddedmc_api::abi::SET_BODY_YAW
+            | moddedmc_api::abi::SET_HEAD_YAW;
+        change.yaw = cart.yaw;
+        change.body_yaw = cart.yaw + cart.steering / 2.0;
+        change.head_yaw = cart.yaw + cart.steering;
+        let _ = horse.set_pitch(0.0);
+    }
+    let _ = horse.change(&change);
 }
 
 fn gravity_step(vertical: f64, grounded: bool) -> f64 {
@@ -359,23 +381,6 @@ fn repair_amount(max_health: f32, bonus: u32) -> u32 {
     (max_health * 0.05 + bonus as f32) as u32
 }
 
-pub(super) fn destroy_cart(
-    runtime: Runtime,
-    world: World<'_>,
-    actor: moddedmc_api::entities::Entity<'_>,
-    uuid: [u8; 16],
-    kind: CartKind,
-    killed: bool,
-) {
-    if kind == CartKind::SmallHorse {
-        let Some(view) = actor.view() else { return };
-        if !cart_inventory::destroy(runtime, world, uuid, view.position, killed) {
-            return;
-        }
-    }
-    actor.discard();
-}
-
 pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let (Some(key), Some(actor_tick)) = (event.registry_key, event.actor_tick) else {
         return false;
@@ -396,6 +401,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
     let Ok(mut data) = serde_json::from_slice::<ActorData>(&expected) else {
         return false;
     };
+    let creative_crouching = event.cause.is_some_and(|source| {
+        runtime.apis.mobs.game_mode(source) == Some(1)
+            && source.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0
+    });
     let key = uuid_key(&uuid);
     let dead = match &mut data {
         ActorData::Machine(machine) => {
@@ -412,29 +421,63 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
         ActorData::Cart(cart) if cart.validate() && cart.health > 0.0 => cart.damage(event.amount),
         _ => return false,
     };
+    let outcome = destruction(dead, creative_crouching);
+    if outcome == Destruction::Discard
+        && let ActorData::Cart(cart) = &mut data
+    {
+        cart.mark_creative_discard();
+    }
     let Some(replacement) = encode_actor(&data) else {
         return false;
     };
-    if !runtime.apis.actor_transactions.compare(
-        event.world,
-        event.actor,
-        uuid,
-        None,
-        &[],
-        Some(PayloadEdit {
-            expected: &expected,
-            replacement: &replacement,
-        }),
-        &[],
-    ) {
+    // Serialized non-player passengers cannot participate in the root
+    // transaction. For damage-only state changes, preserve the existing live
+    // actor preimage and let the later root discard journal checkpoint it.
+    // No inventory transfer is performed on this path.
+    let has_npc_passenger = runtime
+        .apis
+        .mobs
+        .passengers(event.actor)
+        .into_iter()
+        .any(|id| {
+            runtime
+                .apis
+                .entities
+                .with_entity(event.world, id, |rider| {
+                    rider
+                        .view()
+                        .is_some_and(|view| view.kind & ENTITY_PLAYER == 0)
+                })
+                .unwrap_or(false)
+        });
+    let accepted = if has_npc_passenger {
+        runtime.apis.actors.data(event.actor).as_deref() == Some(expected.as_slice())
+            && runtime.apis.actors.set_data(event.actor, &replacement)
+    } else {
+        runtime.apis.actor_transactions.compare(
+            event.world,
+            event.actor,
+            uuid,
+            None,
+            &[],
+            Some(PayloadEdit {
+                expected: &expected,
+                replacement: &replacement,
+            }),
+            &[],
+        )
+    };
+    if !accepted {
         return false;
     }
     let cart_kind = match &data {
         ActorData::Cart(cart) => Some(cart.kind),
         _ => None,
     };
-    if let ActorData::Machine(machine) = data {
-        cache_insert(
+    if let ActorData::Machine(machine) = data
+        && !cache_machine(
+            runtime,
+            event.world,
             key,
             MachineRecord {
                 dimension: event
@@ -445,10 +488,10 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
                 position: view.position,
                 machine,
             },
-        );
-        if !persist_cache(runtime, event.world) {
-            moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
-        }
+            true,
+        )
+    {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after damage");
     }
     let _ = runtime.apis.effects.emit_game_event(
         event.world,
@@ -466,21 +509,13 @@ pub(super) fn damage_vehicle(event: native_entity::DamageEvent<'_>) -> bool {
             3.3,
         );
     }
-    let creative_crouching = event.cause.is_some_and(|source| {
-        runtime.apis.mobs.game_mode(source) == Some(1)
-            && source.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0
-    });
-    let outcome = destruction(dead, creative_crouching);
     if outcome != Destruction::Survive {
         if let Some(kind) = cart_kind {
-            destroy_cart(
-                runtime,
-                event.world,
-                event.actor,
-                uuid,
-                kind,
-                outcome == Destruction::Kill,
-            );
+            if kind == CartKind::SmallHorse {
+                cart_inventory::unloaded(event.world, uuid);
+            }
+            // The actor tick queues the saved zero-health state for disposal
+            // during the serial content tick.
         } else {
             event.actor.discard();
         }
@@ -497,6 +532,92 @@ fn ammunition(item: &str) -> Option<Ammunition> {
         BALLISTA_BOLT => Some(Ammunition::BallistaBolt),
         _ => None,
     }
+}
+
+pub(super) fn supply_operator(
+    world: World<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
+    rider: moddedmc_api::entities::Entity<'_>,
+    owner: [u8; 16],
+    material: &str,
+    rider_data: PayloadEdit<'_>,
+) -> bool {
+    let (Some(runtime), Ok(transaction)) = (
+        RUNTIME.get().copied(),
+        native_entity::require_rider_transaction(),
+    ) else {
+        return false;
+    };
+    let (Some(expected), Some(uuid), Some(view)) = (
+        runtime.apis.actors.data(actor),
+        runtime.apis.mobs.uuid(actor),
+        actor.view(),
+    ) else {
+        return false;
+    };
+    let Ok(ActorData::Machine(mut machine)) = serde_json::from_slice(&expected) else {
+        return false;
+    };
+    let key = uuid_key(&uuid);
+    if let Some(record) = cache_get(&key)
+        && record.machine.revision > machine.revision
+    {
+        machine = record.machine;
+    }
+    if machine.owner != owner || !machine.validate() || machine.health <= 0.0 {
+        return false;
+    }
+    let repair = material == moddedmc_api::services::siege_operator::REPAIR;
+    if repair {
+        if machine.health >= 90.0 {
+            return false;
+        }
+        let amount = repair_amount(machine.max_health(), rand::random_range(0..5));
+        if machine.repair(amount) == 0 {
+            return false;
+        }
+    } else if !ammunition(material).is_some_and(|ammo| machine.load_ammunition(ammo)) {
+        return false;
+    }
+    let kind = machine.kind();
+    let Some(replacement) = encode_actor(&ActorData::Machine(machine.clone())) else {
+        return false;
+    };
+    if !transaction.compare(
+        world,
+        actor,
+        rider,
+        PayloadEdit {
+            expected: &expected,
+            replacement: &replacement,
+        },
+        rider_data,
+    ) {
+        return false;
+    }
+    if !cache_machine(
+        runtime,
+        world,
+        key,
+        MachineRecord {
+            dimension: world
+                .dimension_id()
+                .unwrap_or("minecraft:overworld")
+                .to_owned(),
+            position: view.position,
+            machine,
+        },
+        true,
+    ) {
+        moddedmc_api::warn("siegeweapons: failed to refresh weapon index after operator supply");
+    }
+    let (sound, volume) = if repair {
+        ("minecraft:block.wood.place", 1.0)
+    } else {
+        audio::loaded(kind)
+    };
+    play_sound(runtime, world, view.position, sound, volume);
+    true
 }
 
 fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -539,6 +660,9 @@ pub(super) fn load_mounted_bolt(ctx: &mut ItemUse<'_>, runtime: Runtime) -> Item
         .apis
         .entities
         .with_entity(ctx.world, vehicle, |actor| {
+            if runtime.apis.actors.passenger_seat(actor, player.id()) != Some(0) {
+                return false;
+            }
             let (Some(expected), Some(uuid)) = (
                 runtime.apis.actors.data(actor),
                 runtime.apis.mobs.uuid(actor),

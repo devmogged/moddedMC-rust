@@ -67,10 +67,12 @@ For example, a wearable with a different head and inventory model:
 }
 ```
 
-The supported subset is plain model leaves and nested display-context selects,
-with a mandatory fallback, distinct case contexts (a string or array of
-strings), fully qualified model IDs, at most 16 KiB, 64 nodes and nesting depth
-8. The host resolves every branch's model and its parent and texture dependencies
+The supported subset includes model leaves with an optional dye tint,
+display-context and charged-projectile selects, using-item and
+custom-model-data flag conditions, and elapsed-use ranges. Selectors have
+distinct cases and a fallback. Models use fully qualified IDs. A definition
+may have at most 16 KiB, 64 nodes and nesting depth 8. The host resolves every
+branch's model and its parent and texture dependencies
 using shipped assets first, then local release jars. Unsupported or malformed
 definitions, or missing leaf models, fall back to the registration's model.
 Only explicitly shipped overrides for registered standalone items are read;

@@ -17,11 +17,59 @@ const SPECIES: &[&str] = &[
     "atroxiia",
     "draconian_swarm",
 ];
-static PROFILES: Mutex<Option<(u64, BTreeMap<String, Value>)>> = Mutex::new(None);
+pub(super) type Profiles = BTreeMap<&'static str, Value>;
 
-/// Server-local overrides may change without a datapack generation change.
-pub(crate) fn invalidate() {
-    *PROFILES.lock().unwrap_or_else(PoisonError::into_inner) = None;
+struct ProfileCache {
+    overrides: Profiles,
+    resolved: Option<(u64, Profiles)>,
+}
+
+static PROFILES: Mutex<ProfileCache> = Mutex::new(ProfileCache {
+    overrides: BTreeMap::new(),
+    resolved: None,
+});
+
+pub(super) fn replace_overrides(overrides: Profiles) {
+    *PROFILES.lock().unwrap_or_else(PoisonError::into_inner) = ProfileCache {
+        overrides,
+        resolved: None,
+    };
+}
+
+pub(super) fn read_overrides(
+    mut read: impl FnMut(&str) -> Result<Option<Value>, ()>,
+) -> Result<Profiles, ()> {
+    let mut overrides = BTreeMap::new();
+    for &species in SPECIES {
+        if let Some(value) = read(species)? {
+            overrides.insert(species, value);
+        }
+    }
+    Ok(overrides)
+}
+
+pub(super) fn read_override(species: &str) -> Result<Option<Value>, ()> {
+    let path = moddedmc_api::data_dir()
+        .join("server")
+        .join("dragon_attributes")
+        .join(format!("{species}.json"));
+    match std::fs::read(&path) {
+        Ok(bytes) => parse(&bytes)
+            .and_then(migrate_local_booleans)
+            .filter(|profile| profile.get("extra").is_none_or(Value::is_object))
+            .map(Some)
+            .ok_or_else(|| {
+                moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
+            }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => {
+            moddedmc_api::warn(&format!(
+                "Saint's Dragons: cannot read {}: {err}",
+                path.display()
+            ));
+            Err(())
+        }
+    }
 }
 
 fn merge(base: &mut Value, overlay: Value) {
@@ -99,41 +147,33 @@ fn with_profile<T>(species: &str, f: impl FnOnce(Option<&Value>) -> T) -> T {
     };
     let generation = resources.generation();
     let mut cache = PROFILES.lock().unwrap_or_else(PoisonError::into_inner);
-    if cache.as_ref().is_none_or(|(old, _)| *old != generation) {
-        let mut profiles = BTreeMap::new();
-        for species in SPECIES {
-            let mut root = serde_json::json!({});
-            if let Some(datapack) = resources
-                .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
-                .and_then(|b| parse(&b))
-            {
-                let _ = merge_profile(&mut root, datapack);
-            }
-            let path = moddedmc_api::data_dir()
-                .join("server")
-                .join("dragon_attributes")
-                .join(format!("{species}.json"));
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    if parse(&bytes)
-                        .and_then(migrate_local_booleans)
-                        .and_then(|local| merge_profile(&mut root, local))
-                        .is_none()
-                    {
-                        moddedmc_api::warn(&format!("Saint's Dragons: invalid {}", path.display()));
-                    }
+    if cache
+        .resolved
+        .as_ref()
+        .is_none_or(|(old, _)| *old != generation)
+    {
+        let profiles = SPECIES
+            .iter()
+            .map(|&species| {
+                let mut root = serde_json::json!({});
+                if let Some(datapack) = resources
+                    .read(&format!("saintsdragons:dragon_attributes/{species}.json"))
+                    .and_then(|bytes| parse(&bytes))
+                {
+                    let _ = merge_profile(&mut root, datapack);
                 }
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                Err(err) => moddedmc_api::warn(&format!(
-                    "Saint's Dragons: cannot read {}: {err}",
-                    path.display()
-                )),
-            }
-            profiles.insert((*species).to_owned(), root);
-        }
-        *cache = Some((generation, profiles));
+                if let Some(local) = cache.overrides.get(species) {
+                    let _ = merge_profile(&mut root, local.clone());
+                }
+                (species, root)
+            })
+            .collect();
+        cache.resolved = Some((generation, profiles));
     }
-    f(cache.as_ref().and_then(|(_, profiles)| profiles.get(name)))
+    f(cache
+        .resolved
+        .as_ref()
+        .and_then(|(_, profiles)| profiles.get(name)))
 }
 
 fn finite(value: Option<&Value>) -> Option<f64> {

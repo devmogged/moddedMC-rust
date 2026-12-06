@@ -1,0 +1,32 @@
+# The shattered carver clears one cell at each endpoint's destination.
+# The cells are across the chunk corner from the two portal actors.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd tp tester 1024.5 105 1024.5 0 90
+cmd forceload add 1023 1023 1024 1024
+await 30 Marked chunk|already marked
+cmd setblock 1024 104 1024 minecraft:stone
+cmd fill 1024 105 1024 1024 108 1024 minecraft:air
+cmd setblock 1023 104 1023 minecraft:gold_block
+cmd setblock 1023 -64 1023 minecraft:gold_block
+cmd setblock 1022 -64 1023 minecraft:iron_block
+await-cmd 10 ^Test passed && execute if block 1023 104 1023 minecraft:gold_block
+await-cmd 10 ^Test passed && execute if block 1023 -64 1023 minecraft:gold_block
+cmd item replace entity tester hotbar.0 with alexsmobs:shattered_dimensional_carver
+bot hotbar 0
+bot look 0 90
+bot use-item main
+await-cmd 25 ^Test passed && execute if entity @e[type=minecraft:interaction,x=1024.5,y=-62.5,z=1024.5,distance=..1]
+await-cmd 8 ^Test passed && execute if block 1023 104 1023 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1023 -64 1023 minecraft:air
+await-cmd 8 ^Test passed && execute if block 1022 -64 1023 minecraft:iron_block
+cmd setblock 1023 -64 1023 minecraft:gold_block
+wait 2
+await-cmd 5 ^Test passed && execute if block 1023 -64 1023 minecraft:gold_block
+reject (?i)panic|failed to register|\[bot\] error
+bot quit
+stop

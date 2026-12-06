@@ -7,6 +7,7 @@ use super::{Edit, ReplayError, Storage, Target};
 use super::{
     block::{BlockStorage, CellStorage},
     entity::EntityStorage,
+    passenger::DormantDismountStorage,
     player::PlayerStorage,
 };
 
@@ -18,9 +19,11 @@ struct StartupStorage<'a> {
 impl Storage for StartupStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         match target {
-            Target::Player(_) | Target::PlayerExperience(_) | Target::PlayerArrival(_) => {
-                PlayerStorage(&self.server.player_data_storage).read(target)
-            }
+            Target::Player(_)
+            | Target::PlayerExperience(_)
+            | Target::PlayerArrival(_)
+            | Target::PlayerLiving(_)
+            | Target::PlayerFood(_) => PlayerStorage(&self.server.player_data_storage).read(target),
             Target::Block { .. } => BlockStorage {
                 server: self.server,
                 root: self.root,
@@ -32,6 +35,11 @@ impl Storage for StartupStorage<'_> {
             }
             .read(target),
             Target::Entity(_) => EntityStorage {
+                server: self.server,
+                root: self.root,
+            }
+            .read(target),
+            Target::PassengerDismount(_) => DormantDismountStorage {
                 server: self.server,
                 root: self.root,
             }
@@ -42,9 +50,11 @@ impl Storage for StartupStorage<'_> {
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
         match &edit.target {
-            Target::Player(_) | Target::PlayerExperience(_) | Target::PlayerArrival(_) => {
-                PlayerStorage(&self.server.player_data_storage).apply(edit)
-            }
+            Target::Player(_)
+            | Target::PlayerExperience(_)
+            | Target::PlayerArrival(_)
+            | Target::PlayerLiving(_)
+            | Target::PlayerFood(_) => PlayerStorage(&self.server.player_data_storage).apply(edit),
             Target::Block { .. } => BlockStorage {
                 server: self.server,
                 root: self.root,
@@ -56,6 +66,11 @@ impl Storage for StartupStorage<'_> {
             }
             .apply(edit),
             Target::Entity(_) => EntityStorage {
+                server: self.server,
+                root: self.root,
+            }
+            .apply(edit),
+            Target::PassengerDismount(_) => DormantDismountStorage {
                 server: self.server,
                 root: self.root,
             }

@@ -2,15 +2,13 @@
 mods target\mods\musketmod.mmc
 start
 cmd moddedmc reload
-wait 1
-expect moddedmc: musketmod configuration reloaded
+await 10 moddedmc: musketmod configuration reloaded
 botstart reload_tester
 wait 3
 cmd op reload_tester
 wait 1
 bot cmd moddedmc reload
-wait 1
-expect \[bot\] chat: .*Mod configuration reload queued
+await 10 \[bot\] chat: .*Mod configuration reload queued
 reject (?i)panic|panicked|failed to register|configuration reload rejected
 bot quit
 stop

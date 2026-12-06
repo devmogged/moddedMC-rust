@@ -78,11 +78,23 @@ cmd setblock 1026 99 1025 minecraft:redstone_block
 await-cmd 5 ^Test passed$ && execute if block 1026 100 1025 minecraft:hopper[enabled=false]
 cmd clear alice easy_villagers:villager 0
 await 3 Found 1 matching item
-# Replace the occupied station. These are loose-content conservation checks;
-# the upstream portable block-item transfer requires a generic host hook.
+# Test the oversized-station fallback with a valid 198 KiB saved payload.
+# Padding leaves the resident, progress and every tested stack intact.
 cmd tp alice 1023.5 101 1024.5
 wait 1
-cmd setblock 1026 101 1025 minecraft:air
+cmd data modify block 1026 101 1025 PortableFixturePadding set value ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd data modify block 1026 101 1025 PortableFixturePadding append from block 1026 101 1025 PortableFixturePadding[]
+cmd setblock 1026 101 1025 minecraft:air destroy
 wait 1
 cmd execute positioned 1026.5 101 1025.5 run tp @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..3] alice
 wait 3

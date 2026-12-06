@@ -66,6 +66,7 @@ const OPEN_CHILD: u64 = 16;
 const FILTER_PAGE: u8 = 16;
 fn placed_page_supported(page: u8) -> bool {
     page <= UPGRADES
+        || mob_catcher::menu_page(page).is_some()
         || page == processing::PAGE
         || processing::is_choice_page(page)
         || (SELECTOR..SELECTOR + UPGRADES).contains(&page)
@@ -469,6 +470,9 @@ impl Bag {
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Store {
     next: u64,
+    // Even an infinite source records a durable feed without changing its seed.
+    #[serde(default)]
+    food_revision: u64,
     bags: BTreeMap<u64, Bag>,
     // The durable placement adapter publishes this ledger with the physical
     // block/hand transition, never in a separate saved-data write.
@@ -1240,6 +1244,7 @@ struct Host {
     mobs: Mobs,
     effects: Effects,
     menus: Managed,
+    screens: moddedmc_api::native_screen::Screens,
     cursor: inventory_menu::Cursor,
     stacks: moddedmc_api::stacks::ItemStacks,
     ground: moddedmc_api::stacks::GroundEntities,
@@ -1262,6 +1267,7 @@ static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
+    screen: Option<moddedmc_api::native_screen::View>,
     selector: Option<Vec<Stack>>,
     bag: Option<Bag>,
     processing_slots: Option<Vec<Stack>>,
@@ -1349,6 +1355,10 @@ enum OpenRequest {
     TankCursor {
         context: Context,
         cursor: Vec<u8>,
+    },
+    ReleaseMob {
+        context: Context,
+        uuid: [u8; 16],
     },
     From {
         context: Context,
@@ -2410,6 +2420,55 @@ fn changed(mut event: ManagedChange<'_>) {
         }
     }
 }
+fn backpack_screen_slots(
+    page: u8,
+    access: &[Access],
+    controls: &[Control],
+    stacks: &[Stack],
+    cursor_controls: u64,
+) -> Vec<moddedmc_api::native_screen::Slot> {
+    use moddedmc_api::native_screen::{Role, Slot};
+
+    let control_slots = controls
+        .iter()
+        .fold(0u64, |mask, control| mask | (1 << control.slot));
+    access
+        .iter()
+        .zip(stacks)
+        .enumerate()
+        .filter_map(|(index, (access, stack))| {
+            let bit = 1 << index;
+            let role = if control_slots & bit != 0 {
+                if cursor_controls & bit != 0 {
+                    Role::CursorControl
+                } else {
+                    Role::Control
+                }
+            } else if access.insert {
+                if processing::craft_index(page).is_some()
+                    && processing::GRID_SLOTS.contains(&index)
+                {
+                    Role::Input
+                } else {
+                    Role::Storage
+                }
+            } else if access.take {
+                Role::Result
+            } else if stack.is_some() {
+                Role::Display
+            } else {
+                return None;
+            };
+            Some(Slot {
+                index: index as u8,
+                role,
+                x: 8 + (index % 9) as u16 * 18,
+                y: 30 + (index / 9) as u16 * 18,
+            })
+        })
+        .collect()
+}
+
 fn open(
     world: World<'_>,
     entity: Entity<'_>,
@@ -2431,7 +2490,8 @@ fn open(
         OpenRequest::Fresh { .. }
         | OpenRequest::Place { .. }
         | OpenRequest::Pickup { .. }
-        | OpenRequest::TankCursor { .. } => {
+        | OpenRequest::TankCursor { .. }
+        | OpenRequest::ReleaseMob { .. } => {
             return false;
         }
     };
@@ -2482,7 +2542,8 @@ fn open(
         OpenRequest::Fresh { .. }
         | OpenRequest::Place { .. }
         | OpenRequest::Pickup { .. }
-        | OpenRequest::TankCursor { .. } => Err("Backpack carrier is not initialized."),
+        | OpenRequest::TankCursor { .. }
+        | OpenRequest::ReleaseMob { .. } => Err("Backpack carrier is not initialized."),
         OpenRequest::From {
             context,
             destination,
@@ -2966,6 +3027,7 @@ fn open(
         return false;
     }
     let selector = (SELECTOR..SELECTOR + UPGRADES).contains(&page);
+    let catcher_page = mob_catcher::menu_page(page);
     let choice_page = processing::is_choice_page(page);
     let anvil_slot = processing::anvil_index(page);
     let craft_slot = processing::craft_index(page);
@@ -2984,7 +3046,7 @@ fn open(
         .or_else(|| alchemy::extra_filter_slot(page));
     let storage_page = if selector {
         page - SELECTOR
-    } else if page == processing::PAGE || choice_page {
+    } else if page == processing::PAGE || choice_page || catcher_page.is_some() {
         0
     } else if filter_slot.is_some() {
         UPGRADES
@@ -3001,6 +3063,7 @@ fn open(
         && !selector
         && page != processing::PAGE
         && !choice_page
+        && catcher_page.is_none()
         && anvil_slot.is_none()
         && craft_slot.is_none()
         && stone_slot.is_none()
@@ -3040,6 +3103,9 @@ fn open(
     let Some(bag) = store.bags.get_mut(&canonical) else {
         return false;
     };
+    if catcher_page.is_some() && (canonical != bag_id || !mob_catcher::installed(&bag.upgrades)) {
+        return false;
+    }
     let tier = if canonical != bag_id { bag.tier } else { tier };
     let previous_layout = (bag.tier, bag.items.len(), bag.upgrades.len());
     if (page == processing::PAGE || choice_page)
@@ -3129,7 +3195,7 @@ fn open(
     if pump_slot.is_some() && pump_state.is_none() {
         return false;
     }
-    let contents = if xp_slot.is_some() || pump_slot.is_some() {
+    let contents = if xp_slot.is_some() || pump_slot.is_some() || catcher_page.is_some() {
         &[][..]
     } else if let Some((_, state)) = &smelting_state {
         state.slots.as_slice()
@@ -3366,7 +3432,15 @@ fn open(
             _ => marker(icon),
         };
     };
-    if choice_page {
+    if let Some(catcher_page) = catcher_page {
+        control(45, u64::from(UPGRADES), "minecraft:arrow");
+        if catcher_page > 0 {
+            control(48, u64::from(page - 1), "minecraft:arrow");
+        }
+        if !mob_catcher::menu_mobs(&bag, catcher_page + 1).is_empty() {
+            control(50, u64::from(page + 1), "minecraft:arrow");
+        }
+    } else if choice_page {
         control(45, u64::from(processing::PAGE), "minecraft:arrow");
     } else if anvil_slot.is_some()
         || craft_slot.is_some()
@@ -3593,6 +3667,12 @@ fn open(
                             "minecraft:chest"
                         },
                     );
+                } else if canonical == bag_id && mob_catcher::installed(std::slice::from_ref(raw)) {
+                    control(
+                        MAX_UPGRADES + slot as u8,
+                        u64::from(mob_catcher::MENU),
+                        "minecraft:name_tag",
+                    );
                 } else if raw.as_deref().and_then(tank::Tank::decode).is_some() {
                     control(
                         MAX_UPGRADES + slot as u8,
@@ -3744,6 +3824,7 @@ fn open(
         }
     }
     if parent.is_some()
+        && catcher_page.is_none()
         && filter.is_none()
         && ctx.settings_page().is_none()
         && tank_slot.is_none()
@@ -4049,7 +4130,18 @@ fn open(
             stacks[usize::from(slot)] = linked::control_icon(icon, &name);
         }
     }
-    let title = if let Some((_, settings, (filters::Kind::Alchemy, advanced, _))) = &filter {
+    if let Some(page) = catcher_page {
+        for (slot, mob) in mob_catcher::menu_mobs(&bag, page).iter().enumerate() {
+            stacks[slot] = mob.menu_icon();
+            controls.push(Control {
+                slot: slot as u8,
+                tag: mob_catcher::RELEASE + slot as u64,
+            });
+        }
+    }
+    let title = if catcher_page.is_some() {
+        "Captured mobs".to_owned()
+    } else if let Some((_, settings, (filters::Kind::Alchemy, advanced, _))) = &filter {
         format!(
             "{}Alchemy - potion filters ({}/{})",
             if *advanced { "Advanced " } else { "" },
@@ -4159,6 +4251,7 @@ fn open(
             root_id,
             ActiveView {
                 context: ctx,
+                screen: None,
                 processing_slots: (page == processing::PAGE || choice_page)
                     .then(|| contents.to_vec()),
                 choices: choices
@@ -4222,13 +4315,35 @@ fn open(
         controls: &controls,
         context: &context,
     };
+    let cursor_controls = controls.iter().fold(0, |mask, control| {
+        let tag = control.tag;
+        let bit = 1 << control.slot;
+        if (filter.is_some() && ((GHOST..FILTER_MODE).contains(&tag) || tag == FILTER_TAG_ADD))
+            || pump_state
+                .as_ref()
+                .is_some_and(|(pump, _)| pump.cursor_mask() & bit != 0)
+            || (tank_slot.is_some() && control.slot == 13)
+            || (smelting_state
+                .as_ref()
+                .is_some_and(|(_, state)| state.automatic.is_some())
+                && ((processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20)
+                    .contains(&tag)
+                    || tag == 531))
+        {
+            mask | bit
+        } else {
+            mask
+        }
+    });
+    let screen_slots = backpack_screen_slots(page, &access, &controls, &stacks, cursor_controls);
     let result = if battery_slot.is_some() {
         limits[..ctx.slots].fill(1);
         host.menus
             .open_limited(&player, kind, ctx.menu, &title, managed, &limits, || {
                 Some(stacks)
             })
-    } else if tank_slot.is_some()
+    } else if catcher_page.is_some()
+        || tank_slot.is_some()
         || xp_slot.is_some()
         || pump_slot.is_some()
         || anvil_slot.is_some()
@@ -4281,33 +4396,34 @@ fn open(
             || Some(stacks),
         )
     };
-    if result && filter.is_some() {
-        let ghost_mask = controls
-            .iter()
-            .filter(|c| (GHOST..FILTER_MODE).contains(&c.tag) || c.tag == FILTER_TAG_ADD)
-            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
-        host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
-    }
-    if result && let Some((pump, _)) = &pump_state {
-        host.cursor
-            .accept(&player, kind, ctx.menu, pump.cursor_mask());
-    }
-    if result && tank_slot.is_some() {
-        host.cursor.accept(&player, kind, ctx.menu, 1 << 13);
-    }
-    if result
-        && smelting_state
+    if result {
+        let status = smelting_state
             .as_ref()
-            .is_some_and(|(_, state)| state.automatic.is_some())
-    {
-        let ghost_mask = controls
-            .iter()
-            .filter(|c| {
-                (processing::COOK_INPUT_GHOST..processing::COOK_FUEL_GHOST + 20).contains(&c.tag)
-                    || c.tag == 531
-            })
-            .fold(0u64, |mask, c| mask | (1u64 << c.slot));
-        host.cursor.accept(&player, kind, ctx.menu, ghost_mask);
+            .map(|(_, state)| state.screen_status());
+        let screen = host.screens.show_view(
+            &player,
+            kind,
+            ctx.menu,
+            moddedmc_api::native_screen::Layout {
+                width: 176,
+                height: 225,
+                inventory: [8, 143, 201],
+                slots: &screen_slots,
+            },
+            moddedmc_api::native_screen::State {
+                text: status.as_deref().unwrap_or_default(),
+                progress: battery_state.as_ref().map(|state| {
+                    let capacity = u64::from(battery::capacity(&bag)).max(1);
+                    (u64::from(state.stored) * 100 / capacity).min(100) as u8
+                }),
+                ..Default::default()
+            },
+        );
+        if let Ok(mut active) = ACTIVE.lock()
+            && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)
+        {
+            view.screen = screen;
+        }
     }
     if result && compacted && storage_view && link.is_none() && !bag.pending_compact.is_empty() {
         queue(
@@ -4351,6 +4467,47 @@ fn action(event: Action<'_>) {
         })
         .unwrap_or(false);
     if !valid {
+        return;
+    }
+    if let Some(page) = mob_catcher::menu_page(ctx.page) {
+        let request = if (mob_catcher::RELEASE..mob_catcher::RELEASE + PAGE_SIZE as u64)
+            .contains(&event.tag)
+        {
+            let uuid = ACTIVE.lock().ok().and_then(|views| {
+                let view = views
+                    .get(&ctx.root().0)
+                    .filter(|view| view.context == ctx)?;
+                let mobs = mob_catcher::menu_mobs(view.bag.as_ref()?, page);
+                Some(
+                    mobs.get((event.tag - mob_catcher::RELEASE) as usize)?
+                        .identity(),
+                )
+            });
+            let Some(uuid) = uuid else { return };
+            OpenRequest::ReleaseMob { context: ctx, uuid }
+        } else if let Ok(next) = u8::try_from(event.tag)
+            && (next == UPGRADES
+                || (mob_catcher::menu_page(next).is_some() && next.abs_diff(ctx.page) == 1))
+        {
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(next),
+            }
+        } else {
+            return;
+        };
+        queue(event.world, ctx.owner, request);
+        return;
+    }
+    if ctx.page == UPGRADES && event.tag == u64::from(mob_catcher::MENU) {
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(mob_catcher::MENU),
+            },
+        );
         return;
     }
     if ctx.page == UPGRADES
@@ -5391,7 +5548,7 @@ fn tick_cooking(
         return 0;
     }
     let linked = store.group_view(id, tier);
-    let (context, before_projection, contexts) = {
+    let (context, screen, before_projection, contexts) = {
         let Ok(views) = ACTIVE.lock() else { return 0 };
         let Some(view) = views.get(&id) else { return 0 };
         let ctx = view.context;
@@ -5418,6 +5575,7 @@ fn tick_cooking(
         }
         (
             ctx,
+            view.screen,
             view.projection.clone(),
             views.values().map(|view| view.context).collect::<Vec<_>>(),
         )
@@ -5473,6 +5631,8 @@ fn tick_cooking(
         return 0;
     };
     let native_view = processing::native_cooking_view(&before_view);
+    let status = processing::Smelting::on_page(&snapshot, context.page)
+        .map(|(_, state)| state.screen_status());
     let Some(projection) =
         cooking_view_projection(&before_view, &snapshot, context, &before_projection)
     else {
@@ -5547,6 +5707,21 @@ fn tick_cooking(
     } else {
         persist()
     };
+    if committed && let (Some(text), Some(screen)) = (&status, screen) {
+        host.entities
+            .with_entity_uuid(world, owner.uuid, |_, entity| {
+                if let Some(player) = entity.as_player() {
+                    host.screens.update(
+                        &player,
+                        screen,
+                        moddedmc_api::native_screen::State {
+                            text,
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
+    }
     if committed && !native_projection && projection.is_some() {
         queue(
             world,
@@ -5990,6 +6165,12 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                     OpenRequest::TankCursor { context, cursor } => {
                         return tank::exchange_cursor(world, e, context, &cursor);
                     }
+                    OpenRequest::ReleaseMob { context, uuid } => {
+                        if !mob_catcher::release_from_menu(world, e, context, uuid) {
+                            return false;
+                        }
+                        OpenRequest::From { context, destination: Destination::Page(context.page) }
+                    }
                     request => request,
                 };
                 open(world, e, owner, request, now)
@@ -6349,6 +6530,7 @@ impl Mod for Backpacks {
         player_transactions::require_player_custody()?;
         moddedmc_api::block_output::require()?.require_protection()?;
         player_transactions::require_archive_cell_transfers()?;
+        player_transactions::require_archive_placement_transfers()?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
         content::require()?.require_extension(content::WorldExtension::Dimension)?;
@@ -6360,6 +6542,7 @@ impl Mod for Backpacks {
         content::require()?.require_extension(content::WorldExtension::DimensionMinimumY)?;
         moddedmc_api::stacks::require_inspection()?;
         interaction::require_consumable_finish()?;
+        interaction::require_durable_potion()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
         moddedmc_api::commands::require()?;
@@ -6419,6 +6602,7 @@ impl Mod for Backpacks {
             mobs,
             effects,
             menus,
+            screens: moddedmc_api::native_screen::require()?,
             cursor,
             stacks,
             ground: moddedmc_api::stacks::require_ground_entities()?,
@@ -6498,7 +6682,7 @@ impl Mod for Backpacks {
         let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         let _ = KEY.set(host.saved.register(reg, "backpacks")?);
         placed_transfer::register(reg)?;
-        battery_external::register()?;
+        battery_external::register(reg)?;
         let hooks = player_transactions::require_transfer_hooks()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         hooks.on_pickup(reg, transfers::pickup)?;
@@ -6619,6 +6803,9 @@ impl Mod for Backpacks {
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_item(reg, use_item)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_pre_use_living(reg, mob_catcher::capture_click)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_on_block(reg, |event| {
@@ -8140,6 +8327,7 @@ mod tests {
         };
         let view = ActiveView {
             context: ctx,
+            screen: None,
             selector: Some(store.bags[&1].items.clone()),
             bag: None,
             processing_slots: None,

@@ -15,3 +15,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rand = "0.9"
 fastnbt = "2.6.3"
+toml = "1.2.1"
