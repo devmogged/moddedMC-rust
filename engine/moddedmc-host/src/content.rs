@@ -11120,18 +11120,20 @@ mod tests {
             world.get_block_state_id(&BlockPos::new(8, 65, 8)),
             block.default_state.id
         );
-        let cart = AbstractMinecart::new(
+        let cart = Arc::new(AbstractMinecart::new(
             world.clone(),
             Vector3::new(8.5, 64.1, 8.5),
             MinecartType::Hopper,
-        );
+        ));
         let inventory = cart
             .get_container_inventory()
             .ok_or("missing minecart inventory")?;
-        cart.tick(&cart, &server);
+        super::lock(&world.forced_chunks).insert(Vector2::new(0, 0));
+        assert!(world.spawn_entity(cart.clone()));
+        world.tick(&server);
         assert_eq!(inventory.get_stack(0).item, &Item::GOLD_INGOT);
         assert_eq!(inventory.get_stack(0).item_count, 1);
-        cart.tick(&cart, &server);
+        world.tick(&server);
         assert_eq!(inventory.get_stack(0).item_count, 1);
         assert!((1..inventory.size()).all(|slot| inventory.get_stack(slot).is_empty()));
         assert_eq!(
