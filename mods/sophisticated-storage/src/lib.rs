@@ -26,6 +26,7 @@ mod storage_tool;
 mod tanks;
 mod tape_visual;
 mod tiers;
+mod voiding;
 mod wood;
 
 use std::sync::OnceLock;
@@ -464,11 +465,20 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(before) = event.change.before_slots() else {
         return;
     };
-    let mut compacted = false;
-    for (old, new) in before.zip(event.change.slots()).take(page.item_count()) {
+    let mut changed_by_upgrade = false;
+    for (offset, (old, new)) in before
+        .zip(event.change.slots())
+        .take(page.item_count())
+        .enumerate()
+    {
         if let Some(stack) = new.filter(|stack| Some(*stack) != old) {
-            compacted |=
-                compacting::on_insert(world, container.storage, &mut inventory, stack, true);
+            let index = page.range().start + offset;
+            if voiding::gui(&inventory, container.storage, stack) {
+                changed_by_upgrade |= inventory.clear_slot(index);
+            } else {
+                changed_by_upgrade |=
+                    compacting::on_insert(world, container.storage, &mut inventory, stack, true);
+            }
         }
     }
     if event.commit_external(|| container.commit(world, inventory)) {
@@ -478,7 +488,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             limited_visual::changed(world, view.position);
         }
         compacting::schedule(world, retries);
-        if compacted {
+        if changed_by_upgrade {
             pages::schedule_refresh(world, container.position);
         }
     }
