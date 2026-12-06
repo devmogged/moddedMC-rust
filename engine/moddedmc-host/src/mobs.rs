@@ -2578,17 +2578,40 @@ pub unsafe extern "C" fn mob_sounds(
     death: Str,
     step: Str,
 ) -> i32 {
-    // SAFETY: the staging handle and strings are borrowed for registration.
-    let (staging, kind, ambient, hurt, death, step) = unsafe {
-        (
-            native::staging(reg),
-            kind.str(),
-            ambient.str(),
-            hurt.str(),
-            death.str(),
-            step.str(),
+    let explicit = |key: Str| if key.len == 0 { Str::EMPTY } else { key };
+    // SAFETY: the borrowed staging handle, profile and legacy keys are valid
+    // for the duration of registration.
+    unsafe {
+        mob_sound_profile(
+            reg,
+            kind,
+            &abi::MobSoundProfile {
+                ambient: explicit(ambient),
+                hurt: explicit(hurt),
+                death: explicit(death),
+                step: explicit(step),
+                blocking_hurt: Str {
+                    ptr: std::ptr::null(),
+                    len: 0,
+                },
+                voice_volume: 1.0,
+            },
         )
+    }
+}
+
+pub unsafe extern "C" fn mob_sound_profile(
+    reg: Reg,
+    kind: Str,
+    profile: *const abi::MobSoundProfile,
+) -> i32 {
+    // SAFETY: the caller borrows the profile for synchronous registration.
+    let Some(profile) = (unsafe { profile.as_ref() }) else {
+        return code::INVALID_DEFINITION;
     };
+    if !profile.voice_volume.is_finite() || profile.voice_volume < 0.0 {
+        return code::INVALID_DEFINITION;
+    }
     let valid = |key: &str| {
         key.is_empty()
             || key.split_once(':').is_some_and(|(namespace, path)| {
@@ -2598,9 +2621,33 @@ pub unsafe extern "C" fn mob_sounds(
                     && path.chars().all(|c| crate::ns_char(c) || c == '/')
             })
     };
-    if ![ambient, hurt, death, step].into_iter().all(valid) {
+    let decode = |value: Str| {
+        if value.ptr.is_null() {
+            return (value.len == 0).then_some(None);
+        }
+        // SAFETY: a present profile key is borrowed for registration.
+        let key = unsafe { value.str() };
+        valid(key).then(|| Some(SoundOverride::from_key(key)))
+    };
+    let [
+        Some(ambient),
+        Some(hurt),
+        Some(death),
+        Some(step),
+        Some(blocking_hurt),
+    ] = [
+        profile.ambient,
+        profile.hurt,
+        profile.death,
+        profile.step,
+        profile.blocking_hurt,
+    ]
+    .map(decode)
+    else {
         return code::INVALID_DEFINITION;
-    }
+    };
+    // SAFETY: the staging handle and kind are borrowed for registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
@@ -2608,10 +2655,12 @@ pub unsafe extern "C" fn mob_sounds(
         return code::DUPLICATE_ID;
     }
     mob.sounds = Some(Arc::new(MobSoundOverrides {
-        ambient: SoundOverride::from_key(ambient),
-        hurt: SoundOverride::from_key(hurt),
-        death: SoundOverride::from_key(death),
-        step: SoundOverride::from_key(step),
+        ambient,
+        hurt,
+        death,
+        step,
+        blocking_hurt,
+        voice_volume: profile.voice_volume,
     }));
     code::OK
 }

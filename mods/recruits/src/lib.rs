@@ -46,7 +46,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
     commands::{self, Argument, Branch, Commands, Node},
     content::{self, Block, BlockMaterial, Content, State, WorldExtension},
-    effects::{self, Effects},
+    effects::{self, Effects, MobSoundProfile},
     entities::{self, Entities, EntitiesExtension},
     interaction::{self, Interaction, InteractionExtension},
     mob_ai::{self, MobAi, MobAiExtension},
@@ -263,6 +263,22 @@ impl Mod for Recruits {
                     ],
                 },
             )?;
+            if let Some(effects) = EFFECTS.get()
+                && effects.require_mob_sound_profile().is_ok()
+            {
+                effects.mob_sound_profile(
+                    reg,
+                    profile.id,
+                    &MobSoundProfile {
+                        ambient: Some(""),
+                        hurt: Some("minecraft:entity.villager.hurt"),
+                        death: Some("minecraft:entity.villager.death"),
+                        step: None,
+                        blocking_hurt: Some("minecraft:item.shield.block"),
+                        voice_volume: 0.4,
+                    },
+                )?;
+            }
             interaction.on_use_mob(reg, profile.id, units::used)?;
             ENTITIES
                 .get()

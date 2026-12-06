@@ -2098,6 +2098,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     boat_acceleration,
     mounted_view,
     play_block_break_sound,
+    mob_sound_profile: crate::mobs::mob_sound_profile,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

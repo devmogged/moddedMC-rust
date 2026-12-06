@@ -27,15 +27,11 @@ The source module contains:
   recruit class is retained in `RecruitsType`; legacy source `id` is still
   accepted by the restoration path when supplied as raw NBT.
   Custom client appearance and transient AI flags are not represented.
-  Native carrier audio still needs an engine-level per-event inherit/override
-  choice, voice volume and blocking-state hurt selection: the source uses
-  villager voices (generic voices with non-villager appearance), shield-block
-  hurt sound while blocking, and 0.4 voice volume (AbstractRecruitEntity.java:
-  739–751). The current `EffectsV1.mob_sounds` registration replaces all four
-  channels together and has no volume or contextual selection. Registering it
-  here would also replace terrain-dependent footsteps. Retain native stock
-  sounds until that engine contract exists; explicit action cues remain in
-  the Recruits module.
+  The optional native sound profile uses the source's default villager hurt
+  and death cues at 0.4 volume, and selects the shield block cue when the
+  carrier is blocking (AbstractRecruitEntity.java:739–751). Passive ambient
+  chatter is muted and terrain-dependent footsteps remain native. The
+  non-villager appearance option still needs client presentation.
   The optional `corpse:mob_death` v1 provider receives the recruit's complete
   equipment and reserves, plus valid saved conscript inventory and modern
   carrier equipment as overflow. Empty entries are excluded, and modern

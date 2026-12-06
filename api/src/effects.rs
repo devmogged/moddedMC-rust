@@ -18,6 +18,17 @@ pub struct CustomExplosionOptions {
     pub fire: bool,
 }
 
+/// A native mob sound profile. None inherits the native sound or normal hurt
+/// override. An explicitly empty key mutes the selected sound.
+pub struct MobSoundProfile<'a> {
+    pub ambient: Option<&'a str>,
+    pub hurt: Option<&'a str>,
+    pub death: Option<&'a str>,
+    pub step: Option<&'a str>,
+    pub blocking_hurt: Option<&'a str>,
+    pub voice_volume: f32,
+}
+
 pub type ArrowTickHandler = fn(World<'_>, Entity<'_>, bool);
 pub type ArrowImpactHandler = fn(World<'_>, Entity<'_>, Option<Entity<'_>>) -> bool;
 static ARROW_LIFECYCLE: OnceLock<(ArrowTickHandler, ArrowImpactHandler)> = OnceLock::new();
@@ -1307,6 +1318,49 @@ impl Effects {
                 name: "moddedmc:effects.mob_sounds",
                 version: 1,
             })
+    }
+
+    pub fn require_mob_sound_profile(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, mob_sound_profile))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.mob_sound_profile",
+                version: 1,
+            })
+    }
+
+    pub fn mob_sound_profile(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        sounds: &MobSoundProfile<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, mob_sound_profile))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let key = |value: Option<&str>| {
+            value.map_or(
+                abi::Str {
+                    ptr: std::ptr::null(),
+                    len: 0,
+                },
+                s,
+            )
+        };
+        let profile = abi::MobSoundProfile {
+            ambient: key(sounds.ambient),
+            hurt: key(sounds.hurt),
+            death: key(sounds.death),
+            step: key(sounds.step),
+            blocking_hurt: key(sounds.blocking_hurt),
+            voice_volume: sounds.voice_volume,
+        };
+        // SAFETY: the checked callback borrows the profile and keys for registration.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).mob_sound_profile).read())(reg.reg, s(kind), &profile)
+        })
     }
 
     /// During registration, replace the native carrier's four sounds with namespaced

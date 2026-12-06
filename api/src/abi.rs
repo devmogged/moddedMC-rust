@@ -4082,6 +4082,20 @@ pub struct EffectsV1 {
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
     /// Play the given runtime block state's material break sound at a precise position.
     pub play_block_break_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
+    /// Stage independent sound overrides and a contextual hurt sound.
+    pub mob_sound_profile: unsafe extern "C" fn(Reg, Str, *const MobSoundProfile) -> i32,
+}
+
+/// A null pointer with zero length inherits the carrier or ordinary hurt cue.
+/// A nonnull empty key suppresses that cue. Other keys are sound resource IDs.
+#[repr(C)]
+pub struct MobSoundProfile {
+    pub ambient: Str,
+    pub hurt: Str,
+    pub death: Str,
+    pub step: Str,
+    pub blocking_hurt: Str,
+    pub voice_volume: f32,
 }
 
 #[repr(C)]
@@ -4250,7 +4264,12 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, play_block_break_sound),
         projectile_prefix + 20 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 21 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, mob_sound_profile),
+        projectile_prefix + 21 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 22 * pointer);
+    assert_eq!(size_of::<MobSoundProfile>(), 88);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
