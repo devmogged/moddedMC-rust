@@ -1,0 +1,50 @@
+# Ordinary and trapped material families retain the native chest inventory.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 131 150 132
+cmd fill 128 150 128 138 154 138 minecraft:air
+cmd fill 128 149 128 138 149 138 minecraft:stone
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:cherry_chest 2
+await 5 Replaced a slot on tester with .*Cherry Chest
+bot place 132 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:cherry_chest[type=single,waterlogged=false]
+bot place 133 149 132 up
+await-cmd 8 ^Test passed$ && execute unless block 132 150 132 quark:cherry_chest[type=single] unless block 133 150 132 quark:cherry_chest[type=single]
+cmd item replace block 132 150 132 container.0 with minecraft:iron_ingot 7
+await-cmd 5 block data: 7$ && data get block 132 150 132 Items[0].count
+cmd item replace block 133 150 132 container.0 with minecraft:copper_ingot 11
+await-cmd 5 block data: 11$ && data get block 133 150 132 Items[0].count
+cmd item replace entity tester hotbar.0 with quark:trapped_prismarine_chest
+await 5 Replaced a slot on tester with .*Prismarine Trapped Chest
+bot place 135 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 135 150 132 quark:trapped_prismarine_chest[type=single]
+cmd recipe give tester quark:building/crafting/chests/cherry_chest
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/chests/trapped_prismarine_chest
+await 5 Unlocked 1 recipe
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:cherry_chest unless block 132 150 132 quark:cherry_chest[type=single] if block 135 150 132 quark:trapped_prismarine_chest
+await-cmd 5 block data: 7$ && data get block 132 150 132 Items[0].count
+await-cmd 5 block data: 11$ && data get block 133 150 132 Items[0].count
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 135.5 150 130.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+bot dig start 135 150 132 north
+wait 2
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 135 150 132 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=135.5,y=150.5,z=132.5,distance=..2,nbt={Item:{id:"quark:trapped_prismarine_chest",count:1}}]
+bot quit
+stop

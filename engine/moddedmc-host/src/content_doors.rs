@@ -51,10 +51,11 @@ pub fn has_door_shape(states: &[RegisteredState]) -> bool {
     let visible = first.properties.contains_key("visible");
     let windowed = first.properties.contains_key("windowed");
     let extra = usize::from(visible) + usize::from(windowed);
-    extra > 0
-        && states.len() == Block::IRON_DOOR.states.len() << extra
+    let template = first.physical.id.to_block();
+    (template == &Block::OAK_DOOR || template == &Block::IRON_DOOR && extra > 0)
+        && states.len() == template.states.len() << extra
         && states.iter().all(|state| {
-            state.physical.id.to_block() == &Block::IRON_DOOR
+            state.physical.id.to_block() == template
                 && state.properties.len() == 5 + extra
                 && [("visible", visible), ("windowed", windowed)]
                     .into_iter()
@@ -548,10 +549,13 @@ fn random_pitch() -> f32 {
 }
 
 fn play_sound(world: &World, pos: BlockPos, open: bool, volume: f32, pitch: f32) {
-    let sound = if open {
-        Sound::BlockIronDoorOpen
-    } else {
-        Sound::BlockIronDoorClose
+    let wooden = content::state(world.get_block_state_id(&pos).as_u32())
+        .is_some_and(|entry| entry.physical_state.to_block() == &Block::OAK_DOOR);
+    let sound = match (wooden, open) {
+        (true, true) => Sound::BlockWoodenDoorOpen,
+        (true, false) => Sound::BlockWoodenDoorClose,
+        (false, true) => Sound::BlockIronDoorOpen,
+        (false, false) => Sound::BlockIronDoorClose,
     };
     world.play_sound_fine(
         sound,

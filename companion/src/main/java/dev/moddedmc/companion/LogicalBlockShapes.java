@@ -112,6 +112,13 @@ public final class LogicalBlockShapes {
     }
 
     public static VoxelShape lookup(BlockState carrier, BlockGetter world, BlockPos pos, boolean collision) {
+        Integer state = stateId(world, pos);
+        if (state == null) return null;
+        var shape = Companion.logicalShape(state);
+        return shape == null || shape.carrier != carrier ? null : collision ? shape.collision : shape.outline;
+    }
+
+    static Integer stateId(BlockGetter world, BlockPos pos) {
         var current = level;
         // Movement queries can pass the loaded chunk directly.
         if (current == null || (world != current && !(world instanceof LevelChunk chunk && chunk.getLevel() == current))
@@ -119,10 +126,7 @@ public final class LogicalBlockShapes {
         var states = SECTIONS.get(new Section(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
         if (states == null) return null;
         int index = (pos.getX() & 15) | ((pos.getZ() & 15) << 4) | ((pos.getY() & 15) << 8);
-        var state = states.get(index);
-        if (state == null) return null;
-        var shape = Companion.logicalShape(state);
-        return shape == null || shape.carrier != carrier ? null : collision ? shape.collision : shape.outline;
+        return states.get(index);
     }
 
     static Set<BlockState> largeCollisionCarriers(Map<Integer, Shape> shapes) {
