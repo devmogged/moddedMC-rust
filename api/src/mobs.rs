@@ -319,6 +319,53 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_deferred_death_drops(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.prepare_delayed_items",
+                version: 1,
+            })
+    }
+
+    /// Request native item drops and XP at the end of the death animation.
+    /// Call from the initial death callback before native loot is rolled.
+    pub fn defer_death_drops(
+        self,
+        mob: Entity<'_>,
+        flags: u8,
+        pickup_delay: u8,
+        experience: Option<u16>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, defer_death_drops))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed.
+        unsafe {
+            ((&raw const (*api).defer_death_drops).read())(
+                mob.raw(),
+                flags,
+                pickup_delay,
+                experience.unwrap_or(u16::MAX),
+            )
+        }
+    }
+
+    /// At the final death tick, find the pending items' replaceable publication cell.
+    pub fn prepare_delayed_items(self, mob: Entity<'_>) -> Option<abi::Pos> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, prepare_delayed_items))?;
+        let mut cell = abi::Pos { x: 0, y: 0, z: 0 };
+        // SAFETY: the field is size checked and the mob and cell are borrowed.
+        unsafe { ((&raw const (*api).prepare_delayed_items).read())(mob.raw(), &raw mut cell) }
+            .then_some(cell)
+    }
+
     /// Suppress the registered mob's death loot table. Saved with the mob.
     pub fn suppress(self, mob: Entity<'_>) -> bool {
         // SAFETY: the mob is borrowed for this callback.

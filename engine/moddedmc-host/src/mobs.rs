@@ -1303,6 +1303,8 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     select_default: select_default_loot,
     killer_looting_bonus: register_killer_looting_bonus,
     append_death: append_death_loot,
+    defer_death_drops,
+    prepare_delayed_items,
 };
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
@@ -1329,6 +1331,72 @@ unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
     }
     extra.push(table.to_owned());
     true
+}
+
+unsafe extern "C" fn defer_death_drops(
+    raw: EntityRef,
+    flags: u8,
+    pickup_delay: u8,
+    experience: u16,
+) -> bool {
+    use abi::death_drop_flags as f;
+    // SAFETY: the entity is borrowed for this callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    flags & !f::ALL == 0
+        && base.get_living_entity().is_some_and(|living| {
+            living.defer_death_loot(pumpkin_core::entity::living::DeathDropOptions {
+                no_gravity: flags & f::NO_GRAVITY != 0,
+                glowing: flags & f::GLOWING != 0,
+                unlimited_lifetime: flags & f::UNLIMITED_LIFETIME != 0,
+                pickup_delay,
+                experience_override: (experience != u16::MAX).then_some(experience),
+            })
+        })
+}
+
+unsafe extern "C" fn prepare_delayed_items(raw: EntityRef, out: *mut abi::Pos) -> bool {
+    // SAFETY: the entity and writable output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(living) = base
+        .get_living_entity()
+        .filter(|_| registered_kind(base).is_some())
+    else {
+        return false;
+    };
+    let entity = base.get_entity();
+    let world = entity.world.load();
+    let pos = entity.block_pos.load();
+    let min = world.dimension.min_y;
+    let max = min + world.dimension.height - 2;
+    let mut cell = abi::Pos {
+        x: pos.0.x,
+        y: pos.0.y.clamp(min, max),
+        z: pos.0.z,
+    };
+    while let Some(state) = world.get_block_state_if_loaded(&crate::content::block_pos(cell)) {
+        if state.replaceable() {
+            let position = Vector3::new(
+                f64::from(cell.x) + 0.5,
+                f64::from(cell.y),
+                f64::from(cell.z) + 0.5,
+            );
+            if living.move_delayed_death_items(position) {
+                *out = cell;
+                return true;
+            }
+            return false;
+        }
+        if cell.y == max {
+            break;
+        }
+        cell.y += 1;
+    }
+    false
 }
 
 unsafe extern "C" fn register_killer_looting_bonus(reg: Reg, kind: Str, bonus: u32) -> i32 {

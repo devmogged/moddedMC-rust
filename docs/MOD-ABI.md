@@ -167,7 +167,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
-| `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void` |
+| `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
@@ -192,7 +192,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
-| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death` |
+| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
 | `moddedmc:mob_target_veto` | v1 | `register` |
@@ -1683,6 +1683,20 @@ binder restore and chunk reload paths already have their own state and skip this
 The override is saved with the mob. Equipment drops and experience have their
 own rules.
 
+`MobLoot::defer_death_drops(mob, flags, pickup_delay, experience)` is available
+in the initial native death callback. The host captures the exact table
+loot and equipment with the lethal context and normal drop rules. Native
+eligible XP can use a supplied reward in 0?65534 or the carrier reward.
+The pending batch and animation duration are saved on the dying mob.
+At the final death tick the items spawn stationary, with the requested
+pickup delay, glow, gravity and lifetime flags. XP spawns at the mob's
+position. In that tick's callback, `prepare_delayed_items(mob)` finds the
+first loaded replaceable cell above the death position in the same column.
+It sets the publication point for pending items and returns the cell so
+the mod can prepare the surrounding blocks. The default drop point is the
+mob's final position. Require the appended operations through
+`MobLoot::require_deferred_death_drops`.
+
 The append-only `MobLoot::select_default` operation selects a different native
 entity loot table from the registered mob's namespace while its original
 registered default is active. Call it from the death callback when choosing by
@@ -2099,6 +2113,15 @@ Register `GroundEntities::on_void` to receive a borrowed live item at the
 native void-removal threshold, before the stack-only loss veto. Returning
 true skips removal for that tick. No engine hook is installed without a
 successful registration; the callback may inspect the item or move it.
+
+`GroundEntities::on_tick_below(reg, item, max_y, callback)` runs before
+native item processing for that registered item ID strictly below `max_y`.
+The borrowed handles expose the live world, position and thrower UUID.
+Return true to consume the entire dropped stack after a successful action.
+Returning false continues normal ticking, including void handling. The SDK
+keeps the original table prefix usable and checks the appended callback field
+through `require_tick_below`. The callback and its gameplay side effects
+are synchronous live operations.
 
 `ItemStacksV1Portable` appends `portable_block_entity`. Require it at startup
 with `ItemStacks::require_portable_block_entity`. It attaches full saved

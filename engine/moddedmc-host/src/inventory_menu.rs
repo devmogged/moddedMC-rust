@@ -871,6 +871,7 @@ mod registration_tests {
             item_destroyed: None,
             item_loss: None,
             item_void: None,
+            item_tick_below: None,
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,

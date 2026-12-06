@@ -913,7 +913,11 @@ mod layout {
             offset_of!(GroundEntitiesV1, on_void),
             4 * size_of::<usize>()
         );
-        assert_eq!(size_of::<GroundEntitiesV1>(), 5 * size_of::<usize>());
+        assert_eq!(
+            offset_of!(GroundEntitiesV1, on_tick_below),
+            5 * size_of::<usize>()
+        );
+        assert_eq!(size_of::<GroundEntitiesV1>(), 6 * size_of::<usize>());
         assert_eq!(offset_of!(JournaledGroundTakeV1Archive, base), 0);
         assert_eq!(
             offset_of!(JournaledGroundTakeV1Archive, compare_archive),
@@ -3814,6 +3818,9 @@ pub struct GroundEntitiesV1 {
     pub take_items: unsafe extern "C" fn(EntityRef, Str, u32, bool) -> bool,
     /// Called before native void removal. True vetoes removal for this tick.
     pub on_void: unsafe extern "C" fn(Reg, GroundVoidFn) -> i32,
+    /// Before the native tick of a matching item strictly below the given block Y.
+    /// True consumes the entire item entity.
+    pub on_tick_below: unsafe extern "C" fn(Reg, Str, i32, GroundVoidFn) -> i32,
 }
 
 pub type GroundVoidFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
@@ -6080,6 +6087,17 @@ pub struct MobLootV1 {
     pub killer_looting_bonus: unsafe extern "C" fn(reg: Reg, kind: Str, bonus: u32) -> i32,
     /// Queue an independent native table roll after the base death loot.
     pub append_death: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
+    /// Capture native table loot, equipment drops and XP and hold until the final death tick.
+    pub defer_death_drops: unsafe extern "C" fn(EntityRef, u8, u8, u16) -> bool,
+    /// On the final death tick, reserve a replaceable drop cell in the mob's column.
+    pub prepare_delayed_items: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
+}
+
+pub mod death_drop_flags {
+    pub const NO_GRAVITY: u8 = 1;
+    pub const GLOWING: u8 = 2;
+    pub const UNLIMITED_LIFETIME: u8 = 4;
+    pub const ALL: u8 = NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME;
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -6328,7 +6346,9 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, select_default), 16);
         assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
         assert_eq!(offset_of!(MobLootV1, append_death), 32);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 40);
+        assert_eq!(offset_of!(MobLootV1, defer_death_drops), 40);
+        assert_eq!(offset_of!(MobLootV1, prepare_delayed_items), 48);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 56);
     }
 
     #[test]
