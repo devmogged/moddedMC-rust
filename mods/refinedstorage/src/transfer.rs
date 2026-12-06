@@ -4,6 +4,7 @@
 
 use crate::{
     constructor::Scheduling,
+    fluid_storage::{self, Resource},
     network::{self, Network},
     stack::Stack,
     storage_policy::Redstone,
@@ -236,6 +237,8 @@ pub struct Port {
     pub allowlist: bool,
     pub fuzzy: bool,
     pub filters: Filters,
+    pub fluid_filters: [Option<Resource>; FILTER_SLOTS],
+    pub fluid_edit: bool,
     pub redstone: Redstone,
     pub upgrades: Vec<Stack>,
     pub scheduling: Scheduling,
@@ -275,6 +278,8 @@ impl Port {
             allowlist: exporter,
             fuzzy: false,
             filters: Filters::default(),
+            fluid_filters: Default::default(),
+            fluid_edit: false,
             redstone: Redstone::Ignore,
             upgrades: Vec::new(),
             scheduling: Scheduling::Default,
@@ -329,7 +334,50 @@ impl Port {
         if self.allowlist { found } else { !found }
     }
     pub fn add(&mut self, item: &Stack) -> bool {
-        self.filters.add(item)
+        if self
+            .filters
+            .iter()
+            .flatten()
+            .any(|entry| entry.same_item(item))
+        {
+            return false;
+        }
+        let empty = self
+            .filters
+            .iter()
+            .zip(&self.fluid_filters)
+            .position(|(item, fluid)| item.is_none() && fluid.is_none());
+        empty.is_some_and(|index| self.filters.set(index, Some(item)))
+    }
+    pub fn set_filter(&mut self, index: usize, item: Option<&Stack>) -> bool {
+        let Some(slot) = self.fluid_filters.get_mut(index) else {
+            return false;
+        };
+        if let Some(fluid) = item
+            .filter(|_| self.fluid_edit)
+            .and_then(fluid_storage::from_bucket)
+        {
+            let changed = slot.as_ref() != Some(&fluid);
+            *slot = Some(fluid);
+            return self.filters.set(index, None) || changed;
+        }
+        let removed = slot.take().is_some();
+        self.filters.set(index, item) || removed
+    }
+    pub fn clear_filters(&mut self) -> bool {
+        let fluid = std::mem::take(&mut self.fluid_filters)
+            .iter()
+            .any(Option::is_some);
+        self.filters.clear() || fluid
+    }
+    pub fn allows_fluid(&self, fluid: &Resource) -> bool {
+        self.fluid_filters.iter().flatten().any(|filter| {
+            if self.fuzzy {
+                filter.id == fluid.id
+            } else {
+                filter == fluid
+            }
+        }) == self.allowlist
     }
     pub fn enabled(&self, signal: bool) -> bool {
         self.redstone.active(signal)
@@ -399,15 +447,46 @@ impl Port {
         if !exporter && (scheduling != Scheduling::Default || index != 0) {
             return None;
         }
-        let port = Self {
+        let mut port = Self {
             allowlist: *allow != 0,
             fuzzy: fuzzy_flag(saved)?,
             filters: Filters::decode(items)?,
+            fluid_filters: Default::default(),
+            fluid_edit: match saved.get("fluid_edit") {
+                None | Some(Value::Byte(0)) => false,
+                Some(Value::Byte(1)) => true,
+                _ => return None,
+            },
             redstone: Redstone::from_id(*signal)?,
             upgrades,
             scheduling,
             index,
         };
+        if let Some(value) = saved.get("fluid_filters") {
+            let Value::List(entries) = value else {
+                return None;
+            };
+            if entries.len() != FILTER_SLOTS {
+                return None;
+            }
+            for (index, entry) in entries.iter().enumerate() {
+                let Value::Compound(fields) = entry else {
+                    return None;
+                };
+                if fields.is_empty() {
+                    continue;
+                }
+                if port.filters.0[index].is_some() {
+                    return None;
+                }
+                let record =
+                    fluid_storage::decode_records(&Value::List(vec![entry.clone()]))?.pop()?;
+                if record.amount != fluid_storage::BUCKET {
+                    return None;
+                }
+                port.fluid_filters[index] = Some(record.resource);
+            }
+        }
         let legacy_rate = if port.rate() == 64 {
             64
         } else {
@@ -423,6 +502,25 @@ impl Port {
             return None;
         }
         let filters = self.filters.encode();
+        let fluids = self
+            .fluid_filters
+            .iter()
+            .map(|resource| {
+                if let Some(resource) = resource {
+                    let Value::List(mut records) =
+                        fluid_storage::encode_records(&[fluid_storage::Record {
+                            resource: resource.clone(),
+                            amount: fluid_storage::BUCKET,
+                        }])
+                    else {
+                        return None;
+                    };
+                    records.pop()
+                } else {
+                    Some(Value::Compound(Compound::new()))
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
         root.insert(
             POLICY.into(),
             Value::Compound(Compound::from([
@@ -442,6 +540,8 @@ impl Port {
                     ),
                 ),
                 ("filters".into(), Value::List(filters)),
+                ("fluid_filters".into(), Value::List(fluids)),
+                ("fluid_edit".into(), Value::Byte(i8::from(self.fluid_edit))),
             ])),
         );
         Some(())

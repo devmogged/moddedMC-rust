@@ -19,6 +19,7 @@ mod manager;
 mod matrix;
 mod matrix_menu;
 mod mixed_export;
+mod mixed_fluid_import;
 mod mixed_import;
 mod monitor;
 mod network;
@@ -88,6 +89,7 @@ const PORT_POWER: u64 = 505;
 const PORT_CLEAR: u64 = 506;
 const PORT_FUZZY: u64 = 517;
 const PORT_SCHEDULE: u64 = 519;
+const PORT_RESOURCE: u64 = 523;
 const PATTERN_FUZZY: u64 = 520;
 const CYCLE_RECIPE: u64 = 507;
 const VIEW_TYPE: u64 = 508;
@@ -1474,7 +1476,14 @@ fn show_view(
                 return false;
             };
             for (index, item) in policy.filters.iter().enumerate() {
-                slots[index] = item.as_ref().and_then(|item| item.with_count(1));
+                slots[index] = if let Some(fluid) = &policy.fluid_filters[index] {
+                    let name = format!("Fluid: {}", fluid.id);
+                    let icon = fluid_storage::bucket_item(fluid);
+                    Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))
+                        .and_then(|icon| decorated(&icon, Some(&name), &[], false))
+                } else {
+                    item.as_ref().and_then(|item| item.with_count(1))
+                };
                 controls.push(Control {
                     slot: index as u8,
                     tag: REMOVE_FILTER + index as u64,
@@ -1518,6 +1527,28 @@ fn show_view(
                 controls.push(Control {
                     slot: 47,
                     tag: PORT_SCHEDULE,
+                });
+            } else {
+                slots[48] = Stack::of(if policy.fluid_edit {
+                    "minecraft:water_bucket"
+                } else {
+                    "minecraft:bucket"
+                })
+                .and_then(|icon| {
+                    decorated(
+                        &icon,
+                        Some(if policy.fluid_edit {
+                            "Ghost input: Fluid"
+                        } else {
+                            "Ghost input: Item"
+                        }),
+                        &[],
+                        false,
+                    )
+                });
+                controls.push(Control {
+                    slot: 48,
+                    tag: PORT_RESOURCE,
                 });
             }
             controls.extend([
@@ -4570,15 +4601,20 @@ fn action(ctx: Action<'_>) {
                     })
                 }
                 PORT_CLEAR => transfer::update(ctx.world, session.site, exporter, |port| {
-                    port.filters.clear()
+                    port.clear_filters()
                 }),
+                PORT_RESOURCE if !exporter => {
+                    transfer::update(ctx.world, session.site, false, |port| {
+                        port.fluid_edit = !port.fluid_edit;
+                        true
+                    })
+                }
                 tag if (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&tag) =>
                 {
                     cursor_ghost(&api, &ctx).is_some_and(|held| {
                         transfer::update(ctx.world, session.site, exporter, |port| {
-                            port.filters
-                                .set((tag - REMOVE_FILTER) as usize, held.as_ref())
+                            port.set_filter((tag - REMOVE_FILTER) as usize, held.as_ref())
                         })
                     })
                 }
@@ -6121,15 +6157,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             world,
         };
         if definition.role == Role::Importer {
-            match waiting_tasks(world, net) {
+            let moved = match waiting_tasks(world, net) {
                 None if net.drives.is_empty() && net.storage_blocks.is_empty() => {
-                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                    transfer::route_configured(&mut io, attached, &external, &policy, None) > 0
                 }
-                None => {
-                    if let Some(digital) = storage_policy::targets(api, world, net, true) {
-                        mixed_import::import(api, &mut io, attached, &external, &digital, &policy);
-                    }
-                }
+                None => storage_policy::targets(api, world, net, true).is_some_and(|digital| {
+                    mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
+                        .is_some()
+                }),
                 Some(mut waiting) if external.is_empty() => {
                     if let Some(digital) = storage_policy::targets(api, world, net, true)
                         && let Some((item, amount)) = mixed_import::import(
@@ -6142,6 +6177,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             |task, item, left| task.after_insert(item, left),
                         );
                         waiting.save(world);
+                        true
+                    } else {
+                        false
                     }
                 }
                 Some(mut waiting) => {
@@ -6150,9 +6188,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         api,
                         waiting: &mut waiting,
                     };
-                    let _ = transfer::route_configured(&mut io, attached, &external, &policy, None);
+                    let moved =
+                        transfer::route_configured(&mut io, attached, &external, &policy, None);
                     waiting.save(world);
+                    moved > 0
                 }
+            };
+            if !moved && let Some(targets) = storage_policy::targets(api, world, net, true) {
+                mixed_fluid_import::work(api, world, attached, &targets, &policy);
             }
         } else {
             let index = policy.index;
