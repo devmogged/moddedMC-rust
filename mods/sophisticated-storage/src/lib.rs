@@ -96,6 +96,11 @@ impl Mod for SophisticatedStorage {
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
+    for event in events {
+        if event.reason != content::UNLOADED {
+            shulkers::restore_color(world, event);
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

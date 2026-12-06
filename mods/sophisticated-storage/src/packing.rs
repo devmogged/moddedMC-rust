@@ -66,6 +66,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .filter(|storage| storage.family == Family::Shulker)
         .map(|storage| format!("{}_from_chest", storage.id))
         .collect::<Vec<_>>();
+    let vanilla_conversions = crate::shulkers::COLORS
+        .iter()
+        .map(|color| {
+            format!(
+                "sophisticatedstorage:{color}{}",
+                crate::shulkers::CONVERSION_SUFFIX
+            )
+        })
+        .collect::<Vec<_>>();
     let recipes = STORAGE
         .iter()
         .map(|storage| storage.id)
@@ -78,6 +87,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             )
         })
         .chain(chest_conversions.iter().map(String::as_str))
+        .chain(vanilla_conversions.iter().map(String::as_str))
         .chain([
             "sophisticatedstorage:iron_barrel_from_copper_barrel",
             "sophisticatedstorage:iron_chest_from_copper_chest",
@@ -183,6 +193,12 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if let Some(color) = crate::shulkers::conversion_color(recipe.recipe) {
+        return Some(Finished {
+            result: crate::shulkers::convert_vanilla(recipe, color)?,
+            remainders: Vec::new(),
+        });
+    }
     let mut result: Compound = fastnbt::from_bytes(recipe.result).ok()?;
     let mut source = recipe.grid.iter().find_map(|stack| {
         let stack: Compound = fastnbt::from_bytes(stack).ok()?;
