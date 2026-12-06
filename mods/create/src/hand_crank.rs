@@ -17,7 +17,7 @@ pub(crate) const SPEED: i32 = 32;
 pub(crate) const USE_TICKS: i32 = 10;
 const EXHAUSTION_PER_RPM: f32 = 0.01;
 
-fn variants() -> impl Iterator<Item = (u8, bool, String)> {
+pub(crate) fn variants() -> impl Iterator<Item = (u8, bool, String)> {
     DIRECTIONS
         .into_iter()
         .enumerate()
@@ -30,6 +30,19 @@ fn variants() -> impl Iterator<Item = (u8, bool, String)> {
                 )
             })
         })
+}
+
+pub(crate) fn orientation(face: u8) -> ([i16; 2], [f32; 4]) {
+    let angles = [[180, 0], [0, 0], [90, 0], [90, 180], [90, 270], [90, 90]][usize::from(face)];
+    let orientation = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+        [-HALF, 0.0, 0.0, HALF],
+        [HALF, 0.0, 0.0, HALF],
+        [0.0, 0.0, HALF, HALF],
+        [0.0, 0.0, -HALF, HALF],
+    ][usize::from(face)];
+    (angles, orientation)
 }
 
 pub(crate) fn register(
@@ -49,16 +62,7 @@ pub(crate) fn register(
     let states: Vec<_> = rows
         .iter()
         .map(|(face, wet, properties, shape)| {
-            let [x, y] =
-                [[180, 0], [0, 0], [90, 0], [90, 180], [90, 270], [90, 90]][usize::from(*face)];
-            let orientation = [
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, 0.0, 0.0, 1.0],
-                [-HALF, 0.0, 0.0, HALF],
-                [HALF, 0.0, 0.0, HALF],
-                [0.0, 0.0, HALF, HALF],
-                [0.0, 0.0, -HALF, HALF],
-            ][usize::from(*face)];
+            let ([x, y], orientation) = orientation(*face);
             State {
                 properties,
                 physical: if *wet {
