@@ -22,12 +22,16 @@ expect expect inventory ok slot 36 diamond 1
 cmd setblock 1026 100 1025 minecraft:air
 cmd setblock 1025 101 1025 minecraft:stone
 cmd data merge block 1025 100 1025 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+cmd summon minecraft:pig 1026.46 100 1025.5 {NoAI:1b,NoGravity:1b,Tags:["lid_witness"]}
+await-cmd 5 ^Test passed && execute if entity @e[tag=lid_witness,x=1026.46,y=100,z=1025.5,distance=..0.1]
 wait 0.5
 bot use 1025 100 1025 north
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
 wait 0.5
 expect expect inventory ok slot 0 diamond 7
+await-cmd 5 ^Test passed && execute if entity @e[tag=lid_witness,x=1026.96,y=100,z=1025.5,distance=..0.16]
+cmd kill @e[tag=lid_witness]
 bot inventory-click 0 shift-left
 wait 0.5
 bot expect slot 0 minecraft:air 0

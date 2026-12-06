@@ -136,6 +136,7 @@ impl Mod for Lootr {
         interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
+        entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
         entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         entities.require_extension(EntitiesExtension::SimulatedPlayer)?;
@@ -966,6 +967,7 @@ fn lifecycle_tick(world: World<'_>, _: u64, events: &[content::ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    visual::tick_lids(runtime, world, dimension);
     let now = clock(world);
     let Some(ready) = with_queue(dimension, |q| {
         for event in events {
@@ -1777,7 +1779,8 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Success;
         }
         let title = (chest.title(kind), chest.title_component());
-        let tracked = kind.trapped() || (policy.custom_trapped && chest.reference == 1);
+        let tracked =
+            kind.shulker() || kind.trapped() || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
         };
@@ -1996,6 +1999,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if opened {
         if kind.shulker() {
+            visual::watch_lid(world, pos);
             runtime.api.mobs.award_stat(
                 entity,
                 "minecraft:custom",

@@ -213,6 +213,9 @@ pub(super) fn claim(
         return None;
     };
     if !first && (brush_start || loot.is_none()) {
+        if kind.pot() {
+            visual::wobble(runtime, world, pos, &chest, &shard.archive);
+        }
         return Some(loot.is_some());
     }
     let mut drops = if kind.pot() {
@@ -303,7 +306,9 @@ pub(super) fn claim(
     if !committed {
         return None;
     }
-    if !brush_start {
+    if kind.pot() {
+        visual::wobble(runtime, world, pos, &chest, &shard.archive);
+    } else if !brush_start {
         visual::publish(runtime, world, pos, &chest, Some(&shard.archive));
     }
     if let Some(award) = award {
@@ -344,6 +349,28 @@ fn drop_origin(pos: Pos, source: ClaimSource) -> [f64; 3] {
         }
     }
     origin
+}
+
+pub(super) fn sherd_visuals(nbt: &[u8]) -> [String; 4] {
+    let stacks = decorations(nbt).unwrap_or_default();
+    std::array::from_fn(|side| {
+        stacks
+            .get(side)
+            .and_then(|bytes| {
+                let stack = fastnbt::from_bytes::<HashMap<String, Value>>(bytes).ok()?;
+                let Value::String(id) = stack.get("id")? else {
+                    return None;
+                };
+                (id.len() <= 128
+                    && id.bytes().all(|byte| {
+                        byte.is_ascii_lowercase()
+                            || byte.is_ascii_digit()
+                            || b":_-./".contains(&byte)
+                    }))
+                .then(|| id.clone())
+            })
+            .unwrap_or_else(|| "minecraft:brick".into())
+    })
 }
 
 fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {

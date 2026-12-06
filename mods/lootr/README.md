@@ -707,11 +707,10 @@ the inventory.
 
 `lootr:shulker_box` supports six placement directions, an independent
 27-slot inventory, half-block lid clearance, first-open criteria, the vanilla
-open statistic and the released name-only vanilla shulker drop. The static
-model uses vanilla textures. The generic chest menu and closed collision
-shape do not reproduce the animated shulker lid or entity pushing; native
-conversion still depends on the host candidate provider. Runtime verification
-is pending.
+open statistic and the released name-only vanilla shulker drop. The companion renders the vanilla animated lid. The server pushes entities
+along the opening lid's swept volume over ten ticks. The generic chest menu
+and closed collision shape remain in use. Native conversion depends on the
+host candidate provider. Runtime verification is pending.
 
 ### Explicit loot container creation
 
@@ -741,9 +740,8 @@ table prefixes.
   publish again; pot claims cannot refresh or decay. Player-owned projectile
   impacts can claim a pot from beyond direct interaction range. The claim
   reads the release's `LootrDecorations` stacks or the converted vanilla
-  `sherds`, preserving stack components. The static stock-client
-  model does not reproduce decoration patterns, per-viewer collision,
-  wobble or break effects.
+  `sherds`, preserving stack components. The companion renders the four decoration patterns and pot wobble with
+  vanilla geometry. Per-viewer collision and break effects remain open.
   The new path has unit coverage; server and client verification is pending.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
@@ -829,10 +827,11 @@ table prefixes.
    and refresh/decay particles from viewer-scoped snapshots. Verify that
    one viewer's claim or brush preview does not appear for another viewer.
    Check the named statistic screen, brush stage and revealed item from
-   both arms, and local notification controls in a Java client. Decorated
-   pot patterns and wobble, the extended shulker lid and pushing, and
-   release-style container skins remain open. The release's original
-   assets are reserved by their authors.
+   both arms, and local notification controls in a Java client. Check each
+   pot decoration face and wobble, and the shulker's lid, sounds and
+   pushing. The port uses vanilla geometry and textures with distinct
+   claim particles. Release-style skins are open, and the authors reserve
+   the original art.
 
 #### Client settings
 

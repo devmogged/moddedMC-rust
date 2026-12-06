@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
@@ -79,7 +80,7 @@ public final class BlockEntityPresentation {
                              List<Entity> displays) {}
 
     record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
-    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge, List<Resident> residents, SignStyle sign, Marker marker, Brush brush) {}
+    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge, List<Resident> residents, SignStyle sign, Marker marker, Brush brush, JsonObject nativeData) {}
     private record View(State state, List<Entity> displays) {}
 
     public record SignStyle(Identifier sprite, Identifier editor, float textBrightness) {}
@@ -122,6 +123,11 @@ public final class BlockEntityPresentation {
                 }
                 return;
             }
+            if (loaded && state.nativeData() != null) {
+                NativeContainerPresentation.update(level, pos, state.kind(), state.nativeData());
+            } else if (loaded) {
+                NativeContainerPresentation.update(level, pos, state.kind(), null);
+            }
             if (loaded && state.marker() != null) MARKERS.put(pos, state.marker());
             else MARKERS.remove(pos);
             var before = sign == null || !loaded ? SIGNS.remove(state.pos()) : SIGNS.put(state.pos(), sign);
@@ -160,6 +166,7 @@ public final class BlockEntityPresentation {
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world != level) return;
             SIGNS.keySet().removeIf(pos -> pos.getX() >> 4 == chunk.getPos().x() && pos.getZ() >> 4 == chunk.getPos().z());
+            NativeContainerPresentation.unload(chunk.getPos().x(), chunk.getPos().z());
             MARKERS.keySet().removeIf(pos -> inChunk(pos, chunk.getPos().x(), chunk.getPos().z()));
             BRUSHING.entrySet().removeIf(entry -> {
                 if (!inChunk(entry.getKey(), chunk.getPos().x(), chunk.getPos().z())) return false;
@@ -200,6 +207,7 @@ public final class BlockEntityPresentation {
         DISPLAYS.values().forEach(view -> view.displays().forEach(Entity::discard));
         DISPLAYS.clear();
         SIGNS.clear();
+        NativeContainerPresentation.clear();
         MARKERS.clear();
         BRUSHING.values().forEach(view -> view.displays().forEach(Entity::discard));
         BRUSHING.clear();
@@ -414,7 +422,7 @@ public final class BlockEntityPresentation {
             var kind = identifier(data.get("kind"));
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
-            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null, null, null);
+            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null, null, null, null);
             var fields = snapshot.getAsJsonObject();
             if (data.has("transient") && bool(data.get("transient"))) {
                 if (!kind.getNamespace().equals("lootr")
@@ -427,7 +435,7 @@ public final class BlockEntityPresentation {
                 if (face < 0 || face > 5) return null;
                 String item = hits == 0 ? "" : fields.get("brush_item").getAsString();
                 return new State(pos, kind, null, null, List.of(), null, null,
-                        new Brush(hits, Direction.from3DDataValue(face), item));
+                        new Brush(hits, Direction.from3DDataValue(face), item), null);
             }
             Marker marker = null;
             if (fields.has("claim_marker")) {
@@ -467,7 +475,7 @@ public final class BlockEntityPresentation {
                 }
             }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
-                    age, List.copyOf(residents), sign, marker, null);
+                    age, List.copyOf(residents), sign, marker, null, fields.has("facing") ? fields : null);
         } catch (RuntimeException ignored) {
             return null;
         }

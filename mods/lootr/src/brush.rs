@@ -263,7 +263,10 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
                 return Some(());
             }
             if runtime.api.presentation.is_some() {
-                state.reveal = reveal(runtime, world, ctx.position, player);
+                state.reveal = POLICY
+                    .get()
+                    .and_then(|config| inventory_owner(runtime.api.mobs, actor, config.team_loot))
+                    .and_then(|owner| reveal(runtime, world, ctx.position, owner));
             }
         }
         let ready = state.advance(now, ctx.face);

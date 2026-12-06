@@ -582,6 +582,16 @@ fn placed(args: Placement<'_>) -> Option<u32> {
 
 /// Closed shulker lid needs half a block of clearance along its facing.
 /// Native entity pushing and animated collision shapes are not exposed.
+pub(crate) fn appearance(content: Content, state: u32) -> Option<(Variant, u8)> {
+    let entry = mapping(content)?
+        .iter()
+        .find(|entry| entry.custom == state)?;
+    let face = ["down", "up", "north", "south", "west", "east"]
+        .iter()
+        .position(|&face| face == entry.face)?;
+    Some((entry.variant, face as u8))
+}
+
 pub(crate) fn shulker_lid_clear(
     content: Content,
     world: moddedmc_api::content::World<'_>,
