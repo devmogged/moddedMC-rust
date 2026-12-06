@@ -14,7 +14,7 @@ use crate::{
     limited::Direction,
     magnets, open_view,
     pages::{Page, control_stack},
-    stack_upgrades, tanks, voiding,
+    stack_upgrades, tanks, voiding, xp_pump,
 };
 
 const MENU_FLAG: u64 = 1 << 63;
@@ -44,6 +44,7 @@ enum Kind {
     Void,
     Magnet,
     Pickup,
+    XpPump,
 }
 
 impl Kind {
@@ -55,6 +56,7 @@ impl Kind {
             3 => Some(Self::Void),
             4 => Some(Self::Magnet),
             5 => Some(Self::Pickup),
+            6 => Some(Self::XpPump),
             _ => None,
         }
     }
@@ -209,7 +211,14 @@ impl Backing {
 fn capacity(stack: Option<&Compound>) -> Option<usize> {
     hopper(stack)
         .map(hopper_upgrades::Hopper::filter_slots)
-        .or_else(|| filters::slot_count(filters::item_id(stack?)?))
+        .or_else(|| {
+            let id = filters::item_id(stack?)?;
+            if id == xp_pump::ID {
+                Some(0)
+            } else {
+                filters::slot_count(id)
+            }
+        })
 }
 
 fn hopper(stack: Option<&Compound>) -> Option<hopper_upgrades::Hopper> {
@@ -229,6 +238,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if voiding::label(id).is_some() => Kind::Void,
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
         Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
+        Some(xp_pump::ID) => Kind::XpPump,
         _ => Kind::Filter,
     }
 }
@@ -282,6 +292,7 @@ fn open(
                 .or_else(|| voiding::label(id))
                 .or_else(|| magnets::label(id))
                 .or_else(|| magnets::pickup_label(id))
+                .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
         })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
         .unwrap_or(if count > 9 {
@@ -374,6 +385,12 @@ fn render(
     {
         button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
         button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
+    }
+    if editor.kind == Kind::XpPump {
+        for (slot, item, title) in xp_pump::controls(settings) {
+            button(slot, item, &title)?;
+        }
+        return Some(stacks);
     }
     if let Some(hopper) = hopper(Some(upgrade)) {
         hopper_menu::render(
@@ -625,7 +642,7 @@ pub(crate) fn action(
             open(world, player, editor, &upgrades);
             return Some(());
         }
-        NEXT_TAG_PAGE if editor.kind != Kind::Hopper => {
+        NEXT_TAG_PAGE if !matches!(editor.kind, Kind::Hopper | Kind::XpPump) => {
             let settings = filters::settings(upgrades[usize::from(editor.upgrade)].as_ref()?)?;
             let pages = candidate_tags(settings).len().div_ceil(TAGS_PER_PAGE);
             if pages > 1 {
@@ -640,7 +657,12 @@ pub(crate) fn action(
     let count = capacity(Some(upgrade))?;
     let hopper = hopper(Some(upgrade));
     let settings = filters::settings_mut(upgrade)?;
-    if let Some(hopper) = hopper {
+    if editor.kind == Kind::XpPump {
+        if xp_pump::manual(world, position, player, settings, slot).is_some() {
+            return Some(());
+        }
+        xp_pump::change(settings, slot)?;
+    } else if let Some(hopper) = hopper {
         hopper_menu::change(
             settings,
             hopper,

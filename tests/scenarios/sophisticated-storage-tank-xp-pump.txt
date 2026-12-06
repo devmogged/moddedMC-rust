@@ -1,0 +1,39 @@
+# Install an XP Pump, store excess XP, then withdraw it after restarting.
+mods target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:xp_pump_upgrade
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:xp_pump_upgrade"}]
+cmd experience set tester 11 levels
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:540}}
+await-cmd 10 tester has 10 experience levels && experience query tester levels
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"sophisticatedcore:xp_still",amount:540}}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd experience set tester 0 levels
+bot use 1025 100 1025 north
+wait 0.5
+bot expect slot 8 minecraft:emerald 1
+bot inventory-click 8 left
+await-cmd 10 ^Test passed$ && execute unless data block 1025 100 1025 tankFluid
+await-cmd 10 tester has 3 experience levels && experience query tester levels
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
