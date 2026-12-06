@@ -35,6 +35,8 @@ parent environment after spawn. Do not print it. A launcher exit before readines
 is BLOCKED with captured logs. Default startup deadline 180 seconds, configurable
 by the harness for cold downloads. B owns the slot even for reference runs;
 manual driving must acquire the same slot or coordinate before launching.
+With `MMC_CLIENT_WAIT=block` the harness waits for the slot instead of reporting
+BLOCKED; start such runs in the background and keep working while they queue.
 Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
 PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
