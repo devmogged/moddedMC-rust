@@ -1487,7 +1487,9 @@ unsafe fn outline_impl(
             .flatten();
         let fluid_hit = match fluids {
             OutlineFluids::None => None,
-            OutlineFluids::Source => crate::fluid_world::clip_source(world, pos, state.id, from, to),
+            OutlineFluids::Source => {
+                crate::fluid_world::clip_source(world, pos, state.id, from, to)
+            }
             OutlineFluids::Any => crate::fluid_world::outline_hit(world, pos, state.id, from, to),
         };
         if let Some(fluid_hit) = fluid_hit

@@ -940,10 +940,10 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
         assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
         assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
-        assert_eq!(offset_of!(ContentV1, on_content_block_loot), 184);
-        assert_eq!(offset_of!(ContentV1, set_potted_plant), 192);
-        assert_eq!(offset_of!(ContentV1, set_state_map_color), 200);
-        assert_eq!(offset_of!(ContentV1, set_axe_stripped), 208);
+        assert_eq!(offset_of!(ContentV1, set_potted_plant), 184);
+        assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
+        assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
+        assert_eq!(offset_of!(ContentV1, on_content_block_loot), 208);
         assert_eq!(size_of::<ContentV1>(), 216);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
@@ -955,8 +955,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_falling_with_entity), 64);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 72);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_falling_with_entity), 72);
         assert_eq!(size_of::<BlockPhysicsV1>(), 72);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
@@ -1898,14 +1898,14 @@ pub struct ContentV1 {
     pub on_clone_item: unsafe extern "C" fn(reg: Reg, callback: ContentCloneItem) -> i32,
     /// Suppress the implicit block entity for a staged block.
     pub set_block_entityless: unsafe extern "C" fn(reg: Reg, block: Str) -> i32,
-    /// Replace a rolled stack for a block owned by this mod with zero or more saved stacks.
-    pub on_content_block_loot: unsafe extern "C" fn(Reg, ContentBlockLootFn) -> i32,
     /// Bind an itemless custom flower pot to the plant held by the player.
     pub set_potted_plant: unsafe extern "C" fn(reg: Reg, block: Str, plant: Str) -> i32,
     /// Override the map color of one staged block state.
     pub set_state_map_color: unsafe extern "C" fn(reg: Reg, state: Str, color: Str) -> i32,
     /// Bind a native axe stripping target to a staged block.
     pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
+    /// Replace a rolled stack for a block owned by this mod with zero or more saved stacks.
+    pub on_content_block_loot: unsafe extern "C" fn(Reg, ContentBlockLootFn) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -6026,9 +6026,9 @@ pub struct BlockPhysicsV1 {
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Observe native step events on a staged block. Passes the entity's careful-step state.
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
-    /// Enable journaled falling for a staged block with a content block entity.
     /// Set the inclusive native mining experience range for a staged block.
     pub set_mining_experience: unsafe extern "C" fn(Reg, Str, u16, u16) -> i32,
+    /// Enable journaled falling for a staged block with a content block entity.
     pub set_falling_with_entity: unsafe extern "C" fn(Reg, Str, bool, FallingLandingFn) -> i32,
 }
 
