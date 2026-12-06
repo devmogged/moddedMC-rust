@@ -7,6 +7,7 @@ cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1024.5 105 1023.5
 cmd forceload add 1024 1024
+await-cmd 15 ^Test passed && execute if loaded 1029 104 1025
 cmd fill 1024 104 1024 1036 104 1032 minecraft:stone
 await-cmd 15 Test passed && execute if block 1029 104 1025 minecraft:stone
 cmd tick freeze
@@ -16,14 +17,14 @@ cmd alexsmobs emu 1029 105 1030
 await 10 Emu spawned:
 cmd data merge entity @e[type=minecraft:chicken,x=1029.5,y=105,z=1025.5,distance=..1,limit=1] {Age:0,NoAI:1b,Tags:["emu_dodge_probe"]}
 cmd data merge entity @e[type=minecraft:chicken,x=1029.5,y=105,z=1030.5,distance=..1,limit=1] {Age:0,NoAI:1b,Tags:["emu_dodge_owned_probe"]}
-cmd summon minecraft:arrow 1027.5 105.4 1025.5 {Motion:[3.0d,0.0d,0.0d],NoGravity:1b,damage:2.0d,Tags:["ownerless_emu_arrow"]}
+cmd summon minecraft:arrow 1027.5 105.4 1025.5 {Motion:[3.0d,0.0d,0.0d],NoGravity:1b,damage:2.0d,PierceLevel:3b,Tags:["ownerless_emu_arrow"]}
 cmd tick step 1
 wait 0.5
 await-cmd 10 following entity data: [0-9]+L$ && data get entity @e[tag=emu_dodge_probe,limit=1] data."alexsmobs:emu_dodge".Start
+await-cmd 5 following entity data: 0b?$ && data get entity @e[tag=ownerless_emu_arrow,limit=1] PierceLevel
 await-cmd 10 Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/emu_dodge=false}]
 
-cmd summon minecraft:arrow 1027.5 105.4 1030.5 {Motion:[3.0d,0.0d,0.0d],NoGravity:1b,damage:2.0d,Tags:["player_emu_arrow"]}
-cmd data modify entity @e[tag=player_emu_arrow,limit=1] Owner set from entity tester UUID
+cmd summon minecraft:arrow 1027.5 105.4 1030.5 {Motion:[3.0d,0.0d,0.0d],NoGravity:1b,damage:2.0d,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["player_emu_arrow"]}
 await-cmd 10 following entity data: \[I; && data get entity @e[tag=player_emu_arrow,limit=1] Owner
 cmd tick step 1
 wait 0.5

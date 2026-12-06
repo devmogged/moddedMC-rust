@@ -53,6 +53,7 @@ pub fn read_bounded_byte_array<'a>(
 pub enum Target {
     Player(Uuid),
     PlayerExperience(Uuid),
+    PlayerInventoryExperience(Uuid),
     PlayerArrival(Uuid),
     Block {
         dimension: String,
@@ -95,8 +96,14 @@ impl Target {
                 a == b
             }
             (
-                Self::Player(a) | Self::PlayerExperience(a) | Self::PlayerArrival(a),
-                Self::Player(b) | Self::PlayerExperience(b) | Self::PlayerArrival(b),
+                Self::Player(a)
+                | Self::PlayerExperience(a)
+                | Self::PlayerInventoryExperience(a)
+                | Self::PlayerArrival(a),
+                Self::Player(b)
+                | Self::PlayerExperience(b)
+                | Self::PlayerInventoryExperience(b)
+                | Self::PlayerArrival(b),
             ) => a == b,
             _ => self == other,
         }
@@ -107,6 +114,7 @@ impl Target {
         match self {
             Self::Player(id)
             | Self::PlayerExperience(id)
+            | Self::PlayerInventoryExperience(id)
             | Self::PlayerArrival(id)
             | Self::Entity(id)
             | Self::Publication(id) => {
@@ -115,6 +123,7 @@ impl Target {
                     match self {
                         Self::Player(_) => "player",
                         Self::PlayerExperience(_) => "player_experience",
+                        Self::PlayerInventoryExperience(_) => "player_inventory_experience",
                         Self::PlayerArrival(_) => "player_arrival",
                         Self::Publication(_) => "publication",
                         _ => "entity",
@@ -157,6 +166,9 @@ impl Target {
             "player" if tag.child_tags.len() == 2 => Self::Player(tag.get_uuid("id")?),
             "player_experience" if tag.child_tags.len() == 2 => {
                 Self::PlayerExperience(tag.get_uuid("id")?)
+            }
+            "player_inventory_experience" if tag.child_tags.len() == 2 => {
+                Self::PlayerInventoryExperience(tag.get_uuid("id")?)
             }
             "player_arrival" if tag.child_tags.len() == 2 => {
                 Self::PlayerArrival(tag.get_uuid("id")?)

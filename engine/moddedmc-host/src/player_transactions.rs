@@ -595,6 +595,7 @@ fn commit_archive_items(
     source: Option<ItemDebit<'_>>,
     cell: Option<ArchiveCell>,
     publications: Vec<TransferEdit>,
+    experience: Option<(i32, i32)>,
 ) -> Option<ArchiveCommit> {
     let server = world.server.upgrade()?;
     let root = &world.level.level_folder.root_folder;
@@ -700,6 +701,19 @@ fn commit_archive_items(
         return None;
     }
     let mut transfer = archive_player_transfer(key, expected, replacement, id, before, after);
+    if let Some((before_balance, after_balance)) = experience {
+        use menu_checkpoint::transfer::player::combine_inventory_experience;
+        let inventory = &mut transfer.edits[1];
+        inventory.target = Target::PlayerInventoryExperience(id);
+        inventory.before = Some(combine_inventory_experience(
+            inventory.before.take()?,
+            before_balance,
+        ));
+        inventory.after = Some(combine_inventory_experience(
+            inventory.after.take()?,
+            after_balance,
+        ));
+    }
     transfer.edits.extend(publications);
     let path = saved_data::world_save_path(world);
     let publish = || {
@@ -1133,7 +1147,7 @@ fn compare_archive_with_hand(
                 {
                     return None;
                 }
-                let settle = |additional| {
+                let settle = |experience| {
                     commit_archive_items(
                         world,
                         player,
@@ -1149,7 +1163,8 @@ fn compare_archive_with_hand(
                         cursor,
                         source,
                         cell,
-                        additional,
+                        Vec::new(),
+                        experience,
                     )
                 };
                 let (commit, experience) = if let ArchiveHandMode::LevelCost(levels) = hand_mode
@@ -1157,20 +1172,16 @@ fn compare_archive_with_hand(
                 {
                     let (before, after) = level_cost(player, save, levels)?;
                     if before == after {
-                        (settle(Vec::new())?, None)
+                        (settle(None)?, None)
                     } else {
                         let (commit, notification) =
                             player.try_checkpoint_experience(before, after, || {
-                                settle(vec![TransferEdit {
-                                    target: Target::PlayerExperience(player.gameprofile.id),
-                                    before: Some(before.to_le_bytes().to_vec()),
-                                    after: Some(after.to_le_bytes().to_vec()),
-                                }])
+                                settle(Some((before, after)))
                             })?;
                         (commit, Some(notification))
                     }
                 } else {
-                    (settle(Vec::new())?, None)
+                    (settle(None)?, None)
                 };
                 // The journal decision is durable and the live inventory has
                 // been published. Suppress the outer staged hand writeback.
@@ -2985,6 +2996,7 @@ unsafe fn durable_give_archive(
                     None,
                     None,
                     publications,
+                    None,
                 )?;
                 Some(edits)
             });

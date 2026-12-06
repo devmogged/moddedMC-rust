@@ -87,6 +87,35 @@ fn write_arrival(id: uuid::Uuid, nbt: &mut NbtCompound, bytes_: &[u8]) -> Option
     (arrival_image(id, nbt)?.as_slice() == bytes_).then_some(())
 }
 
+pub fn combine_inventory_experience(mut inventory: Vec<u8>, experience: i32) -> Vec<u8> {
+    inventory.extend_from_slice(&experience.to_le_bytes());
+    inventory
+}
+
+fn inventory_image(id: uuid::Uuid, nbt: &NbtCompound, include_experience: bool) -> Option<Vec<u8>> {
+    let mut inventory = Image::from_nbt(id, nbt)?.encode()?;
+    if include_experience {
+        inventory.extend_from_slice(&experience_image(nbt)?);
+    }
+    Some(inventory)
+}
+
+fn read_inventory_image(
+    id: uuid::Uuid,
+    bytes: &[u8],
+    include_experience: bool,
+) -> Option<(Image, Option<i32>)> {
+    if include_experience {
+        let (inventory, experience) = bytes.split_last_chunk::<4>()?;
+        Some((
+            Image::decode(id, inventory)?,
+            Some(i32::from_le_bytes(*experience)),
+        ))
+    } else {
+        Some((Image::decode(id, bytes)?, None))
+    }
+}
+
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
 
 impl Storage for PlayerStorage<'_> {
@@ -107,17 +136,15 @@ impl Storage for PlayerStorage<'_> {
                 .map(|nbt| experience_image(&nbt).ok_or(ReplayError::Stale))
                 .transpose();
         }
-        let Target::Player(id) = target else {
-            return Err(ReplayError::Unavailable);
+        let (id, include_experience) = match target {
+            Target::Player(id) => (id, false),
+            Target::PlayerInventoryExperience(id) => (id, true),
+            _ => return Err(ReplayError::Unavailable),
         };
         self.0
             .load_persisted_data(id)
             .map_err(|_| ReplayError::Unavailable)?
-            .map(|nbt| {
-                Image::from_nbt(*id, &nbt)
-                    .and_then(|image| image.encode())
-                    .ok_or(ReplayError::Stale)
-            })
+            .map(|nbt| inventory_image(*id, &nbt, include_experience).ok_or(ReplayError::Stale))
             .transpose()
     }
 
@@ -167,18 +194,20 @@ impl Storage for PlayerStorage<'_> {
             }
             return Ok(());
         }
-        let Target::Player(id) = &edit.target else {
-            return Err(ReplayError::Unavailable);
+        let (id, include_experience) = match &edit.target {
+            Target::Player(id) => (id, false),
+            Target::PlayerInventoryExperience(id) => (id, true),
+            _ => return Err(ReplayError::Unavailable),
         };
-        let before = edit
+        let (before, _) = edit
             .before
             .as_deref()
-            .and_then(|bytes| Image::decode(*id, bytes))
+            .and_then(|bytes| read_inventory_image(*id, bytes, include_experience))
             .ok_or(ReplayError::Stale)?;
-        let after = edit
+        let (after, experience) = edit
             .after
             .as_deref()
-            .and_then(|bytes| Image::decode(*id, bytes))
+            .and_then(|bytes| read_inventory_image(*id, bytes, include_experience))
             .ok_or(ReplayError::Stale)?;
         if before.revision.checked_add(1) != Some(after.revision) {
             return Err(ReplayError::Stale);
@@ -188,15 +217,18 @@ impl Storage for PlayerStorage<'_> {
             .load_persisted_data(id)
             .map_err(|_| ReplayError::Unavailable)?
             .ok_or(ReplayError::Stale)?;
-        if Image::from_nbt(*id, &nbt).and_then(|image| image.encode()) != edit.before {
+        if inventory_image(*id, &nbt, include_experience) != edit.before {
             return Err(ReplayError::Stale);
         }
         after.write_nbt(&mut nbt).ok_or(ReplayError::Stale)?;
+        if let Some(experience) = experience {
+            write_experience(&mut nbt, experience).ok_or(ReplayError::Stale)?;
+        }
         let saved = self
             .0
             .save_menu_snapshot(id, None, nbt)
             .map_err(|_| ReplayError::Unavailable)?;
-        if Image::from_nbt(*id, &saved).and_then(|image| image.encode()) != edit.after {
+        if inventory_image(*id, &saved, include_experience) != edit.after {
             return Err(ReplayError::Unavailable);
         }
         Ok(())
@@ -250,6 +282,35 @@ mod tests {
         assert_eq!(saved.get_string("Dimension"), Some("minecraft:the_nether"));
         assert_eq!(saved.get_int("XpTotal"), Some(30));
         assert_eq!(saved.get_int("Unrelated"), Some(42));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn inventory_and_experience_share_one_player_snapshot() {
+        let root = std::env::temp_dir().join(format!("mmc-player-inventory-xp-{}", Uuid::new_v4()));
+        let player = Uuid::new_v4();
+        let storage = ServerPlayerData::new(
+            root.join("players").join("data"),
+            Duration::from_secs(60),
+            true,
+        );
+        let (journal, mut nbt) = fixture_journal(player, "fixture:inventory_xp", b"new");
+        nbt.put_int("PortalCooldown", 12);
+        write_experience(&mut nbt, 42).unwrap();
+        storage.save_menu_snapshot(&player, None, nbt).unwrap();
+        let edit = Edit {
+            target: Target::PlayerInventoryExperience(player),
+            before: Some(combine_inventory_experience(journal.pending.before, 42)),
+            after: Some(combine_inventory_experience(journal.pending.after, 0)),
+        };
+        let mut adapter = PlayerStorage(&storage);
+        assert_eq!(adapter.read(&edit.target).unwrap(), edit.before);
+        adapter.apply(&edit).unwrap();
+        assert_eq!(adapter.read(&edit.target).unwrap(), edit.after);
+        assert_eq!(adapter.apply(&edit), Err(ReplayError::Stale));
+        let saved = storage.load_persisted_data(&player).unwrap().unwrap();
+        assert_eq!(saved.get_int("XpTotal"), Some(0));
+        assert_eq!(saved.get_int("PortalCooldown"), Some(12));
         std::fs::remove_dir_all(root).unwrap();
     }
 
