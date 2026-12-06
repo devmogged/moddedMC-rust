@@ -83,7 +83,28 @@ final class CustomParticles {
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
-                           Burst burst, boolean alignMotion) {}
+                           Burst burst, Trail trail, boolean alignMotion) {}
+
+    private static boolean unit(double value) {
+        return value >= 0 && value <= 1;
+    }
+
+    record Trail(float ticksPerFrame, Vec3 color, float alpha, float friction) {
+        boolean valid() {
+            return Float.isFinite(ticksPerFrame) && ticksPerFrame > 0
+                    && color != null && unit(color.x) && unit(color.y) && unit(color.z)
+                    && unit(alpha) && unit(friction);
+        }
+
+        int frameAt(float time, int frames) {
+            return Math.min(frames - 1, (int) (time / ticksPerFrame));
+        }
+
+        float alphaAt(float progress, float fadeOut) {
+            float fade = Math.clamp((1 - progress) / fadeOut, 0, 1);
+            return alpha * fade * fade * (3 - 2 * fade);
+        }
+    }
 
     record Burst(int lifetimeVariation, Vec3 color, float alpha, float shrink, float friction,
                  double minSpeed, double maxSpeed, double minRise, double maxRise) {
@@ -93,10 +114,6 @@ final class CustomParticles {
                     && unit(alpha) && unit(shrink) && unit(friction)
                     && minSpeed >= 0 && maxSpeed >= minSpeed && maxSpeed <= 4
                     && unit(minRise) && unit(maxRise) && maxRise >= minRise;
-        }
-
-        private static boolean unit(double value) {
-            return value >= 0 && value <= 1;
         }
 
         Vec3 velocity(double turn, double elevation, double pace) {
@@ -191,6 +208,15 @@ final class CustomParticles {
                     motion.get("max_rise").getAsDouble());
             if (!burst.valid(lifetime) || smoke != null || flat || radialQuads != 0 || endSize < startSize) return null;
         }
+        Trail trail = null;
+        if (entry.has("trail")) {
+            var motion = entry.getAsJsonObject("trail");
+            trail = new Trail(motion.get("ticks_per_frame").getAsFloat(), vector(motion.get("color")),
+                    motion.get("alpha").getAsFloat(), motion.get("friction").getAsFloat());
+            if (!trail.valid() || flat || radialQuads != 0 || smoke != null || burst != null || endSize < startSize) {
+                return null;
+            }
+        }
         var textures = JsonParser.parseString(definition.get().readAllAsString()).getAsJsonObject().getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 256) return null;
         var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
@@ -201,7 +227,7 @@ final class CustomParticles {
             sprites.add(sprite);
         }
         var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn,
-                fadeOut, radialQuads, smoke, burst, alignMotion);
+                fadeOut, radialQuads, smoke, burst, trail, alignMotion);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -212,7 +238,7 @@ final class CustomParticles {
         private final Quaternionf radialRotation;
         private final BlockPos lightOrigin;
         private final int baseLifetime;
-        private final float burstSize;
+        private final float randomizedSize;
 
         public Identifier effectId() {
             return profile.id();
@@ -248,8 +274,12 @@ final class CustomParticles {
                 yd += profile.smoke.verticalBoost;
                 if (profile.smoke.randomSprite) setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
-            burstSize = profile.burst == null ? 0
+            randomizedSize = profile.burst == null && profile.trail == null ? 0
                     : profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize);
+            if (profile.trail != null) {
+                var color = profile.trail.color;
+                setColor((float) color.x, (float) color.y, (float) color.z);
+            }
             if (profile.burst != null) {
                 var color = profile.burst.color;
                 setColor((float) color.x, (float) color.y, (float) color.z);
@@ -279,11 +309,11 @@ final class CustomParticles {
             }
             x += xd; y += yd; z += zd;
             setBoundingBox(getBoundingBox().move(xd, yd, zd));
-            if (profile.burst != null) {
-                xd *= profile.burst.friction;
-                yd *= profile.burst.friction;
-                zd *= profile.burst.friction;
-            }
+            float friction = profile.trail != null ? profile.trail.friction
+                    : profile.burst != null ? profile.burst.friction : 1;
+            xd *= friction;
+            yd *= friction;
+            zd *= friction;
             if (++age >= lifetime) remove();
         }
 
@@ -306,10 +336,18 @@ final class CustomParticles {
                 return;
             }
             float time = age + partial;
+            if (profile.trail != null) {
+                float progress = Math.clamp(time / lifetime, 0, 1);
+                setSprite(profile.frames.get(profile.trail.frameAt(time, profile.frames.size())));
+                setAlpha(profile.trail.alphaAt(progress, profile.fadeOut));
+                quadSize = randomizedSize * (1 + progress * 0.35f);
+                super.extract(state, camera, partial);
+                return;
+            }
             if (profile.burst != null) {
                 float progress = Math.clamp(time / lifetime, 0, 1);
                 setAlpha(profile.burst.alphaAt(progress, profile.fadeOut));
-                quadSize = burstSize * (1 - progress * profile.burst.shrink);
+                quadSize = randomizedSize * (1 - progress * profile.burst.shrink);
                 super.extract(state, camera, partial);
                 return;
             }

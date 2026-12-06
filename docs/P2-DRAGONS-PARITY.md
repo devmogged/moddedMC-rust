@@ -1259,8 +1259,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    hostile Husk attacked from above. Wider-range takeoff remained inconsistent in earlier runs.
    A [solitary Nulljaw](../tests/scenarios/w1-sd-nulljaw-wander.txt) floated, moved from its
    spawn without a pack and approached a player holding chorus fruit in the offhand.
-   Remaining work includes species-specific flight and breach eligibility, approach and recovery transitions,
-   precision of owner and pack landing selection, goal arbitration and tactical attack spacing.
+   Volitans combat takeoff tries a body-clear forward lane before the vertical fallback,
+   holding position when both lanes are blocked.
+   Species-specific flight and breach eligibility, approach and recovery transitions,
+   owner and pack landing selection, goal arbitration and tactical attack spacing remain open.
    The wider [combat flight scenario](../tests/scenarios/p2-combat-ai-air-species.txt) passed for
    Cindervane, Raevyx, Volitans, and Ignivorus. Each left the solid platform,
    hit its elevated attacker, and returned to native ground contact after the attacker died.
@@ -1319,7 +1321,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    or its mount, using the current body center for the height advantage. Descending intercepts
    keep six blocks of clearance above a known floor. Remaining work includes animated melee targeting,
    exact Raevyx beam alignment,
-   Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
+   Volitans animation/movement arbitration and projectile recognition.
+   Varasuchus claw terrain damage now passes the dragon and observed block state
+   to the native break operation, preserving drops and respecting block-change vetoes.
+   The Ignivorus bite sweep is available to the ability-box overlay for both AI and mounted attacks.
    Mounted Raevyx now samples visual pitch from the flight controller, including key-pitch mode,
    vertical-input smoothing, and landing. Verify the resulting pose on a client.
 8. **Family, sleep and roosts** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
@@ -1334,7 +1339,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    in a representative world.
 9. **Camera, effects and animations** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
    Volitans burrow rumble, Raevyx authoritative beam perspective and dive-exit hold, Cindervane banking,
-   equipment echoes, and the beam fast-line emitter are implemented. Remaining work includes exact camera
+   equipment echoes, and the beam fast-line emitter are implemented.
+   Magma Volley now uses the five released trail particle definitions with their
+   flipbook timing, tint, friction and fade. The [fireball trail fixture](../tests/client/pack/saints-dragons-cindervane-fireball-trail.txt)
+   checks actual client particle creation. Runtime verification is pending. Remaining work includes exact camera
    and rig blending, custom effect renderers, held equipment visuals and live client acceptance.
    GeckoLib 5 loaded 49 models and 33 animation resources after the Blood Tempest armor was given a
    static clip to represent the release's empty animation file. Its worn appearance still needs a client check.
@@ -1356,7 +1364,7 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     its eleven physical slots. Stacked insertion tops up matching stacks before
     filling empty slots, and the whole change shares the managed menu state
     commit. Native hoppers retain their one-item transfer. Stack-sized transfers
-    still need integrated verification.
+    still need integrated verification with the [Create chute scenario](../tests/scenarios/p2-crucible-stack-automation.txt).
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts

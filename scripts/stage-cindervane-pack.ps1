@@ -62,6 +62,63 @@ if ($AllDragons) {
     # The ordinary registered effect item references each pack texture so the
     # host's existing item-model dependency collector delivers them unchanged.
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
+    foreach ($effect in @('cindervane_fire_trail', 'cindervane_spec_trail',
+        'cindervane_better_fire_trail', 'cindervane_more_spec_trail', 'cindervane_dark_fire_trail')) {
+        $copies["$assets/particles/$effect.json"] = "$assets/particles/$effect.json"
+    }
+    foreach ($path in @(
+        'shared/fire/fire/fire0',
+        'shared/fire/fire/fire1',
+        'shared/fire/fire/fire2',
+        'shared/fire/fire/fire3',
+        'shared/fire/fire/fire4',
+        'shared/fire/fire/fire5',
+        'shared/fire/fire/fire6',
+        'shared/fire/fire/fire7',
+        'shared/fire/fire/fire8',
+        'shared/fire/fire/fire9',
+        'shared/fire/fire/fire10',
+        'shared/fire/fire/fire11',
+        'shared/fire/fire/fire12',
+        'shared/fire/fire/fire13',
+        'shared/fire/fire/fire14',
+        'shared/fire/fire/fire15',
+        'shared/fire/fire/fire16',
+        'shared/fire/fire_spec/fire_spec0',
+        'shared/fire/fire_spec/fire_spec1',
+        'shared/fire/fire_spec/fire_spec2',
+        'shared/fire/fire_spec/fire_spec3',
+        'shared/fire/fire_spec/fire_spec4',
+        'shared/fire/fire_spec/fire_spec5',
+        'shared/fire/fire_spec/fire_spec6',
+        'shared/fire/fire_spec/fire_spec7',
+        'shared/fire/fire_spec/fire_spec8',
+        'shared/fire/fire_spec/fire_spec9',
+        'shared/fire/fire_spec/fire_spec10',
+        'shared/fire/fire_spec/fire_spec11',
+        'shared/fire/better_fire/better_fire0',
+        'shared/fire/better_fire/better_fire1',
+        'shared/fire/better_fire/better_fire2',
+        'shared/fire/better_fire/better_fire3',
+        'shared/fire/better_fire/better_fire4',
+        'shared/fire/better_fire/better_fire5',
+        'shared/fire/better_fire/better_fire6',
+        'shared/fire/better_fire/better_fire7',
+        'shared/fire/more_fire_specs/more_fire_specs0',
+        'shared/fire/more_fire_specs/more_fire_specs1',
+        'shared/fire/more_fire_specs/more_fire_specs2',
+        'shared/fire/more_fire_specs/more_fire_specs3',
+        'shared/fire/more_fire_specs/more_fire_specs4',
+        'shared/fire/more_fire_specs/more_fire_specs5',
+        'shared/fire/more_fire_specs/more_fire_specs6',
+        'shared/fire/more_fire_specs/more_fire_specs7',
+        'shared/fire/more_fire_specs/more_fire_specs8',
+        'shared/fire/more_fire_specs/more_fire_specs9',
+        'shared/fire/more_fire_specs/more_fire_specs10'
+    )) {
+        $copies["$assets/textures/particle/$path.png"] = "$assets/textures/particle/$path.png"
+        $vfxTextures["particle_$($vfxTextures.Count)"] = "saintsdragons:particle/$path"
+    }
     $copies["$assets/particles/atroxiia_ice_burst.json"] = "$assets/particles/atroxiia_ice_burst.json"
     $copies["$assets/particles/dragon_dust.json"] = "$assets/particles/dragon_dust.json"
     $copies["$assets/particles/cindervane_impact_emitter.json"] = "$assets/particles/cindervane_impact_emitter.json"

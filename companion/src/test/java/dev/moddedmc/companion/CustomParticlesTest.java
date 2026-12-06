@@ -7,6 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CustomParticlesTest {
     @Test
+    void cindervaneTrailUsesFractionalFramesAndStartsFadingAtThirtyFivePercent() {
+        var trail = new CustomParticles.Trail(.5f, new net.minecraft.world.phys.Vec3(1, .48, .08),
+                .9f, .9f);
+        assertTrue(trail.valid());
+        assertEquals(0, trail.frameAt(.49f, 17));
+        assertEquals(1, trail.frameAt(.5f, 17));
+        assertEquals(16, trail.frameAt(8.7f, 17));
+        assertEquals(.9f, trail.alphaAt(.35f, .65f), .00001f);
+        assertEquals(.45f, trail.alphaAt(.675f, .65f), .00001f);
+        assertEquals(0f, trail.alphaAt(1, .65f));
+    }
+
+    @Test
     void upwardBurstUsesReleasedRiseSpeedAndSmoothFade() {
         var burst = new CustomParticles.Burst(13, new net.minecraft.world.phys.Vec3(1, .72, .16),
                 .9f, .35f, .93f, .22, .50, .1, .85);
