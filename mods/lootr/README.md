@@ -26,8 +26,9 @@ The separate 26.2 build is not the engine target.
 - Source reference inventory NBT can clone slots independently for each
   owner. Plain custom names are preserved in the menu title. Unsupported
   lock predicates are denied rather than bypassed.
-- Source default comparator strength 1 for all states. Trapped weak/direct
-  redstone power still needs actual open-count support from the host.
+- Source default comparator strength 1 for all states. Trapped chests emit
+  weak power in all directions and direct power below using the live menu
+  viewer count, capped at 15. Closing or replacing the view releases it.
 - The permission-checked `/lootr id` command reads the identity of the
   container at the player's feet or one block below.
   These additions are pending host-gated verification.
@@ -64,14 +65,16 @@ providers 0 in Fabric service order). Datapacks can remove a candidate
 from its default provider or select another supported chest provider.
 The selected state preserves facing and the same-family flag; an unsupported
 destination or cross-family mapping is declined without touching the source.
-The engine transaction now covers single ordinary, trapped and copper
-chests, barrels and shulker boxes under the same inventory-access fence.
+The engine transaction covers single ordinary, trapped and copper chests,
+barrels, shulker boxes and decorated pots under the same inventory-access
+fence. It supports proposals for untouched brushable blocks. Lootr leaves
+them vanilla until it has a private brush interaction.
 Live verification remains pending.
 Conversion checks the released block-entity blacklist against the source NBT's
 type ID using the current merged datapack tags (#977). Structure-tag evaluation requires
 structure identity and bounding-box queries (#974).
-Full lock predicates, richer text components, actual opener redstone signals
-and client-specific visuals remain pending. Structure/table restrictions and
+Full lock predicates, richer text components and client-specific visuals
+remain pending. Structure/table restrictions and
 player-break rules are implemented within the host boundaries described below.
 
 ### Next source-matched block and lifecycle slices
@@ -733,8 +736,8 @@ and relative command-source position are not supported by the command ABI.
   replace a native cart or frame while preserving its state, and the
   native frame item is shared tracked data. Entity conversion, protection,
   creation commands and associated advancement triggers remain blocked.
-- Native opener-count redstone, fake-player break overrides, source
-  client-local settings/visual markers, configurable world-border bypass,
+- Fake-player break overrides, source client-local settings and visual
+  markers, configurable world-border bypass,
   and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
 - The host provides native named statistics, advancement-completion

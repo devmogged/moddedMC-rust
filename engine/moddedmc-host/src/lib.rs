@@ -648,6 +648,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             // even when no further steps remain queued.
             if server.tick_rate_manager.runs_game_elements() {
                 containers::tick_chest_viewers();
+                inventory_menu::openers::tick();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);

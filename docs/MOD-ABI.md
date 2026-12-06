@@ -1849,6 +1849,15 @@ archive preimage/replacement to journal both owners together. Reopening a view
 from a native menu keeps the held stack on the new view instead of
 returning it to the inventory, since mods refresh a view by reopening it.
 
+The opener extension appends `open_tracked` and `opener_count` at bytes 184 and
+192 (200 bytes total). Open a validated stock inventory against a loaded
+custom block entity and its process-local incarnation. The existing validity
+callback still governs access. Each player contributes at most one viewer
+per incarnation, regardless of private inventory ID or overlapping reopens.
+Replacing the entity starts at zero. The host queues neighbor updates for the
+anchor and the block beneath when the viewer count changes. The SDK exposes
+`inventory_menu::require_openers`, `Openers::open` and `Openers::count`.
+
 The ghost editor extension appends `open_ghost` at byte 176 (184 bytes total).
 Call `inventory_menu::require_ghost()` during startup and bind a validity and
 click callback with `Ghost::bind`. Open using a registered legacy menu kind,
