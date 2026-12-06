@@ -1,10 +1,10 @@
 {
  "Waystones": {
   "branch": "private/sol/wcc-waystones-private",
-  "commit": "55e43f46be",
+  "commit": "01f92219cc",
   "measured": "2026-12-06",
   "done": 50,
-  "total": 51,
+  "total": 50,
   "kinds": {
    "block": [
     31,
@@ -12,400 +12,35 @@
    ],
    "item": [
     19,
-    20
+    19
    ]
   },
-  "missing": [
-   [
-    "item",
-    "warp_scroll_bound"
-   ]
-  ]
+  "missing": []
  },
  "L_Ender's Cataclysm": {
   "branch": "private/ws/cataclysm-private",
-  "commit": "d0b1b9eabf",
+  "commit": "36de5d6be9",
   "measured": "2026-12-06",
-  "done": 120,
+  "done": 221,
   "total": 384,
   "kinds": {
    "block": [
-    41,
+    131,
     132
    ],
    "entity": [
-    23,
+    24,
     97
    ],
    "item": [
-    56,
+    66,
     155
    ]
   },
   "missing": [
    [
     "block",
-    "abyssal_egg"
-   ],
-   [
-    "block",
-    "altar_of_abyss"
-   ],
-   [
-    "block",
-    "altar_of_amethyst"
-   ],
-   [
-    "block",
-    "aptrgangr_head"
-   ],
-   [
-    "block",
-    "azure_seastone"
-   ],
-   [
-    "block",
-    "azure_seastone_brick_slab"
-   ],
-   [
-    "block",
-    "azure_seastone_brick_stairs"
-   ],
-   [
-    "block",
-    "azure_seastone_brick_wall"
-   ],
-   [
-    "block",
-    "azure_seastone_bricks"
-   ],
-   [
-    "block",
-    "azure_seastone_fence"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_cindaria"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_clawdian"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_empty"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_harvest"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_hippocamtus"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_sea"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_smithing"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_thunder"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_underworld"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_urchinkin"
-   ],
-   [
-    "block",
-    "azure_seastone_mural_wisdom"
-   ],
-   [
-    "block",
-    "azure_seastone_pillar"
-   ],
-   [
-    "block",
-    "azure_seastone_pillar_wall"
-   ],
-   [
-    "block",
-    "azure_seastone_slab"
-   ],
-   [
-    "block",
-    "azure_seastone_stairs"
-   ],
-   [
-    "block",
-    "azure_seastone_tiles"
-   ],
-   [
-    "block",
-    "azure_seastone_wall"
-   ],
-   [
-    "block",
-    "black_steel_fence"
-   ],
-   [
-    "block",
-    "black_steel_wall"
-   ],
-   [
-    "block",
-    "chiseled_azure_seastone"
-   ],
-   [
-    "block",
-    "chiseled_azure_seastone_pillar"
-   ],
-   [
-    "block",
-    "chiseled_azure_seastone_pillar_wall"
-   ],
-   [
-    "block",
-    "chorus_fence"
-   ],
-   [
-    "block",
-    "chorus_trapdoor"
-   ],
-   [
-    "block",
-    "cursed_tombstone"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_cindaria_1"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_cindaria_2"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_cindaria_3"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_cindaria_4"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_clawdian_1"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_clawdian_2"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_clawdian_3"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_clawdian_4"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_hippocamtus_1"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_hippocamtus_2"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_hippocamtus_3"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_hippocamtus_4"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_1"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_2"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_3"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_4"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_5"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_6"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_7"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_8"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_scylla_9"
-   ],
-   [
-    "block",
-    "curved_azure_seastone_urchinkin"
-   ],
-   [
-    "block",
-    "door_of_seal"
-   ],
-   [
-    "block",
     "door_of_seal_part"
-   ],
-   [
-    "block",
-    "draugr_head"
-   ],
-   [
-    "block",
-    "end_stone_teleport_trap_bricks"
-   ],
-   [
-    "block",
-    "frosted_stone_brick_slab"
-   ],
-   [
-    "block",
-    "frosted_stone_brick_stairs"
-   ],
-   [
-    "block",
-    "frosted_stone_brick_wall"
-   ],
-   [
-    "block",
-    "goddess_statue"
-   ],
-   [
-    "block",
-    "kobolediator_skull"
-   ],
-   [
-    "block",
-    "mechanical_fusion_anvil"
-   ],
-   [
-    "block",
-    "obsidian_explosion_trap_bricks"
-   ],
-   [
-    "block",
-    "obsidian_fence"
-   ],
-   [
-    "block",
-    "pointed_icicle"
-   ],
-   [
-    "block",
-    "polished_azure_seastone"
-   ],
-   [
-    "block",
-    "polished_azure_seastone_slab"
-   ],
-   [
-    "block",
-    "polished_azure_seastone_stairs"
-   ],
-   [
-    "block",
-    "polished_azure_seastone_wall"
-   ],
-   [
-    "block",
-    "polished_obsidian_slab"
-   ],
-   [
-    "block",
-    "polished_obsidian_stairs"
-   ],
-   [
-    "block",
-    "polished_obsidian_wall"
-   ],
-   [
-    "block",
-    "polished_sandstone"
-   ],
-   [
-    "block",
-    "prismarine_brick_fence"
-   ],
-   [
-    "block",
-    "prismarine_brick_wall"
-   ],
-   [
-    "block",
-    "purpur_tile_slab"
-   ],
-   [
-    "block",
-    "purpur_tile_stairs"
-   ],
-   [
-    "block",
-    "purpur_tile_wall"
-   ],
-   [
-    "block",
-    "purpur_void_rune_trap_block"
-   ],
-   [
-    "block",
-    "quartz_brick_wall"
-   ],
-   [
-    "block",
-    "sandstone_falling_trap"
-   ],
-   [
-    "block",
-    "sandstone_ignite_trap"
-   ],
-   [
-    "block",
-    "sandstone_poison_dart_trap"
-   ],
-   [
-    "block",
-    "stone_tile_slab"
-   ],
-   [
-    "block",
-    "stone_tile_stairs"
-   ],
-   [
-    "block",
-    "stone_tile_wall"
    ],
    [
     "entity",
@@ -561,10 +196,6 @@
    ],
    [
     "entity",
-    "lionfish"
-   ],
-   [
-    "entity",
     "maledictus"
    ],
    [
@@ -709,14 +340,6 @@
    ],
    [
     "item",
-    "abyssal_egg"
-   ],
-   [
-    "item",
-    "amethyst_crab_meat"
-   ],
-   [
-    "item",
     "amethyst_crab_spawn_egg"
    ],
    [
@@ -757,15 +380,7 @@
    ],
    [
     "item",
-    "blessed_amethyst_crab_meat"
-   ],
-   [
-    "item",
     "bloom_stone_pauldrons"
-   ],
-   [
-    "item",
-    "bone_reptile_chestplate"
    ],
    [
     "item",
@@ -909,19 +524,11 @@
    ],
    [
     "item",
-    "ignitium_upgrade_smithing_template"
-   ],
-   [
-    "item",
     "kobolediator_spawn_egg"
    ],
    [
     "item",
     "laser_gatling"
-   ],
-   [
-    "item",
-    "lionfish"
    ],
    [
     "item",
@@ -946,22 +553,6 @@
    [
     "item",
     "monstrous_helm"
-   ],
-   [
-    "item",
-    "music_disc_maledictus"
-   ],
-   [
-    "item",
-    "music_disc_scylla"
-   ],
-   [
-    "item",
-    "music_disc_the_cataclysmfarer"
-   ],
-   [
-    "item",
-    "music_disc_the_leviathan"
    ],
    [
     "item",
