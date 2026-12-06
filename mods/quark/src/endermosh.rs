@@ -1,10 +1,70 @@
-//! EndermoshMusicDiscModule: native record playback using the released song.
-//! End City weighted loot injection is tracked in #991.
+//! EndermoshMusicDiscModule: native record playback and End City loot.
+use std::{fs, io::ErrorKind};
+
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
+    container_loot::{self, WeightedLootEntry, WeightedLootKind},
     items::{self, Item},
 };
+
+const DISC: &str = "quark:music_disc_endermosh";
+const SONG: &str = "quark:endermosh";
+const END_CITY_TREASURE: &str = "minecraft:chests/end_city_treasure";
+
+struct Config {
+    add_to_end_city_loot: bool,
+    loot_weight: i32,
+    loot_quality: i32,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            add_to_end_city_loot: true,
+            loot_weight: 5,
+            loot_quality: 1,
+        }
+    }
+}
+
+impl Config {
+    fn parse(text: &str) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let mut config = Self::default();
+        for (key, value) in value.as_object()? {
+            let number = || i32::try_from(value.as_i64()?).ok();
+            match key.as_str() {
+                "addToEndCityLoot" => config.add_to_end_city_loot = value.as_bool()?,
+                "lootWeight" => config.loot_weight = number()?,
+                "lootQuality" => config.loot_quality = number()?,
+                _ => return None,
+            }
+        }
+        Some(config)
+    }
+
+    fn load() -> Self {
+        let path = moddedmc_api::data_dir().join("endermosh.json");
+        match fs::read_to_string(path) {
+            Ok(text) => Self::parse(&text).unwrap_or_else(|| {
+                moddedmc_api::error("quark: invalid endermosh.json; using release defaults");
+                Self::default()
+            }),
+            Err(err) if err.kind() == ErrorKind::NotFound => Self::default(),
+            Err(err) => {
+                moddedmc_api::error(&format!(
+                    "quark: cannot read endermosh.json: {err}; using release defaults"
+                ));
+                Self::default()
+            }
+        }
+    }
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    container_loot::require()?.require_weighted_entries()
+}
 
 fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Compound(
@@ -16,27 +76,16 @@ fn compound(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
 }
 
 fn defaults() -> Result<Vec<u8>, RegistrationError> {
-    let song = compound([
-        (
-            "sound_event",
-            compound([("sound_id", Value::String("quark:music.endermosh".into()))]),
-        ),
-        (
-            "description",
-            compound([(
-                "translate",
-                Value::String("item.quark.music_disc_endermosh.desc".into()),
-            )]),
-        ),
-        ("length_in_seconds", Value::Float(189.4)),
-        ("comparator_output", Value::Int(14)),
-    ]);
+    // A direct song holder cannot be hashed by the Java client's inventory click codec.
     fastnbt::to_bytes(&compound([
         ("id", Value::String("minecraft:music_disc_13".into())),
         (
             "components",
             compound([
-                ("minecraft:jukebox_playable", song),
+                (
+                    "minecraft:jukebox_playable",
+                    compound([("song", Value::String(SONG.into()))]),
+                ),
                 ("minecraft:rarity", Value::String("rare".into())),
                 ("minecraft:max_stack_size", Value::Int(1)),
             ]),
@@ -51,13 +100,35 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .add_item(
             registry,
             &Item {
-                id: "quark:music_disc_endermosh",
+                id: DISC,
                 display_name: "Music Disc",
                 carrier: "minecraft:music_disc_13",
                 model: "quark:item/music_disc_endermosh",
             },
             &defaults()?,
-        )
+        )?;
+
+    let config = Config::load();
+    if config.add_to_end_city_loot {
+        // Zeta's loot load event adds the entry to the existing first pool.
+        container_loot::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .register_weighted_entry(
+                registry,
+                END_CITY_TREASURE,
+                0,
+                WeightedLootEntry {
+                    kind: WeightedLootKind::Item {
+                        id: DISC,
+                        min_count: 1,
+                        max_count: 1,
+                    },
+                    weight: config.loot_weight,
+                    quality: config.loot_quality,
+                },
+            )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -65,43 +136,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn native_disc_defaults_match_released_song() {
+    fn native_disc_defaults_use_a_named_song_holder() {
         let Value::Compound(stack) = fastnbt::from_bytes(&defaults().unwrap()).unwrap() else {
             panic!("stack")
         };
         let Value::Compound(components) = &stack["components"] else {
             panic!("components")
         };
-        let Value::Compound(song) = &components["minecraft:jukebox_playable"] else {
-            panic!("song")
-        };
-        let release: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/quark/jukebox_song/endermosh.json"
-        ))
-        .unwrap();
         assert_eq!(components["minecraft:rarity"], Value::String("rare".into()));
         assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
         assert_eq!(
-            song["comparator_output"],
-            Value::Int(release["comparator_output"].as_i64().unwrap() as i32)
-        );
-        assert_eq!(
-            song["length_in_seconds"],
-            Value::Float(release["length_in_seconds"].as_f64().unwrap() as f32)
-        );
-        assert_eq!(
-            song["description"],
-            compound([(
-                "translate",
-                Value::String(release["description"]["translate"].as_str().unwrap().into())
-            )])
-        );
-        assert_eq!(
-            song["sound_event"],
-            compound([(
-                "sound_id",
-                Value::String(release["sound_event"]["sound_id"].as_str().unwrap().into())
-            )])
+            components["minecraft:jukebox_playable"],
+            compound([("song", Value::String("quark:endermosh".into()))])
         );
     }
 }

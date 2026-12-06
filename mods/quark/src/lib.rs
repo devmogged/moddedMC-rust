@@ -333,6 +333,7 @@ impl Mod for Quark {
         items::require_vanilla_overrides()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
+        moddedmc_api::villager_trades::require()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
@@ -341,6 +342,7 @@ impl Mod for Quark {
         thatch_landing::require()?;
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
+        endermosh::require()?;
         abacus::require()?;
         gold_bars::require()?;
         vertical_slabs::require()?;

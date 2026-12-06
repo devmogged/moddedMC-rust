@@ -63,6 +63,7 @@ pub(crate) struct TrainRuntime {
     network: Option<(u64, RailwayData)>,
     observers: ObserverRuntime,
     dock_cargo_pending: HashSet<i32>,
+    pub(super) pending_station_removals: HashSet<Pos>,
 }
 
 struct Driver {

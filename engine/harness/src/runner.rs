@@ -542,13 +542,17 @@ impl Bot {
             "move"
                 | "look"
                 | "attack"
+                | "attack-dragon-part"
                 | "interact"
                 | "inventory-click"
                 | "inventory-close"
                 | "hotbar"
                 | "release-item"
         ) {
-            if matches!(verb, "attack" | "interact" | "inventory-click") {
+            if matches!(
+                verb,
+                "attack" | "attack-dragon-part" | "interact" | "inventory-click"
+            ) {
                 self.fence()?;
             }
             self.send_and_wait(input, None)?;

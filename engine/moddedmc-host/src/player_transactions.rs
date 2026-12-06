@@ -3748,12 +3748,12 @@ pub fn fixture_multi_cell_transfer(
 fn compare_block(
     world: &World,
     player: &Player,
-    block: &abi::ContentEntityEdit,
+    block: ActorBlockEdit,
+    destination: BlockStateId,
     edits: &[Edit],
     staged: &crate::interaction::TransactionAccess,
 ) -> Option<()> {
     tracing::debug!(slots = edits.len(), "player block compare requested");
-    let block = actor_block_edit(block)?;
     let server = world.server.upgrade()?;
     if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
         || player.get_entity().is_removed()
@@ -3801,7 +3801,6 @@ fn compare_block(
             let dimension = menu_checkpoint::dimension_key(world)?;
             let position = block.position;
             let pos = [position.0.x, position.0.y, position.0.z];
-            let state = block.before.state;
             stage = "block checkpoint";
             let ((), change) = world.with_block_checkpoint(&gate, position, |cell| {
                 stage = "cell preimage";
@@ -3811,7 +3810,7 @@ fn compare_block(
                     dimension,
                     pos,
                     block.before,
-                    state,
+                    destination,
                     Some(block.after),
                     menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
                 )?;
@@ -3841,15 +3840,17 @@ fn compare_block(
                 }
                 Some(())
             })?;
-            debug_assert!(change.is_none());
-            Some(())
+            Some(change)
         });
-    if result.is_none() {
+    let Some(change) = result else {
         tracing::debug!(stage, "player block compare rejected");
-    } else {
-        tracing::debug!("player block compare applied");
+        return None;
+    };
+    if let Some(change) = change {
+        change.publish(world);
     }
-    result
+    tracing::debug!("player block compare applied");
+    Some(())
 }
 
 fn hand_block_edit(slot: usize, expected: Str, replacement: Str) -> Option<Edit> {
@@ -3867,6 +3868,7 @@ fn hand_block_edit(slot: usize, expected: Str, replacement: Str) -> Option<Edit>
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn compare_callback_hand(
     world: &World,
     player: &Player,
@@ -3874,6 +3876,7 @@ pub fn compare_callback_hand(
     expected: Str,
     replacement: Str,
     cell: &abi::ContentEntityEdit,
+    destination: Option<BlockStateId>,
     staged: &crate::interaction::TransactionAccess,
 ) -> bool {
     let Some(edit) = hand_block_edit(slot, expected, replacement) else {
@@ -3882,8 +3885,17 @@ pub fn compare_callback_hand(
     let Some(block) = actor_block_edit(cell) else {
         return false;
     };
-    if block.before.entity.as_ref() == Some(&block.after)
-        || compare_block(world, player, cell, std::slice::from_ref(&edit), staged).is_none()
+    let destination = destination.unwrap_or(block.before.state);
+    if (block.before.state == destination && block.before.entity.as_ref() == Some(&block.after))
+        || compare_block(
+            world,
+            player,
+            block,
+            destination,
+            std::slice::from_ref(&edit),
+            staged,
+        )
+        .is_none()
     {
         return false;
     }
@@ -4308,7 +4320,11 @@ fn compare_impl(
     };
     // SAFETY: a non-null optional participant is borrowed for this call.
     if let Some(entity) = unsafe { entity.as_ref() } {
-        if compare_block(world, player, entity, &edits, &staged).is_none() {
+        let Some(block) = actor_block_edit(entity) else {
+            return false;
+        };
+        let state = block.before.state;
+        if compare_block(world, player, block, state, &edits, &staged).is_none() {
             return false;
         }
     } else if !commit_live_slots(player, &edits, &staged) {

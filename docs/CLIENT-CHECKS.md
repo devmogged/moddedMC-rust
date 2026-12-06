@@ -33,7 +33,8 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 ## Vanilla Survival and the End
 
 - **[auto]** [Survival crafting](../tests/client/survival-crafting.txt) uses the stock crafting screen, takes four planks from one oak log, restarts the server and checks the same four planks after reconnecting.
-- **[auto]** [End entry](../tests/client/survival-end-entry.txt) joins in Survival at simulation distance 3, enters an End portal and checks the End dimension and the live dragon. The headless restart scenario checks the original dragon and remaining crystals.
+- **[auto]** [Survival enchanting](../tests/client/survival-enchanting.txt) buys the first sword enchantment for one level and one lapis. It checks the remaining lapis after closing the menu and the enchanted sword and XP after reconnecting.
+- **[auto]** [End entry](../tests/client/survival-end-entry.txt) enters the End in Survival, checks that the dragon has moved away from its spawn, hits one crystal through the client, and reconnects after restart. It verifies that the original dragon and nine crystals remain and captures the crystal before the hit, after the hit and after reconnecting. The headless entry scenario exercises simulation distance 3.
 - **[manual]** Once the dragon hitbox fixes are integrated, use a full pack world to destroy the crystals, hit the dragon with a bow and in melee, and finish the fight. Record the hits, death animation, exit portal and gateway opening in one clip. Check that the dragon and crystals stay gone after a restart. This still needs a continuous player route and review of the fight and its visual transitions.
 
 ## Alex's Mobs desert presentation (pending coordinator execution)
@@ -162,7 +163,10 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 ## Quark limestone, jasper and shale (issue #270; pending manual execution)
 
-- **[review]** Obtain each raw material through commands/creative for now. Craft polished blocks, bricks, chiseled bricks, pillars, slabs, stairs and walls; compare stonecutter results, texture alignment, collision, mining speed, sound and map colors against Quark 4.1-489. Merge slabs and recover two items, place upside-down wet stairs, connect walls to vanilla walls and full blocks, and place pillars on three axes. Restart and check retained states and appearance. Representative crafting, shape placement, drops, wall display and restart passed via the protocol bot. Natural deposits (#302), mason acquisition (#303), Myalite tint (#304), vertical slabs (#293) and actual client rendering/stonecutter UI remain pending.
+- **[review]** Buy each raw material from a journeyman mason. Craft polished blocks, bricks, chiseled bricks, pillars, slabs, stairs and walls; compare stonecutter results, texture alignment, collision, mining speed, sound and map colors against Quark 4.1-489. Merge slabs and recover two items, place upside-down wet stairs, connect walls to vanilla walls and full blocks, and place pillars on three axes. Restart and check retained states and appearance. Representative crafting, shape placement, drops, wall display and restart passed via the protocol bot. Natural deposits (#302), Myalite tint (#304), vertical slabs (#293) and placed client models and stonecutter UI remain pending.
+
+- **[auto]** [Journeyman mason trades](../tests/client/quark/mason-trades.txt) passed 116/116 Java 26.3 steps. The survival player completed one trade in each row of the narrowed pool, including its control bread offer. Inventory counts and all seven offer uses persisted across restart. The merchant capture shows the six Quark offers with distinct stone icons and the released quantities. The default and disabled headless scenarios verified offer data, the control offer, and restart in the default case.
+- Tested server SHA-256 `9980E50CF52C9981420DFA91DB2B00079B12BF1EE517F392DDFD5B176EE9D85F`, Quark MMC `40BC8A9297F85600A76E7009C782D23C319A611591A5D29D418554135C9D5C05` and report `ADF0326FF73BE85FE1F0A78CE3579C62015E551829C435A3D71002A986152882`. Report and capture are under `cache/sol-quark-mason-client-03` in the Sol Quark worktree.
 
 ## Quark raw metal bricks (issue #270; pending manual execution)
 
@@ -254,9 +258,19 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 - **[review]** Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Drop a survival player from the same height onto a full block (default 0.5 multiplier), a double slab, top stair and stone; repeat with `config/quark/thatch.json` set to 0 and 1, after restart. Bot verified all three configured landing multipliers with actual mobs, safe falls and unchanged slab/stair/stone controls, alongside recipes, drops, waterlogging, fire, compost and persistence. Check player damage feedback, fall sound, flame rendering, composter UI, client appearance and tool-tag isolation (#317).
 
-## Quark Endermosh record (issue #270; pending manual execution)
+## Quark Duskbound blocks (issues #2092 and #2166)
 
-- **[review]** Supply the Quark 4.1-489 release assets. Compare the record icon, rarity, nonstacking behavior and full 189.4-second track with the original. The bot verified insertion, comparator strength 14, exact record identity and ejection after restart. `tests/client/quark-endermosh.txt` checks the translated tooltip and playback start using the release jar (#996). End City acquisition requires #991. Optional dragon-fight music is still unimplemented.
+- **[auto]** [Java 26.3 Duskbound scenario](../tests/client/quark/duskbound.txt) passed 50/50 steps with the Quark 4.1-489 jar. The block, lantern, slabs and stair retained their placed models across restart. The lantern lit the surrounding floor at night. Captures show a single lantern face and its changing green center. The generated pack includes the release's animation metadata byte for byte.
+- Tested server SHA-256 `448130D6493A8CA457CDC7BA9DDD74DBB5B11FE587A582C6F6ECE843D0EC921C`, Quark MMC `E81809E23FF9D0EA37F0428D5F3E5A8961E33812E681778FCADD2DD0BC31DA1A`, report `A7F27A0DB152E39ADD9D420EB9BEEBB7239A8A5F365A494D202942BDEF02874D`. Report and captures are under `cache/sol-quark-duskbound-client-fixed-01` in the Sol Quark worktree.
+- [Survival scenario](../tests/scenarios/quark-duskbound.txt) verified crafting, placement, drops and restart. The primary recipe depends on the Spiral Spires port.
+
+## Quark Endermosh record (issue #2092)
+
+- **[auto]** The [survival scenario](../tests/scenarios/quark-endermosh-loot.txt) found one disc beside vanilla treasure in a seed-3 End City chest. The disc remained in the survival player's inventory across restart, and a second unopened chest generated the same loot after restart. The [disabled scenario](../tests/scenarios/quark-endermosh-loot-disabled.txt) retained ordinary treasure. Existing bot coverage also checks insertion, comparator strength 14 and ejection after restart.
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark-endermosh.txt) passed all 31 steps. The player read the translated tooltip, moved the disc from the chest to the hotbar and played it. The client observed `quark:music.endermosh`, and the inspected capture shows “Now Playing: Kain Vinosec - Endermosh.” Quark MMC SHA-256 `DE19803C170D0AE9342AB826C09D6B395B81F363BEFD34598655FA0139D0CF49`. Report SHA-256 `E7376F798E2F60B3CEF2C47E430B98CC12A72CED0AD0D512BCC3CB1C3008B1B8`.
+
+- **[review]** Compare the record icon, rarity, nonstacking limit and full 189.4-second track with Quark 4.1-489. Optional dragon-fight music remains unimplemented.
 
 ## Quark permafrost (issue #270; pending manual execution)
 
