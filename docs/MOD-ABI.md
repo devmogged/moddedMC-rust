@@ -148,7 +148,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1 | `insert` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded` |
-| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_ids`, `unlocks` |
+| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_ids`, `unlocks`, `first_stack` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for` |
@@ -450,6 +450,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `register_weighted_entry(reg, entry)` | Byte 72, size 80. Append an item or nested table reference to an existing zero-based pool of a namespaced table ID. Entries from multiple mods compete in the original pool with effective weight `max(0, floor(weight + quality * luck))`, retaining the original rolls, conditions and modifiers. Item counts are inclusive, 0–4096; nested table references use count 1 and inherit pool/table modifiers. The active table is used after datapack replacement or reload; nonexistent pools are ignored. References use the existing recursion guard and do not redispatch global append callbacks. Require `ContainerLoot::require_weighted_entries`. |
 | | `table_ids(world, sink)` | Byte 80, size 88 on 64-bit. Copy the active loot registry IDs through the sink with ascending zero-based indexes. |
 | | `unlocks(player, locks)` | Byte 88, size 96 on 64-bit. Evaluate saved container lock NBT using the player's main-hand item, supporting native item lists, exact components, count bounds and legacy custom names. Malformed or unsupported lock conditions deny access. |
+| | `first_stack(world, player, table, seed, pos, sink)` | Byte 96, size 104. Use the same player loot context as generate and emit only the first generated stack before random slot distribution. A successful empty roll emits no stack. |
 | `moddedmc:player_stack_data` | `compare(player, item, expected, new, replace)` | Match exactly one single-item stack by item id and nonempty expected mod data in the main inventory or offhand. Check only, or replace and synchronize that same stack. Absent or ambiguous matches fail. |
 | | `compare_lodestone(player, item, expected, new, dimension, pos)` | Atomically replace matching stack data and its untracked lodestone target. Empty dimension clears tracking. |
 | | `compare_lodestone_debit(player, ..., levels)` | `compare_lodestone` that also takes `levels` in the same step, behind the player's experience lock. Too few levels, a stale match or lock contention changes neither the stack nor the levels. Creative players pay nothing. Appended: use `interaction::require_player_stack_data_debit()` in `Mod::start` so older hosts fail. |

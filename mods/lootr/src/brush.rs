@@ -1,5 +1,5 @@
-//! Brushing never advances a shared block state. Progress belongs to the
-//! physical player and the loaded incarnation; the completed claim is durable.
+//! Each loaded brushable has one active brusher. Only the brusher sees
+//! the stroke particles, and the completed private claim is durable.
 use super::*;
 use fastnbt::Value;
 use moddedmc_api::effects::ParticleOption;
@@ -17,17 +17,23 @@ struct Target {
     dimension: String,
     position: [i32; 3],
     incarnation: u64,
-    player: [u8; 16],
 }
 
 #[derive(Clone, Copy)]
 struct Progress {
+    player: [u8; 16],
     hits: u8,
     last: i64,
     face: u8,
 }
 
 impl Progress {
+    fn owned_by_other(&self, player: [u8; 16], now: i64) -> bool {
+        let idle = now.saturating_sub(self.last);
+        let expiry = RESET_DELAY + RESET_INTERVAL * i64::from(self.hits.saturating_sub(1) / 2);
+        player != self.player && self.hits > 0 && (0..expiry).contains(&idle)
+    }
+
     fn advance(&mut self, now: i64, face: u8) -> Option<u8> {
         let idle = now.saturating_sub(self.last);
         if now < self.last || idle >= EXPIRY {
@@ -204,13 +210,12 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
     {
         return None;
     }
-    dust(runtime.api.effects, ctx, actor);
     let now = clock(world)?;
+    let player = inventory_owner(runtime.api.mobs, actor, false)?;
     let target = Target {
         dimension: dimension.into(),
         position: site.position,
         incarnation: snapshot.incarnation,
-        player: inventory_owner(runtime.api.mobs, actor, false)?,
     };
     let ready = {
         let mut progress = PROGRESS.lock().ok()?;
@@ -220,15 +225,26 @@ fn brush(runtime: Runtime, ctx: &mut UseBlock<'_>, actor: Entity<'_>, stack: &[u
         if progress.len() >= MAX_PROGRESS && !progress.contains_key(&target) {
             return None;
         }
-        progress
-            .entry(target.clone())
-            .or_insert(Progress {
+        let state = progress.entry(target.clone()).or_insert(Progress {
+            player,
+            hits: 0,
+            last: now.saturating_sub(INTERVAL),
+            face: ctx.face,
+        });
+        if state.owned_by_other(player, now) {
+            return Some(());
+        }
+        if state.player != player {
+            *state = Progress {
+                player,
                 hits: 0,
                 last: now.saturating_sub(INTERVAL),
                 face: ctx.face,
-            })
-            .advance(now, ctx.face)
+            };
+        }
+        state.advance(now, ctx.face)
     };
+    dust(runtime.api.effects, ctx, actor);
     if let Some(face) = ready {
         let claimed = pot::claim(
             runtime,
@@ -280,6 +296,7 @@ mod tests {
     #[test]
     fn brushing_progress_decays_two_strokes_every_four_ticks() {
         let mut progress = Progress {
+            player: [1; 16],
             hits: 8,
             last: 90,
             face: 2,
@@ -293,15 +310,14 @@ mod tests {
     }
 
     #[test]
-    fn progress_is_independent_and_expires() {
+    fn different_sites_brush_independently_and_active_brusher_expires() {
         let target = Target {
             dimension: "minecraft:overworld".into(),
             position: [1, 64, 2],
             incarnation: 1,
-            player: [1; 16],
         };
         let other = Target {
-            player: [2; 16],
+            position: [2, 64, 2],
             ..target.clone()
         };
         let replacement = Target {
@@ -313,6 +329,7 @@ mod tests {
             progress
                 .entry(key)
                 .or_insert(Progress {
+                    player: [1; 16],
                     hits: 0,
                     last: now - INTERVAL,
                     face: 2,
@@ -334,5 +351,15 @@ mod tests {
             assert!(!advance(other.clone(), tick));
         }
         assert!(advance(other, 201));
+        let active = Progress {
+            player: [1; 16],
+            hits: 4,
+            last: 10,
+            face: 2,
+        };
+        assert!(!active.owned_by_other([1; 16], 16));
+        assert!(active.owned_by_other([2; 16], 16));
+        assert!(active.owned_by_other([2; 16], 53));
+        assert!(!active.owned_by_other([2; 16], 54));
     }
 }

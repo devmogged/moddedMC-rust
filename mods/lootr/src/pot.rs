@@ -154,6 +154,17 @@ pub(super) fn claim(
     let first = !data.has_owner_claim(&chest.id, owner);
     let id = data.open_bounded(&chest.id, owner, 1, shards::MAX_ID, || {
         match chest.table.as_deref() {
+            Some(table) if kind.brushable() => runtime
+                .api
+                .loot
+                .first_stack(
+                    world,
+                    &player,
+                    table,
+                    loot_seed(chest.seed, runtime.randomise_seed),
+                    pos,
+                )
+                .map(|first| vec![first]),
             Some(table) => runtime.api.loot.generate(
                 world,
                 &player,
@@ -183,7 +194,13 @@ pub(super) fn claim(
         Vec::new()
     };
     if let Some(loot) = loot {
-        drops.push(loot.clone());
+        let drop = if matches!(source, ClaimSource::Brush { .. }) {
+            use rand::Rng;
+            brush_drop(loot, rand::rng().random_range(10..=30))?
+        } else {
+            loot.clone()
+        };
+        drops.push(drop);
     }
     if !drops.iter().all(|bytes| {
         runtime
@@ -230,6 +247,18 @@ pub(super) fn claim(
         progression::opened(runtime, world, entity, kind);
     }
     Some(first)
+}
+
+fn brush_drop(stack: &[u8], maximum: i32) -> Option<Vec<u8>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(stack).ok()?;
+    let Some(Value::Int(count)) = fields.get_mut("count") else {
+        return None;
+    };
+    if *count <= maximum {
+        return Some(stack.to_vec());
+    }
+    *count = maximum;
+    fastnbt::to_bytes(&fields).ok()
 }
 
 fn drop_origin(pos: Pos, source: ClaimSource) -> [f64; 3] {
@@ -311,6 +340,31 @@ fn decorations(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brushing_caps_the_first_stack_without_losing_its_components() {
+        let mut stack = HashMap::from([
+            ("id", Value::String("minecraft:brick".into())),
+            ("count", Value::Int(64)),
+            (
+                "components",
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::new()),
+                )])),
+            ),
+        ]);
+        let original = fastnbt::to_bytes(&stack).unwrap();
+        let capped = brush_drop(&original, 18).unwrap();
+        stack.insert("count", Value::Int(18));
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&capped).unwrap(),
+            stack
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .collect()
+        );
+    }
 
     #[test]
     fn only_an_attributed_impact_can_claim_outside_interaction_range() {

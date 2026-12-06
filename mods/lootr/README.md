@@ -741,11 +741,13 @@ table prefixes.
   The new path has unit coverage; server and client verification is pending.
 - Suspicious sand and gravel start native held-brush use and count ten
   strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
-  a claim. Progress is tracked by player and block incarnation and begins
-  to decay after 40 idle ticks. Loot is published through a guarded archive
+  a claim. Each loaded block incarnation has one active brusher, and
+  progress begins to decay after 40 idle ticks. Loot is published through a guarded archive
   transaction. Each stroke sends block dust at the brush hit to the brushing
   player only. The sweep uses the player's configured main arm and active hand.
   Loot emerges at the face where that owner began their current brush sequence.
+  Brushing takes the first stack before slot distribution and caps its drop
+  at a random count from 10 to 30.
   Unsupported blocks fall by default. The landing keeps their identity and
   relocates the private archive bindings and claims in the same journal decision
   as the landed block. A failed landing drops no item. Set
@@ -773,9 +775,8 @@ table prefixes.
    statistics and rewards, held brushing and falling, native carts and
    frames, keys, decay and both private break modes. The new falling,
    cart and drop scenarios need an integrated server run.
-2. **Brushable loot.** Match the release's first-stack selection, one active
-   brusher per site and exact item split. Check brush wear and loot together
-   across a forced restart. The client still needs the owner's dust stage
+2. **Brushable loot.** Verify brush wear and loot together across a forced
+   restart. The client still needs the owner's dust stage
    and the revealed item presentation.
 3. **Populated container conversion.** Implement `custom-chest`,
    `custom-area-old` and `custom-map`. Converting an exposed native

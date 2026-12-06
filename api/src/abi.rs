@@ -8105,6 +8105,8 @@ pub struct ContainerLootV1 {
     pub table_ids: unsafe extern "C" fn(WorldRef, Sink) -> bool,
     /// Test saved container lock data against the live player's main-hand stack.
     pub unlocks: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Return the first generated stack before inventory-slot distribution.
+    pub first_stack: unsafe extern "C" fn(WorldRef, PlayerRef, Str, i64, Pos, Sink) -> bool,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);

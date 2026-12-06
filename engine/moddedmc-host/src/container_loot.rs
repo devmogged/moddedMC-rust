@@ -24,6 +24,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     register_weighted_entry,
     table_ids,
     unlocks,
+    first_stack,
 };
 
 unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool {
@@ -543,35 +544,33 @@ unsafe extern "C" fn pool(ctx: *mut std::ffi::c_void, item: Str, count: u32, cha
     }
 }
 
-unsafe extern "C" fn generate(
+fn roll_container(
     raw: WorldRef,
     player: PlayerRef,
     key: Str,
     seed: i64,
     pos: Pos,
-    size: usize,
-    sink: Sink,
-) -> bool {
-    if !(1..=54).contains(&size)
-        || key.len == 0
+) -> Option<Vec<ItemStack>> {
+    if key.len == 0
+        || key.ptr.is_null()
         || key.len > 256
         || pos.x.unsigned_abs() > 30_000_000
         || pos.z.unsigned_abs() > 30_000_000
     {
-        return false;
+        return None;
     }
     // SAFETY: the caller borrows both handles and the loot identifier.
     let (Some(world), Some(player)) = (unsafe { crate::content::world(raw) }, unsafe {
         crate::native::player(player)
     }) else {
-        return false;
+        return None;
     };
     if !std::ptr::eq(world, player.world().as_ref()) {
-        return false;
+        return None;
     }
     // SAFETY: the caller borrows the loot identifier for this call.
     let Some(table) = world.get_loot_table(unsafe { key.str() }) else {
-        return false;
+        return None;
     };
     let params = LootContextParameters {
         world: Some(world),
@@ -584,12 +583,41 @@ unsafe extern "C" fn generate(
         luck: player.living_entity.get_attribute_value(&Attributes::LUCK) as f32,
         ..Default::default()
     };
+    Some(generate_loot_from_handle(&table, seed, &params))
+}
+
+unsafe extern "C" fn first_stack(
+    raw: WorldRef,
+    player: PlayerRef,
+    key: Str,
+    seed: i64,
+    pos: Pos,
+    sink: Sink,
+) -> bool {
+    let Some(loot) = roll_container(raw, player, key, seed, pos) else {
+        return false;
+    };
+    loot.first()
+        .is_none_or(|stack| emit_roll(std::slice::from_ref(stack), &sink))
+}
+
+unsafe extern "C" fn generate(
+    raw: WorldRef,
+    player: PlayerRef,
+    key: Str,
+    seed: i64,
+    pos: Pos,
+    size: usize,
+    sink: Sink,
+) -> bool {
+    if !(1..=54).contains(&size) {
+        return false;
+    }
+    let Some(loot) = roll_container(raw, player, key, seed, pos) else {
+        return false;
+    };
     let mut slots = vec![ItemStack::EMPTY.clone(); size];
-    place_items_in_slots(
-        &mut slots,
-        generate_loot_from_handle(&table, seed, &params),
-        seed,
-    );
+    place_items_in_slots(&mut slots, loot, seed);
     let mut encoded = Vec::new();
     for (i, stack) in slots.iter().enumerate() {
         if stack.is_empty() {

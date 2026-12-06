@@ -214,6 +214,32 @@ impl ContainerLoot {
         unsafe { ((&raw const (*api).unlocks).read())(player.raw(), abi::Str::new(locks)) }
     }
 
+    /// Roll a container table with player context and take its first output.
+    pub fn first_stack(
+        self,
+        world: World<'_>,
+        player: &Player<'_>,
+        table: &str,
+        seed: i64,
+        pos: Pos,
+    ) -> Option<Option<Vec<u8>>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, first_stack))?;
+        // SAFETY: checked field, borrowed handles, table ID and synchronous sink.
+        let stacks = roll_output(|sink| unsafe {
+            ((&raw const (*api).first_stack).read())(
+                world.raw(),
+                player.raw,
+                abi::Str::from(table),
+                seed,
+                pos,
+                sink,
+            )
+        })?;
+        (stacks.len() <= 1).then(|| stacks.into_iter().next())
+    }
+
     pub fn require_weighted_entries(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(
@@ -489,6 +515,7 @@ fn pools_are_appended() {
     );
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 80);
     assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, unlocks), 88);
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 96);
+    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, first_stack), 96);
+    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 104);
     assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }
