@@ -1,0 +1,61 @@
+# Digital export consumes the exact marked stack and commits the barrel slot atomically.
+mods target/mods/refinedstorage.mmc
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 4 if loaded 8 150 6
+cmd fill 2 149 2 10 149 9 minecraft:stone
+cmd fill 2 150 2 10 154 9 minecraft:air
+cmd setblock 5 150 5 refinedstorage:creative_controller
+cmd setblock 4 150 5 refinedstorage:1k_storage_block
+cmd setblock 6 150 5 refinedstorage:exporter[facing=east]
+cmd setblock 7 150 5 minecraft:barrel
+cmd data merge block 4 150 5 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}},amount:7L}]}}
+cmd data merge block 6 150 5 {refinedstorage_port:{allow:1b,signal:1b,rate:64,filters:[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1}]}}
+wait 2
+await-cmd 10 following block data: 7L$ && data get block 4 150 5 refinedstorage_storage_block.items[0].amount
+await-cmd 10 ^Found no elements matching Items\[0\]$ && data get block 7 150 5 Items[0]
+stop
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 5
+cmd setblock 6 151 5 minecraft:redstone_block
+await-crash
+expect injected process termination at host_before_transfer_commit
+start
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 5
+# The redstone trigger may persist and automatically retry after recovery.
+cmd setblock 6 151 5 minecraft:redstone_block
+await-cmd 10 following block data: 7$ && data get block 7 150 5 Items[0].count
+await-cmd 10 following block data: 91$ && data get block 7 150 5 Items[0].components."minecraft:custom_data".Marker
+await-cmd 10 following block data: \[\]$ && data get block 4 150 5 refinedstorage_storage_block.items
+cmd setblock 6 151 5 minecraft:air
+await Changed the block
+cmd item replace block 7 150 5 container.0 with minecraft:air
+cmd data merge block 4 150 5 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{Marker:91}}},amount:7L}]}}
+wait 2
+await-cmd 10 following block data: 7L$ && data get block 4 150 5 refinedstorage_storage_block.items[0].amount
+await-cmd 10 ^Found no elements matching Items\[0\]$ && data get block 7 150 5 Items[0]
+stop
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 30 Test passed && execute if loaded 4 150 5
+cmd setblock 6 151 5 minecraft:redstone_block
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+cmd forceload add 0 0
+await-cmd 30 following block data: 7$ && data get block 7 150 5 Items[0].count
+await-cmd 10 following block data: 91$ && data get block 7 150 5 Items[0].components."minecraft:custom_data".Marker
+await-cmd 10 following block data: \[\]$ && data get block 4 150 5 refinedstorage_storage_block.items
+stop
+start
+cmd forceload add 0 0
+await-cmd 30 following block data: 7$ && data get block 7 150 5 Items[0].count
+await-cmd 10 following block data: 91$ && data get block 7 150 5 Items[0].components."minecraft:custom_data".Marker
+await-cmd 10 following block data: \[\]$ && data get block 4 150 5 refinedstorage_storage_block.items
+reject (?i)panicked
+stop

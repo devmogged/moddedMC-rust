@@ -3,6 +3,7 @@ package dev.moddedmc.companion.mixin;
 import dev.moddedmc.companion.BlockTooltips;
 import dev.moddedmc.companion.HeldItemHud;
 import dev.moddedmc.companion.MeasurementTools;
+import dev.moddedmc.companion.PlacementPresentations;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -24,5 +25,6 @@ abstract class BlockTooltipHudMixin {
         BlockTooltips.drawHud(graphics);
         MeasurementTools.drawHud(graphics);
         HeldItemHud.draw(graphics);
+        PlacementPresentations.drawHud(graphics, delta);
     }
 }
