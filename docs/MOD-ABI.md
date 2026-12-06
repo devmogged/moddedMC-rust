@@ -199,7 +199,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1 | `register`, `spawn` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
-| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
+| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
@@ -786,7 +786,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `item_stack_particles(world, stack, position, spread, speed, count, viewer)` | Appended at offset 384; table size 392 on 64-bit hosts. Emit `minecraft:item` from canonical named-root saved stack NBT (same format as `moddedmc:item_stacks`, bounded by `MAX_STACK_BYTES`). The host resolves the registered item and projects its complete stack into the Java 26.3 template codec, including native model identity and components. Empty, malformed or unknown stacks, non-finite inputs and invalid viewers return false. Viewer -1 broadcasts in the world; otherwise only the specified live player receives the packet. Ordinary client particle distance limits and count-zero directional semantics apply. SDK: `Effects::require_item_stack_particles()`, `Effects::item_stack_particles()`. Existing particle options are unchanged. |
 | | `block_explosion(world, position, power, fire, damage_type)` | Appended at offset 392, table size 400 on 64-bit hosts. Request a source-less native block explosion at a loaded center. Uses block explosion drop decay, exposure, damage, knockback and native cancellation. Requires finite power in (0,64] and a registered damage type. SDK: `Effects::require_block_explosion()`, `Effects::block_explosion()`. |
 | | `boat_acceleration(player, factor)` | Appended at offset 400, table size 408 on 64-bit hosts. Send a 16-client-tick version 1 acceleration lease to the live controller of a vanilla boat. Valid factors are 0.05 through 1. Registered mod actors, passengers, invalid factors and missing boats are rejected. Renew while a policy is active. The companion applies the factor in its local motion simulation. SDK: `Effects::require_boat_acceleration()` and `Effects::boat_acceleration()`. |
-| | `mounted_view(player, action, pose)` | Appended at offset 408, table size 416 on 64-bit hosts. Send a viewer-only version 1 camera lease for the player's current mount while a server-advertised action is held. Mount-local offsets and clipped view direction are presentation only. See [the wire contract](COMPANION.md#held-mounted-view-version-1). Older hosts return false through the SDK. |
+| | `mounted_view(player, action, pose)` | Appended at offset 408, table size 416 on 64-bit hosts. Send a viewer-only camera lease for the player's current mount while a server-advertised action is held. Mount-local offsets and clipped view direction are presentation only. See [the wire contract](COMPANION.md#held-mounted-view-version-1). Older hosts return false through the SDK. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `disable_pack_item(reg, id)` | Appended at byte 48, size 56 on 64-bit hosts, after the published resource-stack extension. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
@@ -2934,6 +2934,17 @@ on Create's next tick. The provider persists its own `CreateKinetics` compound
 using the entity identity and guarded NBT update; consumers must preserve that
 compound when saving their own fields. No host ABI table changes are needed.
 Providers needed by an addon register eagerly before worlds load.
+
+### Mounted pointer input
+
+`PlayerActionsV1::add_mounted_pointer` appends at offset 32 (40-byte table on
+64-bit hosts). It registers an ordinary rebindable action plus a synchronous
+mouse and wheel callback. The server only dispatches pointer frames for a
+negotiated client that is still riding the exact UUID and entity ID of a
+recent `Effects::mounted_view` lease for the action. The mod must still
+enforce seat authority. Older hosts and companion builds retain ordinary
+action and camera events. SDK `PlayerActions::add_mounted_pointer`.
+See the [companion wire format](COMPANION.md#held-mounted-view-version-1).
 
 ### Small Ships dockyard factories
 

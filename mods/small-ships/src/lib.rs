@@ -99,6 +99,7 @@ struct Live {
     displayed_sail_color: u8,
     repair: Option<damage::RepairRequest>,
     shield_mount: Option<shields::MountRequest>,
+    cannon_aims: HashMap<[u8; 16], cannon_controls::AimSession>,
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
@@ -780,6 +781,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     displayed_sail_color: ship.sail_color,
                     repair: None,
                     shield_mount: None,
+                    cannon_aims: HashMap::new(),
                 },
             );
             damage::publish_regions(api, actor.entity, &ship);

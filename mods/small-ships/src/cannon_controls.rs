@@ -12,6 +12,21 @@ pub const FIRE: &str = "smallships:fire_cannon";
 const POWDER: &str = "smallships:fine_grain_powder";
 
 #[derive(Clone, Copy)]
+pub struct Pointer {
+    pub motion: [f32; 2],
+    pub wheel: i8,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AimSession {
+    right: bool,
+    station: Option<u8>,
+    expires: i64,
+    seed: Aim,
+    pointer: bool,
+}
+
+#[derive(Clone, Copy)]
 struct Control {
     station: Option<u8>,
     manned: u16,
@@ -58,7 +73,14 @@ fn control(
     })
 }
 
-pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, held: bool) {
+pub fn act(
+    api: &Interfaces,
+    world: World<'_>,
+    player: Entity<'_>,
+    aim: bool,
+    held: bool,
+    pointer: Option<Pointer>,
+) {
     let Some(vehicle) = player.vehicle() else {
         return;
     };
@@ -89,23 +111,84 @@ pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, he
         if !view.yaw.is_finite() || !view.pitch.is_finite() || !hull.yaw.is_finite() {
             return None;
         }
-        let (right, _, _) = ammo::broadside(hull.yaw.into(), view.yaw.into(), view.pitch.into());
+        let (look_right, _, _) =
+            ammo::broadside(hull.yaw.into(), view.yaw.into(), view.pitch.into());
+        let player_uuid = api.mobs.uuid(player)?;
+        let now = world.game_time()?;
+        let existing = {
+            let mut live = LIVE.lock().unwrap();
+            let live = live.get_mut(&vehicle)?;
+            live.cannon_aims.retain(|_, session| session.expires >= now);
+            live.cannon_aims
+                .get(&player_uuid)
+                .copied()
+                .filter(|session| session.station == control.station)
+        };
         if aim {
-            let right = control.station.map_or(right, |slot| slot.is_multiple_of(2));
-            let angles =
-                Aim::from_look(hull.yaw.into(), view.yaw.into(), view.pitch.into(), right)?;
+            let mut session = existing.filter(|_| held).unwrap_or_else(|| {
+                let right = control
+                    .station
+                    .map_or(look_right, |slot| slot.is_multiple_of(2));
+                AimSession {
+                    right,
+                    station: control.station,
+                    expires: now,
+                    pointer: false,
+                    seed: data.stored_aim(right, control.station),
+                }
+            });
+            let right = session.right;
+            let stored = data.stored_aim(right, control.station);
+            let angles = if let Some(pointer) = pointer {
+                existing?;
+                let old = if session.pointer {
+                    stored
+                } else {
+                    session.seed
+                };
+                session.pointer = true;
+                if pointer.wheel != 0 {
+                    let own = (0..36)
+                        .filter_map(|index| supplies::Slot::read(player, index))
+                        .filter_map(|slot| Ammo::from_item(supplies::id(&slot.stack)?));
+                    let pages = cargo::pages(actor, kind)?;
+                    let hold = pages
+                        .iter()
+                        .flat_map(cargo::CargoPage::slots)
+                        .filter_map(|stack| Ammo::from_item(supplies::id(stack)?));
+                    if let Some(selected) = ammo::cycle_ammo(player, hold.chain(own), pointer.wheel)
+                    {
+                        api.mobs
+                            .message(player, ammo::preference_message(selected), true);
+                    }
+                }
+                old.pointer(right, pointer.motion)?
+            } else if session.pointer {
+                stored
+            } else {
+                Aim::from_look(hull.yaw.into(), view.yaw.into(), view.pitch.into(), right)?
+            };
             if data.set_aim(right, control.station, angles)?
                 && !actor.set_data(CANNON_DATA, &fastnbt::to_bytes(&data).ok()?)
             {
                 return None;
             }
+            if pointer.is_none() {
+                session.expires = now.saturating_add(11);
+            }
+            LIVE.lock()
+                .unwrap()
+                .get_mut(&vehicle)?
+                .cannon_aims
+                .insert(player_uuid, session);
             if let Some(pose) = aim_view(kind, control.station, right, angles) {
                 api.effects.mounted_view(player, AIM, pose);
             }
-            if !held || world.game_time().is_some_and(|now| now % 5 == 0) {
+            if pointer.is_none() || pointer.is_some_and(|pointer| pointer.wheel != 0) {
                 let _ = preview(world, actor, player, kind, &data, control, right);
             }
         } else if !held || control.driver {
+            let right = existing.map_or(look_right, |session| session.right);
             let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
             ignite(
                 api,
@@ -124,6 +207,27 @@ pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, he
     });
 }
 
+pub fn release(api: &Interfaces, player: Entity<'_>) {
+    let (Some(vehicle), Some(player_uuid)) = (player.vehicle(), api.mobs.uuid(player)) else {
+        return;
+    };
+    let _guard = SHIP_ACTION_LOCK.lock().unwrap();
+    if let Some(live) = LIVE.lock().unwrap().get_mut(&vehicle) {
+        live.cannon_aims.remove(&player_uuid);
+    }
+}
+
+fn preferred(player: Entity<'_>, inventory: &[Option<supplies::Slot>]) -> Ammo {
+    ammo::preference(player)
+        .or_else(|| {
+            player
+                .player_selected_slot()
+                .and_then(|slot| inventory.get(slot as usize)?.as_ref())
+                .and_then(|slot| Ammo::from_item(supplies::id(&slot.stack)?))
+        })
+        .unwrap_or(Ammo::Ball)
+}
+
 fn preview(
     world: World<'_>,
     actor: Entity<'_>,
@@ -138,11 +242,7 @@ fn preview(
     let inventory: Vec<_> = (0..36)
         .map(|index| supplies::Slot::read(player, index))
         .collect();
-    let preferred = player
-        .player_selected_slot()
-        .and_then(|index| inventory.get(index as usize)?.as_ref())
-        .and_then(|slot| Ammo::from_item(supplies::id(&slot.stack)?))
-        .unwrap_or(Ammo::Ball);
+    let preferred = preferred(player, &inventory);
     let hold_slots = pages.iter().flat_map(cargo::CargoPage::slots);
     let shooter_slots = inventory
         .iter()
@@ -275,11 +375,7 @@ fn ignite(
     let mut inventory: Vec<_> = (0..36)
         .map(|slot| supplies::Slot::read(player, slot))
         .collect();
-    let preferred = player
-        .player_selected_slot()
-        .and_then(|slot| inventory.get(slot as usize)?.as_ref())
-        .and_then(|slot| Ammo::from_item(supplies::id(&slot.stack)?))
-        .unwrap_or(Ammo::Ball);
+    let preferred = preferred(player, &inventory);
     let hold_slots = pages.iter().flat_map(cargo::CargoPage::slots);
     let shooter_slots = inventory
         .iter()

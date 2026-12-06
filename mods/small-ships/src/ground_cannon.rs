@@ -97,6 +97,7 @@ impl Cannon {
 struct Live {
     uuid: [u8; 16],
     aim_until: i64,
+    pointer_aim: bool,
     seat_pitch: f32,
     display: Option<i32>,
     shown: Option<(u32, BlockDisplay)>,
@@ -481,12 +482,29 @@ fn drive(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &mut Can
     }
 }
 
+pub fn release(api: &Interfaces, world: World<'_>, player: Entity<'_>) {
+    let Some(id) = player.vehicle().filter(|id| known(*id)) else {
+        return;
+    };
+    if api.entities.with_entity(world, id, |actor| {
+        api.actors.passenger_seat(actor, player.id())
+    }) != Some(Some(0))
+    {
+        return;
+    }
+    if let Some(live) = GROUND.lock().unwrap().get_mut(&id) {
+        live.aim_until = 0;
+        live.pointer_aim = false;
+    }
+}
+
 pub fn action(
     api: &Interfaces,
     world: World<'_>,
     player: Entity<'_>,
     aim: bool,
     held: bool,
+    pointer: Option<crate::cannon_controls::Pointer>,
 ) -> bool {
     let Some(id) = player.vehicle() else {
         return false;
@@ -506,10 +524,42 @@ pub fn action(
             return None;
         }
         if aim {
-            if held {
+            let pointer_aim = {
+                let mut ground = GROUND.lock().unwrap();
+                let live = ground.get_mut(&id)?;
+                if pointer.is_some() && now > live.aim_until {
+                    return None;
+                }
+                if !held || now > live.aim_until {
+                    live.pointer_aim = false;
+                }
+                if pointer.is_some() {
+                    live.pointer_aim = true;
+                }
+                if pointer.is_none() {
+                    live.aim_until = now.saturating_add(11);
+                }
+                live.pointer_aim
+            };
+            if let Some(pointer) = pointer {
+                cannon.yaw =
+                    (cannon.yaw + pointer.motion[0] * 0.0525 + 180.).rem_euclid(360.) - 180.;
+                cannon.pitch = (cannon.pitch + pointer.motion[1] * 0.0525).clamp(-30., 10.);
+                if pointer.wheel != 0 {
+                    let own = (0..36)
+                        .filter_map(|index| supplies::Slot::read(player, index))
+                        .filter_map(|slot| Ammo::from_item(supplies::id(&slot.stack)?));
+                    if let Some(selected) = crate::ammo::cycle_ammo(player, own, pointer.wheel) {
+                        api.mobs
+                            .message(player, crate::ammo::preference_message(selected), true);
+                    }
+                }
+            } else if held && !pointer_aim {
                 let view = player.view()?;
                 cannon.yaw = view.yaw;
                 cannon.pitch = view.pitch.clamp(-30., 10.);
+            }
+            if pointer.is_some() || held && !pointer_aim {
                 if !cannon.yaw.is_finite() || !cannon.pitch.is_finite() {
                     return None;
                 }
@@ -519,8 +569,7 @@ pub fn action(
                 }
                 set_yaw(actor, cannon.yaw);
             }
-            GROUND.lock().unwrap().get_mut(&id)?.aim_until = now.saturating_add(4);
-            if !held || now % 5 == 0 {
+            if pointer.is_none() || pointer.is_some_and(|pointer| pointer.wheel != 0) {
                 let view = actor.view()?;
                 let (position, direction) = muzzle(view.position, cannon.yaw, cannon.pitch);
                 let slots: Vec<_> = (0..36)
@@ -531,7 +580,8 @@ pub fn action(
                     (Ammo::Ball, false)
                 } else {
                     (
-                        find_ammo(&slots, selected).map_or(Ammo::Ball, |(ammo, _)| ammo),
+                        find_ammo(&slots, selected, crate::ammo::preference(player))
+                            .map_or(Ammo::Ball, |(ammo, _)| ammo),
                         api.mobs.game_mode(player) != Some(1) && find_powder(&slots).is_some(),
                     )
                 };
@@ -619,7 +669,7 @@ fn ignite(
         .filter_map(|slot| supplies::Slot::read(player, slot))
         .collect();
     let selected = player.player_selected_slot()?;
-    let (ammo, shooter) = find_ammo(&slots, selected)?;
+    let (ammo, shooter) = find_ammo(&slots, selected, crate::ammo::preference(player))?;
     let creative = api.mobs.game_mode(player)? == 1;
     let powder = if creative { None } else { find_powder(&slots) };
     let mut debits = Vec::new();
@@ -664,12 +714,19 @@ fn ignite(
     Some(())
 }
 
-fn find_ammo(slots: &[supplies::Slot], selected: u32) -> Option<(Ammo, &supplies::Slot)> {
+fn find_ammo(
+    slots: &[supplies::Slot],
+    selected: u32,
+    preferred: Option<Ammo>,
+) -> Option<(Ammo, &supplies::Slot)> {
     let item = |slot: &supplies::Slot| Ammo::from_item(supplies::id(&slot.stack)?);
-    let preferred = slots
-        .iter()
-        .find(|slot| slot.index == selected)
-        .and_then(item)
+    let preferred = preferred
+        .or_else(|| {
+            slots
+                .iter()
+                .find(|slot| slot.index == selected)
+                .and_then(item)
+        })
         .unwrap_or(Ammo::Ball);
     slots
         .iter()

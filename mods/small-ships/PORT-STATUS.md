@@ -142,11 +142,13 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [x] Wire companion Space firing to live hold-then-shooter ammunition and powder
   debit. Persist port/starboard and per-mount aim, with an independent gunner
   shot and occupied-mount exclusion for the helm.
-- [ ] Add the upstream mouse-delta aim and scroll packets, fixed camera and
-  trajectory preview. The current held aim previews viewer-only arcs using
-  the selected ammunition, powder and cannon muzzle geometry. The companion
-  limits this preview to the nearby segment of the release's dry flight
-  path. Ground cannons now support placement on solid blocks
+- [ ] Finish cannon controls, ground-cannon movement and native impacts.
+  The mounted aim lease captures mouse deltas and wheel direction from
+  the current advertised binding. Ship gunners keep their selected side
+  and traverse, ground gunners use damped aim, and the wheel cycles through
+  available ammunition. Aim shows the fixed camera and viewer-only arcs
+  using selected ammunition, powder and muzzle geometry. The nearby preview
+  uses the release's dry flight path. Ground cannons support solid blocks
   and rail, mounted driving and aiming, a one-slot durable inventory,
   preference-aware ignition and the shared shell impacts. A second rider can
   board the barrel, and nearby eligible mobs load there automatically. Barrel
