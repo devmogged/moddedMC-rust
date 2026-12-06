@@ -1880,6 +1880,7 @@ pub struct Registration {
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
+    mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
@@ -2468,6 +2469,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         placement: def.on_place,
         native_placement: None,
         falling: false,
+        mining_experience: None,
         random_tick: None,
         comparator_output: None,
         tooltip: None,
@@ -2800,6 +2802,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_sound_profile,
     set_falling,
     on_step,
+    set_mining_experience,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -2828,6 +2831,37 @@ unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
         return code::DUPLICATE_ID;
     }
     block.falling = true;
+    code::OK
+}
+
+unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16) -> i32 {
+    use pumpkin_util::math::{
+        experience::Experience,
+        int_provider::{IntProvider, NormalIntProvider, UniformIntProvider},
+    };
+
+    if min > max || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the identifier is borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.mining_experience.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let min = i32::from(min);
+    let max = i32::from(max);
+    let experience = if min == max {
+        IntProvider::Constant(min)
+    } else {
+        IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
+            min_inclusive: min,
+            max_inclusive: max,
+        }))
+    };
+    block.mining_experience = Some(Experience { experience });
     code::OK
 }
 
@@ -5238,6 +5272,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
+            experience: block.mining_experience.take(),
             states,
         });
     }
@@ -9667,6 +9702,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -9871,6 +9907,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
@@ -10906,6 +10943,7 @@ mod tests {
                 .collect(),
             material: None,
             falling: false,
+            mining_experience: None,
             placement: None,
             item_input: None,
             item_insert_plan: None,
@@ -11265,6 +11303,7 @@ mod tests {
             states: vec![state],
             material: None,
             falling: false,
+            mining_experience: None,
             placement: None,
             native_placement: None,
             item_input: None,
