@@ -526,6 +526,7 @@ pub(super) fn spawn_sized_actor(
     )
 }
 
+#[allow(dead_code)] // shortcut: unused after the train-2 merge; remove once no queued branch calls it
 pub(super) fn spawn_sized_actor_id(
     world: World<'_>,
     position: [f64; 3],
