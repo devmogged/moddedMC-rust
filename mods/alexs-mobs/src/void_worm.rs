@@ -502,6 +502,15 @@ fn boss_progress(health: f32, max: f32) -> f32 {
     }
 }
 
+fn boss_title(name: Option<&str>) -> String {
+    // Older hosts may only supply the untranslated fallback for a registered mob.
+    let name = match name {
+        None | Some("entity.alexsmobs.void_worm") => "Void Worm",
+        Some(name) => name,
+    };
+    serde_json::json!({ "text": name }).to_string()
+}
+
 fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(fx), Some(v)) = (
         mobs::require(),
@@ -515,6 +524,7 @@ fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let id = format!("alexsmobs:void_worm/{:032x}", u128::from_be_bytes(uuid));
+    let title = boss_title(mob.display_name().as_deref());
     // shortcut: approximate the native tracking set with a leased nearby-player display.
     for player in es.entities_matching(
         world,
@@ -528,7 +538,7 @@ fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
                 world,
                 player,
                 &id,
-                r#"{"text":"Void Worm"}"#,
+                &title,
                 boss_progress(health, max),
                 1,
                 0,
@@ -1141,6 +1151,18 @@ mod tests {
         assert_eq!(boss_progress(100., 80.), 1.);
         assert_eq!(boss_progress(1., 0.), 0.);
     }
+    #[test]
+    fn boss_title_uses_literal_custom_names_and_the_default_name() {
+        let name = r#"The "Named" Worm \ End"#;
+        let title: serde_json::Value = serde_json::from_str(&boss_title(Some(name))).unwrap();
+        assert_eq!(title["text"], name);
+        assert_eq!(boss_title(None), r#"{"text":"Void Worm"}"#);
+        assert_eq!(
+            boss_title(Some("entity.alexsmobs.void_worm")),
+            boss_title(None)
+        );
+    }
+
     #[test]
     fn ranged_attack_windows() {
         assert_eq!(shot_interval(160., 160., false), 40);

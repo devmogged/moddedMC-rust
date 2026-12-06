@@ -160,7 +160,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             mobs::require_lifecycle().map_err(missing)?.configure(
                 reg,
                 kind,
-                mobs::carrier_behavior::EGG_LAYING,
+                mobs::carrier_behavior::EGG_LAYING | mobs::carrier_behavior::FLUTTER,
                 Some(super::pack5::lifecycle_tick),
                 None,
             )?;
@@ -323,6 +323,28 @@ pub(super) fn install_native_goals(mob: Entity<'_>, kind: &str) {
     }
     if kind == ROADRUNNER {
         g.add(mob, native::ESCAPE_DANGER, 1, 1.1, "");
+    }
+}
+
+fn roadrunner_fall_motion(on_ground: bool, mut motion: [f64; 3]) -> Option<[f64; 3]> {
+    if on_ground || motion[1] >= 0. {
+        return None;
+    }
+    motion[1] *= 0.8;
+    Some(motion)
+}
+
+pub(super) fn roadrunner_tick(mob: Entity<'_>) {
+    install_native_goals(mob, ROADRUNNER);
+    // EntityRoadrunner.aiStep damps downward motion after native travel.
+    if let Some(view) = mob.view()
+        && let Some(motion) = roadrunner_fall_motion(view.on_ground, view.motion)
+    {
+        mob.change(&entities::EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
     }
 }
 
@@ -1645,6 +1667,17 @@ mod tests {
         assert!(roadrunner_immune("minecraft:falling_anvil"));
         assert!(roadrunner_immune("minecraft:fall"));
         assert!(!roadrunner_immune("minecraft:mob_attack"));
+    }
+
+    #[test]
+    fn roadrunner_flutters_only_while_falling() {
+        assert_eq!(
+            roadrunner_fall_motion(false, [3., -2.5, -4.]),
+            Some([3., -2., -4.])
+        );
+        assert_eq!(roadrunner_fall_motion(true, [3., -2.5, -4.]), None);
+        assert_eq!(roadrunner_fall_motion(false, [3., 1., -4.]), None);
+        assert_eq!(roadrunner_fall_motion(false, [3., 0., -4.]), None);
     }
 
     #[test]

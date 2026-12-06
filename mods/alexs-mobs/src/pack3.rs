@@ -1859,6 +1859,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     entities::require()?.require_extension(EntitiesExtension::NativeMotion)?;
+    entities::require()?.require_extension(EntitiesExtension::Projectiles)?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     stacks::require()?.require_pickup()?;
     stacks::require()?.require_damage()?;
@@ -1869,6 +1870,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require()?.require_extension(mobs::MobsExtension::OffspringInitialization)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ProjectileImpacts)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(mobs::MobsExtension::CombatHistory)?;
     mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
