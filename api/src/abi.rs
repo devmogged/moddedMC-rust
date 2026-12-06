@@ -889,7 +889,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
         assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
-        assert_eq!(size_of::<CraftingV1>(), 160);
+        assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 160);
+        assert_eq!(size_of::<CraftingV1>(), 168);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -4287,6 +4288,8 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
     /// Register a finisher for an exact non-vanilla recipe in the mod's embedded datapack.
     pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
+    /// Live server recipe admission when a menu's filter has no world handle.
+    pub smithing_menu_ingredient: unsafe extern "C" fn(u8, Str) -> bool,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
@@ -7395,6 +7398,24 @@ pub struct InventoryMenuV1Ghost {
     ) -> bool,
 }
 
+/// Counts validated stock menu viewers at a live custom block entity.
+#[repr(C)]
+pub struct InventoryMenuV1Openers {
+    /// Previously published menu operations.
+    pub base: InventoryMenuV1Ghost,
+    /// Open a validated view anchored to the given block-entity incarnation.
+    pub open_tracked: unsafe extern "C" fn(
+        *const InventoryMenuOpen,
+        WorldRef,
+        Str,
+        InventoryMenuValidityCallback,
+        Pos,
+        u64,
+    ) -> bool,
+    /// Count distinct viewers of the current loaded block entity at this position.
+    pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -7442,6 +7463,9 @@ fn inventory_menu_v1_managed_layout() {
     assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
     assert_eq!(offset_of!(InventoryMenuV1Ghost, open_ghost), 176);
     assert_eq!(size_of::<InventoryMenuV1Ghost>(), 184);
+    assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
+    assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
+    assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
