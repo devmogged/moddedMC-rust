@@ -444,6 +444,7 @@ pub enum InteractionExtension {
     RecipeDropped,
     CaptureMob,
     HeldBlockUse,
+    HeldBlockUseTicks,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1389,6 +1390,18 @@ unsafe extern "C" fn use_block(
 }
 
 impl UseBlock<'_> {
+    /// Elapsed, one-based ticks on a host-driven held-use callback.
+    /// None for a direct click or on an older host.
+    pub fn held_block_use_ticks(&self) -> Option<u32> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            held_block_use_ticks
+        ))?;
+        // SAFETY: the field is size checked and the stack is callback scoped.
+        let ticks = unsafe { ((&raw const (*api).held_block_use_ticks).read())(self.stack.raw) };
+        (ticks != 0).then_some(ticks)
+    }
+
     /// Begin the item's native held-use animation and repeat this block's use callback
     /// while the same hand remains active and the player still targets the block.
     pub fn start_held_block_use(&self) -> bool {
@@ -1975,6 +1988,10 @@ impl Interaction {
             InteractionExtension::HeldBlockUse => (
                 std::mem::offset_of!(abi::InteractionV1, start_held_block_use),
                 "moddedmc:interaction.start_held_block_use",
+            ),
+            InteractionExtension::HeldBlockUseTicks => (
+                std::mem::offset_of!(abi::InteractionV1, held_block_use_ticks),
+                "moddedmc:interaction.held_block_use_ticks",
             ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),

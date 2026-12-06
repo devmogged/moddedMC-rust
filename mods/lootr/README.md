@@ -727,14 +727,24 @@ and relative command-source position are not supported by the command ABI.
 - Decorated pots now register a private single-slot claim on player attack
   and use, with one guarded archive decision for the loot and four
   decoration drops (including an empty loot roll). Repeat opens do not
-  publish again; pot claims cannot refresh or decay. The static stock-client
+  publish again; pot claims cannot refresh or decay. Player-owned projectile
+  impacts can claim a pot from beyond direct interaction range. The claim
+  reads the release's `LootrDecorations` stacks or the converted vanilla
+  `sherds`, preserving stack components. The static stock-client
   model does not reproduce decoration patterns, per-viewer collision,
-  wobble or break effects. Projectile-hit attribution is not yet supported.
+  wobble or break effects.
   The new path has unit coverage; server and client verification is pending.
-- Suspicious sand and gravel track spaced brush interactions by player and
-  block incarnation and publish the one-slot loot through a guarded archive
-  transaction. Native held-brush animation, support/falling behavior and
-  per-viewer dust effects remain unsupported.
+- Suspicious sand and gravel start native held-brush use and count ten
+  strokes on held ticks 5, 15, 25 and so on. A click alone cannot progress
+  a claim. Progress is tracked by player and block incarnation and begins
+  to decay after 40 idle ticks. Loot is published through a guarded archive
+  transaction. Each stroke sends block dust at the brush hit to the brushing
+  player only. Particle direction assumes the default right main arm.
+  Unsupported blocks fall by default. The landing keeps their identity and
+  relocates the private archive bindings and claims in the same journal decision
+  as the landed block. A failed landing drops no item. Set
+  `brushables_self_support=true` in `lifecycle.txt` to keep new blocks stationary
+  when their support is removed.
 - Native loot chest carts reserve their loot table and expose private menus
   bound to the entity UUID and loaded identity. Structure item frames
   reserve the reference item, hide it for owners who already claimed it,

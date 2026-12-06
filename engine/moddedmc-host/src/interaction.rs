@@ -94,6 +94,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_recipe_dropped,
     capture_mob,
     start_held_block_use,
+    held_block_use_ticks,
 };
 
 fn timed_use_matches(
@@ -1956,6 +1957,14 @@ struct HandUse {
     stack: *mut ItemStack,
     original: Option<*const ItemStack>,
     transaction: Option<TransactionHand>,
+    held_block_ticks: u32,
+}
+
+unsafe extern "C" fn held_block_use_ticks(stack: abi::StackRef) -> u32 {
+    HAND_USE
+        .get()
+        .filter(|used| ptr::eq(used.stack.cast(), stack))
+        .map_or(0, |used| used.held_block_ticks)
 }
 
 unsafe extern "C" fn start_held_block_use(raw: abi::EntityRef, stack: abi::StackRef) -> bool {
@@ -2072,8 +2081,20 @@ fn tick_held_block_use(player: &Player, hand: Hand, expected: &ItemStack, target
         main_hand: hand == Hand::Right,
         with_item: true,
     };
-    let (result, committed) =
-        use_block(callback, &world, player, (&mut held, Some(hand)), &context);
+    let ordering = std::sync::atomic::Ordering::Relaxed;
+    let elapsed = elapsed_use_ticks(
+        living.item_use_duration.load(ordering),
+        living.item_use_time.load(ordering),
+        true,
+    );
+    let (result, committed) = use_block(
+        callback,
+        &world,
+        player,
+        (&mut held, Some(hand)),
+        &context,
+        elapsed,
+    );
     if !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
         living.clear_active_hand();
         return;
@@ -2658,6 +2679,7 @@ pub fn use_block(
     player: &Player,
     (stack, hand): (&mut ItemStack, Option<Hand>),
     context: &abi::UseBlock,
+    held_block_ticks: u32,
 ) -> (i32, bool) {
     let entity: &dyn EntityBase = player;
     let committed = Cell::new(false);
@@ -2669,6 +2691,7 @@ pub fn use_block(
         hand,
         stack,
         original: original.as_ref().map(ptr::from_ref),
+        held_block_ticks,
         transaction: Some(TransactionHand {
             slot: match hand {
                 Hand::Right => usize::from(player.inventory().get_selected_slot()),
@@ -2717,6 +2740,7 @@ pub fn use_mob(
         hand,
         stack,
         original: None,
+        held_block_ticks: 0,
         transaction: slot.map(|slot| TransactionHand {
             slot,
             hand,

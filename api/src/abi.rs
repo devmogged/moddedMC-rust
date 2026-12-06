@@ -848,7 +848,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 64);
+        assert_eq!(offset_of!(BlockPhysicsV1, set_falling_with_entity), 64);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 72);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -1101,7 +1102,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
         assert_eq!(offset_of!(InteractionV1, capture_mob), 400);
         assert_eq!(offset_of!(InteractionV1, start_held_block_use), 408);
-        assert_eq!(size_of::<InteractionV1>(), 416);
+        assert_eq!(offset_of!(InteractionV1, held_block_use_ticks), 416);
+        assert_eq!(size_of::<InteractionV1>(), 424);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3118,6 +3120,8 @@ pub struct InteractionV1 {
         unsafe extern "C" fn(EntityRef, StackRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
     /// Start timed use of the borrowed held stack from a content block interaction.
     pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
+    /// Elapsed, one-based ticks during the repeated callback, zero on direct interaction.
+    pub held_block_use_ticks: unsafe extern "C" fn(StackRef) -> u32,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
@@ -5494,6 +5498,27 @@ pub struct BlockPhysicsV1 {
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Observe native step events on a staged block. Passes the entity's careful-step state.
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
+    /// Enable journaled falling for a staged block with a content block entity.
+    pub set_falling_with_entity: unsafe extern "C" fn(Reg, Str, bool, FallingLandingFn) -> i32,
+}
+
+/// Called before a journaled falling block is placed. A successful commit
+/// consumes the exact actor and places its block entity at the destination.
+/// Without a successful commit, the actor can retry on a later tick.
+pub type FallingLandingFn = unsafe extern "C" fn(*const FallingLanding);
+
+#[repr(C)]
+pub struct FallingLanding {
+    pub world: WorldRef,
+    pub from: Pos,
+    pub to: Pos,
+    pub state: u32,
+    /// Complete block entity NBT with the destination coordinates.
+    pub nbt: Str,
+    pub context: *mut c_void,
+    /// Null archive means there is no archive participant. Otherwise the key
+    /// must belong to the registering mod and the preimage must be persisted.
+    pub commit: unsafe extern "C" fn(*mut c_void, *const OutputArchiveEdit) -> bool,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
