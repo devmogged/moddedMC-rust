@@ -306,13 +306,15 @@ impl Server {
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
             }
-            fs::copy(&file.source, &target).map_err(|e| {
-                format!(
-                    "staging server fixture {} at {}: {e}",
-                    file.source.display(),
-                    target.display()
-                )
-            })?;
+            File::open(&file.source)
+                .and_then(|mut source| io::copy(&mut source, &mut File::create_new(&target)?))
+                .map_err(|e| {
+                    format!(
+                        "staging server fixture {} at {}: {e}",
+                        file.source.display(),
+                        target.display()
+                    )
+                })?;
         }
         let pack_socket =
             if requested_port.is_some() && matches!(program, ServerProgram::Pumpkin(_)) {
@@ -734,8 +736,102 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{configure, feedback};
+    use super::{Path, PathBuf, STORAGE, Server, ServerProgram, configure, feedback, fs, io};
     use crate::scenario::parse_client;
+
+    #[test]
+    fn config_fixture_is_staged_before_boot_and_survives_restart_only_in_its_run()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let fixture = temp.path().join("fixture.toml");
+        let contents = "marker = 42\n";
+        fs::write(&fixture, contents)?;
+        let mut scenario = parse_client(
+            "area 0 -64 0 0 319 0\nconfig-file fixture.toml probe/settings.toml\nstart\nprobe time query gametime\nrestart\nstop\n",
+        )?;
+        scenario.server_fixtures[0].source = fixture.clone();
+        let program = ServerProgram::Pumpkin(fixture_server_launcher(temp.path())?);
+        let first = temp.path().join("first");
+        let server = Server::start(&program, &scenario, first.clone(), None)?;
+        assert!(
+            server
+                .history
+                .iter()
+                .any(|line| line == "fixture: marker = 42")
+        );
+        fs::write(first.join("config/probe/settings.toml"), "marker = 43\n")?;
+        let mut server = server.restart_client(&program, 1)?;
+        assert!(
+            server
+                .history
+                .iter()
+                .any(|line| line == "fixture: marker = 43")
+        );
+        server.request_stop()?;
+        server.finish_stop()?;
+
+        let mut second = Server::start(&program, &scenario, temp.path().join("second"), None)?;
+        assert!(
+            second
+                .history
+                .iter()
+                .any(|line| line == "fixture: marker = 42")
+        );
+        second.request_stop()?;
+        second.finish_stop()?;
+        assert_eq!(
+            fs::read_to_string(first.join("config/probe/settings.toml"))?,
+            "marker = 43\n"
+        );
+        assert_eq!(fs::read_to_string(fixture)?, contents);
+        Ok(())
+    }
+
+    fn fixture_server_launcher(dir: &Path) -> io::Result<PathBuf> {
+        let exe = std::env::current_exe()?;
+        let args = "--exact process::tests::fixture_test_server --ignored --nocapture --quiet";
+        #[cfg(windows)]
+        {
+            let path = dir.join("server.cmd");
+            let exe = exe.display().to_string().replace('%', "%%");
+            fs::write(&path, format!("@\"{exe}\" {args}\r\n"))?;
+            Ok(path)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let path = dir.join("server.sh");
+            let exe = exe.display().to_string().replace('\'', "'\\''");
+            fs::write(&path, format!("#!/bin/sh\nexec '{exe}' {args}\n"))?;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+            Ok(path)
+        }
+    }
+
+    #[test]
+    #[ignore = "spawned by the config fixture lifecycle test"]
+    #[expect(clippy::print_stdout, reason = "simulated server console")]
+    fn fixture_test_server() -> io::Result<()> {
+        let fixture = fs::read_to_string("config/probe/settings.toml")?;
+        println!("fixture: {}", fixture.trim());
+        println!("Java Minecraft (Protocol 777)");
+        println!("Started server; took 0s");
+        for command in io::stdin().lines() {
+            match command?.as_str() {
+                "tick freeze" | "tick query" => println!("The game is frozen"),
+                "time query gametime" => println!("The game time is 0 tick(s)"),
+                "stop" => break,
+                command => {
+                    if let Some(marker) =
+                        command.strip_prefix(&format!("data get storage {STORAGE} "))
+                    {
+                        println!("Found no elements matching {marker}");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn isolated_player_save_config_preserves_default_and_honors_opt_in()

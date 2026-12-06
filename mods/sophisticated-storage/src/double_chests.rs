@@ -244,7 +244,14 @@ pub(crate) struct Container {
 
 impl Container {
     pub(crate) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
-        let snapshot = world.entity_snapshot(pos)?;
+        Self::from_snapshot(world, pos, world.entity_snapshot(pos)?)
+    }
+
+    pub(crate) fn from_snapshot(
+        world: World<'_>,
+        pos: Pos,
+        snapshot: EntitySnapshot,
+    ) -> Option<Self> {
         let storage = storage(snapshot.state)?;
         let api = API.get()?;
         if packing::is_packed_bytes(&snapshot.nbt) {
