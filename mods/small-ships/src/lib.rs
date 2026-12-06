@@ -2629,7 +2629,7 @@ moddedmc_api::export_mod!(SmallShips);
 #[test]
 fn automatic_boarding_respects_release_width_and_rider_exclusions() {
     let cfg = config::Config::default();
-    for (kind, limit) in [1., 3.5, 3.5, 1., 3.5, 3.5, 3.5].into_iter().enumerate() {
+    for limit in [1., 3.5] {
         assert!(admit_mob("minecraft:villager", 0.6, limit, &cfg));
         assert!(admit_mob("minecraft:villager", limit - 0.01, limit, &cfg));
         assert!(!admit_mob("minecraft:villager", limit, limit, &cfg));
