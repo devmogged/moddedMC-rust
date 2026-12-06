@@ -40,6 +40,7 @@ jobs:
             tests
             mods/*/Cargo.toml
             mods/*/src
+            mods/*/catalog
             mods/*/resources/data
             mods/*/catalog
             scripts/port-progress.py

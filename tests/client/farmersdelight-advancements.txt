@@ -1,0 +1,40 @@
+# Earn Watch Your Fingers and reopen the release advancement tab after restart.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 105 8 minecraft:air
+cmd setblock 0 100 0 farmersdelight:cutting_board[facing=north,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":38.5}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:beef 2
+client look_at {"pos":[0.5,100.05,0.5]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 100 0 Inventory.Items[0].count
+expect has the following block data: 2$
+cmd item replace entity TestClient hotbar.0 with farmersdelight:flint_knife
+client look_at {"pos":[0.5,100.05,0.5]}
+client-step 8 use {"ticks":1}
+cmd data get block 0 100 0 Inventory.Items[0].count
+expect has the following block data: 1$
+cmd execute if entity @a[name=TestClient,advancements={farmersdelight:main/use_cutting_board=true}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client open_screen {"screen":"advancements","tab":"farmersdelight:main/root"}
+client read_screen {"advancement":"farmersdelight:main/use_cutting_board"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"farmersdelight-advancement-tab"}
+client assert_no_render_errors
+stop
