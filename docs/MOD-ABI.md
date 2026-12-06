@@ -190,7 +190,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `attack_equipped` |
 | `moddedmc:mob_hand_transaction` | v1 | `compare` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1452,6 +1452,12 @@ crossbow, chooses its native carrier and keeps it under a controlled lease.
 Empty ammunition selects a plain arrow. Call the effect entry after the mod
 accepts and commits damage. Pumpkin handles the original stack's potion or
 spectral effects and uses the arrow's native owner as the source.
+
+The optional damage entry follows the two typed-arrow operations at byte
+32 (table size 40 on x64). Use arrow_recovery::require_damage() to apply
+native damage enchantments from the retained firing weapon to the base
+damage before velocity and contact multipliers. It returns an option and
+does not change the victim or arrow.
 
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 
@@ -3736,6 +3742,14 @@ passenger UUID, position, carrier and topology are preserved. A stale payload,
 missing passenger, nested passenger tree or an unavailable checkpoint rejects
 the transaction. Callers plan both replacements and own resource accounting.
 
+
+## Equipped mob attacks
+
+moddedmc:mob_ai v1 appends attack_equipped at byte 224 (table size 232
+on x64). It takes the same world, attacker, target and base amount as
+attack, applies native main-hand weapon damage and post-hit enchantments,
+and reports whether damage was accepted. The mod still owns weapon wear.
+The SDK returns None when the host omits this operation.
 
 ## Small Ships broadside service
 

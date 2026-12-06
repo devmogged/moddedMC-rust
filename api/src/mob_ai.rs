@@ -493,6 +493,24 @@ impl MobAi {
         unsafe { ((&raw const (*api).attack).read())(world.raw(), mob.raw(), target, amount) }
     }
 
+    /// Attack with the native main-hand stack's enchantments. The caller supplies
+    /// the attack's base amount and owns durability. None on an older host.
+    pub fn attack_equipped(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        target: i32,
+        amount: f32,
+    ) -> Option<bool> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, attack_equipped))?;
+        // SAFETY: the field is size checked and the world and mob are borrowed.
+        Some(unsafe {
+            ((&raw const (*api).attack_equipped).read())(world.raw(), mob.raw(), target, amount)
+        })
+    }
+
     /// The causing and direct entity ids for the current mob hurt, final hurt or worn hurt callback.
     /// Either id may be -1. None outside those callbacks or on an older host.
     pub fn damage_source(self) -> Option<(i32, i32)> {

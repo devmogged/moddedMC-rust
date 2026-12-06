@@ -2316,8 +2316,11 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     let (amount, interval) = melee_damage_and_cooldown(state);
                     deadlines.insert(mob.id(), now.saturating_add(interval));
                     drop(deadlines);
+                    crate::shield::sync_main_hand(mob, state, false);
                     crate::shield::swing(mob);
-                    let hit = ai.attack(world, mob, target, amount);
+                    let hit = ai
+                        .attack_equipped(world, mob, target, amount)
+                        .unwrap_or_else(|| ai.attack(world, mob, target, amount));
                     let victim = if hit {
                         ENTITIES
                             .get()

@@ -324,8 +324,8 @@ The focused bed and arrow scenarios passed on the server built from
    the same root replacement. Run the forced-crash scenario before accepting
    runtime durability.
 2. The crossbow charge goal updates a native main-hand mirror during loading,
-   aiming and firing. Full vanilla enchantment damage still needs native
-   weapon and impact context.
+   aiming and firing. Controlled arrows use the exact firing stack for
+   native enchantment damage at the time of impact.
    BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
    only when ammunition is consumed. Recruits now hand a swept terrain hit
    to the native in-ground lifecycle with the exact consumed ammunition.
@@ -338,7 +338,8 @@ The focused bed and arrow scenarios passed on the server built from
    Bows recover exactly one consumed arrow, including its components.
    The typed controlled spawn retains the ammunition and weapon stacks and
    runs native post-hit effects after recruit-friendly-fire admission.
-   Exact vanilla weapon damage modifiers and charge momentum remain open.
+   Equipped melee uses native target-sensitive enchantment damage, post-hit
+   effects, and armor reduction from Breach. Charge momentum remains open.
    A mounted engineer can reload owned siege
    weapons and repair them using supplies from the committed reserve.
 3. Player incoming damage and recruit combat enforce saved treaties and team
@@ -385,7 +386,8 @@ The focused bed and arrow scenarios passed on the server built from
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
   Other equipment slots, enchantments, native knockback and the random
   spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
-  or unsupported; the host does not expose native equipped-stack combat.
+  or unsupported. Native melee now supplies the equipped-stack enchantment
+  modifiers and post-hit effects.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source

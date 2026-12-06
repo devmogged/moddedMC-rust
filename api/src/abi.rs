@@ -6236,6 +6236,13 @@ pub struct ArrowRecoveryV1Typed {
     pub apply_arrow_effects: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
+#[repr(C)]
+pub struct ArrowRecoveryV1Damage {
+    pub base: ArrowRecoveryV1Typed,
+    /// Compute weapon-modified base damage using the exact retained firing stack.
+    pub modify_arrow_damage: unsafe extern "C" fn(EntityRef, EntityRef, f64) -> f64,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArrowRecoveryV1, step_recoverable_arrow) == size_of::<usize>());
     assert!(size_of::<ArrowRecoveryV1>() == 2 * size_of::<usize>());
@@ -6751,6 +6758,8 @@ pub struct MobAiV1 {
     pub navigation_reaches: unsafe extern "C" fn(EntityRef, Vec3, f32) -> i32,
     /// Add a native avoidance goal to a vanilla mob, targeting a logical species.
     pub add_vanilla_avoid: unsafe extern "C" fn(Reg, *const VanillaAvoidDefinition) -> i32,
+    /// Attack using the current native main-hand weapon's enchantments.
+    pub attack_equipped: unsafe extern "C" fn(WorldRef, EntityRef, i32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -6825,9 +6834,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
         assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(size_of::<MobAiV1>(), 224);
+        assert_eq!(size_of::<MobAiV1>(), 232);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
+        assert_eq!(offset_of!(MobAiV1, attack_equipped), 224);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);

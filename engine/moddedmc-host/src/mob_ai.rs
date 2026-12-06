@@ -165,6 +165,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_score,
     navigation_reaches,
     add_vanilla_avoid,
+    attack_equipped,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -2673,6 +2674,28 @@ unsafe extern "C" fn last_hurt_by(raw: EntityRef, timestamp: *mut i32) -> i32 {
 }
 
 unsafe extern "C" fn attack(raw_world: WorldRef, raw: EntityRef, target: i32, amount: f32) -> bool {
+    // SAFETY: the world and attacker are borrowed for this synchronous call.
+    unsafe { mob_attack(raw_world, raw, target, amount, false) }
+}
+
+unsafe extern "C" fn attack_equipped(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    target: i32,
+    amount: f32,
+) -> bool {
+    // SAFETY: the world and attacker are borrowed for this synchronous call.
+    unsafe { mob_attack(raw_world, raw, target, amount, true) }
+}
+
+unsafe fn mob_attack(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    target: i32,
+    amount: f32,
+    equipped: bool,
+) -> bool {
+    use pumpkin_core::enchantment::helper::EnchantmentHelper;
     // SAFETY: the world and the mob are live for the callback.
     let (Some(world), Some(attacker)) = (unsafe { world(raw_world) }, unsafe { entity(raw) })
     else {
@@ -2684,12 +2707,39 @@ unsafe extern "C" fn attack(raw_world: WorldRef, raw: EntityRef, target: i32, am
     let Some(target) = world.get_entity_by_id(target) else {
         return false;
     };
-    target.damage_with_context(
-        target.as_ref(),
-        amount,
-        DamageType::MOB_ATTACK,
-        None,
-        Some(attacker),
-        Some(attacker),
-    )
+    let weapon = equipped
+        .then(|| {
+            attacker
+                .get_living_entity()
+                .map(|living| living.held_item(attacker))
+        })
+        .flatten();
+    let amount = weapon.as_ref().map_or(amount, |weapon| {
+        EnchantmentHelper::modify_damage_against(
+            weapon,
+            f64::from(amount),
+            Some(target.get_entity().entity_type),
+        ) as f32
+    });
+    if !amount.is_finite()
+        || !target.damage_with_context(
+            target.as_ref(),
+            amount,
+            DamageType::MOB_ATTACK,
+            None,
+            Some(attacker),
+            Some(attacker),
+        )
+    {
+        return false;
+    }
+    if let Some(weapon) = &weapon {
+        EnchantmentHelper::on_post_attack(
+            attacker,
+            target.as_ref(),
+            weapon,
+            DamageType::MOB_ATTACK,
+        );
+    }
+    true
 }
