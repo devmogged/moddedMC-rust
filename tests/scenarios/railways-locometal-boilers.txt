@@ -1,7 +1,7 @@
 # Place, extend and wrench Locometal boilers, then check their saved shape and drops.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect-all registered content block railways:locometal_boiler \(12 states\) && registered content block railways:red_brass_wrapped_locometal_boiler \(12 states\) && registered content block railways:blue_copper_wrapped_locometal_boiler \(12 states\) && registered content block railways:white_iron_wrapped_locometal_boiler \(12 states\)
+expect-all registered content block railways:locometal_boiler \(48 states\) && registered content block railways:red_brass_wrapped_locometal_boiler \(48 states\) && registered content block railways:blue_copper_wrapped_locometal_boiler \(48 states\) && registered content block railways:white_iron_wrapped_locometal_boiler \(48 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful
@@ -16,7 +16,7 @@ await 8 Replaced a slot on tester
 bot place 2370 99 2370 up
 await-cmd 10 ^Test passed && execute if block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=flat]
 bot place 2370 100 2370 south
-await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=flat]
+await-cmd 10 ^Test passed && execute if block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[axis=z,connected=positive] if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=flat,connected=negative]
 await-cmd 8 No items were found && clear tester railways:red_brass_wrapped_locometal_boiler 0
 cmd item replace entity tester hotbar.0 with railways:blue_copper_wrapped_locometal_boiler
 await 8 Replaced a slot on tester
@@ -31,9 +31,14 @@ await 8 Replaced a slot on tester
 bot place 2370 100 2371 south
 await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=gullet]
 bot place 2370 100 2371 south
-await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=smokebox]
+await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=smokebox,connected=negative]
 bot place 2370 100 2371 up
 await-cmd 10 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=x,raised=false,style=smokebox]
+await-cmd 10 ^Test passed && execute unless block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[connected=positive]
+cmd setblock 2370 100 2369 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=true,style=flat]
+await-cmd 10 ^Test passed && execute unless block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[connected=negative]
+cmd setblock 2370 100 2369 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=gullet]
+await-cmd 10 ^Test passed && execute if block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[connected=negative]
 cmd save-all flush
 await 15 Saved the game
 bot quit
@@ -41,7 +46,7 @@ stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 12 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=x,raised=false,style=smokebox] if block 2373 100 2370 railways:blue_copper_wrapped_locometal_boiler[axis=z,raised=true,style=flat]
+await-cmd 12 ^Test passed && execute if block 2370 100 2371 railways:red_brass_wrapped_locometal_boiler[axis=x,raised=false,style=smokebox] if block 2373 100 2370 railways:blue_copper_wrapped_locometal_boiler[axis=z,raised=true,style=flat] if block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[connected=negative]
 cmd summon minecraft:armor_stand 2373.5 103 2370.5 {Tags:["boiler_probe"]}
 await-cmd 8 entity data: 102(\.0)?d$ && data get entity @e[type=minecraft:armor_stand,tag=boiler_probe,limit=1] Pos[1]
 cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
@@ -52,6 +57,8 @@ bot dig finish
 await-cmd 8 ^Test passed && execute if block 2370 100 2371 minecraft:air
 cmd tp tester 2370.5 100 2371.5 180 30
 await-cmd 8 Found 1 matching item && clear tester railways:red_brass_wrapped_locometal_boiler 0
+cmd setblock 2370 100 2369 minecraft:air
+await-cmd 10 ^Test passed && execute unless block 2370 100 2370 railways:red_brass_wrapped_locometal_boiler[connected=negative]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
