@@ -1603,7 +1603,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             }
         }
         let data = &mut shard.archive;
-        let mut table_failure = false;
+        let mut table_failure = None;
         let first_open = !data.has_owner_claim(&chest.id, owner);
         let Some(id) = data.open_bounded(&chest.id, owner, SIZE, shards::MAX_ID, || {
             let slots = if chest.reference != 0 {
@@ -1611,6 +1611,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             } else {
                 match chest.table.as_deref() {
                     Some(table) => {
+                        if runtime.api.loot.table_exists(world, table) == Some(false) {
+                            table_failure = Some("could not resolve");
+                            return None;
+                        }
                         let generated = runtime.api.loot.generate(
                             world,
                             &player,
@@ -1619,7 +1623,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
                             pos,
                             SIZE,
                         );
-                        table_failure = generated.is_none();
+                        if generated.is_none() {
+                            table_failure = Some("could not resolve or generate");
+                        }
                         generated
                     }
                     None => Some(vec![None; SIZE]),
@@ -1642,12 +1648,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
                 .then_some(slots)
         }) else {
             drop(guard);
-            if table_failure && let Some(table) = chest.table.as_deref() {
-                // The host returns one failure bit for missing tables and failed
-                // generation/encoding. Do not falsely assert that a table is absent.
+            if let (Some(failure), Some(table)) = (table_failure, chest.table.as_deref()) {
                 let name: String = table.chars().take(256).collect();
                 moddedmc_api::warn(&format!(
-                    "Lootr could not resolve or generate loot table {name:?} in {dimension} at {}, {}, {}",
+                    "Lootr {failure} loot table {name:?} in {dimension} at {}, {}, {}",
                     pos.x, pos.y, pos.z,
                 ));
                 if policy.report_unresolved_tables {

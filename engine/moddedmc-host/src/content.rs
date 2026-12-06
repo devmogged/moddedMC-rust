@@ -9067,6 +9067,9 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     trace_motion,
     seat_occupant: crate::entities::seat_occupant,
     controlling_passenger: crate::entities::controlling_passenger,
+    is_animal: crate::entities::is_animal,
+    is_enemy: crate::entities::is_enemy,
+    is_crouching: crate::entities::is_crouching,
     world_random_int: crate::entities::world_random_int,
 };
 
@@ -10274,10 +10277,14 @@ mod tests {
         use pumpkin_config::world::LevelConfig;
         use pumpkin_core::{
             block::registry::default_registry,
-            entity::{Entity, EntityBase, living::LivingEntity},
+            entity::{Entity, EntityBase, living::LivingEntity, r#type::from_type},
             world::World,
         };
-        use pumpkin_data::{BlockStateId, dimension::Dimension, entity::EntityType};
+        use pumpkin_data::{
+            BlockStateId,
+            dimension::Dimension,
+            entity::{EntityPose, EntityType},
+        };
         use pumpkin_util::{
             Difficulty,
             math::{vector2::Vector2, vector3::Vector3},
@@ -10333,6 +10340,31 @@ mod tests {
             let arthropod =
                 unsafe { (super::ENTITIES.is_arthropod)(std::ptr::from_ref(&base).cast()) };
             assert_eq!(arthropod, expected);
+        }
+        for (kind, animal, enemy) in [
+            (&EntityType::COW, 1, 0),
+            (&EntityType::VILLAGER, 0, 0),
+            (&EntityType::ZOMBIE, 0, 1),
+            (&EntityType::GHAST, 0, 1),
+        ] {
+            let actor = from_type(
+                kind,
+                Vector3::new(8.5, 64.0, 8.5),
+                &world,
+                uuid::Uuid::new_v4(),
+            );
+            let base = actor.as_ref();
+            let raw = std::ptr::from_ref(&base).cast();
+            // SAFETY: raw borrows the actor and its trait-object slot for these calls.
+            unsafe {
+                assert_eq!((super::ENTITIES.is_animal)(raw), animal);
+                assert_eq!((super::ENTITIES.is_enemy)(raw), enemy);
+                base.get_entity().set_sneaking(true);
+                assert_eq!((super::ENTITIES.is_crouching)(raw), 0);
+                base.get_entity().set_sneaking(false);
+                base.get_entity().set_pose(EntityPose::Crouching);
+                assert_eq!((super::ENTITIES.is_crouching)(raw), 1);
+            }
         }
         // SAFETY: null denotes an unavailable handle.
         let unavailable = unsafe { (super::ENTITIES.is_arthropod)(std::ptr::null()) };

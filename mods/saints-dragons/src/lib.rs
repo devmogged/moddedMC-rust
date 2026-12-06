@@ -206,6 +206,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::EntityEvents)?;
         entities.require_extension(EntitiesExtension::Senses)?;
         entities.require_extension(EntitiesExtension::PerceptionState)?;
+        entities.require_extension(EntitiesExtension::CrouchingPose)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;

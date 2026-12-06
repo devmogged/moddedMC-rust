@@ -318,13 +318,13 @@ The focused bed and arrow scenarios passed on the server built from
    15-slot inventory can hold multiple tagged arrow stacks. To support them,
    expose a controlled projectile spawn that accepts the complete ammunition
    and firing-weapon stacks and applies vanilla projectile components and
-   enchantment effects without relinquishing mod-controlled flight. Exact
-   mounted combat movement, desert camel provisioning and siege-control
-   integration remain open.
-3. Expose **host-wide player damage and faction/party permissions** to
-   enforce treaties on player-to-player damage and declare war on player
-   victims. Recruit target acquisition, melee/controlled arrow damage and
-   incoming recruit damage now consult Recruits' persisted faction policy.
+   enchantment effects without relinquishing mod-controlled flight. Add **mounted
+   entity/rider movement** for horsemen and siege operation. Controlled arrows
+   and friendly interception use the existing host interfaces.
+3. The source-aware **player pre-damage hook** enforces treaties on player
+   victims and applies the release's projected-health war threshold.
+   Recruit target acquisition, melee/controlled arrow damage and incoming
+   recruit damage consult Recruits' persisted faction policy.
    Native scoreboard team names, colors, player rosters and loaded recruit
    UUID membership are reconciled using the appended scoreboard interface.
    Faction archive and native scoreboard writes are not a cross-file
@@ -435,14 +435,15 @@ The focused bed and arrow scenarios passed on the server built from
   worksite and noble-trade paths remain available.
 
 - The optional pillager spawner has its own timer and weighted group
-  composition. Spawn checks avoid nearby loaded villagers as a proxy for
-  village POIs and restrict spawning to the vanilla overworld. Native mobs
-  are persistent and receive an initial navigation request and leader name;
-  native patrol metadata and repeated patrol pathing remain pending. The raid horn and player
-  notification use the existing effects and message interfaces.
-  Scripted patrol members now run native spawn initialization with the patrol
-  reason. The scoped illager equipment hook runs on that route, and the
-  type-wide targeting goals apply after reload.
+  composition. Natural spawns require a candidate outside two sections of
+  occupied village POIs and are restricted to the vanilla overworld.
+  Natural and commanded groups use native patrol spawn initialization and
+  persist the target and raid eligibility on each member. The first pillager
+  gets the leader flag and name. The state call preserves each member's
+  spawn equipment, including loadouts supplied by the illager equipment hook.
+  A rejected member is discarded. A rejected leader stops the spawn before the
+  followers, horn, and player notification. Patrol movement and persistence
+  still need integrated gameplay verification.
 
 - New recruits use the six restart-time hire price settings in `server.json`:
   `RecruitCost`, `BowmanCost`, `CrossbowmanCost`, `ShieldmanCost`,
@@ -688,7 +689,8 @@ The focused bed and arrow scenarios passed on the server built from
   Committed spare replacements now play the equipped item's sound when present
   (AbstractRecruitEntity.java:1763–1786), including native shield replacements.
   Equippable sound IDs may be strings or explicit sound-event compounds.
-  Native shield breakage also restores a compatible spare on the following tick.
+  Native shield breakage restores a compatible spare as soon as wear is reconciled.
+  The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
   native stack attributes, arbitrary spare inventory contents and native
@@ -763,8 +765,8 @@ The focused bed and arrow scenarios passed on the server built from
   point of wear for an accepted block, in addition to the pre-hurt wear.
   The recruit's class cooldown starts only on an actual native disable.
   Threat checks read the target's live bow use time and crossbow charge.
-  Forced orders and replacement from spare inventory remain recruit
-  inventory and orders work. Live verification is pending.
+  Forced orders use the recruit's saved command state. A broken shield draws
+  one compatible stack from the saved reserve. Live verification is pending.
 - `BowmanEntity.java:155-163,216-224` passes the selected projectile stack
   to vanilla, inherited by nomads (`NomadEntity.java:36`).
   `CrossbowWeapon.java:58-60,136-155` explicitly constructs a plain arrow:
@@ -867,8 +869,11 @@ error outputs to prime rather than assuming absent gates are code failures.
   placement/destruction, including vanilla blocks, with creative-operator
   bypass. The global explosion callback filters protected positions.
   Right-click ray interception, vanilla block tags and known container IDs
-  identify interactive targets. Arbitrary container detection and non-player
-  placement remain limited; ray interception can also handle a hit resolved
+  identify interactive targets. The non-player placement policy checks the same
+  claim flag, with a living source's team where present. It covers detached
+  native block items, falling blocks, snow golems, turtle eggs, frogspawn,
+  enderman placement and villager planting.
+  Arbitrary container detection remains limited; ray interception can also handle a hit resolved
   from an air-use packet. Bucket hits require membership independently of
   interaction flags; native fluid-inclusive ray targets and operator bypass
   on the pre-use callback remain unavailable. See `claim_protection.rs`.

@@ -98,8 +98,10 @@ right-clicks to accept or sneak-right-clicks to reject.
 `/recruits messenger <recruit> cancel` recalls the messenger.
 Dispatch and recall require the owner within 64 blocks. Missions persist on reload.
 On arrival, the messenger sounds the second vanilla goat-horn variant once.
-Messenger travel uses safe loaded landing positions and ordinary navigation;
-unloaded chunks, cross-dimension travel and custom screens are not supported.
+Messenger travel uses safe loaded landing positions and ordinary navigation.
+A mounted messenger moves its horse and preserves the current seats during
+the hop. Messenger missions use local recipients and loaded landing positions.
+Custom messenger screens remain pending.
 
 Nobles offer one of the four source trade specializations. Right-click
 the noble or run `/recruits noble <noble>` to list the unlocked offers,
@@ -375,7 +377,9 @@ players. Passive recruits never seek targets. Creative and spectator players
 are excluded. Player targets also require host PvP/team permission and a
 loaded owner in the same world. A significant
 allowed hit on a recruit (projected health below 75%) declares mutual war.
-Global player-to-player treaty protection is not yet available.
+The attributed player damage hook applies these faction protections to
+player victims, including projectiles with a known shooter. An allowed hit
+between factions can declare mutual war when projected health falls below 75%.
 
 ## Implementation boundaries
 

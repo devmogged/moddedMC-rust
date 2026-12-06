@@ -69,6 +69,29 @@ pub unsafe extern "C" fn player_has_named_permission(raw: abi::PlayerRef, name: 
     i32::from(live.has_permission(&server, name))
 }
 
+pub unsafe extern "C" fn is_animal(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_mob().is_some_and(|mob| mob.as_animal().is_some()))
+    })
+}
+
+pub unsafe extern "C" fn is_enemy(raw: abi::EntityRef) -> i32 {
+    use pumpkin_core::entity::ai::target_match::TargetMatch;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(TargetMatch::Enemy.matches(base.get_entity().entity_type))
+    })
+}
+
+pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
+    use pumpkin_data::entity::EntityPose;
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.map_or(-1, |base| {
+        i32::from(base.get_entity().pose.load() == EntityPose::Crouching)
+    })
+}
+
 pub unsafe extern "C" fn world_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
     // SAFETY: the entity is borrowed for this callback.
     unsafe { entity(raw) }
@@ -3016,7 +3039,7 @@ fn riders(entity: &Entity) -> Vec<Arc<dyn EntityBase>> {
 }
 
 /// A mod data key: a vanilla `ResourceLocation` path, so it can't collide with odd NBT names.
-fn data_key<'a>(key: Str) -> Option<&'a str> {
+pub fn data_key<'a>(key: Str) -> Option<&'a str> {
     if key.len == 0 || key.len > abi::MAX_ENTITY_DATA_KEY {
         return None;
     }

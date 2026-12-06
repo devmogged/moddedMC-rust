@@ -60,11 +60,11 @@ impl ConsumableFinish {
 }
 
 #[derive(Clone, Copy)]
-pub struct DurablePotion(&'static abi::PlayerFoodV3);
+pub struct DurablePotion(&'static abi::PlayerFoodV4);
 
 pub fn require_durable_potion() -> Result<DurablePotion, InterfaceUnavailable> {
-    // SAFETY: this is the published player food v3 table.
-    unsafe { crate::require_interface(abi::PLAYER_FOOD, 3) }.map(DurablePotion)
+    // SAFETY: this is the published player food v4 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 4) }.map(DurablePotion)
 }
 
 impl DurablePotion {
@@ -92,6 +92,72 @@ impl DurablePotion {
                 creative,
                 &raw const archive,
             )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct FoodArchive(&'static abi::PlayerFoodV3);
+
+pub fn require_food_archive() -> Result<FoodArchive, InterfaceUnavailable> {
+    // SAFETY: this is the complete named food V3 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 1) }.map(FoodArchive)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FoodArchiveResult {
+    Applied,
+    Rejected,
+    Unsupported,
+    SaveFailed,
+}
+
+impl FoodArchive {
+    /// The planner receives the exact native remainder. It returns the new
+    /// archive and true to route the remainder to the player's inventory
+    /// with overflow. The planner must leave live state and the archive untouched.
+    pub fn finish<F: FnMut(&[u8]) -> Option<(Vec<u8>, bool)>>(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        food: &[u8],
+        key: crate::saved_data::Key,
+        expected: &[u8],
+        mut plan: F,
+    ) -> FoodArchiveResult {
+        unsafe extern "C" fn call<F: FnMut(&[u8]) -> Option<(Vec<u8>, bool)>>(
+            ctx: *mut std::ffi::c_void,
+            remainder: abi::Str,
+            out: abi::Sink,
+        ) -> i32 {
+            guard("food archive planner", 0, || {
+                // SAFETY: ctx is the planner, and remainder is valid for this call.
+                let (plan, remainder) = unsafe { (&mut *ctx.cast::<F>(), remainder.bytes()) };
+                let Some((archive, give)) = plan(remainder) else {
+                    return 0;
+                };
+                // SAFETY: the new archive is live through this synchronous put.
+                unsafe { (out.put)(out.ctx, 0, abi::Str::new(&archive)) };
+                if give { 2 } else { 1 }
+            })
+        }
+        // SAFETY: all handles, byte slices and the plan live for this call.
+        let result = unsafe {
+            (self.0.finish_archive)(
+                world.raw(),
+                player.raw(),
+                abi::Str::new(food),
+                key.0,
+                abi::Str::new(expected),
+                (&raw mut plan).cast(),
+                call::<F>,
+            )
+        };
+        match result {
+            1 => FoodArchiveResult::Applied,
+            0 => FoodArchiveResult::Rejected,
+            -1 => FoodArchiveResult::Unsupported,
+            _ => FoodArchiveResult::SaveFailed,
         }
     }
 }
@@ -483,6 +549,8 @@ pub enum InteractionExtension {
     CaptureMob,
     HeldBlockUse,
     HeldBlockUseTicks,
+    EntityBlockPlacement,
+    PlayerMinedLoot,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -564,6 +632,88 @@ unsafe extern "C" fn explosion_resistance(
             }
         }
     });
+}
+
+/// Exact tool preimage and generated drops from a successful player break.
+pub struct PlayerMinedLoot<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub tool: &'a [u8],
+    pub drops: &'a [&'a [u8]],
+}
+
+pub type PlayerMinedLootCallback = fn(&PlayerMinedLoot<'_>, &mut [u8]) -> bool;
+static PLAYER_MINED_LOOT: OnceLock<PlayerMinedLootCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_mined_loot(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    state: u32,
+    tool: abi::Str,
+    drops: *const abi::Str,
+    consumed: *mut u8,
+    count: usize,
+) -> bool {
+    guard("player mined loot", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            PLAYER_MINED_LOOT.get(),
+        ) else {
+            return false;
+        };
+        if count == 0 || drops.is_null() || consumed.is_null() {
+            return false;
+        }
+        // SAFETY: all inputs are borrowed for this call and consumed is a disjoint output.
+        let (tool, drops, consumed) = unsafe {
+            (
+                tool.bytes(),
+                std::slice::from_raw_parts(drops, count),
+                std::slice::from_raw_parts_mut(consumed, count),
+            )
+        };
+        let saved: Vec<_> = drops
+            .iter()
+            .map(|drop| {
+                // SAFETY: each saved stack is borrowed for the same call.
+                unsafe { drop.bytes() }
+            })
+            .collect();
+        callback(
+            &PlayerMinedLoot {
+                world,
+                player,
+                position,
+                state,
+                tool,
+                drops: &saved,
+            },
+            consumed,
+        )
+    })
+}
+
+/// Read-only admission of a proposed non-player block placement.
+pub type EntityBlockPlacementCallback = fn(World<'_>, Option<Entity<'_>>, Pos, u32) -> bool;
+static ENTITY_BLOCK_PLACEMENT: OnceLock<EntityBlockPlacementCallback> = OnceLock::new();
+
+unsafe extern "C" fn entity_block_placement(
+    world: abi::WorldRef,
+    source: abi::EntityRef,
+    position: Pos,
+    state: u32,
+) -> bool {
+    guard("entity block placement", false, || {
+        World::borrowed(world)
+            .zip(ENTITY_BLOCK_PLACEMENT.get())
+            .is_some_and(|(world, callback)| {
+                callback(world, Entity::borrowed(source), position, state)
+            })
+    })
 }
 
 /// Global player block permission, including creative operator status.
@@ -2131,6 +2281,14 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
                 "moddedmc:interaction.recipe_dropped",
             ),
+            InteractionExtension::EntityBlockPlacement => (
+                std::mem::offset_of!(abi::InteractionV1, on_entity_block_placement),
+                "moddedmc:interaction.entity_block_placement",
+            ),
+            InteractionExtension::PlayerMinedLoot => (
+                std::mem::offset_of!(abi::InteractionV1, on_player_mined_loot),
+                "moddedmc:interaction.player_mined_loot",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2509,6 +2667,49 @@ impl Interaction {
     }
 
     /// Register one removal-only blast filter. A panic prevents block effects and fire.
+    /// After a successful break, consume exact counts from its rolled drops
+    /// by committing the receive and returning true. Unconsumed items use
+    /// native spawning. Register for one exact tool item ID.
+    pub fn on_player_mined_loot(
+        self,
+        reg: &mut Registry<'_>,
+        tool: &str,
+        callback: PlayerMinedLootCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PlayerMinedLoot)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PLAYER_MINED_LOOT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the extension is present and registration and tool ID are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_player_mined_loot).read())(
+                reg.reg,
+                abi::Str::new(tool.as_bytes()),
+                player_mined_loot,
+            )
+        })
+    }
+
+    pub fn on_entity_block_placement(
+        self,
+        reg: &mut Registry<'_>,
+        callback: EntityBlockPlacementCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::EntityBlockPlacement)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ENTITY_BLOCK_PLACEMENT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field and registration are valid for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_entity_block_placement).read())(
+                reg.reg,
+                entity_block_placement,
+            )
+        })
+    }
+
     pub fn on_explosion_blocks(
         self,
         reg: &mut Registry<'_>,

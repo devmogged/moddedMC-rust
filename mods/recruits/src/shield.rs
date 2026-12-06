@@ -153,27 +153,42 @@ fn wear_offhand(state: &mut Recruit, damage: impl FnOnce(&[u8], i32) -> Option<V
     true
 }
 
-fn persist(world: World<'_>, mob: Entity<'_>, state: &Recruit, shield: Option<Vec<u8>>) -> bool {
-    if state.equipment[1] != shield {
-        let mut updated = state.clone();
-        updated.equipment[1].clone_from(&shield);
-        if shield.is_none() {
-            crate::units::reequip_spare(&mut updated, 1);
+fn replace_offhand(state: &mut Recruit, shield: Option<Vec<u8>>) -> bool {
+    let broke = shield.is_none() && state.equipment[1].as_deref().is_some_and(is_shield);
+    state.equipment[1] = shield;
+    broke && crate::units::reequip_spare(state, 1)
+}
+
+/// Publish the worn shield and reserve withdrawal as one recruit record.
+fn persist(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &Recruit,
+    native: Option<Vec<u8>>,
+    equipment: Equipment,
+) -> Option<Option<Vec<u8>>> {
+    if state.equipment[1] == native {
+        return Some(native);
+    }
+    let mut updated = state.clone();
+    let replaced = replace_offhand(&mut updated, native.clone());
+    if !MOBS
+        .get()
+        .is_some_and(|mobs| mobs.set_state(mob, &updated.encode()))
+    {
+        return None;
+    }
+    let mut mirrored = native;
+    if replaced {
+        let spare = updated.equipment[1].as_deref();
+        if equipment.set_living_equipment(mob, Slot::OffHand, spare, true) {
+            mirrored = updated.equipment[1].take();
         }
-        if !MOBS
-            .get()
-            .is_some_and(|mobs| mobs.set_state(mob, &updated.encode()))
-        {
-            return false;
-        }
-        if shield.is_none()
-            && let Some(stack) = updated.equipment[1].as_deref()
-        {
+        if let Some(stack) = mirrored.as_deref() {
             crate::units::play_equipment_sound(world, mob, stack);
         }
     }
-    shields().entry(mob.id()).or_default().saved = shield;
-    true
+    Some(mirrored)
 }
 
 /// Observe native wear before dropping the recruit's persistent inventory.
@@ -299,10 +314,10 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         let native = equipment
             .living_held_stack(mob, false)
             .filter(|stack| is_shield(stack));
-        if native.as_deref() != saved && !persist(world, mob, state, native.clone()) {
+        let Some(mirrored) = persist(world, mob, state, native, equipment) else {
             return;
-        }
-        shield.saved = native;
+        };
+        shield.saved = mirrored;
     } else {
         if !equipment.set_living_equipment(mob, Slot::OffHand, saved, true) {
             return;
@@ -440,7 +455,11 @@ pub(crate) fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, amount: f32) -> b
             if updated.equipment[1].is_none() {
                 crate::units::play_recruit_sound(world, mob, "minecraft:item.shield.break", 0.8);
             }
-            let _ = persist(world, mob, &state, updated.equipment[1].take());
+            if let Some(mirrored) =
+                persist(world, mob, &state, updated.equipment[1].take(), *equipment)
+            {
+                shields().entry(mob.id()).or_default().saved = mirrored;
+            }
         }
     }
     true
@@ -510,5 +529,34 @@ mod tests {
         assert!(wear_offhand(&mut recruit, |_, _| Some(Vec::new())));
         assert!(recruit.equipment[1].is_none());
         assert!(!wear_offhand(&mut recruit, |_, _| panic!("empty offhand")));
+    }
+    #[test]
+    fn broken_shield_withdraws_one_exact_spare_from_a_reloaded_inventory() {
+        let mut recruit = Recruit::new(Class::Shieldman, [0.; 3]);
+        let boots = crate::model::stack("minecraft:iron_boots").unwrap();
+        let shield = crate::model::stack("minecraft:shield").unwrap();
+        let mut data: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(&shield).unwrap();
+        data.insert(
+            "components".into(),
+            fastnbt::Value::Compound(HashMap::from([(
+                "minecraft:damage".into(),
+                fastnbt::Value::Int(21),
+            )])),
+        );
+        let worn = fastnbt::to_bytes(&data).unwrap();
+        assert!(recruit.stock_equipment(boots.clone()));
+        assert!(recruit.stock_equipment(worn.clone()));
+
+        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
+        assert!(!replace_offhand(&mut recruit, Some(shield)));
+        assert_eq!(recruit.spare_equipment, [boots.clone(), worn.clone()]);
+        assert!(replace_offhand(&mut recruit, None));
+        let equipped = recruit.equipment[1].as_deref().unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(equipped).unwrap(),
+            data
+        );
+        assert_eq!(recruit.spare_equipment, [boots]);
+        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit));
     }
 }

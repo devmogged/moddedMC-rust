@@ -160,6 +160,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
         }
@@ -231,6 +234,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ARCHIVE_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
+        }
+        (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V5).cast()
         }
         (abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::EQUIPPED_ARCHIVE_TRANSACTIONS).cast()
@@ -376,8 +382,8 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
-        (abi::PLAYER_FOOD, 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD_V3).cast(),
+        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),

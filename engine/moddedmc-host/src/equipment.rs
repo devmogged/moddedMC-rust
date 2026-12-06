@@ -10,7 +10,8 @@ use pumpkin_core::{
     entity::{
         EntityBase,
         living::{
-            ItemBlockingHit, LivingEntity, install_equipment_drop_hook, install_item_blocking_hook,
+            ItemBlockingHit, ItemBlockingResult, LivingEntity, install_equipment_drop_hook,
+            install_item_blocking_hook,
         },
         mob::equipment::{RegionalDifficulty, install_spawn_equipment_hook},
         mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
@@ -67,6 +68,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     damage_active_shield,
     on_death_drop,
     regional_difficulty,
+    on_blocking_hit_with_damage,
 };
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
@@ -268,6 +270,12 @@ unsafe extern "C" fn stack_slot(raw: Str) -> i32 {
 }
 
 #[derive(Clone, Copy)]
+pub enum BlockingItemHook {
+    Legacy(abi::BlockingHitFn),
+    WithDamage(abi::BlockingHitWithDamageFn),
+}
+
+#[derive(Clone, Copy)]
 pub enum Hook {
     Worn(abi::WornHurtFn),
     Weapon(abi::WeaponHitFn),
@@ -277,7 +285,7 @@ pub enum Hook {
     BlockingDuration(i32),
     Spawn(abi::SpawnEquipmentFn),
     VanillaSpawn(abi::VanillaSpawnFn),
-    BlockingItem(abi::BlockingHitFn),
+    BlockingItem(BlockingItemHook),
     BlockingMob(abi::BlockingHitFn),
     EquipmentDrop(abi::EquipmentDropFn),
 }
@@ -292,7 +300,7 @@ struct Hooks {
     spawn: HashMap<String, Vec<abi::SpawnEquipmentFn>>,
     vanilla_spawn: HashMap<String, Vec<abi::VanillaSpawnFn>>,
     spawn_types: HashSet<u16>,
-    blocking_item: HashMap<String, abi::BlockingHitFn>,
+    blocking_item: HashMap<String, BlockingItemHook>,
     blocking_mob: HashMap<String, abi::BlockingHitFn>,
     equipment_drop: HashMap<String, abi::EquipmentDropFn>,
 }
@@ -368,6 +376,21 @@ unsafe extern "C" fn on_successful_weapon_hit(
     unsafe { stage(reg, item, Hook::SuccessfulWeapon(callback)) }
 }
 
+unsafe extern "C" fn on_blocking_hit_with_damage(
+    reg: Reg,
+    item: Str,
+    callback: abi::BlockingHitWithDamageFn,
+) -> i32 {
+    // SAFETY: the registration and item ID are borrowed for this call.
+    unsafe {
+        stage(
+            reg,
+            item,
+            Hook::BlockingItem(BlockingItemHook::WithDamage(callback)),
+        )
+    }
+}
+
 unsafe extern "C" fn on_blocking_hit(
     reg: Reg,
     id: Str,
@@ -376,7 +399,13 @@ unsafe extern "C" fn on_blocking_hit(
 ) -> i32 {
     if !defending_mob {
         // SAFETY: this registration and its item ID are borrowed for this call.
-        return unsafe { stage(reg, id, Hook::BlockingItem(callback)) };
+        return unsafe {
+            stage(
+                reg,
+                id,
+                Hook::BlockingItem(BlockingItemHook::Legacy(callback)),
+            )
+        };
     }
     // SAFETY: this registration and its mob ID are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
@@ -708,15 +737,21 @@ pub fn register(staged: Vec<(String, Hook)>) {
     }
 }
 
-fn blocking_hit(hit: &ItemBlockingHit<'_>) -> (f32, i32) {
+fn blocking_hit(hit: &ItemBlockingHit<'_>) -> ItemBlockingResult {
     let kind = crate::mobs::registered_kind(hit.defender);
     let callback = lock(&HOOKS).as_ref().and_then(|hooks| {
         kind.and_then(|kind| hooks.blocking_mob.get(kind))
-            .or_else(|| hooks.blocking_item.get(hit.item.registry_key))
             .copied()
+            .map(BlockingItemHook::Legacy)
+            .or_else(|| hooks.blocking_item.get(hit.item.registry_key).copied())
     });
+    let default = ItemBlockingResult {
+        blocked: hit.blocked,
+        wear: hit.wear,
+        secondary: None,
+    };
     let Some(callback) = callback else {
-        return (hit.blocked, hit.wear);
+        return default;
     };
     let id = hit
         .defender
@@ -747,13 +782,46 @@ fn blocking_hit(hit: &ItemBlockingHit<'_>) -> (f32, i32) {
         disable_ticks: hit.disable_ticks,
         main_hand: hit.hand == Hand::Right,
     };
-    let mut resolution = abi::BlockingResolution {
-        blocked: hit.blocked,
-        wear: hit.wear,
+    let mut result = abi::BlockingResolutionWithDamage {
+        block: abi::BlockingResolution {
+            blocked: hit.blocked,
+            wear: hit.wear,
+        },
+        secondary_type: Str::new(&[]),
+        secondary_amount: 0.0,
     };
     // SAFETY: native context strings, handles and output are borrowed until the callback returns.
-    unsafe { callback(&raw const native, &raw mut resolution) };
-    (resolution.blocked, resolution.wear)
+    unsafe {
+        match callback {
+            BlockingItemHook::Legacy(callback) => {
+                callback(&raw const native, &raw mut result.block);
+            }
+            BlockingItemHook::WithDamage(callback) => callback(&raw const native, &raw mut result),
+        }
+    }
+    let secondary = (result.secondary_amount.is_finite()
+        && result.secondary_amount > 0.0
+        && result.secondary_amount <= hit.incoming
+        && (1..=256).contains(&result.secondary_type.len)
+        && !result.secondary_type.ptr.is_null())
+    .then(|| {
+        // SAFETY: the extended ABI requires static storage for a nonempty damage key.
+        let key = std::str::from_utf8(unsafe { result.secondary_type.bytes() }).ok()?;
+        let world = hit.defender.get_entity().world.load();
+        let server = world.server.upgrade()?;
+        let damage = server.datapack_manager.get_damage_type(key).or_else(|| {
+            pumpkin_data::damage::DamageType::from_name(
+                key.strip_prefix("minecraft:").unwrap_or(key),
+            )
+        })?;
+        Some((damage, result.secondary_amount))
+    })
+    .flatten();
+    ItemBlockingResult {
+        blocked: result.block.blocked,
+        wear: result.block.wear,
+        secondary,
+    }
 }
 
 /// The damage `attacker` deals with a content weapon that registered a hit hook.

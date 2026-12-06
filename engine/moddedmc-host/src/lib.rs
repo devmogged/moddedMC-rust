@@ -213,7 +213,7 @@ pub struct Staging<'a> {
     target_veto: Option<abi::TargetVetoCallback>,
     saved_keys: Vec<(u64, String)>,
     player_death: Option<abi::PlayerDeathCallback>,
-    player_damage: Option<abi::PlayerPreDamageFn>,
+    player_damage: Option<player_damage::Veto>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -227,6 +227,7 @@ pub struct Staging<'a> {
     item_destroyed: Option<abi::ItemDestroyedFn>,
     item_loss: Option<abi::ItemLossFn>,
     item_void: Option<abi::GroundVoidFn>,
+    item_tick_below: Option<stacks::ItemTickBelow>,
     item_explosion_immunity: Option<abi::ItemExplosionImmunityFn>,
     item_pickup: Option<player_transactions::PickupHook>,
     block_pick: Option<abi::BlockPickFn>,
@@ -244,6 +245,7 @@ pub struct Staging<'a> {
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
+    native_crafting: Vec<crafting::NativeRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
@@ -742,6 +744,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         item_destroyed,
         item_loss,
         item_void,
+        item_tick_below,
         item_explosion_immunity,
         item_pickup,
         block_pick,
@@ -759,6 +762,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_tables,
         loot_weighted_entries,
         crafting_finishers,
+        native_crafting,
         custom_effects,
         brewing,
         trade_compost,
@@ -804,6 +808,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             item_destroyed: None,
             item_loss: None,
             item_void: None,
+            item_tick_below: None,
             item_explosion_immunity: None,
             item_pickup: None,
             block_pick: None,
@@ -821,6 +826,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_tables: None,
             loot_weighted_entries: Vec::new(),
             crafting_finishers: Vec::new(),
+            native_crafting: Vec::new(),
             custom_effects: Vec::new(),
             brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
@@ -864,6 +870,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.item_destroyed,
             staging.item_loss,
             staging.item_void,
+            staging.item_tick_below,
             staging.item_explosion_immunity,
             staging.item_pickup,
             staging.block_pick,
@@ -881,6 +888,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_tables,
             staging.loot_weighted_entries,
             staging.crafting_finishers,
+            staging.native_crafting,
             staging.custom_effects,
             staging.brewing,
             staging.trade_compost,
@@ -953,6 +961,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     entities::register_item_destroyed(item_destroyed);
     entities::register_item_loss(item_loss);
     stacks::register_item_void(item_void);
+    stacks::register_item_tick_below(item_tick_below);
     entities::register_item_explosion_immunity(item_explosion_immunity);
     player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
     for id in disabled_structure_sets {
@@ -968,6 +977,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::commit_tables(loot_tables);
     container_loot::commit_weighted_entries(loot_weighted_entries);
     crafting::register_finishers(module.id, crafting_finishers);
+    crafting::register_native_serializers(native_crafting);
     custom_effects::commit(custom_effects);
     brewing::commit(brewing);
     trade_compost::commit(trade_compost);

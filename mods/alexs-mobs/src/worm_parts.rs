@@ -35,7 +35,8 @@ struct Part {
     #[serde(default)]
     portal: Option<PartPortal>,
     #[serde(default)]
-    emerge_ticks: u16,
+    #[serde(alias = "emerge_ticks")]
+    emergence_ticks: u16,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -172,7 +173,7 @@ impl Chain {
                 offset_y,
                 missing_ticks: 0,
                 portal: None,
-                emerge_ticks: if self.summoned { 2 * index as u16 } else { 0 },
+                emergence_ticks: if self.summoned { index as u16 * 2 } else { 0 },
             };
             let origin = if self.summoned {
                 view.position
@@ -252,7 +253,7 @@ impl Chain {
                             offset_y,
                             missing_ticks: 0,
                             portal: None,
-                            emerge_ticks: 0,
+                            emergence_ticks: 0,
                         },
                         true,
                     );
@@ -298,6 +299,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let void = m.kind(mob) == Some(VOID);
     m.set_no_gravity(mob, true);
+    if part.emergence_ticks > 0 {
+        part.emergence_ticks -= 1;
+        write_part(mob, &part);
+        if part.emergence_ticks > 1 {
+            return;
+        }
+    }
     if let Some(mut portal) = part.portal {
         portal.ticks = portal.ticks.saturating_sub(1);
         part.portal = (portal.ticks > 0).then_some(portal);
@@ -334,13 +342,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if part.missing_ticks != 0 {
         part.missing_ticks = 0;
         write_part(mob, &part);
-    }
-    if part.emerge_ticks > 0 {
-        part.emerge_ticks -= 1;
-        write_part(mob, &part);
-        if part.emerge_ticks > 0 {
-            return;
-        }
     }
     let r = radius(&part, void);
     let distance = if void {

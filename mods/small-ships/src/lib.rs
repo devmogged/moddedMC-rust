@@ -155,7 +155,7 @@ impl Mod for SmallShips {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
-        interaction.require_extension(InteractionExtension::VanillaItemUse)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -208,6 +208,9 @@ impl Mod for SmallShips {
         actors.require_seats()?;
         actors.require_journaled_spawn()?;
         actors.require_seat_policies()?;
+        let leashes = native_entity::require_leashes()?;
+        leashes.require_fence_actions()?;
+        leashes.require_shear()?;
         let _ = API.set(Interfaces {
             lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             content,
@@ -221,7 +224,7 @@ impl Mod for SmallShips {
             defaults: items::require_defaults()?,
             actors,
             transactions: native_entity::require_block_transactions()?,
-            leashes: native_entity::require_leashes()?,
+            leashes,
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             block_outputs: moddedmc_api::block_output::require()?,
@@ -269,6 +272,7 @@ impl Mod for SmallShips {
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        api.leashes.on_shear(registry, leash::KEY, leash::shear)?;
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
@@ -279,8 +283,7 @@ impl Mod for SmallShips {
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
-        api.interaction
-            .on_vanilla_use_on_block(registry, leash::use_fence)?;
+        api.interaction.on_pre_use_ray(registry, leash::use_fence)?;
         api.content.on_tick(registry, tick_shots)?;
         Ok(())
     }

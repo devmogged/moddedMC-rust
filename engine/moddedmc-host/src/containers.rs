@@ -54,7 +54,7 @@ pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
 pub use ground_insert::GROUND_INSERT;
 #[cfg(test)]
 pub use ground_insert::debit;
-pub use mixed::MIXED_ITEM_TRANSFER;
+pub use mixed::{MIXED_ITEM_TRANSFER, MIXED_ITEM_TRANSFER_V2};
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {

@@ -1,6 +1,8 @@
 //! `moddedmc:mobs`: mod mob types carried by vanilla mobs. A spawned mob's custom data
 //! (`data.moddedmc`) names its type and holds the mod's state, so both are saved with it.
 
+mod village_lifecycle;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Cursor,
@@ -140,6 +142,13 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     tame_status,
     on_spawn_context,
     spawn_with_reason,
+    configure_raider_patrol,
+    raid_wave_leader,
+    close_to_village,
+    villager_poi: village_lifecycle::villager_poi,
+    set_villager_alarm: village_lifecycle::set_villager_alarm,
+    raid_environment_allows_start,
+    configure_raider_patrol_state,
     controlled_projectile_block_callback: crate::entities::controlled_projectile_block_callback,
     controlled_projectile_may_interact: crate::entities::controlled_projectile_may_interact,
     previous_projectile_hit: crate::entities::previous_projectile_hit,
@@ -872,12 +881,11 @@ unsafe extern "C" fn active_raid(raw_world: WorldRef, raw_mob: EntityRef) -> boo
     let (Some(world), Some(mob)) = (unsafe { world(raw_world) }, unsafe { entity(raw_mob) }) else {
         return false;
     };
-    world
-        .raids
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_raid_at(&mob.get_entity().block_pos.load())
-        .is_some_and(|raid| raid.is_active() && !raid.is_stopped())
+    world.raids.try_lock().is_ok_and(|raids| {
+        raids
+            .get_raid_at(&mob.get_entity().block_pos.load())
+            .is_some_and(|raid| !raid.is_stopped())
+    })
 }
 
 unsafe extern "C" fn raid_member(raw_world: WorldRef, raw_entity: EntityRef) -> bool {
@@ -886,19 +894,153 @@ unsafe extern "C" fn raid_member(raw_world: WorldRef, raw_entity: EntityRef) -> 
     else {
         return false;
     };
-    let Some(id) = entity
-        .get_mob()
-        .and_then(|m| m.as_raider())
-        .and_then(|r| r.get_raider_data().raid_id.load())
-    else {
+    let Some(raider) = entity.get_mob().and_then(|mob| mob.as_raider()) else {
         return false;
     };
-    world
-        .raids
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(id)
-        .is_some_and(|raid| raid.is_active() && !raid.is_stopped())
+    // Entity-added hooks can run while a command holds the raid registry.
+    raider.raid_id().is_some()
+        && std::ptr::eq(entity.get_entity().world.load().as_ref(), world)
+        && world
+            .raids
+            .try_lock()
+            .is_ok_and(|raids| raids.active_raid_for(raider).is_some())
+}
+
+unsafe extern "C" fn configure_raider_patrol(
+    raw: EntityRef,
+    target: abi::Pos,
+    leader: bool,
+    can_join_raid: bool,
+) -> bool {
+    // SAFETY: the caller borrows the entity for this call.
+    unsafe { configure_raider_patrol_impl(raw, target, leader, can_join_raid, true) }
+}
+
+unsafe extern "C" fn configure_raider_patrol_state(
+    raw: EntityRef,
+    target: abi::Pos,
+    leader: bool,
+    can_join_raid: bool,
+) -> bool {
+    // SAFETY: the caller borrows the entity for this call.
+    unsafe { configure_raider_patrol_impl(raw, target, leader, can_join_raid, false) }
+}
+
+unsafe fn configure_raider_patrol_impl(
+    raw: EntityRef,
+    target: abi::Pos,
+    leader: bool,
+    can_join_raid: bool,
+    equip_banner: bool,
+) -> bool {
+    use pumpkin_core::entity::mob::raider::create_ominous_banner;
+    use pumpkin_data::data_component_impl::EquipmentSlot;
+
+    // SAFETY: the entity comes from a borrowed host handle.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(raider) = base.get_mob().and_then(|mob| mob.as_raider()) else {
+        return false;
+    };
+    let entity = base.get_entity();
+    let world = entity.world.load();
+    if !raider.get_mob_entity().living_entity.is_alive()
+        || raider.raid_id().is_some()
+        || (leader && !raider.can_be_leader())
+        || (!leader && raider.is_patrol_leader())
+        || !valid_world_position(target, world.dimension.min_y, world.get_top_y())
+    {
+        return false;
+    }
+    if leader && equip_banner {
+        let living = &raider.get_mob_entity().living_entity;
+        let Ok(mut equipment) = living.entity_equipment.try_lock() else {
+            return false;
+        };
+        let banner = create_ominous_banner();
+        equipment.put(&EquipmentSlot::HEAD, banner.clone());
+        drop(equipment);
+        raider.set_patrol_leader(true);
+        living.send_equipment_changes(&[(EquipmentSlot::HEAD, banner)]);
+    } else if leader {
+        raider.set_patrol_leader(true);
+    }
+    raider.set_patrol_target(crate::content::block_pos(target));
+    raider.set_can_join_raid(can_join_raid);
+    true
+}
+
+const fn valid_world_position(target: abi::Pos, min_y: i32, top_y: i32) -> bool {
+    target.x.unsigned_abs() < 30_000_000
+        && target.z.unsigned_abs() < 30_000_000
+        && target.y >= min_y
+        && target.y <= top_y
+}
+
+unsafe extern "C" fn raid_wave_leader(raw: EntityRef) -> bool {
+    // SAFETY: the entity comes from a borrowed host handle.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(raider) = base.get_mob().and_then(|mob| mob.as_raider()) else {
+        return false;
+    };
+    if raider.raid_id().is_none() {
+        return false;
+    }
+    let entity = base.get_entity();
+    let world = entity.world.load();
+    world.raids.try_lock().is_ok_and(|raids| {
+        raids.active_raid_for(raider).is_some_and(|raid| {
+            !raid.is_over()
+                && raid.group_to_leader_map.get(&raider.get_wave()) == Some(&entity.entity_uuid)
+        })
+    })
+}
+
+unsafe extern "C" fn close_to_village(raw: WorldRef, pos: abi::Pos, sections: u32) -> i32 {
+    use pumpkin_world::poi::PoiStorage;
+
+    // SAFETY: the world comes from a borrowed host handle.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let Ok(sections) = i32::try_from(sections) else {
+        return -1;
+    };
+    if sections > PoiStorage::MAX_VILLAGE_DISTANCE {
+        return -1;
+    }
+    let Some(pos) = loaded_world_position(world, pos) else {
+        return -1;
+    };
+    i32::from(world.is_close_to_village(&pos, sections))
+}
+
+unsafe extern "C" fn raid_environment_allows_start(raw: WorldRef, pos: abi::Pos) -> i32 {
+    use pumpkin_data::environment_attribute::EnvironmentAttribute;
+
+    // SAFETY: the world comes from a borrowed host handle.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let Some(pos) = loaded_world_position(world, pos) else {
+        return -1;
+    };
+    i32::from(
+        world
+            .environment_attributes()
+            .get_value_bool(EnvironmentAttribute::GameplayCanStartRaid, &pos),
+    )
+}
+
+fn loaded_world_position(world: &World, pos: abi::Pos) -> Option<BlockPos> {
+    if !valid_world_position(pos, world.get_bottom_y(), world.get_top_y()) {
+        return None;
+    }
+    let pos = crate::content::block_pos(pos);
+    world.is_loaded(&pos).then_some(pos)
 }
 
 unsafe extern "C" fn rig_bone_position(
@@ -1228,6 +1370,8 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     select_default: select_default_loot,
     killer_looting_bonus: register_killer_looting_bonus,
     append_death: append_death_loot,
+    defer_death_drops,
+    prepare_delayed_items,
 };
 
 unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
@@ -1254,6 +1398,72 @@ unsafe extern "C" fn append_death_loot(raw: EntityRef, table: Str) -> bool {
     }
     extra.push(table.to_owned());
     true
+}
+
+unsafe extern "C" fn defer_death_drops(
+    raw: EntityRef,
+    flags: u8,
+    pickup_delay: u8,
+    experience: u16,
+) -> bool {
+    use abi::death_drop_flags as f;
+    // SAFETY: the entity is borrowed for this callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    flags & !f::ALL == 0
+        && base.get_living_entity().is_some_and(|living| {
+            living.defer_death_loot(pumpkin_core::entity::living::DeathDropOptions {
+                no_gravity: flags & f::NO_GRAVITY != 0,
+                glowing: flags & f::GLOWING != 0,
+                unlimited_lifetime: flags & f::UNLIMITED_LIFETIME != 0,
+                pickup_delay,
+                experience_override: (experience != u16::MAX).then_some(experience),
+            })
+        })
+}
+
+unsafe extern "C" fn prepare_delayed_items(raw: EntityRef, out: *mut abi::Pos) -> bool {
+    // SAFETY: the entity and writable output are borrowed for this call.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(living) = base
+        .get_living_entity()
+        .filter(|_| registered_kind(base).is_some())
+    else {
+        return false;
+    };
+    let entity = base.get_entity();
+    let world = entity.world.load();
+    let pos = entity.block_pos.load();
+    let min = world.dimension.min_y;
+    let max = min + world.dimension.height - 2;
+    let mut cell = abi::Pos {
+        x: pos.0.x,
+        y: pos.0.y.clamp(min, max),
+        z: pos.0.z,
+    };
+    while let Some(state) = world.get_block_state_if_loaded(&crate::content::block_pos(cell)) {
+        if state.replaceable() {
+            let position = Vector3::new(
+                f64::from(cell.x) + 0.5,
+                f64::from(cell.y),
+                f64::from(cell.z) + 0.5,
+            );
+            if living.move_delayed_death_items(position) {
+                *out = cell;
+                return true;
+            }
+            return false;
+        }
+        if cell.y == max {
+            break;
+        }
+        cell.y += 1;
+    }
+    false
 }
 
 unsafe extern "C" fn register_killer_looting_bonus(reg: Reg, kind: Str, bonus: u32) -> i32 {
@@ -1399,11 +1609,20 @@ unsafe extern "C" fn lookup_mob(
     };
     // SAFETY: the caller supplies a readable UUID for this call.
     let id = Uuid::from_bytes(unsafe { *id });
-    let Ok(_gate) = TRANSFER.try_lock() else {
+    let Ok(transfer) = TRANSFER.try_lock() else {
+        return -1;
+    };
+    let worlds = server.worlds.load();
+    // A tree cannot disappear between two world observations while it is moving.
+    let Some(gates) = worlds
+        .iter()
+        .map(|level| level.try_entity_checkpoint())
+        .collect::<Option<Vec<_>>>()
+    else {
         return -1;
     };
     let mut found = None;
-    for level in server.worlds.load().iter() {
+    for level in worlds.iter() {
         let Some((live, dormant)) = level.entity_uuid_locations(id) else {
             return -1;
         };
@@ -1424,6 +1643,8 @@ unsafe extern "C" fn lookup_mob(
     let Some((status, chunk, dimension)) = found else {
         return 0;
     };
+    drop(gates);
+    drop(transfer);
     // SAFETY: outputs are borrowed for this synchronous call; sink copies bytes.
     unsafe {
         *out_chunk = chunk;
@@ -1705,13 +1926,20 @@ fn prepare_mob_restore(
         || vanilla(saved.get_string("id")?) != Some(carrier)
         || crate::saved_data::drop_pending(world, uuid)
         || (yaw.is_some() || kind == "minecraft:villager") && saved.get("Passengers").is_some()
-        || world
-            .server
-            .upgrade()?
-            .worlds
-            .load()
-            .iter()
-            .any(|level| level.entity_uuid_present_or_unknown(uuid))
+    {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    let worlds = server.worlds.load();
+    // Hold the absence check through publication so a transfer or a chunk
+    // activation cannot move this UUID past the restore.
+    let _gates = worlds
+        .iter()
+        .map(|level| level.try_entity_checkpoint())
+        .collect::<Option<Vec<_>>>()?;
+    if worlds
+        .iter()
+        .any(|level| level.entity_uuid_present_or_unknown(uuid))
     {
         return None;
     }

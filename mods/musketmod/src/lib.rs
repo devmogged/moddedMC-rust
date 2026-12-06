@@ -473,6 +473,20 @@ mod tests {
     }
 
     #[test]
+    fn source_enchantment_tag_members_are_registered_guns() {
+        let source_tags = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/musketmod/tags/item/enchantable");
+        for entry in std::fs::read_dir(source_tags).unwrap() {
+            let tag: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap())
+                    .unwrap();
+            for item in tag["values"].as_array().unwrap() {
+                assert!(gun(item.as_str().unwrap()).is_some());
+            }
+        }
+    }
+
+    #[test]
     fn invalid_offhand_gun_use_passes_without_interrupting_active_reload() {
         let start = ItemUseStagePhase::Start;
         assert!(matches!(

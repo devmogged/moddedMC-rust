@@ -1,0 +1,258 @@
+# Two Survival clients, two posts and two ships. Post A and its ship are in different chunks.
+# Use MODDEDMC_BOT_CAPTURE=1 and retain both windows. The packet check is part of acceptance.
+mods cache\small-ships-mooring-2184\input\small-ships.mmc
+start
+await 30 moddedmc: loaded small-ships
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart captain
+await 30 ^\[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+botstart crew
+await 30 ^\[bot\] joined as crew
+cmd op crew
+await 15 Made crew a server operator
+cmd gamemode creative @a
+await 15 Set crew's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd tp crew 1032.5 303 1020.5
+await 15 \[bot\] teleported to .*1032\.5.*303\.0.*1020\.5
+await-cmd 60 ^Test passed$ && execute if loaded 1014 300 1011 if loaded 1037 300 1036
+cmd fill 1014 298 1011 1037 298 1036 minecraft:stone
+await 30 Successfully filled 624 block
+cmd fill 1014 299 1011 1037 299 1022 minecraft:stone
+await 30 Successfully filled 288 block
+cmd fill 1014 299 1023 1037 299 1036 minecraft:water
+await 30 Successfully filled 336 block
+# Cut berths into the bank for the cogs' sterns. The launch steps sit below the waterline.
+cmd fill 1024 299 1020 1026 299 1022 minecraft:water
+await 30 Successfully filled 9 block
+cmd fill 1031 299 1020 1033 299 1022 minecraft:water
+await 30 Successfully filled 9 block
+cmd setblock 1025 299 1020 minecraft:stone_slab[type=bottom,waterlogged=true]
+await 15 Changed the block at 1025, 299, 1020
+cmd setblock 1032 299 1020 minecraft:stone_slab[type=bottom,waterlogged=true]
+await 15 Changed the block at 1032, 299, 1020
+cmd setblock 1022 300 1022 minecraft:oak_fence
+await 15 Changed the block at 1022, 300, 1022
+cmd setblock 1030 300 1022 minecraft:oak_fence
+await 15 Changed the block at 1030, 300, 1022
+# A shallow launch angle clears the stern even after the bot's heartbeat lowers it by 0.1.
+botselect captain
+bot physics off
+await 15 ^\[bot\] did: physics off$
+bot hotbar 0
+botselect crew
+bot physics off
+await 15 ^\[bot\] did: physics off$
+bot hotbar 0
+cmd tp captain 1025.5 299.5 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*299\.5.*1020\.5
+cmd tp crew 1032.5 299.5 1020.5
+await 15 \[bot\] teleported to .*1032\.5.*299\.5.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd gamemode survival crew
+await 15 Set crew's game mode to Survival Mode
+
+botselect captain
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+await 15 Replaced a slot on captain with
+wait 0.5
+bot look 0 15
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
+wait 0.5
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok .*1025\.5
+cmd tag @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1] add moor_ship_a
+await 15 Added tag 'moor_ship_a'
+botselect crew
+cmd item replace entity crew hotbar.0 with smallships:oak_cog 1
+await 15 Replaced a slot on crew with
+wait 0.5
+bot look 0 15
+bot use-item main
+await-cmd 15 No items were found on player crew && clear crew smallships:oak_cog 0
+wait 0.5
+bot expect entity minecraft:interaction near 1032.5 299.99 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok .*1032\.5
+cmd tag @e[type=minecraft:interaction,x=1032.5,y=299.99,z=1024.3,distance=..1] add moor_ship_b
+await 15 Added tag 'moor_ship_b'
+
+cmd summon minecraft:cow 1020.5 300 1020.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_anchor"]}
+await 15 Summoned new Cow
+# Keep this cow clear of the cog's stern boarding area.
+cmd summon minecraft:cow 1024.5 300 1018.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_correct"]}
+await 15 Summoned new Cow
+cmd summon minecraft:cow 1022.5 300 1013.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_far"]}
+await 15 Summoned new Cow
+cmd summon minecraft:cow 1028.5 300 1020.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_foreign"]}
+await 15 Summoned new Cow
+cmd tick freeze
+await 15 ^The game is frozen$
+
+# Create A's original knot with a cow before a ship is eligible.
+botselect captain
+cmd tp captain 1022.5 300 1020.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with minecraft:lead 4
+await 15 Replaced a slot on captain with
+wait 0.5
+bot use-entity cow 1020.5 300 1020.5 main
+bot use 1022 300 1022
+bot cmd tellraw captain {"text":"moor:anchor"}
+await 15 ^\[bot\] chat: moor:anchor$
+
+# Start with ship A and two cows held by captain. The far cow is outside the
+# post's seven-block mob box but inside the broad native fallback scan.
+bot use-entity cow 1024.5 300 1018.5 main
+bot cmd tellraw captain {"text":"moor:correct_held"}
+await 15 ^\[bot\] chat: moor:correct_held$
+cmd tp captain 1022.5 300 1014.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1014\.5
+bot look 180 20
+bot use-entity cow 1022.5 300 1013.5 main
+bot cmd tellraw captain {"text":"moor:far_held"}
+await 15 ^\[bot\] chat: moor:far_held$
+cmd tp captain 1025.5 300 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1023\.5
+bot use-entity interaction 1025.5 299.99 1024.3 main
+bot cmd tellraw captain {"text":"moor:prepared"}
+await 15 ^\[bot\] chat: moor:prepared$
+bot expect slot 36 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 36 air 0$
+botselect crew
+cmd tp crew 1022.5 300 1020.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1020\.5
+bot use 1022 300 1022
+bot cmd tellraw captain {"text":"moor:other_player"}
+await 15 ^\[bot\] chat: moor:other_player$
+botselect captain
+cmd tp captain 1022.5 300 1016.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1016\.5
+bot use 1022 300 1022
+bot cmd tellraw captain {"text":"moor:out_of_reach"}
+await 15 ^\[bot\] chat: moor:out_of_reach$
+
+# A cow held by crew is in A's range. Captain's click must leave it with crew.
+botselect crew
+cmd tp crew 1030.5 300 1020.5
+await 15 \[bot\] teleported to .*1030\.5.*300\.0.*1020\.5
+cmd item replace entity crew hotbar.0 with minecraft:lead 2
+await 15 Replaced a slot on crew with
+wait 0.5
+bot use-entity cow 1028.5 300 1020.5 main
+bot cmd tellraw captain {"text":"moor:foreign_held"}
+await 15 ^\[bot\] chat: moor:foreign_held$
+botselect captain
+cmd tp captain 1022.5 300 1020.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1020\.5
+bot use 1022 300 1022
+bot cmd tellraw captain {"text":"moor:tied_a"}
+await 15 ^\[bot\] chat: moor:tied_a$
+cmd tp @e[tag=moor_far] 1022.5 300 1017.5
+await 15 Teleported Cow to
+bot use 1022 300 1022
+bot cmd tellraw captain {"text":"moor:far_moved"}
+await 15 ^\[bot\] chat: moor:far_moved$
+
+botselect crew
+cmd tp crew 1032.5 300 1023.5
+await 15 \[bot\] teleported to .*1032\.5.*300\.0.*1023\.5
+bot use-entity interaction 1032.5 299.99 1024.3 main
+bot cmd tellraw crew {"text":"moor:crew_inventory"}
+await 15 ^\[bot\] chat: moor:crew_inventory$
+bot expect slot 36 minecraft:air 0
+await 15 ^\[bot\] expect inventory ok slot 36 air 0$
+bot cmd tellraw captain {"text":"moor:ship_b_held"}
+await 15 ^\[bot\] chat: moor:ship_b_held$
+cmd tp crew 1030.5 300 1020.5
+await 15 \[bot\] teleported to .*1030\.5.*300\.0.*1020\.5
+bot use 1030 300 1022
+bot cmd tellraw captain {"text":"moor:tied_b"}
+await 15 ^\[bot\] chat: moor:tied_b$
+
+# Age the original records before saving, so retaining an old timestamp fails at restored age 9.
+cmd tick step 12t
+await 15 ^Stepping 12 tick\(s\)$
+wait 1.5
+cmd time query gametime
+await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd data get entity @e[tag=moor_ship_a,limit=1] data."smallships:leash".tied
+await 15 ^Cog has the following entity data: [0-9]+L$
+cmd data get entity @e[tag=moor_ship_b,limit=1] data."smallships:leash".tied
+await 15 ^Cog has the following entity data: [0-9]+L$
+cmd tellraw captain {"text":"moddedmc_harness_packet_fence_21841"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_21841$
+stop
+
+# No forced chunks and no clients at startup. Freeze before either player can load the dock.
+start
+await 30 moddedmc: loaded small-ships
+cmd tick freeze
+await 15 ^The game is frozen$
+botstart captain
+await 30 ^\[bot\] joined as captain
+botstart crew
+await 30 ^\[bot\] joined as crew
+cmd gamemode survival @a
+cmd tp captain 1022.5 300 1020.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1020\.5
+cmd tp crew 1030.5 300 1020.5
+await 15 \[bot\] teleported to .*1030\.5.*300\.0.*1020\.5
+await-cmd 60 ^Test passed$ && execute if entity @e[tag=moor_ship_a] if entity @e[tag=moor_ship_b] if entity @e[tag=moor_anchor] if entity @e[tag=moor_foreign] if loaded 1022 300 1022 if loaded 1030 300 1022
+wait 0.5
+botselect crew
+bot expect block 1022 300 1022 minecraft:oak_fence
+await 15 ^\[bot\] expect block ok .*oak_fence
+bot expect block 1030 300 1022 minecraft:oak_fence
+await 15 ^\[bot\] expect block ok .*oak_fence
+cmd time query gametime
+await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd tick step 1t
+await 15 ^Stepping 1 tick\(s\)$
+wait 1
+cmd time query gametime
+await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd data get entity @e[tag=moor_ship_a,limit=1] data."smallships:leash".tied
+await 15 ^Cog has the following entity data: [0-9]+L$
+cmd data get entity @e[tag=moor_ship_b,limit=1] data."smallships:leash".tied
+await 15 ^Cog has the following entity data: [0-9]+L$
+cmd tellraw crew {"text":"moor:restored"}
+await 15 ^\[bot\] chat: moor:restored$
+
+cmd tick step 9t
+await 15 ^Stepping 9 tick\(s\)$
+wait 1.5
+cmd time query gametime
+await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+botselect captain
+bot use 1022 300 1022
+bot cmd tellraw crew {"text":"moor:age9"}
+await 15 ^\[bot\] chat: moor:age9$
+cmd tick step 1t
+await 15 ^Stepping 1 tick\(s\)$
+wait 1
+cmd time query gametime
+await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+bot use 1022 300 1022
+bot cmd tellraw crew {"text":"moor:age10"}
+await 15 ^\[bot\] chat: moor:age10$
+cmd data get entity @e[type=minecraft:item,x=1025.5,y=299.99,z=1024.3,distance=..2,limit=1] Item.count
+await 15 has the following entity data: 1$
+bot use 1022 300 1022
+bot cmd tellraw crew {"text":"moor:repeat_a"}
+await 15 ^\[bot\] chat: moor:repeat_a$
+
+cmd gamemode creative crew
+await 15 Set crew's game mode to Creative Mode
+botselect crew
+bot use 1030 300 1022
+bot cmd tellraw crew {"text":"moor:creative"}
+await 15 ^\[bot\] chat: moor:creative$
+cmd tellraw crew {"text":"moddedmc_harness_packet_fence_21842"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_21842$
+stop

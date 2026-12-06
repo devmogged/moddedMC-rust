@@ -715,9 +715,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE != 0 {
         s.chain.ensure(world, mob, super::worm_parts::VOID);
         portal_tick(world, mob, &mut s, v.position);
-        if let Ok(health) = mobs::require_health() {
-            health.set_death_animation_ticks(mob, if s.splitter { 20 } else { 80 });
-        }
         if mob.age().is_some_and(|age| age == 1 || age % 10 == 0) {
             refresh_boss_bar(world, mob);
         }
@@ -918,12 +915,72 @@ fn death(world: World<'_>, mob: Entity<'_>) {
         } else {
             loot.select_default(mob, "alexsmobs:entities/void_worm");
         }
+        let flags = abi::death_drop_flags::NO_GRAVITY
+            | abi::death_drop_flags::GLOWING
+            | abi::death_drop_flags::UNLIMITED_LIFETIME;
+        loot.defer_death_drops(mob, flags, 10, Some(if splitter { 8 } else { 50 }));
+    }
+    if let Ok(health) = mobs::require_health() {
+        health.set_death_animation_ticks(mob, if splitter { 20 } else { 80 });
     }
     if !splitter
         && let Ok(m) = mobs::require()
         && let Some(causing) = m.death_source(mob).and_then(|source| source.causing)
     {
         credit(world, causing, "alexsmobs:void_worm_kill");
+    }
+}
+
+fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    if !matches!(tick, 20 | 80) {
+        return;
+    }
+    let (Ok(loot), Ok(content)) = (mobs::require_loot(), moddedmc_api::content::require()) else {
+        return;
+    };
+    let Some(center) = loot.prepare_delayed_items(mob) else {
+        return;
+    };
+    let (Some(residue), Some(air)) = (
+        content.state("alexsmobs:ender_residue[age=0,slow_decay=true]"),
+        content.state("minecraft:air"),
+    ) else {
+        return;
+    };
+    for x in -2..=2 {
+        for y in -2..=2 {
+            for z in -2..=2 {
+                if !(2..=4).contains(&(x * x + y * y + z * z)) {
+                    continue;
+                }
+                let pos = Pos {
+                    x: center.x + x,
+                    y: center.y + y,
+                    z: center.z + z,
+                };
+                let mut current = [moddedmc_api::content::UNLOADED_STATE];
+                if world.read(&[pos], &mut current)
+                    && current[0] != moddedmc_api::content::UNLOADED_STATE
+                    && (world
+                        .block_movement_properties(pos)
+                        .is_some_and(|p| p.replaceable)
+                        || content
+                            .describe_state(current[0])
+                            .is_some_and(|state| state.starts_with("alexsmobs:ender_residue[")))
+                {
+                    world.compare_state(pos, current[0], residue);
+                }
+            }
+        }
+    }
+    let mut current = [moddedmc_api::content::UNLOADED_STATE];
+    if world.read(&[center], &mut current)
+        && current[0] != air
+        && world
+            .block_movement_properties(center)
+            .is_some_and(|p| p.replaceable)
+    {
+        world.compare_state(center, current[0], air);
     }
 }
 
@@ -967,6 +1024,8 @@ pub(super) fn summon_from_item(drop: GroundItemTick<'_>) {
                 .attribute_value("minecraft:max_health")
                 .is_some_and(|max| health.set(head, max as f32));
         if initialized && drop.item.discard() {
+            m.set_no_gravity(head, true);
+            m.make_persistent(head);
             true
         } else {
             head.discard();
@@ -1020,7 +1079,6 @@ pub(super) fn split(
             };
             health.set_attribute(new_head, "minecraft:max_health", max);
             health.set(new_head, max as f32);
-            health.set_death_animation_ticks(new_head, 20);
             splitter.chain.relink(world, uuid);
             splitter.save(new_head);
             if let Some(causing) = causing {
@@ -1050,6 +1108,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_projectile_owner()?;
     effects::require()?.require_game_events()?;
     mobs::require_loot()?.require_select_default()?;
+    mobs::require_loot()?.require_deferred_death_drops()?;
+    mobs::require()?.require_extension(MobsExtension::DeathTicks)?;
+    moddedmc_api::stacks::require()?.require_pickup()?;
     effects::require()?.require_mob_sounds()?;
     moddedmc_api::items::require_defaults()?;
     Ok(())
@@ -1070,7 +1131,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             id: KIND,
             carrier: "minecraft:phantom",
             attributes: &[
-                ("minecraft:max_health", 160.),
+                (
+                    "minecraft:max_health",
+                    super::config::void_worm_max_health(),
+                ),
                 ("minecraft:armor", 4.),
                 ("minecraft:follow_range", RANGE),
                 ("minecraft:movement_speed", 0.3_f32 as f64),
@@ -1106,6 +1170,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_death(reg, KIND, death)?;
+    m.on_death_tick(reg, KIND, death_tick)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,

@@ -21,6 +21,19 @@ const BIOMES: &str = "#minecraft:is_overworld&!#minecraft:is_ocean&!#forge:is_mu
 const HEIGHT: f64 = 1.45_f32 as f64;
 const KIMONO: &str = "alexsmobs:unsettling_kimono";
 
+pub(super) fn undead(tags: tags::Tags, kind: &str) -> bool {
+    // These registered mod types report MobType.UNDEAD in the release.
+    matches!(
+        kind,
+        "alexsmobs:bone_serpent"
+            | "alexsmobs:bone_serpent_part"
+            | "alexsmobs:soul_vulture"
+            | "alexsmobs:skelewag"
+            | KIND
+            | HEAD
+    ) || tags.contains("entity_type", "minecraft:undead", kind)
+}
+
 fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
     let kind = mobs::require()
         .ok()
@@ -60,17 +73,7 @@ fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32
     let Ok(tags) = tags::require() else {
         return true;
     };
-    // These registered mod types report MobType.UNDEAD in the release.
-    let undead = matches!(
-        kind,
-        "alexsmobs:bone_serpent"
-            | "alexsmobs:bone_serpent_part"
-            | "alexsmobs:soul_vulture"
-            | "alexsmobs:skelewag"
-            | KIND
-            | HEAD
-    ) || tags.contains("entity_type", "minecraft:undead", kind);
-    if !undead || tags.contains("entity_type", "alexsmobs:ignores_kimono", kind) {
+    if !undead(tags, kind) || tags.contains("entity_type", "alexsmobs:ignores_kimono", kind) {
         return true;
     }
     if mob_ai::require().is_ok_and(|ai| {

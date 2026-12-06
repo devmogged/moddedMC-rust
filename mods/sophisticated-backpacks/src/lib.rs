@@ -470,6 +470,9 @@ impl Bag {
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Store {
     next: u64,
+    // Even an infinite source records a durable feed without changing its seed.
+    #[serde(default)]
+    food_revision: u64,
     bags: BTreeMap<u64, Bag>,
     // The durable placement adapter publishes this ledger with the physical
     // block/hand transition, never in a separate saved-data write.
@@ -6520,6 +6523,7 @@ impl Mod for Backpacks {
         player_transactions::require_player_custody()?;
         moddedmc_api::block_output::require()?.require_protection()?;
         player_transactions::require_archive_cell_transfers()?;
+        player_transactions::require_archive_placement_transfers()?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
         content::require()?.require_extension(content::WorldExtension::ContentEntityTransaction)?;
         content::require()?.require_extension(content::WorldExtension::Dimension)?;

@@ -21,9 +21,8 @@ impl Storage for StartupStorage<'_> {
             Target::Player(_)
             | Target::PlayerExperience(_)
             | Target::PlayerArrival(_)
-            | Target::PlayerLiving(_) => {
-                PlayerStorage(&self.server.player_data_storage).read(target)
-            }
+            | Target::PlayerLiving(_)
+            | Target::PlayerFood(_) => PlayerStorage(&self.server.player_data_storage).read(target),
             Target::Block { .. } => BlockStorage {
                 server: self.server,
                 root: self.root,
@@ -48,9 +47,8 @@ impl Storage for StartupStorage<'_> {
             Target::Player(_)
             | Target::PlayerExperience(_)
             | Target::PlayerArrival(_)
-            | Target::PlayerLiving(_) => {
-                PlayerStorage(&self.server.player_data_storage).apply(edit)
-            }
+            | Target::PlayerLiving(_)
+            | Target::PlayerFood(_) => PlayerStorage(&self.server.player_data_storage).apply(edit),
             Target::Block { .. } => BlockStorage {
                 server: self.server,
                 root: self.root,

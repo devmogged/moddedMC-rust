@@ -19,7 +19,7 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::entity::EntityType;
-use pumpkin_nbt::{Nbt, tag::NbtTag};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
@@ -31,7 +31,7 @@ const PHYSICS_KEY: &str = "native_actor_physics";
 const DATA_KEY: &str = "native_actor_data";
 const TYPE_KEY: &str = "native_actor_type";
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Kind {
     id: u64,
     owner: &'static str,
@@ -39,6 +39,7 @@ struct Kind {
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
+    shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
 pub struct Registration {
@@ -48,6 +49,7 @@ pub struct Registration {
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
     named_projectiles: Vec<(String, NamedProjectile)>,
+    pub(super) shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
 #[derive(Clone, Copy)]
@@ -373,6 +375,7 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         damage: None,
         item_spawn: None,
         named_projectiles: Vec::new(),
+        shear: None,
     });
     // SAFETY: the registration borrows the output for this call.
     unsafe { out.write(id) };
@@ -387,6 +390,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         damage,
         item_spawn,
         named_projectiles,
+        shear,
     }) = binding
     {
         lock(&KINDS).insert(
@@ -398,6 +402,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
                 use_item,
                 damage,
                 item_spawn,
+                shear,
             },
         );
         if item_spawn.is_some() {
@@ -593,7 +598,7 @@ fn replace_item_spawn(item: &ItemEntity) -> Option<Arc<dyn EntityBase>> {
             return None;
         }
         let (owner, _) = stack.item.registry_key.split_once(':')?;
-        let kind = lock(&KINDS).get(owner).copied()?;
+        let kind = lock(&KINDS).get(owner).cloned()?;
         let plan = kind.item_spawn?;
         let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
         if bytes.len() > abi::MAX_STACK_BYTES {
@@ -686,6 +691,23 @@ pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
     lock(&KINDS).get(owner.as_ref())?.use_item
 }
 
+pub fn commit_sheared_leash(data: &mut NbtCompound, holder: &Entity) -> bool {
+    let Some(NbtTag::String(owner)) = data
+        .get_compound(DATA_NAMESPACE)
+        .and_then(|tag| tag.get(OWNER_KEY))
+    else {
+        return true;
+    };
+    let Ok(kinds) = KINDS.try_lock() else {
+        return false;
+    };
+    let shear = kinds
+        .get(owner.as_ref())
+        .and_then(|kind| kind.shear.clone());
+    drop(kinds);
+    shear.is_none_or(|shear| shear.apply(data, holder))
+}
+
 pub fn attach(entity: &Arc<dyn EntityBase>) {
     if entity.get_entity().entity_type.id != EntityType::INTERACTION.id {
         return;
@@ -697,7 +719,7 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     else {
         return;
     };
-    let Some(kind) = lock(&KINDS).get(owner.as_ref()).copied() else {
+    let Some(kind) = lock(&KINDS).get(owner.as_ref()).cloned() else {
         return;
     };
     let physics = matches!(
@@ -710,7 +732,7 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
 
 impl Kind {
     fn send(
-        self,
+        &self,
         world: &World,
         carrier: &InteractionEntity,
         player: Option<&Player>,
@@ -879,7 +901,7 @@ fn prepare_spawn_with_id(
     let kind = lock(&KINDS)
         .values()
         .find(|kind| kind.id == settings.kind)
-        .copied()?;
+        .cloned()?;
     if !world
         .level
         .is_chunk_loaded(&BlockPos::floored_v(position).chunk_position())

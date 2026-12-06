@@ -25,6 +25,7 @@ pub(crate) fn initialize(
 ) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::PreUseRay)?;
     interaction.require_extension(InteractionExtension::GlobalBlockPermission)?;
+    interaction.require_extension(InteractionExtension::EntityBlockPlacement)?;
     interaction.require_extension(InteractionExtension::ExplosionBlocks)?;
     content.require_extension(WorldExtension::DescribeState)?;
     let _ = TAGS.set(tags::require()?);
@@ -37,6 +38,7 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     interaction.on_pre_use_ray(reg, use_ray)?;
     interaction.on_global_block_permission(reg, global_permission)?;
+    interaction.on_entity_block_placement(reg, entity_placement)?;
     interaction.on_explosion_blocks(reg, explosion_blocks)
 }
 
@@ -136,6 +138,45 @@ fn global_permission(ctx: &PlayerBlockPermission<'_>, creative_operator: bool) -
         )
 }
 
+fn entity_placement(world: World<'_>, source: Option<Entity<'_>>, pos: Pos, _: u32) -> bool {
+    let cfg = crate::config::claims();
+    if !cfg.enabled || world.dimension_id() != Some("minecraft:overworld") {
+        return true;
+    }
+    let Some(claims) = claim_commands::load_claims(world) else {
+        return false;
+    };
+    let team = source.and_then(|entity| {
+        let mobs = MOBS.get()?;
+        mobs.health(entity)?;
+        mobs.team(entity)
+    });
+    permits_entity_placement(
+        &claims,
+        Chunk::from_block(pos.x, pos.z),
+        team.as_deref(),
+        cfg.require_claim,
+    )
+}
+
+fn permits_entity_placement(
+    claims: &Claims,
+    chunk: Chunk,
+    team: Option<&str>,
+    require_claim: bool,
+) -> bool {
+    claims.at(chunk).map_or(!require_claim, |claim| {
+        claim.placement
+            || team.is_some_and(|name| {
+                claim
+                    .team
+                    .strip_prefix("faction:")
+                    .or_else(|| claim.team.strip_prefix("team:"))
+                    == Some(name)
+            })
+    })
+}
+
 fn explosion_blocks(ctx: &mut ExplosionBlocks<'_>) {
     let cfg = crate::config::claims();
     if !cfg.enabled
@@ -220,6 +261,22 @@ fn protected_block(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detached_and_entity_placement_apply_claim_flags_and_membership() {
+        let mut claims = Claims::default();
+        let pos = Chunk(0, 0);
+        claims
+            .create(Default::default(), [1; 16], "faction:a", "Home", pos)
+            .unwrap();
+        assert!(!permits_entity_placement(&claims, pos, None, false));
+        assert!(!permits_entity_placement(&claims, pos, Some("b"), false));
+        assert!(permits_entity_placement(&claims, pos, Some("a"), true));
+        assert!(permits_entity_placement(&claims, Chunk(9, 9), None, false));
+        assert!(!permits_entity_placement(&claims, Chunk(9, 9), None, true));
+        claims.territories[0].placement = true;
+        assert!(permits_entity_placement(&claims, pos, None, true));
+    }
 
     #[test]
     fn claim_action_permissions_distinguish_owner_team_flags_and_wilderness() {

@@ -165,6 +165,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_score,
     navigation_reaches,
     add_vanilla_avoid,
+    start_target_goal,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -2663,6 +2664,15 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {
+    // SAFETY: the mob is borrowed for the callback.
+    unsafe { mob(raw) }.is_some_and(|mob| {
+        mob.get_mob_entity()
+            .target_selector
+            .try_start_target(mob, key)
+    })
 }
 
 unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32) -> bool {

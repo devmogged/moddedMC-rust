@@ -131,7 +131,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
-    equipment::require()?.require_blocking_hit()?;
+    equipment::require()?.require_blocking_hit_with_damage()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
     equipment::require()?.require_player_stack_cooldown()?;
@@ -425,7 +425,7 @@ pub fn register_weapon(
     }
     if weapon.can_block {
         let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+        equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
         equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
@@ -438,7 +438,7 @@ pub fn register_shield(
     tier: Tier,
 ) -> Result<(), RegistrationError> {
     let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+    equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
     equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
@@ -500,10 +500,13 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
     (extra, (wear_factor * damage) as i32)
 }
 
-fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
-    let resolution = BlockingResolution {
-        blocked: hit.blocked,
-        wear: hit.wear,
+fn blocking_hit(hit: &BlockingHit<'_>) -> equipment::BlockingDamage {
+    let resolution = equipment::BlockingDamage {
+        block: BlockingResolution {
+            blocked: hit.blocked,
+            wear: hit.wear,
+        },
+        secondary: None,
     };
     if additional_source(hit.damage_type) {
         return resolution;
@@ -537,24 +540,19 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         parried,
         piercing_wear_factor(hit.attacker),
     );
-    resolve_blocking_hit(resolution, extra, wear, |source, amount| {
-        hit.defender.hurt(source, amount);
-    })
+    attributed_block(resolution.block, extra, wear)
 }
 
-fn resolve_blocking_hit(
-    mut native: BlockingResolution,
-    extra_damage: f32,
-    extra_wear: i32,
-    hurt: impl FnOnce(&str, f32),
-) -> BlockingResolution {
-    // The release applies uncredited damage without a source position, then
-    // lets the original hit finish blocking and apply its native shield wear.
-    if extra_damage > 0.0 {
-        hurt("magistuarmory:additional", extra_damage);
+fn attributed_block(
+    mut block: BlockingResolution,
+    extra: f32,
+    wear: i32,
+) -> equipment::BlockingDamage {
+    block.wear = block.wear.saturating_add(wear);
+    equipment::BlockingDamage {
+        block,
+        secondary: (extra > 0.0).then_some(("magistuarmory:additional", extra)),
     }
-    native.wear = native.wear.saturating_add(extra_wear);
-    native
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
@@ -1084,39 +1082,25 @@ mod tests {
     }
 
     #[test]
-    fn blocking_overflow_and_failed_parries_apply_a_separate_hit() {
-        for (parried, expected_damage, expected_wear) in
-            [(true, Some(4.0), 31), (false, Some(12.0), 25)]
-        {
-            let (damage, wear) = blocking_reaction(12.0, 8.0, parried, 1.0);
-            let mut hit = None;
-            let result = resolve_blocking_hit(
-                BlockingResolution {
-                    blocked: 12.0,
-                    wear: 13,
-                },
-                damage,
-                wear,
-                |source, amount| {
-                    assert_eq!(source, "magistuarmory:additional");
-                    hit = Some(amount);
-                },
-            );
-            assert_eq!(hit, expected_damage);
-            assert_eq!(result.blocked, 12.0);
-            assert_eq!(result.wear, expected_wear);
-        }
-        let result = resolve_blocking_hit(
-            BlockingResolution {
-                blocked: 4.0,
-                wear: 5,
-            },
-            0.0,
-            4,
-            |_, _| panic!("a hit within the block limit must not deal secondary damage"),
+    fn overflow_keeps_the_original_block_and_uses_the_unattributed_damage_type() {
+        let native = BlockingResolution {
+            blocked: 12.0,
+            wear: 13,
+        };
+        let (extra, wear) = blocking_reaction(12.0, 8.0, true, 1.0);
+        let limited = attributed_block(native, extra, wear);
+        assert_eq!(limited.block.blocked, 12.0);
+        assert_eq!(limited.block.wear, 31);
+        assert_eq!(limited.secondary, Some(("magistuarmory:additional", 4.0)));
+
+        let (extra, wear) = blocking_reaction(12.0, 8.0, false, 1.0);
+        let failed_parry = attributed_block(native, extra, wear);
+        assert_eq!(failed_parry.block.blocked, 12.0);
+        assert_eq!(
+            failed_parry.secondary,
+            Some(("magistuarmory:additional", 12.0))
         );
-        assert_eq!(result.blocked, 4.0);
-        assert_eq!(result.wear, 9);
+        assert_eq!(attributed_block(native, 0.0, 12).secondary, None);
     }
 
     #[test]

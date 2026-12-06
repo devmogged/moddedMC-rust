@@ -106,6 +106,7 @@ mod skunk;
 mod skunk_spray;
 mod snow_leopard;
 mod soul_vulture;
+mod special_recipes;
 mod spectre;
 mod squid_grapple;
 mod straddleboard;
@@ -1218,10 +1219,12 @@ impl Mod for AlexsMobs {
         eggs::require()?;
         food::require()?;
         equipment::require()?;
+        special_recipes::require()?;
         pack6_weapons::require()?;
         dispenser::require()?;
         pack6f_extras::require()?;
         pack6_ingredients::require()?;
+        ghostly_pickaxe::require()?;
         pack6h_lasso::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
@@ -1488,6 +1491,7 @@ impl Mod for AlexsMobs {
         sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
         pack6j_blocks::register(reg)?;
+        special_recipes::register(reg)?;
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
