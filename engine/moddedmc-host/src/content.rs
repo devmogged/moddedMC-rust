@@ -3158,32 +3158,6 @@ unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16
     block.mining_experience = Some(Experience { experience });
     code::OK
 }
-unsafe extern "C" fn set_falling_with_entity(
-    reg: Reg,
-    id: Str,
-    enabled: bool,
-    callback: abi::FallingLandingFn,
-) -> i32 {
-    // SAFETY: registration and the identifier are borrowed for the call.
-    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
-        return code::INVALID_DEFINITION;
-    };
-    if block.entity.is_empty() {
-        return code::INVALID_DEFINITION;
-    }
-    if block.falling || block.falling_landing.is_some() {
-        return code::DUPLICATE_ID;
-    }
-    block.falling = enabled;
-    block.falling_landing = Some(callback);
-    code::OK
-}
-
-pub fn falling_landing(state: BlockStateId) -> Option<(&'static str, abi::FallingLandingFn)> {
-    let block = runtime_block(state.to_block().id)?;
-    Some((crate::module(block.owner)?.id, block.falling_landing?))
-}
 
 unsafe extern "C" fn on_piston_connection_policy(
     reg: Reg,
@@ -11062,7 +11036,6 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -11267,7 +11240,6 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
-            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
