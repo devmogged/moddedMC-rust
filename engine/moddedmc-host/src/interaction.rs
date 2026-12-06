@@ -938,12 +938,15 @@ pub static PLAYER_STACK_DATA: abi::PlayerStackDataV2 = abi::PlayerStackDataV2 {
     compare_lodestone_debit: compare_player_lodestone_debit,
 };
 
-pub static PLAYER_FOOD: abi::PlayerFoodV2 = abi::PlayerFoodV2 {
-    base: abi::PlayerFoodV1 {
-        size: size_of::<abi::PlayerFoodV2>(),
-        eat: eat_food,
+pub static PLAYER_FOOD: abi::PlayerFoodV3 = abi::PlayerFoodV3 {
+    base: abi::PlayerFoodV2 {
+        base: abi::PlayerFoodV1 {
+            size: size_of::<abi::PlayerFoodV3>(),
+            eat: eat_food,
+        },
+        finish_consumable,
     },
-    finish_consumable,
+    finish_archive: crate::player_transactions::finish_food_archive,
 };
 
 unsafe extern "C" fn finish_consumable(raw: abi::EntityRef, stack: Str, out: abi::Sink) -> bool {

@@ -1267,12 +1267,34 @@ pub struct PlayerFoodV2 {
     pub finish_consumable: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
 }
 
+/// A pure planner puts one replacement archive at key 0. Return 1 when
+/// it includes the native remainder, 2 to give or drop it, or 0 to reject.
+pub type FoodArchivePlanFn = unsafe extern "C" fn(*mut c_void, Str, Sink) -> i32;
+
+#[repr(C)]
+pub struct PlayerFoodV3 {
+    pub base: PlayerFoodV2,
+    /// Checkpoint a detached food and archive together. Returns 1 on commit,
+    /// 0 on native rejection, -1 for unsupported effects, -2 on a failed save.
+    pub finish_archive: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        Str,
+        u64,
+        Str,
+        *mut c_void,
+        FoodArchivePlanFn,
+    ) -> i32,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn player_food_layout() {
     assert_eq!(size_of::<PlayerFoodV1>(), 16);
     assert_eq!(std::mem::offset_of!(PlayerFoodV2, finish_consumable), 16);
     assert_eq!(size_of::<PlayerFoodV2>(), 24);
+    assert_eq!(std::mem::offset_of!(PlayerFoodV3, finish_archive), 24);
+    assert_eq!(size_of::<PlayerFoodV3>(), 32);
 }
 
 pub const STUCK_MOVEMENT: &str = "moddedmc:stuck_movement";
@@ -8169,9 +8191,22 @@ pub struct EquipmentV1 {
     pub player_stack_cooldown: unsafe extern "C" fn(EntityRef, u32, i32) -> bool,
     /// Damage a player's live shield-capable active hand using native item wear.
     pub damage_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
+    /// Register a block callback that can request a separate, source-less hit.
+    pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
 }
 
 pub type BlockingHitFn = unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolution);
+
+pub type BlockingHitWithDamageFn =
+    unsafe extern "C" fn(*const BlockingHit, *mut BlockingResolutionWithDamage);
+
+#[repr(C)]
+pub struct BlockingResolutionWithDamage {
+    pub block: BlockingResolution,
+    /// Static registry key. Ignored when secondary_amount is zero.
+    pub secondary_type: Str,
+    pub secondary_amount: f32,
+}
 
 #[repr(C)]
 pub struct BlockingHit {
@@ -8272,7 +8307,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
         assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
         assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
-        assert_eq!(size_of::<EquipmentV1>(), 224);
+        assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 224);
+        assert_eq!(size_of::<EquipmentV1>(), 232);
+        assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
