@@ -180,6 +180,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::wild::GOAL => crate::wild::goal(phase, world, mob),
         crate::ivy::COMBAT => crate::ivy::combat_goal(phase, world, mob),
         crate::ivy::TALK => crate::ivy::talk_goal(phase, world, mob),
+        crate::ivy::TRADE_STILL => crate::ivy::trade_still_goal(phase, mob),
         crate::ivy::SWIM_BREATHE | crate::ivy::SWIM_TARGET | crate::ivy::SWIM_FOLLOW => {
             crate::ivy::swim_goal(phase, key, world, mob)
         }

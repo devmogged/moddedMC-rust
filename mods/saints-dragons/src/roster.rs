@@ -797,6 +797,15 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ] {
                 ai.add_navigation_goal(registry, &kind, native, priority, speed)?;
             }
+            ai.add_goal(
+                registry,
+                &Goal {
+                    kind: &kind,
+                    key: crate::ivy::TRADE_STILL,
+                    priority: 1,
+                    controls: goal_control::MOVE,
+                },
+            )?;
             for (key, priority) in [
                 (crate::ivy::SWIM_BREATHE, 1),
                 (crate::ivy::BOARD_OWNER, 2),

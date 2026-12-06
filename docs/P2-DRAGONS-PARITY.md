@@ -11,6 +11,12 @@ Tests cover the 22 active ticks before cleanup, the 80-tick reuse delay
 and resumption after revival. Java: `IvyTheDragonMerchant.java:1965-1966,2111-2191`.
 In-game verification remains pending.
 
+Ivy holds position with a movement-only goal at priority 1 while her merchant
+menu is open. Closing the menu releases the goal before dialogue resumes.
+Unit coverage checks that a close for the correct merchant ends the active
+trade. Java: `IvyTheDragonMerchant.TradingStillGoal`. In-game verification
+remains pending.
+
 Volitans burrow movement and both exit dust bursts use the released Dragon
 Dust particle with the original asset pack. Asset-free packs retain vanilla
 clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the

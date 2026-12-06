@@ -446,9 +446,12 @@ struct TradeResume {
 }
 
 impl TradeResume {
+    fn still_trading(&self, merchant: [u8; 16]) -> bool {
+        self.ivy == merchant && self.due.is_none()
+    }
+
     fn close(&mut self, merchant: [u8; 16], dimension: Option<&str>, tick: u64) {
-        if self.ivy == merchant && dimension == Some(self.dimension.as_str()) && self.due.is_none()
-        {
+        if self.still_trading(merchant) && dimension == Some(self.dimension.as_str()) {
             self.due = Some(tick + 3);
         }
     }
@@ -1191,9 +1194,40 @@ pub const STAY: u64 = 175;
 pub const FOLLOW: u64 = 176;
 pub const BOARD_OWNER: u64 = 177;
 pub const LADDER: u64 = 178;
+pub const TRADE_STILL: u64 = 179;
 
-/// DialogueTalkGoal (MOVE and LOOK, priority 0) and TradingStillGoal: no target, then stop and
-/// face the speaker; a speaker who walks out of range ends the conversation.
+/// TradingStillGoal owns just MOVE and holds Ivy in place until the menu closes.
+pub fn trade_still_goal(phase: u32, ivy: Entity<'_>) -> bool {
+    if !matches!(
+        phase,
+        goal_phase::CAN_START | goal_phase::CONTINUE | goal_phase::START | goal_phase::TICK
+    ) {
+        return false;
+    }
+    let (Some(ai), Some(uuid)) = (MOB_AI.get(), MOBS.get().and_then(|mobs| mobs.uuid(ivy))) else {
+        return false;
+    };
+    if downed_state(ivy).active()
+        || !TRADE_RESUMES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .any(|session| session.still_trading(uuid))
+    {
+        return false;
+    }
+    if matches!(phase, goal_phase::START | goal_phase::TICK) {
+        ai.stop(ivy);
+        ivy.change(&EntityChange {
+            mask: SET_MOTION,
+            motion: [0.0; 3],
+            ..Default::default()
+        });
+    }
+    true
+}
+
+/// DialogueTalkGoal stops navigation and faces the current speaker.
 pub fn talk_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
     let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
         return false;
@@ -1235,19 +1269,12 @@ pub fn talk_goal(phase: u32, world: World<'_>, ivy: Entity<'_>) -> bool {
         }
         at
     };
-    let trading = TRADE_RESUMES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .values()
-        .any(|session| session.ivy == uuid);
-    if speaker.is_none() && !trading {
+    let Some(at) = speaker else {
         return false;
-    }
+    };
     if phase == goal_phase::TICK {
         ai.stop(ivy);
-        if let Some(at) = speaker {
-            ai.look_at(ivy, [at[0], at[1] + 1.62, at[2]]);
-        }
+        ai.look_at(ivy, [at[0], at[1] + 1.62, at[2]]);
     }
     true
 }
@@ -4684,8 +4711,11 @@ mod tests {
         resume.close([2; 16], Some("overworld"), 10);
         resume.close([1; 16], Some("nether"), 10);
         assert_eq!(resume.due, None);
+        assert!(resume.still_trading([1; 16]));
+        assert!(!resume.still_trading([2; 16]));
         resume.close([1; 16], Some("overworld"), 11);
         assert_eq!(resume.due, Some(14));
+        assert!(!resume.still_trading([1; 16]));
         resume.close([1; 16], Some("overworld"), 12);
         assert_eq!(resume.due, Some(14));
     }
