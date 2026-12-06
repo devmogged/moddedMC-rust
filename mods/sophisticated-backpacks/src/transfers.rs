@@ -398,7 +398,12 @@ fn candidate_ids(
     }
     let mut result = Vec::new();
     for index in [38, 40].into_iter().chain(0..36) {
-        if !matches!(mode, CandidateMode::CarriedPrimary) && !nerfs::active_slot(index) {
+        let eligible = match mode {
+            CandidateMode::CarriedPrimary => true,
+            CandidateMode::Magnet => nerfs::inventory_tick_slot(index as u32, snapshot.selected),
+            CandidateMode::Active | CandidateMode::ActivePrimary => nerfs::active_slot(index),
+        };
+        if !eligible {
             continue;
         }
         let Some((id, tier)) = single_bag(snapshot.slots.get(index)?) else {

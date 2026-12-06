@@ -249,7 +249,8 @@ impl Tank {
         }
         match slot {
             0 => kind.contents().is_some_and(|(fluid, _, _)| {
-                self.fluid.as_deref().is_none_or(|current| current == fluid)
+                self.components.is_empty()
+                    && self.fluid.as_deref().is_none_or(|current| current == fluid)
             }),
             // Core TankContainerHandler.java:66–79 accepts empty containers
             // regardless of the stored fluid; exchange still requires compatibility.

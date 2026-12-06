@@ -4013,7 +4013,8 @@ fn open(
     if let Some(raw) =
         processing::recipe_index(page).and_then(|slot| bag.upgrades.get(slot)?.as_deref())
     {
-        stacks[8] = processing::icon(
+        let slot = if stone_slot.is_some() { 49 } else { 8 };
+        stacks[usize::from(slot)] = processing::icon(
             "minecraft:chest",
             if processing::shift_into_storage(raw) {
                 "Shift-click result to backpack"
@@ -4022,7 +4023,7 @@ fn open(
             },
         );
         controls.push(Control {
-            slot: 8,
+            slot,
             tag: processing::RECIPE_SHIFT,
         });
     }
