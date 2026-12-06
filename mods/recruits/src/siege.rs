@@ -1,4 +1,6 @@
 //! Operate a Siege Weapons carrier through its native driver input.
+use std::{collections::BTreeMap, sync::Mutex};
+
 use moddedmc_api::{
     abi::{
         PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT,
@@ -13,10 +15,21 @@ use moddedmc_api::{
 };
 
 use crate::{
-    ENTITIES, MOB_AI,
+    ENTITIES, MOB_AI, MOBS,
     model::{Aggression, Class, Order, Recruit},
     orders::TargetOrder,
 };
+
+#[derive(Clone, Copy)]
+struct SupplyOrder {
+    rider: [u8; 16],
+    actor: i32,
+    carrier: [u8; 16],
+    repair: bool,
+    reload: bool,
+}
+
+static SUPPLIES: Mutex<BTreeMap<(usize, i32), SupplyOrder>> = Mutex::new(BTreeMap::new());
 
 pub(crate) fn machine(actor: Entity<'_>) -> Option<Machine> {
     siege_operator::machine(actor).filter(|machine| matches!(machine.kind, CATAPULT | BALLISTA))
@@ -48,6 +61,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         let Some(view) = actor.view() else {
             return;
         };
+        if let Some(yaw) = crate::ai::face_yaw(mob.id()) {
+            let delta = (yaw - machine.yaw + 180.).rem_euclid(360.) - 180.;
+            let _ = controls.submit(actor, mob, turn(delta, 0.75));
+            return;
+        }
         let origin = view.position;
         let fire = match state.target_order {
             Some(TargetOrder::Fire(pos)) => Some(pos.map(|coordinate| f64::from(coordinate) + 0.5)),
@@ -66,8 +84,22 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         };
         let in_range = fire.filter(|&target| in_range(machine.kind, origin, target));
         let repair_due = moddedmc_api::tick_count().is_multiple_of(40);
-        if repair_due || (machine.phase == READY_FOR_AMMO && in_range.is_some()) {
-            supply_machine(world, actor, mob, machine, repair_due, in_range.is_some());
+        let reload = machine.phase == READY_FOR_AMMO && in_range.is_some();
+        if (repair_due || reload)
+            && let Some(mobs) = MOBS.get()
+            && let (Some(rider), Some(carrier)) = (mobs.uuid(mob), mobs.uuid(actor))
+            && let Ok(mut requests) = SUPPLIES.lock()
+        {
+            requests.insert(
+                (world.id(), mob.id()),
+                SupplyOrder {
+                    rider,
+                    actor: id,
+                    carrier,
+                    repair: repair_due,
+                    reload,
+                },
+            );
         }
         let keys = if let Some(target) = in_range {
             if machine.kind == BALLISTA {
@@ -97,6 +129,36 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
         };
         let _ = controls.submit(actor, mob, keys);
     });
+}
+
+/// Entity goals hold the rider's mutation fence. Settle their supply plans
+/// from the world callback, where both participant fences can be acquired.
+pub(crate) fn tick_supplies(world: World<'_>) {
+    let (Some(entities), Some(mobs), Ok(mut pending)) =
+        (ENTITIES.get(), MOBS.get(), SUPPLIES.lock())
+    else {
+        return;
+    };
+    let from = (world.id(), i32::MIN);
+    let mut ready = pending.split_off(&from);
+    if let Some(next_world) = world.id().checked_add(1) {
+        pending.append(&mut ready.split_off(&(next_world, i32::MIN)));
+    }
+    drop(pending);
+    for ((_, id), request) in ready {
+        let _ = entities.with_entity(world, id, |rider| {
+            if mobs.uuid(rider) != Some(request.rider) || rider.vehicle() != Some(request.actor) {
+                return;
+            }
+            let _ = entities.with_entity(world, request.actor, |actor| {
+                if mobs.uuid(actor) == Some(request.carrier)
+                    && let Some(machine) = machine(actor)
+                {
+                    supply_machine(world, actor, rider, machine, request.repair, request.reload);
+                }
+            });
+        });
+    }
 }
 
 fn supply_machine(

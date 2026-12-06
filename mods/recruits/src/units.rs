@@ -342,7 +342,11 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                                 mob.view()?.position,
                                 owner_view.yaw,
                                 owner_view.pitch,
-                                distance,
+                                if crate::siege::mounted(world, mob, &recruit) {
+                                    distance * 2.0
+                                } else {
+                                    distance
+                                },
                                 |pos| {
                                     let mut state = [0];
                                     world.read(&[pos], &mut state) && air_states.contains(&state[0])
@@ -1805,16 +1809,8 @@ fn advance_post(
     mut clear: impl FnMut(Pos) -> bool,
     surface: impl FnOnce(i32, i32) -> Option<i32>,
 ) -> Option<[f64; 3]> {
-    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
-    let [x, y, z] = [
-        unit[0] - yaw.sin() * pitch.cos() * distance,
-        unit[1] - pitch.sin() * distance,
-        unit[2] + yaw.cos() * pitch.cos() * distance,
-    ];
-    if ![x, y, z]
-        .iter()
-        .all(|n| n.is_finite() && n.abs() < 30_000_000.0)
-    {
+    let [x, y, z] = offset_along_look(unit, yaw, pitch, distance);
+    if !valid_formation_point([x, y, z]) {
         return None;
     }
     let pos = Pos {
@@ -1840,6 +1836,15 @@ fn advance_post(
         y
     };
     Some([x, f64::from(height), z])
+}
+
+fn offset_along_look(unit: [f64; 3], yaw: f32, pitch: f32, distance: f64) -> [f64; 3] {
+    let (yaw, pitch) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+    [
+        unit[0] - yaw.sin() * pitch.cos() * distance,
+        unit[1] - pitch.sin() * distance,
+        unit[2] + yaw.cos() * pitch.cos() * distance,
+    ]
 }
 
 // CommandEvents.java:183-190: army movement orders clear the current target.
@@ -2505,6 +2510,88 @@ fn formation_column_is_air(states: [u32; 3], air_states: [u32; 3]) -> bool {
     states.iter().all(|state| air_states.contains(state))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormationMode {
+    Player,
+    Follow,
+    Hold,
+    Face,
+    Forward,
+    Backward,
+    Move,
+}
+
+fn valid_formation_point(point: [f64; 3]) -> bool {
+    point
+        .iter()
+        .all(|coordinate| coordinate.is_finite() && coordinate.abs() < 30_000_000.0)
+}
+
+fn formation_height(world: World<'_>, air: [u32; 3], pos: Pos) -> Option<i32> {
+    let column = [
+        pos,
+        Pos {
+            y: pos.y + 1,
+            ..pos
+        },
+        Pos {
+            y: pos.y + 2,
+            ..pos
+        },
+    ];
+    let mut states = [0; 3];
+    if !world.read(&column, &mut states) {
+        return None;
+    }
+    if formation_column_is_air(states, air) {
+        return Some(pos.y);
+    }
+    let y = world.surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::WORLD_SURFACE)?;
+    (0..3)
+        .all(|dy| {
+            world
+                .collision_shape(Pos { y: y + dy, ..pos })
+                .is_some_and(|shape| shape.is_empty())
+        })
+        .then_some(y)
+}
+
+fn geometric_median(points: &[[f64; 3]]) -> [f64; 3] {
+    let distance = |a: [f64; 3], b: [f64; 3]| {
+        (0..3)
+            .map(|axis| (a[axis] - b[axis]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let mut position = std::array::from_fn(|axis| {
+        points.iter().map(|point| point[axis]).sum::<f64>() / points.len() as f64
+    });
+    for _ in 0..100 {
+        let mut sum = [0.; 3];
+        let mut weights = 0.;
+        for point in points {
+            let distance = distance(position, *point);
+            if distance < 0.0001 {
+                continue;
+            }
+            let weight = 1. / distance;
+            for axis in 0..3 {
+                sum[axis] += point[axis] * weight;
+            }
+            weights += weight;
+        }
+        if weights == 0. {
+            break;
+        }
+        let next = sum.map(|coordinate| coordinate / weights);
+        if distance(position, next) < 0.0001 {
+            break;
+        }
+        position = next;
+    }
+    position
+}
+
 // FormationUtils.java:89-105: prefer a remembered free index, otherwise
 // assign the first free slot. V formation uses list order and does not
 // change the remembered index (539-553).
@@ -2527,12 +2614,12 @@ fn formation_member(
         && state.army_leader.is_none()
 }
 
-pub fn formation_command(
+pub(crate) fn formation_command(
     command: moddedmc_api::Command<'_>,
     name: &str,
     color: Option<&str>,
     tight: bool,
-    follow: bool,
+    mode: FormationMode,
 ) -> i32 {
     let (Some(player), Some(formation)) = (command.player, Formation::parse(name)) else {
         command.reply("Formation orders require an online player and a named layout");
@@ -2553,10 +2640,13 @@ pub fn formation_command(
                 None => None,
             };
             let view = owner_entity.view()?;
-            let center = view.position;
+            let follow = mode == FormationMode::Follow;
+            let player_position = view.position;
             let (body_min, body_max) = owner_entity
                 .body()
-                .map_or((center, center), |body| (body.min, body.max));
+                .map_or((player_position, player_position), |body| {
+                    (body.min, body.max)
+                });
             let (min, max) = army_command_bounds(body_min, body_max);
             let content = moddedmc_api::content::require().ok()?;
             let air_states = [
@@ -2565,8 +2655,9 @@ pub fn formation_command(
                 content.state("minecraft:void_air")?,
             ];
             let mut members = Vec::new();
+            let mut forward_distance = 10.;
             for id in entities.entities_matching(world, min, max, -1, 0) {
-                if let Some((uuid, remembered)) = entities
+                if let Some((uuid, remembered, position, siege)) = entities
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
                         if mob.flags() & ENTITY_ALIVE == 0
@@ -2574,33 +2665,96 @@ pub fn formation_command(
                         {
                             return None;
                         }
-                        Some((mobs.uuid(mob)?, state.formation_index))
+                        let position = mob.view()?.position;
+                        if !valid_formation_point(position) {
+                            return None;
+                        }
+                        Some((
+                            mobs.uuid(mob)?,
+                            state.formation_index,
+                            position,
+                            matches!(mode, FormationMode::Forward | FormationMode::Backward)
+                                && crate::siege::mounted(world, mob, &state),
+                        ))
                     })
                     .flatten()
                 {
-                    members.push((uuid, id, remembered));
+                    members.push((uuid, id, remembered, position));
+                    if siege {
+                        forward_distance = 20.;
+                    }
                 }
             }
             // Use deterministic UUID order for the source's greedy free-slot
             // assignment; the remembered index survives changes to the roster.
-            members.sort_unstable();
+            members.sort_unstable_by_key(|member| member.0);
             let count = members.len();
+            if count == 0 {
+                return Some((0, 0));
+            }
+            let median = || {
+                let positions: Vec<_> = members.iter().map(|member| member.3).collect();
+                geometric_median(&positions)
+            };
+            let saved = || crate::groups::formation_center(world, owner).unwrap_or_else(median);
+            let mut center = match mode {
+                FormationMode::Follow => [0.; 3],
+                FormationMode::Player => player_position,
+                FormationMode::Hold => median(),
+                FormationMode::Face => saved(),
+                FormationMode::Forward => {
+                    offset_along_look(saved(), view.yaw, view.pitch, forward_distance)
+                }
+                FormationMode::Backward => {
+                    offset_along_look(saved(), view.yaw, view.pitch, -forward_distance)
+                }
+                FormationMode::Move => {
+                    let [x, y, z] = player_position;
+                    let eye = [x, y + owner_entity.eye_height()?, z];
+                    let end = offset_along_look(eye, view.yaw, view.pitch, 200.);
+                    world
+                        .raycast(eye, end, Some(owner_entity.id()))?
+                        .0
+                        .map_or(end, |block| {
+                            [
+                                f64::from(block.x) + 0.5,
+                                f64::from(block.y),
+                                f64::from(block.z) + 0.5,
+                            ]
+                        })
+                }
+            };
+            if !valid_formation_point(center) {
+                return None;
+            }
+            if matches!(
+                mode,
+                FormationMode::Hold | FormationMode::Forward | FormationMode::Backward
+            ) {
+                center[1] = f64::from(formation_height(
+                    world,
+                    air_states,
+                    Pos {
+                        x: center[0] as i32,
+                        y: center[1] as i32,
+                        z: center[2] as i32,
+                    },
+                )?);
+            }
+            if !follow && !crate::groups::save_formation_center(world, owner, center) {
+                return None;
+            }
             let mut updated = 0;
-            let slots = formation.slots(
-                if follow { [0.; 3] } else { center },
-                if follow { 0. } else { view.yaw },
-                count,
-                tight,
-            );
+            let slots = formation.slots(center, if follow { 0. } else { view.yaw }, count, tight);
             let remembers = !matches!(formation, Formation::V);
             let mut free = vec![true; slots.len()];
-            for (uuid, id, remembered) in members {
+            for (uuid, id, remembered, _) in members {
                 let Some(index) = take_formation_slot(remembered.filter(|_| remembers), &mut free)
                 else {
                     break;
                 };
                 let slot = slots[index];
-                if !slot.iter().all(|n| n.is_finite() && n.abs() < 30_000_000.0) {
+                if !valid_formation_point(slot) {
                     continue;
                 }
                 if follow {
@@ -2641,45 +2795,8 @@ pub fn formation_command(
                     y: slot[1] as i32,
                     z: slot[2] as i32,
                 };
-                let clear = |feet: Pos| {
-                    (0..3).all(|dy| {
-                        world
-                            .collision_shape(Pos {
-                                y: feet.y + dy,
-                                ..feet
-                            })
-                            .is_some_and(|shape| shape.is_empty())
-                    })
-                };
-                let column = [
-                    pos,
-                    Pos {
-                        y: pos.y + 1,
-                        ..pos
-                    },
-                    Pos {
-                        y: pos.y + 2,
-                        ..pos
-                    },
-                ];
-                let mut states = [0; 3];
-                if !world.read(&column, &mut states) {
+                let Some(y) = formation_height(world, air_states, pos) else {
                     continue;
-                }
-                let y = if formation_column_is_air(states, air_states) {
-                    pos.y
-                } else {
-                    let Some(y) = world.surface_height(
-                        pos.x,
-                        pos.z,
-                        moddedmc_api::abi::heightmap::WORLD_SURFACE,
-                    ) else {
-                        continue;
-                    };
-                    if !clear(Pos { y, ..pos }) {
-                        continue;
-                    }
-                    y
                 };
                 let anchor = if formation.block_aligned() {
                     [f64::from(pos.x), f64::from(y), f64::from(pos.z)]
@@ -2703,6 +2820,9 @@ pub fn formation_command(
                         }
                         if !write_state(mob, &state) {
                             return false;
+                        }
+                        if mode == FormationMode::Face {
+                            ai::request_face(id, view.yaw);
                         }
                         clear_movement_target(world, mob);
                         true
@@ -2824,6 +2944,15 @@ mod tests {
         for column in [[30, 0, 0], [0, 30, 0], [0, 0, 30]] {
             assert!(!formation_column_is_air(column, air));
         }
+    }
+
+    #[test]
+    fn formation_median_keeps_coincident_units_and_resists_an_outlier() {
+        let post = [12., 65., -4.];
+        assert_eq!(geometric_median(&[post]), post);
+        assert_eq!(geometric_median(&[post, post]), post);
+        let median = geometric_median(&[post, post, [42., 65., -4.]]);
+        assert!((median[0] - post[0]).abs() < 0.001);
     }
 
     #[test]

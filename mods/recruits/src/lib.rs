@@ -87,20 +87,39 @@ const GROUP_TAG: u64 = 100;
 const TRANSFER_TAG: u64 = 900;
 const FORMATION_TAG: u64 = 1000;
 const GROUP_FORMATION_TAG: u64 = 1100;
-const TIGHT_FORMATION_OFFSET: u64 = 10;
-const FOLLOW_FORMATION_OFFSET: u64 = 20;
-const FORMATIONS: [&str; 9] = [
-    "line",
-    "square",
-    "triangle",
-    "wedge",
-    "hollow-circle",
-    "hollow-square",
-    "v",
-    "circle",
-    "column",
+const FORMATION_MODES: [(&str, &str, units::FormationMode); 7] = [
+    ("formation", "formation-tight", units::FormationMode::Player),
+    (
+        "formation-follow",
+        "formation-follow-tight",
+        units::FormationMode::Follow,
+    ),
+    (
+        "formation-hold",
+        "formation-hold-tight",
+        units::FormationMode::Hold,
+    ),
+    (
+        "formation-face",
+        "formation-face-tight",
+        units::FormationMode::Face,
+    ),
+    (
+        "formation-forward",
+        "formation-forward-tight",
+        units::FormationMode::Forward,
+    ),
+    (
+        "formation-backward",
+        "formation-backward-tight",
+        units::FormationMode::Backward,
+    ),
+    (
+        "formation-move",
+        "formation-move-tight",
+        units::FormationMode::Move,
+    ),
 ];
-
 pub struct Recruits;
 
 mod trades;
@@ -294,6 +313,7 @@ impl Mod for Recruits {
         ai.on_hurt(reg, "minecraft:player", shield::hurt)?;
         interaction.on_pre_use_living(reg, factions::villager_embargo)?;
         content.on_tick(reg, |world, time, events| {
+            siege::tick_supplies(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
             if config::arrow_cleaning()
                 && moddedmc_api::tick_count().is_multiple_of(100)
@@ -348,54 +368,26 @@ impl Mod for Recruits {
                 tag: Some(GROUP_TAG + index as u64 + 1),
             });
         }
-        for (parent, base, literal) in [
-            (None, FORMATION_TAG, "formation"),
-            (Some(group + 1), GROUP_FORMATION_TAG, "formation"),
-            (
-                None,
-                FORMATION_TAG + TIGHT_FORMATION_OFFSET,
-                "formation-tight",
-            ),
-            (
-                None,
-                FORMATION_TAG + FOLLOW_FORMATION_OFFSET,
-                "formation-follow",
-            ),
-            (
-                Some(group + 1),
-                GROUP_FORMATION_TAG + FOLLOW_FORMATION_OFFSET,
-                "formation-follow",
-            ),
-            (
-                None,
-                FORMATION_TAG + FOLLOW_FORMATION_OFFSET + TIGHT_FORMATION_OFFSET,
-                "formation-follow-tight",
-            ),
-            (
-                Some(group + 1),
-                GROUP_FORMATION_TAG + FOLLOW_FORMATION_OFFSET + TIGHT_FORMATION_OFFSET,
-                "formation-follow-tight",
-            ),
-            (
-                Some(group + 1),
-                GROUP_FORMATION_TAG + TIGHT_FORMATION_OFFSET,
-                "formation-tight",
-            ),
+        for (parent, base) in [
+            (None, FORMATION_TAG),
+            (Some(group + 1), GROUP_FORMATION_TAG),
         ] {
-            let formation = nodes.len() as u32;
-            nodes.push(Node {
-                parent,
-                name: literal,
-                argument: Argument::Literal,
-                tag: None,
-            });
-            for (index, name) in FORMATIONS.iter().enumerate() {
-                nodes.push(Node {
-                    parent: Some(formation),
-                    name,
-                    argument: Argument::Literal,
-                    tag: Some(base + index as u64),
-                });
+            for (index, (normal, tight, _)) in FORMATION_MODES.into_iter().enumerate() {
+                for (offset, literal) in [normal, tight].into_iter().enumerate() {
+                    let formation = nodes.len() as u32;
+                    nodes.push(Node {
+                        parent,
+                        name: literal,
+                        argument: Argument::Literal,
+                        tag: None,
+                    });
+                    nodes.push(Node {
+                        parent: Some(formation),
+                        name: "layout",
+                        argument: Argument::Word,
+                        tag: Some(base + (2 * index + offset) as u64),
+                    });
+                }
             }
         }
         let transfer = nodes.len() as u32;
@@ -671,21 +663,22 @@ impl Mod for Recruits {
             } else {
                 (tag - FORMATION_TAG, None)
             };
-            let follow = index >= FOLLOW_FORMATION_OFFSET;
-            let index = if follow {
-                index - FOLLOW_FORMATION_OFFSET
-            } else {
-                index
+            let Some((_, _, mode)) = FORMATION_MODES.get((index / 2) as usize) else {
+                return 0;
             };
-            let tight = index >= TIGHT_FORMATION_OFFSET;
-            let layout_index = if tight {
-                index - TIGHT_FORMATION_OFFSET
-            } else {
-                index
+            let Some(name) = COMMANDS
+                .get()
+                .and_then(|commands| commands.string(&command, "layout"))
+            else {
+                return 0;
             };
-            return FORMATIONS.get(layout_index as usize).map_or(0, |name| {
-                units::formation_command(command, name, color.as_deref(), tight, follow)
-            });
+            return units::formation_command(
+                command,
+                &name,
+                color.as_deref(),
+                index % 2 != 0,
+                *mode,
+            );
         }
         let (index, color) = if tag >= GROUP_TAG {
             let Some(color) = COMMANDS

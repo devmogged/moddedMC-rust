@@ -174,9 +174,9 @@ cost is 64 and its initial equipment follows the shieldman table.
   Explicit advance, face and stationary formation posts use the source's
   state 3 (the port's settled HoldHere), rather than the slower hunger
   consumption of state 2.
-  Mounted captain/siege distances and formation
-  rotations remain unsupported (`CommandEvents.java:147–175,201–205`;
-  `FormationUtils.java:681–694`).
+  Mounted siege engineers advance 20 blocks and steer their own machine
+  during face orders. Mounted captain distance and ship rotation remain open
+  (`CommandEvents.java:147–175,201–205`; `FormationUtils.java:681–694`).
   Native retaliation-memory clearing is not implemented by these commands.
   Explicit `/recruits formation <line|square|triangle|wedge|hollow-circle|hollow-square|v|circle|column>`
   and `/recruits group <color> formation <layout>` hold owned loaded units in
@@ -202,8 +202,12 @@ cost is 64 and its initial equipment follows the shieldman table.
   (MessageFormationFollowMovement, MessageSaveFormationFollowMovement).
   Membership is selected at command time; ordinary movement releases the
   active offset while retaining the remembered index for later formations.
-  Saved stationary formation centers, mounted spacing and integration with
-  other movement/facing orders remain gaps.
+  Stationary centers persist per commander and dimension. The
+  `formation-hold`, `formation-face`, `formation-forward`,
+  `formation-backward` and `formation-move` commands choose the
+  recruits' median, rotate around the saved center, shift the saved center,
+  or place the formation using the commander's server-side look ray.
+  Group selection and tight spacing apply to each command.
   `protect-entity <target>` selects a living entity by server-side UUID,
   follows its live position and defends against eligible attackers;
   mount/dismount use native non-forced riding and a persisted ten-second

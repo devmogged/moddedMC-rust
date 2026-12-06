@@ -310,6 +310,12 @@ assign persistent slots relative to your position and facing. Group selection
 works the same way as for stationary formations; issue a normal movement
 order to release the slots.
 
+Use `formation-hold` to center on your recruits, `formation-face` to
+rotate around the last stationary center, `formation-forward` or
+`formation-backward` to shift it, and `formation-move` to set it from
+your look direction. Pass the layout name as the final argument. Add
+`-tight` for half spacing or use the commands under a named group.
+
 `/recruits protect-entity <target>` and its group variant protect a loaded
 living entity instead of the commander. `/recruits mount <recruit> <target>`
 orders one owned recruit to approach an eligible nearby vanilla mount for

@@ -180,6 +180,15 @@ pub fn request_face(id: i32, yaw: f32) {
         .insert(id, FaceRotation { yaw, remaining: 40 });
 }
 
+pub(crate) fn face_yaw(id: i32) -> Option<f32> {
+    FACE_ROTATIONS
+        .get()?
+        .lock()
+        .ok()?
+        .get(&id)
+        .map(|rotation| rotation.yaw)
+}
+
 fn tick_face(ai: MobAi, mob: Entity<'_>) {
     let Some(rotations) = FACE_ROTATIONS.get() else {
         return;
