@@ -629,7 +629,8 @@ Do not report any tests run until their actual output is inspected.
   saved hold position (`RecruitMeleeAttackGoal.java:134–143`); targets crossing
   that boundary are released. Return retains its separate 1.5-block tolerance.
   Ground melee pursuit uses the source's fixed navigation multiplier of 1.05
-  at every distance; only the path retry delay increases for distant targets
+  at every distance. The path retry draws a fresh 4–7-tick delay and
+  adds the source's distance backoff
   (`AbstractRecruitEntity.java:345`; `RecruitMeleeAttackGoal.java:121–129`).
   Melee goal starts require squared distance at most 1024 for ordinary
   recruits and 25 for bowmen, crossbowmen and nomads

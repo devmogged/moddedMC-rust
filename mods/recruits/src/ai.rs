@@ -1744,8 +1744,12 @@ fn clear_melee_pathing(id: i32) {
 
 // RecruitMeleeAttackGoal.java:78–80,100–101,121–129: refresh the
 // chase path every 4–7 ticks, with extra delay for distant targets.
-// Stagger the interval using the entity ID and tick instead of a random draw.
-fn melee_path_due(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> bool {
+fn melee_path_due(
+    next: &mut u64,
+    now: u64,
+    distance_squared: f64,
+    jitter: impl FnOnce() -> u64,
+) -> bool {
     if now < *next {
         return false;
     }
@@ -1756,14 +1760,19 @@ fn melee_path_due(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> b
     } else {
         0
     };
-    *next = now.saturating_add(4 + ((now ^ id as u64) % 4) + extra);
+    *next = now.saturating_add(4 + jitter() + extra);
     true
 }
 
 // AbstractRecruitEntity.java:345 supplies 1.05 to RecruitMeleeAttackGoal;
 // RecruitMeleeAttackGoal.java:121–129 varies the retry delay, not the speed.
-fn melee_chase_speed(next: &mut u64, now: u64, id: i32, distance_squared: f64) -> Option<f64> {
-    melee_path_due(next, now, id, distance_squared).then_some(1.05)
+fn melee_chase_speed(
+    next: &mut u64,
+    now: u64,
+    distance_squared: f64,
+    jitter: impl FnOnce() -> u64,
+) -> Option<f64> {
+    melee_path_due(next, now, distance_squared, jitter).then_some(1.05)
 }
 
 // AttackUtil.java:62–75; recruits have zero interaction range by default.
@@ -1993,12 +2002,13 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                         .get_or_init(Default::default)
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner);
-                    melee_chase_speed(
-                        paths.entry(mob.id()).or_default(),
-                        tick_count(),
-                        mob.id(),
-                        squared,
-                    )
+                    let now = tick_count();
+                    let id = mob.id();
+                    melee_chase_speed(paths.entry(id).or_default(), now, squared, || {
+                        world
+                            .random_int(4)
+                            .map_or((now ^ id as u64) % 4, |draw| draw as u64)
+                    })
                 };
                 if let Some(speed) = speed {
                     let _ = ai.walk_to(
@@ -2491,25 +2501,27 @@ mod tests {
     fn melee_chase_uses_source_speed_at_every_distance() {
         for squared in [9.0, 64.0, 81.0, 257.0, 2025.0] {
             let mut next = 0;
-            let speed = melee_chase_speed(&mut next, 100, 0, squared).unwrap();
+            let speed = melee_chase_speed(&mut next, 100, squared, || 0).unwrap();
             assert!((speed - 1.05).abs() < 1e-9);
-            assert!(melee_chase_speed(&mut next, 101, 0, squared).is_none());
+            assert!(melee_chase_speed(&mut next, 101, squared, || panic!("early draw")).is_none());
         }
     }
 
     #[test]
     fn melee_chase_waits_between_path_requests_and_backs_off_at_distance() {
         for (squared, extra) in [(256.0, 0), (257.0, 5), (2024.0, 5), (2025.0, 10)] {
-            for id in 0..4 {
+            for draw in 0..4 {
                 let mut next = 0;
-                assert!(melee_path_due(&mut next, 100, id, squared));
-                assert!((104 + extra..=107 + extra).contains(&next));
+                assert!(melee_path_due(&mut next, 100, squared, || draw));
+                assert_eq!(next, 104 + draw + extra);
                 let deadline = next;
                 for tick in 101..deadline {
-                    assert!(!melee_path_due(&mut next, tick, id, squared));
+                    assert!(!melee_path_due(&mut next, tick, squared, || panic!(
+                        "early draw"
+                    )));
                     assert_eq!(next, deadline);
                 }
-                assert!(melee_path_due(&mut next, deadline, id, squared));
+                assert!(melee_path_due(&mut next, deadline, squared, || 0));
             }
         }
     }
