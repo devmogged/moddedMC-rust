@@ -238,8 +238,7 @@ fn with_view<T: Default>(
         .as_any_mut()
         .downcast_mut::<ManagedScreen>()
         .filter(|menu| menu.can_use(player))
-        .map(apply)
-        .unwrap_or_default()
+        .map_or_else(T::default, apply)
 }
 
 unsafe extern "C" fn show(
