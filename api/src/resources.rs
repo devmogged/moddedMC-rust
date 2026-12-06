@@ -41,7 +41,11 @@ fn structure_switch_is_appended() {
         std::mem::offset_of!(abi::ResourcesV1, disable_pack_item),
         48
     );
-    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 56);
+    assert_eq!(
+        std::mem::offset_of!(abi::ResourcesV1, disable_pack_resource),
+        56
+    );
+    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 64);
 }
 
 #[cfg(test)]
@@ -110,6 +114,38 @@ unsafe extern "C" fn stack_entry(ctx: *mut std::ffi::c_void, key: u64, value: ab
 }
 
 impl Resources {
+    pub fn require_pack_resource_filter(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ResourcesV1,
+                disable_pack_resource
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:resources.disable_pack_resource",
+                version: 1,
+            })
+    }
+
+    /// Exclude a file in this mod's packaged datapack using `namespace:directory/path.json`.
+    pub fn disable_pack_resource(
+        self,
+        reg: &mut Registry<'_>,
+        id: &str,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ResourcesV1,
+                disable_pack_resource
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the append-only field is present and both arguments are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).disable_pack_resource).read())(reg.reg, abi::Str::from(id))
+        })
+    }
+
     pub fn require_pack_item_filter(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ResourcesV1, disable_pack_item))

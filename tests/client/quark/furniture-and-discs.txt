@@ -1,0 +1,46 @@
+# Check the released shapes and models for the furniture families after restart.
+seed 12345
+area -4 145 -10 10 160 8
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -10 10 157 8 minecraft:air
+cmd fill -4 149 -10 10 149 8 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:hollow_oak_log[axis=z,waterlogged=false]
+cmd setblock 2 150 0 quark:hollow_crimson_stem[axis=y,waterlogged=false]
+cmd setblock 4 150 0 quark:red_stool[big=false,sat_in=false,waterlogged=false]
+cmd setblock 6 150 0 quark:white_stool[big=true,sat_in=false,waterlogged=false]
+cmd setblock 4 150 2 minecraft:jukebox
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-6.5],"yaw":0,"pitch":12}
+client wait_chunks
+tick 5
+client assert_model {"pos":[0,150,0],"expected":"quark:block/hollow_oak_log_horizontal"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/hollow_crimson_stem"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/red_stool"}
+client assert_model {"pos":[6,150,0],"expected":"quark:block/white_big_stool"}
+client screenshot {"name":"hollow-logs-and-stools","hide_hud":true}
+client camera {"pos":[4.5,150,4.5],"yaw":180,"pitch":6}
+client look_at {"pos":[4.5,150.65,2.7]}
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_drips
+client-step 10 use {"ticks":1}
+cmd data get block 4 150 2 RecordItem.id
+expect block data: "quark:music_disc_drips"
+client assert_sound {"id":"quark:ambient.drips","since_tick":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-6.5],"yaw":0,"pitch":12}
+client wait_chunks
+tick 5
+client assert_model {"pos":[0,150,0],"expected":"quark:block/hollow_oak_log_horizontal"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/red_stool"}
+cmd data get block 4 150 2 RecordItem.id
+expect block data: "quark:music_disc_drips"
+client assert_no_render_errors
+client disconnect
+stop

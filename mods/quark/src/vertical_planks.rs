@@ -89,17 +89,24 @@ pub(crate) fn wood_properties(
     id: &str,
     burn_time: i32,
 ) -> Result<(), RegistrationError> {
-    let unavailable = |_| RegistrationError::InvalidDefinition;
+    block_fire::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, id, 5, 20, true, false)?;
+    wood_fuel(registry, id, burn_time)
+}
+
+pub(crate) fn wood_fuel(
+    registry: &mut Registry<'_>,
+    id: &str,
+    burn_time: i32,
+) -> Result<(), RegistrationError> {
     let defaults = fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",
         "count": 1i32,
         "components": {"minecraft:cooking_fuel": {"burn_time": burn_time}}
     }))
     .map_err(|_| RegistrationError::InvalidDefinition)?;
-    block_fire::require()
-        .map_err(unavailable)?
-        .set(registry, id, 5, 20, true, false)?;
     items::require_block_defaults()
-        .map_err(unavailable)?
+        .map_err(|_| RegistrationError::InvalidDefinition)?
         .set(registry, id, &defaults)
 }

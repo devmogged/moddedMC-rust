@@ -214,7 +214,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
-| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
+| `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
@@ -580,6 +580,9 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | `moddedmc:content` v1 (appended at offset 104) | `set_glass_render(reg, block, layer)` | Opt a staged glass-like native block into cutout (0) or translucent (1) chunk rendering, full shade brightness and suppression of faces between any two states of that registered block. Use a non-solid-render physical glass template and a native block model. Distinct states reserve distinct carrier IDs. SDK: `Content::require_glass_render()` and `set_glass_render(..., translucent)`. |
 | `moddedmc:content` v1 (appended at offset 120) | `set_state_shapes(reg, selector, collision, collision_count, outline, outline_count, callback)` | Replace the collision and selection geometry of an exact staged state. Each array contains up to 32 finite `CollisionBox` values in block units (bounds from -1 to 2; min strictly below max). Empty arrays mean empty shapes. The optional synchronous movement collision callback receives the borrowed world and entity, state, position, feet height, sneaking and player flags; writes up to the supplied capacity and returns the count (zero means no collision; `usize::MAX` or invalid output falls back to static collision). It must not mutate the world or retain borrowed references. Context-free queries use the static shapes. SDK: `Content::require_state_shapes()` and `set_state_shapes(...)`. The companion receives both static shapes through `carrier_explicit_shapes.json` when all native states sharing a reserved full-cube carrier agree on them. An empty collision list disables carrier render occlusion and preserves the independent outline. |
 | `moddedmc:content` v1 (appended at offset 128) | `set_block_itemless(reg, block, alias)` | Suppress the generated item for a staged block. An empty alias means air; otherwise pick-block and asItem resolve an existing item by identifier after registration. The block's states, entity, models and loot remain independent. An unknown alias fails registry initialization. Require this field before staging blocks that need it. |
+| `moddedmc:content` v1 (appended at offset 184) | `set_potted_plant(reg, block, plant)` | Bind a staged single-state block with the potted-poppy physical template to a registered plant item. The native flower pot handles insertion, removal, item consumption and potting stats. The registered pot has no block item or block entity. Pick-block selects the plant. Vanilla and other registered bindings for the same item may not be replaced. The mod supplies the model and loot table. |
+| `moddedmc:content` v1 (appended at offset 192) | `set_state_map_color(reg, state, color)` | Override the color of an exact staged native state on filled maps. Uses a vanilla map color name. A bare ID is valid when the block is a single state without properties. |
+| `moddedmc:content` v1 (appended at offset 200) | `set_axe_stripped(reg, source, stripped)` | Bind the native axe stripping action between two registered content blocks. The native action copies shared state properties, plays the vanilla stripping sound and applies normal tool wear. |
 | `moddedmc:content` v1 (appended at offset 168) | `on_clone_item(reg, callback)` | Read-only pick-block resolution for owned blocks, including itemless blocks. Return 0 for default, 1 and one complete saved stack at sink key zero, or 2 for no stack. Invalid or missing replacement suppresses the pick. Called before creative insertion or survival inventory matching, and does not mutate the world. Require `Content::require_clone_item` first. |
 | `moddedmc:content` v1 (appended at offset 176) | `set_block_entityless(reg, block)` | Suppress implicit block-entity creation for a staged block that has no per-position data. A block registered with an explicit entity rejects this call. State IDs, items, and block callbacks remain supported. Require `Content::require_block_entityless` before staging blocks that use it. |
 | `moddedmc:content` v1 (appended at offset 136) | `allow_sneak_use(reg, block)` | Opt a block staged by the registering mod into normal block use callbacks even when sneaking with either hand occupied. Existing hand dispatch, main-hand-only default action and PASS to item use/placement are unchanged. Default is vanilla sneak bypass. Pre-use item interception can still skip or consume block use. SDK: `Content::require_sneak_use()` and `allow_sneak_use(reg, block)`. |
@@ -797,6 +800,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `disable_pack_item(reg, id)` | Appended at byte 48, size 56 on 64-bit hosts, after the published resource-stack extension. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
+| | `disable_pack_resource(reg, id)` | Byte 56. Exclude an exact file from this mod's own packaged datapack using `namespace:directory/path.json`. Other resource paths and other packs remain available. Require `Resources::require_pack_resource_filter`. Register before worlds load. |
 | | `read(id, out)` | The highest-priority pack's bytes for an id, at most 4 MiB. |
 | | `generation()` | 0 before datapacks first load, then a new value after each load, `/reload` included. Calls read the disk, so cache parsed data and reparse when it changes. |
 | | `read_stack(id, generation, out)` | Appended at byte 40, table size 48 on 64-bit. Every contributing file in the existing directory-pack resource view, lowest priority first. Sink keys `2*i` and `2*i+1` are the pack's loader ID (UTF-8, e.g. `file/override`, or `vanilla` for compiled recipes) and exact file bytes respectively. No JSON merge is performed. Limits: 256 entries, 1024 bytes per pack ID, 4 MiB per file and 16 MiB total including pack IDs. Missing/invalid IDs, pre-load/stale generations, I/O errors or exceeded limits return false without emitting a partial stack. The SDK provides `Resources::require_resource_stack()` and `Resources::read_stack(id, generation)`. Read the generation before collecting files, and recheck it before publishing a parsed multi-file cache. As with `read`, files are read from disk; edit then reload to invalidate caches. |
@@ -3239,6 +3243,20 @@ commit and must not re-enter Create's locked world state. This v1 contract does
 not promise crash-atomic transfer between the target and arm.
 
 ### Create mechanical arm bidirectional providers
+
+`create:arm_deposit` v1 optionally appends `declare_transfer` at byte offset
+16. It registers a block-state selector with the original deposit callback
+and a take callback for cookware that synchronizes its own inventory. A take
+with no expected stack simulates up to the requested count. A committed take
+checks the expected item and components before changing the world, then
+returns the exact taken stack through sink key zero. Existing deposit-only
+and guarded `create:arm_io` providers continue to use their own callbacks.
+
+`farmersdelight:cookware` v1 supplies synchronous offers to stoves, skillets
+and the cooking pot container slot. Its take operation reads the pot serving
+slot, simulates when the expected stack is empty and commits against the
+current block entity otherwise. The upstream host owns access to the open
+pot menu, so a committed offer or take updates its displayed inventory.
 
 `create:arm_io` v1 is a separate named service for exact state declarations
 that support both insertion and extraction. Existing `create:arm_deposit`

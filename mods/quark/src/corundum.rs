@@ -10,7 +10,7 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, CONTENT, IDENTITY, configure_block, module_enabled, register_pane};
 
-const COLORS: [(&str, &str, u32, &str); 9] = [
+pub(crate) const COLORS: [(&str, &str, u32, &str); 9] = [
     ("red", "Red", 0xff0000, "color_red"),
     ("orange", "Orange", 0xff8000, "color_orange"),
     ("yellow", "Yellow", 0xffff00, "color_yellow"),
@@ -179,10 +179,8 @@ fn register_cluster(
         )
 }
 
-pub(crate) fn place(ctx: placement::Context<'_>) -> Option<u32> {
+pub(crate) fn place(ctx: placement::Context<'_>, block: &str) -> Option<u32> {
     let content = CONTENT.get()?;
-    let description = content.describe_state(ctx.hit.default_state)?;
-    let (block, _) = description.split_once('[')?;
     let (face, _, _, _) = FACES.get(usize::from(ctx.hit.clicked_face))?;
     let wet = ctx.hit.water_source;
     content.state(&format!("{block}[facing={face},waterlogged={wet}]"))

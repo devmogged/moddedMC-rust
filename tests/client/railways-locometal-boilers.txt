@@ -1,0 +1,34 @@
+# Inspect representative boiler ends and the raised body before and after restart.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 4 152 8 railways:locometal_boiler[axis=z,raised=false,style=flat]
+cmd setblock 8 152 8 railways:red_brass_wrapped_locometal_boiler[axis=z,raised=false,style=smokebox]
+cmd setblock 12 152 8 railways:blue_copper_wrapped_locometal_boiler[axis=z,raised=true,style=gullet]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,14.5],"yaw":180,"pitch":0}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[4,152,8],"model":"railways:moddedmc/display/locometal_boiler/6","count":1}
+client assert_item_displays {"pos":[8,152,8],"model":"railways:moddedmc/display/red_brass_wrapped_locometal_boiler/8","count":1}
+client assert_model {"pos":[12,152,8],"expected":"railways:block/palettes/blue/copper_wrapped_locometal_boiler_gullet_z_raised"}
+client screenshot {"name":"locometal-boilers","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[8,152,8],"model":"railways:moddedmc/display/red_brass_wrapped_locometal_boiler/8","count":1}
+client assert_model {"pos":[12,152,8],"expected":"railways:block/palettes/blue/copper_wrapped_locometal_boiler_gullet_z_raised"}
+cmd tp TestClient 12.5 155 8.5
+client-step 20 wait_position {"pos":[12.5,154,8.5],"tolerance":0.05}
+cmd tp TestClient 8.5 155 8.5
+client-step 25 wait_position {"pos":[8.5,153.5,8.5],"tolerance":0.05}
+client assert_no_render_errors
+stop
