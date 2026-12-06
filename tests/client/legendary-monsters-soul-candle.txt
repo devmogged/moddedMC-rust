@@ -1,0 +1,33 @@
+# Soul Candle fallback models and companion selection geometry.
+seed 12345
+area -6 146 -6 7 158 6
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 7 157 6 minecraft:air
+cmd fill -6 149 -6 7 149 6 minecraft:smooth_stone
+cmd setblock -2 150 0 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=false]
+cmd setblock 0 150 0 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false]
+cmd setblock 2 150 0 legendary_monsters:soul_candle[candles=2,lit=false,waterlogged=false]
+cmd setblock 4 150 0 legendary_monsters:soul_candle[candles=3,lit=true,waterlogged=false]
+cmd setblock 6 150 0 legendary_monsters:soul_candle[candles=4,lit=true,waterlogged=false]
+cmd setblock 0 150 2 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-5.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[-2,150,0],"expected":"minecraft:block/cyan_candle_one_candle"}
+client assert_model {"pos":[0,150,0],"expected":"minecraft:block/cyan_candle_one_candle_lit"}
+client assert_model {"pos":[2,150,0],"expected":"minecraft:block/cyan_candle_two_candles"}
+client assert_model {"pos":[4,150,0],"expected":"minecraft:block/cyan_candle_three_candles_lit"}
+client assert_model {"pos":[6,150,0],"expected":"minecraft:block/cyan_candle_four_candles_lit"}
+client screenshot {"name":"legendary-monsters-soul-candle","hide_hud":true}
+client camera {"pos":[0.5,150,-2.0],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,0]}}
+client look_at {"pos":[0.5,150.2,2.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,2]}}
+client disconnect
+stop

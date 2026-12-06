@@ -121,6 +121,18 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
             }
             continue;
         }
+        if crate::tanks::is_state(snapshot.state) {
+            if !crate::packing::is_packed_bytes(&snapshot.nbt) {
+                let bound = links::controller_of(&snapshot.nbt);
+                if bound.is_none_or(|root| root == origin) {
+                    stores.push(pos);
+                    if walk && bound.is_none() {
+                        queue.extend(neighbors(pos));
+                    }
+                }
+            }
+            continue;
+        }
         let Some(container) = Container::from_snapshot(world, pos, snapshot) else {
             continue;
         };

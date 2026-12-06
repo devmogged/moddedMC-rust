@@ -1,0 +1,29 @@
+# Pack the fixture in tests/fixtures/sophisticated-storage-fluids into target/mods first.
+mods target\mods\sophisticated-storage.mmc target\mods\storage-fluid-routing-probe.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+await 15 moddedmc: loaded storage-fluid-routing-probe
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 5 150 5
+cmd fill 3 149 3 10 149 8 minecraft:stone
+cmd fill 3 150 3 10 153 8 minecraft:air
+cmd setblock 5 150 5 sophisticatedstorage:controller[opaque=true]
+cmd setblock 5 150 4 sophisticatedstorage:storage_input[opaque=true]
+cmd setblock 6 150 5 sophisticatedstorage:cherry_storage_connector[opaque=true]
+cmd setblock 7 150 5 sophisticatedstorage:tank[facing=north]
+cmd setblock 8 150 5 sophisticatedstorage:tank[facing=north]
+cmd setblock 9 150 5 sophisticatedstorage:storage_output[opaque=true]
+cmd setblock 4 150 5 storage_probe:fluid_routing[opaque=true]
+cmd data merge block 8 150 5 {tankFluid:{id:"minecraft:water",amount:7500}}
+cmd data merge block 4 150 5 {probe:1}
+await-cmd 10 ^Test passed$ && execute if data block 4 150 5 {probe:2} if data block 8 150 5 {tankFluid:{id:"minecraft:water",amount:500}}
+await-cmd 5 ^Found no elements matching tankFluid$ && data get block 7 150 5 tankFluid
+reject Storage fluid routing probe rejected|panicked
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 8 150 5
+await-cmd 10 ^Test passed$ && execute if data block 4 150 5 {probe:2} if data block 8 150 5 {tankFluid:{id:"minecraft:water",amount:500}}
+await-cmd 5 ^Found no elements matching tankFluid$ && data get block 7 150 5 tankFluid
+stop

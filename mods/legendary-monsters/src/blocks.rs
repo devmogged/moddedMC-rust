@@ -2,7 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::BlockPhysics,
-    content::{Block, BlockMaterial, Content, Placement, State},
+    content::{Block, BlockMaterial, CollisionBox, Content, Placement, State},
 };
 
 // These are RotatedPillarBlock constructors in the released ModBlocks bytecode,
@@ -283,6 +283,71 @@ fn register_stairs_and_walls(
     Ok(())
 }
 
+fn soul_candle_variants() -> Vec<(String, String, String, CollisionBox)> {
+    // SoulCandleBlock uses taller bounds than the vanilla candle.
+    let layouts = [
+        ("one_candle", [6, 0, 6], [10, 10, 10]),
+        ("two_candles", [3, 0, 6], [13, 10, 10]),
+        ("three_candles", [3, 0, 3], [13, 10, 13]),
+        ("four_candles", [3, 0, 3], [13, 10, 13]),
+    ];
+    let mut variants = Vec::with_capacity(16);
+    for (index, (model, min, max)) in layouts.into_iter().enumerate() {
+        let candles = index + 1;
+        let bounds = CollisionBox {
+            min: min.map(|coordinate| f64::from(coordinate) / 16.0),
+            max: max.map(|coordinate| f64::from(coordinate) / 16.0),
+        };
+        for (lit, suffix) in [(false, ""), (true, "_lit")] {
+            for waterlogged in [false, true] {
+                let properties = format!("candles={candles},lit={lit},waterlogged={waterlogged}");
+                let physical = format!("minecraft:candle[{properties}]");
+                let model = format!("minecraft:block/cyan_candle_{model}{suffix}");
+                variants.push((properties, physical, model, bounds));
+            }
+        }
+    }
+    variants
+}
+
+fn register_soul_candle(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    const ID: &str = "legendary_monsters:soul_candle";
+    let variants = soul_candle_variants();
+    let states: Vec<_> = variants
+        .iter()
+        .map(|(properties, physical, model, _)| State {
+            properties,
+            physical,
+            model,
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Soul Candle",
+            entity: "",
+            item_model: "minecraft:item/cyan_candle",
+            states: &states,
+        },
+        None,
+    )?;
+    // Explicit shapes propagate to the companion's carrier metadata as well.
+    for (properties, _, _, bounds) in &variants {
+        let shape = std::slice::from_ref(bounds);
+        content.set_state_shapes(registry, &format!("{ID}[{properties}]"), shape, shape, None)?;
+    }
+    content.set_block_entityless(registry, ID)
+}
+
 pub fn register(
     content: Content,
     physics: BlockPhysics,
@@ -519,13 +584,54 @@ pub fn register(
         )?;
     }
     register_slabs(content, physics, registry)?;
-    register_stairs_and_walls(content, physics, registry)
+    register_stairs_and_walls(content, physics, registry)?;
+    register_soul_candle(content, registry)
 }
 
 #[cfg(test)]
 mod shape_tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn soul_candle_registers_all_states_with_matching_physics_and_models() {
+        let states = soul_candle_variants();
+        assert_eq!(states.len(), 16);
+        assert_eq!(states[0].0, "candles=1,lit=false,waterlogged=false");
+        let released_layouts = [
+            ("one_candle", [0.375, 0.0, 0.375], [0.625, 0.625, 0.625]),
+            ("two_candles", [0.1875, 0.0, 0.375], [0.8125, 0.625, 0.625]),
+            (
+                "three_candles",
+                [0.1875, 0.0, 0.1875],
+                [0.8125, 0.625, 0.8125],
+            ),
+            (
+                "four_candles",
+                [0.1875, 0.0, 0.1875],
+                [0.8125, 0.625, 0.8125],
+            ),
+        ];
+        for (index, (name, min, max)) in released_layouts.into_iter().enumerate() {
+            for lit in [false, true] {
+                for waterlogged in [false, true] {
+                    let count = index + 1;
+                    let selector = format!("candles={count},lit={lit},waterlogged={waterlogged}");
+                    let (_, physical, model, bounds) = states
+                        .iter()
+                        .find(|(properties, ..)| *properties == selector)
+                        .unwrap_or_else(|| panic!("missing state {selector}"));
+                    assert_eq!(physical, &format!("minecraft:candle[{selector}]"));
+                    let suffix = if lit { "_lit" } else { "" };
+                    assert_eq!(
+                        model,
+                        &format!("minecraft:block/cyan_candle_{name}{suffix}")
+                    );
+                    assert_eq!((bounds.min, bounds.max), (min, max));
+                }
+            }
+        }
+    }
 
     #[test]
     fn released_shape_families_have_complete_unique_states() {

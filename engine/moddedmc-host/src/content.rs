@@ -6375,6 +6375,14 @@ impl BlockBehaviour for Behaviour {
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
+            if args.item_stack.is_empty()
+                && args
+                    .block
+                    .is_tagged_with("moddedmc:candles_without_hand_extinguish")
+                    .unwrap_or_default()
+            {
+                return BlockActionResult::PassToDefaultBlockAction;
+            }
             return CandleBlock.use_with_item(args);
         }
         let Some(callback) = use_block_callback(args.block) else {
@@ -6444,7 +6452,13 @@ impl BlockBehaviour for Behaviour {
 
     fn explode(&self, args: ExplodeArgs<'_>) {
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
-            CandleBlock.explode(args);
+            if !args
+                .block
+                .is_tagged_with("moddedmc:candles_without_wind_extinguish")
+                .unwrap_or_default()
+            {
+                CandleBlock.explode(args);
+            }
             return;
         }
         if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {

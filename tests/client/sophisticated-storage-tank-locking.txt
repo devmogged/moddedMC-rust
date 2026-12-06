@@ -1,0 +1,34 @@
+# Verify that a locked tank displays its lock and that hiding the display leaves it locked.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:tank[facing=north]
+cmd data merge block 0 149 0 {tankFluid:{id:"minecraft:water",amount:7000}}
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+client look_at {"pos":[0.5,149.5,0.063]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {locked:1b,tankFluid:{id:"minecraft:water",amount:7000}}
+expect Test passed
+client assert_item_displays {"pos":[0,149,-1],"model":"sophisticatedstorage:moddedmc/parts/storage_lock","count":1}
+client screenshot {"name":"storage-tank-locked"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK_DISPLAY"}]
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {locked:1b,showLock:0b,tankFluid:{id:"minecraft:water",amount:7000}}
+expect Test passed
+client assert_item_displays {"pos":[0,149,-1],"model":"sophisticatedstorage:moddedmc/parts/storage_lock","count":0}
+client assert_no_render_errors
+stop

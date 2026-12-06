@@ -1519,6 +1519,7 @@ pub static TRANSACTIONS: abi::PlayerItemTransactionV1 = abi::PlayerItemTransacti
     compare_equipped,
     compare_archive: compare_plain_archive,
     compare_item_use,
+    compare_block_drop,
 };
 
 pub static ATOMIC_GIVE: abi::AtomicGiveV1 = abi::AtomicGiveV1 {
@@ -2408,26 +2409,35 @@ fn plan_give(
     let (edits, remaining) = give_split(image, source)?;
     let mut publications = Vec::new();
     if remaining != 0 {
-        use pumpkin_core::plugin::api::events::entity::{
-            entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent,
-        };
-        let server = world.server.upgrade()?;
-        // The transfer journal reserves exactly one deferred publication.
-        if remaining > source.get_max_stack_size()
-            || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
-            || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
-            || !std::ptr::eq(world, player.world().as_ref())
-        {
-            return None;
-        }
-        let dimension = menu_checkpoint::dimension_key(world)?;
-        let entity = player.prepare_drop_entity(Uuid::new_v4(), source.copy_with_count(remaining));
-        let mut record = NbtCompound::new();
-        entity.write_nbt(&mut record);
-        record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
-        publications.push(publication(&DropPlan { dimension, record })?);
+        publications.push(player_drop(
+            world,
+            player,
+            source.copy_with_count(remaining),
+        )?);
     }
     Some((edits, publications))
+}
+
+fn player_drop(world: &World, player: &Player, stack: ItemStack) -> Option<TransferEdit> {
+    use pumpkin_core::plugin::api::events::entity::{
+        entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent,
+    };
+
+    let server = world.server.upgrade()?;
+    if stack.is_empty()
+        || stack.item_count > stack.get_max_stack_size()
+        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+        || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
+        || !std::ptr::eq(world, player.world().as_ref())
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let entity = player.prepare_drop_entity(Uuid::new_v4(), stack);
+    let mut record = NbtCompound::new();
+    entity.write_nbt(&mut record);
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    publication(&DropPlan { dimension, record })
 }
 
 #[cfg(test)]
@@ -3924,6 +3934,7 @@ fn compare_block(
     destination: BlockStateId,
     edits: &[Edit],
     staged: &crate::interaction::TransactionAccess,
+    publication: Option<TransferEdit>,
 ) -> Option<()> {
     tracing::debug!(slots = edits.len(), "player block compare requested");
     let server = world.server.upgrade()?;
@@ -3986,14 +3997,15 @@ fn compare_block(
                     Some(block.after),
                     menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
                 )?;
-                let transfer = player_block_transfer(
+                let mut transfer = player_block_transfer(
                     checkpoint.player,
                     checkpoint.before,
                     checkpoint.after,
                     cell_edit,
                 );
                 stage = "durable transfer";
-                match saved_data::commit_transfer(&path, &transfer, &mut storage) {
+                transfer.edits.extend(publication);
+                match commit_with_publications(&path, &transfer, world, &server, &mut storage) {
                     TransferOutcome::Rejected(error) => {
                         tracing::debug!(?error, "player block transfer rejected");
                         return None;
@@ -4066,6 +4078,7 @@ pub fn compare_callback_hand(
             destination,
             std::slice::from_ref(&edit),
             staged,
+            None,
         )
         .is_none()
     {
@@ -4253,7 +4266,20 @@ unsafe extern "C" fn compare(
     count: usize,
     entity: *const abi::ContentEntityEdit,
 ) -> bool {
-    compare_impl(raw, player, slots, count, entity, false)
+    compare_impl(raw, player, slots, count, entity, false, None)
+}
+
+unsafe extern "C" fn compare_block_drop(
+    raw: WorldRef,
+    player: EntityRef,
+    slot: *const abi::PlayerSlotEdit,
+    entity: *const abi::ContentEntityEdit,
+    drop: Str,
+) -> bool {
+    if entity.is_null() {
+        return false;
+    }
+    compare_impl(raw, player, slot, 1, entity, false, Some(drop))
 }
 
 unsafe extern "C" fn compare_equipped(
@@ -4263,7 +4289,7 @@ unsafe extern "C" fn compare_equipped(
     count: usize,
     entity: *const abi::ContentEntityEdit,
 ) -> bool {
-    compare_impl(raw, player, slots, count, entity, true)
+    compare_impl(raw, player, slots, count, entity, true, None)
 }
 
 unsafe extern "C" fn compare_plain_archive(
@@ -4628,6 +4654,7 @@ fn compare_impl(
     count: usize,
     entity: *const abi::ContentEntityEdit,
     armor: bool,
+    drop: Option<Str>,
 ) -> bool {
     if !(1..=if armor { 41 } else { 37 }).contains(&count) || slots.is_null() {
         return false;
@@ -4655,8 +4682,25 @@ fn compare_impl(
         let Some(block) = actor_block_edit(entity) else {
             return false;
         };
+        let publication = if let Some(drop) = drop {
+            let Some(publication) =
+                parse_stack(drop).and_then(|stack| player_drop(world, player, stack))
+            else {
+                return false;
+            };
+            if block.before.entity.as_ref() == Some(&block.after)
+                || edits
+                    .iter()
+                    .all(|edit| same(&edit.expected, &edit.replacement))
+            {
+                return false;
+            }
+            Some(publication)
+        } else {
+            None
+        };
         let state = block.before.state;
-        if compare_block(world, player, block, state, &edits, &staged).is_none() {
+        if compare_block(world, player, block, state, &edits, &staged, publication).is_none() {
             return false;
         }
     } else if !commit_live_slots(player, &edits, &staged) {
