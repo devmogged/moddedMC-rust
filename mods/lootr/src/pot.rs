@@ -211,8 +211,9 @@ pub(super) fn claim(
     }) {
         return None;
     }
+    let completed = !kind.brushable() || loot.is_some();
     record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
-    data.mark_visual(&chest.id, owner, true);
+    data.mark_visual(&chest.id, owner, completed);
     let replacement = shard.encode()?;
     let refs = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
     let origin = drop_origin(pos, source);
@@ -243,10 +244,10 @@ pub(super) fn claim(
         return None;
     }
     drop(guard);
-    if first {
+    if first && completed {
         progression::opened(runtime, world, entity, kind);
     }
-    Some(first)
+    Some(first && completed)
 }
 
 fn brush_drop(stack: &[u8], maximum: i32) -> Option<Vec<u8>> {

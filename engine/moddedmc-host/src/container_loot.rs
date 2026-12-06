@@ -569,9 +569,7 @@ fn roll_container(
         return None;
     }
     // SAFETY: the caller borrows the loot identifier for this call.
-    let Some(table) = world.get_loot_table(unsafe { key.str() }) else {
-        return None;
-    };
+    let table = world.get_loot_table(unsafe { key.str() })?;
     let params = LootContextParameters {
         world: Some(world),
         position: Some(Vector3::new(
