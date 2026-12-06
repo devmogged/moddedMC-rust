@@ -583,7 +583,10 @@ fn clear_owner(
             return false;
         }
         for site in sites {
-            let _ = with_queue(&site.dimension, |queue| queue.invalidate(site.position));
+            let _ = with_queue(&site.dimension, |queue| {
+                queue.invalidate(site.position);
+                queue.schedule(site.position, Some(0));
+            });
         }
         true
     }) {

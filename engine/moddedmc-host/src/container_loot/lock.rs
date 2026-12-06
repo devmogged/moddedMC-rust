@@ -397,23 +397,25 @@ impl Matcher<'_> {
         requirement: &NbtTag,
         entries: &[(&pumpkin_data::enchantment::Enchantment, i32)],
     ) -> bool {
-        requirement.extract_list().is_some_and(|requirements| {
-            requirements.iter().all(|requirement| {
-                entries.iter().any(|(enchantment, level)| {
-                    *level != 0
-                        && fields(requirement, |key, value| match key {
-                            "levels" => bounds(*level, value, integer),
-                            "enchantments" => self.holders(
-                                "enchantment",
-                                enchantment.registry_key(),
-                                value,
-                                |tag| enchantment.is_tagged_with(tag) == Some(true),
-                            ),
-                            _ => false,
-                        })
-                })
+        let matches = |requirement: &NbtTag| {
+            entries.iter().any(|(enchantment, level)| {
+                *level != 0
+                    && fields(requirement, |key, value| match key {
+                        "levels" => bounds(*level, value, integer),
+                        "enchantments" => {
+                            self.holders("enchantment", enchantment.registry_key(), value, |tag| {
+                                enchantment.is_tagged_with(tag) == Some(true)
+                            })
+                        }
+                        _ => false,
+                    })
             })
-        })
+        };
+        match requirement {
+            NbtTag::List(requirements) => requirements.iter().all(matches),
+            NbtTag::Compound(_) => matches(requirement),
+            _ => false,
+        }
     }
 
     fn potion(&self, contents: &PotionContentsImpl, requirement: &NbtTag) -> bool {

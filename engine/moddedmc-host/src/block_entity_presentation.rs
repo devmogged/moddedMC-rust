@@ -322,18 +322,22 @@ pub fn tick(server: &Server) {
         let mut clear = None;
         for player in players.iter() {
             let id = player.gameprofile.id;
+            let at = player.position();
+            let dx = at.x - (f64::from(pos.0.x) + 0.5);
+            let dy = at.y - (f64::from(pos.0.y) + 0.5);
+            let dz = at.z - (f64::from(pos.0.z) + 0.5);
+            let distance_sq = dx.mul_add(dx, dy.mul_add(dy, dz * dz));
+            let in_range = live && entry.in_range(distance_sq);
+            if !in_range && !entry.viewers.contains_key(&id) {
+                continue;
+            }
             let tracked = player.as_java().is_some()
                 && player
                     .watched_section
                     .load()
                     .is_within_distance(chunk.x, chunk.y)
                 && crate::lock(&player.chunk_sender).is_chunk_ready(&chunk);
-            let at = player.position();
-            let dx = at.x - (f64::from(pos.0.x) + 0.5);
-            let dy = at.y - (f64::from(pos.0.y) + 0.5);
-            let dz = at.z - (f64::from(pos.0.z) + 0.5);
-            let distance_sq = dx.mul_add(dx, dy.mul_add(dy, dz * dz));
-            let visible = live && tracked && entry.in_range(distance_sq);
+            let visible = in_range && tracked;
             let selected = visible
                 && entry
                     .alternate
