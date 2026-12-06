@@ -306,8 +306,8 @@ remaining 63. Replacement drops are checked separately: 64 of each stored
 commodity, the farmer's one installed seed, and one resident capsule. The
 capsule is reinstalled in a new station, recovered and released with its
 original UUID and XP; the farmer must retain its assigned profession.
-These checks exercise the port's loose-drop behavior, not upstream portable
-station items. The fixtures are statically reviewed and runtime pending.
+These checks exercise the loose-drop fallback for oversized stations.
+The fixtures are statically reviewed and runtime pending.
 
 All five remaining station families now have confirmed chunk-unload/reload
 steps in their existing acceptance fixtures, with a separate cold restart.
@@ -360,8 +360,7 @@ the empty Breeder six marked bread from both paths. Neither can produce
 anything without residents; manual withdrawal returns the exact count and
 marker and leaves the input bank empty. All eight station families check that
 command replacement starts without the old station record before any new
-installation. This is native loose-content conservation, not portable item
-parity.
+installation. The oversized station exercises the loose-drop fallback.
 
 The manual Trader survival fixture now checks the exact two-trade reputation
 of four points for Alice's UUID and the custom-data marker on both the
@@ -383,10 +382,9 @@ took the first output. This exercises overlapping opportunities through the
 real host paths; the harness cannot force an exact simultaneous CAS
 interleaving. Those fixtures remain unexecuted. The Incubator and Converter
 retry the player output click after locking the hopper; the input clicks
-still require a successful commit under ordinary scheduling. The generic
-durable cross-participant journal and unloaded UUID ledger are still required
-for guarantees against arbitrary process termination. Real-client animations,
-sounds and original interactive screens remain separate acceptance checks.
+still require a successful commit under ordinary scheduling. The capture journal protects the villager and capsule
+across process termination. Station and unloaded UUID lifecycle checks remain,
+along with real-client animations, sounds and original interactive screens.
 
 ### Portable stations
 

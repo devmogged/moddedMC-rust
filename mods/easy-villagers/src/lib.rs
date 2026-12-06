@@ -58,8 +58,8 @@ struct Runtime {
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-// Serialize UUID lookup and restore across the two release paths.
-static RELEASE: Mutex<()> = Mutex::new(());
+// Serialize retirement and restore across the villager transfer paths.
+static VILLAGER_TRANSFER: Mutex<()> = Mutex::new(());
 
 /// NBT UUID int arrays and the mobs API's UUID bytes use the same big-endian
 /// four-word representation.
@@ -373,6 +373,9 @@ fn pick_up(ctx: &mut UseMob<'_>) -> UseResult {
     if !matches!(mob.type_id(), "villager" | VILLAGER) || mob.flags() & ENTITY_ALIVE == 0 {
         return UseResult::Pass;
     }
+    let Ok(_transfer) = VILLAGER_TRANSFER.try_lock() else {
+        return UseResult::Fail;
+    };
     if !ctx.capture_to_inventory(|saved| capsule::encode_item(saved).ok()) {
         return UseResult::Fail;
     }
@@ -435,7 +438,7 @@ fn dispense_villager(
     // Returning one is the only debit, and only after native restore succeeds.
     let at = feet(adjacent(position, facing)?);
     let runtime = RUNTIME.get()?;
-    let _release = RELEASE.try_lock().ok()?;
+    let _transfer = VILLAGER_TRANSFER.try_lock().ok()?;
     let mob = capsule::decode_item(stack).ok()?;
     let identity = capsule::validate_mob(&mob).ok()?;
     let payload = capsule::dispenser_payload(&mob, facing).ok()?;
@@ -453,7 +456,7 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
     if ctx.item != ITEM {
         return UseResult::Pass;
     }
-    let Ok(_release) = RELEASE.lock() else {
+    let Ok(_transfer) = VILLAGER_TRANSFER.lock() else {
         return UseResult::Fail;
     };
     let Some(runtime) = RUNTIME.get() else {

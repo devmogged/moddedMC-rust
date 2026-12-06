@@ -2908,9 +2908,8 @@ pub(crate) fn station_loot(
 ) -> Option<Vec<Vec<u8>>> {
     let kind = from_state(drop.state)?;
     let machine = Machine::read(kind, drop.block_entity?)?;
-    crate::portable_station_drop(stacks, drop, kind != Kind::InventoryViewer, || {
-        machine.drops()
-    })
+    let portable = kind != Kind::InventoryViewer && machine.base.contains_key(RECORD);
+    crate::portable_station_drop(stacks, drop, portable, || machine.drops())
 }
 
 #[cfg(test)]

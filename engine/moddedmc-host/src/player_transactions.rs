@@ -4186,11 +4186,15 @@ pub(crate) fn capture_transfer(
 pub fn capture_callback_mob(
     world: &World,
     player: &Player,
-    actor: &Entity,
+    target: &dyn EntityBase,
     selected: usize,
     staged: crate::interaction::TransactionHand,
     encode: impl FnOnce(&[u8]) -> Option<ItemStack>,
 ) -> bool {
+    let actor = target.get_entity();
+    let Some(living) = target.get_living_entity() else {
+        return false;
+    };
     let Some(server) = world.server.upgrade() else {
         return false;
     };
@@ -4215,7 +4219,8 @@ pub fn capture_callback_mob(
             }
             let slot = capture_slot(&image.slots, selected)?;
             let mutation = actor.try_checkpoint_mutation()?;
-            if !actor.is_alive()
+            if !living.is_alive()
+                || actor.removed.load(std::sync::atomic::Ordering::Acquire)
                 || actor.get_vehicle().is_some()
                 || actor.has_passengers()
                 || actor.pose.load() == pumpkin_data::entity::EntityPose::Sleeping
@@ -4278,24 +4283,6 @@ pub fn capture_callback_mob(
         true
     } else {
         false
-    }
-}
-
-#[cfg(test)]
-mod capture_tests {
-    use super::*;
-
-    #[test]
-    fn capture_uses_selected_then_first_empty_main_slot() {
-        let occupied = ItemStack::new(64, &pumpkin_data::item::Item::STONE);
-        let mut slots = vec![occupied; 41];
-        assert_eq!(capture_slot(&slots, 7), None);
-        slots[40] = ItemStack::EMPTY.clone();
-        assert_eq!(capture_slot(&slots, 7), None);
-        slots[2] = ItemStack::EMPTY.clone();
-        assert_eq!(capture_slot(&slots, 7), Some(2));
-        slots[7] = ItemStack::EMPTY.clone();
-        assert_eq!(capture_slot(&slots, 7), Some(7));
     }
 }
 
@@ -4857,6 +4844,19 @@ mod tests {
 
     fn stack(count: u8) -> ItemStack {
         ItemStack::new(count, &Item::DIAMOND)
+    }
+
+    #[test]
+    fn capture_uses_selected_then_first_empty_main_slot() {
+        let occupied = ItemStack::new(64, &pumpkin_data::item::Item::STONE);
+        let mut slots = vec![occupied; 41];
+        assert_eq!(capture_slot(&slots, 7), None);
+        slots[40] = ItemStack::EMPTY.clone();
+        assert_eq!(capture_slot(&slots, 7), None);
+        slots[2] = ItemStack::EMPTY.clone();
+        assert_eq!(capture_slot(&slots, 7), Some(2));
+        slots[7] = ItemStack::EMPTY.clone();
+        assert_eq!(capture_slot(&slots, 7), Some(7));
     }
 
     #[test]

@@ -2396,7 +2396,7 @@ unsafe extern "C" fn capture_mob(
     crate::player_transactions::capture_callback_mob(
         &world,
         player,
-        target.get_entity(),
+        target,
         hand.slot,
         hand,
         |record| {
