@@ -920,7 +920,7 @@ impl Equipment {
         self,
         reg: &mut Registry<'_>,
         item: &str,
-        handler: EquipmentDropHandler,
+        handler: EquipmentDropChanceHandler,
     ) -> Result<(), RegistrationError> {
         let Some(api) = self
             .0
@@ -928,7 +928,7 @@ impl Equipment {
         else {
             return Err(RegistrationError::InvalidDefinition);
         };
-        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP.get_or_init(|| handler), handler) {
+        if !std::ptr::fn_addr_eq(*EQUIPMENT_DROP_CHANCE.get_or_init(|| handler), handler) {
             return Err(RegistrationError::DuplicateId);
         }
         // SAFETY: registration and item are borrowed and the trampoline is static.
@@ -1035,13 +1035,17 @@ impl Equipment {
 pub type SpawnEquipmentHandler = fn(World<'_>, Entity<'_>, f32);
 pub use abi::vanilla_spawn_reason;
 
-pub type EquipmentDropHandler = fn(&[u8], bool, u32) -> Option<f32>;
-static EQUIPMENT_DROP: OnceLock<EquipmentDropHandler> = OnceLock::new();
+pub type EquipmentDropChanceHandler = fn(&[u8], bool, u32) -> Option<f32>;
+static EQUIPMENT_DROP_CHANCE: OnceLock<EquipmentDropChanceHandler> = OnceLock::new();
 
-unsafe extern "C" fn equipment_drop_chance(stack: abi::Str, player_kill: bool, looting: u32) -> f32 {
+unsafe extern "C" fn equipment_drop_chance(
+    stack: abi::Str,
+    player_kill: bool,
+    looting: u32,
+) -> f32 {
     guard("equipment drop", f32::NAN, || {
         // SAFETY: the mod borrows the canonical stack only during this callback.
-        EQUIPMENT_DROP
+        EQUIPMENT_DROP_CHANCE
             .get()
             .and_then(|handle| handle(unsafe { stack.bytes() }, player_kill, looting))
             .unwrap_or(f32::NAN)

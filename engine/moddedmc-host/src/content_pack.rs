@@ -360,7 +360,9 @@ fn visit_item_definition<'a>(
             if object.len() != 5
                 || !matches!(
                     object.get("property")?.as_str()?,
-                    "minecraft:use_duration" | "minecraft:crossbow/pull" | "moddedmc:configured_draw"
+                    "minecraft:use_duration"
+                        | "minecraft:crossbow/pull"
+                        | "moddedmc:configured_draw"
                 )
                 || !object.get("scale")?.as_f64()?.is_sign_positive()
             {
@@ -1976,7 +1978,8 @@ impl Pack {
         }
         if equipment_overlays {
             let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
-            if let Some(bytes) = shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
+            if let Some(bytes) =
+                shipped_asset(&descriptor).and_then(|file| read_shipped_asset(&file))
                 && bytes.len() <= 256 * 1024
             {
                 self.files.insert(descriptor, bytes);

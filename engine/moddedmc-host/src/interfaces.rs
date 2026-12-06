@@ -435,7 +435,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1 | 3) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base.base).cast(),
+        (abi::PLAYER_FOOD, 1 | 3) => {
+            ptr::from_ref(&crate::interaction::PLAYER_FOOD.base.base).cast()
+        }
         (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
         (abi::PLAYER_FOOD, 5) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),

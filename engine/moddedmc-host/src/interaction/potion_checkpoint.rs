@@ -8,7 +8,9 @@ use crate::{
             Edit, Storage, Target, Transfer,
             block::wait,
             entity::{self, LiveEntityStorage},
-            player::{PlayerStorage, consumption_image, potion_image, vitals_image, write_potion_image},
+            player::{
+                PlayerStorage, consumption_image, potion_image, vitals_image, write_potion_image,
+            },
         },
     },
     saved_data::{self, TransferOutcome},
@@ -16,9 +18,12 @@ use crate::{
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::{
     entity::{
-        EntityBase, interaction::InteractionEntity, living::{ConsumptionFeedback, LivingEntity},
+        EntityBase,
+        interaction::InteractionEntity,
+        living::{ConsumptionFeedback, LivingEntity},
         mob::zombie::zombie_villager::ZombieVillagerEntity,
-        projectile::splash_potion::SplashPotionEntity, r#type::load_entity_from_nbt,
+        projectile::splash_potion::SplashPotionEntity,
+        r#type::load_entity_from_nbt,
     },
     item::potion::PotionContents,
     world::{DURABLE_ENTITY_MARKER, World},
@@ -309,11 +314,17 @@ fn commit_potion(
                     else {
                         return false;
                     };
-                    if image(&saved).is_none_or(|saved| Nbt::from(saved).write_canonical() != before) {
+                    if image(&saved)
+                        .is_none_or(|saved| Nbt::from(saved).write_canonical() != before)
+                    {
                         return false;
                     }
                     Some(Edit {
-                        target: if food { Target::PlayerConsumption(id) } else { Target::PlayerVitals(id) },
+                        target: if food {
+                            Target::PlayerConsumption(id)
+                        } else {
+                            Target::PlayerVitals(id)
+                        },
                         before: Some(before.to_vec()),
                         after: Some(after.to_vec()),
                     })

@@ -1258,11 +1258,7 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
         assert_eq!(offset_of!(EntitiesV1, is_simulated_player), 880);
         assert_eq!(offset_of!(EntitiesV1, launch_from_vehicle), 888);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_int), 896);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_float), 904);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 912);
-        assert_eq!(offset_of!(EntitiesV1, dominant_arm), 920);
-        assert_eq!(size_of::<EntitiesV1>(), 928);
+        assert_eq!(size_of::<EntitiesV1>(), 896);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1531,6 +1527,7 @@ pub struct PlayerFoodV4 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
 }
 
+/// Detached consumables with exact duration, remainder and archive settlement.
 #[repr(C)]
 pub struct PlayerFoodV5 {
     pub base: PlayerFoodV4,
@@ -2556,7 +2553,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-        offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -3198,6 +3195,14 @@ pub struct EntitiesV1 {
     pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
     /// Draw from the entity's current world's gameplay stream. Returns -1 for invalid inputs.
     pub world_random_int: unsafe extern "C" fn(entity: EntityRef, bound: i32) -> i32,
+    /// Draw from the entity's native combat stream. -1 for an invalid bound/handle.
+    pub combat_random_int: unsafe extern "C" fn(EntityRef, i32) -> i32,
+    /// Native [0, 1) draw. NaN for an invalid handle.
+    pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
+    /// Native standard normal draw, with cached pair. NaN for an invalid handle.
+    pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
+    pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
     /// Whether the loaded entity implements the native abstract horse class.
     pub is_equine: unsafe extern "C" fn(EntityRef) -> bool,
     /// Change equine AI and, when speed is nonnegative, clear standing/eating and set gait.
@@ -3209,14 +3214,6 @@ pub struct EntitiesV1 {
     /// Detach from this exact vehicle, place at a nearby launch point and impart motion.
     pub launch_from_vehicle:
         unsafe extern "C" fn(rider: EntityRef, vehicle: EntityRef, Vec3, Vec3, u8) -> bool,
-    /// Draw from the entity's native combat stream. -1 for an invalid bound/handle.
-    pub combat_random_int: unsafe extern "C" fn(EntityRef, i32) -> i32,
-    /// Native [0, 1) draw. NaN for an invalid handle.
-    pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
-    /// Native standard normal draw, with cached pair. NaN for an invalid handle.
-    pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
-    /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
-    pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -4342,9 +4339,18 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, status_effect_in_tag),
         projectile_prefix + 21 * pointer
     );
-    assert_eq!(offset_of!(EffectsV1, private_custom_particle), projectile_prefix + 22 * pointer);
-    assert_eq!(offset_of!(EffectsV1, offer_mounted_use), projectile_prefix + 23 * pointer);
-    assert_eq!(offset_of!(EffectsV1, teams_allow_collision), projectile_prefix + 24 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, private_custom_particle),
+        projectile_prefix + 22 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, offer_mounted_use),
+        projectile_prefix + 23 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, teams_allow_collision),
+        projectile_prefix + 24 * pointer
+    );
     assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 25 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
@@ -4583,6 +4589,7 @@ pub struct ItemInspectionV1Mending {
     pub mending_repair: unsafe extern "C" fn(Str, i32, Sink) -> i32,
 }
 
+/// Item inspection with native mining rules.
 #[repr(C)]
 pub struct ItemInspectionV1Mining {
     pub base: ItemInspectionV1Mending,
@@ -5197,6 +5204,7 @@ pub struct ContainerArchiveInsertV1 {
     ) -> bool,
 }
 
+/// Native container transfers coupled to an exact archive update.
 #[repr(C)]
 pub struct ContainerArchiveInsertV2 {
     pub base: ContainerArchiveInsertV1,
@@ -5515,6 +5523,7 @@ pub struct MixedItemTransferV1 {
 
 pub const ACTOR_HOPPER: &str = "moddedmc:actor_hopper";
 
+/// One hopper transaction against a live native actor.
 #[repr(C)]
 pub struct ActorHopperEvent {
     pub world: WorldRef,
@@ -5527,6 +5536,7 @@ pub struct ActorHopperEvent {
 /// Return 0 for a non-container actor, 1 for no movement, and 2 for success.
 pub type ActorHopperFn = unsafe extern "C" fn(*const ActorHopperEvent) -> u8;
 
+/// Registration and settlement of native actor hopper transfers.
 #[repr(C)]
 pub struct ActorHopperV1 {
     pub size: usize,
@@ -5901,6 +5911,7 @@ pub struct BlockOutputV1PlayerBreak {
 pub type ProtectedBreakContextFn =
     unsafe extern "C" fn(WorldRef, Pos, u32, PlayerRef, bool) -> bool;
 
+/// Protected block output with the caller and native drop policy.
 #[repr(C)]
 pub struct BlockOutputV1BreakContext {
     pub base: BlockOutputV1PlayerBreak,
@@ -6208,6 +6219,7 @@ pub struct DispenseMobsV1 {
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
 pub const ACTOR_PROJECTILE_CONTACT: &str = "moddedmc:actor_projectile_contact";
 
+/// The admitted block and entity contacts for this swept projectile step.
 #[repr(C)]
 pub struct ActorProjectileSweep {
     pub block: Pos,
@@ -6215,6 +6227,7 @@ pub struct ActorProjectileSweep {
     pub loaded: bool,
 }
 
+/// Native projectile contact adapters for custom actors.
 #[repr(C)]
 pub struct ActorProjectileContactV1 {
     pub size: usize,
@@ -7423,6 +7436,7 @@ pub struct ArrowRecoveryV1Typed {
     pub apply_arrow_effects: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
+/// Recoverable arrows with damage projected from the saved weapon.
 #[repr(C)]
 pub struct ArrowRecoveryV1Damage {
     pub base: ArrowRecoveryV1Typed,
@@ -8559,6 +8573,7 @@ pub struct NativeEntitiesV1HorizontalVisual {
 
 pub type NativePassengerSeatsFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> u64;
 
+/// Native actors with a per-passenger stable seat filter.
 #[repr(C)]
 pub struct NativeEntitiesV1PassengerSeats {
     pub base: NativeEntitiesV1PersistentDismount,
@@ -8768,6 +8783,7 @@ pub struct InventoryMenuAction {
 
 pub type InventoryMenuActionCallback = unsafe extern "C" fn(*const InventoryMenuAction);
 
+/// A borrowed menu action with the native click kind.
 #[repr(C)]
 pub struct InventoryMenuActionClick {
     pub base: InventoryMenuAction,
@@ -9075,6 +9091,7 @@ pub struct InventoryMenuV1ComponentTitle {
     ) -> bool,
 }
 
+/// Managed result controls with left-click and quick-move admission.
 #[repr(C)]
 pub struct InventoryMenuV1ResultActions {
     pub base: InventoryMenuV1ComponentTitle,
@@ -9145,8 +9162,14 @@ fn inventory_menu_v1_managed_layout() {
         216
     );
     assert_eq!(size_of::<InventoryMenuV1ComponentTitle>(), 224);
-    assert_eq!(offset_of!(InventoryMenuV1ResultActions, allow_result_actions), 224);
-    assert_eq!(offset_of!(InventoryMenuV1ResultActions, action_quick_move), 232);
+    assert_eq!(
+        offset_of!(InventoryMenuV1ResultActions, allow_result_actions),
+        224
+    );
+    assert_eq!(
+        offset_of!(InventoryMenuV1ResultActions, action_quick_move),
+        232
+    );
     assert_eq!(size_of::<InventoryMenuV1ResultActions>(), 240);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
@@ -10108,8 +10131,11 @@ pub struct EquipmentV1 {
     pub regional_difficulty: unsafe extern "C" fn(EntityRef) -> f32,
     /// Register a block callback that can request a separate, source-less hit.
     pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
+    /// Register a pure chance rule for an owned item dropped on mob death.
     pub on_equipment_drop: unsafe extern "C" fn(Reg, Str, EquipmentDropChanceFn) -> i32,
+    /// Observe an owned item retained by a converting mob.
     pub on_equipment_conversion: unsafe extern "C" fn(Reg, Str, EquipmentConversionFn) -> i32,
+    /// Carry over a named maximum-health modifier and the source health fraction.
     pub inherit_max_health: unsafe extern "C" fn(EntityRef, EntityRef, Str) -> bool,
 }
 

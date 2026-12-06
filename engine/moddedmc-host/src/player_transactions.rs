@@ -745,82 +745,84 @@ fn commit_archive_items(
     };
     let commit = || {
         let change = if let Some(cell) = cell {
-        let gate = gate.as_ref()?;
-        let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
-        let dimension = menu_checkpoint::dimension_key(world)?;
-        let settle = || {
-            world.with_block_checkpoint(gate, cell.position, |checkpoint| {
-                let (mut storage, edit) = LiveCellStorage::prepare(
-                    &server,
-                    checkpoint,
-                    dimension,
-                    pos,
-                    cell.before,
-                    cell.state,
-                    cell.entity,
-                    menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-                )?;
-                if let Some(edit) = edit {
-                    transfer.edits.push(edit);
-                }
-                complete_archive(commit_with_publications(
-                    &path,
-                    &transfer,
+            let gate = gate.as_ref()?;
+            let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let settle = || {
+                world.with_block_checkpoint(gate, cell.position, |checkpoint| {
+                    let (mut storage, edit) = LiveCellStorage::prepare(
+                        &server,
+                        checkpoint,
+                        dimension,
+                        pos,
+                        cell.before,
+                        cell.state,
+                        cell.entity,
+                        menu_checkpoint::transfer::player::PlayerStorage(
+                            &server.player_data_storage,
+                        ),
+                    )?;
+                    if let Some(edit) = edit {
+                        transfer.edits.push(edit);
+                    }
+                    complete_archive(commit_with_publications(
+                        &path,
+                        &transfer,
+                        world,
+                        &server,
+                        &mut storage,
+                    ))?;
+                    publish();
+                    Some(())
+                })
+            };
+            let ((), change) = if cell.placement {
+                pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placement(
                     world,
-                    &server,
-                    &mut storage,
-                ))?;
-                publish();
-                Some(())
-            })
-        };
-        let ((), change) = if cell.placement {
-            pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placement(
+                    gate,
+                    cell.position,
+                    cell.state,
+                    settle,
+                )
+            } else {
+                settle()
+            }?;
+            change
+        } else if let Some(source) = &source {
+            let gate = gate.as_ref()?;
+            let (pos, record, after) = entity_record?;
+            let dimension = menu_checkpoint::dimension_key(world)?;
+            let after = match after.as_ref() {
+                Some(record) => Some(entity::encode(&dimension, source.id, record)?),
+                None => None,
+            };
+            transfer.edits.push(TransferEdit {
+                target: Target::Entity(source.id),
+                before: Some(entity::encode(&dimension, source.id, &record)?),
+                after,
+            });
+            let mut storage = LiveEntityStorage {
+                server: &server,
                 world,
                 gate,
-                cell.position,
-                cell.state,
-                settle,
-            )
+                pos,
+                id: source.id,
+                dimension,
+            };
+            complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
+            publish();
+            None
         } else {
-            settle()
-        }?;
-        change
-    } else if let Some(source) = &source {
-        let gate = gate.as_ref()?;
-        let (pos, record, after) = entity_record?;
-        let dimension = menu_checkpoint::dimension_key(world)?;
-        let after = match after.as_ref() {
-            Some(record) => Some(entity::encode(&dimension, source.id, record)?),
-            None => None,
+            complete_archive(commit_with_publications(
+                &path,
+                &transfer,
+                world,
+                &server,
+                &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
+            ))?;
+            publish();
+            None
         };
-        transfer.edits.push(TransferEdit {
-            target: Target::Entity(source.id),
-            before: Some(entity::encode(&dimension, source.id, &record)?),
-            after,
-        });
-        let mut storage = LiveEntityStorage {
-            server: &server,
-            world,
-            gate,
-            pos,
-            id: source.id,
-            dimension,
-        };
-        complete_archive(saved_data::commit_transfer(&path, &transfer, &mut storage))?;
-        publish();
-        None
-    } else {
-        complete_archive(commit_with_publications(
-            &path,
-            &transfer,
-            world,
-            &server,
-            &mut menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage),
-        ))?;
-        publish();
-        None
-    };
         Some(change)
     };
     let change = if let Some((balance, delta)) = experience {

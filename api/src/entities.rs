@@ -489,8 +489,6 @@ pub enum EntitiesExtension {
     CrouchingPose,
     /// Draw from an entity's current world gameplay stream.
     WorldRandom,
-    CombatRandom,
-    DominantArm,
     EquineControl,
     ArrowHitFeedback,
     SimulatedPlayer,

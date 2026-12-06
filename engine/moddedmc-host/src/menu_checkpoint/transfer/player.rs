@@ -245,11 +245,7 @@ fn write_meal(id: uuid::Uuid, nbt: &mut NbtCompound, encoded: &[u8]) -> Option<(
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
 
 impl PlayerStorage<'_> {
-    fn apply_consumption(
-        &self,
-        id: &uuid::Uuid,
-        edit: &Edit,
-    ) -> Result<(), ReplayError> {
+    fn apply_consumption(&self, id: &uuid::Uuid, edit: &Edit) -> Result<(), ReplayError> {
         let mut nbt = self
             .0
             .load_persisted_data(id)
@@ -308,7 +304,9 @@ impl PlayerStorage<'_> {
 
 impl Storage for PlayerStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) = target {
+        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) =
+            target
+        {
             return self
                 .0
                 .load_persisted_data(id)
@@ -362,7 +360,9 @@ impl Storage for PlayerStorage<'_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) = &edit.target {
+        if let Target::PlayerLiving(id) | Target::PlayerConsumption(id) | Target::PlayerVitals(id) =
+            &edit.target
+        {
             return self.apply_consumption(id, edit);
         }
         if let Target::PlayerFood(id) | Target::PlayerMeal(id) = &edit.target {
