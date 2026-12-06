@@ -222,6 +222,7 @@ pub struct Staging<'a> {
     disabled_structure_sets: Vec<String>,
     disabled_pack_items: Vec<String>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
+    worldgen_pools: Vec<pumpkin_world::generation::structure::structures::jigsaw::PoolAddition>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -707,6 +708,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         disabled_structure_sets,
         disabled_pack_items,
         worldgen_features,
+        worldgen_pools,
         structure_replacements,
         loot_pools,
         loot_tables,
@@ -762,6 +764,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
             worldgen_features: Vec::new(),
+            worldgen_pools: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -815,6 +818,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.disabled_structure_sets,
             staging.disabled_pack_items,
             staging.worldgen_features,
+            staging.worldgen_pools,
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
@@ -895,7 +899,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
     resources::commit_pack_item_filter(module.id, disabled_pack_items);
-    worldgen_features::commit(worldgen_features);
+    worldgen_features::commit(worldgen_features, worldgen_pools);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
