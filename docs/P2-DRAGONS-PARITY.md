@@ -1277,7 +1277,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    starting its assessment while a stone wall blocked sight of the player.
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
-   exact rescue activation and acceleration. Projectile sensing falls back to the native entity age
+   rescue activation edge cases. Rescue now submits its predicted intercept to the shared
+   braking flight controller and keeps the dragon's momentum on a successful catch.
+   Projectile sensing falls back to the native entity age
    and previous position if the combined snapshot is unavailable. Raevyx recognizes a mounted player
    as its combat source even while pursuing the mount. The [perception scenario](../tests/scenarios/p2-senses.txt)
    passed owner-attack acquisition, loss and reacquisition across a wall and invisibility, and
