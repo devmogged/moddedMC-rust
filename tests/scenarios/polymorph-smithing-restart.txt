@@ -17,6 +17,7 @@ cmd setblock 1025 100 1025 minecraft:smithing_table
 cmd item replace entity alice hotbar.0 with minecraft:paper
 cmd item replace entity alice hotbar.1 with minecraft:iron_sword
 cmd item replace entity alice hotbar.2 with minecraft:stick
+wait 1
 bot use 1025 100 1025 north
 wait 1
 bot inventory-click 31 left
@@ -40,6 +41,7 @@ cmd clear alice
 cmd item replace entity alice hotbar.0 with minecraft:paper
 cmd item replace entity alice hotbar.1 with minecraft:iron_sword
 cmd item replace entity alice hotbar.2 with minecraft:stick
+wait 1
 bot use 1025 100 1025 north
 wait 1
 bot inventory-click 31 left

@@ -17,6 +17,7 @@ cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
 cmd fill 1020 100 1020 1031 105 1030 minecraft:air
 cmd setblock 1025 100 1025 minecraft:crafting_table
 cmd item replace entity alice hotbar.0 with minecraft:honey_bottle 2
+wait 1
 bot use 1025 100 1025 north
 wait 1
 bot inventory-click 37 left

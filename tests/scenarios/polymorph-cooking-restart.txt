@@ -16,6 +16,7 @@ cmd fill 1020 100 1020 1031 105 1030 minecraft:air
 cmd setblock 1024 100 1025 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:1}]}
 cmd setblock 1025 100 1025 minecraft:blast_furnace{Items:[{Slot:0b,id:"minecraft:raw_iron",count:1}]}
 cmd setblock 1026 100 1025 minecraft:smoker{Items:[{Slot:0b,id:"minecraft:beef",count:1}]}
+wait 1
 bot use 1024 100 1025 north
 wait 1
 bot cmd polymorph recipes

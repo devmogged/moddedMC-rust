@@ -15,13 +15,17 @@ cmd fill 1020 99 1020 1031 99 1030 minecraft:stone
 cmd fill 1020 100 1020 1031 105 1030 minecraft:air
 cmd setblock 1025 100 1025 minecraft:crafting_table
 cmd item replace entity alice hotbar.0 with minecraft:stone 2
-bot use 1025 100 1025 north
+wait 1
+bot use 1025 100 1025
 wait 1
 bot inventory-click 37 left
+wait 0.5
 bot inventory-click 1 left
 wait 1
+bot expect slot 0 minecraft:stone_button 1
 bot cmd polymorph recipes
 wait 1
+await 5 \[bot\] dialog: .*polymorph_test:02_emerald
 bot click-label minecraft:emerald (polymorph_test:02_emerald)
 wait 1
 bot expect slot 0 minecraft:emerald 1
@@ -29,7 +33,9 @@ bot click-replay
 wait 0.5
 bot expect slot 0 minecraft:emerald 1
 bot inventory-click 0 shift-left
+wait 0.5
 wait 1
+bot inventory-click 0 shift-left
 bot expect slot 1 minecraft:air 0
 bot inventory-close
 await-cmd 5 Found 2 matching items && clear alice minecraft:emerald 0
