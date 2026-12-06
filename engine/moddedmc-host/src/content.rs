@@ -5413,7 +5413,6 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
-            experience: None,
             fire: block.fire,
             experience: block.mining_experience.take(),
             states,
