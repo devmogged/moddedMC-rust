@@ -2453,6 +2453,11 @@ Use namespaced action ids, translation keys and Minecraft key names such as
 `key.keyboard.r`, `key.keyboard.unknown` (unbound), or `ctrl+key.keyboard.4`.
 The companion creates rebindable controls grouped by action namespace and stores
 the chosen keys locally. Stock clients do not receive or send action packets.
+An untargeted pressed-only action can use `moddedmc:shift_scroll/<item_model>/<+|->`.
+The companion sends the matching action and consumes vertical scroll when the
+player holds the item model in the main hand and sneaks outside a screen.
+The server callback must verify the held item's identity and the player's sneak state.
+
 An action namespace can ship `assets/<namespace>/lang/en_us.json` with its
 translation keys and category label `key.category.moddedmc.actions.<namespace>`.
 A pressed-only, untargeted action can use
