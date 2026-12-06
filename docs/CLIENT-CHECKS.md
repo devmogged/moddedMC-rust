@@ -1774,3 +1774,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   `0142AE7C6B421D1BE6B706C3CA2EC8AF310C3EBC0141108464A822918236D97A`
   and report `4761FB2698F0B4DCBAFD1176431B7A7D62BD33536DFB37151A58CCA07827D713`.
   The report is under `cache/sol-quark-back-key-client-01` in the Sol Quark worktree.
+
+## Create Additions servo wrench orientation
+
+- **[review]** In Survival, use a wrench on each of the six servo face orientations. Confirm the facing advances according to the clicked face and the roll value cycles through four positions; restart and confirm each saved orientation remains. [Scenario](../tests/client/createaddition-servo-wrench.txt)

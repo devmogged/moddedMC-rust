@@ -1,0 +1,721 @@
+# Actual survival input and sparse-grid restart for all four released mechanical recipes.
+seed 12345
+area -8 96 -8 28 112 28
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -5 26 99 26 minecraft:smooth_stone
+cmd fill -6 100 -5 26 106 26 minecraft:air
+# Aim near the lower edge of each crafter, which can use a thin tripwire carrier.
+cmd fill -2 101 0 12 101 0 minecraft:smooth_stone
+cmd fill -2 101 10 12 101 10 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+# alternator
+client camera {"pos":[0.5,102,0.5],"yaw":0,"pitch":-10}
+client wait_chunks
+cmd setblock 0 100 2 minecraft:barrel
+cmd setblock 0 105 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock -1 104 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 0 104 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 1 104 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock -2 103 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock -1 103 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 0 103 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 1 103 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 2 103 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock -1 102 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 0 102 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 1 102 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 0 101 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock -3 103 2 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock -3 103 3 create:creative_motor[facing=north]
+tick 20
+cmd kinetics -3 103 3 0
+expect ^create:creative_motor.*Speed=0\b
+tick 20
+cmd item replace entity TestClient hotbar.0 with create:andesite_alloy
+client camera {"pos":[0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,105.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,105,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 105 2 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd clear TestClient create:andesite_alloy 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:iron_sheet
+client camera {"pos":[-0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-0.5,104.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,104,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block -1 104 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd clear TestClient create:iron_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,104.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 104 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:iron_sheet
+client camera {"pos":[1.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,104.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,104,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 1 104 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd clear TestClient create:iron_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:iron_sheet
+client camera {"pos":[-1.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-1.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block -2 103 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd clear TestClient create:iron_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[-0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-0.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block -1 103 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:iron_rod
+client camera {"pos":[0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 103 2 Crafter.Slot.id
+expect block data: "createaddition:iron_rod"$
+cmd clear TestClient createaddition:iron_rod 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[1.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 1 103 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:iron_sheet
+client camera {"pos":[2.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[2.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 2 103 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd clear TestClient create:iron_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:iron_sheet
+client camera {"pos":[-0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-0.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block -1 102 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd clear TestClient create:iron_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 102 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:iron_sheet
+client camera {"pos":[1.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 1 102 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd clear TestClient create:iron_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:andesite_alloy
+client camera {"pos":[0.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,101.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,101,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 101 2 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd clear TestClient create:andesite_alloy 0
+expect No items were found
+# electric_motor
+client camera {"pos":[10.5,102,0.5],"yaw":0,"pitch":-10}
+client wait_chunks
+cmd setblock 10 100 2 minecraft:barrel
+cmd setblock 10 104 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 9 103 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 10 103 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 11 103 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 8 102 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 9 102 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 10 102 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 11 102 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 12 102 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 9 101 2 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 10 101 2 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 11 101 2 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 7 102 2 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 7 102 3 create:creative_motor[facing=north]
+tick 20
+cmd kinetics 7 102 3 0
+expect ^create:creative_motor.*Speed=0\b
+tick 20
+cmd item replace entity TestClient hotbar.0 with create:andesite_alloy
+client camera {"pos":[10.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,104.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,104,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 104 2 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd clear TestClient create:andesite_alloy 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[9.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[9.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 9 103 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[10.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 103 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[11.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,103.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,103,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 11 103 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[8.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[8.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 8 102 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[9.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[9.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 9 102 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:iron_rod
+client camera {"pos":[10.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 102 2 Crafter.Slot.id
+expect block data: "createaddition:iron_rod"$
+cmd clear TestClient createaddition:iron_rod 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[11.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 11 102 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[12.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[12.5,102.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,102,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 12 102 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[9.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[9.5,101.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,101,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 9 101 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:capacitor
+client camera {"pos":[10.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,101.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,101,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 101 2 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd clear TestClient createaddition:capacitor 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[11.5,102,0.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,101.11,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,101,2]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 11 101 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+# electric_pump
+client camera {"pos":[0.5,102,10.5],"yaw":0,"pitch":-10}
+client wait_chunks
+cmd setblock 0 100 12 minecraft:barrel
+cmd setblock 0 104 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock -1 103 12 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 0 103 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 1 103 12 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 0 102 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 0 101 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock -2 103 12 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock -2 103 13 create:creative_motor[facing=north]
+tick 20
+cmd kinetics -2 103 13 0
+expect ^create:creative_motor.*Speed=0\b
+tick 20
+cmd item replace entity TestClient hotbar.0 with minecraft:dried_kelp
+client camera {"pos":[0.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,104.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 104 12 Crafter.Slot.id
+expect block data: "minecraft:dried_kelp"$
+cmd clear TestClient minecraft:dried_kelp 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[-0.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[-0.5,103.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,103,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block -1 103 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:mechanical_pump
+client camera {"pos":[0.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,103.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,103,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 103 12 Crafter.Slot.id
+expect block data: "create:mechanical_pump"$
+cmd clear TestClient create:mechanical_pump 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[1.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,103.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,103,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 1 103 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with minecraft:dried_kelp
+client camera {"pos":[0.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,102.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,102,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 102 12 Crafter.Slot.id
+expect block data: "minecraft:dried_kelp"$
+cmd clear TestClient minecraft:dried_kelp 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:capacitor
+client camera {"pos":[0.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,101.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,101,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 0 101 12 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd clear TestClient createaddition:capacitor 0
+expect No items were found
+# tesla_coil
+client camera {"pos":[10.5,102,10.5],"yaw":0,"pitch":-10}
+client wait_chunks
+cmd setblock 10 100 12 minecraft:barrel
+cmd setblock 9 104 12 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 10 104 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 11 104 12 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 10 103 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 9 102 12 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 10 102 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 11 102 12 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 9 101 12 create:mechanical_crafter[facing=north,pointing=left]
+cmd setblock 10 101 12 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 11 101 12 create:mechanical_crafter[facing=north,pointing=right]
+cmd setblock 8 104 12 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 8 104 13 create:creative_motor[facing=north]
+tick 20
+cmd kinetics 8 104 13 0
+expect ^create:creative_motor.*Speed=0\b
+tick 20
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[9.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[9.5,104.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,104,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 9 104 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[10.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,104.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,104,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 104 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
+client camera {"pos":[11.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,104.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,104,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 11 104 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd clear TestClient createaddition:copper_spool 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:andesite_alloy
+client camera {"pos":[10.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,103.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,103,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 103 12 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd clear TestClient create:andesite_alloy 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:capacitor
+client camera {"pos":[9.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[9.5,102.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,102,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 9 102 12 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd clear TestClient createaddition:capacitor 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_casing
+client camera {"pos":[10.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,102.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,102,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 102 12 Crafter.Slot.id
+expect block data: "create:brass_casing"$
+cmd clear TestClient create:brass_casing 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with createaddition:capacitor
+client camera {"pos":[11.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,102.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,102,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 11 102 12 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd clear TestClient createaddition:capacitor 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[9.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[9.5,101.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,101,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 9 101 12 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:electron_tube
+client camera {"pos":[10.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[10.5,101.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,101,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 10 101 12 Crafter.Slot.id
+expect block data: "create:electron_tube"$
+cmd clear TestClient create:electron_tube 0
+expect No items were found
+cmd item replace entity TestClient hotbar.0 with create:brass_sheet
+client camera {"pos":[11.5,102,10.5],"yaw":0,"pitch":0}
+client look_at {"pos":[11.5,101.11,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,101,12]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 8 use {"ticks":1}
+cmd data get block 11 101 12 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd clear TestClient create:brass_sheet 0
+expect No items were found
+cmd fill -2 101 0 12 101 0 minecraft:air
+cmd fill -2 101 10 12 101 10 minecraft:air
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+# alternator: verify every ingredient survived, then power grid
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
+client wait_chunks
+# Tick the restored block entities before changing motor speeds.
+tick 20
+cmd data get block 0 105 2 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd data get block -1 104 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd data get block 0 104 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 1 104 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd data get block -2 103 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd data get block -1 103 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 0 103 2 Crafter.Slot.id
+expect block data: "createaddition:iron_rod"$
+cmd data get block 1 103 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 2 103 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd data get block -1 102 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd data get block 0 102 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 1 102 2 Crafter.Slot.id
+expect block data: "create:iron_sheet"$
+cmd data get block 0 101 2 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+client screenshot {"name":"alternator-grid-restarted","hide_hud":true}
+cmd kinetics -3 103 3 128
+expect ^create:creative_motor.*Speed=-128\b
+tick 20
+client screenshot {"name":"alternator-merging","hide_hud":true}
+tick 600
+cmd data get block 0 100 2 Items[0].id
+expect block data: "createaddition:alternator"$
+cmd data get block 0 100 2 Items[0].count
+expect block data: 1$
+# electric_motor: verify every ingredient survived, then power grid
+client camera {"pos":[10.5,100,-3.5],"yaw":0,"pitch":-18}
+client wait_chunks
+cmd data get block 10 104 2 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd data get block 9 103 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd data get block 10 103 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 11 103 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd data get block 8 102 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd data get block 9 102 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 10 102 2 Crafter.Slot.id
+expect block data: "createaddition:iron_rod"$
+cmd data get block 11 102 2 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 12 102 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd data get block 9 101 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd data get block 10 101 2 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd data get block 11 101 2 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+client screenshot {"name":"electric_motor-grid-restarted","hide_hud":true}
+cmd kinetics 7 102 3 128
+expect ^create:creative_motor.*Speed=-128\b
+tick 20
+client screenshot {"name":"electric_motor-merging","hide_hud":true}
+tick 600
+cmd data get block 10 100 2 Items[0].id
+expect block data: "createaddition:electric_motor"$
+cmd data get block 10 100 2 Items[0].count
+expect block data: 1$
+# electric_pump: verify every ingredient survived, then power grid
+client camera {"pos":[0.5,100,7.5],"yaw":0,"pitch":-18}
+client wait_chunks
+cmd data get block 0 104 12 Crafter.Slot.id
+expect block data: "minecraft:dried_kelp"$
+cmd data get block -1 103 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 0 103 12 Crafter.Slot.id
+expect block data: "create:mechanical_pump"$
+cmd data get block 1 103 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 0 102 12 Crafter.Slot.id
+expect block data: "minecraft:dried_kelp"$
+cmd data get block 0 101 12 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+client screenshot {"name":"electric_pump-grid-restarted","hide_hud":true}
+cmd kinetics -2 103 13 128
+expect ^create:creative_motor.*Speed=-128\b
+tick 20
+client screenshot {"name":"electric_pump-merging","hide_hud":true}
+tick 600
+cmd data get block 0 100 12 Items[0].id
+expect block data: "createaddition:electric_pump"$
+cmd data get block 0 100 12 Items[0].count
+expect block data: 1$
+# tesla_coil: verify every ingredient survived, then power grid
+client camera {"pos":[10.5,100,7.5],"yaw":0,"pitch":-18}
+client wait_chunks
+cmd data get block 9 104 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 10 104 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 11 104 12 Crafter.Slot.id
+expect block data: "createaddition:copper_spool"$
+cmd data get block 10 103 12 Crafter.Slot.id
+expect block data: "create:andesite_alloy"$
+cmd data get block 9 102 12 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd data get block 10 102 12 Crafter.Slot.id
+expect block data: "create:brass_casing"$
+cmd data get block 11 102 12 Crafter.Slot.id
+expect block data: "createaddition:capacitor"$
+cmd data get block 9 101 12 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+cmd data get block 10 101 12 Crafter.Slot.id
+expect block data: "create:electron_tube"$
+cmd data get block 11 101 12 Crafter.Slot.id
+expect block data: "create:brass_sheet"$
+client screenshot {"name":"tesla_coil-grid-restarted","hide_hud":true}
+cmd kinetics 8 104 13 128
+expect ^create:creative_motor.*Speed=-128\b
+tick 20
+client screenshot {"name":"tesla_coil-merging","hide_hud":true}
+tick 600
+cmd data get block 10 100 12 Items[0].id
+expect block data: "createaddition:tesla_coil"$
+cmd data get block 10 100 12 Items[0].count
+expect block data: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+cmd weather clear
+client camera {"pos":[0.5,100,-0.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd data get block 0 100 2 Items[0].id
+expect block data: "createaddition:alternator"$
+cmd data get block 0 100 2 Items[0].count
+expect block data: 1$
+client look_at {"pos":[0.5,100.5,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,2]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Alternator"}
+client screenshot {"name":"alternator-output","hide_hud":false}
+client close_screen
+client camera {"pos":[10.5,100,-0.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd data get block 10 100 2 Items[0].id
+expect block data: "createaddition:electric_motor"$
+cmd data get block 10 100 2 Items[0].count
+expect block data: 1$
+client look_at {"pos":[10.5,100.5,2.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,100,2]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Electric Motor"}
+client screenshot {"name":"electric_motor-output","hide_hud":false}
+client close_screen
+client camera {"pos":[0.5,100,9.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd data get block 0 100 12 Items[0].id
+expect block data: "createaddition:electric_pump"$
+cmd data get block 0 100 12 Items[0].count
+expect block data: 1$
+client look_at {"pos":[0.5,100.5,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,12]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Electric Pump"}
+client screenshot {"name":"electric_pump-output","hide_hud":false}
+client close_screen
+client camera {"pos":[10.5,100,9.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd data get block 10 100 12 Items[0].id
+expect block data: "createaddition:tesla_coil"$
+cmd data get block 10 100 12 Items[0].count
+expect block data: 1$
+client look_at {"pos":[10.5,100.5,12.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,100,12]}
+client-step 8 use {"ticks":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Tesla Coil"}
+client screenshot {"name":"tesla_coil-output","hide_hud":false}
+client close_screen
+client assert_no_render_errors
+stop
