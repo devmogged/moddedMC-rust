@@ -241,6 +241,7 @@ impl Mod for SaintsDragons {
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::CombatHistory)?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
+        mobs.require_extension(MobsExtension::SpawnContext)?;
         mobs.require_extension(MobsExtension::SpawnPoolWeight)?;
         mobs.require_extension(MobsExtension::Trading)?;
         mobs.require_extension(MobsExtension::MerchantClose)?;

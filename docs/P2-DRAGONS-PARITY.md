@@ -587,8 +587,10 @@ supplier are neutralized to zero. Density checks use uncapped box queries; the
 custom spawners use dimension build bounds and test individual block collision
 boxes. Ground pool entries use the custom mob?s default terrain placement.
 Nulljaw uses native monster darkness and difficulty; Moop still gets the
-surface-water predicate through its cod carrier. Attribute presence and full
-entity and border collision checks for the bespoke event spawners need review.
+surface-water predicate through its cod carrier. The custom spawners use the
+registered body for native entity and border clearance, then spawn the first
+pack member with `NATURAL` and the others with `EVENT`. Attribute presence and
+post-initialization spawn clearance need review.
 Raevyx wild spawns now reject summoned-only thunder using the saved natural-thunder countdown. The following scenario covers representative
 adult attributes and the hatch advancement.
 [Spawn and attribute scenario](../tests/scenarios/p2c-spawns.txt)
