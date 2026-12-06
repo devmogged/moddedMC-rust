@@ -1,0 +1,6 @@
+{
+  "required": false,
+  "package": "dev.moddedmc.companion.mixin",
+  "client": ["EmiRecipeTransferMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

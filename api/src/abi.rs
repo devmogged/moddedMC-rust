@@ -4912,6 +4912,8 @@ pub struct CraftingV1 {
         unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
     /// Ephemeral token for the player's active menu and recipe catalog revision. Zero if unavailable.
     pub menu_context: unsafe extern "C" fn(PlayerRef) -> u64,
+    /// Pin an exact live recipe ID in the specified open 2x2 or 3x3 menu.
+    pub select_recipe_id: unsafe extern "C" fn(PlayerRef, u8, Str) -> bool,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
