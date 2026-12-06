@@ -259,7 +259,12 @@ fn entry(player: &Player<'_>, name: &str, target: Option<Entity<'_>>) {
 }
 
 pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
-    if let Some(player) = click.player.and_then(Entity::as_player) {
+    if let Some(entity) = click.player
+        && let Some(player) = entity.as_player()
+    {
+        if let Ok(mobs) = mobs::require() {
+            mobs.award_stat(entity, "minecraft:used", DICTIONARY, 1);
+        }
         index(&player, 0);
         UseResult::Consume
     } else {
@@ -278,13 +283,13 @@ fn use_living(click: &mut UseMob<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let (Some(player), Some(target), Ok(mobs)) = (
-        click.player.and_then(Entity::as_player),
-        click.mob,
-        mobs::require(),
-    ) else {
+    let (Some(entity), Some(target), Ok(mobs)) = (click.player, click.mob, mobs::require()) else {
         return UseResult::Consume;
     };
+    let Some(player) = entity.as_player() else {
+        return UseResult::Consume;
+    };
+    mobs.award_stat(entity, "minecraft:used", DICTIONARY, 1);
     if let Some(name) = mobs
         .kind(target)
         .and_then(|id| id.strip_prefix("alexsmobs:"))

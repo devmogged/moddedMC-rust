@@ -869,6 +869,14 @@ fn use_toad_or_hawk(
         if !click.creative {
             click.stack.shrink(1);
         }
+        if success {
+            let advancement = if kind == TOAD {
+                "alexsmobs:alexsmobs/tame_warped_toad"
+            } else {
+                "alexsmobs:alexsmobs/tame_tarantula_hawk"
+            };
+            mobs.award_advancement(player, advancement, "tame");
+        }
         mobs.tame_effect(click.world, mob, success);
         if kind == HAWK {
             hawk_feed_feedback(click.world, mob);

@@ -2,6 +2,7 @@
 mods target\mods\alexs-mobs.mmc
 start
 botstart tester
+cmd gamerule minecraft:spawn_mobs false
 wait 3
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1023.5
@@ -42,6 +43,14 @@ wait 3
 await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
 bot use-item main
 await 10 \[bot\] sound: alexsmobs:maraca
+# Vanilla sensors ignore item_interact_start. Block placement is the positive control.
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=inactive]
+cmd item replace entity tester hotbar.1 with minecraft:oak_planks
+await-cmd 5 following entity data: "minecraft:oak_planks" && data get entity tester Inventory[{Slot:1b}].id
+bot hotbar 1
+wait 0.5
+bot use 1024 104 1023 up
 await-cmd 5 ^Test passed && execute if block 1026 105 1023 minecraft:sculk_sensor[sculk_sensor_phase=active]
 await-cmd 10 Found 1 matching item && clear tester alexsmobs:maraca 0
 reject (?i)panic|panicked|\[bot\] error

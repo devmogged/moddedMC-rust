@@ -82,6 +82,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let mut s = Held::load(mob);
+    let previous_owner = s.owner;
     tick_fur(
         world,
         mob,
@@ -224,7 +225,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if s.timer > 0 { "honeyed" } else { "" },
         );
     }
-    s.save(mob);
+    if s.save(mob)
+        && previous_owner.is_none()
+        && let Some(owner) = s.owner
+    {
+        super::advancements::award_owner(world, owner, "alexsmobs:alexsmobs/tame_grizzly_bear");
+    }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let s = Held::load(mob);

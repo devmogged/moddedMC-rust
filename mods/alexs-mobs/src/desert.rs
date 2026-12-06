@@ -943,12 +943,6 @@ pub(super) fn mob_sound(world: World<'_>, mob: Entity<'_>, sound: &str, volume: 
 }
 
 // Gazelle still dispatches the release hurt sound from the accepted-damage hook.
-pub fn hurt_sound(world: World<'_>, mob: Entity<'_>, kind: &str) {
-    if kind == super::GAZELLE {
-        mob_sound(world, mob, "alexsmobs:gazelle_hurt", 1.);
-    }
-}
-
 // EntityRattlesnake.tick: first active tick, then every 51 rattling ticks.
 fn rattle_due(counter: &mut u8) -> bool {
     let due = *counter == 0;

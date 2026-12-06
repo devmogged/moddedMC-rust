@@ -9,6 +9,7 @@ use moddedmc_api::{
 
 pub const KIND: &str = "alexsmobs:bald_eagle";
 const TAMED: &str = "alexsmobs:tame_bald_eagle";
+const CHALLENGE: &str = "alexsmobs:bald_eagle_challenge";
 const BIOMES: &str = "minecraft:grove|minecraft:windswept_forest|terralith:blooming_plateau|terralith:blooming_valley|terralith:bryce_canyon|terralith:skylands_autumn|terralith:skylands_spring|terralith:skylands_winter|terralith:lavender_forest|terralith:lavender_valley|terralith:moonlight_valley|terralith:moonlight_grove|terralith:sakura_grove|terralith:sakura_valley|terralith:haze_mountain|terralith:temperate_highlands|terralith:alpine_grove|biomesoplenty:jade_cliffs";
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -629,12 +630,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
-        mobs::require(),
-        entities::require(),
-        mob_ai::require(),
-        mob.view(),
-    ) else {
+    let (Ok(m), Ok(es), Some(v)) = (mobs::require(), entities::require(), mob.view()) else {
         return;
     };
     if mob.age() == Some(1) {
@@ -675,7 +671,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         && let Some((id, at, width, _, _, _)) = target(world, mob, &s)
         && items::distance(v.position, at) < width + 2.
     {
-        ai.attack(world, mob, id, 2.);
+        attack(world, mob, &s, id, 2.);
     }
     let passengers = m.passengers(mob);
     let diving =
@@ -703,7 +699,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 };
                 m.set_seat_offset(mob, 0, [0., -0.3 + extra + height * 0.3, 0.3]);
                 if s.passenger_ticks == 0 {
-                    ai.attack(world, mob, id, 1.);
+                    attack(world, mob, &s, id, 1.);
                 }
             });
         }
@@ -714,6 +710,39 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     m.set_no_gravity(mob, s.flying);
     s.save(mob);
 }
+fn attack(world: World<'_>, eagle: Entity<'_>, state: &State, target: i32, damage: f32) {
+    let Ok(ai) = mob_ai::require() else {
+        return;
+    };
+    if !ai.attack(world, eagle, target, damage) || !state.launched || !state.hood {
+        return;
+    }
+    let (Some(owner), Some(eagle), Ok(mobs), Ok(entities)) = (
+        state.owner,
+        eagle.view(),
+        mobs::require(),
+        entities::require(),
+    ) else {
+        return;
+    };
+    if entities.with_entity(world, target, |victim| {
+        mobs.health(victim).is_some_and(|(health, _)| health == 0.)
+    }) != Some(true)
+    {
+        return;
+    }
+    if let Some(owner) = mobs.by_uuid(world, &owner) {
+        entities.with_entity(world, owner, |player| {
+            if player
+                .view()
+                .is_some_and(|view| items::distance(eagle.position, view.position) >= 100.)
+            {
+                mobs.fire_criterion_trigger(player, CHALLENGE, "{}");
+            }
+        });
+    }
+}
+
 pub fn owns(key: u64) -> bool {
     matches!(key, SIT | FOLLOW | TACKLE | TEMPT | WANDER)
 }
@@ -879,7 +908,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             s.passenger_ticks = 0;
                         }
                     } else {
-                        ai.attack(world, mob, id, 5.);
+                        attack(world, mob, &s, id, 5.);
                         s.fly(m, mob, false);
                         s.circle = 60 + random(60) as u16;
                     }
@@ -1022,6 +1051,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
     m.register_criterion_trigger(reg, TAMED)?;
+    m.register_criterion_trigger(reg, CHALLENGE)?;
     m.add_mob(
         reg,
         &Mob {

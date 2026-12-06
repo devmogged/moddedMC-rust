@@ -43,7 +43,8 @@ cmd attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
 await 15 Speed for entity Sheep is 0\.25(?:0+)?$
 cmd damage @e[tag=gazelle_hit,limit=1] 1 minecraft:mob_attack by tester
 await 15 Applied 1 damage to Sheep
-expect \[bot\] sound: alexsmobs:gazelle_hurt
+await 10 \[bot\] sound: alexsmobs:gazelle_hurt
+reject \[bot\] sound: entity\.sheep\.hurt
 # The f32 speed is printed as a widened double by /attribute.
 await-cmd 10 Speed for entity Sheep is 0\.(?:4750*|47499999\d*)$ && attribute @e[tag=gazelle_herd,limit=1] minecraft:movement_speed base get
 # Inherited attacker is recorded without a running deadline (first 8 bytes).

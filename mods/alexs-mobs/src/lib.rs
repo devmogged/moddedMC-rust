@@ -1,4 +1,5 @@
 //! Alex's Mobs 1.22.9: savanna and desert species.
+mod advancements;
 mod alligator_snapping_turtle;
 mod anteater;
 mod anthill;
@@ -332,7 +333,6 @@ fn hurt(
     let Some(kind) = mobs.kind(mob) else {
         return;
     };
-    desert::hurt_sound(world, mob, kind);
     pack2::hurt_sound(world, mob, kind);
     if kind == pack2::CROCODILE {
         crocodile::wake(mob);
@@ -1210,6 +1210,7 @@ impl Mod for AlexsMobs {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs.require_extension(MobsExtension::Taming)?;
+        mobs.require_extension(MobsExtension::Advancements)?;
         mobs.require_extension(MobsExtension::PetsSeats)?;
         mobs.require_extension(MobsExtension::AgeAndBreeding)?;
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
@@ -1351,6 +1352,16 @@ impl Mod for AlexsMobs {
             false,
             "",
         )?;
+        moddedmc_api::effects::require()
+            .map_err(missing)?
+            .mob_sounds(
+                reg,
+                GAZELLE,
+                "",
+                "alexsmobs:gazelle_hurt",
+                "alexsmobs:gazelle_hurt",
+                "minecraft:entity.sheep.step",
+            )?;
         for biome in [
             "#minecraft:is_savanna",
             "terralith:arid_highlands",
