@@ -142,6 +142,12 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn use_control(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    if matches!(
+        ctx.item,
+        super::pack6f_extras::CARVER | super::pack6f_extras::SHATTERED
+    ) {
+        return super::carver::use_control(ctx, elapsed);
+    }
     if !matches!(ctx.item, BLASTER | BLOOD_SPRAYER) {
         return use_item(ctx, elapsed.min(u32::from(u16::MAX)) as u16).into();
     }

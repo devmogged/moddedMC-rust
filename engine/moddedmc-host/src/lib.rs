@@ -31,6 +31,7 @@ mod content_trapdoors;
 mod content_walls;
 mod crafting;
 mod custom_effects;
+mod dimension_destinations;
 mod effects;
 mod enchantments;
 mod energy_world;
@@ -361,6 +362,9 @@ pub fn attach(server: &Arc<Server>) {
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
         Arc::new(mobs::AdvancementCompletedHandler), EventPriority::Normal, None,
     );
+    pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_custom_payload::PlayerCustomPayloadEvent, _>(
+        Arc::new(mobs::NamedStatisticsHandler), EventPriority::Normal, None,
+    );
     pm.register_blocking::<ServerTickStartEvent, _>(
         Arc::new(TickHandler),
         EventPriority::Normal,
@@ -652,6 +656,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             // even when no further steps remain queued.
             if server.tick_rate_manager.runs_game_elements() {
                 containers::tick_chest_viewers();
+                inventory_menu::openers::tick();
                 tick_due(event.tick);
                 content::tick(server, event.tick as u64);
                 beam_wires::tick(server);

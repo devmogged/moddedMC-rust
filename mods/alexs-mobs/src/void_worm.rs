@@ -576,14 +576,9 @@ fn create_portal(
         return false;
     };
     let exit = center(pos(exit));
+    let entry_direction = std::array::from_fn(|i| entry[i] - v.position[i]);
     if world.block_solid(pos(exit)).is_none()
-        || !super::void_portal::spawn_pair(
-            world,
-            entry,
-            exit,
-            std::array::from_fn(|i| entry[i] - v.position[i]),
-            slam,
-        )
+        || !super::void_portal::spawn_pair(world, entry, exit, entry_direction, slam)
     {
         s.portal_cooldown = 50;
         return false;
@@ -1012,13 +1007,15 @@ pub(super) fn split(
     });
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    entities::require()?.require_extension(entities::EntitiesExtension::GlobalLookup)?;
-    moddedmc_api::content::require()?
-        .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
-    moddedmc_api::content::require()?
-        .require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
-    moddedmc_api::content::require()?
-        .require_extension(moddedmc_api::content::WorldExtension::ClipColliders)?;
+    let es = entities::require()?;
+    es.require_extension(entities::EntitiesExtension::GlobalLookup)?;
+    es.require_extension(entities::EntitiesExtension::Carriers)?;
+    entities::require_portal_travel()?;
+    let content = moddedmc_api::content::require()?;
+    content.require_extension(moddedmc_api::content::WorldExtension::Surface)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::ClipColliders)?;
+    moddedmc_api::tags::require()?;
     stacks::require_ground_entities()?.require_item_tick()?;
     effects::require()?.require_tracked_boss_bar()?;
     mobs::require_health()?.require_death_animation()?;

@@ -409,6 +409,7 @@ impl Mod for FarmersDelight {
         feasts::register(*content, registry)?;
         pies::register(*content, registry)?;
         pot::register(*content, registry)?;
+        pot::publish_heat(registry)?;
         skillet::register(*content, registry)?;
         soil::register(*content, registry)?;
         wild::register(*content, registry)?;

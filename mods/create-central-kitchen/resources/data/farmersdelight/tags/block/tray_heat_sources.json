@@ -1,0 +1,9 @@
+{
+  "values": [
+    "create:blaze_burner",
+    {
+      "id": "create:lit_blaze_burner",
+      "required": false
+    }
+  ]
+}

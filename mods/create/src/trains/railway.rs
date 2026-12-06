@@ -215,7 +215,8 @@ impl RailUpdates {
             position: [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5),
             rotation: [0.0, 0.0, 0.0, 1.0],
             scale: 1.0,
-            context: 0,
+            // Fixed restores wide piece geometry that was scaled for the stock loader.
+            context: 8,
             interpolation: 0,
         };
         let pieces = std::array::from_fn(|index| {

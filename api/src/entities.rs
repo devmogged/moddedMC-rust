@@ -56,33 +56,75 @@ impl DimensionTravel {
         pitch: f32,
         complete: F,
     ) -> bool {
-        unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(
-            ctx: *mut c_void,
-            result: bool,
-        ) {
-            // SAFETY: the host returns the accepted context exactly once.
-            let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
-            guard("dimension teleport completion", (), || complete(result));
-        }
-        let ctx = Box::into_raw(Box::new(complete));
-        // SAFETY: the entity and dimension are borrowed for the submission only.
-        let accepted = unsafe {
-            (self.0.teleport)(
-                entity.raw(),
-                crate::s(dimension),
-                abi::Vec3(position),
-                yaw,
-                pitch,
-                ctx.cast(),
-                done::<F>,
-            )
-        };
-        if !accepted {
-            // SAFETY: a rejected request never calls the completion.
-            drop(unsafe { Box::from_raw(ctx) });
-        }
-        accepted
+        transfer_completion(complete, |ctx, done| {
+            // SAFETY: the entity and dimension are borrowed for the submission only.
+            unsafe {
+                (self.0.teleport)(
+                    entity.raw(),
+                    crate::s(dimension),
+                    abi::Vec3(position),
+                    yaw,
+                    pitch,
+                    ctx,
+                    done,
+                )
+            }
+        })
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct PortalTravel(&'static abi::PortalTravelV1);
+
+pub fn require_portal_travel() -> Result<PortalTravel, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::PORTAL_TRAVEL, 1) }.map(PortalTravel)
+}
+
+impl PortalTravel {
+    /// Submit travel through an open portal, preserving rotation. The caller
+    /// resolves the exit and filters eligible entity types before submitting.
+    /// The host checks source contact and cooldown, deduplicates accepted
+    /// requests until completion and keeps the destination chunk loaded for travel.
+    pub fn enter<F: FnOnce(bool) + Send + 'static>(
+        self,
+        entity: Entity<'_>,
+        world: World<'_>,
+        [min, max]: [[f64; 3]; 2],
+        dimension: &str,
+        position: [f64; 3],
+        complete: F,
+    ) -> bool {
+        let portal = abi::PortalContact {
+            world: world.raw(),
+            min: abi::Vec3(min),
+            max: abi::Vec3(max),
+            dimension: crate::s(dimension),
+            position: abi::Vec3(position),
+        };
+        transfer_completion(complete, |ctx, done| {
+            // SAFETY: the descriptor, source world and entity are borrowed for submission only.
+            unsafe { (self.0.enter)(entity.raw(), &raw const portal, ctx, done) }
+        })
+    }
+}
+
+fn transfer_completion<F: FnOnce(bool) + Send + 'static>(
+    complete: F,
+    submit: impl FnOnce(*mut c_void, abi::ChunkCompletion) -> bool,
+) -> bool {
+    unsafe extern "C" fn done<F: FnOnce(bool) + Send + 'static>(ctx: *mut c_void, result: bool) {
+        // SAFETY: the host returns the accepted context exactly once.
+        let complete = unsafe { Box::from_raw(ctx.cast::<F>()) };
+        guard("dimension teleport completion", (), || complete(result));
+    }
+    let ctx = Box::into_raw(Box::new(complete));
+    let accepted = submit(ctx.cast(), done::<F>);
+    if !accepted {
+        // SAFETY: a rejected request never calls the completion.
+        drop(unsafe { Box::from_raw(ctx) });
+    }
+    accepted
 }
 
 #[derive(Clone, Copy)]
@@ -441,6 +483,7 @@ pub enum EntitiesExtension {
     Pickable,
     VerticalCollision,
     MotionTrace,
+    RidingQueries,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1088,6 +1131,10 @@ impl Entities {
             EntitiesExtension::MotionTrace => (
                 std::mem::offset_of!(abi::EntitiesV1, trace_motion),
                 "moddedmc:entities.trace_motion",
+            ),
+            EntitiesExtension::RidingQueries => (
+                std::mem::offset_of!(abi::EntitiesV1, controlling_passenger),
+                "moddedmc:entities.riding_queries",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1953,6 +2000,27 @@ impl Entity<'_> {
         unsafe { ((&raw const (*api).stop_riding).read())(self.raw) }
     }
 
+    /// A direct rider in the requested stable seat. None for a vacant seat or a
+    /// vehicle without stable seating.
+    pub fn seat_occupant(self, index: usize) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, seat_occupant))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        let id = unsafe { ((&raw const (*api).seat_occupant).read())(self.raw, index) };
+        (id >= 0).then_some(id)
+    }
+
+    /// The native vehicle's controller. Use seat_occupant for a mod-owned helm.
+    pub fn controlling_passenger(self) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, controlling_passenger))?;
+        // SAFETY: the field is size checked and the entity is borrowed.
+        let id = unsafe { ((&raw const (*api).controlling_passenger).read())(self.raw) };
+        (id >= 0).then_some(id)
+    }
+
     /// The id of the entity this one rides.
     pub fn vehicle(self) -> Option<i32> {
         let api = self
@@ -2497,9 +2565,116 @@ impl Entities {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DimensionDestinations(&'static abi::DimensionDestinationsV1);
+
+pub fn require_dimension_destinations() -> Result<DimensionDestinations, InterfaceUnavailable> {
+    // SAFETY: require the whole published table.
+    unsafe { crate::require_interface(abi::DIMENSION_DESTINATIONS, 1) }.map(DimensionDestinations)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DimensionDestination {
+    pub shared_spawn: Pos,
+    pub min_y: i32,
+    /// Exclusive build height.
+    pub max_y: i32,
+    pub border: DimensionBorder,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DimensionBorder {
+    bounds: [f64; 4],
+}
+
+impl DimensionBorder {
+    /// West, north, east and south in block coordinates. East and south are exclusive.
+    pub const fn bounds(self) -> [f64; 4] {
+        self.bounds
+    }
+
+    /// Distance to the nearest edge. Negative outside the border.
+    pub fn distance(self, x: f64, z: f64) -> f64 {
+        let [west, north, east, south] = self.bounds;
+        (x - west).min(z - north).min(east - x).min(south - z)
+    }
+
+    /// Clamp X and Z inside the border, preserving Y.
+    pub fn clamp(self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let [west, north, east, south] = self.bounds;
+        [
+            x.clamp(west, east.next_down()),
+            y,
+            z.clamp(north, south.next_down()),
+        ]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonalRespawn {
+    pub dimension: String,
+    pub position: Pos,
+}
+
+impl DimensionDestinations {
+    /// Query an exact active dimension without loading any chunk.
+    pub fn destination(self, dimension: &str) -> Option<DimensionDestination> {
+        let mut info = abi::DimensionDestinationInfo::default();
+        // SAFETY: the identifier and output are borrowed for the call.
+        if !unsafe { (self.0.destination)(crate::s(dimension), &mut info) } {
+            return None;
+        }
+        let [west, north, east, south] = info.border;
+        if !(info.border.into_iter().all(f64::is_finite) && west < east && north < south) {
+            return None;
+        }
+        Some(DimensionDestination {
+            shared_spawn: info.shared_spawn,
+            min_y: info.min_y,
+            max_y: info.max_y,
+            border: DimensionBorder {
+                bounds: info.border,
+            },
+        })
+    }
+
+    /// Read the stored bed, anchor or forced point in an active dimension.
+    /// This does not load the chunk, search for an arrival position or use an anchor charge.
+    pub fn personal_respawn(self, player: crate::Player<'_>) -> Option<PersonalRespawn> {
+        let mut position = Pos::default();
+        let mut dimension = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut dimension).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the player, output and sink are borrowed for the call.
+        if !unsafe { (self.0.personal_respawn)(player.raw, &mut position, sink) } {
+            return None;
+        }
+        Some(PersonalRespawn {
+            dimension: String::from_utf8(dimension).ok()?,
+            position,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dimension_border_distance_and_clamp_respect_offset_exclusive_edges() {
+        let border = DimensionBorder {
+            bounds: [-10.0, 40.0, 10.0, 60.0],
+        };
+        assert_eq!(border.distance(0.0, 50.0), 10.0);
+        assert_eq!(border.distance(-12.0, 55.0), -2.0);
+        assert_eq!(border.clamp([-10.0, 70.0, 40.0]), [-10.0, 70.0, 40.0]);
+        let [x, y, z] = border.clamp([10.0, 70.0, 62.0]);
+        assert!(9.999 < x && x < 10.0);
+        assert!(59.999 < z && z < 60.0);
+        assert_eq!(y, 70.0);
+    }
 
     #[test]
     fn player_activity_requires_the_appended_field_and_preserves_flags() {

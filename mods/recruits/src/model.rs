@@ -422,10 +422,23 @@ pub struct Recruit {
 
 impl Recruit {
     pub fn new(class: Class, anchor: [f64; 3]) -> Self {
+        Self::with_spawn_seed(class, anchor, anchor[0].to_bits() ^ anchor[2].to_bits())
+    }
+
+    pub(crate) fn new_in_world(
+        class: Class,
+        anchor: [f64; 3],
+        world: moddedmc_api::content::World<'_>,
+    ) -> Self {
+        match world.random_int(i32::MAX) {
+            Some(seed) => Self::with_spawn_seed(class, anchor, seed as u64),
+            None => Self::new(class, anchor),
+        }
+    }
+
+    pub(crate) fn with_spawn_seed(class: Class, anchor: [f64; 3], seed: u64) -> Self {
         let mut equipment = [None, None, None, None, None, None];
-        let seed = anchor[0].to_bits() ^ anchor[2].to_bits();
         // RecruitsServerConfig.java:99-110; AbstractRecruitEntity.java:1046-1082.
-        // Mix all coordinate bits so ordinary block-aligned spawns can vary too.
         let alternate = seed.count_ones() & 1 != 0;
         let (main_hand, off_hand) = match class {
             Class::Recruit => (
@@ -2450,8 +2463,9 @@ mod tests {
                 Some("minecraft:shield"),
             ),
         ] {
-            for (x, weapon) in [(0.0, first), (2.0, second)] {
-                let recruit = Recruit::new(class, [x, 64.0, 0.0]);
+            for (seed, weapon) in [(0, first), (1, second)] {
+                let recruit = Recruit::with_spawn_seed(class, [0., 64., 0.], seed);
+                let recruit = Recruit::decode(&recruit.encode()).unwrap();
                 assert_eq!(
                     recruit.equipment[0].as_deref().and_then(item_id).as_deref(),
                     Some(weapon)
