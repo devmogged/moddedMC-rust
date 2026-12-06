@@ -36,10 +36,6 @@ impl Inventory {
         Some(Self { entity, slots })
     }
 
-    pub(crate) fn stacks(&self) -> Option<Vec<Option<Vec<u8>>>> {
-        self.page_stacks(0..self.slots.len())
-    }
-
     pub(crate) fn page_stacks(&self, range: Range<usize>) -> Option<Vec<Option<Vec<u8>>>> {
         self.slots
             .get(range)?

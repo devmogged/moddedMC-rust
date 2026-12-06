@@ -1,0 +1,73 @@
+# Enlarged barrel stacks survive a restart and hopper transfer. An empty shulker keeps its upgrade when mined.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 98 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:shulker_box[facing=north]
+cmd setblock 1029 100 1025 sophisticatedstorage:limited_gold_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{Slot:0b}]
+cmd item replace entity alice hotbar.1 with minecraft:diamond 64
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 64 shift-left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:128}]}
+bot inventory-click 27 shift-left
+wait 0.5
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+bot inventory-close
+cmd tp alice 1027.5 100 1023.5
+await 10 \[bot\] teleported to .*1027\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:stack_upgrade_omega_tier
+bot use 1027 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_omega_tier",count:1}]}
+cmd tp alice 1029.5 100 1023.5
+await 10 \[bot\] teleported to .*1029\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1 3
+bot use 1029 100 1025 north
+wait 0.3
+bot use 1029 100 1025 north
+wait 0.3
+bot use 1029 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"},{Slot:1b,id:"sophisticatedstorage:stack_upgrade_tier_1"},{Slot:2b,id:"sophisticatedstorage:stack_upgrade_tier_1"}]}
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{Slot:0b}]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:128}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+cmd setblock 1025 99 1025 minecraft:hopper[facing=down,enabled=false]
+cmd setblock 1025 98 1025 minecraft:redstone_block
+cmd data merge block 1025 99 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:63},{Slot:1b,id:"minecraft:dirt",count:64},{Slot:2b,id:"minecraft:dirt",count:64},{Slot:3b,id:"minecraft:dirt",count:64},{Slot:4b,id:"minecraft:dirt",count:64}]}
+cmd setblock 1025 98 1025 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if data block 1025 99 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]} if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:127}]}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1027.5 100 1023.5
+await 10 \[bot\] teleported to .*1027\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with minecraft:netherite_pickaxe
+bot hotbar 0
+bot dig start 1027 100 1025 north
+wait 2
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 minecraft:air
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_omega_tier",count:1}]}}}}}]
+reject \[bot\] error:|panicked
+bot quit
+stop

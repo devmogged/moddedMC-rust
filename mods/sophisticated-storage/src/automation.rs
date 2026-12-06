@@ -50,14 +50,13 @@ pub(crate) fn register(
         extract,
     )?;
     input.register_output_candidates(registry, &output_blocks, candidates)?;
-    let chests: Vec<_> = STORAGE
+    let output_views: Vec<_> = STORAGE
         .iter()
-        .filter(|storage| storage.family == Family::Chest)
         .map(|storage| storage.id)
         .chain([controller::ID])
         .chain(storage_io::OUTPUTS)
         .collect();
-    input.register_output_view(registry, &chests, output_page, output_limit)
+    input.register_output_view(registry, &output_views, output_page, output_limit)
 }
 
 fn is_routed(state: u32) -> bool {
@@ -310,12 +309,12 @@ pub(crate) fn persist_inventory(
     commit: impl FnOnce(Inventory) -> bool,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
-    let page = Page::containing(container.slots(), slot)?;
-    let view = container.view(page.index);
+    let page = Page::containing(container.slots(), container.storage.menu_upgrades(), slot)?;
+    let view = container.view(page);
     let stacks = view.menu_stacks(page, &inventory)?;
     let access = view.access(page);
     let persist = || commit(inventory);
-    let ok = if container.storage.is_limited() {
+    let ok = if view.upgrade_slots != 0 {
         api.menus.mutate_wide(
             world,
             menu,
@@ -348,23 +347,15 @@ pub(crate) fn persist_with(
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let storage = storage(snapshot.state)?;
-    let page = Page::containing(storage.slots, slot)?;
+    let page = Page::containing(storage.slots, storage.menu_upgrades(), slot)?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
         partner: 0,
         page: page.index,
         reject_shulkers: storage.family == Family::Shulker,
-        limited_slots: if storage.is_limited() {
-            storage.slots as u8
-        } else {
-            0
-        },
-        upgrade_slots: if storage.is_limited() {
-            storage.upgrade_slots as u8
-        } else {
-            0
-        },
+        upgrade_start: page.item_count() as u8,
+        upgrade_slots: storage.menu_upgrades() as u8,
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;
@@ -372,7 +363,7 @@ pub(crate) fn persist_with(
     // Refresh the live menu under the same lock used for player clicks.
     let persist = || commit(&saved);
     let access = view.access(page);
-    let ok = if storage.is_limited() {
+    let ok = if view.upgrade_slots != 0 {
         api.menus.mutate_wide(
             world,
             menu,
