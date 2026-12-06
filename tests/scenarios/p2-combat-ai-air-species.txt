@@ -11,7 +11,7 @@ cmd tp tester 1048.5 249 1050.5
 cmd forceload add 1024 1024 1071 1071
 await-cmd 60 ^Test passed && execute if loaded 1024 223 1024 if loaded 1024 223 1040 if loaded 1024 223 1056 if loaded 1040 223 1024 if loaded 1040 223 1040 if loaded 1040 223 1056 if loaded 1056 223 1024 if loaded 1056 223 1040 if loaded 1056 223 1056
 cmd fill 1024 223 1024 1071 223 1071 minecraft:stone
-await 75 Successfully filled|No blocks were filled
+await-cmd 120 ^Test passed && execute if block 1024 223 1024 minecraft:stone if block 1024 223 1040 minecraft:stone if block 1024 223 1071 minecraft:stone if block 1040 223 1024 minecraft:stone if block 1040 223 1040 minecraft:stone if block 1040 223 1071 minecraft:stone if block 1071 223 1024 minecraft:stone if block 1071 223 1040 minecraft:stone if block 1071 223 1071 minecraft:stone
 cmd time set midnight
 
 cmd saintsdragons spawn cindervane 1048 224 1040

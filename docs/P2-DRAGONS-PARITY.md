@@ -1280,7 +1280,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The [recall scenario](../tests/scenarios/p2ae-saints-dragons-ivy.txt) recruited Ivy,
    kept the bound UUID after restart, recalled her to the Nether and back without a duplicate,
    and rejected use by another player.
-   Verify cross-dimension Codex state, consumable timing, experience and Mending.
+   The recovery scenario gave Ivy a four-XP orb and her stored Mending sword went from
+   12 damage to 4. Cooked chicken raised her health from 11 to 19. Cross-dimension Codex
+   state and other consumable timing still need verification.
    Check the inventory binding, chest insertion, attachment changes and screen art in the companion.
 6. **Ivy combat and venom** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Native ammunition and friendly-hit ordering are implemented. The
@@ -1296,8 +1298,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Poison II and Blindness to a hostile pillager.
    Wild and recruited Ivy use their respective combat food thresholds. Retreat counts the
    ten-tick cooldown after the nine-tick backstep and uses her facing if the attacker overlaps
-   her. A committed recovery can finish after its target disappears. Verify that transition
-   along with the venom rig, impact clip, carrier suppression, chatter and dodge in game.
+   her. In the recovery scenario a separate wild Ivy kept her retreat clip after her target
+   died, then healed from 7 to 15. The venom rig, impact clip, carrier suppression, chatter and
+   dodge still need live-client verification.
 7. **Species abilities** ([#196](https://github.com/devmogged/moddedMC-rust/issues/196)).
    The port has a procedural head position fallback, oriented sonic rings, concurrent Volitans animation layers,
    released burrow dust and controller locks, and UUID-based projectile observations.
@@ -1329,6 +1332,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     and either parent can finish the courtship. The integrated breeding run confirmed a waterlogged
     Volitans egg with a parent-only criterion, and a single Nulljaw juvenile with a nearby-parent
     criterion. Its distant-parent and Volitans juvenile criteria stayed locked.
+    The [natural spawn scenario](../tests/scenarios/p2aj-saints-dragons-natural-spawns.txt)
+    found a wild Cindervane in jagged peaks with released appearance data. The
+    [custom spawner scenario](../tests/scenarios/p2ak-saints-dragons-custom-spawners.txt)
+    passed for storm Raevyx, lush-cave Stegonaut and underwater Volitans.
     Crucible transfers still use the host's one-item transaction.
     The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
     the grid, charged the Crucible and recovered one iron ingot from the output hopper.
@@ -1391,6 +1398,8 @@ and that Nulljaw gave birth to a 70-health juvenile with mob loot disabled. That
 | Full roster persistence, perception, flight steering and solitary Nulljaw with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final`, `m-dragons-flight-facing-up`, `m-dragons-lone-nulljaw` |
 | Four-species aerial retaliation, wild venom, and recruited Ivy recovery and venom | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `dragons-2-air-unique-tags`, `dragons-2-integrated-species`, `dragons-2-ivy-mending-food` |
 | Volitans egg-laying and Nulljaw live birth with wrapped parent-distance and child criteria | `44b95e3a5d2446e67c6907592f67eec6d479ff2f94f96135439cbe6abb1adbc6` | `dragons-2-breeding-context` |
+| Storm Raevyx, lush-cave Stegonaut and underwater Volitans spawners | `44b95e3a5d2446e67c6907592f67eec6d479ff2f94f96135439cbe6abb1adbc6` | `dragons-2-custom-spawners` |
+| Four-species aerial combat and landing, recruited Ivy care and venom, wild Ivy retreat, and Cindervane natural spawn | `91879c2072ac49063c87aacda3ea74b1b63cb7a6eb684eab7ce25e905cbccf0c` | `dragons-2-air-floor-ready`, `dragons-2-ivy-recovery-proof`, `dragons-2-natural-spawn-neutral` |
 | Varasuchus scent assessment and Ignivorus multipart hits with the collision rig bundled | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `m-dragons-scent-confirmed`, `m-dragons-final-native-rig` |
 
 Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,

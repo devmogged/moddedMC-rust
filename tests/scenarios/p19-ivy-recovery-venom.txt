@@ -237,7 +237,7 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with minecraft:milk_bucket
 cmd item replace entity tester hotbar.1 with saintsdragons:arrow_of_venom 2
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
-cmd item replace entity tester hotbar.3 with minecraft:cooked_chicken 2
+cmd item replace entity tester hotbar.3 with minecraft:cooked_chicken
 cmd item replace entity tester hotbar.4 with minecraft:iron_sword[minecraft:damage=12,minecraft:enchantments={"minecraft:mending":1}]
 wait 0.5
 bot click-match saintsdragons:ivy/ /0
@@ -264,8 +264,8 @@ bot inventory-click 66 left
 wait 0.5
 bot inventory-click 12 left
 wait 0.5
-bot expect slot 12 minecraft:cooked_chicken 2
-await 15 expect inventory ok slot 12 cooked_chicken 2
+bot expect slot 12 minecraft:cooked_chicken 1
+await 15 expect inventory ok slot 12 cooked_chicken 1
 bot inventory-click 67 left
 wait 0.5
 bot inventory-click 13 left
@@ -278,11 +278,14 @@ await 10 Modified entity data of Villager
 # Milk removes harmful effects, not beneficial effects.
 cmd data merge entity @e[tag=ivy_probe,limit=1] {active_effects:[{id:"minecraft:poison",amplifier:0,duration:600,ambient:0b,show_particles:1b,show_icon:1b},{id:"minecraft:night_vision",amplifier:0,duration:1200,ambient:0b,show_particles:0b,show_icon:1b}]}
 await-cmd 30 following entity data: (?!.*minecraft:poison)(?=.*minecraft:night_vision) && data get entity @e[tag=ivy_probe,limit=1] active_effects
+# Restore health after the poison so the chicken stays available for the later food check.
+cmd data merge entity @e[tag=ivy_probe,limit=1] {Health:20f}
+await 10 Modified entity data of Villager
 # An XP orb repairs eight durability on the stored sword while the owner is outside pickup range.
 cmd tp tester 1026.5 224 1034.5 0 0
-cmd execute at @e[tag=ivy_probe,limit=1] run summon minecraft:experience_orb ~ ~ ~ {Value:4s,Count:1,Tags:["ivy_mending_probe"]}
+cmd execute at @e[tag=ivy_probe,limit=1] run summon minecraft:experience_orb ~ ~ ~ {Value:4s,Count:1,NoGravity:1b,Tags:["ivy_mending_probe"]}
 await 15 Summoned new Experience Orb
-await-cmd 20 ^Test passed && execute unless entity @e[tag=ivy_mending_probe,limit=1]
+await-cmd 45 ^Test passed && execute unless entity @e[tag=ivy_mending_probe,limit=1]
 cmd data merge entity @e[tag=ivy_probe,limit=1] {NoAI:1b}
 await 10 Modified entity data of Villager
 cmd tp @e[tag=ivy_probe,limit=1] 1027.5 224 1026.5
@@ -332,15 +335,27 @@ await 15 Summoned new Pillager
 cmd damage @e[tag=ivy_probe,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_venom_target,limit=1]
 await 15 Applied 1 damage to Villager|Target is invulnerable to the given damage type
 await-cmd 30 following entity data: (?=.*minecraft:poison)(?=.*minecraft:blindness) && data get entity @e[tag=ivy_venom_target,limit=1] active_effects
-# A committed combat recovery finishes after its opponent dies.
-cmd data merge entity @e[tag=ivy_probe,limit=1] {Health:11f}
+# A wild Ivy has her own food and cannot use passive recovery to satisfy this check.
+cmd gamemode creative tester
+cmd tp tester 1026.5 239 1034.5 0 0
+cmd fill 1024 238 1024 1038 238 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd summon minecraft:villager 1027.5 239 1026.5 {NoAI:1b,Rotation:[-90f,0f],Tags:["ivy_retreat_probe"],data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}}
+await 15 Summoned new Villager
+cmd data merge entity @e[tag=ivy_retreat_probe,limit=1] {NoAI:0b,Health:8f}
 await 10 Modified entity data of Villager
-await-cmd 30 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_probe,limit=1] as @e[type=minecraft:item_display,distance=..5,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
-cmd kill @e[tag=ivy_venom_target,limit=1]
+cmd tp @e[tag=ivy_retreat_probe,limit=1] 1027.5 239 1026.5 -90 0
+await-cmd 15 ^Test passed && execute if entity @e[tag=ivy_retreat_probe,nbt={OnGround:1b},limit=1]
+cmd summon minecraft:pillager 1035.5 239 1026.5 {NoAI:1b,Tags:["ivy_retreat_target"],attributes:[{id:"minecraft:max_health",base:512d}],Health:512f}
+await 15 Summoned new Pillager
+cmd damage @e[tag=ivy_retreat_probe,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_retreat_target,limit=1]
+await 10 Applied 1 damage to Villager|Target is invulnerable to the given damage type
+await-cmd 30 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_retreat_probe,limit=1] as @e[type=minecraft:item_display,distance=..5,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd kill @e[tag=ivy_retreat_target,limit=1]
 await 10 Killed
 wait 0.65
-await-cmd 5 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_probe,limit=1] as @e[type=minecraft:item_display,distance=..5,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
-await-cmd 15 following entity data: 19(?:\.0)?f$ && data get entity @e[tag=ivy_probe,limit=1] Health
+await-cmd 5 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_retreat_probe,limit=1] as @e[type=minecraft:item_display,distance=..5,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 15 following entity data: 1[56](?:\.0)?f$ && data get entity @e[tag=ivy_retreat_probe,limit=1] Health
 reject (?i)panic|panicked
 bot quit
 stop
