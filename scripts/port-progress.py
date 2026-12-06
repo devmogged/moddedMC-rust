@@ -103,6 +103,10 @@ def original(jar, ns):
             for k in json.loads(z.read(n).decode("utf-8-sig")):
                 if m := re.fullmatch(rf"(block|item|entity)\.{ns}\.([a-z0-9_/]+)", k):
                     keys.add((m[1], m[2]))
+    # Refined Storage builds color names from a shared translation at runtime.
+    if ns == "refinedstorage":
+        keys.update(("block", m[1]) for n in z.namelist()
+                    if (m := re.fullmatch(r"assets/refinedstorage/blockstates/([a-z0-9_/]+)\.json", n)))
     if not keys:
         keys = {("recipe", m[1]) for n in z.namelist() if (m := re.fullmatch(rf"data/{ns}/recipes?/(.+)\.json", n))}
     return keys - NON_REGISTRY_TRANSLATIONS.get(ns, set())

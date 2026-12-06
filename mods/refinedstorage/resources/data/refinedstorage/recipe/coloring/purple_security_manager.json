@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:security_managers",
+    "#c:dyes/purple"
+  ],
+  "result": {
+    "id": "refinedstorage:purple_security_manager",
+    "count": 1
+  }
+}

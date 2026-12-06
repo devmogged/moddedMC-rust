@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "minecraft:block/purple_concrete",
+    "side": "minecraft:block/purple_concrete",
+    "front": "minecraft:block/crafting_table_front"
+  }
+}

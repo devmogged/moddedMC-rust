@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:external_storages",
+    "#c:dyes/purple"
+  ],
+  "result": {
+    "id": "refinedstorage:purple_external_storage",
+    "count": 1
+  }
+}

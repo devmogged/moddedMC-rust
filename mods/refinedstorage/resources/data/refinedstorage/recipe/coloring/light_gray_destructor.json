@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:destructors",
+    "#c:dyes/light_gray"
+  ],
+  "result": {
+    "id": "refinedstorage:light_gray_destructor",
+    "count": 1
+  }
+}
