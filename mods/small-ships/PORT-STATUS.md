@@ -206,7 +206,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
   crafting recipes are registered. Seven ship construction recipes are quoted.
-- [ ] Finish paid recipe execution, recipe reload, loot and cross-mod items.
+- [x] Implement paid recipe execution, recipe reload, loot and cross-mod ingredients.
   Construction reads the active merged datapack's dockyard recipes, caches
   them by resource generation, and falls back per hull to release costs if
   the file is missing or invalid. Item and tag ingredients are resolved
@@ -229,7 +229,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   chosen base hull still supplies movement, cargo, seats and gun mounts.
   The datapack and native factory both passed paid construction and restart
   checks with independent geometry.
-  Dockyard block loot is already registered.
+  The dockyard has its block loot. The 26.3 datapack includes the four released
+  kit family tags, the aggregate ship tag, and the gunpowder and iron-ingot
+  recipe unlocks. Membership follows the release's nine overworld woods per
+  tagged family. Recipe book and tag visibility still need a live check.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed
   local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
