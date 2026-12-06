@@ -6888,7 +6888,7 @@ impl Mod for Backpacks {
                 reg,
                 "sophisticatedbackpacks:capture_mob",
                 "key.sophisticatedbackpacks.capture_mob",
-                "key.keyboard.c",
+                "key.keyboard.unknown",
                 player_actions::ACTION_PRESSED,
                 key_action,
             )?;
@@ -6908,7 +6908,7 @@ impl Mod for Backpacks {
             reg,
             "sophisticatedbackpacks:inventory_interaction",
             "key.sophisticatedbackpacks.inventory_interaction",
-            "key.keyboard.unknown",
+            "key.keyboard.c",
             player_actions::ACTION_PRESSED,
             key_action,
         )?;

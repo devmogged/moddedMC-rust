@@ -314,7 +314,7 @@ Placed Inception children now use their parent cell and exact child slot for adm
 13. Verify tank and battery state, pump access after linking, XP balance transfer and Mending, and the new exact placed-cell journals. Placed pumps still lack playerless world-source transfer and component-aware source selection for non-Backpack handlers.
 14. Verify placed facing, waterlogged and replaceable-cell placement, admin and creative break, Everlasting immunity and piston or structure rotation. Structure rotation still needs a carrier-ledger transition.
 15. Verify loot and mob equipment through spawn, conversion, death and pickup, including one preserved carrier and no stale audio source. Verify the declared native entity types and drop chances.
-16. Verify key bindings and GUI hover behavior on the companion. Exact combined modifier defaults and more of the Java tab geometry remain open.
+16. Default bindings match the release for opening (B), container interaction (C), toggling upgrades 1 and 2 (Alt+Z and Alt+X), and the unbound manual tool swap and later toggles. Verify the bindings on the companion. Opening a hovered bag with B and more of the Java tab geometry remain open.
 17. In a 26.3 client, inspect main and trim dyes on worn and placed carriers, item-display position and rotation, and moving or placed record audio. Check that audio stops after conversion, pickup, unload and disconnect.
 
 ## Verification for this branch
