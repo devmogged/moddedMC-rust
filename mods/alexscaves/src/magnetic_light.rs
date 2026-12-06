@@ -132,13 +132,7 @@ pub(crate) fn register(
         },
     )?;
     content.set_block_entityless(registry, ID)?;
-    placement.set(
-        registry,
-        ID,
-        crate::native_place,
-        crate::cannot_replace,
-        true,
-    )?;
+    placement.set(registry, ID, crate::native_place, crate::can_replace, true)?;
     for (variant, shape) in variants.iter().zip(shapes) {
         let selector = format!("{ID}[{}]", variant.properties);
         content.set_state_shapes(registry, &selector, &[shape], &[shape], None)?;

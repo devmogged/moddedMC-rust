@@ -1,0 +1,47 @@
+# Craft a peppermint, mount it in water and strip a candy cane block.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:small_peppermint
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1024 105 1026 minecraft:water
+cmd setblock 1025 105 1027 minecraft:stone
+botstart confectioner
+await 30 \[bot\] joined as confectioner
+bot physics manual
+cmd tp confectioner 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival confectioner
+cmd item replace entity confectioner hotbar.0 with alexscaves:peppermint_powder 4
+cmd item replace entity confectioner hotbar.1 with alexscaves:candy_cane_block
+cmd item replace entity confectioner hotbar.2 with minecraft:iron_axe
+bot use 1024 105 1023 south
+wait 0.8
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear confectioner alexscaves:small_peppermint 0
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:small_peppermint[facing=up,waterlogged=true]
+bot hotbar 1
+bot use 1025 105 1027 north
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:candy_cane_block[axis=z]
+bot hotbar 2
+bot use 1025 105 1026 north
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:stripped_candy_cane_block[axis=z]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:small_peppermint[facing=up,waterlogged=true] if block 1025 105 1026 alexscaves:stripped_candy_cane_block[axis=z]
+reject (?i)panicked|failed to load loot table|failed to register
+stop

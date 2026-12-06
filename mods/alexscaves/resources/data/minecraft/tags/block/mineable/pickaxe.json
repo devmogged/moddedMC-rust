@@ -92,6 +92,21 @@
     "alexscaves:bone_ribs",
     "alexscaves:baleen_bone",
     "alexscaves:magnetic_light",
-    "alexscaves:coprolith_coal_ore"
+    "alexscaves:coprolith_coal_ore",
+    "alexscaves:radrock_uranium_ore",
+    "alexscaves:waste_drum",
+    "alexscaves:block_of_uranium",
+    "alexscaves:sulfur",
+    "alexscaves:hazmat_block",
+    "alexscaves:hazmat_warning_block",
+    "alexscaves:hazmat_skull_block",
+    "alexscaves:bone_nodule",
+    "alexscaves:small_peppermint",
+    "alexscaves:large_peppermint",
+    "alexscaves:candy_cane_block",
+    "alexscaves:chiseled_candy_cane_block",
+    "alexscaves:stripped_candy_cane_block",
+    "alexscaves:sugar_glass",
+    "alexscaves:frostmint"
   ]
 }
