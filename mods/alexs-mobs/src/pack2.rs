@@ -212,6 +212,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::equipment::require()?.require_living_hands()?;
     content::require()?.require_block_material()?;
     content::require()?.require_extension(content::WorldExtension::LocalRain)?;
+    moddedmc_api::mob_ai::require()?.require_land_teleport_clear()?;
     content::require()?.require_extension(content::WorldExtension::BeehiveHarvest)?;
     Ok(())
 }

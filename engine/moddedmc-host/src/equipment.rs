@@ -69,6 +69,7 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     on_death_drop,
     regional_difficulty,
     on_blocking_hit_with_damage,
+    disable_active_shield,
 };
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
@@ -203,20 +204,9 @@ unsafe extern "C" fn damage_active_shield(raw: abi::EntityRef, amount: u32) -> b
         return false;
     };
     let living = &player.living_entity;
-    let Some(hand) = active_hand(living) else {
+    let Some((hand, held)) = active_player_shield(player) else {
         return false;
     };
-    let held = player.inventory.get_stack_in_hand(hand);
-    if held.is_empty()
-        || held
-            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
-            .is_none()
-        || !lock(&living.item_in_use)
-            .as_ref()
-            .is_some_and(|active| held.are_items_and_components_equal(active))
-    {
-        return false;
-    }
     player.increment_stat(
         pumpkin_data::statistic::StatisticCategory::Used,
         i32::from(held.item.id),
@@ -235,6 +225,54 @@ unsafe extern "C" fn damage_active_shield(raw: abi::EntityRef, amount: u32) -> b
             *lock(&living.item_in_use) = Some(updated);
         }
     }
+    true
+}
+
+fn active_player_shield(player: &Player) -> Option<(Hand, ItemStack)> {
+    let living = &player.living_entity;
+    let hand = active_hand(living)?;
+    let stack = player.inventory.get_stack_in_hand(hand);
+    (!stack.is_empty()
+        && stack
+            .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+            .is_some()
+        && lock(&living.item_in_use)
+            .as_ref()
+            .is_some_and(|active| stack.are_items_and_components_equal(active)))
+    .then_some((hand, stack))
+}
+
+unsafe extern "C" fn disable_active_shield(raw: abi::EntityRef, ticks: u32) -> bool {
+    // SAFETY: the player is borrowed for this call.
+    let (Some(player), Ok(ticks)) = (
+        (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player),
+        i32::try_from(ticks),
+    ) else {
+        return false;
+    };
+    let living = &player.living_entity;
+    let Some((_, stack)) = active_player_shield(player).filter(|_| ticks > 0) else {
+        return false;
+    };
+    let group = stack
+        .get_use_cooldown()
+        .and_then(|cooldown| cooldown.cooldown_group.clone())
+        .unwrap_or_else(|| stack.item.registry_key.to_string());
+    player.start_cooldown(group, ticks);
+    living.clear_active_hand();
+    let position = living.entity.pos.load();
+    let world = living.entity.world.load();
+    if let Some(sound) = stack
+        .get_data_component::<pumpkin_data::data_component_impl::BlocksAttacksImpl>()
+        .and_then(|blocking| blocking.disabled_sound.as_ref())
+    {
+        world.play_sound_event(
+            sound,
+            pumpkin_data::sound::SoundCategory::Players,
+            &position,
+        );
+    }
+    world.play_bedrock_level_sound("item.shield.break", &position, 0);
     true
 }
 

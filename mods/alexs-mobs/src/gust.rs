@@ -417,7 +417,8 @@ fn tick(world: World<'_>, actor: Entity<'_>, gust: &mut Gust) -> bool {
     let at = view.position;
     gust.age += 1;
     if gust.age > 300
-        || super::dimension_ceiling(world).is_some_and(|ceiling| at[1] > f64::from(ceiling))
+        || super::dimension_environment(world)
+            .is_some_and(|dimension| at[1] > f64::from(dimension.max_y))
     {
         return false;
     }

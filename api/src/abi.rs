@@ -1251,7 +1251,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, opaque_data), 904);
         assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 912);
         assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 920);
-        assert_eq!(size_of::<EntitiesV1>(), 928);
+        assert_eq!(offset_of!(EntitiesV1, fluid_depths), 928);
+        assert_eq!(size_of::<EntitiesV1>(), 936);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3196,6 +3197,8 @@ pub struct EntitiesV1 {
     pub set_opaque_data: unsafe extern "C" fn(EntityRef, Str, Str) -> bool,
     /// Refresh a registered mod mob's native adult dimensions for this instance.
     pub set_mob_dimensions: unsafe extern "C" fn(EntityRef, f32, f32, f32) -> bool,
+    /// Most recent native water and lava immersion depths, in blocks.
+    pub fluid_depths: unsafe extern "C" fn(EntityRef, *mut [f64; 2]) -> bool,
 }
 
 #[repr(C)]
@@ -7885,6 +7888,8 @@ pub struct MobAiV1 {
     pub set_sprinting: unsafe extern "C" fn(EntityRef, bool) -> bool,
     /// Sample the native land destination scorer, optionally away from a position.
     pub sample_land_pos: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, bool, *mut Vec3) -> bool,
+    /// Check a native walkable landing node and the translated live bounding box.
+    pub land_teleport_clear: unsafe extern "C" fn(EntityRef, Pos) -> bool,
 }
 
 #[repr(u8)]
@@ -8002,7 +8007,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, remember_attacker), 264);
         assert_eq!(offset_of!(MobAiV1, set_sprinting), 272);
         assert_eq!(offset_of!(MobAiV1, sample_land_pos), 280);
-        assert_eq!(size_of::<MobAiV1>(), 288);
+        assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 288);
+        assert_eq!(size_of::<MobAiV1>(), 296);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
@@ -9823,6 +9829,8 @@ pub struct EquipmentV1 {
     pub regional_difficulty: unsafe extern "C" fn(EntityRef) -> f32,
     /// Register a block callback that can request a separate, source-less hit.
     pub on_blocking_hit_with_damage: unsafe extern "C" fn(Reg, Str, BlockingHitWithDamageFn) -> i32,
+    /// End a player's active shield use and start its native cooldown.
+    pub disable_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
@@ -9944,7 +9952,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, on_death_drop), 224);
         assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
         assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 240);
-        assert_eq!(size_of::<EquipmentV1>(), 248);
+        assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 248);
+        assert_eq!(size_of::<EquipmentV1>(), 256);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

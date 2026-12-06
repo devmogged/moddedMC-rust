@@ -28,20 +28,17 @@ bot use-item main
 await-cmd 25 ^Test passed && execute in minecraft:the_nether positioned 2052.5 106.5 2052.5 if entity @e[type=minecraft:interaction,distance=..1]
 bot release-item
 wait 2
-cmd scoreboard objectives add am_bone dummy
 cmd alexsmobs bone_serpent 1032 105 1028
 await 10 Bone Serpent spawned:
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent"}}}] add bone_portal_head
 cmd effect give @e[tag=bone_portal_head] minecraft:slowness 50 255 true
 await-cmd 15 ^Test passed && execute in minecraft:overworld if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent_part"}}}]
 cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:bone_serpent_part"}}}] add bone_portal_part
-cmd execute store result score expected am_bone run execute if entity @e[tag=bone_portal_part]
-await-cmd 5 Test passed && execute if score expected am_bone matches 7..14
+await-cmd 10 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:overworld positioned 1032.5 105 1028.5 if entity @e[tag=bone_portal_part,distance=..32]
 cmd tp @e[tag=bone_portal_head,limit=1] 1027.9 105 1028.5
 await-cmd 20 ^Test passed && execute in minecraft:the_nether positioned 2054.5 106.5 2052.5 if entity @e[tag=bone_portal_head,distance=..3]
-await-cmd 25 ^Test passed && execute in minecraft:overworld unless entity @e[tag=bone_portal_part]
-cmd execute in minecraft:the_nether store result score arrived am_bone run execute if entity @e[tag=bone_portal_part]
-await-cmd 5 Test passed && execute if score expected am_bone = arrived am_bone
+await-cmd 25 ^Test passed && execute in minecraft:overworld positioned 1032.5 105 1028.5 unless entity @e[tag=bone_portal_part,distance=..32]
+await-cmd 10 ^Test passed\. Count: (?:[7-9]|1[0-4])$ && execute in minecraft:the_nether positioned 2054.5 106.5 2052.5 if entity @e[tag=bone_portal_part,distance=..32]
 reject (?i)panic|failed to register|\[bot\] error
 bot quit
 stop

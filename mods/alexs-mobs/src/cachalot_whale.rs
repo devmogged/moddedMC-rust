@@ -859,7 +859,8 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         return false;
     }
     let surface_limit = world.sea_level().unwrap_or(63) + 15;
-    let build_limit = super::dimension_ceiling(world).unwrap_or(surface_limit);
+    let build_limit =
+        super::dimension_environment(world).map_or(surface_limit, |dimension| dimension.max_y);
     let limit = surface_limit.min(build_limit);
     while up.y < limit && water(world, up) {
         up.y += 1;

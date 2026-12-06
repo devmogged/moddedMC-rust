@@ -178,7 +178,32 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     remember_attacker,
     set_sprinting,
     sample_land_pos,
+    land_teleport_clear,
 };
+
+unsafe extern "C" fn land_teleport_clear(raw: EntityRef, position: abi::Pos) -> bool {
+    use pumpkin_core::entity::ai::pathfinder::node::PathType;
+
+    // SAFETY: the entity is borrowed for this synchronous call.
+    let Some(entity) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let base = entity.get_entity();
+    let world = base.world.load_full();
+    let position = crate::content::block_pos(position);
+    if !world.is_loaded(&position) {
+        return false;
+    }
+    let origin = base.block_pos.load();
+    let mut context = PathfindingContext::new(origin.0, world.clone());
+    context.get_land_node_type(position.0) == PathType::Walkable
+        && world.no_collision(
+            entity,
+            base.bounding_box
+                .load()
+                .at_pos(BlockPos(position.0 - origin.0)),
+        )
+}
 
 unsafe extern "C" fn sample_land_pos(
     raw: EntityRef,
