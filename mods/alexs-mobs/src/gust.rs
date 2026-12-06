@@ -516,29 +516,6 @@ pub(super) fn spawn_sized_actor(
     )
 }
 
-pub(super) fn spawn_sized_actor_id(
-    world: World<'_>,
-    position: [f64; 3],
-    width: f32,
-    height: f32,
-    physics: bool,
-    data: &[u8],
-) -> Option<[u8; 16]> {
-    let uuid = new_actor_uuid();
-    spawn_configured_actor(
-        world,
-        &Spawn {
-            uuid,
-            position,
-            width,
-            height,
-            physics,
-            data,
-        },
-    )
-    .then_some(uuid)
-}
-
 pub(super) fn new_actor_uuid() -> [u8; 16] {
     let mut uuid = [0; 16];
     for chunk in uuid.as_chunks_mut::<8>().0 {
