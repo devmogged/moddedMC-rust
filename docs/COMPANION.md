@@ -738,3 +738,11 @@ starts with that byte and contains a UTF-8 JSON object mapping resource IDs
 to nonnegative counts, up to 256 KiB including the version. The companion
 adds the counters to General and uses `stat.<namespace>.<path>` translations
 with the resource IDs as fallbacks. Vanilla statistics use their own packet.
+
+## Block entity resident presentation
+
+A block entity snapshot can include a `residents` array with up to two public
+villager appearances. Each entry has namespaced `type` and `profession` IDs
+and boolean `baby` and `zombified` fields. The companion positions
+non-interactive vanilla villager models above the block and discards them
+with the rest of the projection on chunk unload, dimension change or clear.

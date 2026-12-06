@@ -49,6 +49,10 @@ use pumpkin_core::{
     },
     item::items::bucket::{CustomFishBuckets, install_custom_fish_buckets},
     item::items::spawn_egg::{CustomEggTarget, CustomSpawnEggs, install_custom_spawn_eggs},
+    plugin::{
+        BoxFuture, EventPriority, EventRwHandler,
+        server::{server_tick_end::ServerTickEndEvent, server_tick_start::ServerTickStartEvent},
+    },
     server::Server,
     world::{World, container_conversion, install_entity_added_hook, loot::LootContextParameters},
 };
@@ -119,6 +123,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_state_map_color,
     set_axe_stripped,
     on_content_block_loot,
+    on_active_entity_tick_end,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -1945,12 +1950,15 @@ pub struct Registration {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
+    hopper_transfer: Option<abi::HopperTransferFn>,
+    hopper_entity_output: Option<abi::HopperEntityOutputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
+    active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
@@ -1979,7 +1987,7 @@ pub struct ItemRegistration {
     arrow: Option<ArrowRegistration>,
     crafting_remainder: Option<String>,
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
-    dispense: Option<abi::DispenseItemFn>,
+    dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     gauge: Option<content_pack::ItemGauge>,
 }
@@ -2025,9 +2033,12 @@ struct RuntimeBlock {
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     random_tick: Option<abi::ContentRandomTick>,
+    active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
+    hopper_transfer: Option<abi::HopperTransferFn>,
+    hopper_entity_output: Option<abi::HopperEntityOutputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
@@ -2049,6 +2060,7 @@ struct NativePlacement {
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
+    active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
@@ -2080,7 +2092,7 @@ struct Runtime {
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
     item_owners: HashMap<u16, usize>,
-    dispenser_actions: HashMap<u16, abi::DispenseItemFn>,
+    dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
 }
 
@@ -2547,9 +2559,12 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         falling_landing: None,
         mining_experience: None,
         random_tick: None,
+        active_entity_tick_end: None,
         comparator_output: None,
         tooltip: None,
         item_input: None,
+        hopper_transfer: None,
+        hopper_entity_output: None,
         item_insert_plan: None,
         item_extract_plan: None,
         item_output: None,
@@ -2698,12 +2713,132 @@ unsafe extern "C" fn add_item_output_view(
     code::OK
 }
 
+unsafe extern "C" fn add_hopper_transfer(
+    reg: Reg,
+    block: Str,
+    callback: abi::HopperTransferFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registry and identifier are borrowed during startup.
+    let (staging, block) = unsafe { (native::staging(reg), block.str()) };
+    let Some(definition) = staging.content.iter_mut().find(|entry| entry.id == block) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.hopper_transfer.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.hopper_transfer = Some(callback);
+    code::OK
+}
+
+fn transfer_into_hopper_entity(
+    args: &pumpkin_core::block::HopperTransferArgs<'_>,
+    cart: &dyn EntityBase,
+) -> bool {
+    use crate::menu_checkpoint::transfer::block::ContentEntitySettlement;
+    use pumpkin_core::world::BlockCellSnapshot;
+
+    let (Some(slot), Some(plan), Some((state, incarnation, snapshot))) = (
+        args.output_slot,
+        runtime_block(args.state.to_block().id).and_then(|entry| entry.hopper_entity_output),
+        args.world.content_entity_snapshot(&args.position),
+    ) else {
+        return false;
+    };
+    if state != args.state || args.item.item_count != 1 {
+        return false;
+    }
+    let Some(item) = args
+        .item
+        .to_nbt()
+        .map(|tag| Nbt::from(tag).write_canonical())
+    else {
+        return false;
+    };
+    if item.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let before = Nbt::from(snapshot.clone()).write_canonical();
+    let request = abi::HopperEntityOutput {
+        position: abi_pos(args.position),
+        state: state.as_u32(),
+        incarnation,
+        face: args.face.to_index(),
+        slot,
+        item: Str::new(&item),
+        saved: Str::new(&before),
+        committed: false,
+    };
+    let mut returned = native::Returned::default();
+    let sink = native::sink(&mut returned);
+    // SAFETY: descriptor and sink remain live until the pure planner returns.
+    if !unsafe { plan(ptr::from_ref(args.world).cast(), &raw const request, sink) } {
+        return false;
+    }
+    let [(0, bytes)] = returned.as_slice() else {
+        return false;
+    };
+    let Some(Some(replacement)) = crate::block_output::optional_entity(Str::new(bytes)) else {
+        return false;
+    };
+    let source = ContentEntitySettlement {
+        position: args.position,
+        expected: BlockCellSnapshot {
+            state,
+            incarnation,
+            entity: Some(snapshot),
+        },
+        replacement,
+    };
+    let committed = crate::containers::mixed::into_hopper_entity(args, cart, source);
+    if committed {
+        let notification = abi::HopperEntityOutput {
+            committed: true,
+            ..request
+        };
+        let sink = native::sink(&mut returned);
+        // SAFETY: all borrows are live; the checkpoint locks have been released.
+        let _ = unsafe {
+            plan(
+                ptr::from_ref(args.world).cast(),
+                &raw const notification,
+                sink,
+            )
+        };
+    }
+    committed
+}
+
+unsafe extern "C" fn add_hopper_entity_output(
+    reg: Reg,
+    block: Str,
+    callback: abi::HopperEntityOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registry and identifier are borrowed during startup.
+    let (staging, block) = unsafe { (native::staging(reg), block.str()) };
+    let Some(definition) = staging.content.iter_mut().find(|entry| entry.id == block) else {
+        return code::INVALID_DEFINITION;
+    };
+    if definition.hopper_entity_output.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    definition.hopper_entity_output = Some(callback);
+    code::OK
+}
+
 pub static ITEM_INPUT: abi::ItemInputV1 = abi::ItemInputV1 {
     size: size_of::<abi::ItemInputV1>(),
     add: add_item_input,
     add_output: add_item_output,
     add_output_candidates: add_item_output_candidates,
     add_output_view: add_item_output_view,
+    add_hopper_transfer,
+    add_hopper_entity_output,
 };
 
 unsafe extern "C" fn collect_item_output_candidate(ctx: *mut c_void, key: u64, _: Str) {
@@ -2764,6 +2899,29 @@ unsafe extern "C" fn register_copper_family(reg: Reg, ids: *const [Str; 8]) -> i
         staged[staged_index].copper_stage = Some(stage);
     }
     staged[indices[0]].copper_ids = Some(names.map(str::to_owned));
+    code::OK
+}
+
+unsafe extern "C" fn on_active_entity_tick_end(
+    reg: Reg,
+    id: Str,
+    callback: abi::ContentActiveEntityTickEnd,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the staging handle and block ID are borrowed during registration.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.entity.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.active_entity_tick_end.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.active_entity_tick_end = Some(callback);
     code::OK
 }
 
@@ -3860,11 +4018,31 @@ unsafe extern "C" fn ranged_profile(
     code::OK
 }
 
+#[derive(Clone, Copy)]
+enum DispenserAction {
+    Legacy(abi::DispenseItemFn),
+    RestoreMob(abi::DispenseMobFn),
+}
+
 pub unsafe extern "C" fn register_dispense(
     reg: Reg,
     item: Str,
     callback: abi::DispenseItemFn,
 ) -> i32 {
+    // SAFETY: these are the registration's borrowed arguments.
+    unsafe { register_dispenser_action(reg, item, DispenserAction::Legacy(callback)) }
+}
+
+pub unsafe extern "C" fn register_dispense_mob(
+    reg: Reg,
+    item: Str,
+    callback: abi::DispenseMobFn,
+) -> i32 {
+    // SAFETY: these are the registration's borrowed arguments.
+    unsafe { register_dispenser_action(reg, item, DispenserAction::RestoreMob(callback)) }
+}
+
+unsafe fn register_dispenser_action(reg: Reg, item: Str, action: DispenserAction) -> i32 {
     if RUNTIME.get().is_some() {
         return code::INVALID_DEFINITION;
     }
@@ -3880,7 +4058,7 @@ pub unsafe extern "C" fn register_dispense(
     if definition.dispense.is_some() {
         return code::DUPLICATE_ID;
     }
-    definition.dispense = Some(callback);
+    definition.dispense = Some(action);
     code::OK
 }
 
@@ -3914,7 +4092,17 @@ pub fn item_tick(item: u16) -> Option<&'static crate::stacks::ItemTick> {
 }
 
 pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {
-    RUNTIME.get()?.dispenser_actions.get(&item).copied()
+    match RUNTIME.get()?.dispenser_actions.get(&item).copied()? {
+        DispenserAction::Legacy(callback) => Some(callback),
+        DispenserAction::RestoreMob(_) => None,
+    }
+}
+
+pub fn dispenser_mob_callback(item: u16) -> Option<abi::DispenseMobFn> {
+    match RUNTIME.get()?.dispenser_actions.get(&item).copied()? {
+        DispenserAction::Legacy(_) => None,
+        DispenserAction::RestoreMob(callback) => Some(callback),
+    }
 }
 
 unsafe extern "C" fn item_durability(reg: Reg, item: Str, max_damage: u16) -> i32 {
@@ -5716,6 +5904,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     let mut runtime = Runtime {
         blocks: HashMap::new(),
+        active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
         protected_breaks,
         overlays: HashMap::new(),
@@ -5761,6 +5950,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                     .insert(state.id.as_u32(), callback);
             }
         }
+        if block.active_entity_tick_end.is_some() {
+            runtime
+                .active_entity_tick_types
+                .insert(block.entity.clone());
+        }
         runtime.blocks.insert(
             entry.id.as_u16(),
             RuntimeBlock {
@@ -5779,9 +5973,12 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 placement: block.placement,
                 native_placement: block.native_placement,
                 random_tick: block.random_tick,
+                active_entity_tick_end: block.active_entity_tick_end,
                 comparator_output: block.comparator_output,
                 tooltip: block.tooltip,
                 item_input: block.item_input,
+                hopper_transfer: block.hopper_transfer,
+                hopper_entity_output: block.hopper_entity_output,
                 item_insert_plan: block.item_insert_plan,
                 item_extract_plan: block.item_extract_plan,
                 item_output: block.item_output,
@@ -6398,6 +6595,70 @@ impl BlockBehaviour for Behaviour {
                 state.as_u32(),
             );
         }
+    }
+
+    fn has_hopper_transfer(&self, block: &Block) -> bool {
+        runtime_block(block.id)
+            .and_then(|entry| entry.hopper_transfer)
+            .is_some()
+    }
+
+    fn has_hopper_entity_transfer(&self, block: &Block) -> bool {
+        runtime_block(block.id)
+            .and_then(|entry| entry.hopper_entity_output)
+            .is_some()
+    }
+
+    fn transfer_hopper(&self, args: pumpkin_core::block::HopperTransferArgs<'_>) -> bool {
+        if let Some(cart) = args.hopper_entity {
+            return transfer_into_hopper_entity(&args, cart);
+        }
+        let Some(hopper_state) = args.world.get_block_state_id_if_loaded(&args.hopper) else {
+            return false;
+        };
+        let Some(callback) = runtime_block(Block::from_state_id(args.state).id)
+            .and_then(|entry| entry.hopper_transfer)
+        else {
+            return false;
+        };
+        let native = hopper_state.to_block();
+        let supported =
+            native == &Block::HOPPER || native == &Block::DROPPER && args.output_slot.is_none();
+        if !supported || args.world.get_block_state_id_if_loaded(&args.position) != Some(args.state)
+        {
+            return false;
+        }
+        let Some(item) = args
+            .item
+            .to_nbt()
+            .map(|stack| Nbt::from(stack).write_canonical())
+        else {
+            return false;
+        };
+        let expected = args
+            .expected
+            .to_nbt()
+            .map(|stack| Nbt::from(stack).write_canonical());
+        if item.len() > abi::MAX_STACK_BYTES
+            || expected
+                .as_ref()
+                .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+        {
+            return false;
+        }
+        let transfer = abi::HopperTransfer {
+            hopper: abi_pos(args.hopper),
+            hopper_state: hopper_state.as_u32(),
+            hopper_slot: args.hopper_slot as u32,
+            expected: expected.as_deref().map_or(Str::EMPTY, Str::new),
+            item: Str::new(&item),
+            position: abi_pos(args.position),
+            state: args.state.as_u32(),
+            face: args.face.to_index(),
+            output_slot: args.output_slot.map_or(-1, |slot| slot as i32),
+        };
+        // SAFETY: the descriptor and stack bytes live through synchronous dispatch.
+        unsafe { callback(ptr::from_ref(args.world).cast(), &raw const transfer) }
     }
 
     fn has_item_input(&self, block: &Block) -> bool {
@@ -7281,6 +7542,150 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             TICK_OWNER.with(|current| current.set(None));
         }
         render(world, runtime, time);
+    }
+}
+
+pub fn attach_active_entity_tick_end(server: &Arc<Server>) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    if runtime.active_entity_tick_types.is_empty() {
+        return;
+    }
+    let clock = Arc::new(ActiveEntityTickClock::default());
+    server
+        .plugin_manager
+        .register_blocking::<ServerTickStartEvent, _>(clock.clone(), EventPriority::Lowest, None);
+    server
+        .plugin_manager
+        .register_blocking::<ServerTickEndEvent, _>(clock, EventPriority::Normal, None);
+}
+
+#[derive(Default)]
+struct ActiveEntityTickClock(Mutex<Option<i64>>);
+
+impl ActiveEntityTickClock {
+    fn finish(&self, game_time: i64) -> Option<i64> {
+        lock(&self.0).take().filter(|&start| game_time > start)?;
+        Some(game_time)
+    }
+}
+
+impl EventRwHandler<ServerTickStartEvent> for ActiveEntityTickClock {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        _event: &'a mut ServerTickStartEvent,
+    ) -> BoxFuture<'a, ()> {
+        *lock(&self.0) = Some(
+            server
+                .get_world_from_dimension(&Dimension::OVERWORLD)
+                .get_world_age(),
+        );
+        Box::pin(async {})
+    }
+}
+
+impl EventRwHandler<ServerTickEndEvent> for ActiveEntityTickClock {
+    fn handle<'a>(
+        &'a self,
+        server: &'a Arc<Server>,
+        _event: &'a mut ServerTickEndEvent,
+    ) -> BoxFuture<'a, ()> {
+        let game_time = server
+            .get_world_from_dimension(&Dimension::OVERWORLD)
+            .get_world_age();
+        if let Some(game_time) = self.finish(game_time)
+            && let Some(runtime) = RUNTIME.get()
+        {
+            for world in server.worlds.load().iter() {
+                dispatch_active_entity_tick_end(world, game_time, runtime);
+            }
+        }
+        Box::pin(async {})
+    }
+}
+
+fn active_content_entities(
+    world: &World,
+    types: &HashSet<String>,
+) -> Vec<(BlockPos, Arc<dyn BlockEntity>)> {
+    let active = crate::read(&world.active_chunks).clone();
+    let mut candidates = Vec::new();
+    // Use the same chunk buckets as native block entity ticking.
+    if world.block_entities.len() < active.len() {
+        for chunk in &world.block_entities {
+            if active.contains(chunk.key()) {
+                collect_active_content_entities(&mut candidates, types, chunk.iter());
+            }
+        }
+    } else {
+        for pos in active.iter() {
+            if let Some(chunk) = world.block_entities.get(pos) {
+                collect_active_content_entities(&mut candidates, types, chunk.iter());
+            }
+        }
+    }
+    candidates
+}
+
+fn collect_active_content_entities<'a>(
+    candidates: &mut Vec<(BlockPos, Arc<dyn BlockEntity>)>,
+    types: &HashSet<String>,
+    entities: impl Iterator<Item = (&'a BlockPos, &'a Arc<dyn BlockEntity>)>,
+) {
+    candidates.extend(
+        entities
+            .filter(|(_, entity)| {
+                entity.as_any().is::<ContentBlockEntity>()
+                    && types.contains(entity.resource_location())
+            })
+            .map(|(&pos, entity)| (pos, entity.clone())),
+    );
+}
+
+fn live_active_content_state(
+    world: &World,
+    pos: BlockPos,
+    expected: &Arc<dyn BlockEntity>,
+) -> Option<(BlockStateId, u64)> {
+    let entity = expected.as_any().downcast_ref::<ContentBlockEntity>()?;
+    let (chunk_pos, relative) = pos.chunk_and_chunk_relative_position();
+    if !crate::read(&world.active_chunks).contains(&chunk_pos) {
+        return None;
+    }
+    world.level.read_chunk_sync(&chunk_pos, |chunk| {
+        let entities = world.block_entities.get(&chunk_pos)?;
+        if !Arc::ptr_eq(entities.get(&pos)?, expected) {
+            return None;
+        }
+        let state = chunk.section.get_block_absolute_y(
+            relative.x as usize,
+            relative.y,
+            relative.z as usize,
+        )?;
+        (content::state(state.as_u32()).and_then(|entry| entry.entity)
+            == Some(entity.resource_location()))
+        .then_some((state, entity.incarnation()))
+    })?
+}
+
+fn dispatch_active_entity_tick_end(world: &World, game_time: i64, runtime: &Runtime) {
+    for (pos, expected) in active_content_entities(world, &runtime.active_entity_tick_types) {
+        let Some((state, incarnation)) = live_active_content_state(world, pos, &expected) else {
+            continue;
+        };
+        let Some(block) = runtime.blocks.get(&state.to_block().id.as_u16()) else {
+            continue;
+        };
+        let Some(callback) = block.active_entity_tick_end else {
+            continue;
+        };
+        let raw = ptr::from_ref(world).cast();
+        let previous_world = TICK_WORLD.with(|current| current.replace(raw));
+        let previous_owner = TICK_OWNER.with(|current| current.replace(Some(block.owner)));
+        // SAFETY: the world is borrowed synchronously, with all engine guards released.
+        unsafe { callback(raw, game_time, abi_pos(pos), state.as_u32(), incarnation) };
+        TICK_OWNER.with(|current| current.set(previous_owner));
+        TICK_WORLD.with(|current| current.set(previous_world));
     }
 }
 
@@ -9988,6 +10393,160 @@ mod tests {
     use super::{block_item, describe_state, state};
 
     #[test]
+    fn active_entity_tick_end_requires_a_completed_simulation_tick() {
+        let clock = super::ActiveEntityTickClock::default();
+        assert_eq!(clock.finish(19), None);
+        *crate::lock(&clock.0) = Some(19);
+        assert_eq!(clock.finish(19), None);
+        *crate::lock(&clock.0) = Some(19);
+        assert_eq!(clock.finish(20), Some(20));
+        assert_eq!(clock.finish(20), None);
+        *crate::lock(&clock.0) = Some(20);
+        assert_eq!(clock.finish(21), Some(21));
+    }
+
+    #[test]
+    fn active_entity_tick_end_rechecks_loaded_incarnation() -> std::io::Result<()> {
+        let result = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "content::tests::active_entity_tick_end_rechecks_loaded_incarnation_child",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        Ok(())
+    }
+
+    fn install_active_entity_fixture(
+        root: &std::path::Path,
+        id: &str,
+    ) -> Result<super::BlockStateId, Box<dyn std::error::Error>> {
+        use pumpkin_data::{
+            content::{BlockDefinition, Registry, StateDefinition, StatePredicates},
+            item::Item,
+        };
+
+        let definition = BlockDefinition {
+            name: id.into(),
+            display_name: "Active entity".into(),
+            entity: Some(id.into()),
+            item_carrier: &Item::STONE,
+            item_components: vec![],
+            material: None,
+            fire: None,
+            item_alias: None,
+            states: vec![StateDefinition {
+                properties: super::BTreeMap::new(),
+                physical: Block::STONE.default_state,
+                luminance: None,
+                face_support: None,
+                predicates: StatePredicates::default(),
+                water_fill: None,
+                random_ticks: false,
+                carrier: Block::NOTE_BLOCK.default_state.id,
+                carrier_replacement: None,
+                shape: vec![],
+                connections: None,
+            }],
+        };
+        let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
+        let state = registry
+            .block(id)
+            .ok_or("missing test block")?
+            .default_state
+            .id;
+        registry.install()?;
+        Ok(state)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "isolated content registry for active entity tick-end regression"]
+    async fn active_entity_tick_end_rechecks_loaded_incarnation_child()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::{
+            BlockEntity, ContentBlockEntity, active_content_entities, live_active_content_state,
+        };
+        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+        use pumpkin_core::{data::VanillaData, server::Server};
+        use pumpkin_util::math::position::BlockPos;
+        use pumpkin_world::chunk::ChunkData;
+        use std::sync::Arc;
+
+        const ID: &str = "test:active_entity";
+        let root = std::env::temp_dir().join(format!("mmc-active-entity-{}", uuid::Uuid::new_v4()));
+        let state = install_active_entity_fixture(&root, ID)?;
+        let server = Server::new(
+            BasicConfiguration {
+                default_level_name: root.join("world").to_string_lossy().into_owned(),
+                allow_nether: false,
+                allow_end: false,
+                ..Default::default()
+            },
+            AdvancedConfiguration::default(),
+            TelemetryConfig::default(),
+            VanillaData::default(),
+            vec![],
+        )
+        .await?;
+        let world = server
+            .worlds
+            .load()
+            .first()
+            .cloned()
+            .ok_or("missing world")?;
+        let pos = BlockPos::new(8, 65, 8);
+        let chunk_pos = pos.chunk_position();
+        let chunk = ChunkData::empty_sync(0, 0);
+        chunk.set_block_absolute_y(8, 65, 8, state);
+        world.level.loaded_chunks.insert(chunk_pos, chunk.clone());
+        let entity = Arc::new(ContentBlockEntity::new(ID, pos));
+        world
+            .block_entities
+            .entry(chunk_pos)
+            .or_default()
+            .insert(pos, entity.clone());
+        let types = std::iter::once(ID.to_owned()).collect();
+        assert!(active_content_entities(&world, &types).is_empty());
+
+        *crate::write(&world.active_chunks) = Arc::new(std::iter::once(chunk_pos).collect());
+        assert!(active_content_entities(&world, &super::HashSet::new()).is_empty());
+        let candidates = active_content_entities(&world, &types);
+        let [(position, candidate)] = candidates.as_slice() else {
+            return Err("expected exactly one active content entity".into());
+        };
+        assert_eq!(*position, pos);
+        assert_eq!(
+            live_active_content_state(&world, pos, candidate),
+            Some((state, entity.incarnation()))
+        );
+        let replacement = Arc::new(ContentBlockEntity::new(ID, pos));
+        world
+            .block_entities
+            .entry(chunk_pos)
+            .or_default()
+            .insert(pos, replacement.clone());
+        assert_eq!(live_active_content_state(&world, pos, candidate), None);
+        let replacement: Arc<dyn BlockEntity> = replacement;
+        chunk.set_block_absolute_y(8, 65, 8, Block::STONE.default_state.id);
+        assert_eq!(live_active_content_state(&world, pos, &replacement), None);
+        chunk.set_block_absolute_y(8, 65, 8, state);
+        *crate::write(&world.active_chunks) = Arc::default();
+        assert_eq!(live_active_content_state(&world, pos, &replacement), None);
+        *crate::write(&world.active_chunks) = Arc::new(std::iter::once(chunk_pos).collect());
+        world.level.loaded_chunks.remove(&chunk_pos);
+        assert_eq!(live_active_content_state(&world, pos, &replacement), None);
+
+        server.shutdown().await;
+        drop(world);
+        drop(server);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn comparator_output_reads_live_world() -> std::io::Result<()> {
         let result = std::process::Command::new(std::env::current_exe()?)
             .args([
@@ -11356,12 +11915,15 @@ mod tests {
             mining_experience: None,
             placement: None,
             item_input: None,
+            hopper_transfer: None,
+            hopper_entity_output: None,
             item_insert_plan: None,
             item_extract_plan: None,
             item_output: None,
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            active_entity_tick_end: None,
             comparator_output: None,
             tooltip: None,
             physics: None,
@@ -11718,12 +12280,15 @@ mod tests {
             placement: None,
             native_placement: None,
             item_input: None,
+            hopper_transfer: None,
+            hopper_entity_output: None,
             item_insert_plan: None,
             item_extract_plan: None,
             item_output: None,
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            active_entity_tick_end: None,
             comparator_output: None,
             tooltip: None,
             physics: None,

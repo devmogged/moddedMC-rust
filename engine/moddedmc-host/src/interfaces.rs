@@ -184,6 +184,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::PROJECTILE_STATE, 1) => ptr::from_ref(&crate::projectile_world::STATE).cast(),
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
+        (abi::MERCHANT_SCREEN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::merchant_screen::MERCHANT_SCREEN).cast()
+        }
+        (abi::DISPENSE_MOBS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::DISPENSE_MOBS).cast()
+        }
         (abi::PROJECTILE_WORLD, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::PROJECTILE_WORLD).cast()

@@ -50,6 +50,7 @@ mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
 mod menu_checkpoint;
+mod merchant_screen;
 mod mob_ai;
 mod mob_presentation;
 mod mobs;
@@ -477,6 +478,7 @@ pub fn attach(server: &Arc<Server>) {
     );
     install_commands(server);
     interfaces::watch_shutdown(server);
+    content::attach_active_entity_tick_end(server);
     stats::attach(server);
     live_stats::attach(server);
 }

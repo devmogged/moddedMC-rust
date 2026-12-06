@@ -42,8 +42,8 @@ pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
         insert_stacked,
     };
 
-// Only inventories with a stable, complete Items image and no independently
-// ticking saved fields are supported. Never call loot-generating handlers.
+// Inventory edits require a stable, complete Items image. Hopper cooldown
+// remains native and is copied unchanged into each persisted inventory decision.
 pub(super) fn supported(tag: &NbtCompound) -> bool {
     matches!(
         tag.get_string("id"),
@@ -54,6 +54,7 @@ pub(super) fn supported(tag: &NbtCompound) -> bool {
                 | "minecraft:shulker_box"
                 | "minecraft:dispenser"
                 | "minecraft:dropper"
+                | "minecraft:hopper"
         )
     ) && tag.get("LootTable").is_none()
         && tag.get("PumpkinCustomData").is_none()

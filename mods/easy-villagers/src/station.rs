@@ -2,15 +2,12 @@
 //! use the host's incarnation + NBT compare operation to serialize concurrent
 //! player, hopper and tick mutations against the same 4+4 inventory.
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock},
-};
+use std::collections::HashMap;
 
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
+    content::{Block, BlockMaterial, Content, EntitySnapshot, State, World},
     interaction::{BlockUseResult, UseBlock},
     item_input::{Offer, Take},
 };
@@ -30,11 +27,25 @@ pub struct Station {
     pub machine: Machine,
     pub workstation: Option<String>,
     pub next_restock: i64,
+    last_trade_tick: Option<i64>,
 }
 
 /// Vanilla workstation matching the villager profession, as in the source's
 /// TraderTileentityBase#getWorkstationProfession check.
-pub(crate) fn workstation_profession(id: &str) -> Option<&'static str> {
+pub(crate) fn workstation_profession(id: &str) -> Option<String> {
+    if let Some(runtime) = RUNTIME.get() {
+        let state = runtime.loot.item_block_state(id)?;
+        return runtime.mobs?.workstation_profession(state);
+    }
+    #[cfg(not(test))]
+    return None;
+
+    #[cfg(test)]
+    fixture_workstation_profession(id).map(str::to_owned)
+}
+
+#[cfg(test)]
+fn fixture_workstation_profession(id: &str) -> Option<&'static str> {
     match id {
         "minecraft:blast_furnace" => Some("minecraft:armorer"),
         "minecraft:smoker" => Some("minecraft:butcher"),
@@ -98,6 +109,7 @@ impl Station {
         let mut machine = Machine::default();
         let mut workstation = None;
         let mut next_restock = 0;
+        let mut last_trade_tick = None;
         if let Some(value) = base.get(FIELD) {
             let Value::Compound(fields) = value else {
                 return None;
@@ -125,6 +137,11 @@ impl Station {
                 None => 0,
                 _ => return None,
             };
+            last_trade_tick = match fields.get("LastTradeTick") {
+                Some(Value::Long(tick)) if *tick >= 0 => Some(*tick),
+                None => None,
+                _ => return None,
+            };
             for (name, bank) in [
                 ("Input", &mut machine.input),
                 ("Output", &mut machine.output),
@@ -149,6 +166,7 @@ impl Station {
             machine,
             workstation,
             next_restock,
+            last_trade_tick,
         })
     }
 
@@ -203,6 +221,9 @@ impl Station {
             workstation_profession(workstation)?;
             fields.insert("Workstation".into(), Value::String(workstation.into()));
         }
+        if let Some(tick) = self.last_trade_tick {
+            fields.insert("LastTradeTick".into(), Value::Long(tick));
+        }
         root.insert(FIELD.into(), Value::Compound(fields));
         let bytes = fastnbt::to_bytes(&root).ok()?;
         (bytes.len() <= MAX_STATE).then_some(bytes)
@@ -236,7 +257,9 @@ impl Station {
         self.workstation
             .as_deref()
             .and_then(workstation_profession)
-            .is_some_and(|profession| self.machine.profession().as_deref() == Some(profession))
+            .is_some_and(|profession| {
+                self.machine.profession().as_deref() == Some(profession.as_str())
+            })
     }
 
     /// The source's common trader tick advances babies even when there are no
@@ -252,28 +275,35 @@ impl Station {
             return false;
         }
         let settings = crate::config::get();
-        let mut changed =
-            crate::utility::advance_age(&mut self.machine.villager, settings.auto_step() as i32);
-        if let Some(world) = world {
-            changed |= crate::trading::ensure_native_offers(world, pos, &mut self.machine.villager);
+        let mut changed = crate::utility::advance_age(&mut self.machine.villager, 1);
+        if (now as u64).is_multiple_of(settings.auto_step()) {
+            if let Some(world) = world {
+                changed |=
+                    crate::trading::ensure_native_offers(world, pos, &mut self.machine.villager);
+            }
+            // TraderTileentityBase.java:152 requires the deadline to have passed.
+            if self.can_restock() && now > self.next_restock {
+                let _ = self.machine.restock();
+                self.next_restock = next_restock(now, pos);
+                changed = true;
+            }
         }
-        // TraderTileentityBase.java:152 requires the deadline to have passed.
-        if self.can_restock() && now > self.next_restock {
-            let _ = self.machine.restock();
-            self.next_restock = next_restock(now, pos);
+        // The source attempts a trade only at an exact game-time boundary.
+        // A restart can replay that boundary; record even a blocked attempt
+        // in the same CAS, without changing its ingredients or offers.
+        if (now as u64).is_multiple_of(settings.auto_trader_cooldown)
+            && self.last_trade_tick != Some(now)
+            && self.machine.input.iter().any(Option::is_some)
+        {
+            let _ = self.machine.trade_with_limits(
+                max_count,
+                false,
+                None,
+                None,
+                world.map(|world| (world, pos)),
+            );
+            self.last_trade_tick = Some(now);
             changed = true;
-        }
-        if (now as u64 % settings.auto_trader_cooldown) < settings.auto_step() {
-            changed |= self
-                .machine
-                .trade_with_limits(
-                    max_count,
-                    false,
-                    None,
-                    None,
-                    world.map(|world| (world, pos)),
-                )
-                .is_ok();
         }
         changed
     }
@@ -385,6 +415,10 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         return BlockUseResult::Fail;
     };
 
+    if let Some(result) = crate::utility::open_station_inventory(ctx, &snapshot) {
+        return result;
+    }
+
     // A held clock cycles the selected trade without consuming it. Pumpkin
     // skips Block::use_with_item while sneaking with a held item, so controls
     // that must reach this callback use normal right-click.
@@ -394,23 +428,10 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         && let Some(bytes) = ctx.stack.read()
         && stack_id(&bytes).as_deref() == Some("minecraft:clock")
     {
-        let count = fastnbt::from_bytes::<Compound>(&station.machine.villager)
-            .ok()
-            .and_then(|villager| {
-                let Value::Compound(offers) = villager.get("Offers")? else {
-                    return None;
-                };
-                let Value::List(recipes) = offers.get("Recipes")? else {
-                    return None;
-                };
-                Some(recipes.len())
-            })
-            .unwrap_or(0);
-        if count == 0 {
+        if !station.machine.select_offer(true) {
             ctx.action_bar("Auto Trader has no available offers");
             return BlockUseResult::Success;
         }
-        station.machine.selected = (station.machine.selected + 1) % count;
         let Some(bytes) = station.write(ctx.position) else {
             return BlockUseResult::Fail;
         };
@@ -527,85 +548,37 @@ fn stack_id(stack: &[u8]) -> Option<String> {
     Some(id.clone())
 }
 
-type Sites = HashMap<String, HashSet<Pos>>;
-static LOADED: OnceLock<Mutex<Sites>> = OnceLock::new();
-
-fn queue() -> &'static Mutex<Sites> {
-    LOADED.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let Some(dimension) = world.dimension_id() else {
+    let Some(mut station) = Station::read(&snapshot.nbt) else {
         return;
     };
-    let Some(id) = runtime.content.state(BLOCK) else {
-        return;
-    };
-    let sites = {
-        let Ok(mut guard) = queue().lock() else {
-            return;
-        };
-        let sites = guard.entry(dimension.into()).or_default();
-        for event in events {
-            if event.reason == content::UNLOADED
-                || event.reason == content::MOVED_STATE_CHANGED
-                || event.state != id
-            {
-                sites.remove(&event.position);
-            } else {
-                sites.insert(event.position);
-            }
+    let step = crate::config::get().auto_step();
+    if !station.machine.villager.is_empty() && (now as u64).is_multiple_of(step) {
+        crate::sound::ambient(world, pos, now, step, crate::sound::AMBIENT);
+    }
+    let previous_restock = station.next_restock;
+    if station.tick(
+        now,
+        pos,
+        |saved| {
+            runtime
+                .stacks
+                .and_then(|stacks| stacks.info(saved))
+                .map(|info| info.max_count)
+        },
+        Some(world),
+    ) && let Some(bytes) = station.write(pos)
+        && world.compare_entity(pos, snapshot, &bytes)
+    {
+        if now.rem_euclid(20) == 0 {
+            crate::publish_station(world, pos, snapshot.state);
+        } else {
+            crate::utility::banks::refresh(world, pos, snapshot.state, snapshot.incarnation);
         }
-        if !tick.is_multiple_of(crate::config::get().auto_step()) {
-            return;
-        }
-        sites.iter().copied().collect::<Vec<_>>()
-    };
-    for pos in sites {
-        let Some(snapshot) = world.entity_snapshot(pos) else {
-            continue;
-        };
-        if snapshot.state != id {
-            if let Ok(mut guard) = queue().lock()
-                && let Some(sites) = guard.get_mut(dimension)
-            {
-                sites.remove(&pos);
-            }
-            continue;
-        }
-        let Some(mut station) = Station::read(&snapshot.nbt) else {
-            continue;
-        };
-        let now = world.game_time().unwrap_or(-1);
-        if !station.machine.villager.is_empty() {
-            crate::sound::ambient(
-                world,
-                pos,
-                now,
-                crate::config::get().auto_step(),
-                crate::sound::AMBIENT,
-            );
-        }
-        let previous_restock = station.next_restock;
-        if !station.tick(
-            now,
-            pos,
-            |saved| {
-                runtime
-                    .stacks
-                    .and_then(|stacks| stacks.info(saved))
-                    .map(|info| info.max_count)
-            },
-            Some(world),
-        ) {
-            continue;
-        }
-        if let Some(bytes) = station.write(pos)
-            && world.compare_entity(pos, &snapshot, &bytes)
-            && station.next_restock != previous_restock
+        if station.next_restock != previous_restock
             && let Some(workstation) = station.workstation.as_deref()
         {
             crate::sound::work(world, pos, workstation);
@@ -615,6 +588,27 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 
 /// Hoppers and droppers may insert any matching trade ingredient through the
 /// standard native item-input interface; simulation does not mutate world.
+pub fn plan_hopper(
+    position: Pos,
+    saved: &[u8],
+    item: &[u8],
+    output: Option<u32>,
+) -> Option<Vec<u8>> {
+    let mut station = Station::read(saved)?;
+    if let Some(slot) = output {
+        crate::utility::take_automation_slot(
+            station.machine.output.get_mut(slot as usize)?,
+            Some(item),
+        )?;
+    } else {
+        let maximum = RUNTIME.get()?.stacks?.info(item)?.max_count;
+        if station.machine.insert_input(item, maximum) != 1 {
+            return None;
+        }
+    }
+    station.write(position)
+}
+
 pub fn receive(offer: Offer<'_>) -> u32 {
     let Some(runtime) = RUNTIME.get() else {
         return 0;
@@ -648,6 +642,14 @@ pub fn receive(offer: Offer<'_>) -> u32 {
             .world
             .compare_entity(offer.position, &snapshot, &bytes)
     {
+        if !offer.simulate {
+            crate::utility::banks::refresh(
+                offer.world,
+                offer.position,
+                offer.state,
+                snapshot.incarnation,
+            );
+        }
         count
     } else {
         0
@@ -669,6 +671,7 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
         if !take.world.compare_entity(take.position, &snapshot, &next) {
             return None;
         }
+        crate::utility::banks::refresh(take.world, take.position, take.state, snapshot.incarnation);
     }
     Some(result)
 }
@@ -818,6 +821,90 @@ mod tests {
     }
 
     #[test]
+    fn automatic_trader_blocks_and_retries_only_at_saved_game_time_boundaries() {
+        let pos = Pos { x: 8, y: 64, z: -3 };
+        let mut station = Station::read(&empty()).unwrap();
+        let tagged = |id: &str, count: i32, marker: &str| {
+            Compound::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(count)),
+                (
+                    "components".into(),
+                    Value::Compound(Compound::from([(
+                        "minecraft:custom_data".into(),
+                        Value::Compound(Compound::from([(
+                            "marker".into(),
+                            Value::String(marker.into()),
+                        )])),
+                    )])),
+                ),
+            ])
+        };
+        let buy = tagged("minecraft:emerald", 4, "payment");
+        let sell = tagged("minecraft:bread", 3, "result");
+        let offer = Value::Compound(Compound::from([
+            ("buy".into(), Value::Compound(buy.clone())),
+            ("sell".into(), Value::Compound(sell.clone())),
+            ("uses".into(), Value::Int(0)),
+            ("maxUses".into(), Value::Int(12)),
+            ("xp".into(), Value::Int(5)),
+        ]));
+        let mut adult: Compound = fastnbt::from_bytes(&crate::capsule::tests::sample()).unwrap();
+        adult.insert("Age".into(), Value::Int(0));
+        adult.insert(
+            "Offers".into(),
+            Value::Compound(Compound::from([(
+                "Recipes".into(),
+                Value::List(vec![offer]),
+            )])),
+        );
+        station.machine.villager = fastnbt::to_bytes(&adult).unwrap();
+        station.machine.input[0] =
+            Some(fastnbt::to_bytes(&tagged("minecraft:emerald", 8, "payment")).unwrap());
+        station.machine.output = std::array::from_fn(|_| {
+            Some(fastnbt::to_bytes(&tagged("minecraft:bread", 64, "other")).unwrap())
+        });
+        let before = station.machine.clone();
+
+        assert!(station.tick(20, pos, |_| Some(64), None));
+        assert_eq!(station.machine.input, before.input);
+        assert_eq!(station.machine.output, before.output);
+        assert_eq!(station.machine.villager, before.villager);
+        let mut station = Station::read(&station.write(pos).unwrap()).unwrap();
+        station.machine.output[0] = None;
+        assert!(!station.tick(20, pos, |_| Some(64), None));
+        assert!(!station.tick(21, pos, |_| Some(64), None));
+        assert_eq!(station.machine.input, before.input);
+        assert!(station.tick(40, pos, |_| Some(64), None));
+        let remainder: Compound =
+            fastnbt::from_bytes(station.machine.input[0].as_deref().unwrap()).unwrap();
+        assert_eq!(remainder, buy);
+        let result: Compound =
+            fastnbt::from_bytes(station.machine.output[0].as_deref().unwrap()).unwrap();
+        assert_eq!(result, sell);
+        assert_eq!(station.machine.output[1..], before.output[1..]);
+        let resident: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
+        assert_eq!(resident.get("Xp"), Some(&Value::Int(149)));
+        let Some(Value::Compound(offers)) = resident.get("Offers") else {
+            panic!("missing offers")
+        };
+        let Some(Value::List(recipes)) = offers.get("Recipes") else {
+            panic!("missing recipes")
+        };
+        let Value::Compound(recipe) = &recipes[0] else {
+            panic!("missing recipe")
+        };
+        assert_eq!(recipe.get("uses"), Some(&Value::Int(1)));
+        let after = station.machine.clone();
+        let mut station = Station::read(&station.write(pos).unwrap()).unwrap();
+        assert!(!station.tick(40, pos, |_| Some(64), None));
+        assert!(!station.tick(41, pos, |_| Some(64), None));
+        assert_eq!(station.machine.input, after.input);
+        assert_eq!(station.machine.output, after.output);
+        assert_eq!(station.machine.villager, after.villager);
+    }
+
+    #[test]
     fn automatic_trader_ages_resident_even_without_inputs_and_persists_growth() {
         let pos = Pos { x: 8, y: 64, z: -3 };
         let mut station = Station::read(&empty()).unwrap();
@@ -826,10 +913,10 @@ mod tests {
         let saved = station.write(pos).unwrap();
         let mut station = Station::read(&saved).unwrap();
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
-        assert_eq!(fields.get("Age"), Some(&Value::Int(-2380)));
-        assert!(station.tick(40, pos, |_| Some(64), None));
+        assert_eq!(fields.get("Age"), Some(&Value::Int(-2399)));
+        assert!(station.tick(21, pos, |_| Some(64), None));
         let fields: Compound = fastnbt::from_bytes(&station.machine.villager).unwrap();
-        assert_eq!(fields.get("Age"), Some(&Value::Int(-2360)));
+        assert_eq!(fields.get("Age"), Some(&Value::Int(-2398)));
         assert!(station.machine.output.iter().all(Option::is_none));
     }
 }

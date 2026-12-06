@@ -34,6 +34,34 @@ mod extension_tests {
     use super::*;
 
     #[test]
+    fn active_entity_tick_end_requires_appended_field() {
+        let api = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::offset_of!(abi::ContentV1, on_active_entity_tick_end),
+        };
+        let world = InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: 0,
+        };
+        assert!(
+            Content(api, world)
+                .require_active_entity_tick_end()
+                .is_err()
+        );
+        assert!(
+            Content(
+                InterfacePrefix {
+                    size: size_of::<abi::ContentV1>(),
+                    ..api
+                },
+                world,
+            )
+            .require_active_entity_tick_end()
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn beacon_color_requires_appended_field() {
         let api = InterfacePrefix {
             ptr: std::ptr::null(),
@@ -520,6 +548,8 @@ pub struct Placement<'a> {
 
 pub type Place = fn(Placement<'_>) -> Option<u32>;
 pub type Tick = fn(World<'_>, u64, &[ContentEvent]);
+/// Receives the completed overworld game time, position, live state and incarnation.
+pub type ActiveEntityTickEnd = fn(World<'_>, i64, Pos, u32, u64);
 pub type RandomTick = fn(World<'_>, Pos, u32);
 /// Read live world data and return an analog strength (0 to 15). Do not mutate the world.
 pub type ComparatorOutput = fn(World<'_>, Pos, u32) -> u8;
@@ -985,6 +1015,7 @@ pub struct BlockMaterial<'a> {
 
 static WORLD_TABLE: OnceLock<InterfacePrefix<abi::BlockWorldV1>> = OnceLock::new();
 static TICK: OnceLock<Tick> = OnceLock::new();
+static ACTIVE_ENTITY_TICK_END: OnceLock<ActiveEntityTickEnd> = OnceLock::new();
 static RANDOM_TICK: OnceLock<RandomTick> = OnceLock::new();
 static COMPARATOR_OUTPUT: OnceLock<ComparatorOutput> = OnceLock::new();
 static REPLACED: OnceLock<Replaced> = OnceLock::new();
@@ -1043,6 +1074,20 @@ unsafe extern "C" fn random_tick(raw: abi::WorldRef, pos: Pos, state: u32) {
                 pos,
                 state,
             );
+        }
+    });
+}
+
+unsafe extern "C" fn active_entity_tick_end(
+    raw: abi::WorldRef,
+    game_time: i64,
+    pos: Pos,
+    state: u32,
+    incarnation: u64,
+) {
+    guard("active content entity tick end", (), || {
+        if let Some((world, callback)) = World::borrowed(raw).zip(ACTIVE_ENTITY_TICK_END.get()) {
+            callback(world, game_time, pos, state, incarnation);
         }
     });
 }
@@ -1404,6 +1449,52 @@ impl Content {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_tick_with_external_nbt).read())(reg.reg, tick)
         })
+    }
+
+    /// Require serial post-simulation ticks for active content block entities.
+    pub fn require_active_entity_tick_end(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                on_active_entity_tick_end
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:content.on_active_entity_tick_end",
+                version: 1,
+            })
+    }
+
+    /// Register one callback for the listed staged blocks. It runs once for each
+    /// still-live entity in an active chunk after a real simulation tick.
+    /// Match a fresh snapshot to the given state and incarnation before editing it.
+    pub fn on_active_entity_tick_end(
+        self,
+        reg: &mut Registry<'_>,
+        blocks: &[&str],
+        callback: ActiveEntityTickEnd,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::ContentV1,
+                on_active_entity_tick_end
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ACTIVE_ENTITY_TICK_END
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the field is size checked and the registration and block ID are borrowed.
+            RegistrationError::from_code(unsafe {
+                ((&raw const (*api).on_active_entity_tick_end).read())(
+                    reg.reg,
+                    s(block),
+                    active_entity_tick_end,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     pub fn require_random_tick(self) -> Result<(), InterfaceUnavailable> {

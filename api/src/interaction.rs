@@ -551,6 +551,8 @@ pub enum InteractionExtension {
     HeldBlockUseTicks,
     EntityBlockPlacement,
     PlayerMinedLoot,
+    CaptureTargetMob,
+    RestoreHeldMob,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1343,6 +1345,32 @@ unsafe extern "C" fn encode_capture(
         unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
         true
     })
+}
+
+impl Interaction {
+    /// Capture a mob reached by a server-validated targeting action.
+    pub fn capture_target_mob(
+        self,
+        player: Entity<'_>,
+        target: Entity<'_>,
+        encode: fn(&[u8]) -> Option<Vec<u8>>,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::InteractionV1, capture_target_mob))
+        else {
+            return false;
+        };
+        // SAFETY: both handles and the synchronous encoder are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).capture_target_mob).read())(
+                player.raw(),
+                target.raw(),
+                std::ptr::from_ref(&encode).cast_mut().cast(),
+                encode_capture,
+            )
+        }
+    }
 }
 
 impl UseMob<'_> {
@@ -2273,6 +2301,14 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
                 "moddedmc:interaction.recipe_permission",
             ),
+            InteractionExtension::RestoreHeldMob => (
+                std::mem::offset_of!(abi::InteractionV1, restore_held_mob),
+                "moddedmc:interaction.restore_held_mob",
+            ),
+            InteractionExtension::CaptureTargetMob => (
+                std::mem::offset_of!(abi::InteractionV1, capture_target_mob),
+                "moddedmc:interaction.capture_target_mob",
+            ),
             InteractionExtension::CaptureMob => (
                 std::mem::offset_of!(abi::InteractionV1, capture_mob),
                 "moddedmc:interaction.capture_mob",
@@ -2996,6 +3032,27 @@ unsafe fn dispatch_use(
 }
 
 impl UseOnBlock<'_> {
+    /// Journal the release of one mob from the exact physical hand's saved stack.
+    /// Return Consume after success and leave hand writeback to the host.
+    pub fn restore_held_mob(&mut self, kind: &str, saved: &[u8], at: [f64; 3]) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, restore_held_mob))
+        else {
+            return false;
+        };
+        // SAFETY: the staged hand and all arguments live through the synchronous call.
+        unsafe {
+            ((&raw const (*api).restore_held_mob).read())(
+                self.raw_player,
+                self.stack.raw,
+                crate::s(kind),
+                abi::Str::new(saved),
+                abi::Vec3(at),
+            )
+        }
+    }
+
     pub(crate) fn forward(&mut self, callback: abi::UseOnBlockFn) -> UseResult {
         let context = abi::UseOnBlock {
             item: self.item.into(),

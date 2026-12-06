@@ -944,7 +944,8 @@ mod layout {
         assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
         assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
         assert_eq!(offset_of!(ContentV1, on_content_block_loot), 208);
-        assert_eq!(size_of::<ContentV1>(), 216);
+        assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 216);
+        assert_eq!(size_of::<ContentV1>(), 224);
         assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
         assert_eq!(
             offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
@@ -1240,7 +1241,9 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_player_mined_loot), 424);
         assert_eq!(offset_of!(InteractionV1, capture_mob), 432);
         assert_eq!(offset_of!(InteractionV1, exchange_at_use_ray), 440);
-        assert_eq!(size_of::<InteractionV1>(), 448);
+        assert_eq!(offset_of!(InteractionV1, capture_target_mob), 448);
+        assert_eq!(offset_of!(InteractionV1, restore_held_mob), 456);
+        assert_eq!(size_of::<InteractionV1>(), 464);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -1743,6 +1746,10 @@ pub struct ContentEvent {
 pub type ContentTick =
     unsafe extern "C" fn(world: WorldRef, tick: u64, events: *const ContentEvent, count: usize);
 
+/// Serial post-simulation callback for a live, active content block entity.
+pub type ContentActiveEntityTickEnd =
+    unsafe extern "C" fn(world: WorldRef, game_time: i64, pos: Pos, state: u32, incarnation: u64);
+
 pub type ContentRandomTick = unsafe extern "C" fn(world: WorldRef, pos: Pos, state: u32);
 
 /// Synchronous read-only analog query. Return a strength from 0 to 15.
@@ -1906,6 +1913,9 @@ pub struct ContentV1 {
     pub set_axe_stripped: unsafe extern "C" fn(reg: Reg, source: Str, stripped: Str) -> i32,
     /// Replace a rolled stack for a block owned by this mod with zero or more saved stacks.
     pub on_content_block_loot: unsafe extern "C" fn(Reg, ContentBlockLootFn) -> i32,
+    /// Opt a staged content block entity into serial ticks after world simulation.
+    pub on_active_entity_tick_end:
+        unsafe extern "C" fn(reg: Reg, block: Str, callback: ContentActiveEntityTickEnd) -> i32,
 }
 
 pub const CONTENT_V1_BASE_SIZE: usize = std::mem::offset_of!(ContentV1, on_replaced);
@@ -3418,6 +3428,11 @@ pub struct InteractionV1 {
     /// Exchange one exact held item at an unchanged, accessible target.
     pub exchange_at_use_ray:
         unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool, Str, Str) -> bool,
+    /// Journal capture of a visible live mob in the player's entity reach.
+    pub capture_target_mob:
+        unsafe extern "C" fn(EntityRef, EntityRef, *mut c_void, CaptureMobFn) -> bool,
+    /// Publish a saved mob and debit one item from the borrowed physical hand.
+    pub restore_held_mob: unsafe extern "C" fn(EntityRef, StackRef, Str, Str, Vec3) -> bool,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
@@ -5761,6 +5776,38 @@ pub struct WorldgenStructureGroupsV1 {
 
 pub const ITEM_INPUT: &str = "moddedmc:item_input";
 
+#[repr(C)]
+pub struct HopperTransfer {
+    pub hopper: Pos,
+    pub hopper_state: u32,
+    pub hopper_slot: u32,
+    pub expected: Str,
+    pub item: Str,
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+    /// -1 pushes from the hopper. Nonnegative values name content output slots.
+    pub output_slot: i32,
+}
+
+pub type HopperTransferFn = unsafe extern "C" fn(WorldRef, *const HopperTransfer) -> bool;
+
+#[repr(C)]
+pub struct HopperEntityOutput {
+    pub position: Pos,
+    pub state: u32,
+    pub incarnation: u64,
+    pub face: u8,
+    pub slot: u32,
+    pub item: Str,
+    pub saved: Str,
+    /// The host sends a completion notification after releasing the checkpoints.
+    pub committed: bool,
+}
+
+pub type HopperEntityOutputFn =
+    unsafe extern "C" fn(WorldRef, *const HopperEntityOutput, Sink) -> bool;
+
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
 pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
@@ -5789,6 +5836,17 @@ const _: () = {
     assert!(std::mem::offset_of!(BrewingV1, add_named_effect) == 2 * size_of::<usize>());
     assert!(size_of::<BrewingV1>() == 3 * size_of::<usize>());
 };
+
+pub const DISPENSE_MOBS: &str = "moddedmc:dispense_mobs";
+pub type EmitDispensedMob = unsafe extern "C" fn(*mut c_void, Str, Str, Vec3) -> bool;
+pub type DispenseMobFn =
+    unsafe extern "C" fn(WorldRef, Pos, u8, Str, *mut c_void, EmitDispensedMob) -> bool;
+
+#[repr(C)]
+pub struct DispenseMobsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, DispenseMobFn) -> i32,
+}
 
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
 pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
@@ -6105,6 +6163,10 @@ pub struct ItemInputV1 {
         unsafe extern "C" fn(reg: Reg, block: Str, candidates: ItemOutputCandidatesFn) -> i32,
     /// Extend an existing sparse output with its live physical view.
     pub add_output_view: unsafe extern "C" fn(Reg, Str, ItemOutputPageFn, ItemOutputLimitFn) -> i32,
+    /// Settle item transfers initiated by a hopper block through the mod's journal plan.
+    pub add_hopper_transfer: unsafe extern "C" fn(Reg, Str, HopperTransferFn) -> i32,
+    /// Plan an output debit for a live hopper minecart transaction.
+    pub add_hopper_entity_output: unsafe extern "C" fn(Reg, Str, HopperEntityOutputFn) -> i32,
 }
 
 pub const TAGS: &str = "moddedmc:tags";
@@ -6581,6 +6643,10 @@ pub struct MobsV1 {
         *mut Vec3,
         *mut MultipartRegion,
     ) -> i32,
+    /// Emit the profession (or minecraft:none) attached to a registered POI state.
+    pub workstation_profession: unsafe extern "C" fn(u32, Sink) -> bool,
+    /// Reroll the live villager bound to the player's current merchant screen.
+    pub cycle_current_villager_offers: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -6730,6 +6796,29 @@ pub type StructureMobInitFn = unsafe extern "C" fn(mob: EntityRef, nbt: Str);
 pub struct StructureMobsV1 {
     pub size: usize,
     pub on_load: unsafe extern "C" fn(reg: Reg, kind: Str, callback: StructureMobInitFn) -> i32,
+}
+
+pub const MERCHANT_SCREEN: &str = "moddedmc:merchant_screen";
+
+/// Update the quotes after settling an offer or rerolling. -1 requests a reroll.
+pub type MerchantActionFn =
+    unsafe extern "C" fn(WorldRef, EntityRef, Pos, u64, i32, Str, Sink) -> bool;
+
+#[repr(C)]
+pub struct MerchantScreenOpen {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub position: Pos,
+    pub incarnation: u64,
+    pub title: Str,
+    pub quotes: Str,
+    pub action: MerchantActionFn,
+}
+
+#[repr(C)]
+pub struct MerchantScreenV1 {
+    pub size: usize,
+    pub open: unsafe extern "C" fn(*const MerchantScreenOpen) -> bool,
 }
 
 pub const MOB_STORAGE: &str = "moddedmc:mob_storage";
@@ -7277,8 +7366,16 @@ mod mobs_layout {
             offset_of!(MobsV1, controlled_projectile_may_interact) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, workstation_profession),
             offset_of!(MobsV1, previous_projectile_hit) + size_of::<usize>()
+        );
+        assert_eq!(
+            offset_of!(MobsV1, cycle_current_villager_offers),
+            offset_of!(MobsV1, workstation_profession) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

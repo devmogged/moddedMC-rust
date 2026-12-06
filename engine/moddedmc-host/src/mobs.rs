@@ -152,6 +152,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     controlled_projectile_block_callback: crate::entities::controlled_projectile_block_callback,
     controlled_projectile_may_interact: crate::entities::controlled_projectile_may_interact,
     previous_projectile_hit: crate::entities::previous_projectile_hit,
+    workstation_profession,
+    cycle_current_villager_offers,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -740,6 +742,19 @@ unsafe extern "C" fn villager_workstation(raw: EntityRef, block: Str) -> bool {
     villager.set_merchant_workstation(block.default_state.id.as_u16())
 }
 
+unsafe extern "C" fn workstation_profession(state: u32, out: Sink) -> bool {
+    use pumpkin_data::{poi_type::PoiType, villager::VillagerProfession};
+    let Some(poi) = u16::try_from(state).ok().and_then(PoiType::from_state_id) else {
+        return false;
+    };
+    let profession =
+        VillagerProfession::from_held_job_site(poi).unwrap_or(VillagerProfession::None);
+    let name = format!("minecraft:{}", profession.to_name());
+    // SAFETY: the caller borrows its sink, and the profession name lives through this call.
+    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    true
+}
+
 unsafe extern "C" fn villager_ensure_offers(raw: EntityRef) -> bool {
     use pumpkin_core::entity::passive::villager::VillagerEntity;
     // SAFETY: the entity is borrowed for the call.
@@ -774,6 +789,57 @@ unsafe extern "C" fn villager_cycle_offers(raw: EntityRef, player: EntityRef) ->
         return false;
     };
     villager.cycle_merchant_offers(&player)
+}
+
+unsafe extern "C" fn cycle_current_villager_offers(raw: EntityRef) -> bool {
+    use pumpkin_core::entity::passive::villager::VillagerEntity;
+    use pumpkin_inventory::merchant::merchant_screen_handler::MerchantScreenHandler;
+    use pumpkin_util::math::boundingbox::BoundingBox;
+
+    // SAFETY: the player is borrowed for the synchronous action.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    if player.is_spectator() || !player.living_entity.is_alive() {
+        return false;
+    }
+    let world = player.world();
+    let Some(player) = world.get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    let current = crate::lock(&player.current_screen_handler).clone();
+    let sync_id = {
+        let screen = crate::lock(&current);
+        let Some(merchant) = screen.as_any().downcast_ref::<MerchantScreenHandler>() else {
+            return false;
+        };
+        if let Some(cycle) = merchant.managed_cycle_action() {
+            drop(screen);
+            cycle(player.as_ref());
+            return true;
+        }
+        if merchant.has_active_offer() {
+            return false;
+        }
+        screen.sync_id()
+    };
+    let pos = player.get_entity().pos.load();
+    let range = Vector3::new(8.0, 8.0, 8.0);
+    let bounds = BoundingBox::new(pos - range, pos + range);
+    world
+        .get_entities_of_type_at_box(&bounds, |kind| *kind == EntityType::VILLAGER)
+        .into_iter()
+        .any(|entity| {
+            let Some(villager) = entity
+                .get_mob()
+                .and_then(|mob| mob.cast_any().downcast_ref::<VillagerEntity>())
+            else {
+                return false;
+            };
+            let matching =
+                *crate::lock(&villager.trading_player) == Some((player.gameprofile.id, sync_id));
+            matching && villager.cycle_merchant_offers(&player)
+        })
 }
 
 pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputationV1 {
@@ -1894,14 +1960,27 @@ fn restore_saved(world: &Arc<World>, kind: &str, bytes: &[u8], at: [f64; 3]) -> 
     // Share the transfer gate; a reentrant spawn hook must fail rather than
     // deadlock or publish another copy of the same saved identity.
     let _lock = TRANSFER.try_lock().ok()?;
+    let mob = prepare_saved_mob(world, kind, bytes, at)?;
+    let id = mob.get_entity().entity_id;
+    (world.spawn_entity(mob) && world.get_entity_by_id(id).is_some()).then_some(id)
+}
+
+fn prepare_saved_mob(
+    world: &Arc<World>,
+    kind: &str,
+    bytes: &[u8],
+    at: [f64; 3],
+) -> Option<Arc<dyn EntityBase>> {
+    if bytes.len() > abi::MAX_STACK_BYTES || !at.iter().all(|coordinate| coordinate.is_finite()) {
+        return None;
+    }
     let carrier = if kind == "minecraft:villager" {
         &EntityType::VILLAGER
     } else {
         types().get(kind)?.carrier
     };
     let (mob, _) = prepare_mob_restore(world, kind, carrier, bytes, at, None)?;
-    let id = mob.get_entity().entity_id;
-    (world.spawn_entity(mob) && world.get_entity_by_id(id).is_some()).then_some(id)
+    Some(mob)
 }
 
 fn prepare_mob_restore(
@@ -1972,6 +2051,47 @@ fn prepare_mob_restore(
         return None;
     }
     Some((mob, saved))
+}
+
+pub(crate) fn durable_mob_type(id: &str) -> bool {
+    vanilla(id).is_some_and(|kind| !kind.attributes.is_empty() && *kind != EntityType::PLAYER)
+}
+
+pub fn restore_from_hand(
+    player: &pumpkin_core::entity::player::Player,
+    hands: crate::interaction::ItemHands,
+    slot: usize,
+    before: pumpkin_data::item_stack::ItemStack,
+    kind: &str,
+    saved: &[u8],
+    at: [f64; 3],
+) -> bool {
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return false;
+    };
+    let world = player.world();
+    let Some(mob) = prepare_saved_mob(&world, kind, saved, at) else {
+        return false;
+    };
+    crate::player_transactions::publish_mob_from_hand(&world, player, hands, slot, before, &*mob)
+}
+
+pub fn restore_from_dispenser(
+    world: &Arc<World>,
+    position: BlockPos,
+    slot: usize,
+    expected: &pumpkin_data::item_stack::ItemStack,
+    kind: &str,
+    saved: &[u8],
+    at: [f64; 3],
+) -> bool {
+    let Ok(_lock) = TRANSFER.try_lock() else {
+        return false;
+    };
+    let Some(mob) = prepare_saved_mob(world, kind, saved, at) else {
+        return false;
+    };
+    crate::player_transactions::publish_mob_from_container(world, position, slot, expected, &*mob)
 }
 
 pub static MOB_HEALTH: abi::MobHealthV1 = abi::MobHealthV1 {

@@ -3,8 +3,8 @@
 Pinned source behavior: **Easy Villagers 1.1.49+26.3** on Minecraft Java
 **26.3** (upstream commit `f96d9ad`, Modrinth version `OrdSOsKe`). This is an independent implementation and includes no upstream
 copyrighted art or Java source. The eight station blocks use stock Minecraft
-barrel models, and the captured-villager item uses a stock paper carrier so
-unmodified Java clients can connect.
+barrel models with companion-rendered residents. The captured-villager item
+uses a paper carrier and renders as a miniature villager in the companion.
 
 ## Survival controls
 
@@ -53,7 +53,7 @@ its contents separately.
 | Station | Native behavior |
 | --- | --- |
 | Auto Trader | Install a villager and any valid jobsite in either order; a novice adopts its profession while an experienced villager keeps its career. Insert trade costs, select offer with a held clock; trades every 20 loaded ticks while output has space; tracks uses, villager XP, vanilla career-level thresholds and universal positive-gossip discounts. A matching jobsite triggers an immediate initial restock and later 1,200–3,599-tick restocks; demand updates before uses reset. |
-| Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A stock-client click workflow replaces the source's custom screen. |
+| Trader | Install a villager and optional workstation in either order; a novice adopts the jobsite profession but experienced villagers keep their career. Deposit trade costs, cycle offer with clock, click empty-handed once to perform a **manual** trade at the full displayed price (including universal gossip discount), then again to collect output. Each successful manual trade adds vanilla trading gossip for the interacting player and advances career level at vanilla XP thresholds. The station chooses a new 1,200–3,600-tick restock interval and advances offer demand before resetting uses. A held book opens the native merchant screen. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot, and receive a new baby capsule at roughly 1,200 loaded ticks. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
 | Incubator | Insert a villager capsule. Baby age advances twice as fast; once age exceeds 20 adult ticks, the adult capsule moves to an available output slot. Adult age continues advancing while output is full. |
 | Breeder | Install two different adult villagers, insert 24 nutrition points worth of bread, carrot, potato or beetroot (or items with a villager-food component), and receive a new baby capsule at roughly 1,200 loaded ticks. Items with an explicitly removed villager-food component cannot fund breeding. The newborn inherits the station biome's villager type when the optional worldgen lookup is available. |
@@ -147,9 +147,19 @@ separate client/host work. On stock clients, a recovery compass rerolls a
 manual Trader's offers when both item banks are empty and its adult resident
 has zero trade XP. Set `trade_cycling: false` to disable this control.
 
+Right-click an Auto Trader, Breeder, Incubator, Converter, Farmer or Iron Farm
+with a book to open its input and output inventory. The book stays in your hand. Inputs follow machine-specific restrictions.
+Output slots allow withdrawal. The view refreshes when automation or a
+machine cycle changes the contents.
+
 ## Remaining parity and safety boundaries
 
-The original interactive merchant GUI remains unavailable. Both traders use
+Right-click a Trader with a book to open the native merchant screen. Select
+an offer and click its result to trade from your inventory. The payment
+slots show the current price. The C key rerolls offers when the installed
+villager has zero trade XP and the station has no pending items.
+
+Both traders use
 the native saved-merchant interface to initialize offers and append career
 offers at level-up without spawning the resident. Manual Trader prices
 include the acting player's active Hero of the Village discount when the host
@@ -165,13 +175,11 @@ relationship APIs; the host also rejects these for vanilla villagers.
 Preserving the original UUID and using one block state per station are
 deliberate safety and stock-client compatibility deviations from the Java
 mod. Exact GUI and rendering remain pending.
-UUID lookup covers loaded entities,
-not an offline world-wide persistent UUID ledger. Captured-villager inventory
-transfers and entity removal span separate
-persistence systems, so forced process termination between them still
-requires a **generic host-level durable transaction journal** to prove no
-loss or duplication. The mod does not claim all-source parity while these
-generic APIs are absent.
+Capsule release checks for duplicate UUIDs in loaded and saved entity records.
+Captured-villager inventory transfers, player and dispenser capsule release,
+and native hopper, dropper and hopper minecart moves use the host's durable
+transaction journal. Their integrated forced-crash
+scenarios still need to run.
 
 Unit tests cover serialization, malformed identities, passenger/mount refusal,
 UUID byte ordering and per-machine UUID deduplication, weighted universal gossip

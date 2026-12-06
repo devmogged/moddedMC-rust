@@ -1,21 +1,26 @@
 //! Exact native inventory deltas paired with registered content entity edits.
 use super::{
     Handler,
-    archive_insert::{self, NativeStorage, insert_trial, supported},
+    archive_insert::{self, NativeStorage, fill_trial, insert_trial, items, supported},
 };
 use crate::{
     content::{block_pos, world},
     menu_checkpoint::transfer::{
-        Edit, Target, Transfer,
-        block::{decode_participant, wait, with_mixed_content},
+        Edit, ReplayError, Storage, Target, Transfer,
+        block::{ContentEntitySettlement, decode_participant, wait, with_mixed_content},
+        entity::{self as records, LiveEntityStorage},
     },
     saved_data::{self, TransferOutcome},
     stacks::read_exact_stack,
 };
 use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
-use pumpkin_core::{block::entities::BlockEntity, world::World};
+use pumpkin_core::{
+    block::{HopperTransferArgs, entities::BlockEntity},
+    entity::EntityBase,
+    world::World,
+};
 use pumpkin_data::{Block, BlockDirection, BlockStateId, item_stack::ItemStack};
-use pumpkin_nbt::{Nbt, compound::NbtCompound};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
@@ -30,6 +35,123 @@ pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTran
     size: size_of::<abi::MixedItemTransferV2>(),
     compare: compare::<true>,
 };
+
+struct EntityContentStorage<'a, 'w, 'g> {
+    entity: LiveEntityStorage<'w, 'g>,
+    content: &'a mut dyn Storage,
+}
+
+impl Storage for EntityContentStorage<'_, '_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if *target == Target::Entity(self.entity.id) {
+            self.entity.read(target)
+        } else {
+            self.content.read(target)
+        }
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if edit.target == Target::Entity(self.entity.id) {
+            self.entity.apply(edit)
+        } else {
+            self.content.apply(edit)
+        }
+    }
+}
+
+pub(crate) fn into_hopper_entity(
+    args: &HopperTransferArgs<'_>,
+    destination: &dyn EntityBase,
+    source: ContentEntitySettlement,
+) -> bool {
+    let actor = destination.get_entity();
+    let world = args.world;
+    let Some(inventory) = destination.checkpoint_container_inventory() else {
+        return false;
+    };
+    let handler = Handler {
+        container: inventory,
+        side: None,
+    };
+    let committed = with_mixed_content(
+        world,
+        &[],
+        &[source],
+        |server, dimension, gate, _, edits, content| {
+            let Some(_mutation) = actor.try_checkpoint_mutation() else {
+                return false;
+            };
+            let pos = actor.pos.load();
+            if actor.is_removed()
+                || actor.has_vehicle()
+                || BlockPos::floored(pos.x, pos.y + 1.5, pos.z) != args.position
+                || !std::ptr::eq(world, actor.world.load().as_ref())
+                || actor.entity_type.id != pumpkin_data::entity::EntityType::HOPPER_MINECART.id
+            {
+                return false;
+            }
+            let Some((entity, record)) = records::checkpoint_root(server, world, gate, actor)
+            else {
+                return false;
+            };
+            let Some(saved_items) = record.get_list("Items") else {
+                return false;
+            };
+            let Some(before) = records::encode(dimension, entity.id, &record) else {
+                return false;
+            };
+            let mut storage = EntityContentStorage { entity, content };
+            handler
+                .container
+                .try_update_inventory(&mut |current, trial| {
+                    if saved_items != items(current).as_slice()
+                        || fill_trial(
+                            &handler,
+                            args.hopper_slot,
+                            args.expected,
+                            args.item,
+                            current,
+                            trial,
+                        )
+                        .is_none()
+                    {
+                        return false;
+                    }
+                    let mut next = record.clone();
+                    next.put("Items", NbtTag::List(items(trial)));
+                    let id = storage.entity.id;
+                    let Some(after) = records::encode(dimension, id, &next) else {
+                        return false;
+                    };
+                    let mut edits = edits.clone();
+                    edits.push(Edit {
+                        target: Target::Entity(id),
+                        before: Some(before.clone()),
+                        after: Some(after),
+                    });
+                    let transfer = Transfer {
+                        id: uuid::Uuid::new_v4(),
+                        edits,
+                    };
+                    match saved_data::commit_transfer(
+                        &saved_data::world_save_path(world),
+                        &transfer,
+                        &mut storage,
+                    ) {
+                        TransferOutcome::Rejected(_) => false,
+                        TransferOutcome::Applied => true,
+                        TransferOutcome::CommittedPending(_) => {
+                            saved_data::fail_stop("hopper minecart transfer requires recovery")
+                        }
+                    }
+                })
+        },
+    );
+    if committed {
+        handler.container.mark_dirty();
+    }
+    committed
+}
 
 fn extract_trial(
     handler: &Handler,
@@ -238,7 +360,7 @@ unsafe extern "C" fn compare<const TICKING: bool>(
         world,
         &positions,
         &content,
-        |server, dimension, checkpoints, edits, other| {
+        |server, dimension, _, checkpoints, edits, other| {
             if !native.iter().all(|cell| cell.still_live(world)) {
                 return false;
             }

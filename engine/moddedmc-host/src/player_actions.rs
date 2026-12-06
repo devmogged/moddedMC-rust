@@ -558,7 +558,7 @@ fn target_eligible(
     same_world && alive && distance_sq < reach * reach && visible()
 }
 
-fn valid_target(player: &Player, target: &dyn EntityBase) -> bool {
+pub(crate) fn valid_target(player: &Player, target: &dyn EntityBase) -> bool {
     let base = target.get_entity();
     let source = player.get_entity();
     target_eligible(

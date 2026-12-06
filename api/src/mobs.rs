@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, content::World,
+    InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
     entities::Entity, guard, s,
 };
 
@@ -484,6 +484,92 @@ impl StructureMobs {
             (self.0.on_load)(reg.reg, s(kind), structure_mob_init)
         })
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct MerchantScreen(&'static abi::MerchantScreenV1);
+
+pub struct MerchantAction<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub position: Pos,
+    pub incarnation: u64,
+    pub offer: Option<usize>,
+    pub revision: &'a [u8],
+}
+
+pub fn require_merchant_screen() -> Result<MerchantScreen, InterfaceUnavailable> {
+    crate::content::require()?;
+    // SAFETY: this is the complete v1 merchant screen table.
+    unsafe { crate::require_interface(abi::MERCHANT_SCREEN, 1) }.map(MerchantScreen)
+}
+
+impl MerchantScreen {
+    /// Open a merchant screen backed by exact application-owned trade settlement.
+    /// The quote NBT carries the display offers and an opaque revision for the action callback.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        pos: Pos,
+        incarnation: u64,
+        title: &str,
+        quotes: &[u8],
+        callback: OnMerchantAction,
+    ) -> bool {
+        if !std::ptr::fn_addr_eq(*MERCHANT_ACTION.get_or_init(|| callback), callback) {
+            return false;
+        }
+        // SAFETY: the host copies the borrowed descriptors before returning.
+        unsafe {
+            (self.0.open)(&abi::MerchantScreenOpen {
+                world: world.raw(),
+                player: player.raw(),
+                position: pos,
+                incarnation,
+                title: crate::s(title),
+                quotes: abi::Str::new(quotes),
+                action: dispatch_merchant_action,
+            })
+        }
+    }
+}
+
+pub type OnMerchantAction = fn(MerchantAction<'_>) -> Option<Vec<u8>>;
+static MERCHANT_ACTION: OnceLock<OnMerchantAction> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_merchant_action(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    position: Pos,
+    incarnation: u64,
+    offer: i32,
+    revision: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    guard("merchant action", false, || {
+        let (Some(world), Some(player), Some(callback)) = (
+            World::borrowed(world),
+            Entity::borrowed(player),
+            MERCHANT_ACTION.get(),
+        ) else {
+            return false;
+        };
+        let Some(quotes) = callback(MerchantAction {
+            world,
+            player,
+            position,
+            incarnation,
+            offer: usize::try_from(offer).ok(),
+            revision: unsafe { revision.bytes() },
+        }) else {
+            return false;
+        };
+        // SAFETY: the sink is borrowed through synchronous dispatch.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&quotes)) };
+        true
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -969,6 +1055,8 @@ pub enum MobsExtension {
     VillagerBrain,
     RaidEnvironment,
     RaiderPatrolState,
+    WorkstationProfession,
+    CurrentVillagerOffers,
 }
 
 /// A native villager's remembered point of interest.
@@ -1828,6 +1916,14 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, tame_status),
                 "moddedmc:mobs.tame_status",
             ),
+            MobsExtension::CurrentVillagerOffers => (
+                std::mem::offset_of!(abi::MobsV1, cycle_current_villager_offers),
+                "moddedmc:mobs.cycle_current_villager_offers",
+            ),
+            MobsExtension::WorkstationProfession => (
+                std::mem::offset_of!(abi::MobsV1, workstation_profession),
+                "moddedmc:mobs.workstation_profession",
+            ),
             MobsExtension::SpawnContext => (
                 std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
                 "moddedmc:mobs.spawn_context",
@@ -1963,6 +2059,36 @@ impl Mobs {
         }
         // SAFETY: the extension is present and the entity is borrowed for the call.
         unsafe { ((&raw const (*self.0.ptr).villager_advance_career).read())(mob.raw()) }
+    }
+
+    /// Resolve a state through the point-of-interest registry.
+    ///
+    /// Returns `None` when the state has no POI, or `minecraft:none` when the
+    /// POI has no matching profession.
+    pub fn workstation_profession(self, state: u32) -> Option<String> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, workstation_profession))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the appended function and synchronous sink are valid.
+        unsafe { ((&raw const (*api).workstation_profession).read())(state, sink) }.then_some(())?;
+        String::from_utf8(bytes).ok()
+    }
+
+    /// Reroll the active native villager's offers for this player's merchant screen.
+    pub fn cycle_current_villager_offers(self, player: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobsV1,
+            cycle_current_villager_offers
+        )) else {
+            return false;
+        };
+        // SAFETY: the appended function and player handle are live for the call.
+        unsafe { ((&raw const (*api).cycle_current_villager_offers).read())(player.raw()) }
     }
 
     /// Reroll the current merchant screen's offers if it has zero XP and no active offer.

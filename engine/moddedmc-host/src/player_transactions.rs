@@ -2100,7 +2100,7 @@ fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
 struct PublicationStorage<'a, S> {
     world: &'a World,
     server: &'a pumpkin_core::server::Server,
-    transfer: &'a Transfer,
+    edits: &'a [TransferEdit],
     inner: &'a mut S,
 }
 
@@ -2108,7 +2108,6 @@ impl<S: Storage> Storage for PublicationStorage<'_, S> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if let Target::Entity(id) = target
             && self
-                .transfer
                 .edits
                 .iter()
                 .any(|edit| edit.target == Target::Publication(*id))
@@ -2151,7 +2150,7 @@ fn commit_with_publications(
         &mut PublicationStorage {
             world,
             server,
-            transfer,
+            edits: &transfer.edits,
             inner: storage,
         },
     )
@@ -2290,7 +2289,7 @@ pub unsafe extern "C" fn spawn_journaled(
             &mut PublicationStorage {
                 world: &world,
                 server: &server,
-                transfer: &transfer,
+                edits: &transfer.edits,
                 inner: &mut storage,
             },
         );
@@ -2328,7 +2327,7 @@ pub unsafe extern "C" fn spawn_journaled(
             let mut storage = PublicationStorage {
                 world: &world,
                 server: &server,
-                transfer: &transfer,
+                edits: &transfer.edits,
                 inner: &mut storage,
             };
             commit_actor_decision(&path, &transfer, &mut storage)
@@ -2626,6 +2625,89 @@ pub fn fixture_staged_projectile_launch(
     ))
 }
 
+pub fn publish_mob_from_hand(
+    world: &World,
+    player: &Player,
+    hands: crate::interaction::ItemHands,
+    slot: usize,
+    expected: ItemStack,
+    mob: &dyn EntityBase,
+) -> bool {
+    let Some(output) = mob_publication(world, mob).filter(|_| !expected.is_empty()) else {
+        return false;
+    };
+    let replacement = if expected.item_count == 1 {
+        ItemStack::EMPTY.clone()
+    } else {
+        expected.copy_with_count(expected.item_count - 1)
+    };
+    let edit = Edit {
+        slot,
+        expected,
+        replacement,
+    };
+    spawn_from_player(world, player, &[edit], output, Some(hands)).is_some()
+}
+
+fn mob_publication(world: &World, mob: &dyn EntityBase) -> Option<TransferEdit> {
+    use pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent;
+    if mob.get_mob().is_none()
+        || saved_data::external_checkpoint().is_some()
+        || world
+            .server
+            .upgrade()?
+            .plugin_manager
+            .has_handlers::<EntitySpawnEvent>()
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let mut record = NbtCompound::new();
+    mob.write_nbt(&mut record);
+    record.child_tags.remove("Passengers");
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    publication(&DropPlan { dimension, record })
+}
+
+pub fn publish_mob_from_container(
+    world: &World,
+    position: BlockPos,
+    slot: usize,
+    expected: &ItemStack,
+    mob: &dyn EntityBase,
+) -> bool {
+    let (Some(output), Some(server), Some(gate), Ok(slot)) = (
+        mob_publication(world, mob),
+        world.server.upgrade(),
+        world.try_entity_checkpoint(),
+        u32::try_from(slot),
+    ) else {
+        return false;
+    };
+    let mut other = menu_checkpoint::transfer::block::BlockStorage {
+        server: &server,
+        root: &world.level.level_folder.root_folder,
+    };
+    let mut storage = PublicationStorage {
+        world,
+        server: &server,
+        edits: std::slice::from_ref(&output),
+        inner: &mut other,
+    };
+    crate::containers::extract_to(
+        world,
+        &server,
+        &gate,
+        crate::native::pos(position),
+        abi::NO_FACE,
+        slot,
+        expected.clone(),
+        1,
+        output.clone(),
+        &mut storage,
+    )
+}
+
 fn spawn_from_player(
     world: &World,
     player: &Player,
@@ -2687,7 +2769,7 @@ fn spawn_from_player(
             let mut storage = PublicationStorage {
                 world,
                 server: &server,
-                transfer: &transfer,
+                edits: &transfer.edits,
                 inner: &mut storage,
             };
             commit_actor_decision(&path, &transfer, &mut storage)?;
@@ -4386,7 +4468,7 @@ fn durable_actor_compare(
         let mut storage = PublicationStorage {
             world,
             server: &server,
-            transfer: &transfer,
+            edits: &transfer.edits,
             inner: &mut storage,
         };
         commit_actor_decision(&path, &transfer, &mut storage)?;
@@ -4970,8 +5052,7 @@ pub fn capture_callback_mob(
     world: &World,
     player: &Player,
     target: &dyn EntityBase,
-    selected: usize,
-    staged: crate::interaction::TransactionHand,
+    staged: Option<crate::interaction::TransactionHand>,
     encode: impl FnOnce(&[u8]) -> Option<ItemStack>,
 ) -> bool {
     let actor = target.get_entity();
@@ -4997,7 +5078,9 @@ pub fn capture_callback_mob(
                 return None;
             }
             let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-            if !staged.matches(player, selected, image.slots.get(selected)?) {
+            let selected = usize::from(image.selected);
+            let selected_stack = image.slots.get(selected)?;
+            if staged.is_some_and(|hand| !hand.matches(player, selected, selected_stack)) {
                 return None;
             }
             let slot = capture_slot(&image.slots, selected)?;
@@ -5053,7 +5136,9 @@ pub fn capture_callback_mob(
             commit_actor_decision(&path, &transfer, &mut storage)?;
             player.menu_checkpoint.store(metadata);
             prepared.commit(edits);
-            staged.mirror(edit.slot, &edit.replacement);
+            if let Some(hand) = staged {
+                hand.mirror(edit.slot, &edit.replacement);
+            }
             actor
                 .removed
                 .store(true, std::sync::atomic::Ordering::Release);

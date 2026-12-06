@@ -102,6 +102,8 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_entity_block_placement,
     on_player_mined_loot,
     exchange_at_use_ray,
+    capture_target_mob,
+    restore_held_mob,
 };
 
 fn timed_use_matches(
@@ -1669,6 +1671,12 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn dispenser_transaction(&self, item: u16) -> Option<pumpkin_core::item::DispenserTransaction> {
+        crate::content::dispenser_mob_callback(item).map(|_| {
+            crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+        })
+    }
+
     fn dispenser_behaviour(&self, item: u16) -> Option<pumpkin_core::item::DispenserBehaviour> {
         crate::content::dispenser_callback(item)
             .map(|_| crate::projectile_world::dispense as pumpkin_core::item::DispenserBehaviour)
@@ -2861,26 +2869,83 @@ unsafe extern "C" fn capture_mob(
     else {
         return false;
     };
+    crate::player_transactions::capture_callback_mob(&world, player, target, Some(hand), |record| {
+        encoded_capture(ctx, encode, record)
+    })
+}
+
+unsafe extern "C" fn capture_target_mob(
+    raw: abi::EntityRef,
+    target: abi::EntityRef,
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+) -> bool {
+    // SAFETY: the handles and encoder context are borrowed for this call.
+    let (Some(player), Some(target)) = (unsafe {
+        (
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            crate::content::entity(target),
+        )
+    }) else {
+        return false;
+    };
+    if player.is_spectator()
+        || !player.living_entity.is_alive()
+        || has_staged_hand_use(player)
+        || target.get_mob().is_none()
+        || !crate::player_actions::valid_target(player, target)
+    {
+        return false;
+    }
     crate::player_transactions::capture_callback_mob(
-        &world,
+        &player.world(),
         player,
         target,
-        hand.slot,
-        hand,
-        |record| {
-            let mut item: Result<Option<ItemStack>, ()> = Ok(None);
-            let sink = abi::Sink {
-                ctx: ptr::from_mut(&mut item).cast(),
-                put: crate::content::collect_native_stack,
-            };
-            // SAFETY: record, sink and caller context are live until the encoder returns.
-            if unsafe { encode(ctx, Str::new(record), sink) } {
-                item.ok().flatten()
-            } else {
-                None
-            }
-        },
+        None,
+        |record| encoded_capture(ctx, encode, record),
     )
+}
+
+fn encoded_capture(
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+    record: &[u8],
+) -> Option<ItemStack> {
+    let mut item: Result<Option<ItemStack>, ()> = Ok(None);
+    let sink = abi::Sink {
+        ctx: ptr::from_mut(&mut item).cast(),
+        put: crate::content::collect_native_stack,
+    };
+    // SAFETY: record, sink and caller context are live until the encoder returns.
+    if unsafe { encode(ctx, Str::new(record), sink) } {
+        item.ok().flatten()
+    } else {
+        None
+    }
+}
+
+unsafe extern "C" fn restore_held_mob(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    kind: Str,
+    saved: Str,
+    at: abi::Vec3,
+) -> bool {
+    // SAFETY: all borrowed handles and bytes live for the synchronous call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Some(hands) = transaction_item_hands(player) else {
+        return false;
+    };
+    let Some(slot) = hands.active_slot(stack) else {
+        return false;
+    };
+    // SAFETY: the stack was matched to the live callback and is borrowed here.
+    let before = unsafe { (&*stack.cast::<ItemStack>()).clone() };
+    let (kind, saved) = unsafe { (kind.str(), saved.bytes()) };
+    crate::mobs::restore_from_hand(player, hands, slot, before, kind, saved, at.0)
 }
 
 fn committed_stack(raw: abi::StackRef) -> bool {

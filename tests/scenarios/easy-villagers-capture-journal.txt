@@ -51,9 +51,94 @@ bot hotbar 0
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:villager,tag=durable_capture]
 await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
 await-cmd 10 following entity data: "easy_villagers:villager"$ && data get entity alice Inventory[{Slot:0b}].id
+bot quit
+stop
+
+# A release rejected before the decision leaves exactly one capsule in the hand.
+start-crash host_before_transfer_commit
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1024
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1023.5 101 1024.5
+await 15 Teleported alice
+bot hotbar 0
 bot use 1025 100 1024 up
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+# Crash after the single decision but before the villager becomes visible.
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1024
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1023.5 101 1024.5
+await 15 Teleported alice
+bot hotbar 0
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:villager,tag=durable_capture]
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+bot use 1025 100 1024 up
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+start
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1024
+botstart alice
+await 15 \[bot\] joined as alice
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=durable_capture]
 await-cmd 15 following entity data: \[I; 123, 456, 789, 1071\]$ && data get entity @e[type=minecraft:villager,tag=durable_capture,limit=1] UUID
 await-cmd 10 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=durable_capture,limit=1] Xp
 await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+
+# Put the same villager into a dispenser through normal survival interaction.
+cmd tp alice 1023.5 101 1024.5
+await 15 Teleported alice
+cmd tp @e[type=minecraft:villager,tag=durable_capture,limit=1] 1025.5 101 1025.5
+await-cmd 10 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=durable_capture,limit=1] Xp
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+cmd setblock 1026 101 1024 minecraft:dispenser[facing=east]
+bot hotbar 1
+bot use 1026 101 1024
+wait 1
+bot inventory-click 36 shift-left
+wait 1
+bot inventory-close
+await-cmd 10 following block data: "easy_villagers:villager"$ && data get block 1026 101 1024 Items[0].id
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+cmd save-all flush
+await 60 Saved the game
 bot quit
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1024
+cmd setblock 1026 101 1023 minecraft:redstone_block
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1024
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:villager,tag=durable_capture]
+await-cmd 10 following block data: "easy_villagers:villager"$ && data get block 1026 101 1024 Items[0].id
+cmd setblock 1026 101 1023 minecraft:air
+wait 1
+cmd setblock 1026 101 1023 minecraft:redstone_block
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+start
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1026 101 1024
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=durable_capture]
+await-cmd 15 following entity data: \[I; 123, 456, 789, 1071\]$ && data get entity @e[type=minecraft:villager,tag=durable_capture,limit=1] UUID
+await-cmd 10 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=durable_capture,limit=1] Xp
+await-cmd 10 ^Test passed$ && execute unless data block 1026 101 1024 Items[0]
 stop
