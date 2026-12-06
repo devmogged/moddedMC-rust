@@ -103,6 +103,16 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
             // Must see the vanilla decoration in this same stage first.
             assert_eq!(region.read(anchor), Some(state.gold));
             assert!(region.surface_height(anchor.x, anchor.z).unwrap() < anchor.y);
+            assert_eq!(
+                region.motion_blocking_height(anchor.x, anchor.z),
+                Some(anchor.y + 1)
+            );
+            assert_eq!(region.biome_at(anchor).as_deref(), Some(BIOMES[0]));
+            assert_eq!(region.motion_blocking_height(anchor.x + 48, anchor.z), None);
+            assert_eq!(
+                region.biome_at(pos(anchor.x, placement.source.top_y, anchor.z)),
+                None
+            );
             assert!(
                 region
                     .read(pos(anchor.x + 48, anchor.y, anchor.z))
@@ -171,7 +181,7 @@ impl Mod for Fixture {
             moddedmc_api::error(&format!("native worldgen fixture assertion: {panic}"));
         }));
         content::require()?;
-        worldgen_features::require()?;
+        worldgen_features::require()?.require_terrain()?;
         Ok(())
     }
 
