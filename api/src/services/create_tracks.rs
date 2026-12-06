@@ -51,6 +51,7 @@ pub struct Table {
         unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const [u8; 16]) -> bool,
     pub declare_portable_train: unsafe extern "C" fn(*const PortableTrain) -> bool,
     pub use_portable_in_air: abi::ItemUseFn,
+    pub declare_portable_train_sound: unsafe extern "C" fn(abi::Str, abi::Str) -> bool,
 }
 
 /// A solid deck, two spinning axles, and an animated lever on a single bogey.
@@ -160,6 +161,20 @@ impl Tracks {
                 operator.raw(),
                 recipient.map_or(std::ptr::null(), std::ptr::from_ref),
             )
+        }
+    }
+
+    /// Assign a loop that follows this portable train whenever it moves.
+    pub fn declare_portable_train_sound(self, item: &str, sound: &str) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_portable_train_sound))
+        else {
+            return false;
+        };
+        // SAFETY: the provider copies both borrowed identifiers during registration.
+        unsafe {
+            ((&raw const (*table).declare_portable_train_sound).read())(item.into(), sound.into())
         }
     }
 

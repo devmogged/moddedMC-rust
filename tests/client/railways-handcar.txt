@@ -24,6 +24,7 @@ client screenshot {"name":"railways-handcar-placed","hide_hud":true}
 client look_at {"pos":[0.5,150.4,1.5]}
 client-step 5 use {}
 client-step 62 move {"direction":"forward","ticks":60}
+client assert_sound {"id":"railways:handcar_cogs","since_tick":0}
 cmd execute positioned 0.5 149.85 1.5 unless entity @e[type=minecraft:item_display,distance=..2,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 expect ^Test passed$
 client-step 5 sneak {}

@@ -802,12 +802,13 @@ impl CarriageDisplays {
     }
 
     pub(super) fn animate_docked_doors(&mut self, world: World<'_>, carriage: &Carriage) {
+        self.portable.stop_rumble(world);
         let (frame, translation) = carriage.transform();
         self.blocks
             .animate_docked_doors(world, &carriage.blocks, frame, translation);
     }
 
-    pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage) {
+    pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage, moving: bool) {
         let (frame, translation) = carriage.transform();
         if let Some(id) = &carriage.portable {
             if let Some(definition) = super::portable::definition(id) {
@@ -818,6 +819,11 @@ impl CarriageDisplays {
                     translation,
                     carriage.flywheel_angle,
                 );
+                if moving {
+                    self.portable.play_rumble(world, definition);
+                } else {
+                    self.portable.stop_rumble(world);
+                }
             }
             return;
         }

@@ -21,6 +21,7 @@ use crate::{collider::Collider, contraption::StructureTransform, display_model::
 pub(super) struct Definition {
     item: String,
     models: [String; 3],
+    motion_sound: OnceLock<String>,
     spacing: f64,
     radius: f64,
     pub(super) speed_scale: f64,
@@ -60,6 +61,7 @@ pub(super) unsafe fn declare(train: &PortableTrain) -> bool {
         .set(Definition {
             item,
             models: [deck, axle, lever],
+            motion_sound: OnceLock::new(),
             spacing: train.wheel_spacing,
             radius: train.wheel_radius,
             speed_scale: train.speed_scale,
@@ -72,6 +74,12 @@ pub(super) unsafe fn declare(train: &PortableTrain) -> bool {
 
 pub(super) fn definition(id: &str) -> Option<&'static Definition> {
     DEFINITION.get().filter(|definition| definition.item == id)
+}
+
+pub(super) fn declare_sound(item: &str, sound: &str) -> bool {
+    crate::display_link::valid_resource_id(sound)
+        && definition(item)
+            .is_some_and(|definition| definition.motion_sound.set(sound.to_owned()).is_ok())
 }
 
 impl Definition {
@@ -294,7 +302,10 @@ fn reclaim(ctx: &PreUseRay<'_>, data: &mut station::Stations, index: usize) {
 }
 
 #[derive(Default)]
-pub(super) struct Displays([ModelDisplay; 4]);
+pub(super) struct Displays {
+    parts: [ModelDisplay; 4],
+    audio: Option<(i32, i64, &'static str)>,
+}
 
 impl Displays {
     pub(super) fn show(
@@ -321,7 +332,7 @@ impl Displays {
             ),
             (&definition.models[2], [0.5, 0.6, 0.5], sine * 25.0),
         ];
-        for (shown, (model, position, angle)) in self.0.iter_mut().zip(parts) {
+        for (shown, (model, position, angle)) in self.parts.iter_mut().zip(parts) {
             let (sin, cos) = (angle.to_radians() * 0.5).sin_cos();
             let pose = ItemDisplay {
                 position,
@@ -334,8 +345,49 @@ impl Displays {
         }
     }
 
+    pub(super) fn play_rumble(&mut self, world: World<'_>, definition: &'static Definition) {
+        let (Some(sound), Some(deck), Some(time), Some(effects)) = (
+            definition.motion_sound.get(),
+            self.parts[0].entity_id(),
+            world.game_time(),
+            crate::EFFECTS.get(),
+        ) else {
+            return;
+        };
+        // Refresh before the host's finite loop expires on a long trip.
+        const DURATION: u32 = 12_000;
+        if self
+            .audio
+            .is_some_and(|(actor, until, _)| actor == deck && time < until)
+        {
+            return;
+        }
+        self.stop_rumble(world);
+        if effects.start_entity_audio(
+            world,
+            deck,
+            sound,
+            moddedmc_api::effects::SOUND_NEUTRAL,
+            0.7,
+            1.0,
+            DURATION,
+            true,
+        ) {
+            self.audio = Some((deck, time.saturating_add(i64::from(DURATION) - 1), sound));
+        }
+    }
+
+    pub(super) fn stop_rumble(&mut self, world: World<'_>) {
+        if let Some((deck, _, sound)) = self.audio.take()
+            && let Some(effects) = crate::EFFECTS.get()
+        {
+            effects.stop_entity_audio(world, deck, sound);
+        }
+    }
+
     pub(super) fn clear(&mut self, world: World<'_>) {
-        for display in &mut self.0 {
+        self.stop_rumble(world);
+        for display in &mut self.parts {
             display.clear(world);
         }
     }

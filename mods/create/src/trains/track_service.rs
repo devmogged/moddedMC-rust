@@ -29,6 +29,7 @@ static TABLE: Table = Table {
     return_operator_schedules,
     declare_portable_train,
     use_portable_in_air,
+    declare_portable_train_sound,
 };
 
 unsafe extern "C" fn return_operator_schedules(
@@ -51,6 +52,20 @@ unsafe extern "C" fn return_operator_schedules(
             })
             .unwrap_or(false)
         }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_portable_train_sound(item: abi::Str, sound: abi::Str) -> bool {
+    catch_unwind(|| {
+        if [item, sound]
+            .iter()
+            .any(|id| id.ptr.is_null() || !(3..=256).contains(&id.len))
+        {
+            return false;
+        }
+        // SAFETY: the add-on borrows both strings for registration only.
+        unsafe { super::portable::declare_sound(item.str(), sound.str()) }
     })
     .unwrap_or(false)
 }

@@ -591,7 +591,7 @@ impl TrainRuntime {
                 for (carriage, display) in train.carriages.iter().zip(shown) {
                     let (frame, _) = carriage.transform();
                     if state_at(world, offset(frame.anchor, [0, -1, 0])).is_some() {
-                        display.show(world, carriage);
+                        display.show(world, carriage, moving);
                     } else {
                         display.clear(world);
                     }

@@ -23,7 +23,8 @@ pub(super) fn register(tracks: Tracks) -> Result<(), RegistrationError> {
         gauge: Gauge::Standard,
     };
     // SAFETY: all identifiers borrow static strings and Create copies the specification.
-    unsafe { tracks.declare_portable_train(&train) }
+    let registered = unsafe { tracks.declare_portable_train(&train) };
+    (registered && tracks.declare_portable_train_sound(ID, "railways:handcar_cogs"))
         .then_some(())
         .ok_or(RegistrationError::InvalidDefinition)
 }
