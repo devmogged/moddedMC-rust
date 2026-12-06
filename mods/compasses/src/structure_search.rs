@@ -545,7 +545,8 @@ mod tests {
                 z: 16
             })
         );
-        assert_eq!(search.progress(), (3, Some(503)));
+        assert_eq!(search.progress(), (3, Some(700)));
+        assert_eq!(search.failure_progress(), (3, Some(503)));
         assert_eq!(
             search.advance(&mut resolver),
             Lookup::Found(Pos {
@@ -554,7 +555,7 @@ mod tests {
                 z: 16
             })
         );
-        assert_eq!(search.progress(), (3, Some(503)));
+        assert_eq!(search.progress(), (3, Some(700)));
         assert_eq!(resolver.sections, [(-2, -1), (-34, -33), (-34, -1)]);
         assert_eq!(resolver.starts, [(-1, 1), (-33, -31), (-33, -31), (-33, 1)]);
     }
