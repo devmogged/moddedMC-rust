@@ -75,7 +75,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   level, progress, bounded stock, restock countdown and optional patrol state.
   A stock-client command selects an unlocked offer for the invoking player
   and expires after 60 seconds. The subsequent held-currency interaction
-  rechecks stock and uses the existing villager conversion and rollback path.
+  rechecks stock and journals payment, stock, optional villager retirement,
+  recruit publication and the population ledger together.
   The default `NobleVillagerNeedsVillagers=true` policy retains two adult
   villagers by requiring at least three within 32 blocks. The alternate
   no-villager setting spawns at the buyer, and optional banner color selects
@@ -103,8 +104,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   a native tamed and saddled horse or desert camel and steers its ground
   navigation. Desert horsemen choose camels one time in two and nomads one
   time in three. Wander-mode charges require clear space at the target,
-  and nomad circles use the target's elevation. Charge knockback and leaf
-  clearing remain open. With the Siege Weapons package installed, owned
+  and nomad circles use the target's elevation. Charges inflict nearby knockback against eligible enemies. Leaf clearing
+  remains open. With the Siege Weapons package installed, owned
   siege engineers can mount their owner's catapult or ballista, drive toward
   movement orders, crank the weapon and fire a loaded round at an eligible
   target or strategic-fire position. Engineers do not yet transfer ammunition
@@ -312,8 +313,10 @@ The focused bed and arrow scenarios passed on the server built from
    ledger. Worksite conversion journals the villager snapshot, payment,
    recruit publication and population ledger. Worksite dismissal journals
    restoration of the original villager UUID, population debit and equipment
-   drops. Noble stock and automatic village conversion still need journal
-   integration. Run the forced-crash scenario before accepting runtime durability.
+   drops. Noble trades journal stock and the optional source villager alongside
+   payment, recruit publication and population. Natural noble conversion uses
+   the same root replacement. Run the forced-crash scenario before accepting
+   runtime durability.
 2. Extend ballistic combat with native item-use animation, native charged-crossbow
    state, and full vanilla enchantment and tipped/spectral arrow effects.
    BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
@@ -323,11 +326,11 @@ The focused bed and arrow scenarios passed on the server built from
    their tipped or spectral stack, including components. Unlimited and
    Infinity shots, entity hits and border hits cannot enter the pickup path.
    Embedded arrows use the host's ordinary pickup, persistence and despawn.
-   The current reserve holds one plain arrow type (up to 64); the upstream
-   15-slot inventory can hold multiple tagged arrow stacks. To support them,
-   expose a controlled projectile spawn that accepts the complete ammunition
-   and firing-weapon stacks and applies vanilla projectile components and
-   enchantment effects without relinquishing mod-controlled flight. Exact
+   Recruits reserve component-bearing and spectral or tipped ammunition
+   in their general inventory alongside the legacy plain-arrow counter.
+   Bows recover exactly one consumed arrow, including its components.
+   Full weapon-stack enchantment and native impact effects still need a
+   controlled spawn with complete ammunition and firing-weapon context. Exact
    charge movement and autonomous siege ammunition and repairs remain open.
 3. Expose **host-wide player damage and faction/party permissions** to
    enforce treaties on player-to-player damage and declare war on player

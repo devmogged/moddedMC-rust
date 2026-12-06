@@ -1877,6 +1877,40 @@ fn cavalry_exit(position: [f64; 3], enemy: [f64; 3]) -> [f64; 3] {
     ]
 }
 
+fn cavalry_impact(world: World<'_>, rider: Entity<'_>, state: &Recruit, target: i32) {
+    let (Some(view), Some(entities), Some(mobs), Some(ai)) =
+        (rider.view(), ENTITIES.get(), MOBS.get(), MOB_AI.get())
+    else {
+        return;
+    };
+    let position = view.position;
+    let yaw = f64::from(view.yaw).to_radians();
+    let snapshot = std::cell::OnceCell::new();
+    for id in entities.entities_matching(
+        world,
+        position.map(|v| v - 2.0),
+        position.map(|v| v + 2.0),
+        rider.id(),
+        ENTITY_ALIVE,
+    ) {
+        if rider.vehicle() == Some(id) {
+            continue;
+        }
+        let _ = entities.with_entity(world, id, |enemy| {
+            if enemy.vehicle().is_none()
+                && enemy.view().is_some_and(|view| {
+                    view.kind & moddedmc_api::entities::ENTITY_LIVING != 0
+                        && distance_squared(position, view.position) < 3.75
+                })
+                && target_allowed(state, world, rider, id, id == target, &snapshot)
+            {
+                let _ = mobs.projectile_knockback(enemy, 0.85, [-yaw.sin(), yaw.cos()], None);
+                let _ = ai.attack(world, rider, id, 1.0);
+            }
+        });
+    }
+}
+
 fn cavalry_retreat(id: i32, target: i32, position: [f64; 3], now: u64) -> Option<[f64; 3]> {
     let mut charges = CAVALRY_CHARGE
         .get_or_init(Default::default)
@@ -1994,6 +2028,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else if let Some(exit) = charge_position
                 .and_then(|position| cavalry_retreat(mob.id(), target, position, tick_count()))
             {
+                if tick_count().is_multiple_of(2) {
+                    cavalry_impact(world, mob, state, target);
+                }
                 ai.look_at(mob, exit);
                 if !ai.navigating(mob) || tick_count().is_multiple_of(10) {
                     let _ = ai.walk_to(mob, exit, 1.15);
@@ -2076,6 +2113,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                 }
             } else if !within_melee_reach(squared) {
                 clear_ranged_charge(mob.id());
+                if charge_position.is_some() && tick_count().is_multiple_of(2) {
+                    cavalry_impact(world, mob, state, target);
+                }
                 let speed = {
                     let mut paths = MELEE_PATHING
                         .get_or_init(Default::default)
@@ -2103,6 +2143,9 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
             } else {
                 clear_ranged_charge(mob.id());
                 if let Some(position) = charge_position {
+                    if tick_count().is_multiple_of(2) {
+                        cavalry_impact(world, mob, state, target);
+                    }
                     let exit = cavalry_exit(position, enemy);
                     CAVALRY_CHARGE
                         .get_or_init(Default::default)

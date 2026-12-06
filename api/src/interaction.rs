@@ -1189,6 +1189,12 @@ impl UseMob<'_> {
         }
     }
 
+    pub(crate) const fn transaction_handles(
+        &self,
+    ) -> (abi::EntityRef, abi::StackRef, abi::EntityRef) {
+        (self.raw_player, self.stack.raw, self.raw_mob)
+    }
+
     /// Add a cooldown to the held item, using its registered ID.
     pub fn cooldown(&self, item: &str, ticks: u32) {
         // SAFETY: the player is live and the ID is borrowed for this call.

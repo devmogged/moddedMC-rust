@@ -419,7 +419,13 @@ fn fire_at(
 }
 
 fn pickup_stack(consumed: bool, selected: Option<&[u8]>) -> Option<Vec<u8>> {
-    consumed.then(|| selected.unwrap_or_default().to_vec())
+    if !consumed {
+        return None;
+    }
+    match selected {
+        Some(stack) => crate::model::with_stack_count(stack, 1),
+        None => Some(Vec::new()),
+    }
 }
 
 fn ammunition_power(state: &Recruit) -> u32 {
@@ -714,13 +720,16 @@ mod tests {
 
     #[test]
     fn pickup_only_contains_ammunition_that_was_debited() {
-        let payload = b"exact arrow stack";
+        let single = crate::model::stack("minecraft:spectral_arrow").unwrap();
+        let payload = crate::model::with_stack_count(&single, 12).unwrap();
+        let pickup = pickup_stack(true, Some(&payload)).unwrap();
+        assert_eq!(crate::model::stack_count(&pickup), Some(1));
         assert_eq!(
-            pickup_stack(true, Some(payload)).as_deref(),
-            Some(payload.as_slice())
+            crate::model::item_id(&pickup),
+            crate::model::item_id(&single)
         );
         assert_eq!(pickup_stack(true, None), Some(Vec::new()));
-        assert_eq!(pickup_stack(false, Some(payload)), None);
+        assert_eq!(pickup_stack(false, Some(&payload)), None);
         assert_eq!(pickup_stack(false, None), None);
     }
 

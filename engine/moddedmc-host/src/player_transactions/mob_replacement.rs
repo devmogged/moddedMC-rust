@@ -13,6 +13,7 @@ pub static TABLE: abi::MobReplacementV1 = abi::MobReplacementV1 {
     size: size_of::<abi::MobReplacementV1>(),
     replace,
     restore,
+    purchase,
 };
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -306,4 +307,144 @@ unsafe extern "C" fn restore(
     }
     actor.remove();
     true
+}
+
+#[allow(clippy::too_many_lines)]
+unsafe extern "C" fn purchase(
+    raw_player: EntityRef,
+    hand: abi::StackRef,
+    merchant: EntityRef,
+    stock: *const abi::ActorPayloadEdit,
+    payment: *const abi::ActorPayloadEdit,
+    raw_source: EntityRef,
+    source_snapshot: Str,
+    spawn: *const abi::JournaledMobSpawn,
+    release_job_site: bool,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the caller borrows both entity handles and all descriptors.
+    let (Some(player), Some(merchant), Some(stock), Some(payment), Some(spawn)) = (unsafe {
+        (
+            crate::content::entity(raw_player).and_then(EntityBase::get_player),
+            crate::content::entity(merchant),
+            stock.as_ref(),
+            payment.as_ref(),
+            spawn.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    let world = player.world();
+    let (Some(staged), Some(server), Some(kind), Some(living), Some(before), Some(after)) = (
+        crate::interaction::matching_entity_hand(player, &world, hand, merchant),
+        world.server.upgrade(),
+        crate::mobs::registered_kind(merchant),
+        merchant.get_living_entity(),
+        payload_tag(stock.expected),
+        payload_tag(stock.replacement),
+    ) else {
+        return false;
+    };
+    let (Some(expected), Some(replacement)) = (
+        super::parse_stack(payment.expected),
+        super::parse_stack(payment.replacement),
+    ) else {
+        return false;
+    };
+    if before == after || replacement.item_count > replacement.get_max_stack_size()
+        || server.plugin_manager.has_handlers::<
+            pumpkin_core::plugin::api::events::entity::entity_spawn::EntitySpawnEvent,
+        >()
+    {
+        return false;
+    }
+    let source = if raw_source.is_null() {
+        if source_snapshot.len != 0 {
+            return false;
+        }
+        None
+    } else {
+        if source_snapshot.len == 0
+            || source_snapshot.len > abi::MAX_STACK_BYTES
+            || source_snapshot.ptr.is_null()
+        {
+            return false;
+        }
+        // SAFETY: the handle and checked snapshot remain borrowed through this decision.
+        let (Some(source), Some(snapshot)) = (unsafe {
+            (
+                crate::content::entity(raw_source),
+                crate::content::read_nbt(source_snapshot.bytes()),
+            )
+        }) else {
+            return false;
+        };
+        if crate::mobs::storage_kind(source) != Some("minecraft:villager")
+            || source.get_entity().pose.load() == EntityPose::Sleeping
+        {
+            return false;
+        }
+        Some((source, snapshot))
+    };
+    let Some(output) = prepare_output(&world, spawn) else {
+        return false;
+    };
+    let mut publications = vec![output];
+    // SAFETY: the optional descriptor belongs to this synchronous call.
+    if let Some(archive) = unsafe { archive.as_ref() } {
+        let Some(archive) = crate::block_output::archive_edit(archive) else {
+            return false;
+        };
+        publications.push(archive);
+    }
+    let actor = merchant.get_entity();
+    let merchant = super::managed_mob::Admission::new(kind, living, actor.pos.load());
+    let kind = match &source {
+        Some((source, snapshot)) => {
+            PayloadKind::ReplaceVillager(merchant, source.get_entity(), snapshot)
+        }
+        None => PayloadKind::ManagedMob(merchant),
+    };
+    let edit = super::Edit {
+        slot: staged.slot,
+        expected,
+        replacement,
+    };
+    let committed = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            if player.get_entity().is_removed()
+                || !std::ptr::eq(world.as_ref(), player.world().as_ref())
+                || !staged.matches(player, edit.slot, &edit.expected)
+            {
+                return None;
+            }
+            durable_actor_compare(
+                &world,
+                actor,
+                kind,
+                Some(player),
+                std::slice::from_ref(&edit),
+                Some((before, after)),
+                Vec::new(),
+                Some(save),
+                None,
+                None,
+                publications,
+            )?;
+            staged.mirror(edit.slot, &edit.replacement);
+            Some(vec![edit])
+        });
+    if committed.is_some()
+        && let Some((source, _)) = source
+    {
+        source.get_entity().remove();
+        if let Some(mob) = source.get_mob() {
+            crate::entities::release_villager_pois(mob, release_job_site);
+        }
+    }
+    sync_give(player, committed)
 }

@@ -6141,6 +6141,18 @@ pub struct MobReplacementV1 {
         count: usize,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+    pub purchase: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        merchant: EntityRef,
+        stock: *const ActorPayloadEdit,
+        payment: *const ActorPayloadEdit,
+        source: EntityRef,
+        source_snapshot: Str,
+        spawn: *const JournaledMobSpawn,
+        release_job_site: bool,
+        archive: *const OutputArchiveEdit,
+    ) -> bool,
 }
 
 const _: () = {
@@ -6148,7 +6160,8 @@ const _: () = {
     assert!(size_of::<JournaledMobSpawn>() == 88);
     assert!(std::mem::offset_of!(MobReplacementV1, replace) == 8);
     assert!(std::mem::offset_of!(MobReplacementV1, restore) == 16);
-    assert!(size_of::<MobReplacementV1>() == 24);
+    assert!(std::mem::offset_of!(MobReplacementV1, purchase) == 24);
+    assert!(size_of::<MobReplacementV1>() == 32);
 };
 
 #[repr(C)]

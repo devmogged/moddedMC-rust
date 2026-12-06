@@ -1485,57 +1485,74 @@ fn publication_uuid(world: World<'_>) -> Option<[u8; 16]> {
     Some(uuid)
 }
 
-pub(crate) fn convert_villager(
-    world: World<'_>,
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn journal_noble_hire(
+    ctx: &UseMob<'_>,
+    player: Entity<'_>,
     class: Class,
     owner: [u8; 16],
-    source_id: i32,
-    source: Vec<u8>,
-    noble_group: Option<NobleGroup>,
+    source: Option<(i32, Vec<u8>)>,
+    group: NobleGroup,
+    cost: u32,
+    stock: PayloadEdit<'_>,
 ) -> bool {
-    let Some(entities) = ENTITIES.get() else {
+    let (Some(entities), Some(replacement), Some(uuid)) = (
+        ENTITIES.get(),
+        MOB_REPLACEMENT.get(),
+        publication_uuid(ctx.world),
+    ) else {
         return false;
     };
-    let (location, custom_name) = entities
-        .with_entity(world, source_id, |mob| {
-            (
-                mob.view().map(|view| view.position),
-                inherited_villager_name(&source, || mob.display_name()),
+    let hand = ctx.stack.read().unwrap_or_default();
+    let debit = if ctx.creative { 0 } else { cost };
+    let Some(after) = reduced_stack(&hand, ctx.stack.count(), debit) else {
+        return false;
+    };
+    let hire = |source: Option<(Entity<'_>, &[u8])>| {
+        let location = source.map_or(player, |(villager, _)| villager);
+        let Some(position) = location.view().map(|view| view.position) else {
+            return false;
+        };
+        let mut recruit = Recruit::new_in_world(class, position, ctx.world);
+        if !recruit.hire(owner, position) {
+            return false;
+        }
+        recruit.original_villager = source.map(|(_, snapshot)| snapshot.to_vec());
+        let name = source.and_then(|(villager, snapshot)| {
+            inherited_villager_name(snapshot, || villager.display_name())
+        });
+        prepare_noble_hire(&mut recruit, owner, group);
+        crate::unit_counts::commit_hire(ctx.world, uuid, owner, |archive| {
+            replacement.purchase(
+                ctx,
+                PayloadEdit {
+                    expected: stock.expected,
+                    replacement: stock.replacement,
+                },
+                StackEdit {
+                    expected: &hand,
+                    replacement: &after,
+                },
+                source,
+                mob_replacement::Spawn {
+                    uuid,
+                    kind: class.profile().id,
+                    position,
+                    state: &recruit.encode(),
+                    name: name.as_deref(),
+                },
+                crate::config::release_job_site(),
+                archive,
             )
         })
-        .unwrap_or_default();
-    let Some(location) = location else {
-        return false;
     };
-    let mut state = Recruit::new_in_world(class, location, world);
-    state.original_villager = Some(source);
-    if !state.hire(owner, location) {
-        return false;
+    if let Some((id, snapshot)) = source {
+        entities
+            .with_entity(ctx.world, id, |villager| hire(Some((villager, &snapshot))))
+            .unwrap_or(false)
+    } else {
+        hire(None)
     }
-    state.group = Some(owner);
-    if let Some(group) = noble_group {
-        prepare_noble_hire(&mut state, owner, group);
-    }
-    let Some(new_id) = spawn_hired(world, &state, custom_name.as_deref()) else {
-        return false;
-    };
-    let removed = entities
-        .with_entity(world, source_id, |villager| {
-            is_villager_type(villager.type_id())
-                && villager.discard_villager(crate::config::release_job_site())
-        })
-        .unwrap_or(false);
-    if !removed {
-        let _ = entities.with_entity(world, new_id, |mob| {
-            crate::unit_counts::forget(world, mob);
-            mob.discard()
-        });
-        return false;
-    }
-    let _ = entities.with_entity(world, new_id, |mob| {
-        play_recruit_sound(world, mob, "minecraft:entity.villager.ambient", 1.0);
-    });
-    true
 }
 
 #[derive(Clone, Copy)]
@@ -1601,8 +1618,7 @@ pub(crate) fn natural_snapshot(mob: Entity<'_>) -> Option<Vec<u8>> {
     (snapshot.len() <= 60_000).then_some(snapshot)
 }
 
-/// The same spawn-first/rollback path as manual worksite conversion. Keep
-/// the original villager inventory in the death salvage snapshot.
+/// Preserve the original villager inventory when a noble replaces it.
 pub(crate) fn spawn_natural_replacement(
     world: World<'_>,
     source_id: i32,
@@ -1614,18 +1630,37 @@ pub(crate) fn spawn_natural_replacement(
     let (Some(entities), Some(mobs)) = (ENTITIES.get(), MOBS.get()) else {
         return false;
     };
-    let name = if villager {
-        let name = entities
-            .with_entity(world, source_id, |mob| {
-                inherited_villager_name(&snapshot, || mob.display_name())
+    if villager {
+        let (Some(replacement), Some(uuid)) = (MOB_REPLACEMENT.get(), publication_uuid(world))
+        else {
+            return false;
+        };
+        state.original_villager = Some(snapshot.clone());
+        return entities
+            .with_entity(world, source_id, |source| {
+                if mobs.uuid(source) != Some(source_uuid) {
+                    return false;
+                }
+                let name = inherited_villager_name(&snapshot, || source.display_name());
+                replacement.replace_villager(
+                    world,
+                    source,
+                    &snapshot,
+                    mob_replacement::Spawn {
+                        uuid,
+                        kind: state.class.profile().id,
+                        position: state.anchor,
+                        state: &state.encode(),
+                        name: name.as_deref(),
+                    },
+                    crate::config::release_job_site(),
+                    None,
+                    None,
+                )
             })
-            .flatten();
-        state.original_villager = Some(snapshot);
-        name
-    } else {
-        None
-    };
-    let Some(new_id) = spawn_hired(world, &state, name.as_deref()) else {
+            .unwrap_or(false);
+    }
+    let Some(new_id) = spawn_hired(world, &state, None) else {
         return false;
     };
     let removed = entities
@@ -1635,32 +1670,13 @@ pub(crate) fn spawn_natural_replacement(
                 && mob.flags() & ENTITY_ALIVE != 0
                 && mob.vehicle().is_none()
                 && mobs.passengers(mob).is_empty()
-                && if villager {
-                    mob.discard_villager(crate::config::release_job_site())
-                } else {
-                    mob.discard()
-                }
+                && mob.discard()
         })
         .unwrap_or(false);
     if !removed {
         let _ = entities.with_entity(world, new_id, |mob| mob.discard());
     }
     removed
-}
-
-pub(crate) fn spawn_noble_hire(
-    world: World<'_>,
-    class: Class,
-    owner: [u8; 16],
-    location: [f64; 3],
-    group: NobleGroup,
-) -> bool {
-    let mut state = Recruit::new_in_world(class, location, world);
-    if !state.hire(owner, location) {
-        return false;
-    }
-    prepare_noble_hire(&mut state, owner, group);
-    spawn_hired(world, &state, None).is_some()
 }
 
 pub(crate) fn hire_currency() -> &'static str {
@@ -1988,8 +2004,31 @@ pub fn used(ctx: &mut UseMob<'_>) -> UseResult {
         return crate::special::load_parcel(ctx, mob, player, state);
     }
 
-    // Stock-client inventory substitute: only accept plain arrows, never
-    // silently strip effects or custom components from tipped/modified stacks.
+    if ctx.sneaking
+        && held
+            .as_deref()
+            .is_some_and(|id| crate::ammo::can_reserve(state.class, id))
+    {
+        let Some(stack) = ctx.stack.read() else {
+            return UseResult::Fail;
+        };
+        let limit = STACKS
+            .get()
+            .and_then(|api| api.info(&stack))
+            .map_or(0, |info| info.max_count);
+        if !state.stock_remainder(stack, limit) {
+            notify(Some(player), "Recruit ammunition reserve is full");
+            return UseResult::Success;
+        }
+        return if commit_hand(ctx, &expected, &state, ctx.stack.count(), None, None) {
+            notify(Some(player), "Stored ammunition");
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
+
+    // Ordinary plain-arrow handoff retains the legacy count reserve.
     if crate::config::require_arrows()
         && matches!(
             state.class,

@@ -3174,6 +3174,7 @@ enum PayloadKind<'a> {
     Actor,
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
+    ReplaceVillager(managed_mob::Admission<'a>, &'a Entity, &'a NbtCompound),
     RemoveRoot(&'a NbtCompound),
 }
 
@@ -3181,13 +3182,17 @@ impl PayloadKind<'_> {
     const fn keys(self) -> (&'static str, &'static str) {
         match self {
             Self::Actor => ("native_actor", "native_actor_data"),
-            Self::Mob | Self::ManagedMob(_) | Self::RemoveRoot(_) => ("mob", "state"),
+            Self::Mob | Self::ManagedMob(_) | Self::ReplaceVillager(..) | Self::RemoveRoot(_) => {
+                ("mob", "state")
+            }
         }
     }
 
     const fn registered_kind(self) -> Option<&'static str> {
         match self {
-            Self::ManagedMob(admission) => Some(admission.kind),
+            Self::ManagedMob(admission) | Self::ReplaceVillager(admission, ..) => {
+                Some(admission.kind)
+            }
             Self::Actor | Self::Mob | Self::RemoveRoot(_) => None,
         }
     }
@@ -3507,6 +3512,27 @@ unsafe fn actor_archive_publish(
     .is_some()
 }
 
+struct MobReplacementStorage<'a, 'g> {
+    primary: LiveEntityStorage<'a, 'g>,
+    secondary: Option<LiveEntityStorage<'a, 'g>>,
+}
+
+impl Storage for MobReplacementStorage<'_, '_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        match self.secondary.as_mut() {
+            Some(secondary) if *target == Target::Entity(secondary.id) => secondary.read(target),
+            _ => self.primary.read(target),
+        }
+    }
+
+    fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+        match self.secondary.as_mut() {
+            Some(secondary) if edit.target == Target::Entity(secondary.id) => secondary.apply(edit),
+            _ => self.primary.apply(edit),
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn durable_actor_compare(
     world: &World,
@@ -3527,7 +3553,8 @@ fn durable_actor_compare(
     if actor.is_removed()
         || !std::ptr::eq(world, actor.world.load().as_ref())
         || actor.get_vehicle().is_some()
-        || matches!(kind, PayloadKind::ManagedMob(guard) if !guard.matches(actor))
+        || matches!(kind, PayloadKind::ManagedMob(guard) | PayloadKind::ReplaceVillager(guard, ..)
+            if !guard.matches(actor))
     {
         return None;
     }
@@ -3554,6 +3581,52 @@ fn durable_actor_compare(
     menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
+    let secondary = match kind {
+        PayloadKind::ReplaceVillager(_, source, expected) => {
+            let mutation = source.try_checkpoint_mutation()?;
+            if source.is_removed()
+                || !source.is_alive()
+                || source.has_vehicle()
+                || source.has_passengers()
+                || !std::ptr::eq(world, source.world.load().as_ref())
+                || source.entity_uuid == id
+                || block.is_some()
+            {
+                return None;
+            }
+            let source_pos = source.chunk_pos.load();
+            for candidate in server
+                .worlds
+                .load()
+                .iter()
+                .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+            {
+                let (live, dormant) = candidate.entity_uuid_locations(source.entity_uuid)?;
+                if !dormant.is_empty()
+                    || if std::ptr::eq(world, candidate.as_ref()) {
+                        live.as_slice() != [source_pos]
+                    } else {
+                        !live.is_empty()
+                    }
+                {
+                    return None;
+                }
+            }
+            menu_checkpoint::transfer::block::wait(
+                &server,
+                world.flush_entity_checkpoint(&gate, source_pos),
+            )
+            .ok()?;
+            let source_record =
+                world.checkpointed_entity_record(&gate, source_pos, source.entity_uuid)?;
+            if *expected != source_record || source_record.get("Passengers").is_some() {
+                return None;
+            }
+            Some((source, source_pos, source_record, mutation))
+        }
+        _ => None,
+    };
+
     let (mut saved, prepared) = prepare_actor(
         &actor.custom_data,
         kind,
@@ -3590,6 +3663,13 @@ fn durable_actor_compare(
         } else if external.is_some() {
             return None;
         }
+    }
+    if let Some((source, _, record, _)) = &secondary {
+        transfer.edits.push(TransferEdit {
+            target: Target::Entity(source.entity_uuid),
+            before: Some(entity::encode(&dimension, source.entity_uuid, record)?),
+            after: None,
+        });
     }
     let external_call = external.is_some();
     let (checkpoint, metadata) =
@@ -3635,6 +3715,11 @@ fn durable_actor_compare(
         } else {
             *saved = replacement;
         }
+        if let Some((source, _, _, _)) = &secondary {
+            source
+                .removed
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
         if let Some(prepared) = prepared {
             prepared.commit(slots);
         }
@@ -3674,7 +3759,19 @@ fn durable_actor_compare(
         })?;
         debug_assert!(change.is_none());
     } else {
-        let mut storage = storage;
+        let mut storage = MobReplacementStorage {
+            primary: storage,
+            secondary: secondary
+                .as_ref()
+                .map(|(source, pos, _, _)| LiveEntityStorage {
+                    server: &server,
+                    world,
+                    gate: &gate,
+                    pos: *pos,
+                    id: source.entity_uuid,
+                    dimension: dimension.clone(),
+                }),
+        };
         let mut storage = PublicationStorage {
             world,
             server: &server,
@@ -3683,7 +3780,9 @@ fn durable_actor_compare(
         };
         if matches!(
             kind,
-            PayloadKind::ManagedMob(_) | PayloadKind::RemoveRoot(_)
+            PayloadKind::ManagedMob(_)
+                | PayloadKind::ReplaceVillager(..)
+                | PayloadKind::RemoveRoot(_)
         ) {
             // The archive, when present, was planned from the same live
             // snapshot as the mob. The journal flush also persists that edit.

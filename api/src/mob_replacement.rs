@@ -15,6 +15,27 @@ pub struct Spawn<'a> {
     pub name: Option<&'a str>,
 }
 
+impl Spawn<'_> {
+    fn raw(&self) -> abi::JournaledMobSpawn {
+        abi::JournaledMobSpawn {
+            uuid: self.uuid,
+            kind: crate::s(self.kind),
+            position: abi::Vec3(self.position),
+            state: abi::Str::new(self.state),
+            name: crate::s(self.name.unwrap_or_default()),
+        }
+    }
+}
+
+fn raw_archive(edit: ArchiveEdit<'_>) -> abi::OutputArchiveEdit {
+    abi::OutputArchiveEdit {
+        key: edit.key.0,
+        expected_present: edit.expected.is_some(),
+        expected: abi::Str::new(edit.expected.unwrap_or_default()),
+        replacement: abi::Str::new(edit.replacement),
+    }
+}
+
 pub fn require() -> Result<MobReplacement, InterfaceUnavailable> {
     // SAFETY: this is the complete published v1 table.
     unsafe { crate::require_interface(abi::MOB_REPLACEMENT, 1) }.map(MobReplacement)
@@ -35,13 +56,7 @@ impl MobReplacement {
         payment: Option<(Entity<'_>, &mut Stack<'_>, StackEdit<'_>)>,
         archive: Option<ArchiveEdit<'_>>,
     ) -> bool {
-        let spawn = abi::JournaledMobSpawn {
-            uuid: spawn.uuid,
-            kind: crate::s(spawn.kind),
-            position: abi::Vec3(spawn.position),
-            state: abi::Str::new(spawn.state),
-            name: crate::s(spawn.name.unwrap_or_default()),
-        };
+        let spawn = spawn.raw();
         let (player, hand, expected, replacement) = payment.map_or(
             (
                 std::ptr::null(),
@@ -58,12 +73,7 @@ impl MobReplacement {
                 )
             },
         );
-        let archive = archive.map(|edit| abi::OutputArchiveEdit {
-            key: edit.key.0,
-            expected_present: edit.expected.is_some(),
-            expected: abi::Str::new(edit.expected.unwrap_or_default()),
-            replacement: abi::Str::new(edit.replacement),
-        });
+        let archive = archive.map(raw_archive);
         // SAFETY: the handles, descriptors and byte slices live through the call.
         unsafe {
             (self.0.replace)(
@@ -97,12 +107,7 @@ impl MobReplacement {
             return false;
         }
         let drops: Vec<_> = drops.iter().map(|stack| abi::Str::new(stack)).collect();
-        let archive = archive.map(|edit| abi::OutputArchiveEdit {
-            key: edit.key.0,
-            expected_present: edit.expected.is_some(),
-            expected: abi::Str::new(edit.expected.unwrap_or_default()),
-            replacement: abi::Str::new(edit.replacement),
-        });
+        let archive = archive.map(raw_archive);
         // SAFETY: all handles, descriptors and byte slices live through this call.
         unsafe {
             (self.0.restore)(
@@ -112,6 +117,52 @@ impl MobReplacement {
                 abi::Str::new(saved_villager),
                 drops.as_ptr(),
                 drops.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+    /// Journal payment, merchant stock and publication. When a source is
+    /// supplied it is retired with its exact snapshot in the same decision.
+    #[allow(clippy::too_many_arguments)]
+    pub fn purchase(
+        self,
+        ctx: &crate::interaction::UseMob<'_>,
+        stock: crate::native_entity::PayloadEdit<'_>,
+        payment: StackEdit<'_>,
+        source: Option<(Entity<'_>, &[u8])>,
+        spawn: Spawn<'_>,
+        release_job_site: bool,
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        let spawn = spawn.raw();
+        let archive = archive.map(raw_archive);
+        let (player, hand, merchant) = ctx.transaction_handles();
+        let (source, snapshot) = source
+            .map_or((std::ptr::null(), abi::Str::EMPTY), |(source, bytes)| {
+                (source.raw(), abi::Str::new(bytes))
+            });
+        let stock = abi::ActorPayloadEdit {
+            expected: abi::Str::new(stock.expected),
+            replacement: abi::Str::new(stock.replacement),
+        };
+        let payment = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payment.expected),
+            replacement: abi::Str::new(payment.replacement),
+        };
+        // SAFETY: the entity callback and every descriptor remain borrowed here.
+        unsafe {
+            (self.0.purchase)(
+                player,
+                hand,
+                merchant,
+                &raw const stock,
+                &raw const payment,
+                source,
+                snapshot,
+                &raw const spawn,
+                release_job_site,
                 archive
                     .as_ref()
                     .map_or(std::ptr::null(), std::ptr::from_ref),

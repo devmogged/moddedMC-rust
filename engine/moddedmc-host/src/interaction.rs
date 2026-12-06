@@ -2375,7 +2375,7 @@ pub(crate) fn replacement_hand(
     .then_some(hand)
 }
 
-fn matching_entity_hand(
+pub(crate) fn matching_entity_hand(
     player: &Player,
     world: &World,
     stack: abi::StackRef,

@@ -797,36 +797,34 @@ pub(crate) fn interact(
     } else {
         None
     };
-    let previous = state.clone();
+    let Some(expected) = mobs
+        .state(mob)
+        .filter(|bytes| Recruit::decode(bytes).as_ref() == Some(&state))
+    else {
+        return UseResult::Fail;
+    };
     if !state
         .noble
         .as_mut()
         .is_some_and(|trader| trader.buy(class, || stock_roll(Some(ctx.world))))
-        || !mobs.set_state(mob, &state.encode())
     {
         let _ = mobs.message(player, "Offer sold out", true);
         return UseResult::Success;
     }
-    let hired = if let Some((source_id, source)) = source {
-        units::convert_villager(
-            ctx.world,
-            class,
-            owner,
-            source_id,
-            source,
-            Some(selection.group),
-        )
-    } else {
-        player.view().is_some_and(|v| {
-            units::spawn_noble_hire(ctx.world, class, owner, v.position, selection.group)
-        })
-    };
-    if !hired {
-        let _ = mobs.set_state(mob, &previous.encode());
+    if !units::journal_noble_hire(
+        ctx,
+        player,
+        class,
+        owner,
+        source,
+        selection.group,
+        cost,
+        moddedmc_api::native_entity::PayloadEdit {
+            expected: &expected,
+            replacement: &state.encode(),
+        },
+    ) {
         return UseResult::Fail;
-    }
-    if !ctx.creative && cost > 0 {
-        ctx.stack.shrink(cost);
     }
     if let Ok(mut map) = SELECTIONS.get_or_init(Default::default).lock() {
         map.remove(&owner);
