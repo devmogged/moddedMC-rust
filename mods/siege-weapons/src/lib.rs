@@ -277,6 +277,7 @@ impl Mod for SiegeWeapons {
         let saved = saved_data::require()?;
         let effects = effects::require()?;
         effects.require_mob_explosion()?;
+        effects.require_queued_mob_explosion()?;
         effects.require_game_events()?;
         effects.require_particle_options()?;
         effects.require_projectile_owner()?;
@@ -2057,15 +2058,14 @@ fn tick_projectile(
     projectile: &mut Projectile,
 ) -> bool {
     if let Some(blast) = projectile.pending_blast {
-        let causing = runtime
-            .apis
-            .mobs
-            .by_uuid(world, &projectile.causing_owner());
-        if runtime
-            .apis
-            .effects
-            .mob_explosion(world, blast.center, blast.power, false, causing)
-        {
+        if runtime.apis.effects.queue_mob_explosion(
+            world,
+            actor.uuid,
+            blast.center,
+            blast.power,
+            false,
+            projectile.causing_owner(),
+        ) {
             actor.entity.discard();
             return false;
         }

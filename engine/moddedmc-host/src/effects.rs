@@ -1873,6 +1873,30 @@ unsafe extern "C" fn mob_explosion(
     true
 }
 
+unsafe extern "C" fn queue_mob_explosion(
+    raw: WorldRef,
+    id: [u8; 16],
+    position: abi::Vec3,
+    power: f32,
+    fire: bool,
+    owner: [u8; 16],
+) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(position)) = (unsafe { world(raw) }, finite(position)) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    world.queue_mob_explosion_job(
+        uuid::Uuid::from_bytes(id),
+        position,
+        power,
+        fire,
+        (owner != [0; 16]).then(|| uuid::Uuid::from_bytes(owner)),
+    )
+}
+
 unsafe extern "C" fn block_explosion(
     raw: WorldRef,
     position: abi::Vec3,
@@ -2101,6 +2125,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     boat_acceleration,
     mounted_view,
     play_block_break_sound,
+    queue_mob_explosion,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

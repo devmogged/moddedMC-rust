@@ -4082,6 +4082,9 @@ pub struct EffectsV1 {
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
     /// Play the given runtime block state's material break sound at a precise position.
     pub play_block_break_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
+    /// Durably accept a large native MOB explosion under a caller-supplied UUID.
+    pub queue_mob_explosion:
+        unsafe extern "C" fn(WorldRef, [u8; 16], Vec3, f32, bool, [u8; 16]) -> bool,
 }
 
 #[repr(C)]
