@@ -14,6 +14,7 @@ use moddedmc_api::{
 
 mod boilers;
 mod caps;
+mod compat_tracks;
 mod crossing;
 mod hinged_doors;
 mod ladders;
@@ -52,6 +53,9 @@ impl Mod for Railways {
         moddedmc_api::effects::require()?;
         items::require()?;
         items::require_defaults()?;
+        let resources = moddedmc_api::resources::require()?;
+        resources.require_pack_item_filter()?;
+        resources.require_packaged_mod_presence()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
         tracks.require_mixed_crossing()?;
@@ -130,6 +134,7 @@ impl Mod for Railways {
                 set_track_properties(content, physics, registry, &id)?;
             }
         }
+        compat_tracks::register(registry, *tracks, items, content, physics)?;
         Ok(())
     }
 }

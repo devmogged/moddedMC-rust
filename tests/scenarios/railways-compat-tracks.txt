@@ -1,0 +1,54 @@
+# Quark enables its three compatibility families while other providers remain absent.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/quark.mmc
+start
+reject registered content block railways:track_tfc_|registered content block railways:track_byg_
+expect-all registered content block railways:track_quark_ancient \(76 states\) && registered content block railways:track_quark_azalea_narrow \(76 states\) && registered content block railways:track_quark_blossom_wide \(76 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2314.5 90 35
+await 10 \[bot\] teleported to .*2309\.5.*2314\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:track_quark_azalea_narrow 12
+await 8 Replaced a slot on tester
+bot place 2307 99 2312 up
+await-cmd 8 ^Test passed && execute if block 2307 100 2312 railways:track_quark_azalea_narrow[shape=xo]
+cmd tp tester 2312.5 100 2314.5 90 35
+await 10 \[bot\] teleported to .*2312\.5.*2314\.5
+bot place 2312 99 2312 up
+await-cmd 8 ^Test passed && execute if block 2312 100 2312 railways:track_quark_azalea_narrow[shape=xo]
+cmd tp tester 2306.5 100 2314.5 -90 30
+await 10 \[bot\] teleported to .*2306\.5.*2314\.5
+bot use 2307 100 2312
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2312.5 100 2314.5 90 30
+await 10 \[bot\] teleported to .*2312\.5.*2314\.5
+bot use 2312 100 2312
+await-cmd 12 ^Test passed && execute if block 2309 100 2312 railways:track_quark_azalea_narrow[shape=xo] if block 2310 100 2312 #create:tracks
+await-cmd 8 Found 6 matching item && clear tester railways:track_quark_azalea_narrow 0
+cmd clear tester railways:track_quark_azalea_narrow
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ^Test passed && execute if block 2309 100 2312 railways:track_quark_azalea_narrow[shape=xo]
+await-cmd 12 Create railway: Graphs=1 .*Curves=0 && railway 2309 100 2312
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+await 8 Replaced a slot on tester
+cmd tp tester 2309.5 100 2314.5 180 30
+await 10 \[bot\] teleported to .*2309\.5.*2314\.5
+bot dig start 2309 100 2312 up
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2309 100 2312 minecraft:air
+cmd tp tester 2309.5 100 2312.5 180 30
+await-cmd 8 Found 1 matching item && clear tester railways:track_quark_azalea_narrow 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
