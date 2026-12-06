@@ -1102,7 +1102,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut s = State::load(mob);
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     let range = mob
@@ -1111,7 +1111,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if ai.target(mob).is_some_and(|id| {
         target_at(world, mob, id).is_none_or(|(at, _)| length(sub(at, view.position)) > range)
     }) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let valid = |id| {
         target_at(world, mob, id).is_some_and(|(at, _)| length(sub(at, view.position)) <= range)
@@ -1119,12 +1119,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(id) = crate::senses::owner_target(world, mob, true, valid)
         .or_else(|| crate::senses::owner_attack(world, mob, valid))
     {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
     if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            ai.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai, world, mob, Some(id));
         }
         return false;
     }
@@ -1133,7 +1133,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         s.last_hurt = Some(stamp);
         if target_at(world, mob, attacker).is_some() {
-            ai.set_target(world, mob, Some(attacker));
+            crate::senses::set_combat_target(ai, world, mob, Some(attacker));
         }
         s.save(mob);
     }
@@ -3129,7 +3129,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         });
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
     }
     s.save(mob);
@@ -3706,7 +3706,7 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
     crate::combat::air::stop(mob);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, false);

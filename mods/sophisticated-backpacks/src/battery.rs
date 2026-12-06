@@ -221,8 +221,6 @@ pub(super) fn rate(bag: &Bag) -> u32 {
     CONFIG.get().copied().unwrap_or_default().rate(bag)
 }
 
-// shortcut: carried backpacks need a world-aware transactional item energy
-// provider. Placed backpacks use the stationary energy service instead.
 /// Both item slots and the FE balance belong to the same upgrade record.
 pub(super) fn process_bag(bag: &mut Bag) -> bool {
     process_bag_except(bag, None)

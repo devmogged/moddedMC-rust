@@ -1,10 +1,12 @@
 package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.CameraImpulse;
+import dev.moddedmc.companion.LocalFov;
 import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
-import dev.moddedmc.companion.rig.ShipCamera;
+import dev.moddedmc.companion.rig.MountedCamera;
+import dev.moddedmc.companion.rig.MountedView;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.world.entity.Entity;
@@ -22,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Camera.class)
 abstract class CameraImpulseMixin {
@@ -54,7 +57,7 @@ abstract class CameraImpulseMixin {
         if (rider == null) return;
         Vec3 seat = RiderSeats.eyePosition(rider.getVehicle(), rider, partial);
         if (seat != null) setPosition(seat);
-        Vec3 pivot = ShipCamera.pivot(rider, position(), partial, isDetached());
+        Vec3 pivot = MountedCamera.pivot(rider, position(), partial, isDetached());
         if (!pivot.equals(position())) setPosition(pivot);
     }
 
@@ -62,7 +65,7 @@ abstract class CameraImpulseMixin {
             target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"), index = 0)
     private float moddedmc$dragonZoom(float vanilla) {
         return moddedmc$cameraFrame.zoom() < 0
-                ? ShipCamera.distance(entity(), vanilla, isDetached()) : moddedmc$cameraFrame.zoom();
+                ? MountedCamera.distance(entity(), vanilla, isDetached()) : moddedmc$cameraFrame.zoom();
     }
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
@@ -72,6 +75,12 @@ abstract class CameraImpulseMixin {
             move(frame.forward(), frame.height(), frame.lateral());
         if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0) {
             setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch(), -90, 90));
+        }
+        var mountedView = MountedView.sample(entity(), partial);
+        if (mountedView != null) {
+            setPosition(mountedView.position());
+            setRotation(mountedView.yaw(), mountedView.pitch());
+            return;
         }
         if (frame.wobbleRoll() != 0) {
             rotation.rotateZ((float) Math.toRadians(frame.wobbleRoll()));
@@ -87,5 +96,12 @@ abstract class CameraImpulseMixin {
         float partial = getCameraEntityPartialTicks(tracker);
         var offset = ScreenShake.sample(partial).add(CameraImpulse.sample(partial));
         if (offset.lengthSqr() > 0) move((float)offset.x, (float)offset.y, (float)offset.z);
+    }
+
+    @Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+    private void moddedmc$localFov(float partial, CallbackInfoReturnable<Float> result) {
+        float vanilla = result.getReturnValueF();
+        float fov = LocalFov.apply(entity(), isDetached(), vanilla);
+        if (fov != vanilla) result.setReturnValue(fov);
     }
 }

@@ -6,6 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange},
     mobs,
     native_entity::{self, ActorKind, Event, Phase, Spawn},
+    projectile_world::{self, ProjectileFactory},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -31,6 +32,86 @@ pub(super) fn actor_kind() -> Option<ActorKind> {
 
 type Makers = HashMap<usize, HashMap<Pos, u64>>;
 static MAKERS: LazyLock<Mutex<Makers>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+const PROJECTILE_TYPES: [(&str, f32, f32); 15] = [
+    ("alexsmobs:gust", 0.8, 0.8),
+    ("alexsmobs:sand_shot", 0.95, 0.65),
+    ("alexsmobs:hemolymph", 0.5, 0.5),
+    ("alexsmobs:mosquito_spit", 0.5, 0.5),
+    ("alexsmobs:ice_shard", 0.45, 0.45),
+    ("alexsmobs:mud_ball", 0.35, 0.35),
+    ("alexsmobs:pollen_ball", 0.35, 0.35),
+    ("alexsmobs:tossed_item", 0.5, 0.5),
+    ("alexsmobs:fart", 0.7, 0.3),
+    ("alexsmobs:vine_lasso", 0.85, 0.2),
+    ("alexsmobs:cachalot_echo", 2., 2.),
+    ("alexsmobs:enderiophage_rocket", 0.5, 0.5),
+    ("alexsmobs:squid_grapple", 0.5, 0.5),
+    ("alexsmobs:tendon_segment", 0.1, 0.1),
+    ("alexsmobs:void_worm_shot", 0.5, 0.5),
+];
+
+struct Factory;
+
+impl ProjectileFactory for Factory {
+    fn default_payload(kind: &str, _: [f64; 3]) -> Option<Vec<u8>> {
+        match kind {
+            "alexsmobs:gust" => serde_json::to_vec(&Gust::new([0.; 3])).ok(),
+            "alexsmobs:sand_shot" => super::guster::factory_payload(),
+            "alexsmobs:hemolymph" => super::hemolymph::factory_payload(false),
+            "alexsmobs:mosquito_spit" => super::hemolymph::factory_payload(true),
+            "alexsmobs:ice_shard" => super::ice_shard::factory_payload(),
+            "alexsmobs:mud_ball" => super::mud_ball::factory_payload(),
+            "alexsmobs:pollen_ball" => super::pack6h_pollen::factory_payload(),
+            "alexsmobs:tossed_item" => super::pack3_capuchin_combat::factory_payload(),
+            "alexsmobs:fart" => super::fart::factory_payload(),
+            "alexsmobs:vine_lasso" => super::pack6h_lasso::factory_payload(),
+            "alexsmobs:cachalot_echo" => super::cachalot_echo::factory_payload(),
+            "alexsmobs:enderiophage_rocket" => super::enderiophage_rocket::factory_payload(),
+            "alexsmobs:squid_grapple" => super::squid_grapple::factory_payload(),
+            "alexsmobs:tendon_segment" => super::tendon_whip::factory_payload(),
+            "alexsmobs:void_worm_shot" => super::void_worm::factory_payload(),
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn named_factories_emit_the_saved_projectile_payloads() {
+    let markers = [
+        "gust_dir",
+        "sand_shot_owner",
+        "hemolymph_owner",
+        "hemolymph_owner",
+        "ice_shard_owner",
+        "mud_ball_owner",
+        "pollen_owner",
+        "tossed_item_owner",
+        "fart_owner",
+        "lasso_owner",
+        "cachalot_echo_owner",
+        "rocket_lifetime",
+        "squid_grapple_owner",
+        "tendon_segment_owner",
+        "worm_shot_owner",
+    ];
+    let mut ids = std::collections::HashSet::new();
+    for ((id, _, _), marker) in PROJECTILE_TYPES.into_iter().zip(markers) {
+        assert!(ids.insert(id));
+        let data = Factory::default_payload(id, [1., 2., 3.]).unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        assert!(payload.get(marker).is_some(), "{id}");
+        if marker == "tossed_item_owner" {
+            assert!(payload[marker].is_null(), "{id}");
+        } else if marker.ends_with("_owner") {
+            assert_eq!(payload[marker], serde_json::json!([0_u8; 16].to_vec()));
+        }
+        if marker == "hemolymph_owner" {
+            assert_eq!(payload["blood"], id == "alexsmobs:mosquito_spit");
+        }
+    }
+    assert!(Factory::default_payload("alexsmobs:unknown", [0.; 3]).is_none());
+}
 
 #[derive(Serialize, Deserialize)]
 struct Gust {
@@ -224,6 +305,9 @@ fn event(event: Event<'_>) -> bool {
             if v.get("sand_shot_owner").is_some() {
                 return super::guster::shot_event(event, &data);
             }
+            if v.get("dispensed_egg").is_some() {
+                return super::dispenser::egg_event(event, &data);
+            }
             if v.get("tossed_item_owner").is_some() {
                 return super::pack3_capuchin_combat::shot_event(event, &data);
             }
@@ -402,12 +486,28 @@ fn spawn(world: World<'_>, p: Pos, facing: usize) {
     let Ok(data) = serde_json::to_vec(&Gust::new(direction)) else {
         return;
     };
-    spawn_actor(world, position, 0.8, &data);
+    spawn_projectile(world, "alexsmobs:gust", position, &data);
     // Neither EntityGust nor BlockGustmaker plays a sound in the source.
 }
 
-pub(super) fn spawn_actor(world: World<'_>, position: [f64; 3], size: f32, data: &[u8]) -> bool {
-    spawn_sized_actor(world, position, size, size, false, data)
+pub(super) fn spawn_projectile(
+    world: World<'_>,
+    kind: &str,
+    position: [f64; 3],
+    data: &[u8],
+) -> bool {
+    projectile_world::require_named()
+        .is_ok_and(|types| types.spawn(world, kind, new_actor_uuid(), position, data))
+}
+
+pub(super) fn new_actor_uuid() -> [u8; 16] {
+    let mut uuid = [0; 16];
+    for chunk in uuid.as_chunks_mut::<8>().0 {
+        chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
+    }
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    uuid
 }
 
 pub(super) fn spawn_sized_actor(
@@ -431,14 +531,25 @@ pub(super) fn spawn_sized_actor(
     )
 }
 
-pub(super) fn new_actor_uuid() -> [u8; 16] {
-    let mut uuid = [0; 16];
-    for chunk in uuid.as_chunks_mut::<8>().0 {
-        chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
-    }
-    uuid[6] = (uuid[6] & 0x0f) | 0x40;
-    uuid[8] = (uuid[8] & 0x3f) | 0x80;
-    uuid
+#[allow(dead_code)] // shortcut: unused after the train-2 merge; remove once no queued branch calls it
+pub(super) fn spawn_sized_actor_id(
+    world: World<'_>,
+    position: [f64; 3],
+    width: f32,
+    height: f32,
+    physics: bool,
+    data: &[u8],
+) -> Option<[u8; 16]> {
+    let uuid = new_actor_uuid();
+    let spawn = Spawn {
+        uuid,
+        position,
+        width,
+        height,
+        physics,
+        data,
+    };
+    spawn_configured_actor(world, &spawn).then_some(uuid)
 }
 
 pub(super) fn spawn_configured_actor(world: World<'_>, spawn: &Spawn<'_>) -> bool {
@@ -479,6 +590,7 @@ pub(super) fn place(p: Placement<'_>) -> Option<u32> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
+    projectile_world::require_named()?;
     let c = content::require()?;
     c.require_block_material()?;
     for extension in [
@@ -497,6 +609,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let actors = native_entity::require().map_err(missing)?;
     let _ = KIND.set(actors.register(reg, event)?);
+    let types = projectile_world::require_named().map_err(missing)?;
+    for (kind, width, height) in PROJECTILE_TYPES {
+        types.register::<Factory>(reg, kind, width, height)?;
+    }
     let c = content::require().map_err(missing)?;
     let variants: Vec<_> = (0..6)
         .flat_map(|f| [false, true].map(|on| (f, on)))

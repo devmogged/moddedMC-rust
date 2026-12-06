@@ -24,7 +24,8 @@ public final class MobPresentation {
     private static final Map<Integer, Timed> STATES = new HashMap<>();
     private static ClientLevel level;
 
-    public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, long age) {}
+    public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay, long age) {}
+
     public record Horizontal(float yaw, boolean faceDown) {
         public static Horizontal of(Entity entity, State state) {
             if (state == null || !state.kind().equals(ACTOR_VISUAL)) return null;
@@ -92,7 +93,8 @@ public final class MobPresentation {
         long elapsed = Math.max(0, level.getGameTime() - timed.received());
         if (elapsed > LEASE) return null;
         var state = timed.state();
-        return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(), state.age() + elapsed);
+        return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
+                state.overlay(), state.age() + elapsed);
     }
 
     static State decode(byte[] bytes) {
@@ -105,9 +107,11 @@ public final class MobPresentation {
             var kind = Identifier.tryParse(data.get("kind").getAsString());
             var pose = data.get("pose").getAsString();
             var variant = data.get("variant").getAsString();
+            var overlay = data.has("overlay") ? data.get("overlay").getAsString() : "";
             long age = data.get("age").getAsLong();
-            if (entity < 0 || kind == null || !name(pose) || !name(variant) || age < 0 || age > 0xffffffffL) return null;
-            return new State(entity, uuid, kind, pose, variant, age);
+            if (entity < 0 || kind == null || !name(pose) || !name(variant) || !name(overlay)
+                    || age < 0 || age > 0xffffffffL) return null;
+            return new State(entity, uuid, kind, pose, variant, overlay, age);
         } catch (RuntimeException ignored) {
             return null;
         }

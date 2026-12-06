@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.moddedmc.testkit.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["WindowMixin", "ClientObservationMixin", "SoundObservationMixin", "ParticleObservationMixin", "ParticleSpriteAccess", "CustomParticleObservationMixin", "ContainerScreenAccess", "VariantObservationMixin", "ModelReloadObservationMixin", "GameTestOptionsMixin", "GameTestScreenshotMixin", "CaptureHudMixin", "CaptureHandMixin", "ToastSuppressionMixin", "CompileObservationMixin", "EntityPresentationMixin", "LivingPresentationMixin", "DisplayMeshObservationMixin", "PrivateMeshObservationMixin"],
+  "client": ["WindowMixin", "ClientObservationMixin", "SoundObservationMixin", "ParticleObservationMixin", "ParticleSpriteAccess", "CustomParticleObservationMixin", "ContainerScreenAccess", "VariantObservationMixin", "ModelReloadObservationMixin", "GameTestOptionsMixin", "GameTestScreenshotMixin", "CaptureHudMixin", "CaptureHandMixin", "ToastSuppressionMixin", "CompileObservationMixin", "EntityPresentationMixin", "LivingPresentationMixin", "DisplayMeshObservationMixin", "PrivateMeshObservationMixin", "SoundChannelObservationMixin", "SoundChannelHandleAccess", "MovingAudioPayloadMixin"],
   "injectors": { "defaultRequire": 1 }
 }

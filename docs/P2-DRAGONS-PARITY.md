@@ -1,5 +1,47 @@
 # Saint's Dragons 0.9.88 parity checklist
 
+Ivy's underwater breathing and owner-follow goals steer toward the live target
+and slow down near it. Breathing aims above the water column from Ivy's current
+height. Combat pursuit still uses a swim route. Java: `IvySwimGoal.java` and
+`AsyncSwimController.java`. Focused tests cover surface height, arrival and
+speed easing. In-game verification remains pending.
+
+Ivy's water clutch placement, cooldown and cleanup pause while she is downed.
+Tests cover the 22 active ticks before cleanup, the 80-tick reuse delay
+and resumption after revival. Java: `IvyTheDragonMerchant.java:1965-1966,2111-2191`.
+In-game verification remains pending.
+
+Ivy holds position with a movement-only goal at priority 1 while her merchant
+menu is open. Closing the menu releases the goal before dialogue resumes.
+Unit coverage checks that a close for the correct merchant ends the active
+trade. Java: `IvyTheDragonMerchant.TradingStillGoal`. In-game verification
+remains pending.
+
+Volitans burrow movement and both exit dust bursts use the released Dragon
+Dust particle with the original asset pack. Asset-free packs retain vanilla
+clouds. Java: `VolitansBurrowAbility.java:277-316,458-486`. Tests cover the
+exit particle counts, placement and motion. In-game verification remains pending.
+The terrain debris also uses the normal 32-block viewer range for each
+particle, measured from the viewer's block center. Unit coverage checks the
+distance boundary.
+
+Ignivorus magma pillars now send a burst of 64 directional embers on the first
+active tick, at the released height, spread and normal particle range. The port
+uses the shared small-flame substitute for the custom ember sprite.
+Java: `IgnivorusMagmaPillarEntity.java:146-177`. In-game verification remains pending.
+
+Volitans renews the moving breath sound every 800 active ticks while the
+ability continues, for both AI and rider attacks. The existing one-shot cues
+use the shared audio durations. Unit coverage checks the renewal boundary.
+Java: `VolitansBreathLoopSound.java` and `VolitansBreathSoundController.java`.
+In-game audio verification remains pending.
+
+Dragon combat retains a player source and redirects to its outermost living
+mount through the passenger chain, refreshing when the player changes mounts
+or dismounts. Both source and mount must be valid enemies
+(`DragonEntity.java:2458-2494`, `DragonTargetingHelper.java:20-30`).
+Regression coverage added; live verification pending.
+
 Shared dragon combat target selection now excludes village defenders as well as
 trusted allies, including captive retention and Raevyx beam checks, following
 DragonEntity.canTarget and DragonTargetingHelper.isVillageDefender.
@@ -23,6 +65,10 @@ death loot wrappers, so datapacks can replace the egg roll independently
 of the base table. Selection still preserves explicit host loot overrides;
 the upstream extra roll after an explicit override requires a host hook.
 
+Chest loot entries with a resolved chance of zero contribute no pool, matching
+`FabricLootTableModifier.java`. Unit coverage checks the base chance and
+the chance resolved from a dragon profile. In-game verification remains pending.
+
 Cindervane, Raevyx, Ignivorus and Volitans juveniles now have zero flying
 speed, including legacy saved juveniles; maturity restores the configured
 adult base. Nulljaw keeps its configured flying speed even as a baby, as
@@ -42,12 +88,22 @@ Sleep entry now checks both incoming and outgoing combat timestamps for the
 released 600-tick exclusion and follows the owner's bed only at natural night
 (`DragonSleepComponent.java`). Focused regression coverage; live verification pending.
 
-The operator `moddedmc reload` hook now atomically replaces the three server
-TOML settings snapshots after successful parsing. Malformed files reject the
-whole candidate; existing runtime settings survive. Gameplay, custom spawning,
-Ivy restock timing and runtime armor bonuses read the new values. Registered
-item components, native spawn tables and structure sets remain startup-only.
-Unit regression coverage added; CI and live reload verification are pending.
+On startup and `/moddedmc reload`, Saint's Dragons reads the three server TOML
+settings files and the local JSON overrides in `server/dragon_attributes/`.
+The reload publishes the settings and overrides together after successful
+parsing. An unreadable or malformed file rejects the candidate and preserves
+the live configuration. Deleting a file restores its default values or
+datapack profile. Gameplay, custom spawning, Ivy restock timing, runtime armor
+bonuses and dragon profiles use the refreshed values. Registered item
+components, native spawn tables and structure sets require a restart.
+
+Dragon attribute profiles merge numeric and boolean extras independently.
+Datapack `extra_booleans` fills absent boolean settings. A legacy server-local
+option can override a datapack default when the local file omits its modern key.
+The migration runs in memory. Unit coverage checks precedence and rejection of
+a malformed section. Java: `DragonAttributeConfig.merge` and
+`DragonAttributeConfigLoader.backfillExtraBooleans`. Live reload verification
+remains pending.
 
 The reference is the official Minecraft 1.20.1 Fabric JAR from [Modrinth](https://modrinth.com/mod/saints-dragons/versions), SHA-256 `1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532`. REA archive evidence `ev_dbd7214a5094dcb802068d8f9430b4c66b34d51a471a6633edef19c6136ff959` identifies the package and enumerates its members. The matching MIT source revision is `13aeb2eb2c820fbd89b519946d4c3a7f563b7ad4`. The user confirmed Leon Saint's permission for this port to use the upstream assets.
 

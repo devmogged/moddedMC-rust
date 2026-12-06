@@ -550,7 +550,8 @@ fn uses_native_spawn_egg(kind: &str) -> bool {
         || super::pack2::owns(kind)
         || matches!(
             kind,
-            super::snow_leopard::KIND
+            super::catfish::KIND
+                | super::snow_leopard::KIND
                 | super::soul_vulture::KIND
                 | super::tiger::KIND
                 | super::froststalker::KIND
@@ -641,14 +642,12 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     ];
-    let Some(id) = mobs::require()
+    if mobs::require()
         .ok()
         .and_then(|mobs| mobs.spawn(context.world, kind, at))
-    else {
+        .is_none()
+    {
         return UseResult::Fail;
-    };
-    if kind == super::catfish::KIND {
-        super::catfish::egg_spawned(context.world, id);
     }
     if !context.creative {
         context.stack.shrink(1);
@@ -738,6 +737,6 @@ mod tests {
             assert_eq!((egg.1, egg.3), (kind, model));
             assert!(uses_native_spawn_egg(egg.1));
         }
-        assert!(!uses_native_spawn_egg(super::super::catfish::KIND));
+        assert!(uses_native_spawn_egg(super::super::catfish::KIND));
     }
 }

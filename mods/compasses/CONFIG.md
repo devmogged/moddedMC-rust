@@ -102,6 +102,11 @@ as in the original ring worker. A concurrent in-flight probe may report
 only the target. No per-tick network updates or inventory writes are
 performed just to display progress.
 
+An exhausted search saves its final sample count and rounded radius on the
+stack. The next use and the held-item display can report the radius after a
+restart. Nature's Compass also displays the sample count, as in the release.
+An interrupted or unavailable search has no completed-search statistics.
+
 The companion draws tracking over the world. Set per-mod preferences in
 `config/moddedmc-held-item-hud.properties` in the client instance, using
 `naturescompass` or `explorerscompass` as the key prefix. Restart the client

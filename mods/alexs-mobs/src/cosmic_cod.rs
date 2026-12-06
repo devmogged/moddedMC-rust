@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange},
-    interaction::{self, ItemUse, ItemUseStagePhase, UseMob, UseOnBlock, UseResult},
+    interaction::{self, UseMob, UseOnBlock, UseResult},
     items::{self, Item},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnLocation},
@@ -576,19 +576,6 @@ pub fn empty_bucket(click: &mut UseOnBlock<'_>) -> UseResult {
     UseResult::Success
 }
 // AMItemRegistry.java:162. Roll only when native consumption completes.
-fn flu_duration(item: &str, phase: ItemUseStagePhase, roll: impl FnOnce() -> u64) -> Option<i32> {
-    (item == FISH && phase == ItemUseStagePhase::Finish && roll() < 15).then_some(12000)
-}
-
-pub(super) fn finish_food(ctx: &ItemUse<'_, ItemUseStagePhase>) {
-    super::comb_jelly::finish_jelly(ctx);
-    if let Some(player) = ctx.player
-        && let Some(duration) = flu_duration(ctx.item, ctx.phase, || random(100))
-    {
-        player.add_effect("alexsmobs:ender_flu", duration, 0, false, true);
-    }
-}
-
 fn food_defaults() -> super::MobNbt {
     use fastnbt::Value;
     let food = Value::Compound(super::MobNbt::from([
@@ -599,6 +586,10 @@ fn food_defaults() -> super::MobNbt {
         ("consume_seconds".into(), Value::Float(1.6)),
         ("animation".into(), Value::String("eat".into())),
         ("has_consume_particles".into(), Value::Byte(1)),
+        (
+            "on_consume_effects".into(),
+            super::pack6_food::on_consume_effect("alexsmobs:ender_flu", 12000, 0.15),
+        ),
     ]));
     super::MobNbt::from([
         ("id".into(), Value::String("minecraft:paper".into())),
@@ -795,27 +786,15 @@ mod tests {
         assert!(end[0].abs() < 1e-6 && end[2].abs() < 1e-6);
     }
     #[test]
-    fn cosmic_cod_rolls_ender_flu_only_after_consumption() {
-        // AMItemRegistry.java:162: 15% chance of 12,000 ticks at amplifier zero.
-        assert_eq!(
-            flu_duration(FISH, ItemUseStagePhase::Finish, || 0),
-            Some(12000)
-        );
-        assert_eq!(
-            flu_duration(FISH, ItemUseStagePhase::Finish, || 14),
-            Some(12000)
-        );
-        assert_eq!(flu_duration(FISH, ItemUseStagePhase::Finish, || 15), None);
-        assert_eq!(flu_duration(FISH, ItemUseStagePhase::Finish, || 99), None);
-        for phase in [ItemUseStagePhase::Start, ItemUseStagePhase::Release] {
-            assert_eq!(flu_duration(FISH, phase, || panic!("premature roll")), None);
-        }
-        assert_eq!(
-            flu_duration(BUCKET, ItemUseStagePhase::Finish, || panic!(
-                "unrelated item"
-            )),
-            None
-        );
+    fn cosmic_cod_native_consumption_rolls_ender_flu() {
+        use fastnbt::Value;
+        let Value::Compound(components) = &food_defaults()["components"] else {
+            panic!("components")
+        };
+        let Value::Compound(consumable) = &components["minecraft:consumable"] else {
+            panic!("consumable")
+        };
+        crate::pack6_food::assert_consume_effect(consumable, "alexsmobs:ender_flu", 12000, 0.15);
     }
 
     #[test]

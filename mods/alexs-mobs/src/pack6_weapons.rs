@@ -214,8 +214,7 @@ fn reload_gun(ctx: &ItemUse<'_, ItemUseStagePhase>, player: Entity<'_>, before: 
 
 fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseResult {
     super::pack6a::finish_fish_oil(ctx);
-    super::cosmic_cod::finish_food(ctx);
-    super::pack6_food::finish_food(ctx);
+    super::comb_jelly::finish_jelly(ctx);
     if matches!(
         ctx.item,
         "alexsmobs:emu_egg" | "alexsmobs:cockroach_ootheca"

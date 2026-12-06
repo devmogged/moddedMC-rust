@@ -266,6 +266,7 @@ struct Memory {
     heard_target: Option<([u8; 16], u64, u64, f64)>,
     last_sight: Option<([u8; 16], u64)>,
     target_track: Option<TargetTrack>,
+    mounted_target: Option<([u8; 16], i32)>,
     track: Option<Track>,
     investigation: Option<Investigation>,
     searched: Vec<([f64; 3], u64, u64)>,
@@ -314,6 +315,7 @@ impl Memory {
     }
 
     fn clear_combat(&mut self) {
+        self.mounted_target = None;
         self.ground_target = None;
         self.last_sight = None;
         self.target_track = None;
@@ -617,6 +619,153 @@ fn projectile_debug_encodes_observation_and_uncertainty() {
 fn memory<T>(id: i32, f: impl FnOnce(&mut Memory) -> T) -> T {
     let mut lock = MEMORIES.lock().unwrap_or_else(PoisonError::into_inner);
     f(lock.get_or_insert_default().entry(id).or_default())
+}
+
+/// DragonTargetingHelper.combatTarget: keep the outermost living mount even
+/// through nonliving vehicles, without redirecting ordinary mob targets.
+fn outermost_living_mount(
+    player: i32,
+    mut vehicle: Option<i32>,
+    mut lookup: impl FnMut(i32) -> Option<(bool, Option<i32>)>,
+) -> i32 {
+    let mut target = player;
+    if vehicle.is_none() {
+        return target;
+    }
+    let mut visited = vec![player];
+    while let Some(id) = vehicle {
+        if visited.contains(&id) {
+            break;
+        }
+        visited.push(id);
+        let Some((living, parent)) = lookup(id) else {
+            break;
+        };
+        if living {
+            target = id;
+        }
+        vehicle = parent;
+    }
+    target
+}
+
+fn resolve_player_target(world: World<'_>, mob: Entity<'_>, player: i32) -> Option<i32> {
+    let entities = ENTITIES.get()?;
+    let vehicle = entities.with_entity(world, player, |source| {
+        (source.as_player().is_some() && abilities::enemy(world, mob, source))
+            .then(|| source.vehicle())
+    })??;
+    let target = outermost_living_mount(player, vehicle, |id| {
+        entities.with_entity(world, id, |mount| {
+            (
+                mount.flags() & ENTITY_ALIVE != 0
+                    && mount
+                        .view()
+                        .is_some_and(|v| v.kind & moddedmc_api::entities::ENTITY_LIVING != 0),
+                mount.vehicle(),
+            )
+        })
+    });
+    entities
+        .with_entity(world, target, |e| abilities::enemy(world, mob, e))?
+        .then_some(target)
+}
+
+/// Store player identity independently of the native target, so mounting and
+/// dismounting update the same combat binding instead of selecting a new foe.
+pub(crate) fn set_combat_target(
+    ai: &moddedmc_api::mob_ai::MobAi,
+    world: World<'_>,
+    mob: Entity<'_>,
+    target: Option<i32>,
+) -> bool {
+    let remembered = memory(mob.id(), |m| m.mounted_target);
+    let source = target.and_then(|id| {
+        let (entities, mobs) = (ENTITIES.get()?, MOBS.get()?);
+        if let Some((uuid, binding)) = remembered
+            && id == binding
+            && ai.target(mob) == Some(binding)
+        {
+            return Some(uuid);
+        }
+        entities.with_entity(world, id, |e| {
+            e.as_player().is_some().then(|| mobs.uuid(e)).flatten()
+        })?
+    });
+    let actual = if let Some(uuid) = source {
+        MOBS.get()
+            .and_then(|m| m.by_uuid(world, &uuid))
+            .and_then(|id| resolve_player_target(world, mob, id))
+    } else {
+        target
+    };
+    let changed = ai.set_target(world, mob, actual);
+    if changed {
+        memory(mob.id(), |m| {
+            m.mounted_target = source.zip(actual);
+            if let Some(ground) = m.ground_target.as_mut()
+                && Some(ground.id) == target
+                && let Some(actual) = actual
+            {
+                ground.id = actual;
+            }
+        });
+    }
+    changed && (target.is_none() || actual.is_some())
+}
+
+fn refresh_mounted_target(world: World<'_>, mob: Entity<'_>) {
+    let Some(ai) = MOB_AI.get() else { return };
+    let current = ai.target(mob);
+    let remembered = memory(mob.id(), |m| m.mounted_target);
+    if let Some((uuid, binding)) = remembered
+        && current == Some(binding)
+    {
+        let resolved = MOBS
+            .get()
+            .and_then(|m| m.by_uuid(world, &uuid))
+            .and_then(|id| resolve_player_target(world, mob, id));
+        if resolved != current && ai.set_target(world, mob, resolved) {
+            memory(mob.id(), |m| {
+                m.mounted_target = resolved.map(|id| (uuid, id));
+                if let Some(ground) = m.ground_target.as_mut()
+                    && ground.id == binding
+                    && let Some(id) = resolved
+                {
+                    ground.id = id;
+                }
+            });
+        }
+    } else {
+        memory(mob.id(), |m| m.mounted_target = None);
+        if let Some(id) = current
+            && ENTITIES
+                .get()
+                .and_then(|e| e.with_entity(world, id, |e| e.as_player().is_some()))
+                == Some(true)
+        {
+            set_combat_target(ai, world, mob, current);
+        }
+    }
+}
+
+#[test]
+fn mounted_target_uses_outermost_live_living_vehicle() {
+    let chain = |id| match id {
+        2 => Some((true, Some(3))),
+        3 => Some((false, Some(4))),
+        4 => Some((true, Some(5))),
+        5 => Some((false, None)),
+        _ => None,
+    };
+    assert_eq!(outermost_living_mount(1, Some(2), chain), 4);
+    assert_eq!(outermost_living_mount(1, Some(3), chain), 4);
+    assert_eq!(outermost_living_mount(1, Some(5), chain), 1);
+    assert_eq!(outermost_living_mount(1, None, chain), 1);
+    assert_eq!(
+        outermost_living_mount(1, Some(2), |_| Some((true, Some(2)))),
+        2
+    );
 }
 
 pub fn forget(id: i32) {
@@ -1658,9 +1807,12 @@ pub(crate) fn choose_ground_target(
             }
         }
     }
-    if !ai.set_target(world, mob, Some(id)) {
+    if !crate::senses::set_combat_target(ai, world, mob, Some(id)) {
         return false;
     }
+    let Some(id) = ai.target(mob) else {
+        return false;
+    };
     let committed_until = if current == Some(id) {
         previous.map_or(now + 40, |target| target.committed_until)
     } else {
@@ -1748,6 +1900,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     if !hunger::DRAGONS.contains(&name) {
         return;
     }
+    refresh_mounted_target(world, mob);
     let (Some(entities), Some(mobs), Some(ai_api), Some(view), Some(ear)) = (
         ENTITIES.get(),
         MOBS.get(),
@@ -2130,7 +2283,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if !keep && !crate::combat::holding(mob, id) {
                 // The host target is the live combat binding. The UUID and
                 // evidence remain in target_track for non-omniscient pursuit.
-                ai_api.set_target(world, mob, None);
+                crate::senses::set_combat_target(ai_api, world, mob, None);
             }
         }
     } else {
@@ -2158,7 +2311,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             if !valid {
                 memory(mob.id(), |m| m.forget_target(target.evidence.source));
             } else if recognized && let Some(body) = body {
-                ai_api.set_target(world, mob, Some(id));
+                crate::senses::set_combat_target(ai_api, world, mob, Some(id));
                 let at = std::array::from_fn(|i| (body.min[i] + body.max[i]) * 0.5);
                 memory(mob.id(), |m| {
                     m.observe_target(
@@ -2200,7 +2353,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
             .unwrap_or(false)
     {
-        ai_api.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai_api, world, mob, Some(id));
         memory(mob.id(), |m| m.projectile_threat = None);
     }
     if ai_api.target(mob).is_none()
@@ -2214,7 +2367,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
             .unwrap_or(false)
     {
-        ai_api.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai_api, world, mob, Some(id));
     }
     if ai_api.target(mob).is_none()
         && free(mob)
@@ -2267,7 +2420,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((id, _)) = candidate {
-            ai_api.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai_api, world, mob, Some(id));
         }
     }
     if ai_api.target(mob).is_some()
@@ -2388,7 +2541,7 @@ pub fn investigate(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         .unwrap_or(false)
                 {
                     if track.hostile {
-                        ai.set_target(world, mob, Some(id));
+                        crate::senses::set_combat_target(ai, world, mob, Some(id));
                     }
                     memory(mob.id(), |m| m.track = None);
                     return false;

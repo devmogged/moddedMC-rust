@@ -7,6 +7,49 @@
     "fade_in_ticks": 0.5,
     "fade_out_fraction": 0.45
   },
+  "dragon_dust": {
+    "lifetime": 18,
+    "start_size": 1.35,
+    "end_size": 1.9,
+    "flat": false,
+    "fade_in_ticks": 1.0,
+    "fade_out_fraction": 0.78,
+    "rising_smoke": {
+      "lifetime_variation": 9,
+      "fade_start_progress": 0.22,
+      "fade_end_progress": 1.0,
+      "fade_in_progress": 0.22,
+      "alpha": 0.55,
+      "growth": 1.0,
+      "roll_speed": 0.025,
+      "horizontal_friction": 0.86,
+      "vertical_friction": 0.86,
+      "rise_acceleration": -0.01,
+      "rise_limit": 1.0
+    }
+  },
+  "mossback_poison_fume": {
+    "lifetime": 48,
+    "start_size": 0.9,
+    "end_size": 1.45,
+    "flat": false,
+    "fade_in_ticks": 1.0,
+    "fade_out_fraction": 0.45,
+    "rising_smoke": {
+      "lifetime_variation": 24,
+      "fade_start_progress": 0.55,
+      "fade_end_progress": 1.0,
+      "alpha": 0.78,
+      "growth": 1.0,
+      "roll_speed": 0.008,
+      "horizontal_friction": 0.92,
+      "vertical_friction": 0.92,
+      "vertical_boost": 0.025,
+      "rise_acceleration": 0.0,
+      "rise_limit": 1.0,
+      "random_sprite": true
+    }
+  },
   "draconian_nucleus_particle": {
     "lifetime": 100,
     "start_size": 0.45,

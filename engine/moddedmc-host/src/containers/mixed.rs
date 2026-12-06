@@ -22,7 +22,13 @@ use std::sync::Arc;
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
-    compare,
+    compare: compare::<false>,
+};
+
+// Version 2 extends admission and has the same table layout as version 1.
+pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTransferV2 {
+    size: size_of::<abi::MixedItemTransferV2>(),
+    compare: compare::<true>,
 };
 
 pub static NATIVE_CONTAINER_WITHDRAW: abi::NativeContainerWithdrawV1 =
@@ -96,6 +102,7 @@ pub fn settle_withdrawal(
         debit.state,
         debit.face,
         debit.slot,
+        false,
     ) else {
         return false;
     };
@@ -197,13 +204,18 @@ struct NativeCell {
 }
 
 impl NativeCell {
-    fn capture(world: &World, position: BlockPos) -> Option<Self> {
+    fn capture(world: &World, position: BlockPos, allow_ticking: bool) -> Option<Self> {
         let state = world.get_block_state_id_if_loaded(&position)?;
         let entity = world.get_block_entity(&position)?;
         // Do not unpack deferred loot or invoke a native placement/output hook.
-        let mut image = NbtCompound::new();
-        entity.write_internal(&mut image);
-        if !supported(&image) || entity.has_loot_table() {
+        if !ticking_inventory(entity.resource_location()) || !allow_ticking {
+            let mut image = NbtCompound::new();
+            entity.write_internal(&mut image);
+            if !supported(&image) {
+                return None;
+            }
+        }
+        if entity.has_loot_table() {
             return None;
         }
         let chunk = world
@@ -238,6 +250,13 @@ impl NativeCell {
     }
 }
 
+fn ticking_inventory(kind: &str) -> bool {
+    matches!(
+        kind,
+        "minecraft:furnace" | "minecraft:blast_furnace" | "minecraft:smoker" | "minecraft:hopper"
+    )
+}
+
 /// Resolve the same right-before-left order as vanilla `CompoundContainer`,
 /// without invoking the ordinary loot-generating chest handler.
 fn resolve(
@@ -246,13 +265,14 @@ fn resolve(
     expected_state: u32,
     face: u8,
     logical: u32,
+    allow_ticking: bool,
 ) -> Option<(Vec<NativeCell>, usize, Handler, usize)> {
     let side = if face == NO_FACE {
         None
     } else {
         Some(*BlockDirection::all().get(usize::from(face))?)
     };
-    let first = NativeCell::capture(world, position)?;
+    let first = NativeCell::capture(world, position, allow_ticking)?;
     if first.state.as_u32() != expected_state {
         return None;
     }
@@ -263,7 +283,7 @@ fn resolve(
             if pos == position {
                 return Some(cells[0].state);
             }
-            let cell = NativeCell::capture(world, pos)?;
+            let cell = NativeCell::capture(world, pos, allow_ticking)?;
             let state = cell.state;
             cells.push(cell);
             Some(state)
@@ -290,7 +310,7 @@ fn resolve(
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-unsafe extern "C" fn compare(
+unsafe extern "C" fn compare<const TICKING: bool>(
     raw: WorldRef,
     position: Pos,
     face: u8,
@@ -334,13 +354,27 @@ unsafe extern "C" fn compare(
     else {
         return false;
     };
-    let Some((native, index, handler, physical)) =
-        resolve(world, block_pos(position), expected_state, face, slot)
-    else {
+    let Some((native, index, handler, physical)) = resolve(
+        world,
+        block_pos(position),
+        expected_state,
+        face,
+        slot,
+        TICKING,
+    ) else {
         return false;
     };
     let positions = native.iter().map(|cell| cell.position).collect::<Vec<_>>();
     let cell = &native[index];
+    let ticks = ticking_inventory(cell.entity.resource_location());
+    let _tick_gate = if ticks {
+        let Some(gate) = world.try_block_entity_tick_checkpoint() else {
+            return false;
+        };
+        Some(gate)
+    } else {
+        None
+    };
     let path = saved_data::world_save_path(world);
     let applied = with_mixed_content(
         world,
@@ -350,13 +384,71 @@ unsafe extern "C" fn compare(
             if !native.iter().all(|cell| cell.still_live(world)) {
                 return false;
             }
-            let mut before = NbtCompound::new();
-            cell.entity.write_internal(&mut before);
             let target = Target::Block {
                 dimension: dimension.to_owned(),
                 pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
             };
             let checkpoint = &checkpoints[index];
+            let mut persist = |before: &NbtCompound, after: &NbtCompound| {
+                let mut decision = Transfer {
+                    id: uuid::Uuid::new_v4(),
+                    edits: edits.clone(),
+                };
+                decision.edits.push(Edit {
+                    target: target.clone(),
+                    before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
+                    after: Some(Nbt::from(after.clone()).write_canonical().to_vec()),
+                });
+                let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
+                    return false;
+                };
+                records.insert(cell.position, before.clone());
+                drop(records);
+                if wait(server, checkpoint.flush()).is_err() {
+                    return false;
+                }
+                let mut storage = NativeStorage {
+                    server,
+                    checkpoint,
+                    chunk: &cell.chunk,
+                    position: cell.position,
+                    target: target.clone(),
+                    other: &mut *other,
+                };
+                match saved_data::commit_transfer(&path, &decision, &mut storage) {
+                    TransferOutcome::Rejected(_) => false,
+                    TransferOutcome::Applied => true,
+                    TransferOutcome::CommittedPending(_) => {
+                        saved_data::fail_stop("mixed native item transfer requires recovery")
+                    }
+                }
+            };
+            if ticks {
+                return cell.entity.try_inventory_checkpoint(
+                    &mut |current, trial| {
+                        if insert {
+                            // For the admitted cooking inventories, slot() applied the face
+                            // mapping and the inventory-aware check is the native placement rule.
+                            archive_insert::insert_delta(
+                                &handler, physical, &expected, &moved, current, trial, false,
+                            )
+                        } else {
+                            expected.are_items_and_components_equal(&moved)
+                                && archive_insert::extract_delta(
+                                    &handler,
+                                    physical,
+                                    &expected,
+                                    moved.item_count,
+                                    current,
+                                    trial,
+                                )
+                        }
+                    },
+                    &mut persist,
+                );
+            }
+            let mut before = NbtCompound::new();
+            cell.entity.write_internal(&mut before);
             handler
                 .container
                 .try_update_inventory(&mut |current, trial| {
@@ -369,41 +461,7 @@ unsafe extern "C" fn compare(
                             &handler, physical, &expected, &moved, &before, current, trial,
                         )
                     };
-                    let Some(after) = after else {
-                        return false;
-                    };
-                    let mut decision = Transfer {
-                        id: uuid::Uuid::new_v4(),
-                        edits: edits.clone(),
-                    };
-                    decision.edits.push(Edit {
-                        target: target.clone(),
-                        before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
-                        after: Some(Nbt::from(after).write_canonical().to_vec()),
-                    });
-                    let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
-                        return false;
-                    };
-                    records.insert(cell.position, before.clone());
-                    drop(records);
-                    if wait(server, checkpoint.flush()).is_err() {
-                        return false;
-                    }
-                    let mut storage = NativeStorage {
-                        server,
-                        checkpoint,
-                        chunk: &cell.chunk,
-                        position: cell.position,
-                        target: target.clone(),
-                        other: &mut *other,
-                    };
-                    match saved_data::commit_transfer(&path, &decision, &mut storage) {
-                        TransferOutcome::Rejected(_) => false,
-                        TransferOutcome::Applied => true,
-                        TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("mixed native item transfer requires recovery")
-                        }
-                    }
+                    after.is_some_and(|after| persist(&before, &after))
                 })
         },
     );
@@ -421,6 +479,142 @@ mod tests {
     use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item};
     use pumpkin_inventory::inventory::Inventory;
     use pumpkin_util::text::TextComponent;
+
+    #[test]
+    #[expect(clippy::panic, reason = "asserts that persistence must not run")]
+    fn ticking_furnace_uses_sided_slots_and_persists_native_timer_changes() {
+        use pumpkin_core::block::entities::{
+            furnace::FurnaceBlockEntity, furnace_like_block_entity::CookingBlockEntityBase,
+        };
+        let position = BlockPos::new(1, 64, 2);
+        let furnace = Arc::new(FurnaceBlockEntity::new(position));
+        furnace.set_stack(0, ItemStack::new(5, &Item::RAW_IRON));
+        furnace.set_stack(2, ItemStack::new(7, &Item::IRON_INGOT));
+        furnace.set_cooking_time_spent(123);
+        furnace.set_lit_time_remaining(55);
+        let from_below = Handler {
+            container: furnace.clone(),
+            side: Some(BlockDirection::Down),
+        };
+        let from_the_top = Handler {
+            container: furnace.clone(),
+            side: Some(BlockDirection::Up),
+        };
+        let fuel = Handler {
+            container: furnace.clone(),
+            side: Some(BlockDirection::North),
+        };
+        assert_eq!(from_below.slot(0), Some(2));
+        assert_eq!(from_the_top.slot(0), Some(0));
+        assert_eq!(fuel.slot(0), Some(1));
+        let mut original = NbtCompound::new();
+        furnace.write_internal(&mut original);
+        assert!(!furnace.try_inventory_checkpoint(
+            &mut |current, trial| archive_insert::extract_delta(
+                &from_below,
+                2,
+                &ItemStack::new(6, &Item::IRON_INGOT),
+                2,
+                current,
+                trial,
+            ),
+            &mut |_, _| panic!("stale slot reached persistence"),
+        ));
+        assert!(furnace.try_inventory_checkpoint(
+            &mut |current, trial| archive_insert::insert_delta(
+                &fuel,
+                1,
+                ItemStack::EMPTY,
+                &ItemStack::new(1, &Item::BUCKET),
+                current,
+                trial,
+                false,
+            ),
+            &mut |before, after| {
+                assert_eq!(before, &original);
+                assert_eq!(after.get_short("cooking_time_spent"), Some(123));
+                assert_eq!(after.get_short("lit_time_remaining"), Some(55));
+                true
+            },
+        ));
+        assert_eq!(furnace.get_stack(1).item, &Item::BUCKET);
+        let coal = ItemStack::new(1, &Item::COAL);
+        furnace.set_stack(1, coal.clone());
+        let mut attempted = false;
+        assert!(!furnace.try_inventory_checkpoint(
+            &mut |current, trial| archive_insert::extract_delta(
+                &from_below,
+                1,
+                &coal,
+                1,
+                current,
+                trial,
+            ),
+            &mut |_, _| {
+                attempted = true;
+                false
+            },
+        ));
+        assert!(!attempted);
+        assert!(furnace.try_inventory_checkpoint(
+            &mut |current, trial| archive_insert::extract_delta(
+                &from_the_top,
+                0,
+                &ItemStack::new(5, &Item::RAW_IRON),
+                5,
+                current,
+                trial,
+            ),
+            &mut |_, after| {
+                assert_eq!(after.get_short("cooking_time_spent"), Some(0));
+                assert_eq!(after.get_short("lit_time_remaining"), Some(55));
+                true
+            },
+        ));
+        assert_eq!(furnace.get_cooking_time_spent(), 0);
+        assert_eq!(furnace.get_stack(2).item_count, 7);
+    }
+
+    #[test]
+    fn ticking_hopper_publishes_items_and_cooldown_only_on_commit() {
+        use pumpkin_core::block::entities::hopper::HopperBlockEntity;
+        let hopper = Arc::new(HopperBlockEntity::new(BlockPos::new(1, 64, 2)));
+        let handler = Handler {
+            container: hopper.clone(),
+            side: Some(BlockDirection::Up),
+        };
+        let stack = ItemStack::new(3, &Item::DIAMOND);
+        let mut expected = None;
+        for commit in [false, true] {
+            assert_eq!(
+                hopper.try_inventory_checkpoint(
+                    &mut |current, trial| archive_insert::insert_delta(
+                        &handler,
+                        0,
+                        ItemStack::EMPTY,
+                        &stack,
+                        current,
+                        trial,
+                        false,
+                    ),
+                    &mut |before, after| {
+                        assert_eq!(before.get_list("Items"), Some([].as_slice()));
+                        assert_eq!(
+                            after.get_int("TransferCooldown"),
+                            Some(HopperBlockEntity::MOVE_ITEM_SPEED)
+                        );
+                        expected = Some(after.clone());
+                        commit
+                    },
+                ),
+                commit
+            );
+            assert_eq!(hopper.get_stack(0).item_count, if commit { 3 } else { 0 });
+        }
+        let mut actual = NbtCompound::new();
+        hopper.write_internal(&mut actual);
+        assert_eq!(expected, Some(actual));
+    }
 
     #[test]
     fn extraction_requires_exact_count_components_and_keeps_other_slots() {

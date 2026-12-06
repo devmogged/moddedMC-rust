@@ -7,6 +7,7 @@ use std::{
 
 use moddedmc_api::{
     Pos,
+    arrow_recovery::{self, ArrowRecovery, RecoverableArrowStep},
     content::{ContentEvent, Difficulty, World},
     entities::Entity,
     mobs::ProjectileStep,
@@ -29,13 +30,22 @@ struct Shot {
     owner: Option<[u8; 16]>,
     velocity: [f64; 3],
     base_damage: f64,
-    effects: Vec<ammo::Effect>,
+    pickup: Option<Vec<u8>>,
     burning: bool,
     age: u8,
 }
 
 type Flights = HashMap<&'static str, Vec<Shot>>;
 static FLIGHTS: OnceLock<Mutex<Flights>> = OnceLock::new();
+
+static RECOVERY: OnceLock<ArrowRecovery> = OnceLock::new();
+
+pub(crate) fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    if crate::config::require_arrows() {
+        let _ = RECOVERY.set(arrow_recovery::require()?);
+    }
+    Ok(())
+}
 
 fn flights() -> &'static Mutex<Flights> {
     FLIGHTS.get_or_init(|| Mutex::new(HashMap::new()))
@@ -353,9 +363,17 @@ fn fire_at(
     let Some(velocity) = velocity else {
         return;
     };
-    let Some(id) =
-        mobs.spawn_controlled_projectile(world, "minecraft:arrow", shooter.id(), from, velocity)
-    else {
+    let (_, selected) = ammo::selected(state);
+    let Some(id) = ammo::PROJECTILES.get().and_then(|projectiles| {
+        projectiles.spawn_controlled_arrow(
+            world,
+            Some(shooter.id()),
+            from,
+            velocity,
+            selected,
+            state.equipment[0].as_deref(),
+        )
+    }) else {
         return;
     };
     if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
@@ -395,10 +413,14 @@ fn fire_at(
             owner: state.owner,
             velocity,
             base_damage,
-            effects: ammo::effects(state),
+            pickup: pickup_stack(consumed, selected),
             burning,
             age: 0,
         });
+}
+
+fn pickup_stack(consumed: bool, selected: Option<&[u8]>) -> Option<Vec<u8>> {
+    consumed.then(|| selected.unwrap_or_default().to_vec())
 }
 
 fn ammunition_power(state: &Recruit) -> u32 {
@@ -500,15 +522,37 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                     return false;
                 }
                 // Friends and neutrals stop the arrow but cannot take damage.
-                let hit = mobs.step_controlled_projectile_hit(arrow, shot.velocity, |e| {
-                    e.id() != shot.shooter
-                });
-                if matches!(hit, Some((ProjectileStep::Miss(_), _))) {
+                let filter = |e: Entity<'_>| e.id() != shot.shooter;
+                let hit = if let (Some(ammunition), Some(projectiles)) =
+                    (shot.pickup.as_deref(), RECOVERY.get())
+                {
+                    projectiles.step_recoverable_arrow(arrow, shot.velocity, ammunition, filter)
+                } else {
+                    mobs.step_controlled_projectile_hit(arrow, shot.velocity, filter)
+                        .and_then(|(step, target)| match step {
+                            ProjectileStep::Miss(_) => Some(RecoverableArrowStep::Miss),
+                            ProjectileStep::Block(_) => Some(RecoverableArrowStep::Block),
+                            ProjectileStep::Entity(_) => {
+                                target.map(|(id, damage_multiplier)| RecoverableArrowStep::Entity {
+                                    id,
+                                    damage_multiplier,
+                                })
+                            }
+                        })
+                };
+                if hit == Some(RecoverableArrowStep::Embedded) {
+                    return false;
+                }
+                if hit == Some(RecoverableArrowStep::Miss) {
                     shot.velocity = advance_velocity(shot.velocity, in_water);
                     shot.age += 1;
                     return true;
                 }
-                if let Some((ProjectileStep::Entity(_), Some((target, multiplier)))) = hit {
+                if let Some(RecoverableArrowStep::Entity {
+                    id: target,
+                    damage_multiplier: multiplier,
+                }) = hit
+                {
                     let _ = entities.with_entity(world, shot.shooter, |shooter| {
                         let Some(mut state) = ai::state(shooter) else {
                             return;
@@ -528,11 +572,13 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                     "minecraft:arrow",
                                     impact_damage(shot.base_damage, shot.velocity) * multiplier,
                                 ) == Some(true);
-                                if accepted
-                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                                {
-                                    ammo::apply(enemy, &shot.effects);
-                                    if shot.burning {
+                                if accepted {
+                                    if let Some(projectiles) = ammo::PROJECTILES.get() {
+                                        let _ = projectiles.arrow_post_hurt(arrow, enemy);
+                                    }
+                                    if shot.burning
+                                        && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                                    {
                                         let _ = mobs.set_on_fire(enemy, 100);
                                     }
                                 }
@@ -543,7 +589,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             .flatten();
                         if let Some(victim) = victim {
                             let previous_level = state.level;
-                            let level_reward = state.reward_kill(victim);
+                            let level_reward = state.reward_kill(victim, Some(world));
                             if mobs.set_state(shooter, &state.encode()) {
                                 crate::ai::apply_morale_effects(shooter, &state);
                                 if level_reward {
@@ -667,6 +713,18 @@ mod tests {
         );
         assert_eq!(impact_damage(3.5, [1.9, 0., 0.]), 7.);
         assert_eq!(impact_damage(3.5, [1., 0., 0.]), 4.);
+    }
+
+    #[test]
+    fn pickup_only_contains_ammunition_that_was_debited() {
+        let payload = b"exact arrow stack";
+        assert_eq!(
+            pickup_stack(true, Some(payload)).as_deref(),
+            Some(payload.as_slice())
+        );
+        assert_eq!(pickup_stack(true, None), Some(Vec::new()));
+        assert_eq!(pickup_stack(false, Some(payload)), None);
+        assert_eq!(pickup_stack(false, None), None);
     }
 
     #[test]

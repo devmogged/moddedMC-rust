@@ -110,6 +110,7 @@ fn armor_name(path: &str) -> String {
         // en_us.json:340-343 (10.18) names the jousting set.
         "stechhelm" => "Frog-Mouth Helm".into(),
         "jousting_chestplate" => "Jousting Armor".into(),
+        "minicrown_decoration" => "Minicrown".into(),
         "rustedchainmail_helmet" => "Rusted Chainmail Helm".into(),
         "rustedchainmail_chestplate" => "Rusted Chainmail Armor".into(),
         "rustedchainmail_leggings" => "Rusted Chainmail Leggings".into(),
@@ -909,6 +910,7 @@ fn armor_color(path: &str) -> Option<i32> {
 
 fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     pavise::tick(world, events);
+    combat::expire_lance_clicks(world);
     let Some(entities) = ENTITIES.get() else {
         return;
     };
@@ -1126,7 +1128,7 @@ impl Mod for EpicKnights {
         register_equipment(
             reg,
             "medieval_bag",
-            "Medieval Bag",
+            "Bag Full of Stuff",
             "rabbit_hide",
             bag_components(),
         )?;

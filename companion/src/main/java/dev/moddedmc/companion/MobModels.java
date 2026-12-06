@@ -38,7 +38,7 @@ public final class MobModels {
         void moddedmc$mobFrame(Frame frame);
     }
 
-    public record Frame(Definition definition, Identifier texture, String pose, float age,
+    public record Frame(Definition definition, Identifier texture, Identifier overlay, String pose, float age,
                         float walk, float speed, float headYaw, float headPitch, boolean baby,
                         Identifier kind, String variant) {}
     private enum Operation { ROTATE, MOVE, SCALE }
@@ -46,6 +46,7 @@ public final class MobModels {
     private record Keyframe(int ticks, List<Transform> transforms) {}
     private record Part(String parent, float[] pivot, float[] rotation, JsonArray cubes) {}
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
+                             Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden) {}
 
     static void register() {
@@ -79,7 +80,8 @@ public final class MobModels {
         var definition = definitions.get(presentation.kind());
         if (definition == null) return null;
         var texture = definition.variants().getOrDefault(presentation.variant(), definition.texture());
-        return new Frame(definition, texture, presentation.pose(), presentation.age() + delta,
+        return new Frame(definition, texture, definition.overlays().get(presentation.overlay()),
+                presentation.pose(), presentation.age() + delta,
                 state.walkAnimationPos, state.walkAnimationSpeed, state.yRot, state.xRot, state.isBaby,
                 presentation.kind(), presentation.variant());
     }
@@ -103,6 +105,19 @@ public final class MobModels {
         return id;
     }
 
+    private static Map<String, Identifier> textureKeys(JsonObject json, JsonArray textures, String field) {
+        var result = new HashMap<String, Identifier>();
+        if (json.has(field)) {
+            for (var entry : json.getAsJsonObject(field).entrySet()) {
+                var id = texture(entry.getValue().getAsString());
+                if (textures.asList().stream().noneMatch(value -> value.getAsString().equals(id.toString())))
+                    throw new IllegalArgumentException("unlisted mob texture");
+                result.put(name(entry.getKey()), id);
+            }
+        }
+        return Map.copyOf(result);
+    }
+
     private static String name(String value) {
         if (!value.matches("[A-Za-z0-9_.-]{1,64}")) throw new IllegalArgumentException("part name");
         return value;
@@ -119,15 +134,6 @@ public final class MobModels {
         var textures = json.getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 64) throw new IllegalArgumentException("texture count");
         var base = texture(textures.get(0).getAsString());
-        var variants = new HashMap<String, Identifier>();
-        if (json.has("variant_textures")) {
-            for (var entry : json.getAsJsonObject("variant_textures").entrySet()) {
-                var id = texture(entry.getValue().getAsString());
-                if (textures.asList().stream().noneMatch(value -> value.getAsString().equals(id.toString())))
-                    throw new IllegalArgumentException("unlisted variant texture");
-                variants.put(name(entry.getKey()), id);
-            }
-        }
         float scale = json.has("scale") ? finite(json.get("scale").getAsFloat()) : 1;
         if (scale <= 0 || scale > 16) throw new IllegalArgumentException("model scale");
         var parts = new LinkedHashMap<String, Part>();
@@ -236,7 +242,8 @@ public final class MobModels {
                     throw new IllegalArgumentException("invalid held pose");
             }
         }
-        return new Definition(new NativeModel(root, models, animations, holdFinal), base, Map.copyOf(variants),
+        return new Definition(new NativeModel(root, models, animations, holdFinal), base,
+                textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
                 scale, hidden, Map.copyOf(variantHidden));
     }
 

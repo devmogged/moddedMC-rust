@@ -7,6 +7,7 @@ mod bison;
 mod blobfish;
 mod blue_jay;
 mod bone_serpent;
+mod brewing;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
@@ -22,6 +23,7 @@ mod crocodile;
 mod crow;
 mod desert;
 mod devils_hole_pupfish;
+mod dispenser;
 mod dropbear;
 mod eggs;
 mod enderiophage;
@@ -104,6 +106,7 @@ mod skunk;
 mod skunk_spray;
 mod snow_leopard;
 mod soul_vulture;
+mod special_recipes;
 mod spectre;
 mod squid_grapple;
 mod straddleboard;
@@ -1216,8 +1219,12 @@ impl Mod for AlexsMobs {
         eggs::require()?;
         food::require()?;
         equipment::require()?;
+        special_recipes::require()?;
         pack6_weapons::require()?;
+        dispenser::require()?;
+        pack6f_extras::require()?;
         pack6_ingredients::require()?;
+        ghostly_pickaxe::require()?;
         pack6h_lasso::require()?;
         pack2::require()?;
         let mobs = mobs::require()?;
@@ -1282,6 +1289,7 @@ impl Mod for AlexsMobs {
         banana_slug::require()?;
         rocky_roller::require()?;
         murmur::require()?;
+        brewing::require()?;
         potoo::require()?;
         rhinoceros::require()?;
         farseer::require()?;
@@ -1483,9 +1491,12 @@ impl Mod for AlexsMobs {
         sculk_boomer::register(reg)?;
         rainbow_glass::register(reg)?;
         pack6j_blocks::register(reg)?;
+        special_recipes::register(reg)?;
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        brewing::register(reg)?;
+        dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
         ai.add_goal(
             reg,

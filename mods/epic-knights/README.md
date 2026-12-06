@@ -150,10 +150,10 @@ recipes or additional equipment.
   secondary damage sources before the original hit continues.
   Halberd dismount rolls use a uniform integer from 0 through 19 scaled by
   incoming damage relative to the active built-in weapon damage modifier.
-  Lance and halberd impacts, monster equipment and native ranged sound pitch
-  use the shared world-seeded Java-compatible gameplay stream. Admitted weapon
-  parries still use the mod's local random stream. Other vanilla randomness
-  and restart persistence of the world stream remain unsynchronized with Java.
+  Admitted weapon parries, lance and halberd impacts, monster equipment and
+  native ranged sound pitch use the shared world-seeded Java-compatible gameplay
+  stream. Other vanilla randomness and restart persistence of the world stream
+  remain unsynchronized with Java.
   Active medieval shields and blocking weapons take precedence over attacker
   special effects, as in CommonEvents.java:77-92. Vanilla shields do not.
   Laceration applies the server-side max-health modifier for its calculated
@@ -170,8 +170,10 @@ recipes or additional equipment.
   lance collision, using native outline clipping and the normal attack path.
   A qualifying direct strike also attempts dismount; automatic strikes do not.
   Cooldowns replace existing timers using each inventory stack's actual
-  native cooldown group. The release's five-tick client click window is not
-  represented by the stock-client protocol. Targets sharing
+  native cooldown group. The companion advertises per-lance entity click
+  actions through the generic player-action catalog. A valid click opens a
+  five-tick dismount window, with chance decaying from 100% to 20% on the
+  independently traced charge. Targets sharing
   the attacker's root vehicle are excluded. Nonqualifying living-target strikes
   deal zero damage. Successful lance impacts use the release's one-point
   ordinary wear or randomized armor/blocking-dependent wear based on material,
@@ -183,8 +185,8 @@ recipes or additional equipment.
   duplicate recovery from the release's repeated pre-wear break callback;
   ordinary wear and creative immunity are preserved. The release's automatic
   collision is player-client driven; its ordinary mob attacks have no
-  collision-speed producer. Client collision packets and model animation
-  remain pending. The longbow uses the release's 36-tick
+  collision-speed producer. The port traces collision on the server. The
+  companion click supplies timing; lance model animation remains pending. The longbow uses the release's 36-tick
   quadratic draw curve and 4.3 projectile speed, while the heavy crossbow uses
   a 50-tick charge (modified by Quick Charge), 4.3 arrow speed and 2.15 firework
   speed. Both use native ammunition, durability and enchantment handling.
@@ -216,7 +218,9 @@ recipes or additional equipment.
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
   Attachment checks the stack's effective equippable component for an armor
-  slot and uses the item's default slot to match the decoration.
+  slot and uses the item's default slot to match the decoration. A decoration
+  with a saved armor-slot override also counts as wearable during recipe
+  matching, so two wearable decorations cannot be combined.
   Vanilla turtle helmets accept head-slot decorations, including wearable
   decorations, through the native recipe and finisher
   (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
@@ -281,6 +285,8 @@ recipes or additional equipment.
   Use full vanilla mob IDs, `*` for all dimensions or the default chance,
   and space-separated item IDs in each slot. Unqualified items refer to
   Epic Knights. Duplicate entries increase weight; empty slots are allowed.
+  The global default chance uses release single precision before conversion
+  to a roll bound. Explicit pool chances use double precision.
   Disabled and unregistered items are removed from the weighted pools before
   sampling, as in the release's registry lookup. Disabled items are omitted from new
   shepherd and wandering trader offers.

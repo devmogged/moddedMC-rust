@@ -165,6 +165,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_score,
     navigation_reaches,
     add_vanilla_avoid,
+    start_target_goal,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -181,7 +182,24 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
 pub static TARGET_VETO: abi::MobTargetVetoV1 = abi::MobTargetVetoV1 {
     size: size_of::<abi::MobTargetVetoV1>(),
     register: stage_target_veto,
+    register_active_filter: stage_active_filter,
 };
+
+unsafe extern "C" fn stage_active_filter(
+    reg: Reg,
+    kind: Str,
+    callback: abi::TargetVetoCallback,
+) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.active_target_filter.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.active_target_filter = Some(callback);
+    code::OK
+}
 
 static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
 
@@ -205,10 +223,18 @@ pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     }
 }
 
-fn target_veto(
+fn target_veto(mob: &dyn Mob, candidate: &dyn EntityBase, reason: TargetReason) -> bool {
+    let callbacks = crate::lock(&TARGET_VETO_CALLBACKS).clone();
+    filter_target(callbacks, mob, candidate, reason)
+}
+
+use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason;
+
+fn filter_target(
+    callbacks: impl IntoIterator<Item = abi::TargetVetoCallback>,
     mob: &dyn Mob,
     candidate: &dyn EntityBase,
-    reason: pumpkin_core::plugin::api::events::entity::entity_target::TargetReason,
+    reason: TargetReason,
 ) -> bool {
     use abi::target_reason as r;
     use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason as R;
@@ -226,10 +252,6 @@ fn target_veto(
     };
     let world = mob.get_entity().world.load_full();
     let base: &dyn EntityBase = mob;
-    let callbacks = TARGET_VETO_CALLBACKS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
     callbacks.into_iter().all(|callback| {
         // SAFETY: the world and entities remain borrowed throughout the callback.
         unsafe {
@@ -265,13 +287,14 @@ use pumpkin_core::entity::ai::{
         follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
         look_around::RandomLookAroundGoal, look_at_entity::LookAtEntityGoal,
         melee_attack::MeleeAttackGoal, move_towards_restriction::MoveTowardsRestrictionGoal,
-        random_swimming::RandomSwimmingGoal, ranged_crossbow_attack::RangedCrossbowAttackGoal,
-        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
-        zombie_attack::ZombieAttackGoal,
+        open_door::OpenDoorGoal, random_swimming::RandomSwimmingGoal,
+        ranged_crossbow_attack::RangedCrossbowAttackGoal, revenge::RevengeGoal, swim::SwimGoal,
+        wander_around::WanderAroundGoal, zombie_attack::ZombieAttackGoal,
     },
     target_match::TargetMatch,
 };
 
+#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_native_goal(
     raw: EntityRef,
     kind: u32,
@@ -296,6 +319,7 @@ unsafe extern "C" fn add_native_goal(
         }
         native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
         native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
+        native_goal::OPEN_DOOR => me.add_goal(priority, OpenDoorGoal::new(true)),
         native_goal::LOOK_AT_ENTITY => {
             if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
                 return false;
@@ -364,24 +388,38 @@ unsafe extern "C" fn add_native_goal(
         }
         native_goal::REVENGE => me.add_target_goal(priority, RevengeGoal::new(true)),
         native_goal::ACTIVE_TARGET => {
-            // SAFETY: the string is borrowed for the call.
-            let name = unsafe { target_type.str() };
-            let filter = if name.is_empty() {
-                TargetMatch::Any
-            } else {
-                let Some(kind) = pumpkin_data::entity::EntityType::from_name(
-                    name.strip_prefix("minecraft:").unwrap_or(name),
-                ) else {
-                    return false;
-                };
-                TargetMatch::Type(kind)
+            // SAFETY: the target type string is borrowed for the call.
+            let Some(goal) = native_active_target(mob, unsafe { target_type.str() }) else {
+                return false;
             };
-            me.target_selector
-                .add_goal(priority, ActiveTargetGoal::with_default(me, filter, true));
+            me.target_selector.add_goal(priority, goal);
         }
         _ => return false,
     }
     true
+}
+
+fn native_active_target(mob: &dyn Mob, name: &str) -> Option<Box<ActiveTargetGoal>> {
+    let (filter, logical_target) = if name.is_empty() {
+        (TargetMatch::Any, None)
+    } else if let Some((kind, carrier)) = mobs::target_carrier(name) {
+        (TargetMatch::Type(carrier), Some(kind))
+    } else {
+        let kind = pumpkin_data::entity::EntityType::from_name(
+            name.strip_prefix("minecraft:").unwrap_or(name),
+        )?;
+        (TargetMatch::Type(kind), None)
+    };
+    let callback = mobs::registered_kind(mob)
+        .and_then(|kind| types().get(kind).and_then(|ai| ai.active_target_filter));
+    let mut goal = ActiveTargetGoal::with_default(mob.get_mob_entity(), filter, true);
+    if logical_target.is_some() || callback.is_some() {
+        goal = goal.filtering(move |mob, candidate, reason| {
+            logical_target.is_none_or(|kind| mobs::registered_kind(candidate) == Some(kind))
+                && callback.is_none_or(|callback| filter_target([callback], mob, candidate, reason))
+        });
+    }
+    Some(goal)
 }
 
 unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32) -> usize {
@@ -414,6 +452,9 @@ unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32
         native_goal::LOOK_AROUND => me
             .goals_selector
             .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
+        native_goal::OPEN_DOOR => me
+            .goals_selector
+            .remove_native_goal::<OpenDoorGoal>(mob, priority),
         native_goal::LOOK_AT_ENTITY => me
             .goals_selector
             .remove_native_goal::<LookAtEntityGoal>(mob, priority),
@@ -705,6 +746,7 @@ pub struct TypeAi {
     heal: Option<abi::HealCallback>,
     armor_wear: Option<abi::ArmorWearCallback>,
     target_changed: Option<abi::TargetChangedCallback>,
+    active_target_filter: Option<abi::TargetVetoCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
     death_tick: Option<abi::MobDeathTickFn>,
@@ -774,7 +816,9 @@ impl NavigationGoal {
                 (
                     native_goal::ESCAPE_DANGER
                     | native_goal::WANDER
-                    | native_goal::WATER_AVOIDING_WANDER,
+                    | native_goal::WATER_AVOIDING_WANDER
+                    | native_goal::MOVE_TOWARDS_RESTRICTION
+                    | native_goal::OPEN_DOOR,
                     None,
                 ) => true,
                 _ => false,
@@ -800,6 +844,15 @@ impl NavigationGoal {
                     self.priority,
                     Box::new(WanderAroundGoal::water_avoiding(self.speed)),
                 );
+            }
+            native_goal::MOVE_TOWARDS_RESTRICTION => {
+                selector.add_goal(
+                    self.priority,
+                    Box::new(MoveTowardsRestrictionGoal::new(self.speed)),
+                );
+            }
+            native_goal::OPEN_DOOR => {
+                selector.add_goal(self.priority, Box::new(OpenDoorGoal::new(true)));
             }
             native_goal::RANDOM_SWIMMING => {
                 let Some(interval) = self.interval else {
@@ -1097,6 +1150,7 @@ pub unsafe extern "C" fn on_damage_rejected(
 
 const PLAYER_KIND: &str = "minecraft:player";
 static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
+static ANY_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn on_damage_accepted(
     reg: Reg,
@@ -1105,13 +1159,9 @@ pub unsafe extern "C" fn on_damage_accepted(
 ) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
     let ai = unsafe {
-        if kind.str() == PLAYER_KIND {
-            Some(
-                native::staging(reg)
-                    .mob_ai
-                    .entry(PLAYER_KIND.into())
-                    .or_default(),
-            )
+        let id = kind.str();
+        if matches!(id, PLAYER_KIND | "*") {
+            Some(native::staging(reg).mob_ai.entry(id.into()).or_default())
         } else {
             staged(reg, kind)
         }
@@ -1799,6 +1849,10 @@ thread_local! {
 
 struct RestoreDeathSource(Option<DeathContext>);
 
+pub fn in_death_callback(victim: i32) -> bool {
+    DEATH_SOURCE.with_borrow(|context| context.as_ref().is_some_and(|c| c.victim == victim))
+}
+
 impl Drop for RestoreDeathSource {
     fn drop(&mut self) {
         DEATH_SOURCE.replace(self.0.take());
@@ -1877,6 +1931,9 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
 
 /// Commit a mod's staged AI after its registration succeeded.
 pub fn register(mut staged: BTreeMap<String, TypeAi>) {
+    if let Some(callback) = staged.remove("*").and_then(|ai| ai.damage_accepted) {
+        crate::lock(&ANY_DAMAGE_ACCEPTED).push(callback);
+    }
     if let Some(callback) = staged.remove(PLAYER_KIND).and_then(|ai| ai.damage_accepted) {
         crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
     }
@@ -1898,6 +1955,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.heal = entry.heal.or(ai.heal);
         entry.armor_wear = entry.armor_wear.or(ai.armor_wear);
         entry.target_changed = entry.target_changed.or(ai.target_changed);
+        entry.active_target_filter = entry.active_target_filter.or(ai.active_target_filter);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
         entry.death_tick = entry.death_tick.or(ai.death_tick);
@@ -2113,7 +2171,11 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let watch_players = !crate::lock(&PLAYER_DAMAGE_ACCEPTED).is_empty();
-            if !watch_players && types().values().all(|ai| ai.damage_accepted.is_none()) {
+            let all = crate::lock(&ANY_DAMAGE_ACCEPTED).clone();
+            if all.is_empty()
+                && !watch_players
+                && types().values().all(|ai| ai.damage_accepted.is_none())
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.hit.entity_id) else {
@@ -2126,13 +2188,13 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
             };
             let mob = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted));
-            if players.is_empty() && mob.is_none() {
+            if all.is_empty() && players.is_empty() && mob.is_none() {
                 return;
             }
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             with_damage_source(&event.hit, || {
-                for callback in players.into_iter().chain(mob) {
+                for callback in players.into_iter().chain(mob).chain(all) {
                     // SAFETY: world, entity and name outlive this synchronous callback.
                     unsafe {
                         callback(
@@ -2281,6 +2343,8 @@ mod vanilla_tempt_tests {
             native_goal::ESCAPE_DANGER,
             native_goal::WANDER,
             native_goal::WATER_AVOIDING_WANDER,
+            native_goal::MOVE_TOWARDS_RESTRICTION,
+            native_goal::OPEN_DOOR,
         ] {
             let navigation = NavigationGoal {
                 kind,
@@ -2600,6 +2664,15 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {
+    // SAFETY: the mob is borrowed for the callback.
+    unsafe { mob(raw) }.is_some_and(|mob| {
+        mob.get_mob_entity()
+            .target_selector
+            .try_start_target(mob, key)
+    })
 }
 
 unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32) -> bool {

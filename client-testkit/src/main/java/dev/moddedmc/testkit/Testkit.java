@@ -45,7 +45,7 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
-        "assert_item_context", "wait_resource_pack", "assert_sound", "assert_particle", "frame_stats",
+        "assert_item_context", "wait_resource_pack", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "jvm_stats", "log_tail", "shutdown");
@@ -142,6 +142,7 @@ public final class Testkit implements FabricClientGameTest {
     }
     private void disconnect() {
         ctx.runOnClient(mc -> {
+            MovingAudioObservation.clear();
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
         });
@@ -218,6 +219,57 @@ public final class Testkit implements FabricClientGameTest {
             tick();
         }
     }
+    private JsonObject movingAudio(Wire.Request r) {
+        requireConnected();
+        var args = r.args();
+        String phase = Wire.string(args, "phase");
+        if (phase.equals("arm")) {
+            var id = Identifier.parse(Wire.string(args, "id"));
+            var entity = UUID.fromString(Wire.string(args, "entity"));
+            ctx.runOnClient(mc -> MovingAudioObservation.arm(mc, id, entity));
+            return Wire.object("id", id.toString(), "entity", entity.toString());
+        }
+        boolean playing = phase.equals("playing");
+        boolean expired = phase.equals("expired");
+        if (!playing && !expired && !phase.equals("stopped")) throw new IllegalArgumentException("Unknown audio phase");
+        int updates = Wire.integer(args, "updates", 0, Integer.MAX_VALUE);
+        int lease = Wire.integer(args, "lease", 1, Integer.MAX_VALUE);
+        int stops = phase.equals("stopped") ? 1 : 0;
+        double gain = playing ? number(args.get("gain")) : 0;
+        double pitch = playing ? number(args.get("pitch")) : 0;
+        Vec3 pos = playing ? position(args) : null;
+        MovingAudioObservation.Sample last = null;
+        while (true) {
+            checkActive(r);
+            if (System.nanoTime() >= r.deadline())
+                throw fail("ASSERTION", "Moving audio " + phase + ": " + (last == null ? "no mixer sample" : last.result()));
+            var pending = ctx.computeOnClient(MovingAudioObservation::sample);
+            if (pending == null) throw blocked("PREREQUISITE", "Arm moving audio in this connection first");
+            while (!pending.isDone()) { check(r); tick(); }
+            last = pending.join();
+            var observed = last.client();
+            var mixer = last.mixer();
+            if (observed.badPacket() || observed.starts() > 1 || observed.wireStarts() > 1 || mixer.starts() > 1
+                    || observed.updates() > updates || observed.stops() > stops)
+                throw fail("ASSERTION", "Unexpected moving audio playback or payload: " + last.result());
+            if (observed.starts() == 1 && observed.wireStarts() == 1 && mixer.starts() == 1 && observed.updates() == updates
+                    && observed.stops() == stops && observed.lease() == lease && observed.tracked()
+                    && expired == (observed.gameTime() >= observed.deadline())) {
+                if (playing ? observed.firstStop() < 0 && observed.mapped() == 1 && observed.sameInstance() && observed.sameHandle()
+                        && mixer.playing() && Math.abs(mixer.gain() - gain) < 0.001
+                        && Math.abs(mixer.pitch() - pitch) < 0.001
+                        && mixer.position().distanceTo(pos) < 0.08
+                        && Math.abs(observed.volume() - gain) < 0.001
+                        && Math.abs(observed.pitch() - pitch) < 0.001
+                        && observed.position().distanceTo(pos) < 0.08
+                        : observed.mapped() == 0 && mixer.source() == null && observed.firstStop() >= 0
+                        && expired == (observed.firstStop() >= observed.deadline())
+                        && observed.stoppedAfterWire() == !expired) return last.result();
+            }
+            tick();
+        }
+    }
+
     private JsonObject frameStats(Wire.Request r) {
         int frames = Wire.integer(r.args(), "frames", 1, 100000);
         Observations.startFrames(frames);
@@ -1352,6 +1404,7 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_pick" -> assertPick(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
             case "assert_sound" -> assertEvent(r, "sound");
+            case "moving_audio" -> movingAudio(r);
             case "assert_particle" -> assertEvent(r, "particle");
             case "assert_no_render_errors" -> {
                 long since = integer(a, "since_tick", 0, Integer.MAX_VALUE, 0);

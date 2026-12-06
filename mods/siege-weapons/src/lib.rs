@@ -35,6 +35,7 @@ use moddedmc_api::{
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
+    projectile_world::{self, NamedProjectiles, ProjectileFactory},
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -76,6 +77,7 @@ struct Apis {
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
+    projectiles: NamedProjectiles,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     displays: BlockDisplays,
@@ -124,6 +126,50 @@ struct VisualSet {
 }
 
 struct SiegeWeapons;
+
+struct SiegeProjectileFactory;
+
+impl ProjectileFactory for SiegeProjectileFactory {
+    fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>> {
+        factory_payload(kind, position, config::get())
+    }
+}
+
+fn factory_payload(kind: &str, position: [f64; 3], config: config::Config) -> Option<Vec<u8>> {
+    let ammunition = Ammunition::ALL
+        .into_iter()
+        .find(|ammo| ammo.projectile_id() == kind)?;
+    encode_actor(&ActorData::Projectile(Projectile::new_ownerless(
+        ammunition, position, config,
+    )?))
+}
+
+#[test]
+fn named_projectiles_create_ownerless_release_defaults() {
+    let config: config::Config =
+        serde_json::from_str(r#"{"explosionPotDestruction":5.0}"#).unwrap();
+    let mut ids = std::collections::HashSet::new();
+    for ammo in Ammunition::ALL {
+        assert!(ids.insert(ammo.projectile_id()));
+        let data = factory_payload(ammo.projectile_id(), [1., 2., 3.], config).unwrap();
+        let ActorData::Projectile(projectile) = serde_json::from_slice(&data).unwrap() else {
+            panic!("wrong actor");
+        };
+        assert!(projectile.validate());
+        assert_eq!(projectile.ammunition, ammo);
+        assert_eq!(projectile.position, [1., 2., 3.]);
+        assert_eq!(projectile.velocity, [0.; 3]);
+        assert_eq!(projectile.owner, [0; 16]);
+        assert_eq!(projectile.team_owner, None);
+        assert_eq!(projectile.blast_power, config.factory_blast(ammo));
+        assert!(!projectile.allows_pickup());
+        if ammo == Ammunition::BallistaBolt {
+            assert_eq!(projectile.entity_hit_limit(), 1);
+            assert_eq!(projectile.impact_damage(1.), projectile.damage.ceil());
+        }
+    }
+    assert!(factory_payload("siegeweapons:unknown", [0.; 3], config).is_none());
+}
 
 impl Mod for SiegeWeapons {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
@@ -187,6 +233,7 @@ impl Mod for SiegeWeapons {
             mobs,
             entities,
             actors,
+            projectiles: projectile_world::require_named()?,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
             displays,
@@ -207,6 +254,14 @@ impl Mod for SiegeWeapons {
         let _ = config::get();
         apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
+        for ammo in Ammunition::ALL {
+            apis.projectiles.register::<SiegeProjectileFactory>(
+                registry,
+                ammo.projectile_id(),
+                ammo.projectile_size(),
+                ammo.projectile_size(),
+            )?;
+        }
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
         apis.interaction
@@ -1626,7 +1681,9 @@ fn tick_projectile(
             (0..3).all(|i| local[i] >= bounds.min[i] - 1e-7 && local[i] <= bounds.max[i] + 1e-7)
         });
         if !projectile.tick_embedded(supported)
-            || (supported && recover_bolt(runtime, world, actor, projectile))
+            || (supported
+                && projectile.allows_pickup()
+                && recover_bolt(runtime, world, actor, projectile))
         {
             actor.entity.discard();
             return false;
@@ -1800,7 +1857,9 @@ fn tick_projectile(
             .flatten();
         if hurt == Some(false) && projectile.ammunition == Ammunition::BallistaBolt {
             if !projectile.bounce(previous, incoming, fraction) {
-                if let Some(stack) = bolt_stack() {
+                if projectile.allows_pickup()
+                    && let Some(stack) = bolt_stack()
+                {
                     let _ = runtime
                         .apis
                         .stacks
@@ -1827,9 +1886,7 @@ fn tick_projectile(
         if !projectile.record_entity_contact(target_id, hurt) {
             continue;
         }
-        if projectile.hit_count >= 64
-            || (projectile.ammunition == Ammunition::BallistaBolt && projectile.hit_count >= 2)
-        {
+        if projectile.hit_count >= projectile.entity_hit_limit() {
             actor.entity.discard();
             return false;
         }
@@ -2304,19 +2361,13 @@ fn spawn_projectile(runtime: Runtime, world: World<'_>, shot: Shot, parent: [u8;
     let Some(data) = encode_actor(&ActorData::Projectile(projectile)) else {
         return false;
     };
-    let uuid = new_actor_uuid();
-    let spawn = Spawn {
-        uuid,
-        position: shot.origin,
-        width: shot.ammunition.projectile_size(),
-        height: shot.ammunition.projectile_size(),
-        physics: false,
-        data: &data,
-    };
-    runtime
-        .apis
-        .actors
-        .spawn(&world, runtime.actor_kind, &spawn)
+    runtime.apis.projectiles.spawn(
+        world,
+        shot.ammunition.projectile_id(),
+        new_actor_uuid(),
+        shot.origin,
+        &data,
+    )
 }
 
 fn read_machines(runtime: Runtime, world: World<'_>) -> BTreeMap<String, MachineRecord> {

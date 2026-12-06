@@ -11,7 +11,8 @@ unmodified Java clients can connect.
 Sneak-right-click a loaded living villager to capture its validated full NBT
 in a non-stackable Villager item. The capsule goes into the main hand if it
 is empty or into the first free inventory slot. A full inventory prevents
-capture when the hand is occupied. Mounted
+capture when the hand is occupied. The host journals the capsule and entity
+removal together. Mounted
 villagers and villagers carrying passengers are rejected before any snapshot
 or inventory mutation. The host also rejects sleeping vanilla villagers.
 Hold the item and right-click the top of a solid block to release at a
@@ -44,6 +45,10 @@ If the entire withdrawal cannot fit in the player's inventory, it stays in the
 station. An Inventory Viewer drops its resident capsule at the station when
 the player's inventory is full. Creative commodity deposits retain the held
 item. Unique villager capsules are always consumed.
+
+Survival station drops carry the resident, inventories and progress into the next
+placement. A snapshot that exceeds the saved-stack limit drops the station and
+its contents separately.
 
 | Station | Native behavior |
 | --- | --- |

@@ -8,14 +8,17 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{ENTITY_LIVING, ENTITY_NO_PHYSICS},
+    abi::ENTITY_NO_PHYSICS,
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects, SOUND_NEUTRAL},
     entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
     mobs::{self, Mobs, MobsExtension, ProjectileContact, ProjectileStep},
-    projectile_world::{self, DispenseBehaviour, ProjectileWorld},
+    player_transactions::StackEdit,
+    projectile_world::{
+        self, DispenseBehaviour, ProjectileState, ProjectileWorld, ResumeProjectile, StatefulSpawn,
+    },
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -34,6 +37,7 @@ struct Host {
     tags: Tags,
     fluid: FluidGeometry,
     projectile_world: ProjectileWorld,
+    projectile_state: ProjectileState,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -44,11 +48,85 @@ struct Bullet {
     dimension: &'static str,
     id: i32,
     owner: i32,
+    state: FlightState,
+}
+
+#[derive(Debug, PartialEq)]
+struct FlightState {
     left_owner: bool,
     flight: Flight,
     flame: bool,
     impact_roll: f64,
     cue_seed: u64,
+}
+
+impl FlightState {
+    fn new(flight: Flight, left_owner: bool, flame: bool, seed: &mut u64) -> Self {
+        let impact_roll = ballistics::random_unit(seed);
+        let cue_seed = *seed;
+        Self {
+            left_owner,
+            flight,
+            flame,
+            impact_roll,
+            cue_seed,
+        }
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let mut bytes = self.flight.encode();
+        bytes.push(u8::from(self.left_owner) | (u8::from(self.flame) << 1));
+        bytes.extend_from_slice(&self.impact_roll.to_le_bytes());
+        bytes.extend_from_slice(&self.cue_seed.to_le_bytes());
+        bytes
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let (flight, trailer) = bytes.split_at_checked(bytes.len().checked_sub(17)?)?;
+        let (&flags, values) = trailer.split_first()?;
+        let (impact, seed) = values.split_at_checked(8)?;
+        let impact_roll = f64::from_le_bytes(impact.try_into().ok()?);
+        if flags > 3 || !(0.0..1.0).contains(&impact_roll) {
+            return None;
+        }
+        Some(Self {
+            left_owner: flags & 1 != 0,
+            flight: Flight::decode(flight)?,
+            flame: flags & 2 != 0,
+            impact_roll,
+            cue_seed: u64::from_le_bytes(seed.try_into().ok()?),
+        })
+    }
+
+    fn spawn<'a>(&self, bytes: &'a [u8]) -> StatefulSpawn<'a> {
+        StatefulSpawn {
+            kind: "minecraft:snowball",
+            position: self.flight.position.0,
+            velocity: self.flight.velocity.0,
+            state: bytes,
+        }
+    }
+}
+
+struct ResumeBullet;
+
+impl ResumeProjectile for ResumeBullet {
+    fn resume(world: World<'_>, projectile: Entity<'_>, bytes: &[u8]) {
+        let (Some(dimension), Some(state)) = (world.dimension_id(), FlightState::decode(bytes))
+        else {
+            projectile.discard();
+            return;
+        };
+        ACTIVE
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .push(Bullet {
+                dimension,
+                id: projectile.id(),
+                owner: -1,
+                state,
+            });
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,6 +174,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         WorldExtension::FluidId,
         WorldExtension::DescribeState,
         WorldExtension::Destroy,
+        WorldExtension::RandomDistributions,
     ] {
         content.require_extension(extension)?;
     }
@@ -104,7 +183,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Movement,
         EntitiesExtension::Carriers,
         EntitiesExtension::MobGeometry,
-        EntitiesExtension::PreviousPosition,
+        EntitiesExtension::CombatRandom,
+        EntitiesExtension::ProjectileIdentity,
     ] {
         entities.require_extension(extension)?;
     }
@@ -112,7 +192,10 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         MobsExtension::Taming,
         MobsExtension::ControlledProjectiles,
-        MobsExtension::ControlledProjectileContact,
+        MobsExtension::ControlledProjectileMargin,
+        MobsExtension::ControlledProjectileBlockCallback,
+        MobsExtension::ControlledProjectileBlockPermission,
+        MobsExtension::PreviousProjectileHit,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -133,6 +216,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         tags: tags::require()?,
         fluid: fluid_world::require_geometry()?,
         projectile_world: projectile_world::require()?,
+        projectile_state: projectile_world::require_state()?,
     });
     Ok(())
 }
@@ -141,6 +225,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
     host.projectile_world
         .register_dispense::<Cartridge>(reg, crate::CARTRIDGE)?;
+    host.projectile_state.register_resume::<ResumeBullet>(reg)?;
     host.content.on_tick(reg, tick)
 }
 
@@ -154,7 +239,6 @@ impl DispenseBehaviour for Cartridge {
 
 fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
     let host = HOST.get()?;
-    let dimension = world.dimension_id()?;
     let direction = Vec3(match facing {
         0 => [0.0, -1.0, 0.0],
         1 => [0.0, 1.0, 0.0],
@@ -171,28 +255,17 @@ fn fire_dispenser(world: World<'_>, position: Pos, facing: u8) -> Option<()> {
     ])
     .plus(direction.scale(0.7));
     let profile = ballistics::dispenser_profile();
-    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
-    let direction = ballistics::spread(direction, profile.spread_degrees, &mut seed)?;
-    let flight = Flight::new(origin, direction, profile)?;
-    let id = host.projectile_world.spawn_ownerless_controlled(
-        world,
-        "minecraft:snowball",
-        origin.0,
-        flight.velocity.0,
+    let direction = ballistics::gaussian_spread(
+        direction,
+        profile.spread_degrees,
+        world.random_gaussian()?,
+        world.random_float()?,
     )?;
-    ACTIVE
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .push(Bullet {
-            dimension,
-            id,
-            owner: -1,
-            left_owner: true,
-            flight,
-            flame: false,
-            impact_roll: ballistics::random_unit(&mut seed),
-            cue_seed: seed ^ (id as u64).rotate_left(32),
-        });
+    let flight = Flight::new(origin, direction, profile)?;
+    let mut seed = SEED.fetch_add(1, Ordering::Relaxed);
+    let state = FlightState::new(flight, true, false, &mut seed);
+    host.projectile_state
+        .spawn(world, crate::ID, None, &state.spawn(&state.encode()))?;
     host.effects
         .play_sound(world, origin.0, "musketmod:dispenser_fire", 4, 2.5, 1.0);
     for (position, velocity) in ballistics::muzzle_puffs(origin, direction, &mut seed) {
@@ -233,13 +306,6 @@ fn aim(yaw: f32, pitch: f32) -> Vec3 {
     Vec3([-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()])
 }
 
-fn discard(host: &Host, world: World<'_>, bullets: &[Bullet]) {
-    for bullet in bullets {
-        host.entities
-            .with_entity(world, bullet.id, |entity| entity.discard());
-    }
-}
-
 pub fn fire(
     world: World<'_>,
     player: Entity<'_>,
@@ -258,24 +324,26 @@ pub fn fire(
         power,
         flame,
     };
-    fire_with(world, player, shot, || {
-        let saved = stack.read();
-        let updated = saved.as_ref().is_some_and(|_| {
-            if !stack.set_data(&[]) {
-                return false;
-            }
-            if creative {
-                return true;
-            }
-            stack
-                .read()
-                .and_then(|bytes| host.stacks.damage(&bytes, 1))
-                .is_some_and(|bytes| stack.write(&bytes))
-        });
-        if !updated && let Some(saved) = saved {
-            stack.write(&saved);
-        }
-        updated
+    let expected = stack.read()?;
+    let saved = fastnbt::from_bytes(&expected).ok()?;
+    let unloaded = crate::reload::with_loaded(saved, false)?;
+    let replacement = if creative {
+        unloaded
+    } else {
+        host.stacks.damage(&unloaded, 1)?
+    };
+    fire_with(world, player, shot, |shots| {
+        host.projectile_state.compare_hand(
+            world,
+            crate::ID,
+            player,
+            stack,
+            StackEdit {
+                expected: &expected,
+                replacement: &replacement,
+            },
+            shots,
+        )
     })
 }
 
@@ -287,7 +355,37 @@ pub(super) struct Shot<'a> {
     pub flame: bool,
 }
 
-pub(super) fn fire_with(
+pub(super) fn fire_mob(
+    world: World<'_>,
+    shooter: Entity<'_>,
+    shot: Shot<'_>,
+    consume_loaded: impl FnOnce() -> bool,
+) -> Option<()> {
+    let host = HOST.get()?;
+    fire_with(world, shooter, shot, |shots| {
+        let mut ids = Vec::with_capacity(shots.len());
+        let all_spawned = shots.iter().all(|shot| {
+            let Some(id) = host
+                .projectile_state
+                .spawn(world, crate::ID, Some(shooter.id()), shot)
+            else {
+                return false;
+            };
+            ids.push(id);
+            true
+        });
+        if all_spawned && consume_loaded() {
+            return true;
+        }
+        for id in ids {
+            host.entities
+                .with_entity(world, id, |entity| entity.discard());
+        }
+        false
+    })
+}
+
+fn fire_with(
     world: World<'_>,
     shooter: Entity<'_>,
     Shot {
@@ -297,52 +395,35 @@ pub(super) fn fire_with(
         power,
         flame,
     }: Shot<'_>,
-    consume_loaded: impl FnOnce() -> bool,
+    launch: impl FnOnce(&[StatefulSpawn<'_>]) -> bool,
 ) -> Option<()> {
     let host = HOST.get()?;
-    let dimension = world.dimension_id()?;
     let view = shooter.view()?;
     let mut origin = view.position;
     origin[1] += shooter.eye_height()?;
     profile.base_damage += crate::config::get().damage_per_power_level * f64::from(power);
     let mut seed = SEED.fetch_add(1, Ordering::Relaxed) ^ (shooter.id() as u64).rotate_left(32);
-    let mut bullets = Vec::with_capacity(usize::from(profile.pellets));
-    for _ in 0..profile.pellets {
-        let Some(flight) = ballistics::spread(direction, profile.spread_degrees, &mut seed)
-            .and_then(|dir| Flight::new(Vec3(origin), dir, profile))
-        else {
-            discard(host, world, &bullets);
-            return None;
-        };
-        let Some(id) = host.mobs.spawn_controlled_projectile(
-            world,
-            "minecraft:snowball",
-            shooter.id(),
-            origin,
-            flight.velocity.0,
-        ) else {
-            discard(host, world, &bullets);
-            return None;
-        };
-        bullets.push(Bullet {
-            dimension,
-            id,
-            owner: shooter.id(),
-            left_owner: false,
-            flight,
-            flame,
-            impact_roll: ballistics::random_unit(&mut seed),
-            cue_seed: seed ^ (id as u64).rotate_left(32),
-        });
-    }
-    if !consume_loaded() {
-        discard(host, world, &bullets);
+    let bullets = (0..profile.pellets)
+        .map(|_| {
+            let direction = ballistics::gaussian_spread(
+                direction,
+                profile.spread_degrees,
+                shooter.combat_random_gaussian()?,
+                shooter.combat_random_float()?,
+            )?;
+            let flight = Flight::new(Vec3(origin), direction, profile)?;
+            let state = FlightState::new(flight, false, flame, &mut seed);
+            let bytes = state.encode();
+            Some((state, bytes))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let shots: Vec<_> = bullets
+        .iter()
+        .map(|(state, bytes)| state.spawn(bytes))
+        .collect();
+    if !launch(&shots) {
         return None;
     }
-    ACTIVE
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .extend(bullets);
     play_shot_sound(
         item,
         flame,
@@ -352,8 +433,7 @@ pub(super) fn fire_with(
                 .play_sound(world, view.position, sound, source, volume, pitch);
         },
     );
-    // A zero-count vanilla particle packet uses its offset as a velocity
-    // vector (scaled by speed), rather than spawning a Gaussian cloud.
+    // A zero-count vanilla particle packet uses its offset as a velocity vector.
     for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
         host.effects
             .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
@@ -422,7 +502,7 @@ fn fly_by_position(segment: Segment, eye: Vec3) -> Option<Vec3> {
 }
 
 fn fly_by(host: &Host, world: World<'_>, bullet: &mut Bullet, segment: Segment) {
-    if !cue_roll(bullet.flight.pellets, &mut bullet.cue_seed) {
+    if !cue_roll(bullet.state.flight.pellets, &mut bullet.state.cue_seed) {
         return;
     }
     // Source selects players intersecting the swept bullet box inflated by
@@ -433,7 +513,10 @@ fn fly_by(host: &Host, world: World<'_>, bullet: &mut Bullet, segment: Segment) 
     let max = std::array::from_fn(|i| {
         segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 8.5 } else { 8.25 }
     });
-    let volume = cue_energy(bullet.flight, segment.to.plus(segment.from.scale(-1.0)));
+    let volume = cue_energy(
+        bullet.state.flight,
+        segment.to.plus(segment.from.scale(-1.0)),
+    );
     for id in host.entities.entities_in(world, min, max, bullet.id) {
         if id == bullet.owner {
             continue;
@@ -453,7 +536,7 @@ fn fly_by(host: &Host, world: World<'_>, bullet: &mut Bullet, segment: Segment) 
             let Some(position) = fly_by_position(segment, Vec3(eye)) else {
                 return;
             };
-            let pitch = 0.92 + 0.16 * ballistics::random_unit(&mut bullet.cue_seed) as f32;
+            let pitch = 0.92 + 0.16 * ballistics::random_unit(&mut bullet.state.cue_seed) as f32;
             host.effects.play_player_sound(
                 listener,
                 position.0,
@@ -467,14 +550,14 @@ fn fly_by(host: &Host, world: World<'_>, bullet: &mut Bullet, segment: Segment) 
 }
 
 fn water_hit(host: &Host, world: World<'_>, bullet: &mut Bullet, position: Vec3, movement: Vec3) {
-    if cue_roll(bullet.flight.pellets, &mut bullet.cue_seed) {
-        let pitch = 0.95 + 0.1 * ballistics::random_unit(&mut bullet.cue_seed) as f32;
+    if cue_roll(bullet.state.flight.pellets, &mut bullet.state.cue_seed) {
+        let pitch = 0.95 + 0.1 * ballistics::random_unit(&mut bullet.state.cue_seed) as f32;
         host.effects.play_sound(
             world,
             position.0,
             "musketmod:bullet_water_hit",
             SOUND_NEUTRAL,
-            cue_energy(bullet.flight, movement),
+            cue_energy(bullet.state.flight, movement),
             pitch,
         );
     }
@@ -493,11 +576,15 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
         local
     };
     let mut pellets = Vec::new();
+    local.sort_by_key(|bullet| bullet.id);
     local.retain_mut(|b| {
         host.entities
             .with_entity(world, b.id, |carrier| {
+                b.owner = carrier.projectile_owner().unwrap_or(-1);
                 let before = pellets.len();
-                if step(host, world, b, carrier, &mut pellets) {
+                if step(host, world, b, carrier, &mut pellets)
+                    && host.projectile_state.set_state(carrier, &b.state.encode())
+                {
                     true
                 } else {
                     // Keep the damage source alive until the combined hit is applied.
@@ -554,7 +641,7 @@ fn step(
     carrier: Entity<'_>,
     pellets: &mut Vec<PelletHit>,
 ) -> bool {
-    let [x, y, z] = b.flight.position.0.map(|v| v.floor() as i32);
+    let [x, y, z] = b.state.flight.position.0.map(|v| v.floor() as i32);
     let Some(fluid) = world.fluid_id(Pos { x, y, z }) else {
         return false;
     };
@@ -562,7 +649,7 @@ fn step(
     let Some(heights) = host.fluid.heights(world, cell) else {
         return false;
     };
-    let water = touches_water(b.flight.position, |pos| {
+    let water = touches_water(b.state.flight.position, |pos| {
         if pos.x == cell.x && pos.y == cell.y && pos.z == cell.z {
             return is_water(&fluid).then_some(f64::from(heights.height));
         }
@@ -572,23 +659,23 @@ fn step(
             None
         }
     });
-    let Some(mut segment) = b.flight.advance(water) else {
+    let Some(mut segment) = b.state.flight.advance(water) else {
         return false;
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    if !b.left_owner {
+    if !b.state.left_owner {
         let min = std::array::from_fn(|i| {
             segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 1.0 } else { 1.25 }
         });
         let max = std::array::from_fn(|i| {
             segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 1.5 } else { 1.25 }
         });
-        b.left_owner = host.effects.projectile_left_owner(world, b.owner, min, max);
+        b.state.left_owner = host.effects.projectile_left_owner(world, b.owner, min, max);
     }
     let Some(contact) =
         host.mobs
-            .step_controlled_projectile_contact(carrier, movement.0, false, |entity| {
-                bullet_target(host, world, b.owner, b.left_owner, entity)
+            .step_controlled_projectile_with_margin(carrier, movement.0, 0.0, |entity| {
+                bullet_target(host, world, b.owner, b.state.left_owner, entity)
             })
     else {
         return false;
@@ -609,17 +696,36 @@ fn step(
             None,
         ),
     };
-    let previous_bounds =
-        previous_entity_hit(host, world, carrier, b, segment, hit).map(|(id, position, bounds)| {
+    let stop = match hit {
+        ProjectileStep::Miss(position)
+        | ProjectileStep::Block(position)
+        | ProjectileStep::Entity(position) => position,
+    };
+    let previous_bounds = host
+        .mobs
+        .previous_projectile_hit(carrier, segment.from.0, segment.to.0, stop, |entity| {
+            bullet_target(host, world, b.owner, b.state.left_owner, entity)
+        })
+        .map(|(id, position, bounds)| {
             carrier.set_position(position);
             hit = ProjectileStep::Entity(position);
-            target = Some((id, 1.0));
-            bounds
+            target = Some((id, bounds.damage_multiplier));
+            Bounds {
+                min: Vec3(bounds.min),
+                max: Vec3(bounds.max),
+            }
         });
     let fluid = if water {
         FluidEntry::Water(None)
     } else {
-        apply_fluid_entry(host, world, &mut b.flight, carrier, &mut segment, &mut hit)
+        apply_fluid_entry(
+            host,
+            world,
+            &mut b.state.flight,
+            carrier,
+            &mut segment,
+            &mut hit,
+        )
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
     if let FluidEntry::Water(Some(position)) = fluid {
@@ -637,20 +743,25 @@ fn step(
             if matches!(fluid, FluidEntry::Dry) {
                 fly_by(host, world, b, segment);
             }
-            b.flight.position = Vec3(position);
+            b.state.flight.position = Vec3(position);
             true
         }
         ProjectileStep::Block(position) => {
             host.effects
                 .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
             if let Some(block) = block {
+                if b.state.flame && !b.state.flight.touched_water {
+                    host.mobs.set_on_fire(carrier, 1);
+                }
+                host.mobs
+                    .controlled_projectile_block_callback(carrier, block);
                 let _ = host.effects.emit_game_event(
                     world,
                     "minecraft:projectile_land",
                     position,
                     Some(carrier.id()),
                 );
-                impact_block(host, world, b, segment, block);
+                impact_block(host, world, b, carrier, segment, block);
             }
             false
         }
@@ -681,11 +792,11 @@ fn step(
                                 })
                             })
                             .is_some_and(|bounds| bounds.clips_head(segment));
-                        let mut impact = b.flight;
+                        let mut impact = b.state.flight;
                         impact.velocity = movement;
                         if let Some(damage) = impact.hit_damage(headshot, false) {
                             let damage = damage as f32 * multiplier * damage_multiplier;
-                            let ignite = b.flame
+                            let ignite = b.state.flame
                                 && !impact.touched_water
                                 && target.type_id() != "minecraft:enderman";
                             if impact.pellets > 1 {
@@ -738,72 +849,6 @@ fn bullet_target(
         && host
             .effects
             .projectile_can_hit(world, owner, entity.id(), left_owner)
-}
-
-/// BulletEntity.java:356-385: query current nearby boxes and, on a miss,
-/// test the same box translated to the entity's previous position. Keep
-/// native multipart hits and terrain occlusion ahead of any fallback.
-fn previous_entity_hit(
-    host: &Host,
-    world: World<'_>,
-    carrier: Entity<'_>,
-    bullet: &Bullet,
-    segment: Segment,
-    hit: ProjectileStep,
-) -> Option<(i32, [f64; 3], Bounds)> {
-    let stop = match hit {
-        ProjectileStep::Miss(position)
-        | ProjectileStep::Block(position)
-        | ProjectileStep::Entity(position) => Vec3(position),
-    };
-    let movement = segment.to.plus(segment.from.scale(-1.0));
-    let min = std::array::from_fn(|i| {
-        segment.from.0[i].min(segment.to.0[i]) - if i == 1 { 0.5 } else { 0.75 }
-    });
-    let max = std::array::from_fn(|i| {
-        segment.from.0[i].max(segment.to.0[i]) + if i == 1 { 1.0 } else { 0.75 }
-    });
-    let mut closest = stop.plus(segment.from.scale(-1.0)).length();
-    let mut result = None;
-    for id in host.entities.entities_in(world, min, max, carrier.id()) {
-        let candidate = host
-            .entities
-            .with_entity(world, id, |entity| {
-                if !bullet_target(host, world, bullet.owner, bullet.left_owner, entity) {
-                    return None;
-                }
-                let body = entity.body()?;
-                let bounds = Bounds {
-                    min: Vec3(body.min),
-                    max: Vec3(body.max),
-                };
-                let view = entity.view()?;
-                // The controlled contact ABI covers living entities and native
-                // actor hit regions, but not ordinary vehicles and other pickable
-                // nonliving entities. Test their current uninflated box as well.
-                if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
-                    && entity.type_id() != "minecraft:interaction"
-                    && let Some(fraction) = bounds.clip(segment)
-                {
-                    return Some((fraction, bounds));
-                }
-                bounds.previous_hit(
-                    segment,
-                    Vec3(view.position),
-                    Vec3(entity.previous_position()?),
-                )
-            })
-            .flatten();
-        if let Some((fraction, bounds)) = candidate {
-            let position = segment.from.plus(movement.scale(fraction));
-            let distance = position.plus(segment.from.scale(-1.0)).length();
-            if distance < closest {
-                closest = distance;
-                result = Some((id, position.0, bounds));
-            }
-        }
-    }
-    result
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1048,7 +1093,14 @@ fn water_speed(speed: f64, entry: f64, hit: Option<f64>) -> (f64, bool) {
     }
 }
 
-fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment, pos: Pos) {
+fn impact_block(
+    host: &Host,
+    world: World<'_>,
+    bullet: &Bullet,
+    carrier: Entity<'_>,
+    segment: Segment,
+    pos: Pos,
+) {
     // Use the exact cell from the native sweep, never re-raycast the boundary.
     let movement = segment.to.plus(segment.from.scale(-1.0));
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
@@ -1059,9 +1111,9 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
         return;
     };
     let id = selector.split('[').next().unwrap_or(&selector);
-    let mut impact = bullet.flight;
+    let mut impact = bullet.state.flight;
     impact.velocity = movement;
-    match hit_logic::block_effect(
+    let effect = hit_logic::block_effect(
         id == "minecraft:tnt",
         host.tags
             .contains("block", "musketmod:destroyed_by_bullets", id),
@@ -1069,8 +1121,12 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
             .contains("block", "musketmod:dropped_by_bullets", id),
         impact.energy_fraction(),
         impact.pellets,
-        bullet.impact_roll,
-    ) {
+        bullet.state.impact_roll,
+    );
+    if effect == BlockEffect::None || !host.mobs.controlled_projectile_may_interact(carrier, pos) {
+        return;
+    }
+    match effect {
         BlockEffect::Destroy => {
             world.destroy(pos, false);
         }
@@ -1088,6 +1144,20 @@ fn impact_block(host: &Host, world: World<'_>, bullet: &Bullet, segment: Segment
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restores_flaming_pellet_after_water_contact_with_its_exact_rng_state() {
+        let profile = ballistics::profile("blunderbuss").unwrap();
+        let mut flight = Flight::new(Vec3([0.0; 3]), Vec3([1.0, 0.0, 0.0]), profile).unwrap();
+        flight.advance(true).unwrap();
+        let state = FlightState::new(flight, true, true, &mut 92);
+        let mut encoded = state.encode();
+        assert_eq!(FlightState::decode(&encoded), Some(state));
+        let flags = encoded.len() - 17;
+        encoded[flags] = 4;
+        assert!(FlightState::decode(&encoded).is_none());
+        assert!(FlightState::decode(&encoded[..flags]).is_none());
+    }
 
     #[test]
     fn source_sound_ids_have_default_aliases_and_shots_preserve_volume() {

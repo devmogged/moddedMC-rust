@@ -179,7 +179,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
 - [ ] Finish reverse speed, hull health and hold capacity overrides, collision,
   upgrade effects, entity lists, remaining wind/vanilla-boat settings, the
-  companion HUD/aim/camera, rig animation, shields, and banner rendering.
+  companion wind HUD, exact cannon aim controls, rig animation, shields, and banner rendering.
   Server configuration reload now validates a full snapshot before publishing.
   Hull max health and the three persisted upgrade flags affect attributes;
   changing the maximum preserves accumulated damage. The released reverse
@@ -208,7 +208,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   blocks), not the multipart hull width, as required by Ship.java:713.
   Native pre-mount policy, exact
   pushability and modded aquatic classification remain incomplete.
-  Vanilla boat slowdown still needs a native boat acceleration/turn hook.
+  The host sends the configured vanilla boat factor to the controlling
+  companion, which scales the native oar acceleration. The short boat-identity
+  lease expires after dismount or disabling slowdown. Real-client speed
+  measurements remain pending.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
@@ -285,7 +288,7 @@ player inventory and cursor checkpoint into the same actor transfer decision.
 
 This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Stable actor seats enforce living rider admission, carry the helmsman and mobs with the hull, clamp rider yaw, and look for a floor under each station before using its configured fallback. Nearby eligible mobs use hull-contact boarding; mount blacklist and driver-entity settings are configurable. NPC steering input, alternate dismount poses and live parity verification remain pending.
-Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds; full mooring needs a global vanilla fence pre-interaction hook (including empty hands), vanilla mob leash-holder/transfer and empty-knot cleanup operations, knot unload versus removal detection, and native vessel velocity/buoyancy integration.
+Player-held leads use native connections, saved UUIDs and upstream slack/pull/snap thresholds. Lead and empty-main-hand fence clicks share the server-validated use ray and transfer eligible native mobs explicitly. Knot unload versus removal detection and native vessel velocity/buoyancy integration still need work.
 Controlled cannon sweeps now identify ship hull and mast regions. Optional
 companion hull models are described below. Hull dimensions
 and sampled collision are approximations, water-only placement omits vanilla
@@ -619,13 +622,18 @@ and stages in a real client, including UV orientation, hull alignment, stage
 switching, lifecycle and fallback. Rudder, cannon, paddle, wave and sinking
 animation, heraldry and HUD remain outstanding.
 
-The rig metadata publishes the mounted actor UUID and actual helm entity ID.
-The companion validates both IDs before applying the release camera behavior:
+The rig metadata publishes the mounted actor UUID and actual helm entity ID
+through the generic version 1 mounted-camera profile. The companion validates
+both mount IDs before applying the release camera behavior:
 automatic third-person on taking the helm, restoration on leaving, centering
 the third-person pivot horizontally on the ship, and scroll zoom within the
 release's default 5–20 range. Collision clipping uses the adjusted zoom input.
-Client configuration and aim-camera behavior remain outstanding; live camera
-verification is coordinator-owned.
+The rebindable cannon aim action uses a separate short-lived mounted-view
+lease. The helm sees the deck and the gunner looks along the selected
+barrel. The mount and weapon angles still come from the server's live
+aim checks. The release's raw mouse capture, trajectory preview and
+client configuration remain outstanding. Live camera verification is
+coordinator-owned.
 
 ### Companion sail key
 
@@ -650,7 +658,7 @@ Sail propulsion is adjusted before the oar floor and hull speed cap.
 The host's stock command tree supports the released wind info, setDirection
 and setStrength syntax; all branches require operator level 2 because the
 host exposes permission only at the command root. The original client HUD,
-wind particles and synchronized companion packets remain unavailable.
+wind particles and synchronized wind state remain unavailable.
 
 Optional config/small-ships/server.json accepts windEnable,
 windChangeIntervalMin, windChangeIntervalMax, windTransitionTime (seconds),
@@ -1269,8 +1277,7 @@ with an expired input frame now supplies neutral keys; it does not reuse
 old steering keys or furl canvas until the helm is absent.
 `Leashable.java:295-298` also consumes a repeated click on a moored
 fence during its ten-tick cast-off delay. The lead-item path now consumes
-that click instead of letting vanilla undo the knot. Empty-hand and
-shared mob/knot interactions remain incomplete.
+that click instead of letting vanilla undo the knot.
 Restoring a saved mooring now verifies the knot occupies the exact saved
 post and snaps an overlong rope once that post loads, even if the host
 cannot recreate a knot beyond its attachment range. An unloaded post
@@ -1282,6 +1289,25 @@ attachments retain the prior saved mooring.
 Cast-off now requires the resolved native holder to be a knot at the
 same saved post, as `Leashable.java:290-300` requires. A saved rope
 awaiting restoration or a stale holder is not detached by a fence click.
+The validated use ray selects one fence action for lead and empty main-hand
+clicks. Held ships update their saved post and native link before eligible
+native mobs join the same knot. Otherwise a native mob held by the clicking
+player within the seven-block box takes precedence over cast-off. A mob
+held by another player or already tied to the knot leaves cast-off available.
+When there are no eligible ropes, Small Ships suppresses the wider vanilla
+leash scan and leaves ordinary item use available, including the off hand.
+Java packet fallback also requires the same reach, line of sight and
+spawn-protection checks. Vanilla fence use outside Small Ships retains its
+ordinary selection.
+Attachment and restoration require both loaded fence terrain and an active
+entity chunk. The engine rechecks the fence and exact live destination during
+the transfer, so a late activation can reuse the saved knot. Rejected
+attachments leave the saved rope record alone. Successful attachments
+publish the record and live link before ordinary chunk snapshots resume.
+The focused two-bot, cooldown, drop count and cross-chunk restart checks await
+the integrated preview. Native shears clear the matching saved rope record
+before unlinking and dropping the lead. The shearing fixture checks that the
+rope stays detached when the old post is clicked and exactly one lead drops.
 
 ### Partial hull contact
 

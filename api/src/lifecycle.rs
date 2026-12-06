@@ -159,3 +159,28 @@ impl Lifecycle {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_reload_requires_complete_callback_field() {
+        for size in [
+            std::mem::offset_of!(abi::LifecycleV1, on_config_reload),
+            std::mem::size_of::<abi::LifecycleV1>() - 1,
+        ] {
+            let lifecycle = Lifecycle(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            });
+            assert!(lifecycle.require_components().is_ok());
+            assert!(lifecycle.require_config_reload().is_err());
+        }
+        let lifecycle = Lifecycle(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: std::mem::size_of::<abi::LifecycleV1>(),
+        });
+        assert!(lifecycle.require_config_reload().is_ok());
+    }
+}

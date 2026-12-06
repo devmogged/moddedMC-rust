@@ -49,6 +49,9 @@ static CHUNKS: abi::ChunksV1 = abi::ChunksV1 {
     size: size_of::<abi::ChunksV1>(),
     is_generated,
     ensure_generated,
+    saved_regions,
+    region_status,
+    generate_full,
 };
 static CHUNK_TICKETS: abi::ChunkTicketsV1 = abi::ChunkTicketsV1 {
     size: size_of::<abi::ChunkTicketsV1>(),
@@ -160,6 +163,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::MIXED_FLUID_TRANSFER).cast()
         }
@@ -175,14 +181,29 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
         }
+        (abi::BREWING, 1) => ptr::from_ref(&crate::brewing::BREWING).cast(),
+        (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
+            ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
+        }
+        (abi::PROJECTILE_STATE, 1) => ptr::from_ref(&crate::projectile_world::STATE).cast(),
+        (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
         (abi::PROJECTILE_WORLD, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::PROJECTILE_WORLD).cast()
+        }
+        (abi::PROJECTILE_WORLD, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::PROJECTILE_CONTEXT).cast()
+        }
+        (abi::NAMED_PROJECTILES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::native_entity::NAMED_PROJECTILES).cast()
         }
         (abi::BLOCK_PLACEMENT, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_PLACEMENT).cast()
         }
+        (abi::ENERGY_WORLD, 1) => ptr::from_ref(&crate::energy_world::ENERGY_WORLD).cast(),
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
         (moddedmc_api::services::fluid_handlers::NAME, 1) => {
             ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()
@@ -217,6 +238,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
         }
+        (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
+            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V5).cast()
+        }
         (abi::EQUIPPED_ARCHIVE_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::EQUIPPED_ARCHIVE_TRANSACTIONS).cast()
         }
@@ -236,12 +260,17 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::SPAWN_EGGS, 1) => ptr::from_ref(&crate::content::SPAWN_EGGS).cast(),
         (abi::MOB_LOOT, 1) => ptr::from_ref(&crate::mobs::MOB_LOOT).cast(),
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
+        (abi::MOB_STORAGE, 2) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V2).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
         (abi::MOB_HEALTH, 1) => ptr::from_ref(&crate::mobs::MOB_HEALTH).cast(),
         (abi::ATTRIBUTE_MODIFIERS, 1) => ptr::from_ref(&crate::mobs::ATTRIBUTE_MODIFIERS).cast(),
         (abi::MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::mobs::MOB_LIFECYCLE).cast(),
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
+        (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN, 1) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::TABLE).cast()
+        }
         (abi::BLOCK_ENTITY_PRESENTATION, 1) => {
             ptr::from_ref(&crate::block_entity_presentation::TABLE).cast()
         }
@@ -356,12 +385,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&STACK_DATA_CAPACITY).cast()
         }
         (abi::PLAYER_STACK_DATA, 1) => ptr::from_ref(&crate::interaction::PLAYER_STACK_DATA).cast(),
-        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
+        (abi::PLAYER_FOOD, 1) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
+        (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
         (abi::SCOREBOARD, 1) => ptr::from_ref(&crate::scoreboard::TABLE).cast(),
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
+        (abi::WORLD_LIFECYCLE, 1) => ptr::from_ref(&crate::world_lifecycle::LIFECYCLE).cast(),
         (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
         (abi::WORLDGEN_BIOMES, 1) => {
@@ -421,7 +452,14 @@ unsafe extern "C" fn is_generated(
     completed: ChunkCompletion,
 ) -> bool {
     // SAFETY: the world name is borrowed for the call.
-    submit(unsafe { dimension.str() }, x, z, ctx, completed, false)
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::Check,
+    )
 }
 
 unsafe extern "C" fn ensure_generated(
@@ -432,7 +470,127 @@ unsafe extern "C" fn ensure_generated(
     completed: ChunkCompletion,
 ) -> bool {
     // SAFETY: the world name is borrowed for the call.
-    submit(unsafe { dimension.str() }, x, z, ctx, completed, true)
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::Ensure,
+    )
+}
+
+unsafe extern "C" fn generate_full(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: ChunkCompletion,
+) -> bool {
+    // SAFETY: the dimension is borrowed for this call.
+    submit(
+        unsafe { dimension.str() },
+        x,
+        z,
+        ctx,
+        completed,
+        ChunkAction::GenerateFull,
+    )
+}
+
+unsafe extern "C" fn saved_regions(dimension: Str, out: abi::Sink) -> bool {
+    // SAFETY: the dimension and sink are live for the synchronous call.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let Ok(regions) = world.level.saved_regions() else {
+        return false;
+    };
+    for (index, pos) in regions.into_iter().enumerate() {
+        let mut data = [0; 8];
+        data[..4].copy_from_slice(&pos.x.to_le_bytes());
+        data[4..].copy_from_slice(&pos.y.to_le_bytes());
+        // SAFETY: the sink consumes the borrowed bytes synchronously.
+        unsafe { (out.put)(out.ctx, index as u64, Str::new(&data)) };
+    }
+    true
+}
+
+unsafe extern "C" fn region_status(
+    dimension: Str,
+    x: i32,
+    z: i32,
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+) -> bool {
+    const LIMIT: u32 = (i32::MAX as u32 >> 9) - 2;
+    if x.unsigned_abs() > LIMIT || z.unsigned_abs() > LIMIT {
+        return false;
+    }
+    // SAFETY: dimension is borrowed for this call.
+    let name = unsafe { dimension.str() };
+    let Some(server) = SERVER.get() else {
+        return false;
+    };
+    let worlds = server.worlds.load();
+    let Some(world) = worlds
+        .iter()
+        .find(|world| world.dimension.minecraft_name == name)
+    else {
+        return false;
+    };
+    let level = world.level.clone();
+    let gate = lock(&STOP);
+    if gate.is_none() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    let mut completion = PendingRegion {
+        ctx,
+        completed,
+        status: None,
+    };
+    server.spawn_task(async move {
+        use pumpkin_data::chunk::ChunkStatus;
+        completion.status = Some(level.region_chunk_statuses(Vector2::new(x, z)).await.map(
+            |status| match status {
+                Some(Some(ChunkStatus::Full)) => abi::REGION_STATUS_FULL,
+                Some(None | Some(ChunkStatus::Empty)) => abi::REGION_STATUS_EMPTY,
+                Some(Some(_)) => abi::REGION_STATUS_PARTIAL,
+                None => abi::REGION_STATUS_UNKNOWN,
+            },
+        ));
+        drop(completion);
+    });
+    drop(gate);
+    true
+}
+
+struct PendingRegion {
+    ctx: *mut c_void,
+    completed: unsafe extern "C" fn(*mut c_void, Str),
+    status: Option<[u8; 1024]>,
+}
+
+// SAFETY: the accepted request moves its callback context to the server task.
+unsafe impl Send for PendingRegion {}
+
+impl Drop for PendingRegion {
+    fn drop(&mut self) {
+        let bytes = self
+            .status
+            .as_ref()
+            .map_or(Str::EMPTY, |status| Str::new(status));
+        // SAFETY: acceptance keeps the context live for this single completion.
+        unsafe { (self.completed)(self.ctx, bytes) };
+    }
 }
 
 // Closing the admission gate and submitting a tracked task must be ordered at shutdown.
@@ -1020,13 +1178,19 @@ unsafe extern "C" fn ticket_count(owner: Str) -> usize {
         .count()
 }
 
+enum ChunkAction {
+    Check,
+    Ensure,
+    GenerateFull,
+}
+
 fn submit(
     dimension: &str,
     x: i32,
     z: i32,
     ctx: *mut c_void,
     completed: ChunkCompletion,
-    generate: bool,
+    action: ChunkAction,
 ) -> bool {
     // Leave room for neighboring chunk coordinates to be converted to blocks.
     const LIMIT: u32 = (i32::MAX as u32 >> 4) - 32;
@@ -1055,11 +1219,17 @@ fn submit(
     };
     let pos = Vector2::new(x, z);
     server.spawn_task(async move {
-        let exists = level.is_chunk_generated(pos).await;
-        if generate && !exists {
-            level.get_or_fetch_chunk(pos, |_| ()).await;
-        }
-        completion.generated = exists || generate;
+        completion.generated = match action {
+            ChunkAction::Check => level.is_chunk_generated(pos).await,
+            ChunkAction::Ensure if level.is_chunk_generated(pos).await => true,
+            ChunkAction::Ensure | ChunkAction::GenerateFull => {
+                level
+                    .get_or_fetch_chunk(pos, |chunk| {
+                        chunk.status == pumpkin_data::chunk::ChunkStatus::Full
+                    })
+                    .await
+            }
+        };
         drop(completion);
     });
     drop(gate);

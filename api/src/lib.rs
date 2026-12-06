@@ -20,6 +20,7 @@
 //! ```
 
 pub mod abi;
+pub mod arrow_recovery;
 pub mod block_displays;
 pub mod block_entity_presentation;
 pub mod block_fire;
@@ -27,7 +28,9 @@ pub mod block_light;
 pub mod block_output;
 pub mod block_physics;
 pub mod block_tooltips;
+pub mod brewing;
 pub mod chunks;
+pub mod client_presentation;
 pub mod commands;
 pub mod container_conversion;
 pub mod container_loot;
@@ -50,6 +53,7 @@ pub mod mob_ai;
 pub mod mobs;
 pub mod multi_entity_cas;
 pub mod native_entity;
+pub mod native_screen;
 pub mod placement_presentation;
 pub mod player_actions;
 pub mod player_damage;
@@ -69,6 +73,7 @@ pub mod villager_trades;
 pub mod wandering_trades;
 pub mod weathering_copper;
 pub mod world;
+pub mod world_lifecycle;
 pub mod world_points;
 pub mod worldgen_biomes;
 pub mod worldgen_configured_features;

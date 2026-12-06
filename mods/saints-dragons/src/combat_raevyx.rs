@@ -1329,7 +1329,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if !can_fight(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     let mut state = State::load(mob);
@@ -1337,7 +1337,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         target_view(world, mob, id).is_some_and(|v| distance(view.position, v.position) <= RANGE)
     };
     if ai.target(mob).is_some_and(|id| !valid(id)) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let owner_hurt = taming::owner(mob)
         .and_then(|uuid| mobs.by_uuid(world, &uuid))
@@ -1351,19 +1351,19 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && valid(id)
     {
         state.last_owner_hurt = Some(stamp);
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     } else if let Some(id) = crate::senses::owner_attack(world, mob, valid) {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     } else if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            ai.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai, world, mob, Some(id));
         }
     } else if let Some((id, stamp)) = ai.last_hurt_by(mob)
         && state.last_hurt != Some(stamp)
         && valid(id)
     {
         state.last_hurt = Some(stamp);
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     state.save(mob);
     false
@@ -4540,7 +4540,7 @@ pub fn reactive_air_evade(world: World<'_>, mob: Entity<'_>, amount: f32) -> boo
     if let Some(id) = attacker
         && entities.with_entity(world, id, |e| enemy(world, mob, e)) == Some(true)
     {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
     }
     true
 }

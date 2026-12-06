@@ -13,10 +13,107 @@ use moddedmc_api::{
     equipment::{self, BlockingHit},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     mobs::{self, MobsExtension},
+    player_actions::{self, ACTION_PRESSED},
     player_transactions::SlotEdit,
     stacks, tags,
 };
-use std::{cell::Cell, collections::HashMap};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+const CLICK_ACTION: &str = "magistuarmory:lance_click/";
+const CLICK_WINDOW: i64 = 5;
+static LANCE_CLICKS: LazyLock<Mutex<HashMap<i32, LanceClick>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Copy)]
+struct LanceClick {
+    tick: i64,
+    dimension: &'static str,
+    vehicle: i32,
+    tier: &'static str,
+}
+
+impl LanceClick {
+    fn scale(self, now: i64) -> f64 {
+        match now.checked_sub(self.tick) {
+            Some(age @ 0..CLICK_WINDOW) => (CLICK_WINDOW - age) as f64 / CLICK_WINDOW as f64,
+            _ => 0.0,
+        }
+    }
+}
+
+fn attack_click(world: World<'_>, player: Entity<'_>, _target: Entity<'_>, id: &str, _phase: u8) {
+    if crate::config::general().disable_lance
+        || player.flags() & moddedmc_api::abi::ENTITY_BLOCKING != 0
+    {
+        return;
+    }
+    let (Some(vehicle), Some(slot), Some(tick), Some(dimension)) = (
+        player.vehicle(),
+        player.player_selected_slot(),
+        world.game_time(),
+        world.dimension_id(),
+    ) else {
+        return;
+    };
+    let Some(item) = player.player_inventory_item(slot) else {
+        return;
+    };
+    let Some((weapon, tier)) = weapon_profile(&item) else {
+        return;
+    };
+    if weapon.id != "chivalrylance"
+        || id.strip_prefix(CLICK_ACTION) != Some(tier.id)
+        || !equipment::require().is_ok_and(|api| api.player_stack_cooldown(player, slot, None))
+        || player
+            .player_inventory_stack(slot)
+            .and_then(|bytes| fastnbt::from_bytes::<StackNbt>(&bytes).ok())
+            .as_ref()
+            .and_then(lance_raised)
+            != Some(false)
+    {
+        return;
+    }
+    LANCE_CLICKS.lock().unwrap().insert(
+        player.id(),
+        LanceClick {
+            tick,
+            dimension,
+            vehicle,
+            tier: tier.id,
+        },
+    );
+}
+
+pub fn expire_lance_clicks(world: World<'_>) {
+    let mut clicks = LANCE_CLICKS.lock().unwrap();
+    if !clicks.is_empty()
+        && let (Some(now), Some(dimension)) = (world.game_time(), world.dimension_id())
+    {
+        clicks.retain(|_, click| click.dimension != dimension || click.scale(now) > 0.0);
+    }
+}
+
+fn lance_click_scale(world: World<'_>, player: Entity<'_>, tier: Tier) -> f64 {
+    if !AUTOMATIC_CHARGE.get() {
+        return 1.0;
+    }
+    let (Some(now), Some(dimension), Some(vehicle)) =
+        (world.game_time(), world.dimension_id(), player.vehicle())
+    else {
+        return 0.0;
+    };
+    LANCE_CLICKS
+        .lock()
+        .unwrap()
+        .remove(&player.id())
+        .filter(|click| {
+            click.dimension == dimension && click.vehicle == vehicle && click.tier == tier.id
+        })
+        .map_or(0.0, |click| click.scale(now))
+}
 
 const LACERATION: &str = "magistuarmory:laceration";
 const RAISED: &str = "magistuarmory:lance_raised";
@@ -28,10 +125,13 @@ const LACERATION_MAX_AMPLIFIER: u8 = 2;
 const LACERATION_TICKS_PER_DAMAGE: f32 = 50.0;
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
+    if !crate::config::general().disable_lance {
+        player_actions::require()?.require_target()?;
+    }
     equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
-    equipment::require()?.require_blocking_hit()?;
+    equipment::require()?.require_blocking_hit_with_damage()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
     equipment::require()?.require_player_stack_cooldown()?;
@@ -40,6 +140,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Carriers)?;
     entities.require_extension(EntitiesExtension::CombatEffects)?;
     entities.require_extension(EntitiesExtension::Damage)?;
+    entities.require_extension(EntitiesExtension::WorldRandom)?;
     effects::require()?.require_custom_effects()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     tags::require()?;
@@ -310,11 +411,21 @@ pub fn register_weapon(
         equipment.on_causing_weapon_hurt(reg, id, causing_hit)?;
         if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
             equipment.on_weapon_hit(reg, id, before_hit)?;
+            player_actions::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .add_target(
+                    reg,
+                    &format!("{CLICK_ACTION}{}", tier.id),
+                    "Lance attack",
+                    &format!("moddedmc:attack_click/{id}"),
+                    ACTION_PRESSED,
+                    attack_click,
+                )?;
         }
     }
     if weapon.can_block {
         let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+        equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
         equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
@@ -327,7 +438,7 @@ pub fn register_shield(
     tier: Tier,
 ) -> Result<(), RegistrationError> {
     let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
+    equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
     equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
@@ -363,8 +474,19 @@ fn armor_piercing_wear_factor(percentage: Option<u8>) -> f32 {
 }
 
 // MedievalWeaponItem.java:213-216,252-267 (10.18).
-fn parry_succeeds(weight: f32, direct: bool, roll: u8) -> bool {
-    direct && f32::from(roll) > weight
+fn parry_succeeds(
+    weight: f32,
+    direct: bool,
+    damage_type: &str,
+    always_parry: bool,
+    draw: impl FnOnce(i32) -> Option<i32>,
+) -> bool {
+    direct
+        && !matches!(
+            damage_type,
+            "minecraft:explosion" | "minecraft:player_explosion"
+        )
+        && (always_parry || draw(18).is_some_and(|roll| roll as f32 > weight))
 }
 
 fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f32, i32) {
@@ -378,10 +500,13 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
     (extra, (wear_factor * damage) as i32)
 }
 
-fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
-    let resolution = BlockingResolution {
-        blocked: hit.blocked,
-        wear: hit.wear,
+fn blocking_hit(hit: &BlockingHit<'_>) -> equipment::BlockingDamage {
+    let resolution = equipment::BlockingDamage {
+        block: BlockingResolution {
+            blocked: hit.blocked,
+            wear: hit.wear,
+        },
+        secondary: None,
     };
     if additional_source(hit.damage_type) {
         return resolution;
@@ -396,16 +521,15 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         (limit, true)
     } else if let Some((weapon, _)) = weapon_profile(hit.item) {
         let direct = hit.attacker.map(Entity::id) == hit.direct.map(Entity::id);
-        let explosion = matches!(
-            hit.damage_type,
-            "minecraft:explosion" | "minecraft:player_explosion"
-        );
         (
             weapon.block_limit,
-            !explosion
-                && direct
-                && (config.disable_randomized_parrying
-                    || parry_succeeds(weapon.weight, direct, rand::random_range(0..18))),
+            parry_succeeds(
+                weapon.weight,
+                direct,
+                hit.damage_type,
+                config.disable_randomized_parrying,
+                |bound| hit.defender.world_random_int(bound),
+            ),
         )
     } else {
         return resolution;
@@ -416,24 +540,19 @@ fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
         parried,
         piercing_wear_factor(hit.attacker),
     );
-    resolve_blocking_hit(resolution, extra, wear, |source, amount| {
-        hit.defender.hurt(source, amount);
-    })
+    attributed_block(resolution.block, extra, wear)
 }
 
-fn resolve_blocking_hit(
-    mut native: BlockingResolution,
-    extra_damage: f32,
-    extra_wear: i32,
-    hurt: impl FnOnce(&str, f32),
-) -> BlockingResolution {
-    // The release applies uncredited damage without a source position, then
-    // lets the original hit finish blocking and apply its native shield wear.
-    if extra_damage > 0.0 {
-        hurt("magistuarmory:additional", extra_damage);
+fn attributed_block(
+    mut block: BlockingResolution,
+    extra: f32,
+    wear: i32,
+) -> equipment::BlockingDamage {
+    block.wear = block.wear.saturating_add(wear);
+    equipment::BlockingDamage {
+        block,
+        secondary: (extra > 0.0).then_some(("magistuarmory:additional", extra)),
     }
-    native.wear = native.wear.saturating_add(extra_wear);
-    native
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
@@ -646,7 +765,7 @@ fn before_hit(
     let mut bonus = 0.0;
     let mut impulse = None;
     // Native view-ray charges and manual mounted strikes share the same impact.
-    // Only a direct attack click requests dismounting.
+    // A recent click can request dismount on the independently traced charge.
     if weapon.id == "chivalrylance" && !crate::config::general().disable_lance {
         if held.as_ref().and_then(lance_raised) != Some(false)
             || !attacker.player_selected_slot().is_some_and(|slot| {
@@ -679,10 +798,10 @@ fn before_hit(
             return 0.0;
         }
     }
-    let dismount = impulse.is_some()
-        && world
-            .random_double()
-            .is_some_and(|roll| roll > if AUTOMATIC_CHARGE.get() { 1.0 } else { 0.0 });
+    let dismount = impulse.is_some() && {
+        let scale = lance_click_scale(world, attacker, tier);
+        world.random_double().is_some_and(|roll| roll > 1.0 - scale)
+    };
     if victim_blocks_with_medieval_item(target) {
         return damage;
     }
@@ -894,15 +1013,48 @@ mod tests {
         for (weight, successes) in [(0.0, 17), (4.0, 13), (4.5, 13), (17.0, 0)] {
             assert_eq!(
                 (0..18)
-                    .filter(|&roll| parry_succeeds(weight, true, roll))
+                    .filter(|&roll| {
+                        parry_succeeds(weight, true, "minecraft:mob_attack", false, |bound| {
+                            assert_eq!(bound, 18);
+                            Some(roll)
+                        })
+                    })
                     .count(),
                 successes
             );
-            assert!((0..18).all(|roll| !parry_succeeds(weight, false, roll)));
         }
         assert_eq!(blocking_reaction(12.0, 8.0, false, 1.0), (12.0, 12));
         assert_eq!(blocking_reaction(12.0, 8.0, true, 1.0), (4.0, 18));
         assert_eq!(blocking_reaction(8.0, 8.0, true, 1.0), (0.0, 8));
+    }
+
+    #[test]
+    fn only_randomized_direct_non_explosions_consume_a_parry_roll() {
+        let no_draw = |_| panic!("the hit should not sample world randomness");
+        assert!(!parry_succeeds(
+            4.0,
+            false,
+            "minecraft:arrow",
+            false,
+            no_draw
+        ));
+        for source in ["minecraft:explosion", "minecraft:player_explosion"] {
+            assert!(!parry_succeeds(4.0, true, source, false, no_draw));
+        }
+        assert!(parry_succeeds(
+            4.0,
+            true,
+            "minecraft:mob_attack",
+            true,
+            no_draw
+        ));
+        assert!(!parry_succeeds(
+            4.0,
+            true,
+            "minecraft:mob_attack",
+            false,
+            |_| None
+        ));
     }
 
     #[test]
@@ -930,39 +1082,25 @@ mod tests {
     }
 
     #[test]
-    fn blocking_overflow_and_failed_parries_apply_a_separate_hit() {
-        for (parried, expected_damage, expected_wear) in
-            [(true, Some(4.0), 31), (false, Some(12.0), 25)]
-        {
-            let (damage, wear) = blocking_reaction(12.0, 8.0, parried, 1.0);
-            let mut hit = None;
-            let result = resolve_blocking_hit(
-                BlockingResolution {
-                    blocked: 12.0,
-                    wear: 13,
-                },
-                damage,
-                wear,
-                |source, amount| {
-                    assert_eq!(source, "magistuarmory:additional");
-                    hit = Some(amount);
-                },
-            );
-            assert_eq!(hit, expected_damage);
-            assert_eq!(result.blocked, 12.0);
-            assert_eq!(result.wear, expected_wear);
-        }
-        let result = resolve_blocking_hit(
-            BlockingResolution {
-                blocked: 4.0,
-                wear: 5,
-            },
-            0.0,
-            4,
-            |_, _| panic!("a hit within the block limit must not deal secondary damage"),
+    fn overflow_keeps_the_original_block_and_uses_the_unattributed_damage_type() {
+        let native = BlockingResolution {
+            blocked: 12.0,
+            wear: 13,
+        };
+        let (extra, wear) = blocking_reaction(12.0, 8.0, true, 1.0);
+        let limited = attributed_block(native, extra, wear);
+        assert_eq!(limited.block.blocked, 12.0);
+        assert_eq!(limited.block.wear, 31);
+        assert_eq!(limited.secondary, Some(("magistuarmory:additional", 4.0)));
+
+        let (extra, wear) = blocking_reaction(12.0, 8.0, false, 1.0);
+        let failed_parry = attributed_block(native, extra, wear);
+        assert_eq!(failed_parry.block.blocked, 12.0);
+        assert_eq!(
+            failed_parry.secondary,
+            Some(("magistuarmory:additional", 12.0))
         );
-        assert_eq!(result.blocked, 4.0);
-        assert_eq!(result.wear, 9);
+        assert_eq!(attributed_block(native, 0.0, 12).secondary, None);
     }
 
     #[test]
@@ -1240,6 +1378,21 @@ mod tests {
         assert_eq!(charge_bonus(projected, 0.35, 2.0, 10.0), 0.0);
         assert_eq!(charge_bonus(-projected, 0.233, 2.0, 10.0), 0.0);
     }
+    #[test]
+    fn lance_click_window_decays_over_five_ticks() {
+        let click = LanceClick {
+            tick: 100,
+            dimension: "minecraft:overworld",
+            vehicle: 10,
+            tier: "iron",
+        };
+        assert_eq!(click.scale(99), 0.0);
+        assert_eq!(click.scale(100), 1.0);
+        assert_eq!(click.scale(101), 0.8);
+        assert_eq!(click.scale(104), 0.2);
+        assert_eq!(click.scale(105), 0.0);
+    }
+
     #[test]
     fn halberd_dismount_probability_matches_release() {
         // MedievalWeaponItem.java:110-113, 162-165.
