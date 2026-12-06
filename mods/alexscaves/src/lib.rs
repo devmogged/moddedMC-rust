@@ -47,6 +47,7 @@ impl Mod for AlexsCaves {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         content.require_block_entityless()?;
+        content.require_axe_stripping()?;
         content.require_block_material()?;
         content.require_neighbor_shape()?;
         content.require_can_survive()?;
