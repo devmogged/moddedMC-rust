@@ -495,6 +495,9 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = crate::cabinet::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::pies::use_block(args) {
         return result;
     }
@@ -565,7 +568,8 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
-fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
+fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    crate::cabinet::tick(world, tick, events);
     crate::pies::tick(world, events);
     crate::tatami::tick(world, events);
     crate::soil::tick(world, events);

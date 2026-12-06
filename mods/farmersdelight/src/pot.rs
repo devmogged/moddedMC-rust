@@ -183,7 +183,7 @@ impl Stack {
         Some(())
     }
 
-    fn same_item(&self, other: &Self) -> bool {
+    pub(super) fn same_item(&self, other: &Self) -> bool {
         self.id == other.id && self.fields == other.fields
     }
 }
@@ -386,9 +386,13 @@ pub(super) fn register(
         |_| {},
         menu_valid,
         |_, _, _| true,
-        route,
+        menu_route,
     )?;
     MENU.set(kind).map_err(|_| RegistrationError::DuplicateId)
+}
+
+pub(super) fn menu_kind() -> Option<MenuKind> {
+    MENU.get().copied()
 }
 
 fn variants() -> Option<&'static [[[Option<u32>; 2]; 3]; 4]> {
@@ -794,6 +798,9 @@ impl View {
 }
 
 fn menu_valid(event: Validity<'_>) -> bool {
+    if crate::cabinet::menu_context(event.context) {
+        return crate::cabinet::menu_valid(event);
+    }
     let Some(view) = fastnbt::from_bytes::<View>(event.context).ok() else {
         return false;
     };
@@ -804,7 +811,10 @@ fn menu_valid(event: Validity<'_>) -> bool {
     distance_squared <= 64.0 && view.snapshot(event.world).is_some()
 }
 
-fn route(_: &[u8], stack: &[u8]) -> u64 {
+fn menu_route(context: &[u8], stack: &[u8]) -> u64 {
+    if crate::cabinet::menu_context(context) {
+        return crate::cabinet::ALL_SLOTS;
+    }
     let serving = HOST
         .get()
         .zip(Stack::read(stack))
@@ -855,7 +865,11 @@ fn apply_menu_change(event: &mut ManagedChange<'_>) -> Option<()> {
 }
 
 fn menu_change(mut event: ManagedChange<'_>) {
-    apply_menu_change(&mut event);
+    if crate::cabinet::menu_context(event.context) {
+        crate::cabinet::menu_change(&mut event);
+    } else {
+        apply_menu_change(&mut event);
+    }
 }
 
 pub(super) fn serving_slot(

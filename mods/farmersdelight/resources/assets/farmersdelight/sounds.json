@@ -66,5 +66,23 @@
       }
     ],
     "subtitle": "subtitles.farmersdelight.block.food.slice"
+  },
+  "block.cabinet.close": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.barrel.close"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cabinet.close"
+  },
+  "block.cabinet.open": {
+    "sounds": [
+      {
+        "type": "event",
+        "name": "block.barrel.open"
+      }
+    ],
+    "subtitle": "subtitles.farmersdelight.block.cabinet.open"
   }
 }
