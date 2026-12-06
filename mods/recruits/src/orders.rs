@@ -290,8 +290,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             }
                             if (5..=8).contains(&index) {
                                 if let Some(pos) = fire_pos {
-                                    if !can_fire(&state)
-                                        && !crate::siege::mounted(world, mob, &state)
+                                    if !(can_fire(&state)
+                                        || crate::captain::mounted(world, mob, &state)
+                                        || crate::siege::mounted(world, mob, &state))
                                     {
                                         return false;
                                     }

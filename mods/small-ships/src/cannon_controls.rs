@@ -110,10 +110,73 @@ pub fn act(api: &Interfaces, world: World<'_>, player: Entity<'_>, aim: bool, he
                 &before,
                 slots,
                 control.manned,
+                None,
             )?;
         }
         Some(())
     });
+}
+
+pub(crate) fn npc_fire(
+    world: World<'_>,
+    actor: Entity<'_>,
+    rider: Entity<'_>,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    let Some(api) = crate::API.get() else {
+        return false;
+    };
+    let Ok(_guard) = SHIP_ACTION_LOCK.lock() else {
+        return false;
+    };
+    if !crate::npc_helm::admitted_rider(actor, rider) || dockyard::working(world, actor) {
+        return false;
+    }
+    let Some((kind, uuid)) = LIVE.lock().ok().and_then(|live| {
+        let live = live.get(&actor.id()).filter(|live| live.wreck.afloat())?;
+        Some((live.kind, live.uuid))
+    }) else {
+        return false;
+    };
+    if api.mobs.uuid(actor) != Some(uuid) {
+        return false;
+    }
+    let (Some(profile), Some(view), Some(before)) =
+        (ship::profile(kind), actor.view(), actor.data(CANNON_DATA))
+    else {
+        return false;
+    };
+    let Ok(mut data) = fastnbt::from_bytes::<CannonData>(&before) else {
+        return false;
+    };
+    if !data.normalize(profile.cannons) || data.guns.is_empty() {
+        return false;
+    }
+    let Some(control) =
+        control(api, world, actor, rider, kind, &data).filter(|control| control.driver)
+    else {
+        return false;
+    };
+    let (right, _, _) = ammo::broadside(view.yaw.into(), yaw.into(), pitch.into());
+    let Some(aim) = Aim::from_look(view.yaw.into(), yaw.into(), pitch.into(), right) else {
+        return false;
+    };
+    let slots = ammo::firing_slots(right, control.manned, None, true);
+    ignite(
+        api,
+        world,
+        actor,
+        rider,
+        uuid,
+        kind,
+        data,
+        &before,
+        slots,
+        control.manned,
+        Some(aim),
+    )
+    .is_some()
 }
 
 fn powder_count(stack: &supplies::Stack) -> Option<usize> {
@@ -157,6 +220,7 @@ fn ignite(
     before: &[u8],
     slots: u16,
     manned: u16,
+    npc_aim: Option<Aim>,
 ) -> Option<()> {
     let now = world
         .game_time()
@@ -172,9 +236,13 @@ fn ignite(
     let hull = actor.view()?;
     let mut pages = cargo::pages(actor, kind)?;
     let page_size = pages.first()?.slots().len();
-    let mut inventory: Vec<_> = (0..36)
-        .map(|slot| supplies::Slot::read(player, slot))
-        .collect();
+    let mut inventory: Vec<_> = if npc_aim.is_some() {
+        Vec::new()
+    } else {
+        (0..36)
+            .map(|slot| supplies::Slot::read(player, slot))
+            .collect()
+    };
     let preferred = player
         .player_selected_slot()
         .and_then(|slot| inventory.get(slot as usize)?.as_ref())
@@ -206,7 +274,10 @@ fn ignite(
         } else {
             false
         };
-        let (yaw_offset, pitch) = data.aim(slot, manned & (1 << slot) != 0);
+        let (yaw_offset, pitch) = npc_aim.map_or_else(
+            || data.aim(slot, manned & (1 << slot) != 0),
+            |aim| aim.angles(slot.is_multiple_of(2)),
+        );
         let gun = data.guns.iter_mut().find(|gun| gun.slot == Some(slot))?;
         gun.charge = Some(Charge {
             ammo: round.ammo.code(),
@@ -215,7 +286,7 @@ fn ignite(
             yaw_offset,
             pitch,
             fine_grain,
-            use_mount_aim: true,
+            use_mount_aim: npc_aim.is_none(),
         });
     }
     let mut player_debits = Vec::new();

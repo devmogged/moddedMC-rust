@@ -3735,3 +3735,14 @@ changes share the journal entry for the actor's persisted root. The exact
 passenger UUID, position, carrier and topology are preserved. A stale payload,
 missing passenger, nested passenger tree or an unavailable checkpoint rejects
 the transaction. Callers plan both replacements and own resource accounting.
+
+
+## Small Ships broadside service
+
+Small Ships publishes the optional `smallships:broadside` v1 service for
+NPC helms. Its C table has a leading byte size followed by
+`fire(world, ship, rider, yaw, pitch)` at byte 8 on 64-bit hosts. Call it
+outside an entity tick. The provider checks the live helm, ship and gun
+stations, and commits ready charges with their exact hold debits. A false
+return leaves the caller able to retry. The existing sail service and
+player broadside controls keep their original contracts.

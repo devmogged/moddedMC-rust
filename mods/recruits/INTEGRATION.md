@@ -658,7 +658,11 @@ The focused bed and arrow scenarios passed on the server built from
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`).
   Captain sailing from follow, move, hold and protect orders uses the native Small Ships
   helm when that provider is loaded. The source's water routes and autonomous
-  naval attacks remain open.
+  Mounted captains steer the closer broadside toward their eligible visible
+  target and request fire from Small Ships. The ship's existing charge
+  transaction checks its helm and debits ammunition from the hold. Captain
+  resupply from its own reserves, autonomous repair and army-level target
+  selection still need work.
   The admin owner-teleport dismounts a recruit from its mount before relocation.
   If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or

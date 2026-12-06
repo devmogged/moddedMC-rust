@@ -318,6 +318,7 @@ impl Mod for Recruits {
         interaction.on_pre_use_living(reg, factions::villager_embargo)?;
         content.on_tick(reg, |world, time, events| {
             siege::tick_supplies(world);
+            captain::tick_fire(world);
             maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
             if config::arrow_cleaning()

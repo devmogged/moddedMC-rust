@@ -275,6 +275,10 @@ impl Mod for SmallShips {
             npc_helm::vessel,
             npc_helm::request,
         )?;
+        moddedmc_api::services::ship_operator::publish_broadside(
+            registry,
+            cannon_controls::npc_fire,
+        )?;
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
@@ -1689,7 +1693,8 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
             continue;
         };
         if api.entities.with_entity(world, owner, |rider| {
-            rider.as_player().is_some() && api.mobs.uuid(rider) == Some(owner_uuid)
+            (rider.as_player().is_some() || npc_helm::admitted_rider(entity, rider))
+                && api.mobs.uuid(rider) == Some(owner_uuid)
         }) != Some(true)
             || !view.yaw.is_finite()
             || !view.position.iter().all(|v| v.is_finite())
@@ -1705,7 +1710,9 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         let live_look = api
             .entities
             .with_entity(world, owner, |rider| {
-                if rider.vehicle() != Some(entity.id()) || api.mobs.uuid(rider) != Some(owner_uuid)
+                if rider.as_player().is_none()
+                    || rider.vehicle() != Some(entity.id())
+                    || api.mobs.uuid(rider) != Some(owner_uuid)
                 {
                     return None;
                 }
