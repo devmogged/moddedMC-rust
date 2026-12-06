@@ -1,9 +1,10 @@
 use moddedmc_api::{
-    RegistrationError, Registry, block_physics,
+    RegistrationError, Registry,
+    block_physics::{self, StatePredicates},
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
 };
 
-use crate::{API, shulkers};
+use crate::{API, shulkers, wood};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
@@ -191,8 +192,8 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 })
                 .collect(),
         };
-        let colored: Vec<_> = if storage.family == Family::Shulker {
-            shulkers::COLORS
+        let mut variants: Vec<_> = match storage.family {
+            Family::Shulker => shulkers::COLORS
                 .iter()
                 .flat_map(|color| {
                     FACES.map(|(face, x, y)| {
@@ -205,10 +206,49 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                         )
                     })
                 })
-                .collect()
-        } else {
-            Vec::new()
+                .collect(),
+            _ => wood::TYPES
+                .iter()
+                .flat_map(|wood| {
+                    definitions.iter().map(move |(properties, physical, x, y)| {
+                        (
+                            format!("{properties},wood={wood}"),
+                            physical.clone(),
+                            format!(
+                                "sophisticatedstorage:block/{wood}_{}",
+                                wood::family(storage.family)
+                            ),
+                            *x,
+                            *y,
+                        )
+                    })
+                })
+                .collect(),
         };
+        if storage.family == Family::Barrel {
+            variants.extend(
+                std::iter::once(None)
+                    .chain(wood::TYPES.iter().copied().map(Some))
+                    .flat_map(|wood| {
+                        definitions.iter().map(move |(properties, physical, x, y)| {
+                            let properties = match wood {
+                                Some(wood) => format!("{properties},flat_top=true,wood={wood}"),
+                                None => format!("{properties},flat_top=true"),
+                            };
+                            (
+                                properties,
+                                physical.clone(),
+                                format!(
+                                    "sophisticatedstorage:block/{}_flat_barrel",
+                                    wood.unwrap_or("spruce")
+                                ),
+                                *x,
+                                *y,
+                            )
+                        })
+                    }),
+            );
+        }
         let mut states: Vec<_> = definitions
             .iter()
             .map(|(properties, physical, x, y)| State {
@@ -223,7 +263,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             })
             .collect();
         states.extend(
-            colored
+            variants
                 .iter()
                 .map(|(properties, physical, model, x, y)| State {
                     properties,
@@ -247,6 +287,18 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(place),
         )?;
+        if storage.family == Family::Barrel {
+            for state in &states {
+                physics.set_state_predicates(
+                    reg,
+                    &format!("{}[{}]", storage.id, state.properties),
+                    StatePredicates {
+                        conductor: Some(state.properties.contains("flat_top=true")),
+                        ..StatePredicates::default()
+                    },
+                )?;
+            }
+        }
         content.set_block_material(
             reg,
             storage.id,

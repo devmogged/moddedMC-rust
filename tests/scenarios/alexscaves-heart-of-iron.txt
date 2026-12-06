@@ -1,0 +1,72 @@
+# The Magnetron encounter is pending. The fixture gives its Heart of Iron drop.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:heart_of_iron
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1025 104 1025
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+botstart smith
+await 30 \[bot\] joined as smith
+bot physics manual
+cmd tp smith 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival smith
+cmd item replace entity smith hotbar.0 with alexscaves:heart_of_iron 4
+bot hotbar 0
+
+# The look axis controls placement even when every clicked face points up.
+bot look 90 0
+wait 1
+bot use 1025 104 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:heart_of_iron[axis=x,waterlogged=false]
+bot look 0 80
+wait 1
+bot use 1026 104 1025 up
+await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:heart_of_iron[axis=y,waterlogged=false]
+
+cmd setblock 1022 105 1025 minecraft:stone
+cmd setblock 1024 105 1025 minecraft:stone
+cmd setblock 1023 105 1024 minecraft:stone
+cmd setblock 1023 105 1026 minecraft:stone
+cmd setblock 1023 105 1025 minecraft:water
+bot look 0 0
+wait 1
+bot use 1023 104 1025 up
+await-cmd 10 Test passed && execute if block 1023 105 1025 alexscaves:heart_of_iron[axis=z,waterlogged=true]
+await-cmd 10 Found 1 matching item && clear smith alexscaves:heart_of_iron 0
+
+cmd item replace entity smith hotbar.1 with minecraft:wooden_pickaxe
+bot hotbar 1
+wait 1
+bot physics-tick 3
+bot dig start 1025 105 1025 north
+wait 12
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1025 minecraft:air
+cmd tp smith 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+wait 2
+await-cmd 10 Found 1 matching item && clear smith alexscaves:heart_of_iron 0
+
+cmd item replace entity smith hotbar.1 with minecraft:stone_pickaxe
+bot physics-tick 3
+bot dig start 1026 105 1025 west
+wait 4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1026 105 1025 minecraft:air
+cmd tp smith 1026.5 105 1025.5
+await 15 \[bot\] teleported to .*1026\.5.*1025\.5
+await-cmd 10 Found 2 matching item && clear smith alexscaves:heart_of_iron 0
+bot quit
+stop
+start
+await-cmd 20 Test passed && execute if block 1023 105 1025 alexscaves:heart_of_iron[axis=z,waterlogged=true]
+botstart smith
+await 30 \[bot\] joined as smith
+await-cmd 10 Found 2 matching item && clear smith alexscaves:heart_of_iron 0
+reject \[bot\] error:|panicked
+bot quit
+stop

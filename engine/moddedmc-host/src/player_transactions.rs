@@ -4178,6 +4178,7 @@ pub unsafe extern "C" fn compare_multi_cells(
 enum PlayerCellPlan {
     Existing(Vec<menu_checkpoint::transfer::block::ContentEntitySettlement>),
     Placement(Vec<pumpkin_core::block::registry::JournaledPlacementCell>),
+    Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
 }
 
 pub unsafe extern "C" fn compare_player_placement(
@@ -4189,8 +4190,56 @@ pub unsafe extern "C" fn compare_player_placement(
     cell_count: usize,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
-    use pumpkin_core::block::registry::JournaledPlacementCell;
+    // SAFETY: the host ABI lends the handles and arrays for this call.
+    unsafe {
+        compare_player_cell_states(
+            raw,
+            player,
+            slots,
+            slot_count,
+            cells,
+            cell_count,
+            archive,
+            decode_player_placement,
+        )
+    }
+}
 
+pub unsafe extern "C" fn compare_player_replacement(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::OutputCellEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the host ABI lends the handles and arrays for this call.
+    unsafe {
+        compare_player_cell_states(
+            raw,
+            player,
+            slots,
+            slot_count,
+            cells,
+            cell_count,
+            archive,
+            decode_player_replacement,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // The shared ABI passes borrowed pointer/count pairs.
+unsafe fn compare_player_cell_states(
+    raw: WorldRef,
+    player: EntityRef,
+    slots: *const abi::PlayerSlotEdit,
+    slot_count: usize,
+    cells: *const abi::OutputCellEdit,
+    cell_count: usize,
+    archive: *const abi::OutputArchiveEdit,
+    decode: fn(&[abi::OutputCellEdit]) -> Option<PlayerCellPlan>,
+) -> bool {
     if !(1..=41).contains(&slot_count)
         || slots.is_null()
         || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
@@ -4213,7 +4262,17 @@ pub unsafe extern "C" fn compare_player_placement(
     if !std::ptr::eq(world, player.world().as_ref()) {
         return false;
     }
-    let Some(plan) = cells
+    let Some(plan) = decode(cells) else {
+        return false;
+    };
+    // SAFETY: a non-null archive descriptor is borrowed for this call.
+    settle_player_cells(world, player, edits, plan, unsafe { archive.as_ref() })
+}
+
+fn decode_player_placement(cells: &[abi::OutputCellEdit]) -> Option<PlayerCellPlan> {
+    use pumpkin_core::block::registry::JournaledPlacementCell;
+
+    cells
         .iter()
         .map(|cell| {
             let before = BlockStateId::from_runtime_id(cell.state)?;
@@ -4235,17 +4294,15 @@ pub unsafe extern "C" fn compare_player_placement(
             })
         })
         .collect::<Option<Vec<_>>>()
-    else {
-        return false;
-    };
-    // SAFETY: a non-null archive descriptor is borrowed for this call.
-    settle_player_cells(
-        world,
-        player,
-        edits,
-        PlayerCellPlan::Placement(plan),
-        unsafe { archive.as_ref() },
-    )
+        .map(PlayerCellPlan::Placement)
+}
+
+fn decode_player_replacement(cells: &[abi::OutputCellEdit]) -> Option<PlayerCellPlan> {
+    cells
+        .iter()
+        .map(menu_checkpoint::transfer::block::decode_replacement)
+        .collect::<Option<Vec<_>>>()
+        .map(PlayerCellPlan::Replacement)
 }
 
 fn settle_player_cells(
@@ -4257,6 +4314,7 @@ fn settle_player_cells(
 ) -> bool {
     use menu_checkpoint::transfer::block::{
         settle_content_entities_with_player, settle_placement_with_player,
+        settle_replacements_with_player,
     };
 
     let Ok(staged) = crate::interaction::transaction_hand(player) else {
@@ -4306,6 +4364,9 @@ fn settle_player_cells(
                 )
                 .map(|()| Vec::new()),
                 PlayerCellPlan::Placement(cells) => settle_placement_with_player(
+                    world, &cells, archive, player, checkpoint, publish,
+                ),
+                PlayerCellPlan::Replacement(cells) => settle_replacements_with_player(
                     world, &cells, archive, player, checkpoint, publish,
                 ),
             }

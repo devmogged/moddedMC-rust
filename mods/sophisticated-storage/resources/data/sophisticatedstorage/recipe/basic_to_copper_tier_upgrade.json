@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CCC",
+    "CLC",
+    "CCC"
+  ],
+  "key": {
+    "C": "#c:ingots/copper",
+    "L": "minecraft:lever"
+  },
+  "result": {
+    "id": "sophisticatedstorage:basic_to_copper_tier_upgrade"
+  }
+}

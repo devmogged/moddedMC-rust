@@ -5,6 +5,8 @@ mod packing;
 mod pages;
 mod shulkers;
 mod tape_visual;
+mod tiers;
+mod wood;
 
 use std::sync::OnceLock;
 
@@ -41,7 +43,7 @@ struct SophisticatedStorage;
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
-        moddedmc_api::block_physics::require()?;
+        moddedmc_api::block_physics::require()?.require_state_predicates()?;
         content.require_block_material()?;
         content.require_dynamic_comparator_output()?;
         content.require_replaced()?;
@@ -51,8 +53,11 @@ impl Mod for SophisticatedStorage {
         content.require_extension(WorldExtension::ChestObstruction)?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
+        content.require_extension(WorldExtension::ContentEntityReplacement)?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
+        interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         moddedmc_api::block_displays::require()?;
         let stacks = stacks::require()?;
         stacks.require_portable_block_entity()?;
@@ -74,6 +79,9 @@ impl Mod for SophisticatedStorage {
         blocks::register(api.content, registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
+        tiers::register(registry)?;
+        api.interaction
+            .on_block_item_placed(registry, wood::placed)?;
         let blocks: Vec<_> = blocks::STORAGE.iter().map(|storage| storage.id).collect();
         api.content
             .on_comparator_output(registry, &blocks, comparator)?;
@@ -166,7 +174,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Pass
         };
     }
-    if let Some(result) = packing::pack(event, storage, &snapshot) {
+    if let Some(result) =
+        packing::pack(event, storage, &snapshot).or_else(|| tiers::apply(event, storage, &snapshot))
+    {
         return result;
     }
     if storage.family == Family::Shulker
@@ -316,7 +326,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         return;
     };
     if shulkers::has_portable_contents(before, &saved)
-        && shulkers::portable(before, &saved).is_some()
+        && shulkers::portable(before, &saved, event.previous).is_some()
     {
         return;
     }

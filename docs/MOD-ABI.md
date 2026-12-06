@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-106 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+107 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -226,6 +226,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
+| `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
@@ -545,6 +546,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | `moddedmc:multi_entity_cas` v1 appended | `compare_archive(world, entities, count, archive)` | Same cell comparison, plus one registered saved-data archive's exact persisted preimage (including absence) and changed replacement in the same journal decision. Unchanged cells are guards. The caller must not separately write the committed archive or cell replacements. Use `multi_entity_cas::require_archive()` and `MultiEntityArchiveCas::compare_archive`. |
 | `moddedmc:multi_entity_cas` v2 | `compare_player(world, player, slots, slot_count, entities, count, archive)` | Preserves the v1 table prefix and adds direct settlement outside a managed menu: 1–41 distinct physical player slots (including equipment), 1–8 distinct loaded registered content cells, and an optional exact persisted archive. The cursor and selected slot are unchanged. The player must be live in the same world; stale images, duplicate slots/cells, contention or an active external checkpoint reject before committing. Use `multi_entity_cas::require_player()` and `MultiEntityPlayerCas::compare_player`. The caller accounts for all item components and quantities in opaque cell/archive data. A committed but incomplete decision is recovered before admission. |
 | `moddedmc:multi_entity_cas` v2 appended | `place_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct loaded cells together with an optional persisted archive. Each cell must have a vanilla replaceable preimage without a block entity and a registered custom replacement state with its complete entity image when required. The caller chooses the placement and validates its gameplay conditions before submitting the exact plan. Rejects stale slots or cells. Require `multi_entity_cas::require_player_placement()` and use `MultiCellPlayerPlacement::place`. |
+| | `replace_player(world, player, slots, slot_count, cells, count, archive)` | Journal exact physical player slots and 1-8 distinct existing custom block entities together with an optional persisted archive. Each cell compares its original state, live incarnation and complete NBT, then installs a different registered custom state and its complete entity image if required. State changes publish only after the single durable decision. Require `multi_entity_cas::require_player_replacement()` and use `MultiCellPlayerReplacement::replace`. |
 | | `compare_replace_content_entity_archive(world, cell, archive)` | Byte 512. Durable no-drop replacement/removal of a loaded custom block entity and its block state together with a registered saved-data archive. Requires an exact state, incarnation, complete saved NBT and persisted archive preimage; both images must change. The destination must differ from the source and support either complete custom entity NBT at the same coordinates or no entity with empty replacement NBT. Rejects stale or unavailable participants and nested external checkpoints. A committed pending decision requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityReplacementArchiveTransaction`; use `World::compare_replace_entity_archive`. |
 | | `write_entity_archive(world, pos, nbt, archive)` | Byte 520. Durably replace raw custom block entity NBT (64 KiB limit, keeping its registered id and position) and a registered saved-data archive in one journal decision. Requires a loaded live custom entity and a durable archive preimage; both images must change. Use during a serial world tick, since the raw write does not compare an earlier cell read. False means no decision committed; a committed failure requires restart recovery. The caller owns item accounting and must not write the archive separately. Require `WorldExtension::ContentEntityArchiveWrite`; SDK `World::set_entity_archive`. Legacy `write_entity` stays live-only. |
 | | `has_named_structure_piece_at(world, pos, structure)` | Byte 528. Query actual generated piece bounds for a single registered vanilla or datapack structure ID. Returns 1 inside, 0 outside, -1 for unknown structure, invalid world or unloaded/out-of-height position. Does not load chunks. Require `WorldExtension::NamedStructurePieces`; SDK returns `Option<bool>`. |
@@ -3326,3 +3328,36 @@ vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
 the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
+
+### Native biome selection and surface rules
+
+`moddedmc:worldgen_biomes` v1 provides `register_selector`, `register_surface`
+and `sample_climate`. Use `worldgen_biomes::require()` from `Mod::start` so
+registrations are staged and frozen before world creation.
+
+A selector applies to noise generators with a preset or explicit multi-noise
+biome source. The registered list names possible results from the final biome
+registry, including biome JSON in the mod's bundled datapack. Each callback
+receives the world seed, dimension ID, quart position, six quantized climate
+values, and the original biome. It returns a zero-based index into its declared
+candidate list or `NO_BIOME_CANDIDATE`. Unknown candidates and out-of-range
+indices fall through. Selectors run in ascending registration-ID order until
+one returns a valid candidate. An empty dimension list matches all dimensions.
+Candidate biomes also participate in structure eligibility and feature ordering.
+
+The callback's borrowed sampler exposes up to eight additional climate samples
+from the same router. Quart coordinates must be within ±7,500,000 horizontally
+and ±512 vertically. The sampler is valid on that generation thread only for the
+duration of the callback. Callbacks must be deterministic and may run concurrently.
+The wrapped biome source is used for generated palettes, structure checks and
+biome lookups.
+
+Surface rules run during the normal noise surface pass on default terrain.
+They receive the selected terrain biome, current position, original surface
+result, dimension height and sea level, stone depths, fluid height and
+preliminary surface. Bedrock chosen by the base rule is preserved. A callback
+returns a resolved runtime state ID or `UNLOADED_STATE` for no override.
+Invalid state IDs fall through. Empty dimension and biome filters match all.
+The first valid rule in ascending registration-ID order wins. Surface rules
+apply to fresh generation and use the engine's native block placement and
+block-entity initialization.

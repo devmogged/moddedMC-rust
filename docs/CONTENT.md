@@ -42,6 +42,13 @@ Content slabs use the six combinations of `type` and `waterlogged` from one vani
 
 Mods can list transient item display parts in `assets/<namespace>/moddedmc/display_parts.json`. Each key becomes `<namespace>:moddedmc/parts/<key>`. A string refers to a block or item model that the host adds to the pack. An object with a `model` field supplies a complete Java item definition. Its references can use vanilla assets or files included elsewhere in the resource pack.
 
+Mods can add a gliding equipment icon with
+`assets/<namespace>/moddedmc/gliding_indicator.json`. Set `texture` to a
+same-namespace PNG path under `textures/gui/`, `origin` to its upper-left pixel
+coordinates and `atlas_size` to the full PNG width and height. The host ships
+the definition and atlas together. The companion draws the 9-by-9 icon beside
+the armor bar while the chest item can glide.
+
 Registered standalone items may explicitly ship an item definition at
 `assets/<namespace>/moddedmc/item_definitions/<item-path>.json`. The host publishes it
 as `assets/<namespace>/items/<item-path>.json` under the registered item key.

@@ -1389,6 +1389,7 @@ impl Pack {
             self.display_parts(namespace)?;
             self.fluid_sprites(namespace);
             self.screen_layouts(namespace)?;
+            self.gliding_indicator(namespace);
             self.armor_assets(namespace)?;
             self.custom_particle_assets(namespace)?;
             let path = format!("assets/{namespace}/moddedmc/creative.json");
@@ -1620,6 +1621,45 @@ impl Pack {
         });
         self.files.insert(path, serde_json::to_vec(&layouts)?);
         Ok(())
+    }
+
+    /// Publish a gliding indicator and its GUI texture.
+    fn gliding_indicator(&mut self, namespace: &str) {
+        #[derive(serde::Deserialize)]
+        struct Indicator {
+            texture: String,
+            origin: [u16; 2],
+            atlas_size: [u16; 2],
+        }
+
+        let path = format!("assets/{namespace}/moddedmc/gliding_indicator.json");
+        let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
+            return;
+        };
+        let Ok(indicator) = serde_json::from_slice::<Indicator>(&bytes) else {
+            tracing::warn!("moddedmc: invalid gliding indicator {path}");
+            return;
+        };
+        let texture = &indicator.texture;
+        if !texture.starts_with("textures/gui/")
+            || texture.strip_suffix(".png").is_none()
+            || !valid_model(&format!("{namespace}:{texture}"))
+            || indicator
+                .origin
+                .into_iter()
+                .zip(indicator.atlas_size)
+                .any(|(origin, size)| origin.saturating_add(9) > size || size > 4096)
+        {
+            tracing::warn!("moddedmc: invalid gliding indicator {path}");
+            return;
+        }
+        let key = format!("assets/{namespace}/{texture}");
+        let Some(texture) = self.read_asset(namespace, &key) else {
+            tracing::warn!("moddedmc: missing gliding indicator texture {key}");
+            return;
+        };
+        self.files.insert(key, texture);
+        self.files.insert(path, bytes);
     }
 
     /// Include the registered particle definitions and every sprite they reference.
@@ -3666,6 +3706,50 @@ mod sound_volume_tests {
             let actual: serde_json::Value = serde_json::from_slice(&pack.files[&path])?;
             assert_eq!(actual, serde_json::json!({"subtitle.test.click": label}));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn namespace_assets_include_the_gliding_indicator_and_its_texture() -> std::io::Result<()> {
+        let namespace = format!("gliding_test_{}", uuid::Uuid::new_v4().simple());
+        let root = std::env::temp_dir().join(&namespace);
+        let prefix = format!("assets/{namespace}");
+        let config = format!("{prefix}/moddedmc/gliding_indicator.json");
+        let texture = format!("{prefix}/textures/gui/icon.png");
+        let config_bytes =
+            br#"{"texture":"textures/gui/icon.png","origin":[247,0],"atlas_size":[256,64]}"#;
+        fs::create_dir_all(root.join(format!("{prefix}/moddedmc")))?;
+        fs::create_dir_all(root.join(format!("{prefix}/textures/gui")))?;
+        fs::write(root.join(&config), config_bytes)?;
+        fs::write(root.join(&texture), b"atlas bytes")?;
+        add_asset_root(root.clone());
+
+        let mut pack = Pack::default();
+        let result = pack.namespace_assets(
+            &[],
+            &[ItemAssets {
+                id: format!("{namespace}:example"),
+                model: "minecraft:item/paper".into(),
+                gauge: None,
+            }],
+        );
+
+        ASSET_ROOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|path| path != &root);
+        fs::remove_file(root.join(&config))?;
+        fs::remove_file(root.join(&texture))?;
+        fs::remove_dir(root.join(format!("{prefix}/moddedmc")))?;
+        fs::remove_dir(root.join(format!("{prefix}/textures/gui")))?;
+        fs::remove_dir(root.join(format!("{prefix}/textures")))?;
+        fs::remove_dir(root.join(&prefix))?;
+        fs::remove_dir(root.join("assets"))?;
+        fs::remove_dir(&root)?;
+
+        result?;
+        assert_eq!(pack.files[&config], config_bytes);
+        assert_eq!(pack.files[&texture], b"atlas bytes");
         Ok(())
     }
 
