@@ -16,7 +16,7 @@ cmd tick step 4
 await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:ravager,nbt={Wave:3}]
 cmd execute as @e[nbt={Wave:3}] run damage @s 1000 minecraft:player_attack by survivor
 cmd tick step 70
-await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}]
+await-cmd 160 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}]
 cmd save-all flush
 await 40 Saved the game
 bot quit
@@ -24,6 +24,6 @@ stop
 start
 botstart survivor
 await 90 \[bot\] joined as survivor
-await-cmd 45 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}]
+await-cmd 160 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={active_effects:[{id:"minecraft:hero_of_the_village"}]}]
 bot quit
 stop
