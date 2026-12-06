@@ -35,15 +35,30 @@ impl Wind {
             [1.10, 1.15, 0.80],
             [0.00, 0.80, 1.50],
         ];
+        1. + (profiles[kind][self.zone(yaw)] - 1.) * self.strength * f64::from(sail) / 4.
+    }
+
+    fn zone(self, yaw: f64) -> usize {
         let angle = wrap(self.direction - yaw).abs();
-        let zone = if angle <= 45. {
+        if angle <= 45. {
             2
         } else if angle >= 135. {
             0
         } else {
             1
-        };
-        1. + (profiles[kind][zone] - 1.) * self.strength * f64::from(sail) / 4.
+        }
+    }
+
+    pub(crate) fn helm_message(self, yaw: f32) -> String {
+        if self.strength < 0.15 {
+            return "Calm wind".into();
+        }
+        let relative = ["Headwind", "Crosswind", "Tailwind"][self.zone(f64::from(yaw))];
+        // The release stores the direction the wind moves toward in entity yaw.
+        let from_north = self.direction.rem_euclid(360.);
+        let sector = ((from_north + 22.5) / 45.) as usize % 8;
+        let source = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][sector];
+        format!("{relative} from {source} · {:.0}%", self.strength * 100.)
     }
 
     fn valid(self) -> bool {
@@ -311,6 +326,18 @@ pub fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helm_wind_reports_source_and_angle_from_the_bow() {
+        let wind = Wind {
+            direction: 90.,
+            strength: 0.7,
+        };
+        assert_eq!(wind.helm_message(90.), "Tailwind from E · 70%");
+        assert_eq!(wind.helm_message(0.), "Crosswind from E · 70%");
+        assert_eq!(wind.helm_message(-90.), "Headwind from E · 70%");
+        assert_eq!(Wind::CALM.helm_message(0.), "Calm wind");
+    }
     use rand::{SeedableRng, rngs::StdRng};
 
     #[test]

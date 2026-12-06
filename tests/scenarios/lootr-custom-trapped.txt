@@ -1,0 +1,30 @@
+# Preseed config/lootr/lifecycle.txt with custom_trapped=true.
+# Reference inventories power neighbors while the same ordinary block does not.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 104 1023.5
+wait 2
+cmd fill 1021 104 1021 1030 108 1030 minecraft:air
+cmd fill 1021 103 1021 1030 103 1030 minecraft:stone
+cmd setblock 1024 104 1026 minecraft:stone
+cmd setblock 1025 104 1026 minecraft:stone
+cmd setblock 1025 105 1026 lootr:chest
+cmd setblock 1024 105 1026 minecraft:redstone_wire
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0]
+bot use 1025 105 1026
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0]
+bot inventory-close
+cmd setblock 1025 105 1026 minecraft:air
+cmd setblock 1025 105 1026 lootr:chest
+cmd data merge block 1025 105 1026 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
+bot use 1025 105 1026
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=1]
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0]
+bot quit
+stop

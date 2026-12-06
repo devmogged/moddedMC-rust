@@ -47,16 +47,24 @@ wait 1
 bot expect slot 36 minecraft:stick 1
 wait 0.5
 expect expect inventory ok slot 36 stick 1
-cmd data remove block 1025 100 1025 lock
+# A matching item still needs the required custom data. Extra fields are allowed.
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 2
+cmd data merge block 1025 100 1025 {lock:{predicates:{"minecraft:custom_data":{LootrTest:1}}}}
+wait 0.5
+bot use 1025 100 1025
+wait 1
+bot expect slot 36 minecraft:gold_ingot 2
+await 5 expect inventory ok slot 36 gold_ingot 2
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={LootrTest:1,Extra:1}] 2
 wait 0.5
 bot use 1025 100 1025
 wait 1
 bot expect slot 0 minecraft:diamond 7
-wait 0.5
-expect expect inventory ok slot 0 diamond 7
-bot expect slot 54 minecraft:stick 1
-wait 0.5
-expect expect inventory ok slot 54 stick 1
+await 5 expect inventory ok slot 0 diamond 7
+bot expect slot 54 minecraft:gold_ingot 2
+await 5 expect inventory ok slot 54 gold_ingot 2
+cmd data remove block 1025 100 1025 lock
+cmd item replace entity alice hotbar.0 with minecraft:stick 1
 bot inventory-click 0 shift-left
 wait 0.5
 bot expect slot 0 minecraft:air 0

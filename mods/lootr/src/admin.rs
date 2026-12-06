@@ -7,8 +7,264 @@ use moddedmc_api::{
 };
 
 const CREATE_BASE: u64 = 100;
+const FORCE_CHUNK: u64 = 12;
+const FORCE_RADIUS: u64 = 13;
+const FORCE_ALL: u64 = 14;
+const CREATE_CART: u64 = 15;
+const CREATE_CART_EXPLICIT: u64 = 16;
+const CUSTOM_CHEST: u64 = 17;
+const CUSTOM_AREA: u64 = 18;
+const CUSTOM_MAP: u64 = 19;
+const AREA_COORDS: [&str; 6] = ["x1", "y1", "z1", "x2", "y2", "z2"];
+
+pub(super) fn add_conversion_nodes(nodes: &mut Vec<Node<'static>>) {
+    for (name, tag) in [("force_chunk", FORCE_CHUNK), ("force_all", FORCE_ALL)] {
+        nodes.push(Node {
+            parent: None,
+            name,
+            argument: Argument::Literal,
+            tag: Some(tag),
+        });
+    }
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "force_radius",
+        argument: Argument::Literal,
+        tag: None,
+    });
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "radius",
+        argument: Argument::Integer {
+            min: 1,
+            max: i32::MAX,
+        },
+        tag: Some(FORCE_RADIUS),
+    });
+    for (name, tag, count) in [
+        ("custom-chest", CUSTOM_CHEST, 3),
+        ("custom-area-old", CUSTOM_AREA, 6),
+    ] {
+        let mut parent = nodes.len() as u32;
+        nodes.push(Node {
+            parent: None,
+            name,
+            argument: Argument::Literal,
+            tag: None,
+        });
+        for (index, name) in AREA_COORDS[..count].iter().enumerate() {
+            let next = nodes.len() as u32;
+            nodes.push(Node {
+                parent: Some(parent),
+                name,
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: (index + 1 == count).then_some(tag),
+            });
+            parent = next;
+        }
+    }
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "custom-map",
+        argument: Argument::Literal,
+        tag: None,
+    });
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "dimension",
+        argument: Argument::Identifier,
+        tag: Some(CUSTOM_MAP),
+    });
+}
+
+pub(super) fn is_conversion_tag(tag: u64) -> bool {
+    (FORCE_CHUNK..=FORCE_ALL).contains(&tag) || (CUSTOM_CHEST..=CUSTOM_MAP).contains(&tag)
+}
+
+fn source_block(point: [f64; 3]) -> Option<Pos> {
+    point
+        .iter()
+        .all(|&n| n.is_finite() && n >= f64::from(i32::MIN) && n < f64::from(i32::MAX))
+        .then_some(Pos {
+            x: point[0].floor() as i32,
+            y: point[1].floor() as i32,
+            z: point[2].floor() as i32,
+        })
+}
+
+pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
+        return 0;
+    };
+    if (CUSTOM_CHEST..=CUSTOM_MAP).contains(&tag) {
+        return custom_conversion(runtime, commands, tag, command);
+    }
+    let Some(world) = runtime.api.content.command_world(command) else {
+        return 0;
+    };
+    let Some(pos) = commands
+        .origin(command)
+        .and_then(|(point, _)| source_block(point))
+    else {
+        return 0;
+    };
+    let radius = match tag {
+        FORCE_CHUNK => Some(0),
+        FORCE_RADIUS => {
+            let Some(radius) = commands.integer(command, "radius") else {
+                return 0;
+            };
+            Some(radius)
+        }
+        _ => None,
+    };
+    let Some(count) = runtime.api.conversion.queue_loaded(world, pos, radius) else {
+        commands.failure(
+            command,
+            "Could not schedule loaded chunks for Lootr conversion.",
+        );
+        return 0;
+    };
+    if count == 0 {
+        commands.failure(command, "No loaded ticking chunks in that area.");
+        return 0;
+    }
+    command.reply(&format!(
+        "Queued {count} loaded chunks for Lootr conversion."
+    ));
+    1
+}
+
+fn custom_conversion(
+    runtime: Runtime,
+    commands: commands::Commands,
+    tag: u64,
+    command: &Command<'_>,
+) -> i32 {
+    let conversion = runtime.api.conversion;
+    let queue =
+        |world, bounds| conversion.queue_populated(world, "lootr", bounds, reference_conversion);
+    let queued = if tag == CUSTOM_MAP {
+        commands
+            .string(command, "dimension")
+            .and_then(|dimension| {
+                let dimension = table_id(&dimension)?;
+                content::loaded_worlds::require()
+                    .ok()?
+                    .with_world(&dimension, |world| queue(world, None))
+            })
+            .unwrap_or(false)
+    } else {
+        let Some(world) = runtime.api.content.command_world(command) else {
+            return 0;
+        };
+        let coord = |i: usize| commands.integer(command, AREA_COORDS[i]);
+        let (Some(x), Some(y), Some(z)) = (coord(0), coord(1), coord(2)) else {
+            return 0;
+        };
+        let first = Pos { x, y, z };
+        if tag == CUSTOM_CHEST {
+            return match conversion.convert_populated(
+                world,
+                "lootr",
+                Some([first; 2]),
+                reference_conversion,
+            ) {
+                Some(1) => {
+                    command.reply("Converted 1 populated Lootr containers.");
+                    1
+                }
+                _ => {
+                    commands.failure(
+                        command,
+                        "No eligible populated containers could be converted.",
+                    );
+                    0
+                }
+            };
+        }
+        let (Some(x2), Some(y2), Some(z2)) = (coord(3), coord(4), coord(5)) else {
+            return 0;
+        };
+        queue(
+            world,
+            Some([
+                Pos {
+                    x: x.min(x2),
+                    y: y.min(y2),
+                    z: z.min(z2),
+                },
+                Pos {
+                    x: x.max(x2),
+                    y: y.max(y2),
+                    z: z.max(z2),
+                },
+            ]),
+        )
+    };
+    if queued {
+        command.reply("Queued populated Lootr container conversion.");
+        1
+    } else {
+        commands.failure(
+            command,
+            "Could not queue populated Lootr container conversion.",
+        );
+        0
+    }
+}
+
+fn reference_conversion(candidate: Candidate<'_>) -> Decision {
+    let Some(api) = API.get() else {
+        return Decision::Pass;
+    };
+    let Some(state) = variants::converted(api.content, api.tags, candidate.state) else {
+        return Decision::Pass;
+    };
+    let Some(nbt) = reference_data(candidate.nbt, &format!("{:032x}", rand::random::<u128>()))
+    else {
+        return Decision::Pass;
+    };
+    Decision::Convert { state, nbt }
+}
+
+fn reference_data(source: &[u8], id: &str) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let mut data: HashMap<String, Value> = fastnbt::from_bytes(source).ok()?;
+    let Value::List(items) = data.remove("Items")? else {
+        return None;
+    };
+    if items.is_empty() || data.contains_key("LootTable") || data.contains_key("LootrId") {
+        return None;
+    }
+    data.insert("LootrId".into(), Value::String(id.into()));
+    data.insert("LootrIsCustomInventory".into(), Value::Byte(1));
+    data.insert("LootrCustomInventory".into(), Value::List(items));
+    let nbt = fastnbt::to_bytes(&data).ok()?;
+    let chest: ChestData = fastnbt::from_bytes(&nbt).ok()?;
+    chest.reference_slots()?;
+    Some(nbt)
+}
 
 pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "cart",
+        argument: Argument::Literal,
+        tag: Some(CREATE_CART),
+    });
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "table",
+        argument: Argument::Identifier,
+        tag: Some(CREATE_CART_EXPLICIT),
+    });
     for (index, variant) in variants::VARIANTS.iter().enumerate() {
         let parent = nodes.len() as u32;
         let tag = CREATE_BASE + index as u64 * 2;
@@ -21,14 +277,15 @@ pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
         nodes.push(Node {
             parent: Some(parent),
             name: "table",
-            argument: Argument::String,
+            argument: Argument::Identifier,
             tag: Some(tag + 1),
         });
     }
 }
 
 pub(super) fn is_creation_tag(tag: u64) -> bool {
-    (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
+    matches!(tag, CREATE_CART | CREATE_CART_EXPLICIT)
+        || (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
 }
 
 fn table_id(value: &str) -> Option<String> {
@@ -46,50 +303,84 @@ fn table_id(value: &str) -> Option<String> {
     Some(format!("{namespace}:{path}"))
 }
 
-pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
-    let (Some(runtime), Ok(commands), Some(player)) = (
-        RUNTIME.get().copied(),
-        commands::require(),
-        command.player.as_ref(),
-    ) else {
-        return 0;
-    };
-    let offset = tag - CREATE_BASE;
-    let Some(variant) = variants::VARIANTS.get((offset / 2) as usize).copied() else {
-        return 0;
-    };
-    if offset.is_multiple_of(2) {
-        commands.failure(
-            command,
-            "Supply an explicit loot table; random table discovery is unavailable.",
-        );
-        return 0;
+fn creation_table(
+    runtime: Runtime,
+    world: World<'_>,
+    commands: commands::Commands,
+    command: &Command<'_>,
+    explicit: bool,
+) -> Option<String> {
+    use rand::seq::IteratorRandom;
+    let tables = runtime.api.loot.table_ids(world)?;
+    if explicit {
+        let table = table_id(&commands.string(command, "table")?)?;
+        return tables.contains(&table).then_some(table);
     }
-    let Some(table) = commands
-        .string(command, "table")
-        .and_then(|value| table_id(&value))
-    else {
-        commands.failure(command, "Invalid loot table identifier.");
+    tables
+        .into_iter()
+        .filter(|id| {
+            id.split_once(':').is_some_and(|(_, path)| {
+                ["archaeology/", "chests/", "gameplay/fishing", "pots/"]
+                    .iter()
+                    .any(|prefix| path.starts_with(prefix))
+            })
+        })
+        .choose(&mut rand::rng())
+}
+
+pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
+    let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
         return 0;
     };
     let Some(world) = runtime.api.content.command_world(command) else {
         return 0;
     };
-    let point = player.position();
-    if ![point.x, point.y, point.z]
-        .into_iter()
-        .all(|n| n.is_finite() && n >= f64::from(i32::MIN) && n < f64::from(i32::MAX))
-    {
-        return 0;
-    }
-    let pos = Pos {
-        x: point.x.floor() as i32,
-        y: point.y.floor() as i32,
-        z: point.z.floor() as i32,
+    let explicit = if tag < CREATE_BASE {
+        tag == CREATE_CART_EXPLICIT
+    } else {
+        !(tag - CREATE_BASE).is_multiple_of(2)
     };
-    let Some(state) =
-        variants::creation_state(runtime.api.content, variant, point.yaw, point.pitch)
-    else {
+    let Some(table) = creation_table(runtime, world, commands, command, explicit) else {
+        commands.failure(
+            command,
+            if explicit {
+                "Unknown loot table."
+            } else {
+                "No eligible loot tables."
+            },
+        );
+        return 0;
+    };
+    let Some((point, [yaw, pitch])) = commands.origin(command) else {
+        return 0;
+    };
+    let Some(pos) = source_block(point) else {
+        return 0;
+    };
+    if matches!(tag, CREATE_CART | CREATE_CART_EXPLICIT) {
+        return if runtime.api.private_containers.spawn_cart(
+            world,
+            pos,
+            yaw,
+            "lootr",
+            &table,
+            rand::random(),
+        ) {
+            command.reply(&format!("Created Lootr minecart with loot table {table}."));
+            1
+        } else {
+            commands.failure(
+                command,
+                "Could not create a Lootr minecart at the command source.",
+            );
+            0
+        };
+    }
+    let index = ((tag - CREATE_BASE) / 2) as usize;
+    let Some(variant) = variants::VARIANTS.get(index).copied() else {
+        return 0;
+    };
+    let Some(state) = variants::creation_state(runtime.api.content, variant, yaw, pitch) else {
         return 0;
     };
     let Some(air) = runtime.api.content.state("minecraft:air") else {
@@ -107,7 +398,7 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     ) {
         commands.failure(
             command,
-            "Creation requires a loaded air block at your feet.",
+            "Creation requires a loaded air block at the command source.",
         );
         return 0;
     }
@@ -289,7 +580,12 @@ pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
             owners.len()
         ));
         for owner in owners {
-            command.reply(&format!("UUID: {owner}"));
+            let name = uuid(&owner).and_then(|id| commands.cached_player_name(command, id));
+            if let Some(name) = name {
+                command.reply(&format!("UUID: {owner}, user profile: {name}"));
+            } else {
+                command.reply(&format!("UUID: {owner}"));
+            }
         }
         return 1;
     }
@@ -318,11 +614,8 @@ pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
         commands.online_player(command, &name, |_, entity, _| {
             owner = runtime.api.mobs.uuid(entity);
         });
-        let Some(owner) = owner else {
-            commands.failure(
-                command,
-                "Online player profile not found; use open_as_uuid for offline owners.",
-            );
+        let Some(owner) = owner.or_else(|| commands.cached_player_uuid(command, &name)) else {
+            commands.failure(command, "Player profile not found in the server cache.");
             return 0;
         };
         owner

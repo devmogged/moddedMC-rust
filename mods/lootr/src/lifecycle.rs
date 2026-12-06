@@ -58,16 +58,26 @@ impl Policy {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Config {
+    pub save_mode: SaveMode,
     pub refresh: Policy,
     pub decay: Policy,
     pub replace_when_decayed: bool,
     pub disable_conversion: bool,
-    pub check_world_border: bool,
     pub brushables_self_support: bool,
+    pub check_world_border: bool,
+    pub convert_structure_item_frames: bool,
+    pub convert_elytras_to_item_frames: bool,
+    pub convert_elytras_to_chests: bool,
+    pub item_frames_self_support: bool,
     pub power_comparators: bool,
+    pub custom_trapped: bool,
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
+    pub enable_fake_player_break: bool,
+    pub should_drop_player_loot: bool,
+    pub break_to_drop_loot: bool,
+    pub bypass_spawn_protection: bool,
     pub report_unresolved_tables: bool,
     pub perform_piecewise_check: bool,
     pub disable_message_styles: bool,
@@ -81,16 +91,26 @@ pub(crate) struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            save_mode: SaveMode::Smart,
             refresh: Policy::default(),
             decay: Policy::default(),
             replace_when_decayed: false,
             disable_conversion: false,
-            check_world_border: true,
             brushables_self_support: false,
+            check_world_border: true,
+            convert_structure_item_frames: true,
+            convert_elytras_to_item_frames: true,
+            convert_elytras_to_chests: false,
+            item_frames_self_support: false,
             power_comparators: true,
+            custom_trapped: false,
             team_loot: false,
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
+            enable_fake_player_break: false,
+            should_drop_player_loot: false,
+            break_to_drop_loot: false,
+            bypass_spawn_protection: true,
             report_unresolved_tables: true,
             perform_piecewise_check: true,
             disable_message_styles: false,
@@ -100,6 +120,19 @@ impl Default for Config {
             randomise_seed: None,
             restrictions: Restrictions::default(),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SaveMode {
+    Always,
+    Smart,
+    WhenOpened,
+}
+
+impl SaveMode {
+    pub fn initial_save(self, reduce_files: bool) -> bool {
+        self == Self::Always || (self == Self::Smart && !reduce_files)
     }
 }
 
@@ -211,8 +244,38 @@ impl Config {
                 config.disable_conversion = parse_bool(value)?;
                 continue;
             }
+            if key == "save_mode" {
+                config.save_mode = if value.eq_ignore_ascii_case("always") {
+                    SaveMode::Always
+                } else if value.eq_ignore_ascii_case("when_opened") {
+                    SaveMode::WhenOpened
+                } else {
+                    SaveMode::Smart
+                };
+                continue;
+            }
+            if key == "convert_elytras_to_item_frames" {
+                config.convert_elytras_to_item_frames = parse_bool(value)?;
+                continue;
+            }
+            if key == "convert_elytras_to_chests" {
+                config.convert_elytras_to_chests = parse_bool(value)?;
+                continue;
+            }
+            if key == "item_frames_self_support" {
+                config.item_frames_self_support = parse_bool(value)?;
+                continue;
+            }
+            if key == "convert_structure_item_frames" {
+                config.convert_structure_item_frames = parse_bool(value)?;
+                continue;
+            }
             if key == "check_world_border" {
                 config.check_world_border = parse_bool(value)?;
+                continue;
+            }
+            if key == "custom_trapped" {
+                config.custom_trapped = parse_bool(value)?;
                 continue;
             }
             if key == "power_comparators" {
@@ -234,6 +297,22 @@ impl Config {
                     "immune" => ResistanceMode::Immune,
                     _ => return None,
                 };
+                continue;
+            }
+            if key == "enable_fake_player_break" {
+                config.enable_fake_player_break = parse_bool(value)?;
+                continue;
+            }
+            if key == "should_drop_player_loot" {
+                config.should_drop_player_loot = parse_bool(value)?;
+                continue;
+            }
+            if key == "bypass_spawn_protection" {
+                config.bypass_spawn_protection = parse_bool(value)?;
+                continue;
+            }
+            if key == "break_to_drop_loot" {
+                config.break_to_drop_loot = parse_bool(value)?;
                 continue;
             }
             if key == "break_mode" {
@@ -453,6 +532,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn initial_storage_obeys_all_save_modes() {
+        assert!(Config::default().save_mode.initial_save(false));
+        assert!(!Config::default().save_mode.initial_save(true));
+        assert!(
+            Config::parse("save_mode=ALWAYS")
+                .unwrap()
+                .save_mode
+                .initial_save(true)
+        );
+        assert!(
+            !Config::parse("save_mode=when_opened")
+                .unwrap()
+                .save_mode
+                .initial_save(false)
+        );
+        assert_eq!(
+            Config::parse("save_mode=unknown").unwrap().save_mode,
+            SaveMode::Smart
+        );
+    }
+
+    #[test]
+    fn end_ship_and_frame_support_defaults_match_release() {
+        let defaults = Config::default();
+        assert!(defaults.convert_elytras_to_item_frames);
+        assert!(!defaults.convert_elytras_to_chests);
+        assert!(!defaults.item_frames_self_support);
+        let changed = Config::parse(
+            "convert_elytras_to_item_frames=false\nconvert_elytras_to_chests=true\nitem_frames_self_support=true",
+        ).unwrap();
+        assert!(!changed.convert_elytras_to_item_frames);
+        assert!(changed.convert_elytras_to_chests);
+        assert!(changed.item_frames_self_support);
+    }
+
+    #[test]
     fn brushables_fall_by_default_and_can_self_support() {
         assert!(!Config::default().brushables_self_support);
         assert!(
@@ -466,6 +581,13 @@ mod tests {
     #[test]
     fn break_modes_match_release_for_protected_and_ordinary_blocks() {
         assert_eq!(Config::default().break_mode, BreakMode::Default);
+        assert!(!Config::default().enable_fake_player_break);
+        assert!(
+            Config::parse("enable_fake_player_break=true")
+                .unwrap()
+                .enable_fake_player_break
+        );
+        assert!(Config::parse("enable_fake_player_break=yes").is_none());
         for (name, mode, allowed) in [
             ("default", BreakMode::Default, [false, true, false, true]),
             ("always", BreakMode::Always, [true, true, true, true]),

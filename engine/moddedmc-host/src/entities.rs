@@ -478,7 +478,12 @@ pub unsafe extern "C" fn with_entity_uuid(
     };
     let uuid = Uuid::from_bytes(*uuid);
     for level in server.worlds.load().iter() {
-        if let Some(found) = level.get_entity_by_uuid(uuid)
+        // Players live in a separate index from tracked world entities.
+        let found = level
+            .get_player_by_uuid(uuid)
+            .map(|player| -> Arc<dyn EntityBase> { player })
+            .or_else(|| level.get_entity_by_uuid(uuid));
+        if let Some(found) = found
             && !found.get_entity().removed.load(Ordering::Acquire)
         {
             let base: &dyn EntityBase = found.as_ref();
@@ -1808,6 +1813,18 @@ fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
     [p.x, p.y, p.z]
 }
 
+pub unsafe extern "C" fn is_simulated_player(raw: abi::EntityRef) -> bool {
+    // SAFETY: the caller keeps the entity alive for this call.
+    unsafe { crate::content::entity(raw) }
+        .and_then(EntityBase::get_player)
+        .is_some_and(|player| {
+            matches!(
+                player.client.as_ref(),
+                pumpkin_core::net::ClientPlatform::SimulatedPlayer(_)
+            )
+        })
+}
+
 pub unsafe extern "C" fn is_attackable(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for this call.
     unsafe { entity(raw) }.is_some_and(|base| {
@@ -3035,10 +3052,10 @@ pub fn death_drop_transfer(
     })
 }
 
-struct DeathDropStorage<'a, S> {
-    id: Uuid,
-    source: S,
-    outputs: crate::block_output::OutputAbsence<'a>,
+pub(crate) struct DeathDropStorage<'a, S> {
+    pub id: Uuid,
+    pub source: S,
+    pub outputs: crate::block_output::OutputAbsence<'a>,
 }
 
 impl<S: crate::menu_checkpoint::transfer::Storage> crate::menu_checkpoint::transfer::Storage
@@ -3282,6 +3299,61 @@ pub unsafe extern "C" fn stop_riding(raw: abi::EntityRef) -> bool {
         return false;
     };
     vehicle.get_entity().remove_passenger(rider.entity_id);
+    true
+}
+
+pub unsafe extern "C" fn launch_from_vehicle(
+    rider: abi::EntityRef,
+    vehicle: abi::EntityRef,
+    position: abi::Vec3,
+    velocity: abi::Vec3,
+    spin_ticks: u8,
+) -> bool {
+    // SAFETY: both references are borrowed for this synchronous call.
+    let (Some(rider), Some(vehicle), Some(position), Some(velocity)) = (
+        unsafe { entity(rider) },
+        unsafe { entity(vehicle) },
+        finite(position),
+        finite(velocity),
+    ) else {
+        return false;
+    };
+    let base = rider.get_entity();
+    let vehicle = vehicle.get_entity();
+    if !base.is_alive()
+        || base.is_removed()
+        || velocity.length_squared() > 16.0 * 16.0
+        || (position - vehicle.pos.load()).length_squared() > 8.0 * 8.0
+        || !base
+            .get_vehicle()
+            .is_some_and(|current| std::ptr::eq(current.get_entity(), vehicle))
+        || base
+            .world
+            .load()
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return false;
+    }
+    vehicle.remove_passenger_before_teleport(base.entity_id);
+    if base.get_vehicle().is_some() || base.is_removed() {
+        return false;
+    }
+    base.set_pos(position);
+    if spin_ticks != 0
+        && let Some(player) = rider.get_player()
+    {
+        player.start_auto_spin_attack(
+            i32::from(spin_ticks),
+            0.0,
+            pumpkin_data::item_stack::ItemStack::EMPTY.clone(),
+            None,
+        );
+    }
+    let _mutation = base.checkpoint_mutation();
+    base.velocity.store(velocity);
+    base.velocity_dirty.store(true, Ordering::Relaxed);
+    base.mark_hurt();
     true
 }
 
@@ -3697,15 +3769,27 @@ mod tests {
         assert_eq!(seats, [-1, rider.entity_id, -1]);
         assert_eq!(controller, -1);
         let rider_base: &dyn EntityBase = rider.as_ref();
+        let rider_raw = std::ptr::from_ref(&rider_base).cast();
+        let stale_base: &dyn EntityBase = &stale_vehicle;
+        let stale_raw = std::ptr::from_ref(&stale_base).cast();
+        let muzzle = abi::Vec3([3.25, 65.0, 2.5]);
+        let velocity = abi::Vec3([7.8, 0.0, 0.0]);
         // SAFETY: both handles borrow live entities.
-        let (stopped, seat) = unsafe {
+        let (launched, seat) = unsafe {
+            assert!(!launch_from_vehicle(
+                rider_raw, stale_raw, muzzle, velocity, 0
+            ));
+            assert_eq!(seat_occupant(raw, 2), rider.entity_id);
             (
-                stop_riding(std::ptr::from_ref(&rider_base).cast()),
+                launch_from_vehicle(rider_raw, raw, muzzle, velocity, 0),
                 seat_occupant(raw, 2),
             )
         };
-        assert!(stopped);
+        assert!(launched);
         assert_eq!(seat, -1);
+        assert!(rider.get_vehicle().is_none());
+        assert_eq!(rider.pos.load(), Vector3::new(3.25, 65.0, 2.5));
+        assert_eq!(rider.velocity.load(), Vector3::new(7.8, 0.0, 0.0));
         drop(guard);
         runtime.block_on(world.level.shutdown());
         drop(world);
@@ -3899,6 +3983,8 @@ mod tests {
             let shield =
                 pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::SHIELD);
             let duration = shield.get_max_use_time();
+            // SAFETY: raw points to the live player created above.
+            assert!(unsafe { is_simulated_player(raw) });
             // SAFETY: the player handle is live throughout the test.
             assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
             player
