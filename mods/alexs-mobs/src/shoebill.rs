@@ -381,21 +381,6 @@ fn fishing_site(world: World<'_>, mob: Entity<'_>) -> Option<Pos> {
     }
     result
 }
-// The Java fishing context has luck but no fishing-hook entity, so open-water treasure
-// is excluded. Choose the two eligible pools with the original quality-adjusted weights.
-// shortcut: native explicit rolls use an entity context, not a fishing context; use
-// the vanilla fish/junk subtables and select their outer weights here until fishing rolls exist.
-fn fishing_table(luck: u8, roll: u64) -> &'static str {
-    let fish = 85 - u64::from(luck).div_ceil(2);
-    if roll < fish {
-        "minecraft:gameplay/fishing/fish"
-    } else {
-        "minecraft:gameplay/fishing/junk"
-    }
-}
-fn fishing_weight(luck: u8) -> u64 {
-    85 - u64::from(luck).div_ceil(2) + 10_u64.saturating_sub(u64::from(luck))
-}
 fn catch(world: World<'_>, mob: Entity<'_>, luck: u8) {
     let (Ok(loot), Ok(stacks), Ok(effects), Some(v)) = (
         container_loot::require(),
@@ -419,13 +404,11 @@ fn catch(world: World<'_>, mob: Entity<'_>, luck: u8) {
         0.7,
         0.5 + random(1000) as f32 / 1000.,
     );
-    let table = fishing_table(luck, random(fishing_weight(luck)));
-    if let Some(items) = loot.roll_entity(
+    // ShoebillAIFish supplies luck but no hook entity, tool or position.
+    if let Some(items) = loot.roll_with_luck(
         world,
-        pos(v.position),
-        table,
-        "minecraft:chicken",
-        "minecraft:generic",
+        "minecraft:gameplay/fishing",
+        f32::from(luck) * 0.5,
         random(i64::MAX as u64) as i64,
     ) {
         for item in items {
@@ -803,7 +786,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_game_events()?;
     effects::require()?.require_particle_options()?;
     content::require()?.require_extension(WorldExtension::Surface)?;
-    container_loot::require()?.require_explicit_rolls()
+    container_loot::require()?.require_luck_rolls()
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
@@ -925,11 +908,7 @@ mod tests {
         assert_eq!(s.cooldown, 900);
     }
     #[test]
-    fn fishing_weights_and_persistence() {
-        assert_eq!(fishing_weight(0), 95);
-        assert!(fishing_table(0, 85).ends_with("junk"));
-        assert_eq!(fishing_weight(10), 80);
-        assert!(fishing_table(10, 79).ends_with("fish"));
+    fn fishing_upgrades_survive_reload() {
         let s = State {
             luck: 10,
             lure: 8,

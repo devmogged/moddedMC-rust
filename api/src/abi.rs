@@ -9429,6 +9429,8 @@ pub struct ContainerLootV1 {
     pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
     /// Query the active loot catalog without rolling. -1 is invalid/unavailable, 0 absent, 1 present.
     pub table_exists: unsafe extern "C" fn(WorldRef, Str) -> i32,
+    /// Roll a named table with world and luck, without an actor, position or tool.
+    pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);
