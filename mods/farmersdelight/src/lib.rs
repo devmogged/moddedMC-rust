@@ -3,6 +3,7 @@
 
 mod baking;
 mod board;
+mod comfort;
 mod cooking;
 mod crops;
 pub mod cutting;
@@ -244,6 +245,7 @@ impl Mod for FarmersDelight {
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
         board::start(content)?;
+        comfort::start()?;
         pot::start()?;
         stove::start(content)?;
         decor::start()?;
@@ -361,6 +363,7 @@ impl Mod for FarmersDelight {
         drinks::register(defaults, registry)?;
         baking::register(registry)?;
         board::register(*content, registry)?;
+        comfort::register(registry)?;
         pot::register(*content, registry)?;
         stove::register(*content, registry)?;
         content.on_replaced(registry, replaced)?;
