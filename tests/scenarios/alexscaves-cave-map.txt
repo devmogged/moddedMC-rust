@@ -1,0 +1,52 @@
+# Seed 12345. Craft a Magnetic Caves map, fill it in survival, then reload it.
+mods target\mods\alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 7024 -2304 7055 -2273
+await-cmd 45 Test passed && execute if biome 7036 -20 -2288 alexscaves:magnetic_caves
+cmd fill 7034 -21 -2287 7038 -21 -2283 minecraft:stone
+cmd fill 7034 -20 -2287 7038 -16 -2283 minecraft:air
+cmd setblock 7036 -20 -2286 minecraft:crafting_table
+botstart explorer
+await 35 \[bot\] joined as explorer
+bot physics manual
+cmd tp explorer 7036.5 -20 -2284.5
+await 15 \[bot\] teleported to .*7036\.5.*-2284\.5
+cmd gamemode survival explorer
+cmd item replace entity explorer hotbar.0 with minecraft:paper 8
+cmd item replace entity explorer hotbar.1 with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves"}]
+bot use 7036 -20 -2286 south
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear explorer alexscaves:cave_map 0
+bot hotbar 0
+wait 1
+bot use-item main
+await-cmd 50 1b$ && data get entity explorer Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".Filled
+await-cmd 5 0b$ && data get entity explorer Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".Loading
+await-cmd 5 -1$ && data get entity explorer Inventory[{id:"alexscaves:cave_map"}].components."minecraft:map_id"
+bot quit
+stop
+start
+botstart explorer
+await 35 \[bot\] joined as explorer
+await-cmd 15 1b$ && data get entity explorer Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".Filled
+await-cmd 5 [0-9]+b$ && data get entity explorer Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data"."moddedmc:map_canvas".indices[8192]
+await-cmd 5 cave_map_player\.png && data get entity explorer Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data"."moddedmc:map_canvas".marker.texture
+reject (?i)panicked|failed to register|trapped
+bot quit
+stop
