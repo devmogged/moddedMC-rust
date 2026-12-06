@@ -44,6 +44,7 @@ pub(crate) struct Trader {
     maximum: [u32; TRADE_CLASSES],
     restock: u16,
     sleep_cooldown: u16,
+    pub(crate) home_bed: Option<Pos>,
 }
 
 fn index(class: Class) -> usize {
@@ -77,11 +78,14 @@ impl Trader {
     const LEGACY_SIZE: usize = 5 + 2 * TRADE_CLASSES;
     const STOCK_SIZE: usize = 5 + 8 * TRADE_CLASSES;
     const TIMED_SIZE: usize = Self::STOCK_SIZE + 2;
+    const HOME_BED: u8 = 0x20;
     const SLEEP_COOLDOWN: u8 = 0x40;
     const EXTENDED: u8 = 0x80;
 
     pub(crate) fn encoded_size(first: u8) -> usize {
-        if first & Self::SLEEP_COOLDOWN != 0 {
+        if first & Self::HOME_BED != 0 {
+            Self::TIMED_SIZE + 12
+        } else if first & Self::SLEEP_COOLDOWN != 0 {
             Self::TIMED_SIZE
         } else if first & Self::EXTENDED != 0 {
             Self::STOCK_SIZE
@@ -99,6 +103,7 @@ impl Trader {
             maximum: [0; TRADE_CLASSES],
             restock: 600,
             sleep_cooldown: 0,
+            home_bed: None,
         };
         value.unlock(roll);
         value
@@ -167,8 +172,13 @@ impl Trader {
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
+        let home = if self.home_bed.is_some() {
+            Self::HOME_BED
+        } else {
+            0
+        };
         out.extend_from_slice(&[
-            self.kind | Self::EXTENDED | Self::SLEEP_COOLDOWN,
+            self.kind | Self::EXTENDED | Self::SLEEP_COOLDOWN | home,
             self.level,
             self.progress,
         ]);
@@ -177,6 +187,11 @@ impl Trader {
             out.extend_from_slice(&count.to_le_bytes());
         }
         out.extend_from_slice(&self.sleep_cooldown.to_le_bytes());
+        if let Some(home) = self.home_bed {
+            for coordinate in [home.x, home.y, home.z] {
+                out.extend_from_slice(&coordinate.to_le_bytes());
+            }
+        }
     }
 
     pub(crate) fn decode(raw: &[u8]) -> Option<Self> {
@@ -188,16 +203,30 @@ impl Trader {
         }
         let extended = kind & Self::EXTENDED != 0;
         let timed = kind & Self::SLEEP_COOLDOWN != 0;
-        let kind = kind & !(Self::EXTENDED | Self::SLEEP_COOLDOWN);
+        let has_home = kind & Self::HOME_BED != 0;
+        let kind = kind & !(Self::EXTENDED | Self::SLEEP_COOLDOWN | Self::HOME_BED);
+        let home_bed = if has_home {
+            let [x, y, z] = raw[Self::TIMED_SIZE..].as_chunks::<4>().0 else {
+                return None;
+            };
+            Some(Pos {
+                x: i32::from_le_bytes(*x),
+                y: i32::from_le_bytes(*y),
+                z: i32::from_le_bytes(*z),
+            })
+        } else {
+            None
+        };
         let restock = u16::from_le_bytes(raw[3..5].try_into().ok()?);
         let sleep_cooldown = if timed {
-            u16::from_le_bytes(raw[Self::STOCK_SIZE..].try_into().ok()?)
+            u16::from_le_bytes(raw[Self::STOCK_SIZE..Self::TIMED_SIZE].try_into().ok()?)
         } else {
             // Older records inferred the sleep cooldown from the same timer.
             restock.saturating_sub(540)
         };
         if kind >= 4
             || (timed && !extended)
+            || (has_home && !timed)
             || !(1..=5).contains(level)
             || *progress > 100
             || (*level < 5 && *progress == 100)
@@ -238,6 +267,7 @@ impl Trader {
             maximum,
             restock,
             sleep_cooldown,
+            home_bed,
         })
     }
 
@@ -403,15 +433,20 @@ pub(crate) fn admin_command(tag: u64, command: Command<'_>, commands: Commands) 
     i32::from(selected && changed)
 }
 
+pub(crate) fn new_trader(world: World<'_>) -> Option<Trader> {
+    let kind = world.random_int(TYPES.len() as i32)?;
+    Some(Trader::new(kind as u8, || stock_roll(Some(world))))
+}
+
 fn initialize(world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> bool {
     let Some(mobs) = MOBS.get() else {
         return false;
     };
     if state.noble.is_none() {
-        let Some(kind) = world.random_int(TYPES.len() as i32) else {
+        let Some(trader) = new_trader(world) else {
             return false;
         };
-        state.noble = Some(Trader::new(kind as u8, || stock_roll(Some(world))));
+        state.noble = Some(trader);
         return mobs.set_state(mob, &state.encode());
     }
     true
@@ -587,7 +622,12 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                 ai::distance_squared(here, bed_center(b))
                     .total_cmp(&ai::distance_squared(here, bed_center(a)))
             });
-            for bed in candidates {
+            let home = state.noble.as_ref().and_then(|trader| trader.home_bed);
+            let preferred = home.filter(|&bed| Some(bed) != previous && bed_in_range(origin, bed));
+            for bed in preferred
+                .into_iter()
+                .chain(candidates.into_iter().filter(|&bed| Some(bed) != home))
+            {
                 if !free_bed(world, bed) {
                     continue;
                 }
@@ -994,6 +1034,23 @@ mod tests {
         assert_eq!(trader.stock[recruit], 1);
         assert_eq!(trader.stock[scout], 3);
         assert_eq!(trader.maximum[scout], 3);
+    }
+
+    #[test]
+    fn inherited_home_round_trips_without_changing_legacy_records() {
+        let mut trader = Trader::new(0, || 3);
+        let mut bytes = Vec::new();
+        trader.encode(&mut bytes);
+        assert_eq!(Trader::decode(&bytes), Some(trader.clone()));
+        trader.home_bed = Some(Pos {
+            x: -5,
+            y: 72,
+            z: 12,
+        });
+        bytes.clear();
+        trader.encode(&mut bytes);
+        assert_eq!(Trader::decode(&bytes), Some(trader));
+        assert!(Trader::decode(&bytes[..bytes.len() - 1]).is_none());
     }
 
     #[test]

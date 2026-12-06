@@ -714,12 +714,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
         (false, recruits_due, config.recruit_chance),
         (true, pillagers_due, config.pillager_chance),
     ] {
-        // Only the vanilla overworld is known to support raids; the host
-        // does not expose the custom dimension type's hasRaids flag.
-        if !due
-            || (illagers && dimension != "minecraft:overworld")
-            || f64::from(random(&mut seed, 100)) >= chance
-        {
+        if !due || f64::from(random(&mut seed, 100)) >= chance {
             continue;
         }
         let player = players[random(&mut seed, players.len() as u32) as usize];
@@ -738,6 +733,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
             surface(world, origin, 90, &mut seed).filter(|point| {
                 !illagers
                     || outside_village(*point, |pos, sections| {
+                        if mobs.raid_environment_allows_start(world, pos) != Some(true) {
+                            return None;
+                        }
                         mobs.close_to_village(world, pos, sections)
                     })
             })

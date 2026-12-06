@@ -144,6 +144,8 @@ impl Mod for Recruits {
             mobs.require_extension(MobsExtension::PetsSeats)?;
         }
         mobs.require_extension(MobsExtension::BedSleep)?;
+        mobs.require_extension(MobsExtension::RaidEnvironment)?;
+        mobs.require_extension(MobsExtension::VillagerBrain)?;
         mobs.require_extension(MobsExtension::SpawnContext)?;
         let entities = entities::require()?;
         if config::arrow_cleaning() {
