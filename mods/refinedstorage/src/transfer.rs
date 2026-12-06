@@ -450,7 +450,7 @@ impl Port {
 
 /// ItemResource.normalize in the released mod strips the component patch.
 /// This changes only filter matching, never the transferred stack identity.
-fn matches_filter(pattern: &Stack, item: &Stack, fuzzy: bool) -> bool {
+pub(crate) fn matches_filter(pattern: &Stack, item: &Stack, fuzzy: bool) -> bool {
     if fuzzy {
         pattern.id == item.id
     } else {
@@ -556,7 +556,7 @@ impl Slots for Live<'_> {
     }
 }
 
-fn move_to(
+pub(crate) fn move_to(
     io: &mut impl Slots,
     source: Endpoint,
     source_slot: u32,
@@ -604,7 +604,11 @@ fn move_to(
     moved
 }
 
-fn exact_amount(io: &mut impl Slots, endpoint: Endpoint, resource: &Stack) -> Option<u64> {
+pub(crate) fn exact_amount(
+    io: &mut impl Slots,
+    endpoint: Endpoint,
+    resource: &Stack,
+) -> Option<u64> {
     let slots = io.size(endpoint)?;
     if slots > 256 {
         return None;

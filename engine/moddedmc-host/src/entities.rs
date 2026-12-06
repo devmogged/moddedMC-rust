@@ -1417,6 +1417,28 @@ pub unsafe extern "C" fn collision_box_clear(
     inside_border && world.no_collision(base, bounds)
 }
 
+pub unsafe extern "C" fn player_stack_cooldown(raw: abi::EntityRef, slot: u32, ticks: i32) -> bool {
+    // SAFETY: entity is borrowed for the synchronous call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let (Some(player), Some(stack)) = (base.get_player(), inventory_stack(base, slot)) else {
+        return false;
+    };
+    let group = stack
+        .get_use_cooldown()
+        .and_then(|cooldown| cooldown.cooldown_group.clone())
+        .unwrap_or_else(|| stack.item.registry_key.to_string());
+    match ticks {
+        -1 => !player.has_item_cooldown(&group),
+        0.. => {
+            player.set_item_cooldown(&group, ticks);
+            true
+        }
+        _ => false,
+    }
+}
+
 pub unsafe extern "C" fn player_item_cooldown(raw: abi::EntityRef, item: Str, ticks: u32) -> bool {
     // SAFETY: entity and item are borrowed for this call.
     let (Some(player), Ok(ticks)) = (

@@ -17,10 +17,7 @@ cmd item replace entity tester hotbar.0 with create:sticky_mechanical_piston
 bot look 90 0
 wait 0.3
 bot place 2620 100 2620 up
-wait 0.5
-cmd kinetics 2620 101 2620
-wait 0.25
-expect create:sticky_mechanical_piston\[axis_along_first=true,facing=east,state=retracted\] at 2620 101 2620
+await-cmd 10 create:sticky_mechanical_piston\[axis_along_first=true,facing=east,state=retracted\] at 2620 101 2620 && kinetics 2620 101 2620
 cmd fill 2615 101 2620 2619 101 2620 create:piston_extension_pole[facing=east,waterlogged=false]
 cmd setblock 2621 101 2620 minecraft:slime_block
 cmd setblock 2621 101 2621 minecraft:slime_block

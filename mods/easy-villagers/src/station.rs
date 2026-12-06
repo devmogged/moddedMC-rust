@@ -335,7 +335,7 @@ pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), Registra
             id: BLOCK,
             display_name: "Auto Trader",
             entity: BLOCK,
-            item_model: "minecraft:item/barrel",
+            item_model: "minecraft:block/barrel",
             states: &[State {
                 properties: "",
                 physical: "minecraft:barrel",

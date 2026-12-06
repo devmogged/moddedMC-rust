@@ -431,6 +431,36 @@ pub fn require_lookup() -> Result<MobLookup, InterfaceUnavailable> {
     unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobLookup)
 }
 
+#[derive(Clone, Copy)]
+pub struct MobClone(&'static abi::MobStorageV1Clone);
+
+pub fn require_clone() -> Result<MobClone, InterfaceUnavailable> {
+    // SAFETY: interface negotiation checks the complete appended table size.
+    unsafe { crate::require_interface(abi::MOB_STORAGE, 1) }.map(MobClone)
+}
+
+impl MobClone {
+    /// Copy the snapshot while assigning a new entity UUID, without spawning it.
+    pub fn snapshot(
+        self,
+        kind: &str,
+        nbt: &[u8],
+        original: [u8; 16],
+    ) -> Option<([u8; 16], Vec<u8>)> {
+        let mut uuid = [0; 16];
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: all buffers and the sink remain live for this synchronous call.
+        unsafe {
+            (self.0.clone_snapshot)(s(kind), abi::Str::new(nbt), &original, &raw mut uuid, sink)
+        }
+        .then_some((uuid, bytes))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobLocation {
     /// Save-relative dimension folder. Empty for the root dimension.
@@ -509,11 +539,18 @@ impl MobStorage {
 }
 
 #[derive(Clone, Copy)]
-pub struct FishBuckets(&'static abi::FishBucketsV1);
+pub struct FishBuckets(InterfacePrefix<abi::FishBucketsV1>);
 
 pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
-    // SAFETY: this is the published table type for moddedmc:fish_buckets v1.
-    unsafe { crate::require_interface(abi::FISH_BUCKETS, 1) }.map(FishBuckets)
+    // SAFETY: the original registration-only prefix is still supported.
+    unsafe {
+        InterfacePrefix::require(
+            abi::FISH_BUCKETS,
+            1,
+            std::mem::offset_of!(abi::FishBucketsV1, bind_lava),
+        )
+    }
+    .map(FishBuckets)
 }
 
 impl FishBuckets {
@@ -526,7 +563,36 @@ impl FishBuckets {
         mob: &str,
     ) -> Result<(), RegistrationError> {
         // SAFETY: registration and both identifiers are borrowed for this call.
-        RegistrationError::from_code(unsafe { (self.0.bind)(reg.reg, s(item), s(mob)) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).bind).read())(reg.reg, s(item), s(mob))
+        })
+    }
+
+    pub fn require_lava(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, bind_lava))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.bind_lava",
+                version: 1,
+            })
+    }
+
+    /// Bind a lava-filled mob bucket using native bucketable metadata.
+    pub fn bind_lava(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        mob: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, bind_lava))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field and both borrowed identifiers are valid.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).bind_lava).read())(reg.reg, s(item), s(mob))
+        })
     }
 }
 
@@ -2807,6 +2873,17 @@ impl Mobs {
 
     pub fn is_in_love(self, entity: Entity<'_>) -> Option<bool> {
         self.love_ticks(entity).map(|ticks| ticks > 0)
+    }
+
+    pub fn ready_for_shearing(self, entity: Entity<'_>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, ready_for_shearing))
+        else {
+            return false;
+        };
+        // SAFETY: the appended field was checked and the entity is borrowed.
+        unsafe { ((&raw const (*api).ready_for_shearing).read())(entity.raw()) }
     }
 
     pub fn set_love_ticks(self, entity: Entity<'_>, ticks: i32) -> bool {

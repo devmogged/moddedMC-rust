@@ -175,8 +175,8 @@ impl Options {
         }
         let costs = SearchCosts::parse(&raw, nature)?;
         costs.require_supported(durable_state, atomic_xp)?;
-        let limit = if nature { 25 } else { 100 };
-        let max_next = raw.max_next_searches.unwrap_or(limit);
+        let default_next = if nature { 25 } else { 100 };
+        let max_next = raw.max_next_searches.unwrap_or(default_next);
         let max_samples = raw
             .max_samples
             .unwrap_or(if nature { 50_000 } else { 100_000 });
@@ -206,7 +206,9 @@ impl Options {
         if !(0..=1_000_000).contains(&step) {
             return Err("sampleSpaceModifier must be 0..=1000000");
         }
-        if max_next > limit || max_samples > if nature { 1_000_000 } else { 100_000_000 } {
+        if max_next > crate::state::MAX_NEXT
+            || max_samples > if nature { 1_000_000 } else { 100_000_000 }
+        {
             return Err("search limits exceed supported range");
         }
         let blacklist = if nature {
@@ -330,7 +332,7 @@ mod tests {
         assert!(!glob(b"test:a.b", b"test:axb"));
     }
     #[test]
-    fn settings_default_and_reject_unrepresentable_history() {
+    fn settings_accept_upstream_history_bounds() {
         let n = Options::parse(FileOptions::default(), true).unwrap();
         let e = Options::parse(FileOptions::default(), false).unwrap();
         assert_eq!(
@@ -344,8 +346,12 @@ mod tests {
         assert_eq!(e.max_next, 0);
         assert!(e.blocked("test:member_a"));
         assert!(!e.blocked("minecraft:stronghold"));
-        let raw = serde_json::from_str(r#"{"maxNextSearches":101}"#).unwrap();
-        assert!(Options::parse(raw, false).is_err());
+        for nature in [true, false] {
+            let raw = serde_json::from_str(r#"{"maxNextSearches":10000}"#).unwrap();
+            assert_eq!(Options::parse(raw, nature).unwrap().max_next, 10_000);
+            let raw = serde_json::from_str(r#"{"maxNextSearches":10001}"#).unwrap();
+            assert!(Options::parse(raw, nature).is_err());
+        }
     }
 
     #[test]

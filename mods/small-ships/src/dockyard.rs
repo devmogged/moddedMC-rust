@@ -12,15 +12,16 @@ use moddedmc_api::{
     interaction::{BlockUseResult, UseBlock},
 };
 use moddedmc_api::{
-    block_output::CellEdit,
+    block_output::{ArchiveEdit, CellEdit},
     content::{ContentEvent, EntitySnapshot},
     native_entity::{DataEdit, PayloadEdit, Spawn, SpawnSource},
     player_transactions::{self, BlockEntityEdit},
+    saved_data::Key,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 const ID: &str = "smallships:dockyard";
@@ -39,6 +40,10 @@ const UPGRADE_ITEMS: [&str; 3] = [
 ];
 static YARDS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static REMOVALS_KEY: OnceLock<Key> = OnceLock::new();
+// The save-global archive is shared by the removal callback and yard ticks.
+static UNCOMMITTED_REMOVALS: LazyLock<Mutex<HashSet<RemovedTarget>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
 #[derive(Debug, Serialize, Deserialize)]
 struct BuildJob {
@@ -231,6 +236,8 @@ struct ServiceJob {
     additional: Vec<ServiceStep>,
     #[serde(default)]
     finished: bool,
+    #[serde(default)]
+    target_removed: bool,
 }
 
 impl ServiceJob {
@@ -256,6 +263,145 @@ fn service_image(mut fields: Compound, pending: Option<&ServiceJob>) -> Option<V
         fields.remove(SERVICE_KEY);
     }
     fastnbt::to_bytes(&fields).ok()
+}
+
+// DockyardBlockEntity.java:215-221,570-574,743-747: a wreck cannot
+// start new work, but a ship that sinks during paid work is still its target.
+fn service_target(bytes: &[u8], existing_job: bool) -> Option<crate::Ship> {
+    let ship: crate::Ship = serde_json::from_slice(bytes).ok()?;
+    (ship.valid() && (existing_job || !ship.wreck.sunken())).then_some(ship)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+struct RemovedTarget {
+    target: [u8; 16],
+    claim: [i32; 4],
+    dimension: String,
+    yard: [i32; 3],
+}
+
+impl RemovedTarget {
+    fn yard_in(&self, dimension: &str) -> Option<Pos> {
+        let [x, y, z] = self.yard;
+        (self.dimension == dimension).then_some(Pos { x, y, z })
+    }
+}
+
+fn mark_removed(fields: Compound, removed: &RemovedTarget) -> Option<Vec<u8>> {
+    let mut pending = service_job(&fields)?;
+    if pending.finished || pending.target != removed.target || pending.claim != removed.claim {
+        return None;
+    }
+    pending.target_removed = true;
+    service_image(fields, Some(&pending))
+}
+
+fn removal_records(bytes: Option<&[u8]>) -> Option<HashSet<RemovedTarget>> {
+    match bytes {
+        Some(bytes) => serde_json::from_slice(bytes).ok(),
+        None => Some(HashSet::new()),
+    }
+}
+
+// DockyardBlockEntity.java:570-574,743-747,807-851: a lost ship
+// cannot receive the work or produce removal refunds. The timer still ends.
+fn tick_removed_service(
+    fields: Compound,
+    mut pending: ServiceJob,
+    dimension: &str,
+    yard: Pos,
+    records: Option<&mut HashSet<RemovedTarget>>,
+) -> Option<(Vec<u8>, u32, bool)> {
+    let target = RemovedTarget {
+        target: pending.target,
+        claim: pending.claim,
+        dimension: dimension.into(),
+        yard: [yard.x, yard.y, yard.z],
+    };
+    if pending.finished
+        || !(pending.target_removed
+            || records
+                .as_ref()
+                .is_some_and(|records| records.contains(&target)))
+    {
+        return None;
+    }
+    pending.target_removed = true;
+    pending.remaining = pending.remaining.saturating_sub(1);
+    pending.elapsed = pending.elapsed.wrapping_add(1);
+    let replacement = service_image(fields, (pending.remaining > 0).then_some(&pending))?;
+    let forget_removal =
+        pending.remaining == 0 && records.is_some_and(|records| records.remove(&target));
+    Some((replacement, pending.elapsed, forget_removal))
+}
+
+fn persist_removals(world: World<'_>, uncommitted: &mut HashSet<RemovedTarget>) -> Option<()> {
+    if uncommitted.is_empty() {
+        return Some(());
+    }
+    let data = API.get()?.saved_data;
+    let key = *REMOVALS_KEY.get()?;
+    let before = data.read(&world, key);
+    let mut records = removal_records(before.as_deref())?;
+    records.extend(uncommitted.iter().cloned());
+    let replacement = serde_json::to_vec(&records).ok()?;
+    if data.commit(&world, key, &replacement) != Some(true) {
+        return None;
+    }
+    uncommitted.clear();
+    Some(())
+}
+
+fn record_removal(
+    uncommitted: &mut HashSet<RemovedTarget>,
+    removed: RemovedTarget,
+    persist: impl FnOnce(&mut HashSet<RemovedTarget>) -> Option<()>,
+    mark_yard: impl FnOnce(&RemovedTarget) -> Option<()>,
+) -> Option<()> {
+    uncommitted.insert(removed.clone());
+    if persist(uncommitted).is_none() {
+        mark_yard(&removed)?;
+        uncommitted.remove(&removed);
+    }
+    Some(())
+}
+
+// Record the host's permanent removal event independently of yard availability.
+pub(crate) fn target_removed(world: World<'_>, ship: Entity<'_>, target: [u8; 16]) -> Option<()> {
+    let bytes = ship.data(CLAIM_KEY)?;
+    let claim: Reservation = fastnbt::from_bytes(&bytes).ok()?;
+    if !claim.valid() {
+        return None;
+    }
+    let mut uncommitted = UNCOMMITTED_REMOVALS.lock().unwrap();
+    let recorded = record_removal(
+        &mut uncommitted,
+        RemovedTarget {
+            target,
+            claim: claim.job,
+            dimension: claim.dimension,
+            yard: claim.yard,
+        },
+        |uncommitted| persist_removals(world, uncommitted),
+        |removed| {
+            let yard = removed.yard_in(world.dimension_id()?)?;
+            let snapshot = world.entity_snapshot(yard)?;
+            if !is_yard(snapshot.state) {
+                return None;
+            }
+            let (fields, _) = job(&snapshot)?;
+            let replacement = mark_removed(fields, removed)?;
+            // The removal callback can run inside a ship action. Guard the
+            // exact cell without reacquiring the ship action lock.
+            world
+                .compare_entity(yard, &snapshot, &replacement)
+                .then_some(())
+        },
+    );
+    if recorded.is_none() {
+        moddedmc_api::warn("Small Ships will retry saving a dockyard target removal");
+    }
+    Some(())
 }
 
 type Costs = Vec<(String, u32)>;
@@ -651,10 +797,7 @@ fn start_service(
             return None;
         }
         let before = api.actors.data(actor)?;
-        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
-        if !ship.valid() || ship.wreck.sunken() {
-            return None;
-        }
+        let mut ship = service_target(&before, false)?;
         let view = actor.view()?;
         hull_distance(ship.kind, view.position, view.yaw, center(yard))?;
         ship.refresh_hull(&crate::config::get());
@@ -753,6 +896,7 @@ fn start_service(
             step: steps.next()?,
             additional: steps.collect(),
             finished: false,
+            target_removed: false,
         };
         let replacement = service_image(fields, Some(&pending))?;
         let mut data = vec![DataEdit {
@@ -845,7 +989,41 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
             )
             .then_some(());
     }
-    let id = api.mobs.by_uuid(world, &pending.target)?;
+    let id = api.mobs.by_uuid(world, &pending.target);
+    if pending.target_removed || id.is_none() {
+        let archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
+        let key = *REMOVALS_KEY.get()?;
+        let before = api.saved_data.read(&world, key);
+        let mut records = removal_records(before.as_deref());
+        let (replacement, elapsed, forget_removal) = tick_removed_service(
+            fields,
+            pending,
+            world.dimension_id()?,
+            yard,
+            records.as_mut(),
+        )?;
+        let committed = if forget_removal {
+            // Retire the last evidence only with the exact yard settlement.
+            world.compare_entity_archive(
+                yard,
+                &snapshot,
+                &replacement,
+                ArchiveEdit {
+                    key,
+                    expected: before.as_deref(),
+                    replacement: &serde_json::to_vec(&records?).ok()?,
+                },
+            )
+        } else {
+            world.compare_entity(yard, &snapshot, &replacement)
+        };
+        drop(archive_guard);
+        if committed {
+            work_ambience(world, yard, elapsed);
+        }
+        return Some(());
+    }
+    let id = id?;
     api.entities.with_entity(world, id, |actor| {
         if api.mobs.uuid(actor) != Some(pending.target) {
             return None;
@@ -861,10 +1039,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         claim.refreshed = world.game_time()?;
         let claim_bytes = fastnbt::to_bytes(&claim).ok()?;
         let before = api.actors.data(actor)?;
-        let mut ship: crate::Ship = serde_json::from_slice(&before).ok()?;
-        if !ship.valid() || ship.wreck.sunken() {
-            return None;
-        }
+        let mut ship = service_target(&before, true)?;
         let finishing = pending.remaining <= 1;
         pending.remaining = pending.remaining.saturating_sub(1);
         pending.elapsed = pending.elapsed.wrapping_add(1);
@@ -1200,6 +1375,10 @@ pub(crate) fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    {
+        let mut uncommitted = UNCOMMITTED_REMOVALS.lock().unwrap();
+        let _ = persist_removals(world, &mut uncommitted);
+    }
     let yards = {
         let mut all = YARDS.lock().unwrap();
         let sites = all.entry(dimension.into()).or_default();
@@ -1283,7 +1462,10 @@ fn yard_holds_claim(fields: &Compound, claim: &Reservation, target: [u8; 16]) ->
         return Ok(false);
     }
     let pending = service_job(fields).ok_or(())?;
-    Ok(!pending.finished && pending.claim == claim.job && pending.target == target)
+    Ok(!pending.finished
+        && !pending.target_removed
+        && pending.claim == claim.job
+        && pending.target == target)
 }
 
 /// Fail closed if a reservation exists but cannot be decoded or timed.
@@ -1296,6 +1478,11 @@ pub(crate) fn has_active_service(world: World<'_>, ship: Entity<'_>) -> bool {
 }
 
 pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let data = API
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .saved_data;
+    let _ = REMOVALS_KEY.set(data.register(reg, "dockyard_target_removals")?);
     let properties = FACING.map(|face| format!("facing={face}"));
     let physical = FACING.map(|face| format!("minecraft:barrel[facing={face},open=false]"));
     let states: Vec<_> = (0..4)
@@ -2777,6 +2964,7 @@ mod tests {
             },
             additional: Vec::new(),
             finished: false,
+            target_removed: false,
         };
         let image = service_image(Compound::new(), Some(&pending)).unwrap();
         let fields: Compound = fastnbt::from_bytes(&image).unwrap();
@@ -2788,6 +2976,33 @@ mod tests {
         assert_eq!(ship.sail_hp(), 15.);
         apply_service(&mut ship, Service::Sail).unwrap();
         assert_eq!(ship.sail_hp(), crate::damage::sail_max_health(ship.kind));
+    }
+
+    #[test]
+    fn paid_service_finishes_on_the_same_ship_after_it_sinks() {
+        use crate::damage::Wreck;
+
+        let mut ship = crate::Ship::new(0, 0, 0.).unwrap();
+        let max = ship.saved_hull_max();
+        ship.health = -1.;
+        ship.hull_damage = Some(max + 1.);
+        ship.wreck = Wreck::Sinking {
+            animation: 0,
+            ticks: 0,
+        };
+        let sinking = serde_json::to_vec(&ship).unwrap();
+        assert!(service_target(&sinking, false).is_some());
+
+        ship.wreck = Wreck::Sunken { animation: 0 };
+        let sunken = serde_json::to_vec(&ship).unwrap();
+        assert!(service_target(&sunken, false).is_none());
+        let mut target = service_target(&sunken, true).unwrap();
+        apply_service(&mut target, Service::Hull).unwrap();
+        assert_eq!(target.health, max);
+        assert_eq!(target.hull_damage, Some(0.));
+        assert_eq!(target.wreck, ship.wreck);
+        assert!(target.valid());
+        assert!(service_target(b"invalid", true).is_none());
     }
 
     #[test]
@@ -2858,6 +3073,7 @@ mod tests {
                 fitted: None,
             }],
             finished: false,
+            target_removed: false,
         };
         let unfinished = service_image(Compound::new(), Some(&pending)).unwrap();
         let fields: Compound = fastnbt::from_bytes(&unfinished).unwrap();
@@ -2925,6 +3141,7 @@ mod tests {
             step: step(false, staff.clone()),
             additional: vec![step(true, sail.clone())],
             finished: false,
+            target_removed: false,
         };
         let bytes = service_image(Compound::new(), Some(&job)).unwrap();
         let fields = fastnbt::from_bytes(&bytes).unwrap();
@@ -2971,6 +3188,225 @@ mod tests {
     }
 
     #[test]
+    fn rejected_removal_archive_falls_back_to_exact_loaded_yard() {
+        let removed = RemovedTarget {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            dimension: "minecraft:overworld".into(),
+            yard: [1, 2, 3],
+        };
+        let mut pending = ServiceJob {
+            target: removed.target,
+            claim: removed.claim,
+            remaining: 1,
+            elapsed: 18,
+            step: ServiceStep {
+                operation: Service::Upgrade {
+                    index: 0,
+                    install: false,
+                },
+                refund: Some(("smallships:iron_scantlings".into(), 3)),
+                refund_stack: None,
+                fitted: None,
+            },
+            additional: Vec::new(),
+            finished: false,
+            target_removed: false,
+        };
+        let yard = Pos { x: 1, y: 2, z: 3 };
+        assert_eq!(removed.yard_in("minecraft:overworld"), Some(yard));
+        assert!(removed.yard_in("minecraft:the_nether").is_none());
+
+        let image = |pending: &ServiceJob| {
+            service_image(
+                Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]),
+                Some(pending),
+            )
+            .unwrap()
+        };
+        let mut saved_yard = image(&pending);
+        let unrelated = RemovedTarget {
+            claim: [9; 4],
+            ..removed.clone()
+        };
+        let mut queued = HashSet::from([unrelated.clone()]);
+        let reject_archive = |records: &mut HashSet<RemovedTarget>| {
+            assert!(records.contains(&removed));
+            None
+        };
+        let rejected = record_removal(&mut queued, removed.clone(), reject_archive, |_| None);
+        assert!(rejected.is_none());
+        assert!(queued.contains(&removed));
+
+        let fields = fastnbt::from_bytes(&saved_yard).unwrap();
+        assert!(mark_removed(fields, &unrelated).is_none());
+        let wrong_ship = RemovedTarget {
+            target: [8; 16],
+            ..removed.clone()
+        };
+        let fields = fastnbt::from_bytes(&saved_yard).unwrap();
+        assert!(mark_removed(fields, &wrong_ship).is_none());
+
+        let recorded = record_removal(&mut queued, removed.clone(), reject_archive, |removal| {
+            let fields = fastnbt::from_bytes(&saved_yard).unwrap();
+            saved_yard = mark_removed(fields, removal)?;
+            Some(())
+        });
+        assert_eq!(recorded, Some(()));
+        assert_eq!(queued, HashSet::from([unrelated]));
+
+        // The saved marker is sufficient with an absent or unreadable archive.
+        for archive in [None, Some(b"invalid archive".as_slice())] {
+            let mut records = removal_records(archive);
+            let unmarked = fastnbt::from_bytes(&image(&pending)).unwrap();
+            let job = service_job(&unmarked).unwrap();
+            assert!(
+                tick_removed_service(unmarked, job, &removed.dimension, yard, records.as_mut())
+                    .is_none()
+            );
+
+            let fields: Compound = fastnbt::from_bytes(&saved_yard).unwrap();
+            let restored = service_job(&fields).unwrap();
+            assert!(restored.target_removed);
+            assert_eq!(restored.remaining, 1);
+            assert!(
+                plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_none()
+            );
+            let (end, elapsed, forget) =
+                tick_removed_service(fields, restored, &removed.dimension, yard, records.as_mut())
+                    .unwrap();
+            assert_eq!((elapsed, forget), (19, false));
+            let fields: Compound = fastnbt::from_bytes(&end).unwrap();
+            assert!(service_job(&fields).is_none());
+            assert_eq!(fields["unrelated"], fastnbt::Value::Int(42));
+            assert!(mark_removed(fields, &removed).is_none());
+        }
+
+        pending.finished = true;
+        pending.remaining = 0;
+        let fields: Compound = fastnbt::from_bytes(&image(&pending)).unwrap();
+        assert!(mark_removed(fields.clone(), &removed).is_none());
+        let (end, refund) = plan_refund(fields, pending, |_| Some(64)).unwrap();
+        let refund: Compound = fastnbt::from_bytes(&refund).unwrap();
+        assert_eq!(refund["count"], fastnbt::Value::Int(3));
+        assert_eq!(
+            refund["id"],
+            fastnbt::Value::String("smallships:iron_scantlings".into())
+        );
+        let fields: Compound = fastnbt::from_bytes(&end).unwrap();
+        assert!(service_job(&fields).is_none());
+    }
+
+    #[test]
+    fn missed_destruction_marker_recovers_after_reload_without_unearned_refunds() {
+        let mut pending = ServiceJob {
+            target: [7; 16],
+            claim: [1, 2, 3, 4],
+            remaining: 2,
+            elapsed: 18,
+            step: ServiceStep {
+                operation: Service::Upgrade {
+                    index: 0,
+                    install: false,
+                },
+                refund: Some(("smallships:iron_scantlings".into(), 3)),
+                refund_stack: None,
+                fitted: None,
+            },
+            additional: Vec::new(),
+            finished: false,
+            target_removed: false,
+        };
+        let claim = Reservation {
+            dimension: "minecraft:overworld".into(),
+            yard: [1, 2, 3],
+            job: pending.claim,
+            refreshed: 10,
+        };
+        let image = |pending: &ServiceJob| {
+            service_image(
+                Compound::from([("unrelated".into(), fastnbt::Value::Int(42))]),
+                Some(pending),
+            )
+            .unwrap()
+        };
+        let yard = Pos { x: 1, y: 2, z: 3 };
+        let removed = RemovedTarget {
+            target: pending.target,
+            claim: pending.claim,
+            dimension: claim.dimension.clone(),
+            yard: claim.yard,
+        };
+        let advance = |yard_image: &[u8], records: &mut HashSet<RemovedTarget>| {
+            let fields = fastnbt::from_bytes(yard_image).unwrap();
+            let restored = service_job(&fields)?;
+            tick_removed_service(fields, restored, &claim.dimension, yard, Some(records))
+        };
+        let yard_saved = image(&pending);
+        let mut unrelated = HashSet::from([
+            RemovedTarget {
+                target: [8; 16],
+                ..removed.clone()
+            },
+            RemovedTarget {
+                claim: [9; 4],
+                ..removed.clone()
+            },
+            RemovedTarget {
+                dimension: "minecraft:the_nether".into(),
+                ..removed.clone()
+            },
+            RemovedTarget {
+                yard: [4, 5, 6],
+                ..removed.clone()
+            },
+        ]);
+        assert!(advance(&yard_saved, &mut HashSet::new()).is_none());
+        assert!(advance(&yard_saved, &mut unrelated).is_none());
+
+        // Only the archive was written while the yard was unloaded. Reload both
+        // images from disk bytes with no process-local removal or yard marker.
+        let mut committed = unrelated.clone();
+        committed.insert(removed.clone());
+        let archive_saved = serde_json::to_vec(&committed).unwrap();
+        let mut records = removal_records(Some(&archive_saved)).unwrap();
+        let (_, elapsed, forget) = advance(&yard_saved, &mut records).unwrap();
+        assert_eq!(elapsed, 19);
+        assert!(!forget);
+        assert_eq!(records, committed);
+
+        // Reject the first yard write and retry from the same durable preimages.
+        let (next, elapsed, forget) = advance(&yard_saved, &mut records).unwrap();
+        assert_eq!(elapsed, 19);
+        assert!(!forget);
+        let fields: Compound = fastnbt::from_bytes(&next).unwrap();
+        assert_eq!(service_job(&fields).unwrap().remaining, 1);
+        assert!(!yard_holds_claim(&fields, &claim, pending.target).unwrap());
+        assert!(plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_none());
+
+        // The host must commit both replacements together. A rejected settlement
+        // leaves the old archive readable and replanable even after restart.
+        let mut retry_records = removal_records(Some(&archive_saved)).unwrap();
+        let (_, elapsed, forget) = advance(&next, &mut records).unwrap();
+        assert_eq!((elapsed, forget), (20, true));
+        let (end, elapsed, forget) = advance(&next, &mut retry_records).unwrap();
+        assert_eq!((elapsed, forget), (20, true));
+        assert_eq!(retry_records, unrelated);
+        assert!(advance(&end, &mut retry_records).is_none());
+        let fields: Compound = fastnbt::from_bytes(&end).unwrap();
+        assert!(!fields.contains_key(SERVICE_KEY));
+        assert_eq!(fields["unrelated"], fastnbt::Value::Int(42));
+
+        pending.finished = true;
+        pending.remaining = 0;
+        let finished = image(&pending);
+        assert!(advance(&finished, &mut committed).is_none());
+        assert!(committed.contains(&removed));
+        let fields: Compound = fastnbt::from_bytes(&finished).unwrap();
+        assert!(plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_some());
+    }
+
+    #[test]
     fn refunds_preserve_components_and_split_to_native_stack_limit() {
         let mut job = ServiceJob {
             target: [7; 16],
@@ -2996,6 +3432,7 @@ mod tests {
                 fitted: None,
             }],
             finished: true,
+            target_removed: false,
         };
         assert_eq!(
             take_refund(&mut job, |_| panic!("saved stack is preserved")),

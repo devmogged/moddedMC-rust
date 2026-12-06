@@ -288,12 +288,19 @@ pub static MULTI_ENTITY_CAS: abi::MultiEntityCasV1Archive = abi::MultiEntityCasV
     compare_archive: compare_entities_archive,
 };
 
-pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2 = abi::MultiEntityCasV2 {
-    size: size_of::<abi::MultiEntityCasV2>(),
-    compare: compare_entities,
-    compare_archive: compare_entities_archive,
-    compare_player: crate::player_transactions::compare_multi_cells,
-};
+pub static MULTI_ENTITY_CAS_V2: abi::MultiEntityCasV2Replacement =
+    abi::MultiEntityCasV2Replacement {
+        base: abi::MultiEntityCasV2Placement {
+            base: abi::MultiEntityCasV2 {
+                size: size_of::<abi::MultiEntityCasV2Replacement>(),
+                compare: compare_entities,
+                compare_archive: compare_entities_archive,
+                compare_player: crate::player_transactions::compare_multi_cells,
+            },
+            place_player: crate::player_transactions::compare_player_placement,
+        },
+        replace_player: crate::player_transactions::compare_player_replacement,
+    };
 
 pub fn decode_participant(edit: &abi::ContentEntityEdit) -> Option<ContentEntitySettlement> {
     if edit.incarnation == 0 {
@@ -437,10 +444,74 @@ struct MultiCellStorage<'a, 'b> {
 
 /// Exact persistent cell transition. The content-entity API maps its
 /// participants to this internal representation without changing their state.
-struct CellSettlement {
+pub struct CellSettlement {
     position: BlockPos,
     expected: BlockCellSnapshot,
     replacement: CellImage,
+}
+
+pub fn decode_replacement(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    let before = BlockStateId::from_runtime_id(edit.state)?;
+    let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
+    if edit.incarnation == 0 || before == after || before.is_vanilla() || after.is_vanilla() {
+        return None;
+    }
+    let original = crate::block_output::optional_entity(edit.expected)??;
+    let replacement = crate::block_output::optional_entity(edit.replacement)?;
+    Some(CellSettlement {
+        position: crate::content::block_pos(edit.position),
+        expected: BlockCellSnapshot {
+            state: before,
+            incarnation: edit.incarnation,
+            entity: Some(original),
+        },
+        replacement: CellImage {
+            state: after,
+            entity: replacement,
+        },
+    })
+}
+
+pub fn settle_replacements_with_player(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    for (index, cell) in cells.iter().enumerate() {
+        if cells[..index]
+            .iter()
+            .any(|other| other.position == cell.position)
+        {
+            return Err(ReplayError::Stale);
+        }
+        let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
+        let before = CellImage {
+            state: cell.expected.state,
+            entity: cell.expected.entity.clone(),
+        };
+        edits.push(Edit {
+            target: Target::Cell {
+                dimension: dimension.clone(),
+                pos,
+            },
+            before: Some(before.encode(pos).ok_or(ReplayError::Stale)?),
+            after: Some(cell.replacement.encode(pos).ok_or(ReplayError::Stale)?),
+        });
+    }
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        publish,
+    )
 }
 
 impl MultiCellStorage<'_, '_> {
@@ -462,16 +533,15 @@ impl MultiCellStorage<'_, '_> {
 
 impl Storage for MultiCellStorage<'_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if matches!(target, Target::Player(_)) {
+        if matches!(target, Target::Player(_) | Target::PlayerArrival(_)) {
             return super::player::PlayerStorage(&self.server.player_data_storage).read(target);
         }
         let (index, pos) = self.index(target)?;
         let snapshot = self.checkpoints[index]
             .snapshot()
             .ok_or(ReplayError::Unavailable)?;
-        if snapshot.incarnation != self.cells[index].expected.incarnation {
-            return Err(ReplayError::Stale);
-        }
+        // The pinned preimage is checked before settlement and again by replace.
+        // A newly placed entity has a different incarnation in the after-image.
         CellImage {
             state: snapshot.state,
             entity: snapshot.entity,
@@ -482,7 +552,7 @@ impl Storage for MultiCellStorage<'_, '_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if matches!(edit.target, Target::Player(_)) {
+        if matches!(edit.target, Target::Player(_) | Target::PlayerArrival(_)) {
             return super::player::PlayerStorage(&self.server.player_data_storage).apply(edit);
         }
         let (index, pos) = self.index(&edit.target)?;
@@ -572,7 +642,7 @@ pub fn with_mixed_content(
         &mut dyn Storage,
     ) -> bool,
 ) -> bool {
-    if native_positions.is_empty() || crate::saved_data::external_checkpoint().is_some() {
+    if crate::saved_data::external_checkpoint().is_some() {
         return false;
     }
     let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
@@ -675,6 +745,42 @@ pub fn settle_placement_plan(
             },
         })
         .collect::<Vec<_>>();
+    append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    settle_cells(world, &dimension, &cells, edits, false, None, || {})
+}
+
+pub fn settle_placement_with_player(
+    world: &World,
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
+    archive: Option<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&plan.len()) {
+        return Err(ReplayError::Stale);
+    }
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    let mut cells = Vec::with_capacity(plan.len());
+    append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        publish,
+    )
+}
+
+fn append_placement(
+    dimension: &str,
+    cells: &mut Vec<CellSettlement>,
+    edits: &mut Vec<Edit>,
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
+) -> Result<(), ReplayError> {
     for destination in plan {
         let position = destination.position;
         if destination.before == destination.after
@@ -689,7 +795,7 @@ pub fn settle_placement_plan(
         };
         edits.push(Edit {
             target: Target::Cell {
-                dimension: dimension.clone(),
+                dimension: dimension.to_owned(),
                 pos: coordinates,
             },
             before: Some(
@@ -712,7 +818,7 @@ pub fn settle_placement_plan(
             replacement,
         });
     }
-    settle_cells(world, &dimension, &cells, edits, false, None, || {})
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
@@ -825,7 +931,8 @@ fn settle_cells(
                     publish();
                     Ok(())
                 }
-                TransferOutcome::CommittedPending(_) => {
+                TransferOutcome::CommittedPending(error) => {
+                    tracing::error!(?error, "multi-block settlement could not publish");
                     saved_data::fail_stop("multi-block entity settlement requires recovery")
                 }
             }
@@ -1348,6 +1455,29 @@ mod tests {
         archive_cell_checkpoint(&world, &mut cells);
         managed_cell_checkpoint(&world, &server, cells[2].position)?;
         managed_multi_cell_checkpoint(&world, &server, &mut cells)?;
+        let mut source = cells.pop().unwrap();
+        source.expected.entity = Some(source.replacement.clone());
+        source.replacement.put_int("count", 0);
+        let position = BlockPos::new(4, 64, 2);
+        let mut entity = source.replacement.clone();
+        entity.put_int("x", position.0.x);
+        entity.put_int("count", 1);
+        settle_placement_plan(
+            &world,
+            &[source],
+            &[pumpkin_core::block::registry::JournaledPlacementCell {
+                position,
+                before: Block::AIR.default_state.id,
+                after: state,
+                entity: Some(entity.clone()),
+            }],
+        )
+        .unwrap();
+        let (placed_state, identity, placed_entity) =
+            world.content_entity_snapshot(&position).unwrap();
+        assert_eq!(placed_state, state);
+        assert_ne!(identity, 0);
+        assert_eq!(placed_entity, entity);
         server.shutdown().await;
         drop(world);
         drop(server);

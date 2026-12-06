@@ -123,6 +123,16 @@ impl Store {
             .map_or(endpoint, |view| view.canonical)
     }
 
+    pub(super) fn clone_linked_endpoint(&mut self, endpoint: u64, tier: u8) -> Option<u64> {
+        let view = self.group_view(endpoint, tier)?;
+        let generation = view.generation.checked_add(1)?;
+        let id = self.reserve(tier)?;
+        let group = self.groups.get_mut(&view.group)?;
+        group.endpoints.insert(id);
+        group.generation = generation;
+        Some(id)
+    }
+
     pub fn valid_groups(&self) -> bool {
         let mut seen = BTreeSet::new();
         self.groups.iter().all(|(&id, group)| {
@@ -418,6 +428,60 @@ mod tests {
         store.unlink_secondary(view, secondary).unwrap();
         assert!(store.recipe_bag_mut(ctx).is_none());
         assert_eq!(store.bags[&primary].upgrades[0], upgrade);
+    }
+
+    #[test]
+    fn placed_secondary_resolves_canonical_and_rejects_stale_group() {
+        let mut store = Store::default();
+        let primary = store.reserve(2).unwrap();
+        let secondary = store.reserve(0).unwrap();
+        link(&mut store, primary, marker(LINKER));
+        let token = store.bags.get_mut(&primary).unwrap().items[0].take();
+        link(&mut store, secondary, token);
+        let position = [1, 64, 2];
+        store.placed.insert(
+            secondary,
+            PlacedCarrier {
+                dimension: "minecraft:overworld".into(),
+                position,
+                facing: HorizontalFacing::North,
+                waterlogged: false,
+                stack: with_new_identity(
+                    &marker("sophisticatedbackpacks:backpack").unwrap(),
+                    secondary,
+                )
+                .unwrap(),
+            },
+        );
+        let view = store.group_view(secondary, 0).unwrap();
+        let ctx = Context {
+            bag: secondary,
+            owner: Owner {
+                entity: 1,
+                uuid: [1; 16],
+            },
+            tier: 2,
+            page: 0,
+            menu: 1,
+            slots: 27,
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: Some(view),
+            placed: Some(placed_transfer::Session {
+                position,
+                state: 1,
+                incarnation: 1,
+            }),
+        };
+        assert!(store.valid_context(ctx));
+        assert_eq!(ctx.root(), (secondary, 0));
+        store.recipe_bag_mut(ctx).unwrap().items[1] = marker("minecraft:diamond");
+        assert!(store.bags[&primary].items[1].is_some());
+        assert!(store.bags[&secondary].items[1].is_none());
+        store.unlink_secondary(view, secondary).unwrap();
+        assert!(!store.valid_context(ctx));
     }
 
     #[test]

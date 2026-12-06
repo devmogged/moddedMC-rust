@@ -192,9 +192,12 @@ The fresh/restart scenario `quark-native-stones.txt` passed on base
 `c5a70018b91726e8028cee7584e8f6a30aadddc9`: actual limestone polishing and brick
 crafting, jasper slab crafting, limestone slab merge and drops, wet upside-down
 jasper stairs, mixed wall connections/display, shale pillar axes and persistence.
-Raw material acquisition currently requires commands/creative: natural generation
-(#302) and mason trade registration (#303) remain open. Myalite's position-dependent
-tint requires #304; vertical slabs depend on #293. Official-client rendering and
+Journeyman masons can sell four raw limestone, jasper or shale for one emerald,
+or buy sixteen polished blocks for one emerald. The six offers share the normal
+career pool and allow sixteen uses each. Set `addNewStonesToMasonTrades` to false in
+`config/quark/new-stone-types.json` to disable new offers. Existing offers persist.
+Natural generation (#302) and Myalite's position-dependent tint (#304) remain open.
+Vertical slabs depend on #293. Official-client rendering and
 stonecutter UI remain pending.
 
 SHA-256: DLL `DC6AAFEC29538DA1A5A95C27BE9DC03E6849E1A313DA1259BAEA37D895D92095`,
@@ -1063,8 +1066,21 @@ translation keys. The fresh `quark-endermosh-01` scenario on engine tree
 exact saved record identity, comparator strength before and after restart,
 and ejection. The generated pack contains the original item model and texture.
 The host resolves the streaming track and song description translations from
-the local release jar (#996). The weighted End City loot entry is pending #991,
-and the optional dragon-fight client music remains unimplemented.
+the local release jar (#996). The item references the synced `quark:endermosh`
+song so the Java client can hash the stack during inventory clicks. The disc competes in the first End City treasure
+pool with the released weight of 5 and quality of 1 (#991). Set
+`addToEndCityLoot`, `lootWeight` or `lootQuality` in `config/quark/endermosh.json`
+before startup. The optional dragon-fight music is disabled by default and
+remains unimplemented.
+
+`quark-endermosh-loot.txt` passed with the host fix from #2103. A survival
+player took exactly one disc from a seed-3 End City treasure chest, retained it
+after restart, and found a second disc in a chest that was first opened after
+the restart. Both chests also produced ordinary treasure. The same seed with
+`addToEndCityLoot` disabled yielded ordinary treasure with no Endermosh disc.
+An inserted disc from the previous package kept its saved identity and
+comparator strength across the upgrade, then ejected normally.
+MMC SHA-256 `DE19803C170D0AE9342AB826C09D6B395B81F363BEFD34598655FA0139D0CF49`.
 
 SHA-256: DLL `1AF5A94C30F7DE545009307B63FA33C1DEFE8623CB6EF99FA6861BA1397B860D`,
 MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
@@ -1144,6 +1160,18 @@ tags, spruce fuel at 300 ticks, crimson/warped/iron fuel controls, both placed
 states after restart, and one exact ladder drop each when backing blocks were
 removed. MMC SHA-256 `F4DC633B7807F714085B94FABBD8C159340944195991189FA7309AC9D883ACAD`.
 
+## Leaf carpets
+
+`LeafCarpetModule` adds carpets made from the eight vanilla tree leaves and
+both azalea leaves in Quark 4.1-489. Two leaves craft three matching carpets.
+They can sit on any non-air block and drop when their support disappears.
+The visible outline is one sixteenth of a block high, and players can walk
+through it. Another block can replace a leaf carpet. The released compost
+chance is 20 percent, and the original models come from the local Quark jar.
+
+The six carpets made from Quark's own foliage depend on the ancient and
+blossom tree ports. Each vanilla-leaf carpet adds one native block state.
+
 ## Assets and license
 
 Use the original release jar via `MODDEDMC_ASSET_JARS` (or the host's local asset lookup). Do not
@@ -1167,3 +1195,25 @@ startup in 119 ms (fresh) and 52 ms (restart). This is an observed startup, not 
 | Bot | `D72127D5ECFC47BAB0036FB0FE2030CA8650B72A4742907BBFD8EFFA4C4AE036` |
 | Scenario | `A60FDA7DFB4F6C242957C123EDA664BD54FF682FD0B6DB196E3EEF3FC2F47E06` |
 | Log | `AD9A64A09EFD306FE6B29A8CDD7278BD1D53EE5E3FC3B53ABB06B1CCAFBECA4B` |
+
+## Auto-walk
+
+Bind **Walk Automatically** under Quark in the companion's Controls menu.
+The action starts unbound. Press it to start or stop walking, or press forward
+to cancel. While walking, the companion enables auto-jump when step height is
+below one block. It restores the previous auto-jump setting on stop or disconnect.
+
+The default HUD label is **Auto-Walking** at height 10. In the client's
+`config/moddedmc-player-actions.properties`, set `quark\:auto_walk.drawHud=false`
+to hide it or `quark\:auto_walk.hudHeight=10` to set its vertical position.
+
+## Double door opening
+
+A survival use on a manually operable door also opens or closes a matching
+opposite-hinged door. The adjacent door must have the same block type, facing
+and open state. A matching stacked fence gate below the clicked gate takes
+priority over one above it. Sneak-use and blocks in `#quark:non_double_door`
+bypass pairing.
+
+`config/quark/double-door-opening.json` accepts `enableDoors` and
+`enableFenceGates`. Both default to true.

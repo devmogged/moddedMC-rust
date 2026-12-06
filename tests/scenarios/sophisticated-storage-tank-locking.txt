@@ -1,0 +1,56 @@
+# Lock and unlock a tank through the controller and reject a bucket when the locked tank is empty.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1026 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=north]
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}}
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1026 100 1025 {locked:1b} if data block 1027 100 1025 {locked:1b}
+cmd item replace entity alice hotbar.1 with minecraft:water_bucket
+bot hotbar 1
+bot use 1027 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {locked:1b,tankFluid:{id:"minecraft:water",amount:2000}}
+bot use 1027 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {locked:1b,tankFluid:{id:"minecraft:water",amount:1000}}
+cmd item replace entity alice hotbar.1 with minecraft:bucket
+bot use 1027 100 1025 north
+await-cmd 5 ^Found no elements matching tankFluid$ && data get block 1027 100 1025 tankFluid
+bot use 1027 100 1025 north
+wait 2
+await-cmd 5 ^Found no elements matching tankFluid$ && data get block 1027 100 1025 tankFluid
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {locked:1b}
+await-cmd 5 ^Found no elements matching tankFluid$ && data get block 1027 100 1025 tankFluid
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1026 100 1025 {locked:0b} if data block 1027 100 1025 {locked:0b}
+bot hotbar 1
+bot use 1027 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity alice Inventory[{Slot:1b,id:"minecraft:bucket",count:1}]
+reject \[bot\] error:|panicked
+bot quit
+stop

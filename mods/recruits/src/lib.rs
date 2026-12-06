@@ -566,6 +566,11 @@ impl Mod for Recruits {
                 .get()
                 .map_or(0, |commands| eggs::command(command, *commands));
         }
+        if tag == eggs::ADMIN_WRITE {
+            return COMMANDS
+                .get()
+                .map_or(0, |commands| eggs::write_command(command, *commands));
+        }
         if matches!(tag, unit_counts::ADMIN_GET | unit_counts::ADMIN_SET) {
             return COMMANDS.get().map_or(0, |commands| {
                 unit_counts::admin_command(tag, command, *commands)

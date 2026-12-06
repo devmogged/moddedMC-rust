@@ -1,0 +1,20 @@
+[package]
+name = "storage-fluid-routing-probe"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+moddedmc-api = { path = "../../../api" }
+fastnbt = "2"
+
+[workspace]
+
+[profile.pack]
+inherits = "release"
+lto = false
+incremental = true

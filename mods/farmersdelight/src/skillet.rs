@@ -1,0 +1,693 @@
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{
+        ItemDisplay, LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox,
+        UNLOADED,
+    },
+    block_physics,
+    content::{
+        Block, Content, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult,
+        Placement, State, World,
+    },
+    effects::{self, Effects},
+    fluid_world::{self, FluidWorld},
+    interaction::{
+        self, BlockItemPlaced, BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock,
+        UseOnBlock, UseResult,
+    },
+    items,
+    player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
+    resources::{self, Resources},
+    stacks::{self, Displays, ItemStacks},
+    tags::{self, Tags},
+};
+use rand::Rng;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    cooking::campfire_recipe,
+    pot::{Inventory, SavedItem, Stack},
+};
+
+pub(super) const ID: &str = "farmersdelight:skillet";
+const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+const MINIMUM_COOKING_TIME: u32 = 60;
+const TICKS_PER_SECOND: u32 = 20;
+const RAW: &str = "farmersdelight:skillet_ingredient";
+const COOKING_TIME: &str = "farmersdelight:cooking_time_length";
+const ADD_SOUND: &str = "farmersdelight:block.skillet.add_food";
+const SIZZLE: &str = "farmersdelight:block.skillet.sizzle";
+
+struct Host {
+    tags: Tags,
+    resources: Resources,
+    stacks: ItemStacks,
+    displays: Displays,
+    effects: Effects,
+    fluids: FluidWorld,
+    transactions: Transactions,
+}
+
+static HOST: OnceLock<Host> = OnceLock::new();
+static STATES: OnceLock<[[[Option<u32>; 2]; 2]; 4]> = OnceLock::new();
+type Active = HashMap<&'static str, HashSet<Pos>>;
+static ACTIVE: LazyLock<Mutex<Active>> = LazyLock::new(Mutex::default);
+type DisplayIds = HashMap<(&'static str, Pos), i32>;
+static DISPLAY_IDS: LazyLock<Mutex<DisplayIds>> = LazyLock::new(Mutex::default);
+
+#[derive(Deserialize, Serialize)]
+struct Skillet {
+    #[serde(rename = "Inventory", default = "inventory")]
+    inventory: Inventory,
+    #[serde(rename = "CookTime", default)]
+    progress: u32,
+    #[serde(rename = "CookTimeTotal", default)]
+    total: u32,
+    #[serde(rename = "Skillet", default, skip_serializing_if = "Option::is_none")]
+    item: Option<Stack>,
+    #[serde(flatten)]
+    fields: HashMap<String, Value>,
+}
+
+fn inventory() -> Inventory {
+    Inventory {
+        size: 1,
+        items: Vec::new(),
+    }
+}
+
+impl Skillet {
+    fn read(nbt: &[u8]) -> Option<Self> {
+        let skillet: Self = fastnbt::from_bytes(nbt).ok()?;
+        (skillet.inventory.items.len() <= 1
+            && skillet
+                .inventory
+                .items
+                .iter()
+                .all(|item| item.slot == 0 && item.stack.count > 0))
+        .then_some(skillet)
+    }
+
+    fn ingredient(&self) -> Option<&Stack> {
+        self.inventory.items.first().map(|item| &item.stack)
+    }
+
+    fn bytes(&self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(self).ok()
+    }
+}
+
+pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    let transactions = player_transactions::require()?;
+    transactions.require_item_use()?;
+    interaction::require()?.require_extension(interaction::InteractionExtension::ItemUse)?;
+    block_physics::require()?;
+    items::require_block_defaults()?;
+    let _ = HOST.set(Host {
+        tags: tags::require()?,
+        resources: resources::require()?,
+        stacks: stacks::require()?,
+        displays: stacks::require_displays()?,
+        effects: effects::require()?,
+        fluids: fluid_world::require()?,
+        transactions,
+    });
+    Ok(())
+}
+
+pub(super) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let selectors = FACINGS.map(|facing| {
+        [false, true].map(|tray| {
+            [false, true].map(|wet| format!("facing={facing},support={tray},waterlogged={wet}"))
+        })
+    });
+    let states: Vec<_> = selectors
+        .iter()
+        .enumerate()
+        .flat_map(|(facing, supports)| {
+            supports.iter().enumerate().flat_map(move |(tray, states)| {
+                states
+                    .iter()
+                    .enumerate()
+                    .map(move |(wet, properties)| State {
+                        properties,
+                        physical: if wet == 1 {
+                            "minecraft:stone_slab[type=bottom,waterlogged=true]"
+                        } else {
+                            "minecraft:lantern[hanging=false,waterlogged=false]"
+                        },
+                        model: if tray == 1 {
+                            "farmersdelight:block/skillet_tray"
+                        } else {
+                            "farmersdelight:block/skillet"
+                        },
+                        rotating_model: "",
+                        x: 0,
+                        y: facing as i16 * 90,
+                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        shape: &[ShapeBox {
+                            min: [1, 0, 1],
+                            max: [15, 4, 15],
+                        }],
+                    })
+            })
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Skillet",
+            entity: ID,
+            item_model: "farmersdelight:item/skillet",
+            states: &states,
+        },
+        Some(crate::place_block),
+    )?;
+    block_physics::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, ID, 0.5, 6.0, false, "minecraft:lantern")?;
+    let components = fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1,
+        "components": {
+            "minecraft:max_stack_size": 1,
+            "minecraft:max_damage": 250,
+            "minecraft:enchantable": {"value": 14},
+            "minecraft:repairable": {"items": "minecraft:iron_ingot"},
+            "minecraft:attribute_modifiers": [
+                {"type": "minecraft:attack_damage", "id": "minecraft:base_attack_damage", "amount": 7.0, "operation": "add_value", "slot": "mainhand"},
+                {"type": "minecraft:attack_speed", "id": "minecraft:base_attack_speed", "amount": -3.1, "operation": "add_value", "slot": "mainhand"},
+                {"type": "minecraft:attack_knockback", "id": "farmersdelight:base_attack_knockback", "amount": 1.0, "operation": "add_value", "slot": "mainhand"},
+            ],
+            "minecraft:weapon": {"item_damage_per_attack": 1},
+            "minecraft:tool": {"can_destroy_blocks_in_creative": 0i8, "damage_per_block": 1, "rules": []},
+        }
+    });
+    let bytes = fastnbt::to_bytes(&components).map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(registry, ID, &bytes)
+}
+
+fn states() -> Option<&'static [[[Option<u32>; 2]; 2]; 4]> {
+    let content = crate::CONTENT.get()?;
+    Some(STATES.get_or_init(|| {
+        FACINGS.map(|facing| {
+            [false, true].map(|tray| {
+                [false, true].map(|wet| {
+                    content.state(&format!(
+                        "{ID}[facing={facing},support={tray},waterlogged={wet}]"
+                    ))
+                })
+            })
+        })
+    }))
+}
+
+fn variant(state: u32) -> Option<(usize, usize, usize)> {
+    for (facing, support) in states()?.iter().enumerate() {
+        for (tray, states) in support.iter().enumerate() {
+            if let Some(wet) = states.iter().position(|&value| value == Some(state)) {
+                return Some((facing, tray, wet));
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn place(context: Placement<'_>) -> Option<u32> {
+    let facing = (((context.yaw / 90.0 + 0.5).floor() as i32) + 2).rem_euclid(4) as usize;
+    let wet = HOST
+        .get()?
+        .fluids
+        .inspect(context.world, context.position)
+        .is_some_and(|fluid| fluid.source && fluid.fluid.as_deref() == Some("minecraft:water"));
+    states()?[facing][crate::pot::tray(context.world, context.position)][usize::from(wet)]
+}
+
+pub(super) fn use_on_block(event: &UseOnBlock<'_>) -> Option<UseResult> {
+    (event.item == ID && !event.sneaking).then_some(UseResult::Fail)
+}
+
+pub(super) fn dropped(context: &NativeBlockDrop<'_>) -> Option<NativeBlockLootResult> {
+    variant(context.state)?;
+    let dropped = Skillet::read(context.block_entity?)?.item?.bytes()?;
+    Some(NativeBlockLootResult::Replace(dropped))
+}
+
+pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
+    variant(context.state)?;
+    let mut placed = Stack::read(context.original)?;
+    if placed.id != ID {
+        return None;
+    }
+    placed.count = 1;
+    let snapshot = context.world.entity_snapshot(context.position)?;
+    let mut pot = Skillet::read(&snapshot.nbt)?;
+    pot.item = Some(placed);
+    context
+        .world
+        .compare_entity(context.position, &snapshot, &pot.bytes()?)
+        .then_some(())
+}
+
+fn fire_aspect(host: &Host, item: &Stack) -> u32 {
+    #[derive(Deserialize)]
+    struct Enchantments {
+        value: HashMap<String, u32>,
+    }
+    item.bytes()
+        .and_then(|item| host.stacks.component(&item, "minecraft:enchantments"))
+        .and_then(|bytes| fastnbt::from_bytes::<Enchantments>(&bytes).ok())
+        .and_then(|enchants| enchants.value.get("minecraft:fire_aspect").copied())
+        .unwrap_or_default()
+}
+
+fn cooking_time(campfire_ticks: u32, fire_aspect: u32) -> u32 {
+    let seconds = (if campfire_ticks > 0 {
+        campfire_ticks
+    } else {
+        600
+    }) / TICKS_PER_SECOND;
+    let reduction = (f64::from(0.2_f32) - f64::from(fire_aspect) * 0.05) as f32;
+    let reduced = ((seconds as f32 * reduction) as u32).saturating_mul(TICKS_PER_SECOND);
+    reduced
+        .max(MINIMUM_COOKING_TIME)
+        .min(campfire_ticks.max(MINIMUM_COOKING_TIME))
+}
+
+fn position(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.3,
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+fn update(world: World<'_>, pos: Pos, facing: usize, pan: Option<&Skillet>) {
+    let Some((dim, host)) = world.dimension_id().zip(HOST.get()) else {
+        return;
+    };
+    let ingredient = pan.and_then(Skillet::ingredient);
+    {
+        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        let positions = active.entry(dim).or_default();
+        if ingredient.is_some() {
+            positions.insert(pos);
+        } else {
+            positions.remove(&pos);
+        }
+    }
+    let mut displays = DISPLAY_IDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(old) = displays.remove(&(dim, pos)) {
+        host.displays.remove(world, old);
+    }
+    let Some(bytes) = ingredient.and_then(Stack::bytes) else {
+        return;
+    };
+    let (y, w) = (-(facing as f32) * std::f32::consts::FRAC_PI_4).sin_cos();
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    let [x, y_pos, z] = position(pos);
+    if let Some(id) = host.displays.spawn_item(
+        world,
+        &bytes,
+        &ItemDisplay {
+            position: [x, y_pos - 0.12, z],
+            rotation: [w * half, y * half, -y * half, w * half],
+            scale: 0.6,
+            context: 8,
+            interpolation: 0,
+        },
+    ) {
+        displays.insert((dim, pos), id);
+    }
+}
+
+pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    for event in events {
+        let current = variant(event.state);
+        let pos = event.position;
+        if matches!(
+            event.reason,
+            STATE_CHANGED | MOVED_STATE_CHANGED | LOADED | UNLOADED
+        ) && (current.is_some() || variant(event.previous).is_some())
+        {
+            if let Some((facing, _, _)) = current
+                && event.reason != UNLOADED
+            {
+                let pan = world.entity(pos).and_then(|nbt| Skillet::read(&nbt));
+                update(world, pos, facing, pan.as_ref());
+            } else {
+                update(world, pos, 0, None);
+            }
+        }
+        if event.reason == NEIGHBOR_CHANGED
+            && let Some((facing, _, wet)) = current
+            && let Some(host) = HOST.get()
+        {
+            if wet == 1 {
+                host.fluids
+                    .schedule_default_tick(world, pos, "minecraft:water");
+            }
+            if let Some(next) =
+                states().and_then(|states| states[facing][crate::pot::tray(world, pos)][wet])
+                && next != event.state
+            {
+                world.compare_state(pos, event.state, next);
+            }
+        }
+    }
+    let Some(dim) = world.dimension_id() else {
+        return;
+    };
+    let positions: Vec<_> = ACTIVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(dim)
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    for pos in positions {
+        cook(world, pos);
+    }
+}
+
+fn cook(world: World<'_>, pos: Pos) -> Option<()> {
+    let host = HOST.get()?;
+    let snapshot = world.entity_snapshot(pos)?;
+    let (facing, _, wet) = variant(snapshot.state)?;
+    let mut skillet = Skillet::read(&snapshot.nbt)?;
+    let previous = skillet.progress;
+    let hot = crate::pot::heated(world, pos);
+    let mut dropped = None;
+    if wet == 1 {
+        dropped = skillet
+            .inventory
+            .items
+            .pop()
+            .map(|item| (item.stack, [0.0, 0.125, 0.0]));
+    } else if hot {
+        skillet.progress = skillet.progress.saturating_add(1);
+        if skillet.progress >= skillet.total
+            && let Some(ingredient) = skillet.ingredient()
+            && let Some(recipe) = campfire_recipe(host.resources, host.tags, &ingredient.id)
+            && let Some(result) = Stack::result(&recipe.result)
+        {
+            let [dx, dz] = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]][facing];
+            dropped = Some((result, [dx * 0.08, 0.25, dz * 0.08]));
+            let stack = &mut skillet.inventory.items.first_mut()?.stack;
+            stack.count -= 1;
+            if stack.count == 0 {
+                skillet.inventory.items.clear();
+            }
+            skillet.progress = 0;
+        }
+    } else {
+        skillet.progress = skillet.progress.saturating_sub(2).min(skillet.total);
+    }
+    if (dropped.is_some() || skillet.progress != previous)
+        && !world.compare_entity(pos, &snapshot, &skillet.bytes()?)
+    {
+        return None;
+    }
+    if let Some((stack, speed)) = dropped {
+        host.stacks
+            .spawn(world, position(pos), speed, &stack.bytes()?);
+        if skillet.ingredient().is_none() {
+            update(world, pos, facing, None);
+        }
+    } else if hot && rand::rng().random_range(0..10) == 0 {
+        host.effects.play_sound(
+            world,
+            position(pos),
+            SIZZLE,
+            effects::SOUND_BLOCKS,
+            0.4,
+            1.0,
+        );
+    }
+    Some(())
+}
+
+pub(super) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    let (facing, _, wet) = variant(event.state)?;
+    Some(interact(event, facing, wet).unwrap_or(BlockUseResult::Pass))
+}
+
+fn commit_hand(
+    event: &UseBlock<'_>,
+    before: &[u8],
+    after: &[u8],
+    block: &EntitySnapshot,
+    pan: &Skillet,
+) -> Option<bool> {
+    let bytes = pan.bytes()?;
+    if event.creative {
+        return Some(event.world.compare_entity(event.position, block, &bytes));
+    }
+    if event.with_item {
+        return Some(event.compare_hand_block(before, after, block, &bytes));
+    }
+    let player = event.player?;
+    let slot = if event.main_hand {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    Some(HOST.get()?.transactions.compare(
+        event.world,
+        player,
+        &[SlotEdit {
+            slot,
+            expected: before,
+            replacement: after,
+        }],
+        Some(BlockEntityEdit {
+            position: event.position,
+            expected: block,
+            replacement: &bytes,
+        }),
+    ))
+}
+
+fn interact(event: &UseBlock<'_>, facing: usize, wet: usize) -> Option<BlockUseResult> {
+    let host = HOST.get()?;
+    let snapshot = event.world.entity_snapshot(event.position)?;
+    let mut pan = Skillet::read(&snapshot.nbt)?;
+    let bytes = event.stack.read().unwrap_or_default();
+    let Some(held) = Stack::read(&bytes) else {
+        if event.with_item {
+            return Some(BlockUseResult::TryEmptyHand);
+        }
+        if let Some(stored) = pan.inventory.items.pop() {
+            if !commit_hand(event, &[], &stored.stack.bytes()?, &snapshot, &pan)? {
+                return Some(BlockUseResult::Fail);
+            }
+            update(event.world, event.position, facing, None);
+        }
+        return Some(BlockUseResult::Success);
+    };
+    let recipe = campfire_recipe(host.resources, host.tags, &held.id);
+    if pan.ingredient().is_some() || recipe.is_none() {
+        event.action_bar("The skillet needs an empty pan and an ingredient it can cook.");
+        return None;
+    }
+    if wet == 1 {
+        event.action_bar("The skillet cannot cook underwater.");
+        return None;
+    }
+    let count = held.count.min(host.stacks.info(&bytes)?.max_count).min(64);
+    let leftover = if count == held.count {
+        Vec::new()
+    } else {
+        held.clone().with_count(held.count - count).bytes()?
+    };
+    pan.inventory.items.push(SavedItem {
+        slot: 0,
+        stack: held.with_count(count),
+    });
+    pan.total = cooking_time(
+        recipe?.cook_time,
+        pan.item.as_ref().map_or(0, |item| fire_aspect(host, item)),
+    );
+    pan.progress = 0;
+    if !commit_hand(event, &bytes, &leftover, &snapshot, &pan)? {
+        return Some(BlockUseResult::Fail);
+    }
+    update(event.world, event.position, facing, Some(&pan));
+    if crate::pot::heated(event.world, event.position) {
+        host.effects.play_sound(
+            event.world,
+            position(event.position),
+            ADD_SOUND,
+            effects::SOUND_BLOCKS,
+            0.8,
+            1.0,
+        );
+    }
+    host.effects.play_sound(
+        event.world,
+        position(event.position),
+        "minecraft:block.lantern.place",
+        effects::SOUND_BLOCKS,
+        0.7,
+        1.0,
+    );
+    Some(BlockUseResult::Success)
+}
+
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if variant(event.previous).is_none()
+        || variant(event.state).is_some()
+        || matches!(event.reason, MOVED_STATE_CHANGED | UNLOADED)
+    {
+        return;
+    }
+    if let Some((host, bytes)) = HOST.get().zip(
+        world
+            .block_entity(event.position)
+            .and_then(|nbt| Skillet::read(&nbt))
+            .and_then(|pan| pan.ingredient()?.bytes()),
+    ) {
+        host.stacks
+            .spawn(world, position(event.position), [0.0, 0.1, 0.0], &bytes);
+    }
+}
+
+pub(super) fn item_use(event: &mut ItemUse<'_>) -> Option<ItemUseResult> {
+    if event.item != ID {
+        return None;
+    }
+    let host = HOST.get()?;
+    let player = event.player?;
+    let player_pos = player.as_player()?.position();
+    let at = Pos {
+        x: player_pos.x.floor() as i32,
+        y: player_pos.y.floor() as i32,
+        z: player_pos.z.floor() as i32,
+    };
+    let original = event.stack.read()?;
+    let mut pan = Stack::read(&original)?;
+    let hand_slot = if event.main_hand {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    let other_slot = if event.main_hand {
+        40
+    } else {
+        player.player_selected_slot()?
+    };
+    match event.phase {
+        ItemUsePhase::Start => {
+            if !crate::pot::heat_near(event.world, at) {
+                return Some(ItemUseResult::Pass);
+            }
+            if let Some(Value::Int(ticks)) = pan.custom_field(COOKING_TIME) {
+                return Some(ItemUseResult::Start(u16::try_from(*ticks).ok()?));
+            }
+            let other = event.other_hand.read()?;
+            let held = Stack::read(&other)?;
+            let Some(recipe) = campfire_recipe(host.resources, host.tags, &held.id) else {
+                event.action_bar("Hold a cookable ingredient in your other hand.");
+                return Some(ItemUseResult::Handled);
+            };
+            let eyes = player_pos.y + player.eye_height()?;
+            if event
+                .world
+                .fluid_id(Pos {
+                    y: eyes.floor() as i32,
+                    ..at
+                })
+                .as_deref()
+                == Some("minecraft:water")
+            {
+                event.action_bar("The skillet cannot cook underwater.");
+                return Some(ItemUseResult::Handled);
+            }
+            let ticks = cooking_time(recipe.cook_time, fire_aspect(host, &pan));
+            let fields = pan.custom_fields_mut()?;
+            fields.insert(COOKING_TIME.into(), Value::Int(i32::try_from(ticks).ok()?));
+            fields.insert(
+                RAW.into(),
+                fastnbt::to_value(held.clone().with_count(1)).ok()?,
+            );
+            let pan = pan.bytes()?;
+            let leftover = if held.count == 1 {
+                Vec::new()
+            } else {
+                let count = held.count - 1;
+                held.with_count(count).bytes()?
+            };
+            let edits = [
+                SlotEdit {
+                    slot: hand_slot,
+                    expected: &original,
+                    replacement: &pan,
+                },
+                SlotEdit {
+                    slot: other_slot,
+                    expected: &other,
+                    replacement: &leftover,
+                },
+            ];
+            if host
+                .transactions
+                .compare_item_use(event.world, player, &edits)
+            {
+                return Some(ItemUseResult::Start(u16::try_from(ticks).ok()?));
+            }
+        }
+        ItemUsePhase::Finish | ItemUsePhase::Release => {
+            let raw = fastnbt::from_value::<Stack>(pan.custom_field(RAW)?).ok()?;
+            let credited = if event.phase == ItemUsePhase::Finish {
+                campfire_recipe(host.resources, host.tags, &raw.id)
+                    .and_then(|recipe| Stack::result(&recipe.result))
+                    .unwrap_or(raw)
+            } else {
+                raw
+            };
+            pan.clear_custom_fields(&[COOKING_TIME, RAW])?;
+            let updated = pan.bytes()?;
+            let stack = credited.bytes()?;
+            let limit = host.stacks.info(&stack)?.max_count;
+            let mut edits = vec![SlotEdit {
+                slot: hand_slot,
+                expected: &original,
+                replacement: &updated,
+            }];
+            let destination = crate::pot::serving_slot(player, hand_slot, &credited, limit);
+            if let Some((slot, previous, replacement)) = &destination {
+                edits.push(SlotEdit {
+                    slot: *slot,
+                    expected: previous,
+                    replacement,
+                });
+            }
+            if host
+                .transactions
+                .compare_item_use(event.world, player, &edits)
+                && destination.is_none()
+            {
+                host.stacks.spawn(
+                    event.world,
+                    [player_pos.x, player_pos.y + 0.5, player_pos.z],
+                    [0.0, 0.1, 0.0],
+                    &stack,
+                );
+            }
+        }
+    }
+    Some(ItemUseResult::Handled)
+}

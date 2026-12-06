@@ -1,0 +1,51 @@
+# Enchant a sword using the first offer and retain it after reconnecting.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:enchanting_table
+client join
+client wait_chunks
+cmd experience set TestClient 10 levels
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_sword
+cmd item replace entity TestClient hotbar.1 with minecraft:lapis_lazuli 3
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+live 60000
+client wait_ticks {"ticks":30}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client use {"ticks":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.EnchantmentScreen"}
+client slot_click {"slot":29,"button":0}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":30,"button":0}
+client slot_click {"slot":1,"button":0}
+client wait_ticks {"ticks":10}
+client screenshot {"name":"survival-enchanting-offers"}
+client screen_click {"dx":15,"dy":-55}
+client assert_result {"pointer":"/handled","equals":true}
+client wait_ticks {"ticks":5}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":29,"button":0}
+client close_screen
+client wait_ticks {"ticks":10}
+cmd data get entity TestClient Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:enchantments"
+expect entity data: \{.*: [1-9][0-9]*.*\}$
+cmd data get entity TestClient XpLevel
+expect entity data: 9$
+cmd clear TestClient minecraft:lapis_lazuli 0
+expect Found 2 matching item
+freeze
+client disconnect
+restart
+client reconnect
+cmd data get entity TestClient Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:enchantments"
+expect entity data: \{.*: [1-9][0-9]*.*\}$
+cmd data get entity TestClient XpLevel
+expect entity data: 9$
+stop

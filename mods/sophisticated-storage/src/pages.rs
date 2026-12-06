@@ -14,14 +14,15 @@ use moddedmc_api::{
 };
 
 use crate::{
-    MENU, STORAGE_ACCESS, View,
-    blocks::{Family, storage},
+    MENU, STORAGE_ACCESS,
+    double_chests::Container,
     inventory::{Compound, Inventory},
     open_view,
 };
 
 pub(crate) const MAX_MENU_SLOTS: usize = 54;
-pub(crate) const ID_STRIDE: u64 = 4;
+pub(crate) const PAIR_PAGE_OFFSET: u64 = 8;
+pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 
@@ -29,21 +30,27 @@ const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 pub(crate) struct Page {
     pub(crate) index: u8,
     capacity: usize,
+    upgrades: usize,
 }
 
 impl Page {
-    pub(crate) fn new(capacity: usize, index: u8) -> Option<Self> {
-        let page = Self { index, capacity };
+    pub(crate) fn new(capacity: usize, upgrades: usize, index: u8) -> Option<Self> {
+        let page = Self {
+            index,
+            capacity,
+            upgrades,
+        };
         (usize::from(index) < page.count()).then_some(page)
     }
 
-    pub(crate) fn containing(capacity: usize, slot: usize) -> Option<Self> {
+    pub(crate) fn containing(capacity: usize, upgrades: usize, slot: usize) -> Option<Self> {
         if slot >= capacity {
             return None;
         }
         Self::new(
             capacity,
-            if capacity > MAX_MENU_SLOTS {
+            upgrades,
+            if capacity + upgrades > MAX_MENU_SLOTS {
                 u8::try_from(slot / ITEMS_PER_PAGE).ok()?
             } else {
                 0
@@ -52,7 +59,7 @@ impl Page {
     }
 
     fn count(self) -> usize {
-        if self.capacity > MAX_MENU_SLOTS {
+        if self.capacity + self.upgrades > MAX_MENU_SLOTS {
             self.capacity.div_ceil(ITEMS_PER_PAGE)
         } else {
             1
@@ -60,7 +67,7 @@ impl Page {
     }
 
     pub(crate) fn range(self) -> Range<usize> {
-        if self.capacity > MAX_MENU_SLOTS {
+        if self.capacity + self.upgrades > MAX_MENU_SLOTS {
             let start = usize::from(self.index) * ITEMS_PER_PAGE;
             start..(start + ITEMS_PER_PAGE).min(self.capacity)
         } else {
@@ -73,7 +80,11 @@ impl Page {
     }
 
     pub(crate) fn menu_slots(self) -> usize {
-        self.capacity.min(MAX_MENU_SLOTS)
+        if self.count() > 1 {
+            MAX_MENU_SLOTS
+        } else {
+            (self.capacity + self.upgrades).div_ceil(9) * 9
+        }
     }
 
     pub(crate) fn title(self, name: &str) -> String {
@@ -102,8 +113,8 @@ impl Page {
 
     pub(crate) fn stacks(self, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = inventory.page_stacks(self.range())?;
+        stacks.resize_with(self.menu_slots(), || None);
         if self.count() > 1 {
-            stacks.resize_with(MAX_MENU_SLOTS, || None);
             let icon = Compound::from([
                 ("id".into(), Value::String("minecraft:arrow".into())),
                 ("count".into(), Value::Int(1)),
@@ -118,6 +129,14 @@ impl Page {
             stacks[NEXT_SLOT] = Some(fastnbt::to_bytes(&icon).ok()?);
         }
         Some(stacks)
+    }
+
+    pub(crate) fn limits(self, base_limit: u32) -> Vec<u32> {
+        let mut limits = vec![base_limit; self.menu_slots()];
+        if self.count() > 1 {
+            limits[NEXT_SLOT] = 0;
+        }
+        limits
     }
 
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
@@ -193,29 +212,20 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             {
                 return;
             }
-            let Some(snapshot) = world.entity_snapshot(position) else {
+            let Some(container) = Container::load(world, position) else {
                 return;
             };
-            let Some(storage) = storage(snapshot.state) else {
+            let Some(page) = container.page((current_id % PAIR_PAGE_OFFSET) as u8) else {
                 return;
             };
-            let current = View {
-                position,
-                incarnation: snapshot.incarnation,
-                page: (current_id % ID_STRIDE) as u8,
-                reject_shulkers: storage.family == Family::Shulker,
-            };
-            let Some(page) = Page::new(storage.slots, current.page) else {
-                return;
-            };
-            if current_id != current.menu_id() || page.count() == 1 {
+            if current_id != container.view(page).menu_id() || page.count() == 1 {
                 return;
             }
-            let next = View {
-                page: ((usize::from(current.page) + 1) % page.count()) as u8,
-                ..current
+            let next = Page {
+                index: ((usize::from(page.index) + 1) % page.count()) as u8,
+                ..page
             };
-            open_view(world, &player, next, storage, &snapshot);
+            open_view(world, &player, next, &container);
         });
         if pending.is_empty() {
             break;
@@ -229,13 +239,14 @@ mod tests {
 
     #[test]
     fn the_last_netherite_page_has_exactly_forty_two_items_and_a_control() {
-        let page = Page::containing(132, 131).expect("last slot is in bounds");
+        let page = Page::containing(132, 5, 131).expect("last slot is in bounds");
         assert_eq!(page.range(), 90..132);
         assert_eq!(page.item_count(), 42);
         assert!(page.access()[41].insert);
         assert!(!page.access()[42].insert);
         assert_eq!(page.controls(Pos::default())[0].slot, 53);
-        assert!(Page::new(132, 3).is_none());
+        assert_eq!(page.limits(128)[53], 0);
+        assert!(Page::new(132, 5, 3).is_none());
     }
 
     #[test]

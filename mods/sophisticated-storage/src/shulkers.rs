@@ -1,7 +1,11 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{CloneItemResult, Content, NativeBlockDrop, NativeBlockLootResult, World},
+    content::{
+        CloneItemResult, Content, ContentEvent, NativeBlockDrop, NativeBlockLootResult, World,
+        WorldExtension,
+    },
+    crafting::Finish,
     interaction::{Interaction, InteractionExtension, PlayerWillDestroy},
     items, loaded_volume,
 };
@@ -10,7 +14,154 @@ use crate::{
     API, View,
     blocks::{FACES, Family, STORAGE, Storage, storage},
     inventory::{Compound, Inventory},
+    names, packing, wood,
 };
+
+pub(crate) const COLORS: &[&str] = &[
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
+];
+pub(crate) const CONVERSION_SUFFIX: &str = "_shulker_box_to_sophisticated";
+const COLOR: &str = "color";
+
+pub(crate) fn conversion_color(recipe: &str) -> Option<&str> {
+    let color = recipe
+        .strip_prefix("sophisticatedstorage:")?
+        .strip_suffix(CONVERSION_SUFFIX)?;
+    COLORS.contains(&color).then_some(color)
+}
+
+pub(crate) fn convert_vanilla(recipe: &Finish<'_>, color: &str) -> Option<Vec<u8>> {
+    let source_id = format!("minecraft:{color}_shulker_box");
+    let source = recipe.grid.iter().find_map(|stack| {
+        let stack: Compound = fastnbt::from_bytes(stack).ok()?;
+        matches!(stack.get("id"), Some(Value::String(id)) if *id == source_id).then_some(stack)
+    })?;
+    let contents = match source.get("components") {
+        None => &[][..],
+        Some(Value::Compound(components)) => match components.get("minecraft:container") {
+            None => &[][..],
+            Some(Value::List(contents)) => contents.as_slice(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+
+    let result: Compound = fastnbt::from_bytes(recipe.result).ok()?;
+    let Value::String(id) = result.get("id")? else {
+        return None;
+    };
+    let storage = STORAGE.iter().find(|storage| storage.id == id)?;
+    if contents.len() > storage.slots {
+        return None;
+    }
+    let mut slots = vec![None; storage.slots];
+    for entry in contents {
+        let Value::Compound(entry) = entry else {
+            return None;
+        };
+        let (Value::Int(slot), Value::Compound(item)) = (entry.get("slot")?, entry.get("item")?)
+        else {
+            return None;
+        };
+        if slots
+            .get_mut(usize::try_from(*slot).ok()?)?
+            .replace(item)
+            .is_some()
+        {
+            return None;
+        }
+    }
+
+    let prototype = empty_color(storage, color)?;
+    let mut inventory = Inventory::read(&prototype, storage.slots)?;
+    let stacks = API.get()?.stacks;
+    for item in slots.into_iter().flatten() {
+        let item = fastnbt::to_bytes(item).ok()?;
+        if !accepts(storage, &item) {
+            return None;
+        }
+        inventory.insert(&item, stacks.info(&item)?.max_count)?;
+    }
+    let item = colored_item(recipe.result, color)?;
+    stacks.portable_block_entity(&item, &inventory.encode()?)
+}
+
+fn empty_color(storage: &Storage, color: &str) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String(storage.id.into())),
+        (COLOR.into(), Value::String(color.into())),
+    ]))
+    .ok()
+}
+
+fn saved_color(saved: &[u8]) -> Option<String> {
+    let mut saved: Compound = fastnbt::from_bytes(saved).ok()?;
+    let Value::String(color) = saved.remove(COLOR)? else {
+        return None;
+    };
+    COLORS.contains(&color.as_str()).then_some(color)
+}
+
+fn colored_item(item: &[u8], color: &str) -> Option<Vec<u8>> {
+    let mut item: Compound = fastnbt::from_bytes(item).ok()?;
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    components.insert(
+        "minecraft:item_model".into(),
+        Value::String(format!("sophisticatedstorage:{color}_shulker_box")),
+    );
+    fastnbt::to_bytes(&item).ok()
+}
+
+pub(crate) fn restore_color(world: World<'_>, event: &ContentEvent) {
+    let color_state = || {
+        let api = API.get()?;
+        let storage = storage(event.state)?;
+        if storage.family != Family::Shulker {
+            return None;
+        }
+        let description = api.content.describe_state(event.state)?;
+        let face = facing(&description)?;
+        let snapshot = world.entity_snapshot(event.position)?;
+        if snapshot.state != event.state {
+            return None;
+        }
+        let color = saved_color(&snapshot.nbt)?;
+        api.content
+            .state(&format!("{}[color={color},facing={face}]", storage.id))
+    };
+    if let Some(destination) = color_state()
+        && destination != event.state
+    {
+        world.compare_state(event.position, event.state, destination);
+    }
+}
+
+fn facing(description: &str) -> Option<&str> {
+    description
+        .strip_suffix(']')?
+        .rsplit_once("facing=")
+        .map(|(_, face)| face)
+}
 
 pub(crate) fn require(
     content: Content,
@@ -18,6 +169,7 @@ pub(crate) fn require(
 ) -> Result<(), InterfaceUnavailable> {
     content.require_native_block_loot()?;
     content.require_clone_item()?;
+    content.require_extension(WorldExtension::CompareState)?;
     interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
     items::require_block_defaults()?;
     loaded_volume::require()?;
@@ -70,11 +222,15 @@ pub(crate) fn accepts(storage: &Storage, stack: &[u8]) -> bool {
     storage.family != Family::Shulker || is_regular_stack(stack)
 }
 
-pub(crate) fn allows_menu(context: &[u8], _: u8, stack: &[u8]) -> bool {
+pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Some(view) = View::decode(context) else {
         return false;
     };
-    !view.reject_shulkers || is_regular_stack(stack)
+    if view.upgrade_range().contains(&usize::from(slot)) {
+        crate::stack_upgrades::accepts(stack)
+    } else {
+        !view.reject_shulkers || is_regular_stack(stack)
+    }
 }
 
 fn is_regular_stack(stack: &[u8]) -> bool {
@@ -85,7 +241,7 @@ fn is_regular_stack(stack: &[u8]) -> bool {
 
 pub(crate) fn can_open(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let description = API.get()?.content.describe_state(state)?;
-    let (_, face) = description.strip_suffix(']')?.rsplit_once("facing=")?;
+    let face = facing(&description)?;
     let direction = FACES.iter().position(|(name, _, _)| *name == face)?;
     let axis = [1, 1, 2, 2, 0, 0][direction];
     let origin = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
@@ -107,24 +263,40 @@ pub(crate) fn can_open(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
 }
 
 fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
-    let Some(storage) = storage(drop.state).filter(|storage| storage.family == Family::Shulker)
-    else {
+    let Some(saved) = drop.block_entity else {
         return NativeBlockLootResult::Keep;
     };
-    let Some(saved) = drop
-        .block_entity
-        .filter(|saved| has_contents(saved, storage))
-    else {
-        return NativeBlockLootResult::Keep;
+    let Some(storage) = storage(drop.state) else {
+        return crate::tanks::portable(drop.state, drop.stack, saved)
+            .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
     };
-    API.get()
-        .and_then(|api| api.stacks.portable_block_entity(drop.stack, saved))
-        .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+    let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
+    let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
+    let item = named.or(decorated);
+    let result = if has_portable_contents(storage, saved) {
+        attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
+    } else {
+        item
+    };
+    result.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
 }
 
 fn has_contents(saved: &[u8], storage: &Storage) -> bool {
     Inventory::read(saved, storage.slots)
         .is_some_and(|inventory| inventory.occupied().next().is_some())
+}
+
+pub(crate) fn has_portable_contents(storage: &Storage, saved: &[u8]) -> bool {
+    if storage.family == Family::Shulker {
+        saved_color(saved).is_some()
+            || has_contents(saved, storage)
+            || fastnbt::from_bytes(saved).ok().is_some_and(|data| {
+                crate::locking::preserves_settings(&data)
+                    || crate::stack_upgrades::has_installed(&data)
+            })
+    } else {
+        packing::is_packed_bytes(saved)
+    }
 }
 
 fn box_item(storage: &Storage) -> Option<Vec<u8>> {
@@ -135,41 +307,62 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
     .ok()
 }
 
-pub(crate) fn portable(storage: &Storage, saved: &[u8]) -> Option<Vec<u8>> {
-    API.get()?
-        .stacks
-        .portable_block_entity(&box_item(storage)?, saved)
+pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Vec<u8>> {
+    let item = box_item(storage)?;
+    let decorated = wood::decorate_drop(state, storage, &item);
+    let item = decorated.as_deref().unwrap_or(&item);
+    let named = names::decorate_item(item, saved);
+    attach(storage, named.as_deref().unwrap_or(item), saved)
+}
+
+fn attach(storage: &Storage, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
+    let stacks = API.get()?.stacks;
+    if storage.family == Family::Shulker {
+        let colored = saved_color(saved).and_then(|color| colored_item(item, &color));
+        stacks.portable_block_entity(colored.as_deref().unwrap_or(item), saved)
+    } else {
+        stacks.portable_block_entity(&packing::wrap_item(item)?, &packing::unpack(saved)?)
+    }
 }
 
 fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneItemResult {
-    let Some(storage) = storage(state).filter(|storage| storage.family == Family::Shulker) else {
+    let Some(storage) = storage(state) else {
         return CloneItemResult::Default;
     };
-    if !with_data {
-        return CloneItemResult::Default;
-    }
-    world
-        .block_entity(pos)
-        .and_then(|saved| portable(storage, &saved))
-        .map_or(CloneItemResult::Default, CloneItemResult::Stack)
+    let clone = || {
+        let saved = world.block_entity(pos)?;
+        if with_data && (storage.family == Family::Shulker || packing::is_packed_bytes(&saved)) {
+            return portable(storage, &saved, state);
+        }
+        let base = box_item(storage)?;
+        let decorated = wood::decorate_drop(state, storage, &base);
+        let named = names::decorate_item(decorated.as_deref().unwrap_or(&base), &saved);
+        let item = named.or(decorated);
+        if storage.family == Family::Shulker
+            && let Some(color) = saved_color(&saved)
+        {
+            return colored_item(item.as_deref().unwrap_or(&base), &color);
+        }
+        item
+    };
+    clone().map_or(CloneItemResult::Default, CloneItemResult::Stack)
 }
 
 fn creative_drop(event: &PlayerWillDestroy<'_>) {
     if !event.creative {
         return;
     }
-    let Some(storage) = storage(event.state).filter(|storage| storage.family == Family::Shulker)
-    else {
+    let Some(storage) = storage(event.state) else {
         return;
     };
     let Some(saved) = event
         .world
         .block_entity(event.position)
-        .filter(|saved| has_contents(saved, storage))
+        .filter(|saved| has_portable_contents(storage, saved) && has_contents(saved, storage))
     else {
         return;
     };
-    let Some(stack) = portable(storage, &saved) else {
+    let Some(stack) = portable(storage, &saved, event.state) else {
         // Oversized inventories spill through the ordinary replacement callback.
         return;
     };
@@ -184,6 +377,6 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
         .and_then(|api| api.stacks.spawn(event.world, center, [0.0; 3], &stack))
         .is_none()
     {
-        moddedmc_api::error("sophisticated-storage: failed to drop filled shulker box");
+        moddedmc_api::error("sophisticated-storage: failed to drop packed storage");
     }
 }

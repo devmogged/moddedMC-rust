@@ -85,6 +85,292 @@ impl DimensionTravel {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GuardedLocalTravel(&'static abi::DimensionTravelV2);
+
+pub fn require_guarded_local_travel() -> Result<GuardedLocalTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedLocalTravel)
+}
+
+impl GuardedLocalTravel {
+    /// Move a player within the current world and deduct exact spendable points.
+    /// The validation callback may be called after native plugins accept the teleport.
+    /// It must only read live state and must never call experience APIs. A false
+    /// result changes neither the player's position nor their points.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        expected_points: i32,
+        cost: i32,
+        validate: F,
+    ) -> bool {
+        let mut callback = Some(validate);
+        // SAFETY: player and callback are borrowed while the synchronous request runs.
+        unsafe {
+            (self.0.guarded_local)(
+                player.raw,
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                expected_points,
+                cost,
+                (&raw mut callback).cast(),
+                validate_travel::<F>,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct GuardedHandTravel(&'static abi::DimensionTravelV3);
+
+pub fn require_guarded_hand_travel() -> Result<GuardedHandTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface(abi::DIMENSION_TRAVEL, 1) }.map(GuardedHandTravel)
+}
+
+/// The current hand and its exact saved-NBT change. Empty replacement clears the hand.
+pub struct TravelHandEdit<'a> {
+    pub main_hand: bool,
+    pub expected: &'a [u8],
+    pub replacement: &'a [u8],
+}
+
+impl GuardedHandTravel {
+    /// Apply a local move, exact XP debit and held stack change in one live step.
+    /// Validation runs after native teleport admission and may only read live world data.
+    #[allow(clippy::too_many_arguments)]
+    pub fn teleport<F: FnOnce() -> bool>(
+        self,
+        player: &crate::Player<'_>,
+        position: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+        expected_points: i32,
+        cost: i32,
+        hand: TravelHandEdit<'_>,
+        validate: F,
+    ) -> bool {
+        let edit = abi::TravelHandEdit {
+            main_hand: hand.main_hand,
+            expected: abi::Str::new(hand.expected),
+            replacement: abi::Str::new(hand.replacement),
+        };
+        let mut callback = Some(validate);
+        // SAFETY: player, edit and callback are borrowed for the synchronous request.
+        unsafe {
+            (self.0.guarded_local_hand)(
+                player.raw,
+                abi::Vec3(position),
+                yaw,
+                pitch,
+                expected_points,
+                cost,
+                &edit,
+                (&raw mut callback).cast(),
+                validate_travel::<F>,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct GuardedDimensionTravel(DimensionOperation);
+
+#[derive(Clone, Copy)]
+enum DimensionOperation {
+    Guarded(abi::GuardedDimensionTravelFn),
+    Journaled(&'static abi::DimensionTravelV5),
+}
+
+pub fn require_guarded_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable> {
+    // SAFETY: request the entire appended table before using its new field.
+    unsafe { crate::require_interface::<abi::DimensionTravelV4>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::Guarded(table.guarded_dimension)))
+}
+
+/// Require recovery-safe guarded movement across dimensions.
+pub fn require_journaled_dimension_travel() -> Result<GuardedDimensionTravel, InterfaceUnavailable>
+{
+    // SAFETY: request the complete table containing the journaled operation.
+    unsafe { crate::require_interface::<abi::DimensionTravelV5>(abi::DIMENSION_TRAVEL, 1) }
+        .map(|table| GuardedDimensionTravel(DimensionOperation::Journaled(table)))
+}
+
+pub struct DimensionTravelRequest<'a> {
+    pub dimension: &'a str,
+    pub position: [f64; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub expected_points: i32,
+    pub cost: i32,
+    pub hand: Option<TravelHandEdit<'a>>,
+}
+
+#[derive(Default)]
+pub struct ArrivalParticipants<'a> {
+    pub cell: Option<crate::multi_entity_cas::Participant<'a>>,
+    pub archive: Option<crate::block_output::ArchiveEdit<'a>>,
+}
+
+impl GuardedDimensionTravel {
+    /// Submit a validated cross-dimension transfer. A successful submission returns ownership
+    /// of the callbacks asynchronously, with one completion for the durable-in-memory decision.
+    pub fn teleport<V, C>(
+        self,
+        player: &crate::Player<'_>,
+        request: DimensionTravelRequest<'_>,
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        self.teleport_with_participants(
+            player,
+            request,
+            ArrivalParticipants::default(),
+            validate,
+            complete,
+        )
+    }
+
+    /// Submit an arrival with optional exact content-cell and saved-data edits.
+    pub fn teleport_with_participants<V, C>(
+        self,
+        player: &crate::Player<'_>,
+        request: DimensionTravelRequest<'_>,
+        participants: ArrivalParticipants<'_>,
+        validate: V,
+        complete: C,
+    ) -> bool
+    where
+        V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        C: FnOnce(bool) + Send + 'static,
+    {
+        let ArrivalParticipants { cell, archive } = participants;
+        if (cell.is_some() || archive.is_some()) && matches!(self.0, DimensionOperation::Guarded(_))
+        {
+            return false;
+        }
+        let cell = cell.map(|cell| abi::ContentEntityEdit {
+            position: cell.position,
+            state: cell.expected.state,
+            incarnation: cell.expected.incarnation,
+            expected: abi::Str::new(&cell.expected.nbt),
+            replacement: abi::Str::new(cell.replacement),
+        });
+        let archive = archive.map(|archive| abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        });
+        let participants = abi::TravelArrivalParticipants {
+            cell: cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            archive: archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+        };
+        struct Pending<V, C> {
+            validate: Option<V>,
+            complete: C,
+        }
+        unsafe extern "C" fn validate_pending<V, C>(
+            ctx: *mut c_void,
+            player: abi::PlayerRef,
+            source: abi::WorldRef,
+            destination: abi::WorldRef,
+        ) -> bool
+        where
+            V: for<'a> FnOnce(crate::Player<'a>, World<'a>, World<'a>) -> bool + Send + 'static,
+        {
+            guard("dimension travel validation", false, || {
+                // SAFETY: the host invokes validation once before returning the live context.
+                let pending = unsafe { &mut *ctx.cast::<Pending<V, C>>() };
+                let (Some(validate), Some(source), Some(destination)) = (
+                    pending.validate.take(),
+                    World::borrowed(source),
+                    World::borrowed(destination),
+                ) else {
+                    return false;
+                };
+                crate::Player::new(player)
+                    .is_some_and(|player| validate(player, source, destination))
+            })
+        }
+        unsafe extern "C" fn finish_pending<V, C: FnOnce(bool)>(ctx: *mut c_void, result: bool) {
+            // SAFETY: the accepted request returns its owned context exactly once.
+            let pending = unsafe { Box::from_raw(ctx.cast::<Pending<V, C>>()) };
+            guard("dimension travel completion", (), || {
+                (pending.complete)(result)
+            });
+        }
+        let edit = request.hand.map(|hand| abi::TravelHandEdit {
+            main_hand: hand.main_hand,
+            expected: abi::Str::new(hand.expected),
+            replacement: abi::Str::new(hand.replacement),
+        });
+        let pending = Box::into_raw(Box::new(Pending {
+            validate: Some(validate),
+            complete,
+        }));
+        // SAFETY: the request borrows the descriptor only for submission.
+        let hand = edit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+        let accepted = unsafe {
+            match self.0 {
+                DimensionOperation::Guarded(teleport) => teleport(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    hand,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+                DimensionOperation::Journaled(table) => (table.journaled_dimension)(
+                    player.raw,
+                    crate::s(request.dimension),
+                    abi::Vec3(request.position),
+                    request.yaw,
+                    request.pitch,
+                    request.expected_points,
+                    request.cost,
+                    hand,
+                    &raw const participants,
+                    pending.cast(),
+                    validate_pending::<V, C>,
+                    finish_pending::<V, C>,
+                ),
+            }
+        };
+        if !accepted {
+            // SAFETY: a rejected request never retains or returns the context.
+            drop(unsafe { Box::from_raw(pending) });
+        }
+        accepted
+    }
+}
+
+unsafe extern "C" fn validate_travel<F: FnOnce() -> bool>(ctx: *mut c_void) -> bool {
+    guard("guarded local travel", false, || {
+        // SAFETY: the host invokes the borrowed callback synchronously.
+        unsafe { &mut *ctx.cast::<Option<F>>() }
+            .take()
+            .is_some_and(|f| f())
+    })
+}
+
 /// Entity functions added after the first ABI 1 release. Require the ones a mod uses in
 /// `Mod::start`, so an older server skips the mod instead of running it without them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +439,15 @@ pub enum EntitiesExtension {
     VillagerPoiRelease,
     BurningRaidBanner,
     Pickable,
+    VerticalCollision,
+    MotionTrace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MotionHit {
+    Miss,
+    Block { pos: Pos, face: u8 },
+    Entity(i32),
 }
 
 /// Most entity ids `Entities::entities_in` returns.
@@ -409,6 +704,7 @@ impl Entities {
         })
     }
 
+    /// Observe accepted damage to a registered mob kind or `minecraft:player`.
     pub fn on_damage_accepted(
         self,
         reg: &mut Registry<'_>,
@@ -736,6 +1032,14 @@ impl Entities {
             EntitiesExtension::Pickable => (
                 std::mem::offset_of!(abi::EntitiesV1, is_pickable),
                 "moddedmc:entities.is_pickable",
+            ),
+            EntitiesExtension::VerticalCollision => (
+                std::mem::offset_of!(abi::EntitiesV1, entity_vertical_collision),
+                "moddedmc:entities.entity_vertical_collision",
+            ),
+            EntitiesExtension::MotionTrace => (
+                std::mem::offset_of!(abi::EntitiesV1, trace_motion),
+                "moddedmc:entities.trace_motion",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1110,6 +1414,20 @@ impl Entity<'_> {
         }
     }
 
+    /// Whether native movement collided vertically.
+    pub fn vertical_collision(self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            entity_vertical_collision
+        ))?;
+        // SAFETY: the checked prefix contains the function and the entity is borrowed.
+        match unsafe { ((&raw const (*api).entity_vertical_collision).read())(self.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Whether the entity is inside a suffocating wall.
     pub fn in_wall(self) -> Option<bool> {
         let api = self
@@ -1119,6 +1437,42 @@ impl Entity<'_> {
         match unsafe { ((&raw const (*api).entity_in_wall).read())(self.raw) } {
             0 => Some(false),
             1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Trace current native motion without moving the entity or running impact effects.
+    pub fn trace_motion<F: Fn(Entity<'_>) -> bool>(self, filter: F) -> Option<MotionHit> {
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host calls synchronously within the filter's lifetime.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("motion trace filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, trace_motion))?;
+        let mut pos = Pos::default();
+        let mut face = 0;
+        let mut id = -1;
+        // SAFETY: size checked field; the entity, filter and output pointers are borrowed for this call.
+        match unsafe {
+            ((&raw const (*api).trace_motion).read())(
+                self.raw,
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut pos,
+                &raw mut face,
+                &raw mut id,
+            )
+        } {
+            0 => Some(MotionHit::Miss),
+            1 => Some(MotionHit::Block { pos, face }),
+            2 => Some(MotionHit::Entity(id)),
             _ => None,
         }
     }

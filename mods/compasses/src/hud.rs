@@ -66,11 +66,32 @@ pub fn tick(host: &Host, world: World<'_>, dimension: &str, time: u64) {
             else {
                 return;
             };
-            if let Some(text) = tracking_text(item, &state, &player, entity, dimension) {
-                player.action_bar(&text);
+            if let Some(lines) = tracking_text(item, &state, &player, entity, dimension) {
+                let fallback = format!(
+                    "{}: {} {}",
+                    lines.state,
+                    state.target,
+                    lines.details.replace('\n', " | ")
+                );
+                let message = serde_json::json!({
+                    "translate": "moddedmc.held_hud",
+                    "fallback": &fallback,
+                    "with": [item, &state.target, lines.state, &lines.details],
+                });
+                if !host
+                    .lifecycle
+                    .is_some_and(|api| api.send_component(player, &message.to_string(), true))
+                {
+                    player.action_bar(&fallback);
+                }
             }
         });
     }
+}
+
+struct Display {
+    state: &'static str,
+    details: String,
 }
 
 fn tracking_text(
@@ -79,32 +100,39 @@ fn tracking_text(
     player: &Player<'_>,
     entity: Entity<'_>,
     dimension: &str,
-) -> Option<String> {
-    match state.status {
-        Status::Idle => None,
+) -> Option<Display> {
+    let (heading, details) = match state.status {
+        Status::Idle => return None,
         Status::Searching => {
             let active = with_runtime(|rt| rt.active_progress((entity.id(), state.nonce)));
             if let Some(progress) = active.filter(|_| state.dimension == dimension) {
-                Some(progress_message(item, &state.target, progress))
+                let message = progress_message(item, &state.target, progress);
+                let details = message.split_once("; ").map_or("", |(_, details)| details);
+                ("Searching", details.replace("; ", "\n"))
             } else {
-                Some(format!("Search interrupted · {}", state.target))
+                ("Search interrupted", String::new())
             }
         }
-        Status::Failed => Some(format!("Not found · {}", state.target)),
+        Status::Failed => ("Not found", String::new()),
         Status::Found if state.dimension != dimension => {
-            Some(format!("{} · Return to {}", state.target, state.dimension))
+            ("Found", format!("Return to {}", state.dimension))
         }
         Status::Found => {
             let target = state.previous.last()?;
-            if options(item).is_some_and(|options| options.display_coordinates) {
+            let details = if options(item).is_some_and(|options| options.display_coordinates) {
                 let distance = horizontal_distance(player.position(), *target);
-                Some(format!(
-                    "Tracking {} · X {}, Z {} · {} blocks",
-                    state.target, target.x, target.z, distance
-                ))
+                format!(
+                    "X: {}, Z: {}\nDistance: {} blocks",
+                    target.x, target.z, distance
+                )
             } else {
-                Some(format!("Tracking {}", state.target))
-            }
+                String::new()
+            };
+            ("Found", details)
         }
-    }
+    };
+    Some(Display {
+        state: heading,
+        details,
+    })
 }

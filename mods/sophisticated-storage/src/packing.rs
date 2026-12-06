@@ -1,0 +1,330 @@
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{EntitySnapshot, World},
+    crafting::{self, Finish, Finished},
+    interaction::{
+        BlockAttackStart, BlockUseResult, Interaction, InteractionExtension, PlayerBlockAction,
+        PlayerBlockPermission, UseBlock,
+    },
+    items::{self, Item},
+};
+
+use crate::{
+    API,
+    blocks::{Family, STORAGE, Storage, storage},
+    double_chests::Container,
+    inventory::{Compound, Inventory},
+};
+
+const TAPE: &[(&str, &str, i32)] = &[
+    ("sophisticatedstorage:packing_tape", "Packing Tape", 8),
+    (
+        "sophisticatedstorage:super_packing_tape",
+        "Super Packing Tape",
+        32,
+    ),
+];
+const PACKED: &str = "packed";
+const MAX_LOOSE_DROPS: u64 = 200;
+const AVERAGE_DROP_SIZE: u32 = 20;
+const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
+const CARRIER: &str = "minecraft:paper";
+pub(crate) const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
+
+pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailable> {
+    interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
+    interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
+    items::require_defaults()?;
+    crafting::require()?.require_packaged_finishers()
+}
+
+pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for &(id, display_name, durability) in TAPE {
+        let mut components = Compound::from([
+            ("minecraft:max_stack_size".into(), Value::Int(1)),
+            ("minecraft:max_damage".into(), Value::Int(durability)),
+            ("minecraft:damage".into(), Value::Int(0)),
+        ]);
+        if durability == 32 {
+            components.insert(
+                "minecraft:enchantment_glint_override".into(),
+                Value::Byte(1),
+            );
+        }
+        let defaults_nbt = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String(CARRIER.into())),
+            ("components".into(), Value::Compound(components)),
+        ]))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+        defaults.add_item(
+            reg,
+            &Item {
+                id,
+                display_name,
+                carrier: CARRIER,
+                model: "minecraft:item/lead",
+            },
+            &defaults_nbt,
+        )?;
+    }
+    let chest_conversions = STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Shulker)
+        .map(|storage| format!("{}_from_chest", storage.id))
+        .collect::<Vec<_>>();
+    let vanilla_conversions = crate::shulkers::COLORS
+        .iter()
+        .map(|color| {
+            format!(
+                "sophisticatedstorage:{color}{}",
+                crate::shulkers::CONVERSION_SUFFIX
+            )
+        })
+        .collect::<Vec<_>>();
+    let wood_recipes = crate::wood::recipes().collect::<Vec<_>>();
+    let flat_recipes = STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Barrel)
+        .filter_map(|storage| storage.id.strip_prefix("sophisticatedstorage:"))
+        .map(|name| format!("{}{name}", crate::wood::FLAT_RECIPE_PREFIX))
+        .collect::<Vec<_>>();
+    let recipes = STORAGE
+        .iter()
+        .map(|storage| storage.id)
+        .filter(|id| {
+            !matches!(
+                *id,
+                "sophisticatedstorage:chest"
+                    | "sophisticatedstorage:barrel"
+                    | "sophisticatedstorage:shulker_box"
+            ) && !id.starts_with("sophisticatedstorage:limited_barrel_")
+        })
+        .chain(chest_conversions.iter().map(String::as_str))
+        .chain(vanilla_conversions.iter().map(String::as_str))
+        .chain(wood_recipes.iter().map(String::as_str))
+        .chain(flat_recipes.iter().map(String::as_str))
+        .chain([
+            "sophisticatedstorage:iron_barrel_from_copper_barrel",
+            "sophisticatedstorage:iron_chest_from_copper_chest",
+            "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
+            "sophisticatedstorage:iron_tank_from_copper_tank",
+        ])
+        .collect::<Vec<_>>();
+    let limited_iron_conversions = [1, 2, 3, 4].map(|size| {
+        format!("sophisticatedstorage:limited_iron_barrel_{size}_from_limited_copper_barrel_{size}")
+    });
+    let mut recipes = recipes
+        .into_iter()
+        .chain(limited_iron_conversions.iter().map(String::as_str))
+        .collect::<Vec<_>>();
+    for id in crate::tanks::ids().filter(|id| !id.ends_with(":tank")) {
+        recipes.push(id);
+    }
+    crafting::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .finish_packaged_recipes(reg, &recipes, finish_conversion)
+}
+
+fn is_packed(entity: &Compound) -> bool {
+    matches!(entity.get(PACKED), Some(Value::Byte(value)) if *value != 0)
+}
+
+pub(crate) fn allow_break(event: &PlayerBlockPermission<'_>) -> bool {
+    event.action != PlayerBlockAction::Destroy
+        || event.sneaking
+        || excessive_drops(event.world, event.position, event.state).is_none()
+}
+
+pub(crate) fn warn_on_attack(event: &BlockAttackStart<'_>) {
+    if !event.sneaking
+        && let Some((name, count)) = excessive_drops(event.world, event.position, event.state)
+        && let Some(player) = event.player.as_player()
+    {
+        player.send_message(&format!(
+            "Breaking {name} would drop about {count} item stacks. Use Packing Tape or sneak while mining."
+        ));
+    }
+}
+
+fn excessive_drops(world: World<'_>, pos: Pos, state: u32) -> Option<(&'static str, u64)> {
+    let api = API.get()?;
+    let storage = storage(state)?;
+    if storage.family == Family::Shulker {
+        return None;
+    }
+    let container = Container::load(world, pos)?;
+    if container.state_at(pos) != Some(state) {
+        return None;
+    }
+    let inventory = container.inventory()?;
+    // The release counts both halves from the main chest and only the second half from its partner.
+    let first = if container.position == pos {
+        0
+    } else {
+        storage.slots
+    };
+    let estimated = (first..container.slots())
+        .filter_map(|slot| inventory.preview(slot))
+        .filter_map(|(count, stack)| {
+            let limit = api.stacks.info(&stack)?.max_count.min(AVERAGE_DROP_SIZE);
+            (limit != 0).then(|| u64::from(count.div_ceil(limit)))
+        })
+        .sum::<u64>();
+    (estimated > MAX_LOOSE_DROPS).then_some((storage.name, estimated))
+}
+
+pub(crate) fn is_packed_bytes(bytes: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(bytes)
+        .ok()
+        .is_some_and(|entity| is_packed(&entity))
+}
+
+pub(crate) fn unpack(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut entity: Compound = fastnbt::from_bytes(bytes).ok()?;
+    entity.remove(PACKED);
+    fastnbt::to_bytes(&entity).ok()
+}
+
+pub(crate) fn wrap_item(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut item: Compound = fastnbt::from_bytes(bytes).ok()?;
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    components.insert(
+        "minecraft:item_model".into(),
+        Value::String(PACKED_MODEL.into()),
+    );
+    fastnbt::to_bytes(&item).ok()
+}
+
+pub(crate) fn pack(
+    event: &UseBlock<'_>,
+    storage: &Storage,
+    snapshot: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if !event.with_item || storage.family == Family::Shulker {
+        return None;
+    }
+    let hand = event.stack.read()?;
+    let stack: Compound = fastnbt::from_bytes(&hand).ok()?;
+    let Value::String(item) = stack.get("id")? else {
+        return None;
+    };
+    let &(_, _, durability) = TAPE.iter().find(|(id, _, _)| item == id)?;
+    let success = || {
+        let mut entity: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+        if is_packed(&entity) || snapshot.state != event.state {
+            return None;
+        }
+        Inventory::read(&snapshot.nbt, storage.slots)?;
+        if crate::shulkers::portable(storage, &snapshot.nbt, snapshot.state).is_none() {
+            event.action_bar("This storage contains too much item data to pack.");
+            return None;
+        }
+        entity.insert(PACKED.into(), Value::Byte(1));
+        let saved = fastnbt::to_bytes(&entity).ok()?;
+        if event.creative {
+            return Some(event.world.compare_entity(event.position, snapshot, &saved));
+        }
+        let next = wear_tape(stack, durability)?;
+        Some(event.compare_hand_block(&hand, &next, snapshot, &saved))
+    };
+    Some(if success() == Some(true) {
+        crate::tape_visual::refresh(event.world, event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
+    let Value::Compound(components) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let limit = match components.get("minecraft:max_damage") {
+        Some(Value::Int(limit)) => *limit,
+        _ => durability,
+    };
+    let damage = match components.get("minecraft:damage") {
+        Some(Value::Int(damage)) => damage.saturating_add(1),
+        _ => 1,
+    };
+    if damage >= limit {
+        return Some(Vec::new());
+    }
+    components.insert("minecraft:damage".into(), Value::Int(damage));
+    fastnbt::to_bytes(&stack).ok()
+}
+
+fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
+    if recipe.recipe.starts_with(crate::wood::FLAT_RECIPE_PREFIX) {
+        return crate::wood::toggle_flat_top(recipe);
+    }
+    if let Some(color) = crate::shulkers::conversion_color(recipe.recipe) {
+        return Some(Finished {
+            result: crate::shulkers::convert_vanilla(recipe, color)?,
+            remainders: Vec::new(),
+        });
+    }
+    if let Some(wood) = crate::wood::recipe_wood(recipe) {
+        return crate::wood::finish(recipe, wood);
+    }
+    let mut result: Compound = fastnbt::from_bytes(recipe.result).ok()?;
+    let Value::String(id) = result.get("id")? else {
+        return None;
+    };
+    let tank = crate::tanks::is_id(id);
+    let destination = STORAGE.iter().find(|storage| storage.id == id);
+    if !tank && destination.is_none() {
+        return None;
+    }
+    let shulker = destination.is_some_and(|storage| storage.family == Family::Shulker);
+    let mut source = recipe.grid.iter().find_map(|stack| {
+        let stack: Compound = fastnbt::from_bytes(stack).ok()?;
+        let Value::String(id) = stack.get("id")? else {
+            return None;
+        };
+        let accepts = if tank {
+            crate::tanks::is_id(id)
+        } else {
+            STORAGE.iter().any(|storage| storage.id == id)
+        };
+        accepts.then_some(stack)
+    })?;
+    if let Some(Value::Compound(mut components)) = source.remove("components") {
+        if let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data")
+            && let Some(Value::Compound(entity)) = data.get_mut(PORTABLE_PAYLOAD)
+        {
+            if entity.get("id") != source.get("id") {
+                return None;
+            }
+            entity.insert("id".into(), Value::String(id.clone()));
+            if shulker
+                && components.get("minecraft:item_model")
+                    == Some(&Value::String(PACKED_MODEL.into()))
+            {
+                components.remove("minecraft:item_model");
+            }
+        }
+        if shulker {
+            crate::wood::remove_from_item(&mut components);
+        }
+        result.insert("components".into(), Value::Compound(components));
+    }
+    let result = fastnbt::to_bytes(&result).ok()?;
+    (result.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(Finished {
+        result,
+        remainders: Vec::new(),
+    })
+}

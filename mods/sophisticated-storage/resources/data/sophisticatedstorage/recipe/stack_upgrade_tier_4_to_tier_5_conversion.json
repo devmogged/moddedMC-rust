@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "NNN",
+    "NPN",
+    "BNB"
+  ],
+  "key": {
+    "N": "minecraft:netherite_ingot",
+    "B": "minecraft:netherite_block",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_4_to_tier_5_conversion",
+    "count": 1
+  }
+}

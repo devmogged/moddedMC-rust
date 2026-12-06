@@ -6,6 +6,7 @@ const BASIC: &str = "sophisticatedbackpacks:mob_catcher_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_mob_catcher_upgrade";
 const VILLAGER: &str = "minecraft:villager";
 static STORAGE: OnceLock<mobs::MobStorage> = OnceLock::new();
+static CLONE: OnceLock<mobs::MobClone> = OnceLock::new();
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
 #[derive(Deserialize)]
@@ -56,6 +57,7 @@ impl Catcher {
 }
 pub(super) fn configure() -> Result<(), InterfaceUnavailable> {
     let _ = STORAGE.set(mobs::require_storage()?);
+    let _ = CLONE.set(mobs::require_clone()?);
     CONFIG.get_or_init(|| {
         std::fs::read(moddedmc_api::data_dir().join("mob_catcher.json"))
             .ok()
@@ -77,6 +79,39 @@ pub(super) struct Captured {
     cost: usize,
     #[serde(default)]
     hostile: bool,
+}
+
+pub(super) fn captured_identities(store: &Store) -> std::collections::BTreeSet<[u8; 16]> {
+    store
+        .bags
+        .values()
+        .flat_map(|bag| bag.captured_mobs.iter().map(|mob| mob.uuid))
+        .collect()
+}
+
+pub(super) fn clone_captured(
+    bag: &mut Bag,
+    used: &mut std::collections::BTreeSet<[u8; 16]>,
+) -> Option<()> {
+    clone_captured_with(bag, used, |mob| {
+        CLONE.get()?.snapshot(&mob.kind, &mob.nbt, mob.uuid)
+    })
+}
+
+fn clone_captured_with(
+    bag: &mut Bag,
+    used: &mut std::collections::BTreeSet<[u8; 16]>,
+    mut copy: impl FnMut(&Captured) -> Option<([u8; 16], Vec<u8>)>,
+) -> Option<()> {
+    for mob in &mut bag.captured_mobs {
+        let (uuid, nbt) = copy(mob)?;
+        if !used.insert(uuid) {
+            return None;
+        }
+        mob.uuid = uuid;
+        mob.nbt = nbt;
+    }
+    Some(())
 }
 
 fn columns(size: usize) -> usize {
@@ -872,6 +907,34 @@ mod tests {
         assert!(!without_ground(&[]));
         let pos = ahead([10.5, 64.0, -3.5], 90.0, 2.0);
         assert_eq!((pos.x, pos.y, pos.z), (8, 64, -4));
+    }
+
+    #[test]
+    fn creative_copy_reidentifies_snapshots_and_rejects_duplicate_uuid() {
+        let mut bag = Bag::new(2);
+        bag.upgrades[0] = marker(BASIC);
+        bag.captured_mobs.push(Captured {
+            kind: VILLAGER.into(),
+            uuid: [1; 16],
+            nbt: vec![10, 0, 0, 0],
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            cost: 1,
+            hostile: false,
+        });
+        let original = bag.captured_mobs.clone();
+        let mut copy = bag.clone();
+        let mut used = std::collections::BTreeSet::from([[1; 16]]);
+        assert!(clone_captured_with(&mut copy, &mut used, |_| Some(([1; 16], vec![1]))).is_none());
+        assert_eq!(copy.captured_mobs, original);
+        clone_captured_with(&mut copy, &mut used, |_| Some(([2; 16], vec![2]))).unwrap();
+        assert_eq!(bag.captured_mobs, original);
+        assert_eq!(copy.captured_mobs[0].uuid, [2; 16]);
+        assert_eq!(copy.captured_mobs[0].nbt, vec![2]);
+        assert_eq!(copy.captured_mobs[0].cost, original[0].cost);
+        assert!(valid(&copy));
     }
 
     #[test]

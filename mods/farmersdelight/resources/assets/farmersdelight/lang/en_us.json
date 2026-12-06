@@ -8,5 +8,6 @@
   "subtitles.farmersdelight.block.cutting_board.knife_cut": "Knife cuts",
   "block.farmersdelight.cutting_board.invalid_item": "This doesn't seem cuttable...",
   "block.farmersdelight.cutting_board.invalid_tool": "Maybe with a different tool...",
-  "block.farmersdelight.cutting_board.remaining_items": "%s remaining..."
+  "block.farmersdelight.cutting_board.remaining_items": "%s remaining...",
+  "effect.farmersdelight.comfort": "Comfort"
 }

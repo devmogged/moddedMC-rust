@@ -209,7 +209,8 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             None,
         )?;
     }
-    content.on_random_tick(registry, &NAMES, random_tick)?;
+    let ticking: Vec<_> = NAMES.into_iter().chain(crate::soil::TICKING).collect();
+    content.on_random_tick(registry, &ticking, random_tick)?;
     content.on_tick(registry, check_support)?;
     let interaction = INTERACTION
         .get()
@@ -219,13 +220,13 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     interaction.on_vanilla_use_on_block(registry, bonemeal)
 }
 
-fn at(world: World<'_>, position: Pos) -> Option<u32> {
+pub(super) fn at(world: World<'_>, position: Pos) -> Option<u32> {
     let mut out = [moddedmc_api::abi::UNLOADED_STATE];
     (world.read(&[position], &mut out) && out[0] != moddedmc_api::abi::UNLOADED_STATE)
         .then_some(out[0])
 }
 
-fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
+pub(super) fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
     Pos {
         x: pos.x + x,
         y: pos.y + y,
@@ -233,7 +234,7 @@ fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
     }
 }
 
-fn update(position: Pos, state: u32) -> BlockUpdate {
+pub(super) fn update(position: Pos, state: u32) -> BlockUpdate {
     BlockUpdate {
         position,
         state,
@@ -242,7 +243,7 @@ fn update(position: Pos, state: u32) -> BlockUpdate {
 }
 
 fn farmland(ids: &States, state: u32) -> bool {
-    ids.farmland.contains(&Some(state))
+    ids.farmland.contains(&Some(state)) || crate::soil::moisture(state).is_some()
 }
 
 fn supports(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> bool {
@@ -271,13 +272,16 @@ fn supports(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> bool {
             .is_some_and(|(name, tags)| {
                 tags.contains(
                     "block",
-                    "minecraft:dirt",
+                    "farmersdelight:dirt",
                     name.split('[').next().unwrap_or(&name),
                 )
             })
 }
 
 fn plant(args: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = crate::skillet::use_on_block(args) {
+        return result;
+    }
     let kind = match args.item {
         "farmersdelight:onion" => ONION,
         "farmersdelight:cabbage_seeds" => CABBAGE,
@@ -340,6 +344,7 @@ fn growth_denominator(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> 
             .farmland
             .iter()
             .position(|candidate| *candidate == Some(state))
+            .or_else(|| crate::soil::moisture(state))
         {
             let weight = if moisture == 0 { 1.0 } else { 3.0 };
             speed += if i == 4 { weight } else { weight * 0.25 };
@@ -357,6 +362,9 @@ fn growth_denominator(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> 
 }
 
 fn random_tick(world: World<'_>, pos: Pos, state: u32) {
+    if crate::soil::random(world, pos, state).is_some() {
+        return;
+    }
     let Some(ids) = states() else { return };
     let Some(&crop) = ids.crops.get(&state) else {
         return;
@@ -441,39 +449,43 @@ fn grow(world: World<'_>, pos: Pos, crop: Crop, amount: u8, ids: &States) -> boo
         )]) == 1
 }
 
-fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
-    // Pumpkin exposes vanilla item keys without the default namespace.
-    if !matches!(args.item, "bone_meal" | "minecraft:bone_meal") {
-        return UseResult::Pass;
-    }
-    let Some(ids) = states() else {
-        return UseResult::Pass;
-    };
-    let Some(&crop) = at(args.world, args.position).and_then(|state| ids.crops.get(&state)) else {
-        return UseResult::Pass;
+pub(super) fn boost(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some(ids) = states() else { return false };
+    let Some(&crop) = ids.crops.get(&state) else {
+        return false;
     };
     if matches!(crop.kind, TOMATO | HANGING) {
-        if !ropes::feed(args.world, args.position, crop, ids) {
-            return UseResult::Pass;
-        }
-        if !args.creative {
-            args.stack.shrink(1);
-        }
-        return UseResult::Success;
+        return ropes::feed(world, pos, crop, ids);
     }
     if crop.kind == RICE
-        && at(args.world, offset(args.position, 0, 1, 0))
+        && at(world, offset(pos, 0, 1, 0))
             .and_then(|state| ids.crops.get(&state))
             .is_some_and(|top| top.kind == PANICLES && top.age == MAX_AGE[PANICLES])
     {
-        return UseResult::Pass;
+        return false;
     }
     let amount = match crop.kind {
         RICE | BUDDING => rand::rng().random_range(1..=4),
         PANICLES => rand::rng().random_range(2..=5) / 3,
         _ => rand::rng().random_range(2..=5),
     };
-    if !grow(args.world, args.position, crop, amount, ids) && crop.kind != RICE {
+    grow(world, pos, crop, amount, ids) || crop.kind == RICE
+}
+
+fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = crate::soil::till(args) {
+        return result;
+    }
+    // Pumpkin exposes vanilla item keys without the default namespace.
+    if !matches!(args.item, "bone_meal" | "minecraft:bone_meal") {
+        return UseResult::Pass;
+    }
+    let accepted = at(args.world, args.position).is_some_and(|state| {
+        crate::soil::bonemeal(args.world, args.position, state)
+            .or_else(|| crate::wild::bonemeal(args.world, args.position, state))
+            .unwrap_or_else(|| boost(args.world, args.position, state))
+    });
+    if !accepted {
         return UseResult::Pass;
     }
     if !args.creative {
@@ -483,6 +495,21 @@ fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = crate::cabinet::use_block(args) {
+        return result;
+    }
+    if let Some(result) = crate::soil::use_colony(args) {
+        return result;
+    }
+    if let Some(result) = crate::pot::use_block(args) {
+        return result;
+    }
+    if let Some(result) = crate::stove::use_block(args) {
+        return result;
+    }
+    if let Some(result) = crate::skillet::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::board::use_block(args) {
         return result;
     }
@@ -538,8 +565,15 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     BlockUseResult::Success
 }
 
-fn check_support(world: World<'_>, _: u64, events: &[ContentEvent]) {
+fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    crate::cabinet::tick(world, tick, events);
+    crate::soil::tick(world, events);
+    crate::tatami::tick(world, events);
+    crate::wild::tick(world, events);
     crate::board::tick(world, events);
+    crate::pot::tick(world, events);
+    crate::skillet::tick(world, events);
+    crate::stove::tick(world, events);
     let Some(ids) = states() else { return };
     for event in events {
         if event.reason == moddedmc_api::abi::STATE_CHANGED {

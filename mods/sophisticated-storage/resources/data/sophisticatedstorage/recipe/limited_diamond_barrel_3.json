@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DDD",
+    "DSD",
+    "DDD"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "S": "sophisticatedstorage:limited_gold_barrel_3"
+  },
+  "result": {
+    "id": "sophisticatedstorage:limited_diamond_barrel_3",
+    "count": 1
+  }
+}

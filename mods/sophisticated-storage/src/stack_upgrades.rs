@@ -1,0 +1,423 @@
+use fastnbt::Value;
+use moddedmc_api::{
+    RegistrationError, Registry,
+    content::{EntitySnapshot, World},
+    interaction::{BlockUseResult, UseBlock},
+    items::{self, Item},
+};
+
+use crate::{
+    API, View,
+    blocks::Storage,
+    inventory::{Compound, Inventory, decode_stack, normalize, stack_limit},
+    limited::Direction,
+};
+
+const INSTALLED: &str = "UpgradeItems";
+const STACK_UPGRADE_LIMIT: usize = 2;
+const OMEGA_ITEM: &str = "sophisticatedstorage:stack_upgrade_omega_tier";
+
+fn upgrade_limit(storage: &Storage) -> usize {
+    if storage.is_limited() {
+        storage.upgrade_slots
+    } else {
+        storage.menu_upgrades().min(STACK_UPGRADE_LIMIT)
+    }
+}
+const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
+type Upgrade = (&'static str, &'static str, &'static str, f64);
+const STACK_TIERS: &[Upgrade] = &[
+    (
+        "tier_1",
+        "Stack Upgrade Tier 1",
+        "minecraft:item/stick",
+        2.0,
+    ),
+    (
+        "tier_1_plus",
+        "Stack Upgrade Tier 1+",
+        "minecraft:item/copper_ingot",
+        3.0,
+    ),
+    (
+        "tier_2",
+        "Stack Upgrade Tier 2",
+        "minecraft:item/iron_ingot",
+        4.0,
+    ),
+    (
+        "tier_3",
+        "Stack Upgrade Tier 3",
+        "minecraft:item/gold_ingot",
+        8.0,
+    ),
+    (
+        "tier_4",
+        "Stack Upgrade Tier 4",
+        "minecraft:item/diamond",
+        16.0,
+    ),
+    (
+        "tier_5",
+        "Stack Upgrade Tier 5",
+        "minecraft:item/netherite_ingot",
+        32.0,
+    ),
+];
+const DOWNGRADES: &[Upgrade] = &[
+    (
+        "stack_downgrade_tier_1",
+        "Stack Downgrade Tier 1",
+        "minecraft:item/flint",
+        0.125,
+    ),
+    (
+        "stack_downgrade_tier_2",
+        "Stack Downgrade Tier 2",
+        "minecraft:item/flint",
+        0.0625,
+    ),
+    (
+        "stack_downgrade_tier_3",
+        "Stack Downgrade Tier 3",
+        "minecraft:item/flint",
+        0.03125,
+    ),
+];
+
+pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let base = fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        (
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(16),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    defaults.add_item(
+        reg,
+        &Item {
+            id: "sophisticatedstorage:upgrade_base",
+            display_name: "Upgrade Base",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/paper",
+        },
+        &base,
+    )?;
+    items.add_item(
+        reg,
+        &Item {
+            id: OMEGA_ITEM,
+            display_name: "Stack Upgrade Omega Tier",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/nether_star",
+        },
+    )?;
+    for &(id, display_name, model, _) in DOWNGRADES {
+        items.add_item(
+            reg,
+            &Item {
+                id: &format!("sophisticatedstorage:{id}"),
+                display_name,
+                carrier: "minecraft:paper",
+                model,
+            },
+        )?;
+    }
+    for (index, &(tier, display_name, model, _)) in STACK_TIERS.iter().enumerate() {
+        items.add_item(
+            reg,
+            &Item {
+                id: &format!("{STACK_PREFIX}{tier}"),
+                display_name,
+                carrier: "minecraft:paper",
+                model,
+            },
+        )?;
+        for &(target, target_name, target_model, _) in &STACK_TIERS[index + 1..] {
+            items.add_item(
+                reg,
+                &Item {
+                    id: &format!("{STACK_PREFIX}{tier}_to_{target}_conversion"),
+                    display_name: &format!(
+                        "{display_name} to {} Conversion",
+                        target_name.trim_start_matches("Stack Upgrade ")
+                    ),
+                    carrier: "minecraft:paper",
+                    model: target_model,
+                },
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn item_id(stack: &Compound) -> Option<&str> {
+    match stack.get("id")? {
+        Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+
+fn factor(stack: &Compound) -> Option<f64> {
+    let id = item_id(stack)?;
+    if id == OMEGA_ITEM {
+        return Some(f64::from(i32::MAX));
+    }
+    let (tiers, path) = id.strip_prefix(STACK_PREFIX).map_or_else(
+        || Some((DOWNGRADES, id.strip_prefix("sophisticatedstorage:")?)),
+        |path| Some((STACK_TIERS, path)),
+    )?;
+    tiers
+        .iter()
+        .find_map(|&(name, _, _, factor)| (path == name).then_some(factor))
+}
+
+pub(crate) fn convert(context: &[u8], slot: u8, old: &[u8], token: &[u8]) -> Option<Vec<u8>> {
+    if !View::decode(context)?
+        .upgrade_range()
+        .contains(&usize::from(slot))
+    {
+        return None;
+    }
+    let old = decode_stack(old)?;
+    let token = decode_stack(token)?;
+    let (source, target) = item_id(&token)?
+        .strip_prefix(STACK_PREFIX)?
+        .strip_suffix("_conversion")?
+        .split_once("_to_")?;
+    if item_id(&old)?.strip_prefix(STACK_PREFIX)? != source {
+        return None;
+    }
+    let index = STACK_TIERS.iter().position(|&(id, ..)| id == source)?;
+    if !STACK_TIERS[index + 1..]
+        .iter()
+        .any(|&(id, ..)| id == target)
+    {
+        return None;
+    }
+    fastnbt::to_bytes(&Compound::from([
+        (
+            "id".into(),
+            Value::String(format!("{STACK_PREFIX}{target}")),
+        ),
+        ("count".into(), Value::Int(1)),
+    ]))
+    .ok()
+}
+
+fn installed(data: &Compound) -> &[Value] {
+    match data.get(INSTALLED) {
+        Some(Value::List(upgrades)) => upgrades,
+        _ => &[],
+    }
+}
+
+fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
+    let mut result = vec![None; size];
+    for (index, value) in installed(data).iter().enumerate() {
+        let Value::Compound(mut stack) = value.clone() else {
+            return None;
+        };
+        let slot = match stack.remove("Slot") {
+            Some(Value::Byte(slot)) => usize::from(slot.cast_unsigned()),
+            None => index,
+            _ => return None,
+        };
+        normalize(&mut stack);
+        if result.get_mut(slot)?.replace(stack).is_some() {
+            return None;
+        }
+    }
+    Some(result)
+}
+
+fn write_slots(data: &mut Compound, slots: Vec<Option<Compound>>) {
+    let stacks = slots
+        .into_iter()
+        .enumerate()
+        .filter_map(|(slot, stack)| {
+            let mut stack = stack?;
+            stack.insert("Slot".into(), Value::Byte(slot as i8));
+            Some(Value::Compound(stack))
+        })
+        .collect();
+    data.insert(INSTALLED.into(), Value::List(stacks));
+}
+
+fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
+    let combined = factors.fold(f64::from(storage.multiplier), |base, factor| base * factor);
+    (combined * 64.0).clamp(1.0, f64::from(i32::MAX)) as u32
+}
+
+pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
+    let factors = installed(data)
+        .iter()
+        .take(upgrade_limit(storage))
+        .filter_map(|upgrade| match upgrade {
+            Value::Compound(stack) => factor(stack),
+            _ => None,
+        });
+    capacity(storage, factors)
+}
+
+fn fits(inventory: &Inventory, base_limit: u32) -> bool {
+    let Some(api) = API.get() else { return false };
+    inventory.batches().all(|(count, stack)| {
+        api.stacks
+            .info(&stack)
+            .is_some_and(|info| count <= stack_limit(base_limit, &stack, info.max_count))
+    })
+}
+
+pub(crate) fn accepts(bytes: &[u8]) -> bool {
+    decode_stack(bytes).as_ref().and_then(factor).is_some()
+}
+
+pub(crate) fn has_installed(data: &Compound) -> bool {
+    !installed(data).is_empty()
+}
+
+pub(crate) fn menu_stacks(data: &Compound, output: &mut [Option<Vec<u8>>]) -> Option<()> {
+    let upgrades = read_slots(data, output.len())?;
+    for (slot, stack) in output.iter_mut().zip(upgrades) {
+        *slot = match stack {
+            Some(stack) => Some(fastnbt::to_bytes(&stack).ok()?),
+            None => None,
+        };
+    }
+    Some(())
+}
+
+pub(crate) fn change_menu<'a>(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    before: impl Iterator<Item = Option<&'a [u8]>>,
+    after: impl Iterator<Item = Option<&'a [u8]>>,
+) -> Option<()> {
+    let decode = |stack: Option<&[u8]>| match stack {
+        Some(bytes) => decode_stack(bytes).map(Some),
+        None => Some(None),
+    };
+    let before = before.map(decode).collect::<Option<Vec<_>>>()?;
+    if before != read_slots(inventory.entity_data(), storage.upgrade_slots)? {
+        return None;
+    }
+    let after = after.map(decode).collect::<Option<Vec<_>>>()?;
+    if after == before {
+        return Some(());
+    }
+    let changes = after
+        .iter()
+        .flatten()
+        .map(|stack| {
+            if stack.get("count") != Some(&Value::Int(1)) {
+                return None;
+            }
+            factor(stack)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if changes.len() > upgrade_limit(storage)
+        || !fits(inventory, capacity(storage, changes.into_iter()))
+    {
+        return None;
+    }
+    write_slots(inventory.entity_data_mut(), after);
+    Some(())
+}
+
+pub(crate) fn apply(
+    event: &UseBlock<'_>,
+    storage: &Storage,
+    snapshot: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if !event.with_item
+        || storage.menu_upgrades() == 0
+        || event.face != Direction::read(event.state)?.front
+    {
+        return None;
+    }
+    let hand = event.stack.read()?;
+    let mut stack: Compound = fastnbt::from_bytes(&hand).ok()?;
+    let held_factor = factor(&stack)?;
+    let count = match stack.get("count") {
+        Some(Value::Int(count)) if *count > 0 => *count,
+        _ => return None,
+    };
+    stack.insert("count".into(), Value::Int(1));
+    let success = || {
+        let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
+        let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
+        let available = upgrade_limit(storage).saturating_sub(upgrades.iter().flatten().count());
+        let max_add = if event.sneaking {
+            available.min(count as usize)
+        } else {
+            available.min(1)
+        };
+        let mut applied = 0;
+        for slot in 0..upgrades.len() {
+            if applied == max_add {
+                break;
+            }
+            if upgrades[slot].is_some() {
+                continue;
+            }
+            upgrades[slot] = Some(stack.clone());
+            if held_factor < 1.0
+                && !fits(
+                    &inventory,
+                    capacity(storage, upgrades.iter().flatten().filter_map(factor)),
+                )
+            {
+                upgrades[slot] = None;
+                break;
+            }
+            applied += 1;
+        }
+        if applied == 0 {
+            return Some(false);
+        }
+        let consume = applied as i32;
+        write_slots(inventory.entity_data_mut(), upgrades);
+        let saved = inventory.encode()?;
+        let remainder = crate::limited::remainder(&hand, count - consume)?;
+        Some(event.compare_hand_block(&hand, &remainder, snapshot, &saved))
+    };
+    Some(if success() == Some(true) {
+        event.world.update_comparator_output(event.position);
+        if storage.is_limited() {
+            crate::limited_visual::changed(event.world, event.position);
+        }
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+pub(crate) fn drop_installed(
+    world: World<'_>,
+    origin: [f64; 3],
+    storage: &Storage,
+    inventory: &Inventory,
+) {
+    let Some(api) = API.get() else { return };
+    let Some(upgrades) = read_slots(inventory.entity_data(), storage.upgrade_slots) else {
+        return;
+    };
+    for stack in upgrades.iter().flatten() {
+        if factor(stack).is_some()
+            && let Ok(bytes) = fastnbt::to_bytes(stack)
+            && api
+                .stacks
+                .spawn(world, origin, [0.0, 0.15, 0.0], &bytes)
+                .is_none()
+        {
+            moddedmc_api::error("sophisticated-storage: failed to drop an installed stack upgrade");
+        }
+    }
+}

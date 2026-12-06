@@ -1,0 +1,68 @@
+# Selections saved in the Overworld must never connect the same coordinates in the Nether.
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0
+cmd execute in minecraft:the_nether run forceload add 0 0
+await-cmd 25 ^Test passed && execute if loaded 8 101 8
+await-cmd 25 ^Test passed && execute in minecraft:the_nether if loaded 8 101 8
+cmd fill 2 101 2 14 106 14 minecraft:air
+cmd fill 2 100 2 14 100 14 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill 2 101 2 14 106 14 minecraft:air
+cmd execute in minecraft:the_nether run fill 2 100 2 14 100 14 minecraft:smooth_stone
+cmd setblock 8 101 6 create:shaft[axis=x,waterlogged=false]
+cmd setblock 6 101 12 create:track[shape=xo,turn=false,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 8 101 6 create:shaft[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 8 101 10 create:shaft[axis=x,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 6 101 12 create:track[shape=xo,turn=false,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 10 101 12 create:track[shape=xo,turn=false,waterlogged=false]
+botstart Builder
+await 30 ^\[bot\] joined as Builder
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with create:belt_connector 2
+cmd item replace entity Builder hotbar.1 with create:track 8
+cmd tp Builder 8.5 101 8.5 90 25
+wait 1
+bot hotbar 0
+bot use 8 101 6
+await-cmd 8 following entity data: \[B; && data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 1
+bot use 6 101 12
+await-cmd 8 following entity data: \[B; && data get entity Builder Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop
+start
+await-cmd 25 ^Test passed && execute in minecraft:the_nether if loaded 8 101 8
+botstart Builder
+await 30 ^\[bot\] joined as Builder
+await-cmd 8 following entity data: \[B; && data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 following entity data: \[B; && data get entity Builder Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+cmd execute in minecraft:the_nether run tp Builder 8.5 101 8.5 90 25
+await-cmd 20 ^Test passed && execute in minecraft:the_nether positioned 8.5 101 8.5 if entity @p[name=Builder,distance=..3]
+wait 1
+bot hotbar 0
+bot use 8 101 10
+await-cmd 8 Found no elements matching && data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 ^Test passed && execute in minecraft:the_nether if block 8 101 8 minecraft:air
+await-cmd 8 following entity data: 2$ && data get entity Builder Inventory[{Slot:0b}].count
+bot hotbar 1
+bot use 10 101 12
+await-cmd 8 Found no elements matching && data get entity Builder Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 ^Test passed && execute in minecraft:the_nether if block 8 101 12 minecraft:air
+await-cmd 8 following entity data: 8$ && data get entity Builder Inventory[{Slot:1b}].count
+
+# Both tools can select and finish a new connection within the Nether.
+bot hotbar 0
+bot use 8 101 6
+await-cmd 8 following entity data: \[B; && data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+wait 0.5
+bot use 8 101 10
+await-cmd 8 ^Test passed && execute in minecraft:the_nether if block 8 101 8 create:belt[part=middle,slope=horizontal]
+await-cmd 8 following entity data: 1$ && data get entity Builder Inventory[{Slot:0b}].count
+bot hotbar 1
+bot use 6 101 12
+await-cmd 8 following entity data: \[B; && data get entity Builder Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 10 101 12
+await-cmd 8 ^Test passed && execute in minecraft:the_nether if block 8 101 12 create:track[shape=xo]
+await-cmd 8 following entity data: 5$ && data get entity Builder Inventory[{Slot:1b}].count
+bot quit
+stop
