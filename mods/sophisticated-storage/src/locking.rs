@@ -16,6 +16,7 @@ const LOCKED: &str = "locked";
 const MEMORY: &str = "lockedSlots";
 const SHOW_LOCK: &str = "showLock";
 const SHOW_COUNTS: &str = "showCounts";
+const SHOW_FILL_LEVELS: &str = "showFillLevels";
 
 pub(crate) fn is_locked(data: &Compound) -> bool {
     matches!(data.get(LOCKED), Some(Value::Byte(value)) if *value != 0)
@@ -35,6 +36,10 @@ pub(crate) fn reserves_slots(data: &Compound) -> bool {
 
 pub(crate) fn shows_counts(data: &Compound) -> bool {
     !matches!(data.get(SHOW_COUNTS), Some(Value::Byte(0)))
+}
+
+pub(crate) fn shows_fill_levels(data: &Compound) -> bool {
+    matches!(data.get(SHOW_FILL_LEVELS), Some(Value::Byte(value)) if *value != 0)
 }
 
 fn saved_slots(data: &Compound) -> Option<&Compound> {
@@ -87,7 +92,10 @@ pub(crate) fn apply(
     snapshot: &EntitySnapshot,
     mode: Mode,
 ) -> Option<bool> {
-    if !matches!(mode, Mode::Lock | Mode::LockDisplay | Mode::CountDisplay) {
+    if !matches!(
+        mode,
+        Mode::Lock | Mode::LockDisplay | Mode::CountDisplay | Mode::FillLevelDisplay
+    ) {
         return None;
     }
     if controller::is_controller(snapshot.state) {
@@ -120,6 +128,7 @@ fn value(container: &Container, inventory: &Inventory, mode: Mode, network: bool
     match mode {
         Mode::Lock => Some(is_locked(data)),
         Mode::CountDisplay if container.storage.is_limited() => Some(shows_counts(data)),
+        Mode::FillLevelDisplay if container.storage.is_limited() => Some(shows_fill_levels(data)),
         Mode::LockDisplay if !network || is_locked(data) => {
             Some(!matches!(data.get(SHOW_LOCK), Some(Value::Byte(0))))
         }
@@ -131,6 +140,7 @@ fn flag(data: &mut Compound, mode: Mode, next: bool) -> Option<()> {
     let key = match mode {
         Mode::Lock => LOCKED,
         Mode::CountDisplay => SHOW_COUNTS,
+        Mode::FillLevelDisplay => SHOW_FILL_LEVELS,
         Mode::LockDisplay => SHOW_LOCK,
         _ => return None,
     };

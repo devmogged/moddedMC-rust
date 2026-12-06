@@ -1,0 +1,33 @@
+# Compost model stages, moist soil and the colony changing shape after shearing.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock -2 100 0 farmersdelight:organic_compost[composting=0]
+cmd setblock -1 100 0 farmersdelight:organic_compost[composting=6]
+cmd setblock 0 100 0 farmersdelight:rich_soil
+cmd setblock 0 101 0 farmersdelight:brown_mushroom_colony[age=3]
+cmd setblock 1 100 0 farmersdelight:rich_soil_farmland[moisture=7]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":12}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client assert_model {"pos":[-2,100,0],"expected":"farmersdelight:block/organic_compost_stage0"}
+client assert_model {"pos":[-1,100,0],"expected":"farmersdelight:block/organic_compost_stage3"}
+client assert_model {"pos":[1,100,0],"expected":"farmersdelight:block/rich_soil_farmland_moist"}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/brown_mushroom_colony_stage3"}
+client screenshot {"name":"soil-and-mature-colony","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with minecraft:shears
+client look_at {"pos":[0.5,101.4,0.5]}
+client-step 10 use {"ticks":1}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/brown_mushroom_colony_stage2"}
+client assert_sound {"id":"minecraft:entity.sheep.shear","since_tick":0}
+client screenshot {"name":"soil-and-sheared-colony","hide_hud":true}
+client assert_no_render_errors
+stop

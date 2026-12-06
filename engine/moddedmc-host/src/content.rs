@@ -4932,8 +4932,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
     let mut model_tint_carriers = HashMap::new();
     let mut definitions = Vec::with_capacity(blocks.len());
     let mut order: Vec<_> = (0..blocks.len()).collect();
-    // Reserve distinct carriers for tinted states first. The roof cubes can supply
-    // their carrier to a double slab with the same model.
+    // Keep explicit collision and outline shapes on full-cube carriers so the
+    // client can apply the shape catalog even when ordinary models overflow.
+    // The roof cubes can supply their carrier to a double slab with the same model.
     order.sort_by_key(|&index| {
         let block = &blocks[index].1;
         (
@@ -4941,6 +4942,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 .states
                 .iter()
                 .all(|state| state.visual.beacon_color.is_none()),
+            block
+                .states
+                .iter()
+                .all(|state| state.outline_shape.is_none()),
             block.copper_stage.is_some(),
             block.copper_stage.is_some() && block.states.len() > 1,
         )
@@ -4996,6 +5001,17 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             .flatten();
         let mut states = Vec::with_capacity(block.states.len());
         for state in &mut block.states {
+            let shape_key = state.outline_shape.as_ref().map(|outline| {
+                let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
+                    boxes
+                        .iter()
+                        .map(|b| {
+                            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
+                        })
+                        .collect()
+                };
+                (bits(&state.shape), bits(outline))
+            });
             let visual = &mut state.visual;
             // A display-only state draws the empty model, a state with neither draws a note block.
             let look = (
@@ -5006,6 +5022,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.beacon_color,
                 block.model_tints.clone(),
                 block.sound_profile.as_ref().map(|_| block.id.clone()),
+                shape_key,
             );
             let (carrier, replacement) = if visual.glass_render.is_some() {
                 // Each native state retains its own model even when its faces cull as a group.
@@ -5770,6 +5787,10 @@ pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::It
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
+}
+
+pub fn block_owner(block: &Block) -> Option<&'static str> {
+    crate::module(runtime_block(block.id)?.owner).map(|module| module.id)
 }
 
 pub fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {

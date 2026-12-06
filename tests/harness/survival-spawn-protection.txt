@@ -1,0 +1,36 @@
+# A fresh server allows ordinary Survival mining at spawn until an operator is added.
+seed 12345
+area 0 150 0 5 154 5
+properties spawn-protection=16
+start
+cmd fill 0 150 0 5 150 5 minecraft:stone
+cmd setworldspawn 2 151 2
+bot join alice
+cmd tp alice 1.5 151 2.5 -90 0
+bot alice await-teleport
+bot alice physics manual
+bot alice physics-tick 2
+cmd setblock 2 151 2 minecraft:oak_log
+bot alice dig start 2 151 2 west
+tick 90
+bot alice dig finish
+probe execute if block 2 151 2 minecraft:air
+expect Test passed
+bot join bob
+cmd op bob
+cmd setblock 2 151 3 minecraft:oak_log
+bot alice dig start 2 151 3 west
+tick 90
+bot alice dig finish
+probe execute if block 2 151 3 minecraft:oak_log
+expect Test passed
+cmd tp bob 1.5 151 2.5 -90 0
+bot bob await-teleport
+bot bob physics manual
+bot bob physics-tick 2
+bot bob dig start 2 151 3 west
+tick 90
+bot bob dig finish
+probe execute if block 2 151 3 minecraft:air
+expect Test passed
+stop

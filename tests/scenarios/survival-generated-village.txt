@@ -1,0 +1,23 @@
+# Seed 12345. Visit the generated plains village and verify an inhabited bed through restart.
+start
+cmd execute positioned 160 90 880 run locate structure minecraft:village_plains
+await 45 The nearest minecraft:village_plains is at \[160, ~, 880\]
+cmd time set 1000
+botstart visitor
+await 90 \[bot\] joined as visitor
+bot physics manual
+cmd tp visitor 160.5 160 880.5
+await 35 \[bot\] teleported to .*160\.5.*160\.0.*880\.5
+await-cmd 150 Test passed && execute positioned 160 90 880 if entity @e[type=minecraft:villager,distance=..96,nbt={Brain:{memories:{"minecraft:home":{}}}}]
+cmd execute positioned 160 90 880 run tag @e[type=minecraft:villager,distance=..96,nbt={Brain:{memories:{"minecraft:home":{}}}},sort=nearest,limit=1] add generated_village_resident
+await 25 Added tag 'generated_village_resident'
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+start
+botstart visitor
+await 90 \[bot\] joined as visitor
+await-cmd 100 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:villager,tag=generated_village_resident,nbt={Brain:{memories:{"minecraft:home":{}}}}]
+bot quit
+stop
