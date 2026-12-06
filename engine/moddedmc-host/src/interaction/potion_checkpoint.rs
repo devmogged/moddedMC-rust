@@ -14,7 +14,10 @@ use crate::{
     saved_data::{self, TransferOutcome},
 };
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
-use pumpkin_core::{entity::EntityBase, world::World};
+use pumpkin_core::{
+    entity::{EntityBase, living::LivingEntity},
+    world::World,
+};
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_nbt::Nbt;
 use uuid::Uuid;
@@ -25,6 +28,50 @@ pub unsafe extern "C" fn finish(
     stack: Str,
     creative: bool,
     archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: this entry point forwards the original call's borrowed inputs.
+    unsafe { finish_inner(raw_world, raw, stack, creative, archive, true) }
+}
+
+pub unsafe extern "C" fn finish_consumable(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    creative: bool,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: this entry point forwards the original call's borrowed inputs.
+    unsafe { finish_inner(raw_world, raw, stack, creative, archive, false) }
+}
+
+pub unsafe extern "C" fn describe(stack: Str, ticks: *mut u32, out: abi::Sink) -> bool {
+    let Some((duration, remainder)) = crate::stacks::read_stack(stack)
+        .as_ref()
+        .and_then(LivingEntity::checkpointed_consumable_info)
+    else {
+        return false;
+    };
+    if ticks.is_null() {
+        return false;
+    }
+    let remainder = remainder
+        .to_nbt()
+        .map_or_default(|saved| Nbt::from(saved).write_canonical());
+    // SAFETY: the writable duration and synchronous sink are borrowed for this call.
+    unsafe {
+        ticks.write(duration);
+        (out.put)(out.ctx, 0, Str::new(&remainder));
+    }
+    true
+}
+
+unsafe fn finish_inner(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    creative: bool,
+    archive: *const abi::OutputArchiveEdit,
+    potion_only: bool,
 ) -> bool {
     if stack.len == 0
         || stack.ptr.is_null()
@@ -70,7 +117,7 @@ pub unsafe extern "C" fn finish(
         };
         Some(edit)
     };
-    if commit_potion(world, base, &stack, creative, archive).is_none() {
+    if commit_potion(world, base, &stack, creative, archive, potion_only).is_none() {
         return false;
     }
     if let Some(living) = base.get_living_entity() {
@@ -112,10 +159,15 @@ fn commit_potion(
     stack: &ItemStack,
     creative: bool,
     archive: Option<Edit>,
+    potion_only: bool,
 ) -> Option<()> {
     let server = world.server.upgrade()?;
     let living = base.get_living_entity()?;
     let actor = base.get_entity();
+    if actor.is_removed() || !std::ptr::eq(world, actor.world.load().as_ref()) {
+        return None;
+    }
+    let plan = living.prepare_potion_checkpoint(base, stack, potion_only)?;
     if actor.is_removed() || !std::ptr::eq(world, actor.world.load().as_ref()) {
         return None;
     }
@@ -127,7 +179,7 @@ fn commit_potion(
         let id = player.gameprofile.id;
         return data.with_transfer_save(player, |save| {
             living
-                .with_potion_checkpoint(base, stack, |before, after, actual_creative| {
+                .with_potion_checkpoint(base, plan, |before, after, actual_creative| {
                     if creative != actual_creative
                         || potion_image(&save.nbt) != potion_image(before)
                     {
@@ -172,7 +224,7 @@ fn commit_potion(
         dimension: menu_checkpoint::dimension_key(world)?,
     };
     living
-        .with_potion_checkpoint(base, stack, |before, after, _| {
+        .with_potion_checkpoint(base, plan, |before, after, _| {
             let attempt = || {
                 let local = [pos];
                 for level in server.worlds.load().iter() {

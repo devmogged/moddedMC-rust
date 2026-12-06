@@ -1,0 +1,45 @@
+# The alchemy filter accepts an ominous bottle, applies its native amplifier and returns one bottle.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:alchemy_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:ominous_bottle[minecraft:ominous_bottle_amplifier=2]
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-click 20 left
+wait 1
+bot inventory-click 83 left
+wait 0.5
+bot inventory-click 0 left
+bot expect slot 0 minecraft:ominous_bottle 1
+await 5 expect inventory ok slot 0 ominous_bottle 1
+bot inventory-click 83 left
+bot inventory-click 83 shift-left
+bot expect slot 0 minecraft:ominous_bottle 1
+await 5 expect inventory ok slot 0 ominous_bottle 1
+bot inventory-close
+await-cmd 12 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:bad_omen",amplifier:2}]}]
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:glass_bottle 1
+await 5 expect inventory ok slot 0 glass_bottle 1
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,4 +1,4 @@
-//! Automatic alchemy: select a drinkable potion and return its empty bottle.
+//! Automatic alchemy from configured item templates.
 use super::*;
 use filters::Native;
 use moddedmc_api::stacks::PotionEffect;
@@ -18,7 +18,6 @@ pub(super) const PAGE_SLOTS: usize = 8;
 pub(super) const EXTRA_PAGE: u8 = 127;
 pub(super) const PREVIOUS: u64 = 760;
 pub(super) const NEXT: u64 = 761;
-const DRINK_TICKS: u64 = 32;
 const CHECK_INTERVAL: u64 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,14 +174,24 @@ pub(super) fn set_template(
     let rule = if raw.is_empty() {
         Rule::default()
     } else {
-        let Some(effects) = filters::ghost(raw)
-            .filter(|one| ordinary_potion(one))
-            .and_then(|one| inspect(&one))
-        else {
+        let Some(kind) = Kind::of(raw) else {
             return false;
         };
         if previous.is_none() {
-            Rule::for_potion(&effects)
+            let condition = match kind {
+                Kind::Potion => {
+                    let Some(effects) = filters::ghost(raw).and_then(|one| inspect(&one)) else {
+                        return false;
+                    };
+                    Rule::for_potion(&effects).condition
+                }
+                Kind::Ominous => Condition::Always,
+                Kind::Milk => Condition::NegativeEffect,
+            };
+            Rule {
+                condition,
+                ..Rule::default()
+            }
         } else {
             filter.alchemy.rules[slot]
         }
@@ -361,6 +370,7 @@ struct Drink {
     slot: usize,
     original: Vec<u8>,
     upgrade: Vec<u8>,
+    ticks: u32,
 }
 
 enum Schedule {
@@ -388,21 +398,24 @@ fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
         })
 }
 
-fn ordinary_potion(raw: &[u8]) -> bool {
-    if item_id(raw).as_deref() != Some("minecraft:potion") || !processing::safe_stack(raw) {
-        return false;
-    }
-    // shortcut: admit vanilla drink timing and remainder until the native
-    // inspection API can describe custom consumable components.
-    let Some(fields) = stack_fields(raw) else {
-        return false;
-    };
-    match fields.get("components") {
-        Some(Value::Compound(components)) => components.iter().all(|(key, value)| {
-            key == "minecraft:potion_contents" && matches!(value, Value::Compound(_))
-        }),
-        None => true,
-        _ => false,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Potion,
+    Ominous,
+    Milk,
+}
+
+impl Kind {
+    fn of(raw: &[u8]) -> Option<Self> {
+        if !processing::safe_stack(raw) {
+            return None;
+        }
+        match item_id(raw)?.as_str() {
+            "minecraft:potion" => Some(Self::Potion),
+            "minecraft:ominous_bottle" => Some(Self::Ominous),
+            "minecraft:milk_bucket" => Some(Self::Milk),
+            _ => None,
+        }
     }
 }
 
@@ -449,34 +462,37 @@ fn active_effects(
     Some(active)
 }
 
-fn exchange(bag: &Bag, slot: usize, native: &impl filters::Native) -> Option<Bag> {
-    let bottle = marker("minecraft:glass_bottle")?;
-    // The existing one-item exchange planner debits exactly one and inserts
-    // the remainder with the bag's stack limits, without allowing voiding.
-    transfers::tool_swap_plan(bag, slot, &bottle, 64, native).map(|(trial, _)| trial)
+fn exchange(
+    bag: &Bag,
+    slot: usize,
+    remainder: &[u8],
+    limit: u32,
+    native: &impl filters::Native,
+) -> Option<Bag> {
+    if remainder.is_empty() {
+        return transfers::deposit_debit(bag, slot, 1);
+    }
+    if !processing::safe_stack(remainder) {
+        return None;
+    }
+    transfers::tool_swap_plan(bag, slot, remainder, limit, native).map(|(trial, _)| trial)
 }
 
 fn candidate<'a>(
     store: &'a Store,
     sources: &[u64],
-    inspect: impl Fn(&[u8]) -> Option<Vec<PotionEffect>>,
-    native: &impl Native,
-    needs_bottle_space: bool,
-    mut matches: impl FnMut(&[u8], &[PotionEffect]) -> bool,
-) -> Option<(u64, usize, &'a [u8])> {
+    kind: Kind,
+    mut test: impl FnMut(&Bag, usize, &[u8]) -> Option<u32>,
+) -> Option<(u64, usize, &'a [u8], u32)> {
     sources.iter().find_map(|&source| {
         let bag = store.bags.get(&source).filter(|bag| bag.infinity() == 0)?;
         bag.items.iter().enumerate().find_map(|(slot, raw)| {
             let raw = raw.as_deref()?;
-            if !ordinary_potion(raw) {
+            if Kind::of(raw) != Some(kind) {
                 return None;
             }
             let one = filters::ghost(raw)?;
-            let effects = inspect(&one)?;
-            (!effects.is_empty()
-                && matches(&one, &effects)
-                && (!needs_bottle_space || exchange(bag, slot, native).is_some()))
-            .then_some((source, slot, raw))
+            Some((source, slot, raw, test(bag, slot, &one)?))
         })
     })
 }
@@ -512,7 +528,7 @@ fn schedule(key: ScheduleKey, now: u64, drink: Option<Drink>) {
             key,
             match drink {
                 Some(drink) => Schedule::Drinking {
-                    due: now.saturating_add(DRINK_TICKS),
+                    due: now.saturating_add(u64::from(drink.ticks)),
                     drink,
                 },
                 None => Schedule::Cooldown(now.saturating_add(CHECK_INTERVAL)),
@@ -533,6 +549,7 @@ fn select_route(
     let mut state = living_state(host, entity)?;
     let player = entity.as_player().is_some();
     let inspect = moddedmc_api::stacks::require_inspection().ok()?;
+    let consumable = interaction::require_durable_consumable().ok()?;
     let filter = filters::Filter::read(upgrade)?;
     let settings = &filter.alchemy;
     if !filter.enabled || matches!(carrier, Carrier::Placed(_)) && !settings.target.accepts(player)
@@ -549,39 +566,59 @@ fn select_route(
             .active_effects(entity)
             .is_some_and(|effects| effects.iter().any(|(category, _)| *category == 1));
     }
-    let needs_bottle_space = host.mobs.game_mode(entity) != Some(1);
-    let (source, slot, raw) =
+    let creative = host.mobs.game_mode(entity) == Some(1);
+    let (source, slot, raw, ticks) =
         filter
             .templates
             .iter()
             .zip(&settings.rules)
             .find_map(|(template, rule)| {
                 let template = template.as_deref()?;
-                if !rule.matches(state) || !ordinary_potion(template) {
+                let kind = Kind::of(template)?;
+                if !rule.matches(state) || kind == Kind::Milk && !player {
                     return None;
                 }
-                let wanted = inspect.potion_effects(template)?;
-                let active = active_effects(host, entity, &wanted)?;
-                if !settings.matching.should_apply(&wanted, &active) {
-                    return None;
-                }
-                candidate(
-                    store,
-                    sources,
-                    |raw| inspect.potion_effects(raw),
-                    &host.stacks,
-                    needs_bottle_space,
-                    |candidate, effects| {
-                        matches_potion(
+                let wanted = match kind {
+                    Kind::Potion => {
+                        let wanted = inspect.potion_effects(template)?;
+                        let active = active_effects(host, entity, &wanted)?;
+                        if !settings.matching.should_apply(&wanted, &active) {
+                            return None;
+                        }
+                        wanted
+                    }
+                    Kind::Ominous => host
+                        .effects
+                        .active_effects(entity)?
+                        .iter()
+                        .all(|(_, effect)| effect != "minecraft:bad_omen")
+                        .then(Vec::new)?,
+                    Kind::Milk => Vec::new(),
+                };
+                candidate(store, sources, kind, |bag, slot, candidate| {
+                    let matched = match kind {
+                        Kind::Potion => matches_potion(
                             settings.matching,
                             &host.stacks,
                             candidate,
-                            effects,
+                            &inspect.potion_effects(candidate)?,
                             template,
                             &wanted,
-                        )
-                    },
-                )
+                        ),
+                        Kind::Ominous => true,
+                        Kind::Milk => {
+                            host.stacks.components(template, candidate, true, true) == Some(true)
+                        }
+                    };
+                    if !matched {
+                        return None;
+                    }
+                    let use_item = consumable.describe(candidate)?;
+                    if !creative {
+                        admit_exchange(bag, slot, &use_item.remainder, host)?;
+                    }
+                    Some(use_item.ticks)
+                })
             })?;
     Some(Drink {
         carrier,
@@ -593,7 +630,17 @@ fn select_route(
         slot,
         original: raw.to_vec(),
         upgrade: upgrade.to_vec(),
+        ticks,
     })
+}
+
+fn admit_exchange(bag: &Bag, slot: usize, remainder: &[u8], host: &Host) -> Option<Bag> {
+    let limit = if remainder.is_empty() {
+        0
+    } else {
+        host.stacks.info(remainder)?.max_count
+    };
+    exchange(bag, slot, remainder, limit, &host.stacks)
 }
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
@@ -765,7 +812,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
     if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
         return;
     }
-    let Ok(finish) = interaction::require_durable_potion() else {
+    let Ok(finish) = interaction::require_durable_consumable() else {
         return;
     };
     host.entities.with_entity(world, drink.target, |entity| {
@@ -847,7 +894,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         else {
             return;
         };
-        if !ordinary_potion(&drink.original)
+        if Kind::of(&drink.original).is_none()
             || !same_stack(
                 &bag.items.get(drink.slot).cloned().unwrap_or_default(),
                 &Some(drink.original.clone()),
@@ -859,10 +906,13 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         let Some(consumed) = filters::ghost(&drink.original) else {
             return;
         };
+        let Some(use_item) = finish.describe(&consumed) else {
+            return;
+        };
         let after = if creative {
             before.clone()
         } else {
-            let Some(trial) = exchange(bag, drink.slot, &host.stacks) else {
+            let Some(trial) = admit_exchange(bag, drink.slot, &use_item.remainder, host) else {
                 return;
             };
             store.bags.insert(drink.source, trial);
@@ -974,7 +1024,8 @@ mod tests {
         );
         bag.items.fill(marker("minecraft:stone"));
         bag.items[0] = marker("minecraft:potion");
-        let trial = exchange(&bag, 0, &Exact).unwrap();
+        let bottle = marker("minecraft:glass_bottle").unwrap();
+        let trial = exchange(&bag, 0, &bottle, 64, &Exact).unwrap();
         assert_eq!(
             item_id(trial.items[0].as_deref().unwrap()).as_deref(),
             Some("minecraft:glass_bottle")
@@ -982,9 +1033,9 @@ mod tests {
         let mut stacked = stack_fields(bag.items[0].as_deref().unwrap()).unwrap();
         stacked.insert("count".into(), Value::Int(2));
         bag.items[0] = fastnbt::to_bytes(&stacked).ok();
-        assert!(exchange(&bag, 0, &Exact).is_none());
+        assert!(exchange(&bag, 0, &bottle, 64, &Exact).is_none());
         bag.items[1] = None;
-        let trial = exchange(&bag, 0, &Exact).unwrap();
+        let trial = exchange(&bag, 0, &bottle, 64, &Exact).unwrap();
         assert_eq!(stack_count(trial.items[0].as_deref().unwrap()), Some(1));
         assert_eq!(
             item_id(trial.items[1].as_deref().unwrap()).as_deref(),
@@ -1208,45 +1259,62 @@ mod tests {
                 Some(vec![effect("poison", 0)])
             }
         };
-        let pick = |store: &Store, matching| {
-            candidate(store, &[1], inspect, &Exact, true, |raw, effects| {
-                matches_potion(matching, &Exact, raw, effects, &template, &template_effects)
+        let bottle = marker("minecraft:glass_bottle").unwrap();
+        let pick = |store: &Store, matching, creative| {
+            candidate(store, &[1], Kind::Potion, |bag, slot, raw| {
+                let effects = inspect(raw)?;
+                (matches_potion(
+                    matching,
+                    &Exact,
+                    raw,
+                    &effects,
+                    &template,
+                    &template_effects,
+                ) && (creative || exchange(bag, slot, &bottle, 64, &Exact).is_some()))
+                .then_some(32)
             })
-            .map(|(_, slot, _)| slot)
+            .map(|(_, slot, _, _)| slot)
         };
-        assert_eq!(pick(&store, PotionMatch::default()), None);
+        assert_eq!(pick(&store, PotionMatch::default(), false), None);
         let matching = PotionMatch {
             duration: false,
             ..PotionMatch::default()
         };
-        assert_eq!(pick(&store, matching), Some(1));
+        assert_eq!(pick(&store, matching, false), Some(1));
         let bag = store.bags.get_mut(&1).unwrap();
         bag.items.fill(marker("minecraft:stone"));
         bag.items[1] = Some(potion("long_strength", 2));
-        assert_eq!(pick(&store, matching), None);
-        assert!(
-            candidate(&store, &[1], inspect, &Exact, false, |raw, effects| {
-                matches_potion(matching, &Exact, raw, effects, &template, &template_effects)
-            })
-            .is_some()
-        );
+        assert_eq!(pick(&store, matching, false), None);
+        assert_eq!(pick(&store, matching, true), Some(1));
         store.bags.get_mut(&1).unwrap().items[2] = Some(template.clone());
-        assert_eq!(pick(&store, PotionMatch::default()), Some(2));
+        assert_eq!(pick(&store, PotionMatch::default(), false), Some(2));
     }
 
     #[test]
-    fn drinkable_only() {
-        assert!(ordinary_potion(&marker("minecraft:potion").unwrap()));
-        assert!(!ordinary_potion(
-            &marker("minecraft:splash_potion").unwrap()
+    fn known_alchemy_drinks_have_release_defaults() {
+        let upgrade = marker(ADVANCED).unwrap();
+        let mut filter = filters::Filter::read(&upgrade).unwrap();
+        assert!(set_template(
+            &mut filter,
+            0,
+            &marker("minecraft:ominous_bottle").unwrap(),
+            |_| unreachable!()
         ));
-        assert!(!ordinary_potion(
-            &marker("minecraft:lingering_potion").unwrap()
+        assert!(set_template(
+            &mut filter,
+            1,
+            &marker("minecraft:milk_bucket").unwrap(),
+            |_| unreachable!()
         ));
+        assert_eq!(filter.alchemy.rules[0].condition, Condition::Always);
+        assert_eq!(filter.alchemy.rules[1].condition, Condition::NegativeEffect);
+        for id in ["minecraft:splash_potion", "minecraft:lingering_potion"] {
+            assert!(Kind::of(&marker(id).unwrap()).is_none());
+        }
     }
 
     #[test]
-    fn standard_drink_accepts_custom_effect_flags_but_not_custom_use_timing() {
+    fn drink_candidate_defers_custom_use_timing_to_native_inspection() {
         let mut fields = stack_fields(&marker("minecraft:potion").unwrap()).unwrap();
         let mut components = HashMap::from([(
             "minecraft:potion_contents".into(),
@@ -1256,13 +1324,13 @@ mod tests {
             }),
         )]);
         fields.insert("components".into(), Value::Compound(components.clone()));
-        assert!(ordinary_potion(&fastnbt::to_bytes(&fields).unwrap()));
+        assert!(Kind::of(&fastnbt::to_bytes(&fields).unwrap()) == Some(Kind::Potion));
 
         components.insert(
             "minecraft:consumable".into(),
             fastnbt::nbt!({"consume_seconds": 1f32}),
         );
         fields.insert("components".into(), Value::Compound(components));
-        assert!(!ordinary_potion(&fastnbt::to_bytes(&fields).unwrap()));
+        assert!(Kind::of(&fastnbt::to_bytes(&fields).unwrap()) == Some(Kind::Potion));
     }
 }

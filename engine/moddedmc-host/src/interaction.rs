@@ -951,6 +951,21 @@ pub static PLAYER_FOOD_V3: abi::PlayerFoodV3 = abi::PlayerFoodV3 {
     finish_potion_archive: potion_checkpoint::finish,
 };
 
+pub static PLAYER_FOOD_V4: abi::PlayerFoodV4 = abi::PlayerFoodV4 {
+    base: abi::PlayerFoodV3 {
+        base: abi::PlayerFoodV2 {
+            base: abi::PlayerFoodV1 {
+                size: size_of::<abi::PlayerFoodV4>(),
+                eat: eat_food,
+            },
+            finish_consumable,
+        },
+        finish_potion_archive: potion_checkpoint::finish,
+    },
+    describe_consumable: potion_checkpoint::describe,
+    finish_consumable_archive: potion_checkpoint::finish_consumable,
+};
+
 pub static PLAYER_FOOD: abi::PlayerFoodV2 = abi::PlayerFoodV2 {
     base: abi::PlayerFoodV1 {
         size: size_of::<abi::PlayerFoodV2>(),

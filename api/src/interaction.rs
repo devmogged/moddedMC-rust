@@ -96,6 +96,60 @@ impl DurablePotion {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DurableConsumable(&'static abi::PlayerFoodV4);
+
+pub struct ConsumableUse {
+    pub ticks: u32,
+    pub remainder: Vec<u8>,
+}
+
+pub fn require_durable_consumable() -> Result<DurableConsumable, InterfaceUnavailable> {
+    // SAFETY: this is the published player food v4 table.
+    unsafe { crate::require_interface(abi::PLAYER_FOOD, 4) }.map(DurableConsumable)
+}
+
+impl DurableConsumable {
+    pub fn describe(self, stack: &[u8]) -> Option<ConsumableUse> {
+        let mut ticks = 0;
+        let mut remainder = Vec::new();
+        let out = abi::Sink {
+            ctx: (&raw mut remainder).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the stack, duration output and sink are borrowed for the call.
+        unsafe { (self.0.describe_consumable)(abi::Str::new(stack), &raw mut ticks, out) }
+            .then_some(ConsumableUse { ticks, remainder })
+    }
+
+    /// Commit a detached consumable with the caller's exact archive debit and remainder.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        stack: &[u8],
+        creative: bool,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: all handles and buffers are borrowed for this call.
+        unsafe {
+            (self.0.finish_consumable_archive)(
+                world.raw(),
+                entity.raw(),
+                abi::Str::new(stack),
+                creative,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl PlayerFood {
     /// False leaves hunger, saturation and statistics unchanged. Native creative
     /// food acceptance applies. The caller owns block state and game-event policy.

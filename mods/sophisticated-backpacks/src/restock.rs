@@ -9,6 +9,7 @@ struct Request {
     tier: u8,
     position: Pos,
     face: u8,
+    by_key: bool,
 }
 
 static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> =
@@ -55,7 +56,6 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     }
     // The use callback borrows the held stack. Validate the coherent player
     // inventory and transfer on the next serial world tick instead.
-    // shortcut: needs host targeted keybind action for worn-backpack restock and deposit.
     let Ok(mut pending) = REQUESTS.lock() else {
         return UseResult::Fail;
     };
@@ -67,9 +67,71 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
             tier,
             position: event.position,
             face: event.face,
+            by_key: false,
         },
     );
     UseResult::Success
+}
+
+fn key_carrier(at: impl FnMut(u32) -> Stack) -> Option<(u64, u8)> {
+    let mut at = at;
+    first_openable_bag(|slot| {
+        let stack = at(slot)?;
+        carrier(&stack)?;
+        Some(single_bag(&stack))
+    })
+    .flatten()
+}
+
+pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
+    let Some(request) = (|| {
+        let owner = Owner::capture(player)?;
+        let view = player.view()?;
+        let mut from = view.position;
+        from[1] += player.eye_height()?;
+        let yaw = f64::from(view.yaw).to_radians();
+        let pitch = f64::from(view.pitch).to_radians();
+        let range = player
+            .attribute_value("minecraft:block_interaction_range")?
+            .clamp(0.0, 64.0);
+        let to = [
+            from[0] - yaw.sin() * pitch.cos() * range,
+            from[1] - pitch.sin() * range,
+            from[2] + yaw.cos() * pitch.cos() * range,
+        ];
+        let hit = world.outline(from, to).filter(|hit| hit.hit)?;
+        if world
+            .raycast(from, hit.location.0, Some(player.id()))?
+            .1
+            .is_some()
+        {
+            return None;
+        }
+        let api = containers::require().ok()?;
+        let _ = api.at(world, hit.block, hit.face)?;
+        api.player_may_access(world, player, hit.block)
+            .then_some(())?;
+        let (id, tier) = key_carrier(|slot| player.player_inventory_stack(slot))?;
+        let store = read(world)?;
+        if store.root_lockout(id, tier).is_some() || !has_interaction_upgrade(&store, id) {
+            return None;
+        }
+        Some(Request {
+            owner,
+            id,
+            tier,
+            position: hit.block,
+            face: hit.face,
+            by_key: true,
+        })
+    })() else {
+        return false;
+    };
+    let Ok(mut pending) = REQUESTS.lock() else {
+        return false;
+    };
+    pending.insert((world.id(), request.owner.entity), request);
+    true
 }
 
 fn has_interaction_upgrade(store: &Store, root: u64) -> bool {
@@ -129,11 +191,16 @@ fn load(
     let snapshot = host.transfers.snapshot(entity)?;
     let id = request.id;
     let tier = request.tier;
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-        || ![usize::from(snapshot.selected), 40]
+    let matches_source = if request.by_key {
+        key_carrier(|slot| snapshot.slots.get(slot as usize).cloned()) == Some((id, tier))
+    } else {
+        [usize::from(snapshot.selected), 40]
             .into_iter()
             .any(|index| single_bag(&snapshot.slots[index]) == Some((id, tier)))
+    };
+    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+        || !matches_source
     {
         return None;
     }
@@ -174,7 +241,7 @@ fn transfer_slot(
     let Some(raw) = source.extract(slot, u32::MAX, true) else {
         return Some(false);
     };
-    let Some((_, amount)) = host.stacks.info(&raw).and_then(|info| {
+    let Some((plans, amount)) = host.stacks.info(&raw).and_then(|info| {
         transfers::restock_plan_ordered(
             bag,
             upgrade_slot,
@@ -187,6 +254,28 @@ fn transfer_slot(
     }) else {
         return Some(false);
     };
+    if let Ok(journal) = containers::require_archive_slot_transfer()
+        && journal.checkpointable(source, slot)
+    {
+        let expected = source.stack(slot)?;
+        if !same_stack(&Some(expected.clone()), &Some(raw.clone())) {
+            return Some(false);
+        }
+        for (id, next) in plans {
+            store.bags.insert(id, next);
+        }
+        return Some(journal.extract(
+            source,
+            slot,
+            &expected,
+            u8::try_from(amount).ok()?,
+            moddedmc_api::block_output::ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &store.encode()?,
+            },
+        ));
+    }
     // shortcut: needs host exact container-slot plus archive compare-and-commit
     // for crash atomicity. Debit first; account for the actual native result
     // (which can differ from the simulation) and refund on rejection.
@@ -335,6 +424,20 @@ fn deposit_slot(
     let Some(offer) = offer else {
         return Some(0);
     };
+    if let Ok(journal) = containers::require_archive_slot_transfer()
+        && journal.checkpointable(destination, 0)
+    {
+        return deposit_native(
+            destination,
+            storage_id,
+            slot,
+            &offer,
+            key,
+            before,
+            store,
+            &host.stacks,
+        );
+    }
     let Some(simulated) = destination.insert_stacked(&offer, true) else {
         return Some(0);
     };
@@ -399,6 +502,62 @@ fn deposit_slot(
     Some(moved)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn deposit_native(
+    destination: &containers::Container<'_>,
+    storage_id: u64,
+    source_slot: usize,
+    offer: &[u8],
+    key: saved_data::Key,
+    mut before: Vec<u8>,
+    mut store: Store,
+    stacks: &stacks::Stacks,
+) -> Option<u32> {
+    let journal = containers::require_archive_slot_transfer().ok()?;
+    let count = u32::try_from(stack_count(offer)?).ok()?;
+    let mut remaining = count;
+    let slots = destination.slots()?;
+    for empty in [false, true] {
+        for slot in 0..slots {
+            let expected = destination.stack(slot).unwrap_or_default();
+            if expected.is_empty() != empty {
+                continue;
+            }
+            let offered = processing::with_amount(offer, remaining)?;
+            let Some(remainder) = destination.insert(slot, &offered, true) else {
+                continue;
+            };
+            let moved = transfers::deposit_accepted(&offered, &remainder, stacks)?;
+            if moved == 0 {
+                continue;
+            }
+            let next = transfers::deposit_debit(store.bags.get(&storage_id)?, source_slot, moved)?;
+            store.bags.insert(storage_id, next);
+            let after = store.encode()?;
+            let offered = processing::with_amount(offer, moved)?;
+            if !journal.insert(
+                destination,
+                slot,
+                &expected,
+                &offered,
+                moddedmc_api::block_output::ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &after,
+                },
+            ) {
+                return Some(count - remaining);
+            }
+            remaining -= moved;
+            if remaining == 0 {
+                return Some(count);
+            }
+            before = after;
+        }
+    }
+    Some(count - remaining)
+}
+
 fn deposit(
     world: World<'_>,
     entity: Entity<'_>,
@@ -450,18 +609,13 @@ fn deposit(
 }
 
 fn run(world: World<'_>, entity: Entity<'_>, request: Request) -> Option<()> {
-    let player = entity.as_player()?;
-    let position = player.position();
-    let target = request.position;
-    if (position.x - f64::from(target.x) - 0.5).powi(2)
-        + (position.y - f64::from(target.y) - 0.5).powi(2)
-        + (position.z - f64::from(target.z) - 0.5).powi(2)
-        > 36.0
+    let api = containers::require().ok()?;
+    if !api.player_may_access(world, entity, request.position)
+        || !has_unique_loaded_carrier(world, entity, request.id, request.tier)
     {
         return None;
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
-    let api = containers::require().ok()?;
     let source = api.at(world, request.position, request.face)?;
     // The accessor enumerates parent upgrades before child upgrades, in slot order.
     let (snapshot, _, store, canonical) = load(world, entity, request, |_| true)?;
@@ -545,6 +699,25 @@ pub(super) fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inventory_action_uses_worn_first_and_does_not_skip_a_fresh_carrier() {
+        let backpack = marker("sophisticatedbackpacks:backpack").unwrap();
+        let mut slots = vec![None; 41];
+        slots[4] = with_new_identity(&backpack, 1);
+        slots[40] = with_new_identity(&backpack, 2);
+        slots[38] = with_new_identity(&backpack, 3);
+        assert_eq!(
+            key_carrier(|slot| slots[slot as usize].clone()),
+            Some((3, 0))
+        );
+        slots[38] = Some(backpack);
+        assert_eq!(key_carrier(|slot| slots[slot as usize].clone()), None);
+        slots[38] = None;
+        assert_eq!(
+            key_carrier(|slot| slots[slot as usize].clone()),
+            Some((2, 0))
+        );
+    }
 
     #[test]
     fn child_deposit_dispatches_and_only_processes_its_own_inventory() {

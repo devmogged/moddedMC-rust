@@ -477,6 +477,23 @@ fn collect(call: impl FnOnce(abi::Sink) -> bool) -> Option<Vec<u8>> {
 }
 
 impl Containers {
+    /// Check reach, world border, and block protection before a player-driven transfer.
+    pub fn player_may_access(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        pos: Pos,
+    ) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::ContainersV1, player_may_access))
+            .is_some_and(|api| {
+                // SAFETY: the appended function and both borrowed handles are valid.
+                unsafe {
+                    ((&raw const (*api).player_may_access).read())(world.raw(), player.raw(), pos)
+                }
+            })
+    }
+
     /// Present a native chest as open without creating a player menu. Older
     /// hosts and unsupported or unloaded containers return false.
     pub fn open_chest_for(self, world: World<'_>, position: Pos, ticks: u16) -> bool {
@@ -721,6 +738,76 @@ pub struct ArchiveInsert(&'static abi::ContainerArchiveInsertV1);
 pub fn require_archive_insert() -> Result<ArchiveInsert, InterfaceUnavailable> {
     // SAFETY: this is the published complete V1 table.
     unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 1) }.map(ArchiveInsert)
+}
+
+#[derive(Clone, Copy)]
+pub struct ArchiveSlotTransfer(&'static abi::ContainerArchiveInsertV2);
+
+pub fn require_archive_slot_transfer() -> Result<ArchiveSlotTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v2 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 2) }.map(ArchiveSlotTransfer)
+}
+
+impl ArchiveSlotTransfer {
+    pub fn checkpointable(self, container: &Container<'_>, slot: u32) -> bool {
+        // SAFETY: the world handle is borrowed for the call.
+        unsafe {
+            (self.0.checkpointable)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot,
+            )
+        }
+    }
+
+    pub fn insert(
+        self,
+        container: &Container<'_>,
+        slot: u32,
+        expected: &[u8],
+        offered: &[u8],
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        ArchiveInsert(&self.0.base).insert(
+            container.world,
+            (container.position, container.face, slot),
+            expected,
+            offered,
+            edit.key,
+            edit.expected,
+            edit.replacement,
+        )
+    }
+
+    /// Compare a native source stack, debit exactly `amount`, and journal the destination archive.
+    pub fn extract(
+        self,
+        container: &Container<'_>,
+        slot: u32,
+        expected: &[u8],
+        amount: u8,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let archive = abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: the world, stack and archive descriptor are borrowed for the call.
+        unsafe {
+            (self.0.extract)(
+                container.world.raw(),
+                container.position,
+                container.face,
+                slot,
+                abi::Str::new(expected),
+                amount,
+                &raw const archive,
+            )
+        }
+    }
 }
 
 impl ArchiveInsert {

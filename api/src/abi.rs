@@ -1273,6 +1273,13 @@ fn player_food_layout() {
     assert_eq!(size_of::<PlayerFoodV1>(), 16);
     assert_eq!(std::mem::offset_of!(PlayerFoodV2, finish_consumable), 16);
     assert_eq!(size_of::<PlayerFoodV2>(), 24);
+    assert_eq!(size_of::<PlayerFoodV3>(), 32);
+    assert_eq!(std::mem::offset_of!(PlayerFoodV4, describe_consumable), 32);
+    assert_eq!(
+        std::mem::offset_of!(PlayerFoodV4, finish_consumable_archive),
+        40
+    );
+    assert_eq!(size_of::<PlayerFoodV4>(), 48);
 }
 
 #[repr(C)]
@@ -1280,6 +1287,15 @@ pub struct PlayerFoodV3 {
     pub base: PlayerFoodV2,
     /// Complete a side-effect-free vanilla potion projection with an exact archive edit.
     pub finish_potion_archive:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
+}
+
+#[repr(C)]
+pub struct PlayerFoodV4 {
+    pub base: PlayerFoodV3,
+    /// Return the native use duration and exact noncreative remainder of one supported item.
+    pub describe_consumable: unsafe extern "C" fn(Str, *mut u32, Sink) -> bool,
+    pub finish_consumable_archive:
         unsafe extern "C" fn(WorldRef, EntityRef, Str, bool, *const OutputArchiveEdit) -> bool,
 }
 
@@ -4500,6 +4516,8 @@ pub struct ContainersV1 {
     pub page: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, Sink) -> i32,
     /// Keep a loaded native chest (including both valid double-chest halves) open for bounded game ticks.
     pub open_chest_for: unsafe extern "C" fn(WorldRef, Pos, u16) -> bool,
+    /// Validate loaded position, player reach and native interaction permissions.
+    pub player_may_access: unsafe extern "C" fn(WorldRef, EntityRef, Pos) -> bool,
 }
 
 pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
@@ -4513,10 +4531,11 @@ fn containers_v1_heat_layout() {
     );
     assert_eq!(
         size_of::<ContainersV1>(),
-        offset_of!(ContainersV1, open_chest_for) + size_of::<usize>()
+        offset_of!(ContainersV1, player_may_access) + size_of::<usize>()
     );
     assert_eq!(offset_of!(ContainersV1, page), 64);
     assert_eq!(offset_of!(ContainersV1, open_chest_for), 72);
+    assert_eq!(offset_of!(ContainersV1, player_may_access), 80);
     assert_eq!(size_of::<FurnaceHeat>(), 10);
 }
 
@@ -4601,6 +4620,16 @@ pub struct ContainerArchiveInsertV1 {
         offered: Str,
         archive: *const OutputArchiveEdit,
     ) -> bool,
+}
+
+#[repr(C)]
+pub struct ContainerArchiveInsertV2 {
+    pub base: ContainerArchiveInsertV1,
+    /// Whether the loaded logical slot maps to a supported native checkpoint participant.
+    pub checkpointable: unsafe extern "C" fn(WorldRef, Pos, u8, u32) -> bool,
+    /// Debit an exact native slot together with one opaque saved archive replacement.
+    pub extract:
+        unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, u8, *const OutputArchiveEdit) -> bool,
 }
 
 pub const CONTAINER_MOB_EXTRACT: &str = "moddedmc:container_mob_extract";

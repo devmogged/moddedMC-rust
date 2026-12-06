@@ -6225,7 +6225,13 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
         return;
     }
     if action == "sophisticatedbackpacks:capture_mob" {
-        mob_catcher::capture_key(world, player, action, phase);
+        if !restock::key_interact(world, player) {
+            mob_catcher::capture_key(world, player, action, phase);
+        }
+        return;
+    }
+    if action == "sophisticatedbackpacks:inventory_interaction" {
+        restock::key_interact(world, player);
         return;
     }
     if action == "sophisticatedbackpacks:tool_swap" {
@@ -6429,7 +6435,7 @@ impl Mod for Backpacks {
         content::require()?.require_extension(content::WorldExtension::DimensionMinimumY)?;
         moddedmc_api::stacks::require_inspection()?;
         interaction::require_consumable_finish()?;
-        interaction::require_durable_potion()?;
+        interaction::require_durable_consumable()?;
         moddedmc_api::fluid_world::require_tick_control()?;
         moddedmc_api::services::fluid_handlers::require()?;
         moddedmc_api::commands::require()?;
@@ -6724,6 +6730,14 @@ impl Mod for Backpacks {
             )?;
         let actions =
             player_actions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        actions.add(
+            reg,
+            "sophisticatedbackpacks:inventory_interaction",
+            "key.sophisticatedbackpacks.inventory_interaction",
+            "key.keyboard.unknown",
+            player_actions::ACTION_PRESSED,
+            key_action,
+        )?;
         actions.add(
             reg,
             "sophisticatedbackpacks:tool_swap",
