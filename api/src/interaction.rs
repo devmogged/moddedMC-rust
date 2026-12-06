@@ -1743,7 +1743,7 @@ impl UseBlock<'_> {
     ///
     /// # Safety
     /// The callback must honor the borrowed block-use ABI.
-    pub(crate) unsafe fn forward(&mut self, callback: abi::UseBlockFn) -> i32 {
+    pub unsafe fn forward(&mut self, callback: abi::UseBlockFn) -> i32 {
         let context = abi::UseBlock {
             position: self.position,
             state: self.state,

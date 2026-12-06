@@ -37,6 +37,10 @@ pub(super) struct Train {
     pub(super) station: Selection,
     #[serde(default)]
     pub(super) id: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) owner: Option<[i8; 16]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) operator: Option<[i8; 16]>,
     #[serde(rename = "Name", default = "super::train_names::default_component")]
     pub(super) name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -195,6 +199,8 @@ impl Train {
         Ok(Self {
             station,
             id: 0,
+            owner: None,
+            operator: None,
             name: super::train_names::default_component(),
             stopped_at: None,
             carriages,
@@ -235,6 +241,24 @@ impl Train {
                 .iter()
                 .any(|entry| entry.name == controls::ID)
         })
+    }
+
+    pub(super) fn move_operator(&self, world: World<'_>) {
+        let Some(operator) = self.operator else {
+            return;
+        };
+        let Some(cab) = self.cab() else { return };
+        let Ok(mobs) = moddedmc_api::mobs::require() else {
+            return;
+        };
+        let Some(id) = mobs.by_uuid(world, &operator.map(i8::cast_unsigned)) else {
+            return;
+        };
+        if let Some(entities) = crate::ENTITIES.get() {
+            entities.with_entity(world, id, |entity| {
+                entity.set_position(self.carriages[cab].driver_position());
+            });
+        }
     }
 
     pub(super) fn copy_position(&mut self, source: &Self) {
@@ -358,7 +382,8 @@ impl Train {
     /// Move the leading wheel first, then follow its route with the rest of the train.
     pub(super) fn advance<'a>(
         &mut self,
-        world: Option<World<'_>>,
+        world: World<'_>,
+        require_loaded: bool,
         graph: &'a TrackGraph,
         distance: f64,
         steer: f64,
@@ -376,13 +401,30 @@ impl Train {
             wheels.reverse();
         }
         for wheel in &mut wheels {
-            let moved = wheel.travel(graph, travelled, |edge, forward| {
-                if follow.is_some() {
-                    select_edge(graph, edge, forward, steer, follow)
-                } else {
-                    select(edge, forward)
-                }
-            })?;
+            let moved = wheel.travel_until(
+                graph,
+                travelled,
+                |edge, forward| {
+                    if follow.is_some() {
+                        select_edge(graph, edge, forward, steer, follow)
+                    } else {
+                        select(edge, forward)
+                    }
+                },
+                |edge, from, to| {
+                    if follow.is_some() {
+                        return None;
+                    }
+                    let content = *crate::CONTENT.get()?;
+                    let limit = super::buffer::limit(world, content, edge, from, to)?;
+                    // Keep a small gap so another tick cannot continue through the stop.
+                    Some(if from < to {
+                        (limit - 1.0e-3).max(from)
+                    } else {
+                        (limit + 1.0e-3).min(from)
+                    })
+                },
+            )?;
             if follow.is_some() && (moved - travelled).abs() > 1.0e-6 {
                 return None;
             }
@@ -407,7 +449,7 @@ impl Train {
                     .collect::<Vec<_>>();
                 let frame = carriage.wheel_frame(graph, &wheels)?;
                 let [x, y, z] = frame.center.map(|v| v.floor() as i32);
-                if let Some(world) = world {
+                if require_loaded {
                     super::targeting::state_at(world, Pos { x, y, z })?;
                 }
                 Some((wheels, frame))
@@ -489,13 +531,13 @@ fn wheel_pair(
         TravellingPoint::new(edge, distance),
         TravellingPoint::new(edge, distance),
     ];
-    // StandardBogeyBlock wheels are one block to either side of the bogey center.
-    for (point, (travel, sign)) in points.iter_mut().zip([(1.0, -1), (-1.0, 1)]) {
-        let expected = offset(rail, step.map(|axis| sign * axis));
+    let half_spacing =
+        super::bogey::wheel_spacing(content, super::targeting::state_at(world, bogey)?)? / 2.0;
+    for (point, travel) in points.iter_mut().zip([half_spacing, -half_spacing]) {
         let location = Vec3 {
-            x: f64::from(expected.x) + 0.5,
-            y: f64::from(expected.y),
-            z: f64::from(expected.z) + 0.5,
+            x: f64::from(rail.x) + 0.5 - f64::from(step[0]) * travel,
+            y: f64::from(rail.y),
+            z: f64::from(rail.z) + 0.5 - f64::from(step[2]) * travel,
         };
         if point.travel_straight(graph, travel) != Some(travel)
             || point.location(graph)?.distance(location) > 1.0e-6

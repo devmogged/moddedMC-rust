@@ -16,8 +16,10 @@ mod animated_doors;
 mod boilers;
 mod caps;
 mod carts;
+mod casing;
 mod compat_tracks;
 mod conductor;
+mod copycat;
 mod crossing;
 mod flywheels;
 mod hardware;
@@ -30,6 +32,7 @@ mod special_tracks;
 mod track_hardware;
 mod trapdoors;
 mod vertical_connections;
+mod whistle;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
 
@@ -43,6 +46,9 @@ impl Mod for Railways {
         content.require_state_shapes()?;
         content.require_block_itemless()?;
         content.require_replaced()?;
+        content.require_random_tick()?;
+        moddedmc_api::block_displays::require()?;
+        moddedmc_api::player_transactions::require()?;
         content.require_sneak_use()?;
         for ext in [
             content::WorldExtension::DescribeState,
@@ -51,6 +57,7 @@ impl Mod for Railways {
             content::WorldExtension::NeighborShapes,
             content::WorldExtension::FluidId,
             content::WorldExtension::CompareTransition,
+            content::WorldExtension::ContentEntityTransaction,
         ] {
             content.require_extension(ext)?;
         }
@@ -112,6 +119,7 @@ impl Mod for Railways {
         palettes::register(content, physics, registry)?;
         flywheels::register(content, physics, registry)?;
         hardware::register(content, physics, items, registry)?;
+        casing::register(content, registry, *tracks)?;
         ladders::register(content, physics, registry)?;
         trapdoors::register(content, physics, registry)?;
         hinged_doors::register(content, physics, registry)?;
@@ -195,6 +203,8 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         flywheels.events(world, time, events);
     }
     vertical_connections::tick(world, events);
+    casing::events(world, events);
+    copycat::events(world, events);
     if let Some(tracks) = TRACKS.get() {
         tracks.events(world, time, events);
     }
@@ -220,6 +230,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = casing::use_block(context).or_else(|| copycat::use_block(context)) {
+        return result;
+    }
     match track_hardware::wrench(context) {
         BlockUseResult::Pass => {}
         result => return result,
@@ -237,6 +250,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     match hinged_doors::use_block(context) {
         BlockUseResult::Pass => {}
         result => return result,
+    }
+    if let Some(result) = hardware::cycle_bogey(context) {
+        return result;
     }
     match hardware::wrench(context) {
         BlockUseResult::Pass => {}

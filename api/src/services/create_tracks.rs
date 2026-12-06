@@ -33,6 +33,23 @@ pub struct Table {
         u8,
         bool,
     ) -> i32,
+    /// Register an addon bogey block for station assembly using its gauge and wheel spacing.
+    pub add_bogey: unsafe extern "C" fn(abi::Str, u8, f64) -> bool,
+    /// Register a non-directional train stop block mounted above or below straight rails.
+    pub add_buffer: unsafe extern "C" fn(abi::Str) -> bool,
+    pub add_track_fixture: unsafe extern "C" fn(abi::UseBlockFn, abi::ContentTick) -> bool,
+    pub bind_operator: unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], *const [u8; 16]) -> i32,
+    pub dispatch_train: unsafe extern "C" fn(abi::WorldRef, *const TrainDispatch) -> bool,
+}
+
+#[repr(C)]
+pub struct TrainDispatch {
+    pub train: i32,
+    pub owner: [u8; 16],
+    pub operator: [u8; 16],
+    pub destination: crate::Pos,
+    pub yaw: f32,
+    pub flag_state: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -67,6 +84,57 @@ pub enum Gauge {
 }
 
 impl Tracks {
+    pub fn add_bogey(self, id: &str, gauge: Gauge, wheel_spacing: f64) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_bogey)) else {
+            return false;
+        };
+        // SAFETY: checked service member and a synchronous string borrow.
+        unsafe { ((*api).add_bogey)(id.into(), gauge as u8, wheel_spacing) }
+    }
+
+    pub fn add_buffer(self, id: &str) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_buffer)) else {
+            return false;
+        };
+        // SAFETY: checked service member and a synchronous string borrow.
+        unsafe { ((*api).add_buffer)(id.into()) }
+    }
+
+    /// # Safety
+    /// The callbacks must obey the normal interaction and content tick borrow contracts.
+    pub unsafe fn add_track_fixture(
+        self,
+        use_block: abi::UseBlockFn,
+        events: abi::ContentTick,
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, add_track_fixture)) else {
+            return false;
+        };
+        // SAFETY: the checked service stores borrowed-callback function pointers.
+        unsafe { ((*api).add_track_fixture)(use_block, events) }
+    }
+
+    pub fn bind_operator(
+        self,
+        world: World<'_>,
+        owner: [u8; 16],
+        operator: [u8; 16],
+    ) -> Option<i32> {
+        let api = self.0.upto(std::mem::offset_of!(Table, bind_operator))?;
+        // SAFETY: the world and UUIDs are borrowed synchronously.
+        let id =
+            unsafe { ((*api).bind_operator)(world.raw(), &raw const owner, &raw const operator) };
+        (id > 0).then_some(id)
+    }
+
+    pub fn dispatch_train(self, world: World<'_>, request: &TrainDispatch) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(Table, dispatch_train)) else {
+            return false;
+        };
+        // SAFETY: the world and request are borrowed synchronously.
+        unsafe { ((*api).dispatch_train)(world.raw(), request) }
+    }
+
     /// Register the standard track states and their normal placement callback.
     pub fn register(
         self,

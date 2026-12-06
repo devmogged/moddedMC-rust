@@ -51,7 +51,17 @@ impl TravellingPoint {
         &mut self,
         graph: &'a TrackGraph,
         distance: f64,
+        select: impl FnMut(&'a TrackEdge, bool) -> Option<&'a TrackEdge>,
+    ) -> Option<f64> {
+        self.travel_until(graph, distance, select, |_, _, _| None)
+    }
+
+    pub(super) fn travel_until<'a>(
+        &mut self,
+        graph: &'a TrackGraph,
+        distance: f64,
         mut select: impl FnMut(&'a TrackEdge, bool) -> Option<&'a TrackEdge>,
+        mut stop: impl FnMut(&TrackEdge, f64, f64) -> Option<f64>,
     ) -> Option<f64> {
         let mut edge = self.edge(graph)?;
         let mut position = self.position;
@@ -73,6 +83,11 @@ impl TravellingPoint {
                 remaining / length
             };
             let next = position + increment * length;
+            if let Some(limit) = stop(edge, position, next.clamp(0.0, length)) {
+                remaining -= limit - position;
+                position = limit;
+                break;
+            }
             if (0.0..=length).contains(&next) {
                 position = next;
                 remaining = 0.0;
