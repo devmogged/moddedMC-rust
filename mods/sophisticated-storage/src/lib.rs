@@ -1,10 +1,12 @@
 mod automation;
 mod blocks;
+mod compacting;
 mod connectors;
 mod controller;
 mod double_chests;
 mod filter_menu;
 mod filters;
+mod hopper_menu;
 mod hopper_upgrades;
 mod inventory;
 mod limited;
@@ -90,6 +92,7 @@ impl Mod for SophisticatedStorage {
         menus.require_capacity()?;
         menus.require_conversion()?;
         automation::require()?;
+        compacting::require()?;
         limited::require(content, interaction)?;
         hopper_upgrades::require(content)?;
         limited_visual::require()?;
@@ -166,6 +169,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     limited_visual::tick(world, events);
     lock_visual::tick(world, events);
     tanks::tick(world, events);
+    compacting::tick(world);
     for event in events {
         if event.reason != content::UNLOADED {
             shulkers::restore_color(world, event);
@@ -421,6 +425,14 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(mut inventory) = container.inventory() else {
         return;
     };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    let removed = before
+        .zip(event.change.slots())
+        .take(page.item_count())
+        .filter_map(|(old, new)| compacting::extracted_id(old?, new));
+    let retries = compacting::retries(world, &container, &inventory, removed);
     {
         let Some(mut before) = event.change.before_slots() else {
             return;
@@ -449,11 +461,25 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             return;
         }
     }
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    let mut compacted = false;
+    for (old, new) in before.zip(event.change.slots()).take(page.item_count()) {
+        if let Some(stack) = new.filter(|stack| Some(*stack) != old) {
+            compacted |=
+                compacting::on_insert(world, container.storage, &mut inventory, stack, true);
+        }
+    }
     if event.commit_external(|| container.commit(world, inventory)) {
         hopper_upgrades::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);
+        }
+        compacting::schedule(world, retries);
+        if compacted {
+            pages::schedule_refresh(world, container.position);
         }
     }
 }
