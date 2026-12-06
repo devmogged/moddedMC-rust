@@ -138,6 +138,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
                         *state = held;
                         true
                     }) {
+                        items::sync_hand(mob, &state.stack);
                         raid.flee_until = now.saturating_add(60 + random(60) as i64);
                         raid.next_theft = now.saturating_add(24000 + random(48000) as i64);
                         ai.stop(mob);
@@ -310,6 +311,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         Held::decode(&before)
     };
+    let previous_stack = s.stack.clone();
     if !s.stack.is_empty() && merchant_raid(world, mob, &mut s, &before) {
         return;
     }
@@ -419,6 +421,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                                 &state,
                             )
                         }) {
+                            items::sync_hand(mob, &after.stack);
                             ai.stop(mob);
                             return;
                         }
@@ -496,8 +499,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    if let Some(bytes) = s.encode() {
-        mobs.set_state(mob, &bytes);
+    if s.encode().is_some_and(|bytes| mobs.set_state(mob, &bytes))
+        && (s.stack != previous_stack || mob.age() == Some(1))
+    {
+        items::sync_hand(mob, &s.stack);
     }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {

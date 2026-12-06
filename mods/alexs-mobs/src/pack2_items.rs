@@ -5,8 +5,20 @@ use moddedmc_api::{
     Pos,
     content::World,
     entities::{self, Entity},
+    equipment::{self, Slot},
     mob_ai, mobs, stacks, tags,
 };
+
+pub fn sync_hand(mob: Entity<'_>, stack: &[u8]) {
+    if let Ok(equipment) = equipment::require() {
+        equipment.set_living_equipment(
+            mob,
+            Slot::MainHand,
+            (!stack.is_empty()).then_some(stack),
+            true,
+        );
+    }
+}
 
 #[derive(Clone, Default)]
 pub(super) struct Held {

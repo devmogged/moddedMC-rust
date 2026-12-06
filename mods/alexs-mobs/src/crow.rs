@@ -2,7 +2,7 @@
 use super::{
     MobNbt,
     pack2::CROW,
-    pack2_items::{self as items, Held},
+    pack2_items::{self as items, Held, sync_hand},
     random,
 };
 use fastnbt::Value;
@@ -10,23 +10,11 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
     entities::{self, Entity, EntityChange, EntityView},
-    equipment::{self, Slot},
     interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks, tags,
 };
 
 const FOLLOW: &str = "alexsmobs:crow_follow";
-
-fn sync_hand(mob: Entity<'_>, stack: &[u8]) {
-    if let Ok(equipment) = equipment::require() {
-        equipment.set_living_equipment(
-            mob,
-            Slot::MainHand,
-            (!stack.is_empty()).then_some(stack),
-            true,
-        );
-    }
-}
 
 fn orbit_position(owner: [f64; 3], tick: u8, radius: f64, clockwise: bool) -> [f64; 3] {
     let offset = if clockwise { -8. } else { 8. } * f64::from(tick);
