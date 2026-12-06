@@ -1,0 +1,62 @@
+# Copy tests/fixtures/central-kitchen-recipe-config/common.json into
+# RunDir/config/create-central-kitchen before boot. -Seed 1795489417605656088
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2864.5 301 2863.5
+await-cmd 30 Test passed && execute if loaded 2858 300 2858 if loaded 2872 308 2868
+cmd fill 2858 301 2858 2872 308 2868 minecraft:air
+cmd fill 2858 300 2858 2872 300 2868 minecraft:stone
+cmd gamemode survival tester
+
+cmd setblock 2864 301 2862 create:creative_motor[facing=east]
+cmd setblock 2865 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2865 301 2861 create:depot
+await-cmd 10 ^create:mechanical_saw.*Speed= && kinetics 2865 301 2862
+cmd kinetics 2864 301 2862 128
+await-cmd 10 ^create:mechanical_saw.*Speed=128 && kinetics 2865 301 2862
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"minecraft:oak_log",count:1},PickupDelay:32767s}
+await-cmd 20 block data: "minecraft:stripped_oak_log"$ && data get block 2865 301 2861 HeldItem.Item.id
+cmd tp tester 2865.5 301 2860.5
+await 10 \[bot\] teleported
+bot use 2865 301 2861 up
+await-cmd 8 Found 1 matching item && clear tester minecraft:stripped_oak_log 0
+await-cmd 8 Found no elements matching HeldItem && data get block 2865 301 2861 HeldItem
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"minecraft:beef",count:1},PickupDelay:32767s}
+await-cmd 20 block data: "minecraft:beef"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 8 block data: 1$ && data get block 2865 301 2861 HeldItem.Item.count
+
+cmd tp tester 2864.5 301 2863.5
+await 10 \[bot\] teleported
+cmd setblock 2864 301 2865 create:depot
+cmd setblock 2864 303 2865 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2863 303 2865 create:creative_motor[facing=east]
+await-cmd 10 ^create:deployer.*Speed= && kinetics 2864 303 2865
+cmd kinetics 2863 303 2865 128
+await-cmd 10 ^create:deployer.*Speed=128 && kinetics 2864 303 2865
+cmd item replace entity tester weapon.mainhand with minecraft:beef
+bot use 2864 301 2865 up
+await-cmd 8 block data: "minecraft:beef"$ && data get block 2864 301 2865 HeldItem.Item.id
+cmd item replace entity tester weapon.mainhand with farmersdelight:flint_knife
+bot use 2864 303 2865 down
+await-cmd 8 block data: "farmersdelight:flint_knife"$ && data get block 2864 303 2865 Deployer.HeldItem.id
+wait 5
+await-cmd 8 block data: "minecraft:beef"$ && data get block 2864 301 2865 HeldItem.Item.id
+await-cmd 8 Found no elements matching && data get block 2864 303 2865 Deployer.HeldItem.components."minecraft:damage"
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 block data: "minecraft:beef"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 8 block data: 1$ && data get block 2865 301 2861 HeldItem.Item.count
+await-cmd 8 block data: "minecraft:beef"$ && data get block 2864 301 2865 HeldItem.Item.id
+await-cmd 8 Found no elements matching && data get block 2864 303 2865 Deployer.HeldItem.components."minecraft:damage"
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
