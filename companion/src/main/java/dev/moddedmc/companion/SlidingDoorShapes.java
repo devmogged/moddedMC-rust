@@ -90,7 +90,8 @@ public record SlidingDoorShapes(Set<BlockState> states, Map<BlockState, VoxelSha
                 : client.hitResult.getLocation().distanceToSqr(origin) + 0.5;
         double range = Math.min(nearest, player.blockInteractionRange()) + 1;
         var end = origin.add(player.getViewVector(partialTick).scale(range));
-        var hit = clip(pos -> Companion.slidingDoorShape(level.getBlockState(pos)), origin, end, nearest);
+        var hit = clip(pos -> Companion.slidingDoorShape(level.getBlockState(pos), level, pos),
+                origin, end, nearest);
         if (hit != null) client.hitResult = hit;
     }
 

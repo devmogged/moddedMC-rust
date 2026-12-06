@@ -1,0 +1,30 @@
+# Both Portable Grid variants open their inventory from the held block item.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[8.5,151,13.5],"yaw":180,"pitch":-35}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:portable_grid[minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:125L}]
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Portable Grid - 120 / 1000 FE"}
+client-step 8 slot_click {"slot":47,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Portable Grid - 120 / 1000 FE"}
+client screenshot {"name":"held-portable-grid"}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with refinedstorage:creative_portable_grid
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Creative Portable Grid"}
+client assert_no_render_errors
+stop

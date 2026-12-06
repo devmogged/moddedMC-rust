@@ -105,16 +105,17 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((id, properties)) = state.strip_suffix(']').and_then(|s| s.split_once('[')) else {
         return BlockUseResult::Pass;
     };
-    if !id.starts_with("railways:") || !id.ends_with("hinged_locometal_door") {
+    if !id.starts_with("railways:") || !id.ends_with("_locometal_door") {
         return BlockUseResult::Pass;
     }
-    if !context
+    let held = context
         .stack
         .read()
-        .and_then(|bytes| fastnbt::from_bytes::<HeldItem>(&bytes).ok())
-        .is_some_and(|stack| stack.id == "create:wrench")
-    {
-        return BlockUseResult::TryEmptyHand;
+        .and_then(|bytes| fastnbt::from_bytes::<HeldItem>(&bytes).ok());
+    match held.as_ref().map(|stack| stack.id.as_str()) {
+        Some("create:super_glue") => return BlockUseResult::Pass,
+        Some("create:wrench") => {}
+        _ => return BlockUseResult::TryEmptyHand,
     }
     if context.sneaking {
         return BlockUseResult::Pass;

@@ -5400,7 +5400,10 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 visual.scaffolding = Some(bottom);
                 (carrier, replacement)
             } else if let Some((slot, blocks, shared)) = door_carrier {
-                if shared && visual.rotating_model.is_empty() {
+                if shared
+                    && visual.rotating_model.is_empty()
+                    && visual.model != "moddedmc:block/empty"
+                {
                     visual.rotating_model = std::mem::take(&mut visual.model);
                     visual.bounded = true;
                     visual.orientation = content_pack::blockstate_orientation(visual.x, visual.y);
