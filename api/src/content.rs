@@ -2771,8 +2771,8 @@ impl World<'_> {
         }
     }
 
-    /// Vanilla `FluidState.getType()` id, such as `minecraft:water` for a waterlogged block or
-    /// `minecraft:empty`. `None` when unloaded or on a server without it.
+    /// Fluid type registry ID, including registered fluids, `minecraft:water` for waterlogged
+    /// blocks, and `minecraft:empty` for dry cells. `None` when unloaded or unavailable.
     pub fn fluid_id(self, pos: Pos) -> Option<String> {
         if !WorldExtension::FluidId.available(self.api) {
             return None;
