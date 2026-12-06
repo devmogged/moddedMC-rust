@@ -125,7 +125,10 @@ pub(crate) fn select(ctx: placement::Context<'_>) -> Option<u32> {
             .get()?
             .describe_state(ctx.hit.default_state)?;
         let (block, _) = description.split_once('[')?;
-        return crate::furniture::place(&ctx, block).or_else(|| crate::corundum::place(ctx, block));
+        return crate::furniture::place(&ctx, block)
+            .or_else(|| crate::wooden_posts::place(&ctx, block))
+            .or_else(|| crate::hedges::place(&ctx, block))
+            .or_else(|| crate::corundum::place(ctx, block));
     };
     Some(if ctx.hit.replacing_same {
         ids[8]

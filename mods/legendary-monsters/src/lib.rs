@@ -25,6 +25,7 @@ mod haunted_knight;
 mod sand_cannon;
 mod skeletosaurus_egg;
 mod somber_trapdoor;
+mod traps;
 mod wandering_eye;
 mod warped_fungussus;
 mod warper;
@@ -208,6 +209,7 @@ impl Mod for LegendaryMonsters {
         content.require_extension(moddedmc_api::content::WorldExtension::Random)?;
         let _ = WORLDGEN.set(moddedmc_api::worldgen_lookup::require()?);
         let _ = CONTENT.set(content);
+        traps::require()?;
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
         let mobs = moddedmc_api::mobs::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
@@ -307,6 +309,7 @@ impl Mod for LegendaryMonsters {
             .on_tick(registry, |world, tick, events| {
                 equipment::tick(world, tick, events);
                 somber_trapdoor::tick(world, tick, events);
+                traps::tick(world, tick, events);
             })?;
         chorus_blade::register(*defaults, registry)?;
         warper::register(*defaults, registry)?;
@@ -325,6 +328,7 @@ impl Mod for LegendaryMonsters {
             registry,
         )?;
         somber_trapdoor::register(registry)?;
+        traps::register(registry)?;
         let interaction = INTERACTION
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;

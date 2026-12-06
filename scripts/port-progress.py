@@ -88,6 +88,10 @@ NON_REGISTRY_TRANSLATIONS = {
         ("entity", "cachalot_part"), ("entity", "giant_squid_part"),
         ("item", "insulated_with_fur"), ("item", "stink_empty_inventory"),
     },
+    # Create Crafts & Additions 1.7.2 retains four item translations absent from CAItems.
+    "createaddition": {
+        ("item", name) for name in ("brass_figurine", "bronze_rod", "copper_goblet", "gold_goblet")
+    },
     # This is the formatted display name of corpse, not a separate entity type.
     "corpse": {("entity", "corpse_of")},
     # VillagerItem chooses this display name when its stored villager is a baby.
