@@ -5586,7 +5586,10 @@ const _: () = {
         std::mem::offset_of!(ProjectileWorldV1, spawn_ownerless_controlled)
             == 3 * size_of::<usize>()
     );
-    assert!(std::mem::offset_of!(ProjectileWorldV2, firework_payload) == 8 * size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV2, firework_payload)
+            == std::mem::offset_of!(ProjectileWorldV2, block_impact) + size_of::<usize>()
+    );
     assert!(size_of::<ProjectileWorldV1>() == 4 * size_of::<usize>());
 };
 
