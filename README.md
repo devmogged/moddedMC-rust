@@ -101,7 +101,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
-| `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
+| `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](docs/MOD-ABI.md#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:merchant_screen](docs/MOD-ABI.md#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |

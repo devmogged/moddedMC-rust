@@ -1926,10 +1926,6 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, workstation_profession),
                 "moddedmc:mobs.workstation_profession",
             ),
-            MobsExtension::SpawnContext => (
-                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
-                "moddedmc:mobs.spawn_context",
-            ),
             MobsExtension::RaiderPatrol => (
                 std::mem::offset_of!(abi::MobsV1, raid_wave_leader),
                 "moddedmc:mobs.raider_patrol",
@@ -1953,6 +1949,9 @@ impl Mobs {
             MobsExtension::SpawnPoolWeight => (
                 std::mem::offset_of!(abi::MobsV1, spawn_pool_weight),
                 "moddedmc:mobs.spawn_pool_weight",
+            MobsExtension::SpawnContext => (
+                std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
+                "moddedmc:mobs.spawn_context",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {

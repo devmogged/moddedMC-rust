@@ -1,0 +1,76 @@
+# A galley gains speed in open water and shoves a stationary cog on bow contact.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1035 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd forceload add 1008 1040
+await 15 Marked chunk \[63, 65\]
+cmd forceload add 1024 1040
+await 15 Marked chunk \[64, 65\]
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1055 if loaded 1035 298 1055
+cmd fill 1016 298 1016 1035 298 1055 minecraft:stone
+await 60 Successfully filled 800 block
+cmd fill 1016 299 1016 1035 299 1055 minecraft:water
+await 30 Successfully filled 800 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd item replace entity captain hotbar.0 with smallships:oak_galley 1
+await 15 Replaced a slot on captain with \[oak galley\]
+await-cmd 15 Found 1 matching item && clear captain smallships:oak_galley 0
+wait 3
+bot hotbar 0
+bot expect slot 36 minecraft:oak_boat 1
+await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
+wait 1
+bot expect entity minecraft:interaction near 1025.5 299.4 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+cmd setblock 1025 300 1040 minecraft:stone
+await 15 Changed the block at 1025, 300, 1040
+cmd tp captain 1025.5 301 1040.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1040\.5
+cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
+await 15 Replaced a slot on captain with \[oak cog\]
+wait 2
+bot hotbar 0
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
+await-cmd 10 1044\.2\d*d && data get entity @e[type=minecraft:interaction,name="Cog",limit=1] Pos[2]
+cmd setblock 1025 300 1040 minecraft:air
+cmd setblock 1025 300 1020 minecraft:air
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 3
+bot expect riding minecraft:interaction
+await 15 \[bot\] expect riding ok minecraft:interaction
+bot input forward
+await-cmd 60 104(?:4\.[5-9]\d*|[5-9]\.\d+)d && data get entity @e[type=minecraft:interaction,name="Cog",limit=1] Pos[2]
+bot input none
+bot quit
+stop

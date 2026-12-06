@@ -6,12 +6,13 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     entities::Entity,
-    player_actions::{self, ACTION_HELD, ACTION_PRESSED, PlayerActions},
+    player_actions::{self, ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED, PlayerActions},
 };
 use std::sync::OnceLock;
 
 static ACTIONS: OnceLock<PlayerActions> = OnceLock::new();
 const TOGGLE: &str = "smallships:ship_sail";
+const BARREL: &str = "smallships:cannon_barrel_enter";
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = ACTIONS.set(player_actions::require()?);
@@ -29,19 +30,37 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ACTION_PRESSED,
         ),
         (
+            BARREL,
+            "key.smallships.cannon_barrel_enter",
+            "key.keyboard.f",
+            ACTION_PRESSED,
+        ),
+        (
             cannon_controls::AIM,
             "Aim ship cannon",
-            "key.keyboard.c",
+            "moddedmc:mounted_use",
             ACTION_PRESSED | ACTION_HELD,
         ),
         (
             cannon_controls::FIRE,
             "Fire ship cannon",
-            "key.keyboard.space",
+            "moddedmc:mounted_jump",
             ACTION_PRESSED | ACTION_HELD,
         ),
     ] {
-        actions.add(registry, id, label, key, phases, action)?;
+        if id == cannon_controls::AIM {
+            actions.add_mounted_pointer(
+                registry,
+                id,
+                label,
+                key,
+                phases | ACTION_RELEASED,
+                action,
+                pointer,
+            )?;
+        } else {
+            actions.add(registry, id, label, key, phases, action)?;
+        }
     }
     Ok(())
 }
@@ -50,17 +69,52 @@ fn permitted_action(id: &str, phase: u8) -> bool {
     id == TOGGLE && phase == ACTION_PRESSED
 }
 
+fn pointer(world: World<'_>, player: Entity<'_>, id: &str, motion: [f32; 2], wheel: i8) {
+    if id == cannon_controls::AIM
+        && let Some(api) = API.get()
+    {
+        let input = Some(cannon_controls::Pointer { motion, wheel });
+        if !crate::ground_cannon::action(api, world, player, true, true, input) {
+            cannon_controls::act(api, world, player, true, true, input);
+        }
+    }
+}
+
 fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
+    if id == BARREL && phase == ACTION_PRESSED {
+        if let Some(api) = API.get() {
+            crate::ground_cannon::enter_barrel(api, world, player);
+        }
+        return;
+    }
+    if id == cannon_controls::AIM && phase == ACTION_RELEASED {
+        if let Some(api) = API.get() {
+            crate::ground_cannon::release(api, world, player);
+            cannon_controls::release(api, player);
+        }
+        return;
+    }
     if matches!(id, cannon_controls::AIM | cannon_controls::FIRE)
         && matches!(phase, ACTION_PRESSED | ACTION_HELD)
     {
         if let Some(api) = API.get() {
+            if crate::ground_cannon::action(
+                api,
+                world,
+                player,
+                id == cannon_controls::AIM,
+                phase == ACTION_HELD,
+                None,
+            ) {
+                return;
+            }
             cannon_controls::act(
                 api,
                 world,
                 player,
                 id == cannon_controls::AIM,
                 phase == ACTION_HELD,
+                None,
             );
         }
         return;

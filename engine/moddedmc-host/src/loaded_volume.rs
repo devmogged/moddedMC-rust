@@ -14,6 +14,13 @@ pub static ROTATED_VOLUME: abi::LoadedVolumeV2 = abi::LoadedVolumeV2 {
     inspect_rotated,
 };
 
+pub static MOVEMENT_SHAPES: abi::LoadedVolumeV3 = abi::LoadedVolumeV3 {
+    size: size_of::<abi::LoadedVolumeV3>(),
+    inspect,
+    inspect_rotated,
+    block_collisions,
+};
+
 pub static CONTACTS: abi::VolumeContactsV1 = abi::VolumeContactsV1 {
     size: size_of::<abi::VolumeContactsV1>(),
     blocks: contact_blocks,
@@ -65,6 +72,59 @@ const fn bounding_box(bounds: CollisionBox) -> BoundingBox {
         min: Vector3::new(x0, y0, z0),
         max: Vector3::new(x1, y1, z1),
     }
+}
+
+unsafe extern "C" fn block_collisions(
+    raw: WorldRef,
+    entity: abi::EntityRef,
+    bounds: CollisionBox,
+    ignored: *const Str,
+    ignored_count: usize,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the world and entity are borrowed for the call.
+    let (Some(world), Some(entity)) = (unsafe { crate::content::world(raw) }, unsafe {
+        crate::content::entity(entity)
+    }) else {
+        return usize::MAX;
+    };
+    if ignored_count > 64 || (ignored_count != 0 && ignored.is_null()) {
+        return usize::MAX;
+    }
+    let ignored = if ignored_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller supplies ignored_count borrowed IDs.
+        unsafe { std::slice::from_raw_parts(ignored, ignored_count) }
+    };
+    let Some(ids) = ignored
+        .iter()
+        .map(|id| {
+            // SAFETY: each string is borrowed for this call.
+            Block::from_registry_key(unsafe { id.str() }).map(|block| block.id)
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return usize::MAX;
+    };
+    let Some(shapes) = world.loaded_block_collisions(bounding_box(bounds), entity, |block| {
+        ids.contains(&block.id)
+    }) else {
+        return usize::MAX;
+    };
+    if !out.is_null() {
+        for (index, shape) in shapes.iter().take(capacity).enumerate() {
+            // SAFETY: index is within the caller's output capacity.
+            unsafe {
+                out.add(index).write(CollisionBox {
+                    min: [shape.min.x, shape.min.y, shape.min.z],
+                    max: [shape.max.x, shape.max.y, shape.max.z],
+                })
+            };
+        }
+    }
+    shapes.len()
 }
 
 unsafe extern "C" fn contact_blocks(

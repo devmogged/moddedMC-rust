@@ -1,0 +1,11 @@
+{
+  "wind_line": {
+    "lifetime": 32,
+    "start_size": 1.4,
+    "end_size": 1.4,
+    "flat": true,
+    "align_motion": true,
+    "fade_in_ticks": 8,
+    "fade_out_fraction": 0.25
+  }
+}

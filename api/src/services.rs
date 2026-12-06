@@ -42,6 +42,7 @@ pub mod item_energy;
 pub mod item_fluid;
 pub mod ship_operator;
 pub mod siege_operator;
+pub mod small_ships_factory;
 pub mod stationary_energy;
 
 fn item_provider_name(id: &str, service: &str) -> Option<String> {

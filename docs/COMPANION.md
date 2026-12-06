@@ -136,6 +136,16 @@ mount transform, clips the short camera displacement at visual block shapes,
 and applies the view only while the declared binding is held and both vehicle
 identifiers still match. The lease expires after 12 client ticks.
 
+A pointer-capable companion sends `[1, 12]` on `moddedmc:player_actions`
+after negotiating actions. For a registered mounted-pointer binding, the
+host then sends the same view lease with version byte 2. The companion
+captures mouse movement and wheel input only while that binding is held,
+the mount matches and no screen or overlay is active. It aggregates movement
+to one frame per client tick. A pointer frame on `moddedmc:player_actions`
+contains `[1, 13]`, the i32 mount ID, 16-byte UUID, two network-order f32
+deltas bounded to ?1024, and an i8 wheel direction from ?1 to 1. The host
+requires a matching lease sent within 500 ms and rate-limits input.
+
 ## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation

@@ -1,4 +1,4 @@
-//! Staff banner fitting from Small Ships 2.0.2.
+//! Banner fitting and stock fitting displays for Small Ships.
 use crate::{Interfaces, ship::Ship};
 use fastnbt::Value;
 use moddedmc_api::{
@@ -150,6 +150,7 @@ pub(crate) fn return_previous(
 pub(crate) struct LiveBanner {
     id: Option<i32>,
     stack: Option<Vec<u8>>,
+    frame: Option<ItemDisplay>,
 }
 
 impl LiveBanner {
@@ -158,6 +159,7 @@ impl LiveBanner {
             displays.remove(world, id);
         }
         self.stack = None;
+        self.frame = None;
     }
 
     pub(crate) fn draw(
@@ -171,35 +173,117 @@ impl LiveBanner {
             self.remove(displays, world);
             return;
         };
-        let [x, y, z] = position;
-        let yaw = -ship.yaw.to_radians() / 2.;
-        // shortcut: vanilla item display at the stock mast, until the
-        // per-hull patterned staff renderer and wave animation are available.
-        let frame = ItemDisplay {
-            position: [x, y + 3.5, z],
-            rotation: [0., yaw.sin(), 0., yaw.cos()],
-            scale: 1.,
-            context: 0,
-            interpolation: 2,
+        // The display rotates about the existing mast attachment, in world wind
+        // direction. The stock item renderer supplies the patterned cloth.
+        let local_yaw = if crate::config::get().wind_enable {
+            (f64::from(ship.yaw) - crate::wind::current(world).direction - 180.).rem_euclid(360.)
+                as f32
+        } else {
+            0.
         };
-        if let Some(id) = self.id.filter(|&id| displays.update(world, id, &frame)) {
-            if self.stack.as_ref() == Some(stack) {
-                return;
-            }
-            if displays.set_item(world, id, stack) {
-                self.stack = Some(stack.clone());
+        self.show(
+            displays,
+            world,
+            Some(stack),
+            fitting_frame(ship, position, [0., 3.5, 0.], local_yaw, 1.),
+        );
+    }
+
+    pub(crate) fn draw_sail(
+        &mut self,
+        displays: Displays,
+        world: World<'_>,
+        ship: &Ship,
+        position: [f64; 3],
+    ) {
+        let visible = ship.sail != 0
+            && crate::damage::sail_condition(ship) != crate::damage::SailCondition::Destroyed;
+        let stage = f32::from(ship.sail);
+        let frame = fitting_frame(
+            ship,
+            position,
+            [0., 1.35 + stage * 0.225, -0.17],
+            0.,
+            0.28 + stage * 0.12,
+        );
+        self.show(
+            displays,
+            world,
+            ship.sail_banner.as_deref().filter(|_| visible),
+            frame,
+        );
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        displays: Displays,
+        world: World<'_>,
+        stack: Option<&[u8]>,
+        frame: ItemDisplay,
+    ) {
+        let Some(stack) = stack else {
+            self.remove(displays, world);
+            return;
+        };
+        if let Some(id) = self.id {
+            let updated = self.frame == Some(frame) || displays.update(world, id, &frame);
+            let item = self.stack.as_deref() == Some(stack) || displays.set_item(world, id, stack);
+            if updated && item {
+                self.frame = Some(frame);
+                if self.stack.as_deref() != Some(stack) {
+                    self.stack = Some(stack.to_vec());
+                }
                 return;
             }
             self.remove(displays, world);
         }
         self.id = displays.spawn_item(world, stack, &frame);
-        self.stack = self.id.map(|_| stack.clone());
+        if self.id.is_some() {
+            self.stack = Some(stack.to_vec());
+            self.frame = Some(frame);
+        }
+    }
+}
+
+/// Attach a stock item display to the same heading and sinking pose as the hull.
+pub(crate) fn fitting_frame(
+    ship: &Ship,
+    position: [f64; 3],
+    offset: [f32; 3],
+    local_yaw: f32,
+    scale: f32,
+) -> ItemDisplay {
+    let rotation = crate::visuals::rig_rotation(ship.yaw, ship.wreck);
+    let offset = crate::display_translation(rotation, offset);
+    let [x, y, z, w] = rotation;
+    let (sin, cos) = (local_yaw.to_radians() / 2.).sin_cos();
+    ItemDisplay {
+        position: std::array::from_fn(|axis| position[axis] + f64::from(offset[axis])),
+        rotation: [
+            x * cos - z * sin,
+            y * cos + w * sin,
+            z * cos + x * sin,
+            w * cos - y * sin,
+        ],
+        scale,
+        context: 0,
+        interpolation: 2,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fitting_offsets_rotate_with_the_hull() {
+        let ship = Ship::new(0, 4, 90.).unwrap();
+        let display = fitting_frame(&ship, [2., 3., 4.], [1., 1., 0.], 90., 1.);
+        assert!((display.position[0] - 2.).abs() < 1e-6);
+        assert_eq!(display.position[1], 4.);
+        assert!((display.position[2] - 5.).abs() < 1e-6);
+        assert!((display.rotation[3] - 1.).abs() < 1e-6);
+    }
 
     #[test]
     fn staff_banner_fitting_accepts_wrecks() {

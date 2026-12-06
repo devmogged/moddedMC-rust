@@ -1,7 +1,8 @@
 use crate::{Interfaces, config};
 use moddedmc_api::{content::World, entities::Entity};
 
-// Ship.java:2302-2320. The SDK exposes entity IDs rather than Java class membership.
+// Ship.java:2302-2320. Entity tags let drop-in mods register other aquatic
+// mobs for the same boarding exclusion and flee behavior.
 pub(crate) fn water_animal(kind: &str) -> bool {
     matches!(
         kind,
@@ -13,7 +14,10 @@ pub(crate) fn water_animal(kind: &str) -> bool {
             | "minecraft:squid"
             | "minecraft:glow_squid"
             | "minecraft:dolphin"
-    )
+    ) || crate::API.get().is_some_and(|api| {
+        api.tags
+            .contains("entity_type", "smallships:water_animals", kind)
+    })
 }
 
 fn flee_target(ship: [f64; 3], mob: [f64; 3], distance: f64) -> [f64; 3] {

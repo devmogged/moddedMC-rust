@@ -1,0 +1,80 @@
+# Ship, yard and player across both sides of a paid cannon installation.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1016 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1035 298 1035 minecraft:stone
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd setblock 1024 300 1020 smallships:dockyard[facing=north]
+await 15 Changed the block at 1024, 300, 1020
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd item replace entity captain hotbar.0 with smallships:oak_cog
+await 15 Replaced a slot on captain with \[oak cog\]
+wait 2
+bot hotbar 0
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
+cmd item replace entity captain hotbar.1 with smallships:cannon
+await 15 Replaced a slot on captain with
+await-cmd 15 Found 1 matching item && clear captain smallships:cannon 0
+bot quit
+stop
+start-crash host_before_transfer_commit
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 30 ^Test passed$ && execute if loaded 1024 300 1020
+wait 3
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
+bot click-label Mount cannon 1
+await-crash
+expect injected process termination at host_before_transfer_commit
+start-crash host_after_transfer_commit
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 30 ^Test passed$ && execute if loaded 1024 300 1020
+await-cmd 15 Found 1 matching item && clear captain smallships:cannon 0
+wait 3
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(0/4 cannons\)
+bot click-label Mount cannon 1
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 30 ^Test passed$ && execute if loaded 1024 300 1020
+await-cmd 15 No items were found on player captain && clear captain smallships:cannon 0
+cmd tick sprint 210t
+await 90 \[bot\].*commands.tick.sprint.report
+bot use 1024 300 1020
+await 15 \[bot\] dialog: .*Dockyard: cog \(1/4 cannons\)
+bot click-label Close
+bot quit
+stop

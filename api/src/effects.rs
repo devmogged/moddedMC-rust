@@ -552,6 +552,31 @@ impl Effects {
         }
     }
 
+    /// Send one directional pack particle to the player's companion.
+    pub fn private_custom_particle(
+        self,
+        player: Entity<'_>,
+        particle: &str,
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, private_custom_particle))
+        else {
+            return false;
+        };
+        // SAFETY: the advertised table includes this field and the arguments are borrowed.
+        unsafe {
+            ((&raw const (*api).private_custom_particle).read())(
+                player.raw(),
+                crate::s(particle),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        }
+    }
+
     pub fn require_custom_particles(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, custom_particles))
@@ -606,6 +631,16 @@ impl Effects {
         unsafe { ((&raw const (*api).mounted_view).read())(player.raw(), action.into(), &pose) }
     }
 
+    /// Advertise an eligible mounted Use action before the player presses Use.
+    /// The companion still gives held items with a use animation priority.
+    pub fn offer_mounted_use(self, player: Entity<'_>, action: &str) -> bool {
+        let Some(api) = self.0.upto(offset_of!(abi::EffectsV1, offer_mounted_use)) else {
+            return false;
+        };
+        // SAFETY: the player and action are borrowed and the field is size-checked.
+        unsafe { ((&raw const (*api).offer_mounted_use).read())(player.raw(), action.into()) }
+    }
+
     pub fn require_boat_acceleration(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, boat_acceleration))
@@ -656,6 +691,16 @@ impl Effects {
                 crate::s(damage_type),
             )
         }
+    }
+
+    pub fn teams_allow_collision(self, entity: Entity<'_>, target: Entity<'_>) -> Option<bool> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, teams_allow_collision))?;
+        // SAFETY: the field is size-checked and both entities are live for the call.
+        Some(unsafe {
+            ((&raw const (*api).teams_allow_collision).read())(entity.raw(), target.raw())
+        })
     }
 
     pub fn teams_allow_damage(self, world: World<'_>, owner: i32, target: i32) -> bool {

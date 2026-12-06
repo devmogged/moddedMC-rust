@@ -148,12 +148,48 @@ pub fn parse_item(item: &str) -> Option<(usize, usize)> {
     ))
 }
 
+/// Physical geometry of a dockyard add-on, saved with the job and actor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct HullGeometry {
+    pub carrier_width: f64,
+    pub hull_parts: Vec<[f64; 5]>,
+    pub mast_parts: Vec<[f64; 5]>,
+}
+
+const ADDON_PART_Y_LIMIT: f64 = 8.;
+const ADDON_PART_HEIGHT_LIMIT: f64 = 24.;
+pub(crate) const ADDON_VERTICAL_SPAN: f64 = 2. * ADDON_PART_Y_LIMIT + ADDON_PART_HEIGHT_LIMIT;
+
+impl HullGeometry {
+    pub fn valid(&self) -> bool {
+        (0.25..=4.).contains(&self.carrier_width)
+            && !self.hull_parts.is_empty()
+            && self.hull_parts.len() + self.mast_parts.len() <= 32
+            && self.hull_parts.iter().chain(&self.mast_parts).all(
+                |&[fore, vertical, lateral, width, height]| {
+                    (0.0625..=8.).contains(&width)
+                        && (0.0625..=ADDON_PART_HEIGHT_LIMIT).contains(&height)
+                        && (-ADDON_PART_Y_LIMIT..=ADDON_PART_Y_LIMIT).contains(&vertical)
+                        // Keep this hull inside the dockyard's candidate padding.
+                        && fore.hypot(lateral) + width * 0.5 <= 8.5
+                },
+            )
+    }
+}
+
+fn is_zero(ticks: &u16) -> bool {
+    *ticks == 0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ship {
     pub wood: usize,
     pub kind: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub addon_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) geometry: Option<HullGeometry>,
     pub yaw: f32,
     pub speed: f64,
     pub rudder: f64,
@@ -171,6 +207,8 @@ pub struct Ship {
     // Old saves contain only remaining health.
     #[serde(default)]
     pub hull_damage: Option<f32>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) hull_fire_ticks: u16,
     #[serde(default)]
     pub upgrades: [bool; 3],
     #[serde(default)]
@@ -203,6 +241,7 @@ impl Ship {
             wood,
             kind,
             addon_id: None,
+            geometry: None,
             yaw,
             speed: 0.,
             rudder: 0.,
@@ -212,6 +251,7 @@ impl Ship {
             health: max,
             hull_max: Some(max),
             hull_damage: Some(0.),
+            hull_fire_ticks: 0,
             upgrades: [false; 3],
             sail_health: Some(sail_max_health(kind)),
             sail_color: 0,
@@ -223,9 +263,35 @@ impl Ship {
         })
     }
 
+    pub(crate) fn hull_parts(&self) -> &[[f64; 5]] {
+        self.geometry.as_ref().map_or_else(
+            || crate::dockyard::hull_parts(self.kind),
+            |geometry| geometry.hull_parts.as_slice(),
+        )
+    }
+
+    pub(crate) fn mast_parts(&self) -> &[[f64; 5]] {
+        self.geometry.as_ref().map_or_else(
+            || crate::damage::mast_parts(self.kind),
+            |geometry| geometry.mast_parts.as_slice(),
+        )
+    }
+
+    pub(crate) fn physical_carrier_width(&self) -> f64 {
+        self.geometry.as_ref().map_or_else(
+            || carrier_width(self.kind).expect("validated ship"),
+            |geometry| geometry.carrier_width,
+        )
+    }
+
+    pub(crate) fn max_sail_hp(&self) -> f32 {
+        100. * self.mast_parts().len().max(1) as f32
+    }
+
     pub fn valid(&self) -> bool {
         self.wood < WOODS.len()
             && self.addon_id.as_deref().is_none_or(crate::construction::addon_id_valid)
+            && self.geometry.as_ref().is_none_or(|geometry| self.addon_id.is_some() && geometry.valid())
             && profile(self.kind).is_some_and(|p| {
                 let max_cannon_factor = if self.kind == 6 {
                     1.
@@ -243,7 +309,7 @@ impl Ship {
                     })
                     && (!self.wreck.afloat() || self.health >= 0.)
                     && self.wreck.valid()
-                    && (0. ..=sail_max_health(self.kind)).contains(&self.sail_hp())
+                    && (0. ..=self.max_sail_hp()).contains(&self.sail_hp())
                     // The configured maximum is 100 km/h. Maximum biome and cargo
                     // factors are each six; the cannon bonus can add five times the mount count.
                     && self.speed.abs() <= (100. / 69.) * 36. * max_cannon_factor * upgrade_speed + 0.1
@@ -252,6 +318,7 @@ impl Ship {
             })
             && self.yaw.is_finite()
             && self.sail <= 4
+            && self.hull_fire_ticks <= 300
             && (-10..=10).contains(&self.obstacle_hold)
             && usize::from(self.sail_color) < SAIL_COLORS.len()
             && self
@@ -315,14 +382,13 @@ impl Ship {
     }
 
     pub fn sail_hp(&self) -> f32 {
-        self.sail_health
-            .unwrap_or_else(|| sail_max_health(self.kind))
+        self.sail_health.unwrap_or_else(|| self.max_sail_hp())
     }
 
     // Sailable.java:50-58 restores the old single-sail pool on load.
     pub fn migrate_sail_pool(&mut self) -> bool {
-        let max = sail_max_health(self.kind);
-        if self.sail_health == Some(100.) && max > 100. {
+        let max = self.max_sail_hp();
+        if self.geometry.is_none() && self.sail_health == Some(100.) && max > 100. {
             self.sail_health = Some(max);
             true
         } else {

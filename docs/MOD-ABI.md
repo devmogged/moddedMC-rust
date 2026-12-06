@@ -192,7 +192,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
-| `moddedmc:loaded_volume` | v1, v2 | `inspect`, `inspect_rotated` |
+| `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -2703,8 +2703,10 @@ NBT guards as `player_item_transaction`. A stale block, actor or player
 preimage rejects the entire transaction. The v1 signature remains available.
 Actor, player and optional custom block participants flush exact preimages
 and journal the decision before publishing changes, including the
-player/cursor image of a managed-menu actor commit. The block journal
-identifies a cell by dimension and coordinates, and stores the stable block
+player/cursor image of a managed-menu actor commit. An actor that is itself
+a passenger is rejected. A checkpoint of a root actor carries its serialized
+passenger tree through live apply and replay without changing the tree.
+The block journal identifies a cell by dimension and coordinates, and stores the stable block
 name/properties and complete entity NBT. Unavailable saves, ambiguous
 identities, unloaded block entities, external plugin block data and
 contended checkpoints reject the operation. A committed incomplete
@@ -2717,8 +2719,8 @@ Compare a native interaction actor's exact UUID and opaque payload and one
 registered archive preimage, then replace both and queue 1–64 native actor
 outputs in the same durable journal decision. All outputs have fresh distinct
 UUIDs, nonempty payloads, registered kinds and loaded positions in the same
-world. Source admission retains the root-entity restrictions above (no
-vehicle or serialized passengers). This covers custom projectile actors and
+world. Source admission requires a root entity and rejects serialized
+passengers for this publication operation. This covers custom projectile actors and
 their machine index, not arbitrary vanilla projectile types. Output records
 are deferred until retirement and published exactly once by UUID; callers
 must not separately spawn outputs or write either source.
@@ -3085,6 +3087,49 @@ using the entity identity and guarded NBT update; consumers must preserve that
 compound when saving their own fields. No host ABI table changes are needed.
 Providers needed by an addon register eagerly before worlds load.
 
+### Mounted pointer input
+
+A player action may use the companion aliases `moddedmc:mounted_use`
+or `moddedmc:mounted_jump` to observe the player's current vanilla binding
+while mounted. These aliases do not register duplicate key mappings. The
+Use alias yields while either hand holds an animated usable item. An
+appended effects callback offers Use capture before the first press. The
+companion matches it to the vehicle's entity ID and UUID and expires it
+after six client ticks. An active pointer lease also suppresses vanilla
+use. The callback still validates the player's mount and role.
+
+`PlayerActionsV1::add_mounted_pointer` appends at offset 32 (40-byte table on
+64-bit hosts). It registers an ordinary rebindable action plus a synchronous
+mouse and wheel callback. The server only dispatches pointer frames for a
+negotiated client that is still riding the exact UUID and entity ID of a
+recent `Effects::mounted_view` lease for the action. The mod must still
+enforce seat authority. Older hosts and companion builds retain ordinary
+action and camera events. SDK `PlayerActions::add_mounted_pointer`.
+See the [companion wire format](COMPANION.md#held-mounted-view-version-1).
+
+### Small Ships dockyard factories
+
+A Small Ships add-on with ID `example:longship` can publish
+`example:smallships_factory/longship` v1 during registration with
+`services::small_ships_factory::publish`. The static, size-prefixed table
+has one callback. It receives the selected bare wood ID and emits one JSON
+object at sink key zero. The callback is synchronous and side-effect-free.
+Returning false or supplying a missing, repeated or oversized result
+rejects the preview or build before any material is charged.
+
+Set `"factory": true` in the add-on's
+`data/example/smallships_hulls/longship.json` to use this service.
+Alternatively put the same object in the definition's `geometry` field.
+The object contains `carrier_width` and two arrays, `hull_parts` and
+`mast_parts`. Each part is `[fore, vertical, lateral, width, height]` in
+blocks. Its bottom is at the vertical offset and its square footprint is
+centered at the fore and lateral offsets. One or more hull parts and up to
+32 combined parts are allowed. The carrier width must be between 0.25 and
+4 blocks. The yard validates dimensions and keeps its existing base-hull
+fallback for definitions without a geometry or factory. Paid jobs and
+finished hulls save the geometry, so completing or reloading an admitted
+job does not depend on calling the factory again.
+
 Only explicit dependencies on native `.mmc`/other discovered mod IDs are supported;
 this is not a Java classloader, Java `ServiceLoader` or a binary interface for Rust
 trait objects. The table is synchronous and its callbacks must not unwind across C.
@@ -3154,6 +3199,13 @@ at startup when the corresponding group is mandatory.
   miss, 1 with block position and face (down, up, north, south, west, east), 2
   with entity ID, or -1 for invalid input. SDK `Entity::trace_motion` returns
   `Option<MotionHit>`; require `EntitiesExtension::MotionTrace` for this feature.
+- `launch_from_vehicle(rider, vehicle, position, velocity, spin_ticks)` is appended
+  at byte 792. It requires the exact live vehicle, a loaded launch cell within
+  eight blocks, and a finite velocity up to sixteen blocks per tick. Native
+  dismount cancellation is respected. On success the rider starts at the supplied
+  position with synchronized motion; no ordinary landing offset is applied.
+  Nonzero spin ticks request the native player riptide pose with zero base damage.
+  Require `EntitiesExtension::VehicleLaunch` and call `Entity::launch_from_vehicle`.
 - `EntitiesExtension::OnGroundSpawnPosition` requires
   `on_ground_spawn_position(WorldRef, Str, Pos) -> bool` (appended at byte 688).
   SDK `Entities::on_ground_spawn_position(world, kind, pos)` evaluates vanilla
@@ -3265,6 +3317,12 @@ timers (i32 ticks), then raining, thundering and cycle-enabled flags (bool).
 The setter changes the two timers independently, rejects negative durations,
 and leaves the weather-cycle gamerule unchanged. Require
 `WorldExtension::WeatherState` to use both fields; SDK calls are size-checked.
+
+`moddedmc:block_world` v1 appends `raining_at(world, pos)` at byte offset 744
+on 64-bit hosts. It returns 1 for native rain exposure, 0 for a dry cell and
+-1 for unavailable terrain. The query uses the native sky, motion-blocking
+heightmap and biome rain checks without loading a chunk. The SDK exposes it
+as `World::raining_at` and `WorldExtension::RainExposure`.
 
 `moddedmc:block_world` v1 appends `signal(world, position, direction) -> u8` and
 `update_neighbors(world, position) -> bool` at byte offsets 320 and 328 on 64-bit hosts.
@@ -3731,6 +3789,25 @@ color and height in blocks. An inactive or obstructed beacon returns an empty
 list. An unavailable cell or a different block returns no result. Both queries
 borrow the world and their result sinks only for the call.
 
+## Private pack particles
+
+The appended effects callback sends one pack-defined particle with a specified
+velocity to a single player. The companion uses the same pack definitions as
+broadcast particles. A flat particle profile may set `align_motion` to
+orient its sprite's horizontal axis along the particle's motion.
+
+## Loaded movement shapes
+
+`moddedmc:loaded_volume` v3 keeps the v2 inspection prefix and appends
+`block_collisions`. It returns absolute block shape boxes intersecting an
+absolute bounding box, using the borrowed entity's native movement collision
+context. Callers can exclude block registry keys, for example for a vehicle
+that breaks through selected plants. Unavailable terrain, invalid bounds,
+unknown exclusions or an entity in another world fail the whole query.
+The query includes block shapes only. To resolve a multipart vehicle, reuse
+the returned boxes across its parts and keep any vehicle-to-vehicle policy
+in the caller.
+
 ## Movement and riding extensions
 
 `MobAiExtension::NavigationQueries` appends `navigation_score` and
@@ -3760,6 +3837,17 @@ vehicle, clamp their yaw, and search for a floor and a feasible rider pose at
 the seat's horizontal position. If the floor search finds no position, the
 host tries the configured exact seat dismount and then native dismount rules.
 Policy is restored by the mod's load callback, alongside the seat geometry.
+
+`moddedmc:native_entities` v1 appends `on_passenger_seats(reg, callback)`.
+Register it after the actor kind. The host calls the read-only callback with
+the borrowed world, actor and rider before a native mount or seat switch.
+The callback returns a u64 mask of permitted stable seat indices. The host
+also checks vacancy and the native seat class. Saved passenger restoration
+uses the saved state.
+
+`moddedmc:effects` v1 appends `teams_allow_collision(entity, target)`. It
+uses the native scoreboard collision rules for the two borrowed entities.
+The SDK returns `None` when the host lacks the appended field.
 
 The appended block-world random extension (bytes 688 and 696) exposes
 bounded Java-compatible integers and doubles in [0, 1) from a shared
@@ -6809,3 +6897,17 @@ ingredients. It reads exact saved slots, enumerates recipe ingredient matches ov
 sampled item IDs, composes an edit against the supplied snapshot and refreshes
 menus, comparator output and cooking after settlement. Central Kitchen uses the
 same cooking recipes and tags as the pot.
+
+## Small Ships helm services
+
+Small Ships publishes `small-ships:operator` v1 for hull identity, heading,
+sail state and sail requests from the current helm. The SDK also maps hull
+identity to the Small Ships mount IDs used by Recruits.
+
+Small Ships publishes the optional `small-ships:broadside` v1 service for
+NPC helms. Its C table has a leading byte size followed by
+`fire(world, ship, rider, yaw, pitch)` at byte 8 on 64-bit hosts. Call it
+outside an entity tick. The provider checks the live helm, ship and gun
+stations, and commits ready charges with their exact hold debits. A false
+return leaves the caller able to retry. The existing sail service and
+player broadside controls keep their original contracts.

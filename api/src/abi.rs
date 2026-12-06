@@ -1244,7 +1244,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, is_equine), 856);
         assert_eq!(offset_of!(EntitiesV1, equine_control), 864);
         assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
-        assert_eq!(size_of::<EntitiesV1>(), 880);
+        assert_eq!(offset_of!(EntitiesV1, launch_from_vehicle), 880);
+        assert_eq!(size_of::<EntitiesV1>(), 888);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -1602,6 +1603,39 @@ pub struct LoadedVolumeV2 {
         ignored_count: usize,
         out: *mut LoadedVolumeResult,
     ) -> bool,
+}
+
+/// Version 3 adds native movement shapes for an entity's collision context.
+#[repr(C)]
+pub struct LoadedVolumeV3 {
+    pub size: usize,
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Rotate around the box's vertical center axis, in degrees.
+    pub inspect_rotated: unsafe extern "C" fn(
+        WorldRef,
+        CollisionBox,
+        yaw_degrees: f64,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut LoadedVolumeResult,
+    ) -> bool,
+    /// Return absolute block shape boxes intersecting bounds. Count may exceed
+    /// capacity. usize::MAX means invalid input or unavailable terrain.
+    pub block_collisions: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        CollisionBox,
+        ignored_blocks: *const Str,
+        ignored_count: usize,
+        out: *mut CollisionBox,
+        capacity: usize,
+    ) -> usize,
 }
 
 pub const VOLUME_CONTACTS: &str = "moddedmc:volume_contacts";
@@ -2349,6 +2383,8 @@ pub struct BlockWorldV1 {
     pub random_gaussian: unsafe extern "C" fn(WorldRef) -> f64,
     /// First block outline or fluid shape, including flowing and waterlogged states.
     pub outline_with_fluids: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
+    /// Native rain exposure at a loaded cell. -1 unavailable, 0 dry, 1 rain.
+    pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2486,7 +2522,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, outline_with_fluids) + size_of::<usize>()
+            offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2534,6 +2570,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, random_float), 744);
         assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 752);
         assert_eq!(offset_of!(BlockWorldV1, outline_with_fluids), 760);
+        assert_eq!(offset_of!(BlockWorldV1, raining_at), 768);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -3141,6 +3178,9 @@ pub struct EntitiesV1 {
     pub equine_control: unsafe extern "C" fn(EntityRef, bool, f32) -> bool,
     /// Send the native arrow hit notification to a player who hit another player.
     pub notify_arrow_hit: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Detach from this exact vehicle, place at a nearby launch point and impart motion.
+    pub launch_from_vehicle:
+        unsafe extern "C" fn(rider: EntityRef, vehicle: EntityRef, Vec3, Vec3, u8) -> bool,
 }
 
 #[repr(C)]
@@ -4082,6 +4122,12 @@ pub struct EffectsV1 {
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
     /// Play the given runtime block state's material break sound at a precise position.
     pub play_block_break_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
+    /// Send one directional pack particle to this player only.
+    pub private_custom_particle: unsafe extern "C" fn(EntityRef, Str, Vec3, Vec3) -> bool,
+    /// Briefly allow the current mount's action to capture the player's Use gesture.
+    pub offer_mounted_use: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Check both entities' native scoreboard collision rules.
+    pub teams_allow_collision: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -4250,7 +4296,19 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, play_block_break_sound),
         projectile_prefix + 20 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 21 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, private_custom_particle),
+        projectile_prefix + 21 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, offer_mounted_use),
+        projectile_prefix + 22 * pointer
+    );
+    assert_eq!(
+        offset_of!(EffectsV1, teams_allow_collision),
+        projectile_prefix + 23 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 24 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -8290,6 +8348,20 @@ pub struct NativeEntitiesV1HorizontalVisual {
     pub show_horizontal: unsafe extern "C" fn(EntityRef, *const NativeEntityVisual, bool) -> bool,
 }
 
+pub type NativePassengerSeatsFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef) -> u64;
+
+#[repr(C)]
+pub struct NativeEntitiesV1PassengerSeats {
+    pub base: NativeEntitiesV1PersistentDismount,
+    /// Register a read-only filter that returns the permitted stable seat bits.
+    pub on_passenger_seats: unsafe extern "C" fn(Reg, NativePassengerSeatsFn) -> i32,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(NativeEntitiesV1PassengerSeats, on_passenger_seats)
+        == size_of::<NativeEntitiesV1PersistentDismount>()
+);
+
 #[test]
 fn native_entity_damage_region_layout() {
     use std::mem::{offset_of, size_of};
@@ -9542,6 +9614,7 @@ pub const ACTION_HELD: u8 = 2;
 pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
 pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
+pub type MountedPointerCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, i8);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -9551,6 +9624,16 @@ pub struct PlayerActionsV1 {
     pub subscribe: unsafe extern "C" fn(Reg, Str, u8, PlayerActionCallback) -> i32,
     /// Register a key action requiring a server-validated entity target.
     pub add_target: unsafe extern "C" fn(Reg, Str, Str, Str, u8, TargetActionCallback) -> i32,
+    /// Register a regular binding with an optional pointer-capable mounted-view lease.
+    pub add_mounted_pointer: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u8,
+        PlayerActionCallback,
+        MountedPointerCallback,
+    ) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -9560,7 +9643,11 @@ fn player_actions_layout() {
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add), 8);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, subscribe), 16);
     assert_eq!(std::mem::offset_of!(PlayerActionsV1, add_target), 24);
-    assert_eq!(size_of::<PlayerActionsV1>(), 32);
+    assert_eq!(
+        std::mem::offset_of!(PlayerActionsV1, add_mounted_pointer),
+        32
+    );
+    assert_eq!(size_of::<PlayerActionsV1>(), 40);
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
