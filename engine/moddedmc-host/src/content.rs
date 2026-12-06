@@ -5635,6 +5635,10 @@ fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
     RUNTIME.get()?.blocks.get(&id.as_u16())
 }
 
+pub fn block_owner(block: &Block) -> Option<&'static str> {
+    crate::module(runtime_block(block.id)?.owner).map(|module| module.id)
+}
+
 pub fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {
     let entry = content::state(state.as_u32())?;
     runtime_block(entry.block.id)?.tooltip
