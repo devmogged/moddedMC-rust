@@ -3718,12 +3718,14 @@ fn uses_sign_template(registration: &Registration, template: &Block) -> bool {
 struct ScheduledBlockCallbacks {
     tick: abi::ScheduledBlockTick,
     placed: Option<abi::ScheduledBlockTick>,
+    neighbor: Option<abi::ScheduledBlockTick>,
 }
 
 pub static BLOCK_TICKS: abi::BlockTicksV1 = abi::BlockTicksV1 {
     size: size_of::<abi::BlockTicksV1>(),
     register: register_scheduled_block_tick,
     schedule: schedule_content_block_tick,
+    register_neighbor: register_scheduled_block_neighbor,
 };
 
 unsafe extern "C" fn register_scheduled_block_tick(
@@ -3746,7 +3748,36 @@ unsafe extern "C" fn register_scheduled_block_tick(
     if block.falling || content_doors::has_door_shape(&block.states) {
         return code::INVALID_DEFINITION;
     }
-    block.scheduled_tick = Some(ScheduledBlockCallbacks { tick, placed });
+    block.scheduled_tick = Some(ScheduledBlockCallbacks {
+        tick,
+        placed,
+        neighbor: None,
+    });
+    code::OK
+}
+
+unsafe extern "C" fn register_scheduled_block_neighbor(
+    reg: Reg,
+    id: Str,
+    callback: abi::ScheduledBlockTick,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the ID is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(callbacks) = staging
+        .content
+        .iter_mut()
+        .find(|block| block.id == id)
+        .and_then(|block| block.scheduled_tick.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if callbacks.neighbor.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    callbacks.neighbor = Some(callback);
     code::OK
 }
 
@@ -7647,6 +7678,20 @@ impl BlockBehaviour for Behaviour {
             RedstoneLamp.on_neighbor_update(args);
         } else if has_gate_properties(args.block) {
             FenceGateBlock.on_neighbor_update(args);
+        }
+        let state = world.get_block_state_id(&position);
+        if let Some(callback) = runtime_block(state.to_block().id)
+            .and_then(|block| block.scheduled_tick)
+            .and_then(|callbacks| callbacks.neighbor)
+        {
+            // SAFETY: the world, position and live state are borrowed during synchronous dispatch.
+            unsafe {
+                callback(
+                    ptr::from_ref(world.as_ref()).cast(),
+                    abi_pos(position),
+                    state.as_u32(),
+                );
+            }
         }
         let state = world.get_block_state_id(&position);
         queue(world, position, state, state, abi::NEIGHBOR_CHANGED);

@@ -1,0 +1,60 @@
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd gamemode creative hunter
+cmd tp hunter 1025.5 105 1025.5
+cmd forceload add 1024 1024 1040 1040
+wait 3
+cmd fill 1022 104 1022 1039 104 1032 minecraft:stone
+cmd fill 1022 105 1022 1039 110 1032 minecraft:air
+cmd gamemode survival hunter
+cmd item replace entity hunter hotbar.0 with legendary_monsters:big_spike_trap_block
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:big_spike_trap_block 0
+bot hotbar 0
+bot use 1027 104 1025 up
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:big_spike_trap_block 0
+await-cmd 5 ^Test passed$ && execute if block 1027 105 1025 legendary_monsters:big_spike_trap_block[half=lower,powered=false]
+await-cmd 5 ^Test passed$ && execute if block 1027 106 1025 legendary_monsters:big_spike_trap_block[half=upper,powered=false]
+cmd tick freeze
+cmd setblock 1028 105 1025 minecraft:redstone_block
+await-cmd 5 ^Test passed$ && execute if block 1027 105 1025 legendary_monsters:big_spike_trap_block[half=lower,powered=true] if block 1027 106 1025 legendary_monsters:big_spike_trap_block[half=upper,powered=true]
+cmd setblock 1028 105 1025 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1027 105 1025 legendary_monsters:big_spike_trap_block[half=lower,powered=true]
+cmd tick step 1t
+await-cmd 5 ^Test passed$ && execute if block 1027 105 1025 legendary_monsters:big_spike_trap_block[half=lower,powered=false] if block 1027 106 1025 legendary_monsters:big_spike_trap_block[half=upper,powered=false]
+cmd tick unfreeze
+cmd setblock 1024 105 1025 legendary_monsters:small_spike_trap_block[power_on_step=true,powered=false]
+cmd tp hunter 1024.5 105.125 1025.5
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1025 legendary_monsters:small_spike_trap_block[power_on_step=true,powered=true]
+await-cmd 5 following entity data: 12(?:[.]0)?f$ && data get entity hunter Health
+cmd tp hunter 1035.5 105 1025.5
+cmd setblock 1023 105 1025 minecraft:redstone_block
+cmd effect give hunter minecraft:instant_health 1 4
+cmd setblock 1032 108 1025 legendary_monsters:swinging_axe[axe_circling=false,facing=east]
+await-cmd 5 following block data: [1-9][0-9]*$ && data get block 1032 108 1025 tick
+cmd tp hunter 1032.5 105 1025.5
+await-cmd 10 following entity data: 7(?:[.]0)?f$ && data get entity hunter Health
+cmd gamemode spectator hunter
+cmd tick freeze
+cmd data merge block 1032 108 1025 {tick:120}
+cmd tick step 2t
+await-cmd 5 following block data: 12[12]$ && data get block 1032 108 1025 tick
+bot quit
+stop
+start
+botstart hunter
+await 15 \[bot\] joined as hunter
+cmd tick unfreeze
+await-cmd 8 following block data: (?:12[3-9]|1[3-9][0-9]|[2-9][0-9]{2}|[1-9][0-9]{3,})$ && data get block 1032 108 1025 tick
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1025 legendary_monsters:small_spike_trap_block[power_on_step=true,powered=true]
+cmd setblock 1023 105 1025 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1025 legendary_monsters:small_spike_trap_block[power_on_step=true,powered=false]
+cmd setblock 1027 106 1025 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 1027 105 1025 minecraft:air
+reject (?i)panic|panicked|\[bot\] error:
+bot quit
+stop
