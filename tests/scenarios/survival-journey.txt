@@ -1,5 +1,5 @@
-# Seed -Seed 12345. Carry the same Survival player from first Nether entry to a generated End ship.
-# Build the entry frame and supply the tools. Use fixed waypoints to reach generated structures.
+# Seed -Seed 12345. Carry the same Survival player from the first harvested log to a generated End ship.
+# Prepare a starting platform, entry frame and equipment. Use fixed waypoints to reach generated structures.
 start
 botstart survivor
 await 90 \[bot\] joined as survivor
@@ -9,6 +9,30 @@ cmd tp survivor 4.5 152 2.5 0 0
 await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
 await-cmd 45 ^Test passed$ && execute if loaded 4 152 4
 cmd fill 0 151 0 9 151 9 minecraft:stone
+cmd setblock 4 152 3 minecraft:oak_log
+await-cmd 30 ^Test passed$ && execute if block 4 152 3 minecraft:oak_log
+cmd time set 1000
+cmd tick freeze
+bot physics-tick 2
+bot dig start 4 152 3 north
+await 20 \[bot\] did: dig start 4 152 3 north
+cmd tick step 95
+await-cmd 90 ^Clock minecraft:overworld is at 109[0-9] tick\(s\)$ && time query time
+bot dig finish
+await-cmd 30 ^Test passed$ && execute if block 4 152 3 minecraft:air
+cmd tick unfreeze
+bot input forward
+bot physics-tick 8
+bot input none
+bot physics-tick 8
+await-cmd 30 Found 1 matching item && clear survivor minecraft:oak_log 0
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 0 left
+bot inventory-click 9 left
+await-cmd 30 Found 4 matching item && clear survivor minecraft:oak_planks 0
+cmd tp survivor 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
 cmd fill 3 151 4 6 151 4 minecraft:obsidian
 cmd fill 3 155 4 6 155 4 minecraft:obsidian
 cmd fill 3 152 4 3 154 4 minecraft:obsidian
@@ -28,6 +52,7 @@ botstart survivor
 await 90 \[bot\] joined as survivor
 bot physics manual
 await-cmd 30 Test passed && execute in minecraft:the_nether if entity @a[name=survivor,distance=0..]
+await-cmd 30 Found 4 matching item && clear survivor minecraft:oak_planks 0
 cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:fortress
 await 30 The nearest minecraft:fortress is at \[112, ~, 672\]
 cmd effect give survivor minecraft:resistance 90 4 true
@@ -153,9 +178,10 @@ cmd execute in minecraft:the_end if block 56 75 -78 minecraft:end_gateway run su
 cmd execute in minecraft:the_end if block 77 75 -57 minecraft:end_gateway run summon minecraft:marker 77 75 -57 {Tags:["journey_gateway"]}
 cmd execute in minecraft:the_end if block 91 75 -30 minecraft:end_gateway run summon minecraft:marker 91 75 -30 {Tags:["journey_gateway"]}
 await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:marker,tag=journey_gateway]
-cmd execute in minecraft:the_end at @e[type=minecraft:marker,tag=journey_gateway,limit=1] run tp survivor ~0.5 ~ ~0.5
+cmd execute in minecraft:the_end at @e[type=minecraft:marker,tag=journey_gateway,limit=1] run tp survivor ~ ~ ~
 await-cmd 75 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 0 80 0 if entity @a[name=survivor,distance=900..]
-await-cmd 40 ^Test passed$ && execute at survivor if block ~ ~-1 ~ minecraft:end_stone
+# The tallest full collision block can be a chorus flower on a generated island.
+await-cmd 40 ^Test passed$ && execute at survivor unless block ~ ~-1 ~ minecraft:air if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air
 cmd execute in minecraft:the_end run forceload remove all
 cmd save-all flush
 await 40 Saved the game
@@ -188,6 +214,7 @@ start
 botstart survivor
 await 90 \[bot\] joined as survivor
 await-cmd 25 Found 1 matching item && clear survivor minecraft:elytra 0
+await-cmd 25 Found 4 matching item && clear survivor minecraft:oak_planks 0
 await-cmd 30 Test passed && execute in minecraft:the_end positioned 2037 138 -320 unless entity @e[type=minecraft:item_frame,distance=..8,nbt={Item:{id:"minecraft:elytra"}}]
 bot quit
 stop
