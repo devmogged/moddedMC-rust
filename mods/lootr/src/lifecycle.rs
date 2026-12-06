@@ -66,6 +66,7 @@ pub(crate) struct Config {
     pub check_world_border: bool,
     pub convert_structure_item_frames: bool,
     pub power_comparators: bool,
+    pub custom_trapped: bool,
     pub team_loot: bool,
     pub blast_resistance: ResistanceMode,
     pub break_mode: BreakMode,
@@ -93,6 +94,7 @@ impl Default for Config {
             check_world_border: true,
             convert_structure_item_frames: true,
             power_comparators: true,
+            custom_trapped: false,
             team_loot: false,
             blast_resistance: ResistanceMode::None,
             break_mode: BreakMode::Default,
@@ -225,6 +227,10 @@ impl Config {
             }
             if key == "check_world_border" {
                 config.check_world_border = parse_bool(value)?;
+                continue;
+            }
+            if key == "custom_trapped" {
+                config.custom_trapped = parse_bool(value)?;
                 continue;
             }
             if key == "power_comparators" {

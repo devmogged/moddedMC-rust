@@ -591,6 +591,11 @@ engine placement behavior is not claimed fixed here. Logs:
 `run/w9-lootr-comparators-default-v2/scenario.log` and
 `run/w9-lootr-comparators-disabled-v2/scenario.log`.
 
+With `custom_trapped=true`, a reference-inventory chest, barrel or
+shulker uses the same native menu viewer count and neighbor updates as
+the trapped chest. Ordinary generated and empty non-trapped containers
+produce zero power.
+
 ### Blast resistance configuration (2026-12-02)
 
 The released `Breaking.blastResistance` option is available at startup in
@@ -706,14 +711,14 @@ is pending.
 
 Operators and the console can use `/lootr chest <table>`, `/lootr barrel <table>` and the
 equivalent literal for each supported block identity, including `shulker_box`.
-The command places the player-facing variant in loaded air at the command source and assigns a fresh identity and seed with a guarded entity edit. It
-does not replace occupied cells. If the metadata edit fails, it reports
-failure and can leave an empty block rather than overwriting a concurrent
-change. Explicit IDs are checked against the active loot registry. The
+The command uses the resolved source position and rotation, including
+`execute positioned`. It places the variant in a loaded air cell and
+assigns a fresh identity and seed. A failed metadata edit can leave an empty
+block. Explicit IDs are checked against the active loot registry. The
 no-argument form samples the release's archaeology, chest, fishing and pot
-table prefixes. Creation uses the resolved command origin and rotation, including an `execute positioned` override.
+table prefixes.
 
-### Remaining host boundaries (release 1.25.42.124)
+### Native archaeology and entity containers (release 1.25.42.124)
 
 - Native deferred conversion accepts untouched single ordinary, trapped
   and copper chests, barrels and supported shulker states under the same
@@ -761,7 +766,41 @@ table prefixes. Creation uses the resolved command origin and rotation, includin
   callbacks and advancement loot rewards. Live companion statistics
   verification remains pending.
 
-These limitations are intentionally not emulated by exposing shared vanilla
-loot or performing independent archive writes and item spawns. The new
-shulker, command, progression and lifecycle regression scenarios are
-pending CI/runtime validation.
+### Outstanding parity and verification
+
+1. **Integrated verification.** Reproduce the old registration failure from
+   #36 against the new pack. Exercise conversion, opener signals, named
+   statistics and rewards, held brushing and falling, native carts and
+   frames, keys, decay and both private break modes. The new falling,
+   cart and drop scenarios need an integrated server run.
+2. **Brushable loot.** Match the release's first-stack selection, one active
+   brusher per site and exact item split. Check brush wear and loot together
+   across a forced restart. The client still needs the owner's dust stage
+   and the revealed item presentation.
+3. **Populated container conversion.** Implement `custom-chest`,
+   `custom-area-old` and `custom-map`. Converting an exposed native
+   inventory needs authority over the complete source slots and outstanding
+   vanilla inventory views before committing the replacement.
+4. **Moving cart lifecycle.** Add persisted refresh and decay deadlines,
+   including replacement with an empty vanilla cart when configured, and
+   settle the private break-to-drop options for moving carts.
+5. **Frame conversion and support.** Implement the end-ship elytra settings,
+   explicit conversion tags and the self-support setting. Verify per-viewer
+   tracking and invisibility after successful claims.
+6. **Locks and names.** Extend native lock checks to the remaining item
+   subpredicates, carry locks through deferred conversion and support styled
+   or translated menu titles.
+7. **Break options.** Cover fake-player break overrides.
+8. **Team screens and saving.** Share updates between simultaneous team
+   viewers. Port release save modes and section-local storage. Verify the
+   frozen v1 migration against a live server and cover claim/progression
+   crash boundaries.
+9. **Client presentation.** Verify open and closed markers, unopened
+   particles, per-player notifications, the named statistic screen, pot
+   decoration and wobble, shulker animation and pushing, and both arms for
+   brushing. Reproduce the release's visuals with redistributable assets.
+
+Strict Clippy, 90 Lootr unit tests, 156 SDK unit tests and the SDK doctest
+passed on `678c7e21a` with Pumpkin `b62d97aaa`. The ABI index and scoped
+formatting checks also passed. The combined pack scenarios and Java client
+checks are pending.

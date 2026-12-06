@@ -1588,7 +1588,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses) = {
+    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses, tracked) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1608,6 +1608,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             return BlockUseResult::Success;
         }
         let title = chest.title(kind);
+        let tracked = kind.trapped() || (policy.custom_trapped && chest.reference == 1);
         let Some(index) = shards::shard_for(&chest.id) else {
             return failed("invalid shard prefix");
         };
@@ -1783,6 +1784,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             title,
             first_open,
             statuses,
+            tracked,
         )
     };
     notifications::send(runtime.api.status, player, policy, &statuses);
@@ -1801,7 +1803,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let record = shard.archive.get(id, owner)?;
         site_matches(world, record).then(|| record.slots())
     };
-    let opened = if kind.trapped() {
+    let opened = if tracked {
         runtime.api.openers.open(
             &player,
             runtime.menu,
@@ -1839,7 +1841,10 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
 fn trapped_connects(state: u32, _direction: u8) -> bool {
     API.get()
         .and_then(|api| variants::kind(api.content, state))
-        .is_some_and(variants::Variant::trapped)
+        .is_some_and(|kind| {
+            kind.trapped()
+                || (!kind.single_slot() && POLICY.get().is_some_and(|policy| policy.custom_trapped))
+        })
 }
 
 fn trapped_signal(query: &RedstoneQuery<'_>) -> u8 {
