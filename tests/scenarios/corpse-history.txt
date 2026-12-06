@@ -7,11 +7,10 @@ botstart tester
 wait 4
 cmd gamemode spectator tester
 cmd tp tester 1025.5 300 1025.5
-wait 3
+await-cmd 30 Test passed && execute if loaded 1025 299 1025
 cmd gamerule minecraft:keep_inventory false
 cmd fill 1024 299 1024 1030 299 1030 minecraft:quartz_block
-wait 0.5
-expect Successfully filled 49 block
+await 15 Successfully filled 49 block
 cmd gamemode survival tester
 cmd tp tester 1025.5 300 1025.5
 wait 1

@@ -1,40 +1,16 @@
 # Survival progression checks
 
-Run from the repository root in PowerShell with Java 25 on PATH and an official Java 26.3 server bundler. Supply the server, headless bot and differential harness built for the run.
+Run from the repository root in PowerShell with Java 25 or later on PATH and an official Java 26.3 server bundler. Build the native mods listed in [the BUJA manifest](../packs/buja/pack.toml) into one directory. The shared `.wt/server.ps1` provides the server and bot binaries. Use a debug `pack-dev` build with the engine changes under test when validating an engine branch.
 
 ```powershell
 $binaries = 'N:\mmc-target\sol-survival\debug'
-./scripts/survival-playthrough.ps1 -Harness "$binaries/moddedmc-harness.exe" -Subject "$binaries/pack-dev.exe" -Bot "$binaries/moddedmc-bot.exe" -ServerJar 'D:/minecraft/26.3/server.jar' -Client
+./scripts/survival-playthrough.ps1 -Harness "$binaries/moddedmc-harness.exe" -Subject "$binaries/pack-dev.exe" -Bot "$binaries/moddedmc-bot.exe" -ServerJar 'D:/minecraft/26.3/server.jar' -Mods 'cache/buja/mods' -Client
 ```
 
-Pass `-Mods <directory>` to stage the prepared pack's `.mmc` files on the subject. Omit it to establish a vanilla-mechanics baseline. The reports record SHA-256 fingerprints of the inputs. Use `-Stage end-arena` to rerun the End regression by itself. `-Client` also runs the companion checks for the selected stages, including the crafting menu and the End entry. `-KeepWorlds` preserves the headless world directories for investigation.
+`-Mods` stages `.mmc` files on the subject and `pack-smoke` verifies their registration on both boots. Omit `-Mods` for a vanilla-mechanics baseline. Use `-Stage nether-eyes,dragon-victory,end-gateway,end-city` to select stages. `-Client` runs companion checks for the selected crafting, enchanting and End entry stages. Use `-RestartPort` and `-ClientPort` to reserve distinct game ports and their adjacent resource-pack ports for concurrent runs. `-KeepWorlds` preserves the headless world directories for investigation. Reports, fixture logs and input SHA-256 hashes are written under `run/survival-playthrough/`.
 
-The [BUJA manifest](../packs/buja/pack.toml) defines the public native mods.
-Stage the packages under `cache/buja-staged/mods` and install the approved
-Saint's Dragons package made with `scripts/pack-saints-dragons.ps1`. The shared
-server helper provides executables. The scenario stages the mods before the
-server starts.
+The headless scenarios cover mining, crafting, sleeping, food and smelting, zombie melee, cow behavior around wheat, natural light and biome spawn checks, villager professions, trading and breeding, the first raid wave after reloading Raid Omen, basic redstone, respawning, smithing, the grindstone, the anvil, and brewing. With Corpse staged, the respawn stage exercises corpse recovery and retained history. The vanilla baseline checks ordinary inventory drops.
 
-```powershell
-$server = & 'N:\git repos\moddedMC-rust\.wt\server.ps1'
-$paths = Get-ChildItem cache/buja-staged/mods -Filter '*.mmc' -File |
-    Sort-Object Name | ForEach-Object { "cache/buja-staged/mods/$($_.Name)" }
-$scenario = 'cache/buja-smoke.txt'
-@('mods ' + ($paths -join ' ')) + (Get-Content tests/scenarios/survival-pack-smoke.txt) |
-    Set-Content $scenario
-./scripts/scenario.ps1 -Scenario $scenario -RunDir run/buja-smoke -Fresh -Port 27466 -Seed 12345 `
-    -Exe "$server/pack-dev.exe" -BotExe "$server/moddedmc-bot.exe"
-```
+Nether fixtures check portal travel, Piglin bartering, rod and pearl loot, and Eye of Ender crafting. The bot retains a rod from a generated fortress spawner and a smithing template from a generated bastion treasure chest across restarts. Another fixture throws an Eye, inserts Eyes into the twelve naturally generated stronghold frames, enters the End and checks that the portal and player dimension persist. The End fixtures also compare dragon part damage against Java and check arena movement at simulation distance 3, restart during dragon death, XP, the exit portal, the egg, gateway travel, and Elytra pickup from a generated End ship with Shulkers. The client hits one crystal, restarts the server and reconnects to the same dragon with the crystal still gone.
 
-Check the server's registration log against the staged packages. Run the
-differential suite with the same `-Mods cache/buja-staged/mods` directory.
-
-The headless scenarios exercise mining and tool timing, crafting, the first night's bed, food and smelting, zombie melee combat, taking a villager profession, a repeater chain, inventory drops and respawning, and Nether portal activation and travel. They also check the fortress, bastion and End city locate results at fixed coordinates, brewing an Awkward Potion, throwing an Eye of Ender, and End portal activation and dragon startup. The End fixture puts a Survival bot through the portal at simulation distance 3 and checks that the naturally spawned dragon moves even though the central island is outside the player's simulation area. It also checks that the arena unloads after the bot leaves the End.
-
-Each fixture starts a fresh world and uses console setup for items and terrain outside the mechanic under test. These fixtures leave natural exploration, spawn distributions, villager trading and breeding, raids, enchanting and repair menus, other brewing chains, and progression past dragon startup to further playthrough coverage.
-
-The End restart fixture uses the subject-only scenario runner, which can stop and relaunch the same world. It verifies that the original dragon remains the only dragon, that the player rejoins in the End, and that a destroyed crystal stays gone.
-
-```powershell
-./scripts/scenario.ps1 -Scenario tests/scenarios/survival-end-restart.txt -RunDir run/survival-end-restart -Fresh -Port 27462 -Seed 12345 -Exe "$binaries/pack-dev.exe" -BotExe "$binaries/moddedmc-bot.exe"
-```
+The fixtures use separate worlds and console setup for items, travel and terrain outside the behavior under test. A continuous run through naturally explored structures and spawn distributions needs its own playthrough.
