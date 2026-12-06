@@ -14,6 +14,8 @@ Barrels, Limited Barrels and shulker boxes accept Stack Upgrades and Stack Downg
 
 Filter Upgrades restrict automation input, output, or both. Use the filter control to configure a block list, allow list, or a filter based on the stored items. Click an empty sample slot with an item on the cursor to copy its type and data. Advanced Filter Upgrades can match item tags, namespaces, damage and item components.
 
+Compacting Upgrades use reversible 2?2 recipes by default. Advanced Compacting Upgrades can also compact 3?3 recipes. The upgrade settings can allow irreversible recipes and compact items placed in the storage screen. Recipe outputs and remainders must fit before ingredients are consumed.
+
 Release parity still requires packed double-chest items, shulker lid animation and linked item behavior, tank columns, general upgrades, configured automation, storage settings, decoration, and the original screen behavior.
 
 A Storage Controller deposits items into connected storage that already holds that item type. Use once to deposit the held stack, or use again within ten ticks to deposit matching items from the main inventory. The controller follows adjacent storage within 15 blocks on each axis, including both halves of a double chest.
