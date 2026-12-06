@@ -22,6 +22,7 @@ pub(crate) struct DoorPose {
     folds: bool,
     direction: usize,
     right: bool,
+    addon_windowed: Option<bool>,
 }
 
 impl DoorPose {
@@ -31,17 +32,29 @@ impl DoorPose {
             folds,
             direction,
             right,
+            addon_windowed: None,
         }
     }
 
+    pub(crate) fn with_addon_model(mut self, windowed: Option<bool>) -> Self {
+        self.addon_windowed = windowed;
+        self
+    }
+
     pub(crate) fn from_entry(entry: &PaletteEntry) -> Option<Self> {
-        let (path, folds) = sliding_door::visual_model(&entry.name)?;
+        let (path, folds, addon) = sliding_door::visual_model(&entry.name)?;
         let facing = entry.properties.get("facing")?;
         Some(Self {
             path,
             folds,
             direction: FACINGS.iter().position(|key| key == facing)?,
             right: entry.properties.get("hinge")? == "right",
+            addon_windowed: addon.then(|| {
+                entry
+                    .properties
+                    .get("windowed")
+                    .is_some_and(|value| value == "true")
+            }),
         })
     }
 }
@@ -84,7 +97,11 @@ impl DoorVisual {
             shown.position[0] += f64::from(pos.x);
             shown.position[1] += f64::from(pos.y);
             shown.position[2] += f64::from(pos.z);
-            let id = format!("create:moddedmc/parts/doors/{}/{part}", pose.path);
+            let id = match pose.addon_windowed {
+                None => format!("create:moddedmc/parts/doors/{}/{part}", pose.path),
+                Some(false) => format!("{}{part}", pose.path),
+                Some(true) => format!("{}{part}_windowed", pose.path),
+            };
             model.show(world, &id, &transform(shown));
         }
     }
@@ -173,12 +190,24 @@ pub(crate) struct StationaryDoors {
 }
 
 impl StationaryDoors {
-    pub(crate) fn event(&mut self, world: World<'_>, states: &StateIds, event: &ContentEvent) {
+    pub(crate) fn event(
+        &mut self,
+        world: World<'_>,
+        states: &StateIds,
+        event: &ContentEvent,
+        addon: bool,
+    ) {
         if event.reason == content::NEIGHBOR_CHANGED {
             return;
         }
-        let before = states.sliding_doors.get(&event.previous);
-        let after = states.sliding_doors.get(&event.state);
+        let door = |state| {
+            states
+                .sliding_doors
+                .get(&state)
+                .filter(|door| door.pose.addon_windowed.is_some() == addon)
+        };
+        let before = door(event.previous);
+        let after = door(event.state);
         let pos = event.position;
         if let Some(door) = after.filter(|door| door.special_model) {
             let (state, visual) = self.doors.entry(pos).or_insert_with(|| {
@@ -281,6 +310,7 @@ mod tests {
             folds: false,
             direction: 0,
             right: false,
+            addon_windowed: None,
         };
         assert_eq!(panel_pose(door, true, 0).1.position, [0.5, 0.5, 0.5]);
         assert_eq!(

@@ -13,6 +13,7 @@ pub mod create_assembly;
 pub mod create_bearings;
 pub mod create_contraption;
 pub mod create_display_sources;
+pub mod create_doors;
 pub mod create_fan;
 pub mod create_fluid_pumps;
 pub mod create_fluid_tanks;

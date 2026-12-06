@@ -304,18 +304,33 @@ pub(crate) fn wrench_pickup(context: &UseOnBlock<'_>) -> Option<UseResult> {
         return None;
     }
     let world = context.world;
-    let pos = context.position;
+    let mut pos = context.position;
     let mut state = [0];
     if !world.read(&[pos], &mut state) {
         return None;
     }
     let description = CONTENT.get()?.describe_state(state[0])?;
     let block = description.split('[').next()?;
+    let sliding = crate::sliding_door::is_door(block);
     if !crate::metal_ladder::is_metal_ladder(block)
+        && !sliding
         && !crate::wrenchable::is_wrenchable(block)
         && !TAGS.get()?.contains("block", "create:wrench_pickup", block)
     {
         return None;
+    }
+    if sliding && description.contains("half=upper") {
+        pos.y -= 1;
+        if !world.read(&[pos], &mut state)
+            || !CONTENT
+                .get()?
+                .describe_state(state[0])
+                .is_some_and(|below| {
+                    below.split('[').next() == Some(block) && below.contains("half=lower")
+                })
+        {
+            return Some(UseResult::Fail);
+        }
     }
     let drops = if context.creative {
         Vec::new()

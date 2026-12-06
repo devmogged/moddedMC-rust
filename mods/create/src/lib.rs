@@ -160,6 +160,7 @@ mod saw_processing;
 mod seat;
 mod shaft_casing;
 mod sliding_door;
+mod sliding_door_service;
 mod sliding_door_visual;
 mod speed_controller;
 mod steam_engine;
@@ -385,6 +386,7 @@ impl Mod for Create {
         trains::schedule_conditions::publish(registry)?;
         trains::track_service::publish(registry)?;
         metal_ladder::publish(registry)?;
+        sliding_door_service::publish(registry)?;
         addon_contraption::publish(registry)?;
         addon_bearings::publish(registry)?;
         addon_heat::publish(registry)?;
@@ -2510,7 +2512,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             kinetics.display_links.event(states, event);
             kinetics.display_boards.event(states, event);
             kinetics.clipboards.event(states, event);
-            kinetics.sliding_doors.event(world, states, event);
+            kinetics.sliding_doors.event(world, states, event, false);
             if states.switches.contains_key(&event.state)
                 || states.switches.contains_key(&event.previous)
             {

@@ -7,11 +7,12 @@ use moddedmc_api::{
     interaction::{self, BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
     services::{
-        create_ladders,
+        create_doors, create_ladders,
         create_tracks::{self, Gauge, StandardTrack, Tracks},
     },
 };
 
+mod animated_doors;
 mod boilers;
 mod caps;
 mod carts;
@@ -74,6 +75,7 @@ impl Mod for Railways {
         tracks.require_gauges()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
+        let _ = animated_doors::SERVICE.set(create_doors::require()?);
         Ok(())
     }
 
@@ -110,6 +112,7 @@ impl Mod for Railways {
         trapdoors::register(content, physics, registry)?;
         hinged_doors::register(content, physics, registry)?;
         boilers::register(content, physics, registry)?;
+        animated_doors::register(content, physics, registry)?;
         tracks.register_mixed_crossing(
             registry,
             crossing::ID,
@@ -181,6 +184,9 @@ fn set_track_properties(
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if let Some(doors) = animated_doors::SERVICE.get() {
+        doors.events(world, time, events);
+    }
     if let Some(tracks) = TRACKS.get() {
         tracks.events(world, time, events);
     }
