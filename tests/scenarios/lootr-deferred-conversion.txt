@@ -11,13 +11,20 @@ cmd fill 1022 105 1022 1029 108 1029 minecraft:air
 cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
 cmd gamemode survival alice
 cmd setblock 1025 105 1026 minecraft:chest[facing=north]
-cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:12345L}
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:12345L,lock:{items:"minecraft:gold_ingot"}}
 await 5 Modified block data
 wait 2
 cmd execute if block 1025 105 1026 lootr:chest[facing=north,type=single,waterlogged=false]
 await 5 Test passed
 cmd data get block 1025 105 1026 LootTableSeed
 await 5 12345L
+cmd data get block 1025 105 1026 lock.items
+await 5 minecraft:gold_ingot
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 36 minecraft:air 0
+await 5 expect inventory ok slot 36 air 0
+cmd item replace entity alice hotbar.0 with minecraft:gold_ingot 1
 bot use 1025 105 1026 north
 wait 0.75
 bot expect slot 0 minecraft:wooden_sword 1

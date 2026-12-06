@@ -6774,7 +6774,7 @@ pub fn has_player_break_output(state: BlockStateId) -> bool {
 }
 
 pub fn player_break_output(
-    args: pumpkin_core::world::PlayerBreakRequest<'_>,
+    args: &pumpkin_core::world::PlayerBreakRequest<'_>,
 ) -> pumpkin_core::world::PlayerBreakOutcome {
     use pumpkin_core::world::PlayerBreakOutcome;
     let Some(callback) =

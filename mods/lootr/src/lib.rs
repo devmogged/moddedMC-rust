@@ -1256,7 +1256,12 @@ fn convert(candidate: Candidate<'_>) -> Decision {
     {
         return Decision::Pass;
     }
-    if metadata.locked() || metadata.reference != 0 {
+    if metadata.reference != 0 {
+        return Decision::Pass;
+    }
+    if metadata.locked()
+        && variants::kind(api.content, state).is_none_or(|kind| kind.pot() || kind.brushable())
+    {
         return Decision::Pass;
     }
     let Some(dimension) = candidate.world.dimension_id() else {

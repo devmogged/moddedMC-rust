@@ -789,8 +789,8 @@ table prefixes.
    explicit conversion tags and the self-support setting. Verify per-viewer
    tracking and invisibility after successful claims.
 6. **Locks and names.** Extend native lock checks to the remaining item
-   subpredicates, carry locks through deferred conversion and support styled
-   or translated menu titles.
+   subpredicates and support styled or translated menu titles. Deferred
+   conversion preserves existing locks on chests, barrels and shulkers.
 7. **Break options.** Cover fake-player break overrides.
 8. **Team screens and saving.** Share updates between simultaneous team
    viewers. Port release save modes and section-local storage. Verify the
