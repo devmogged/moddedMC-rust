@@ -336,6 +336,7 @@ pub(super) enum OutputTarget {
     Backpack,
     Cursor,
     Inventory,
+    AnvilShift { storage_first: bool },
 }
 
 pub(super) struct RecipeOutput<'a> {
@@ -361,6 +362,25 @@ impl RecipeOutput<'_> {
                 insert_matching(std::slice::from_mut(self.cursor), result, matches, max)
             }
             OutputTarget::Inventory => insert_matching(self.inventory, result, matches, max),
+            OutputTarget::AnvilShift { storage_first } => {
+                let mut into_storage = || {
+                    let mut trial = items.to_vec();
+                    storage.insert(&mut trial, result, matches, &max)?;
+                    items.clone_from_slice(&trial);
+                    Some(())
+                };
+                let mut into_inventory = || {
+                    let mut trial = self.inventory.to_vec();
+                    insert_matching(&mut trial, result, matches, max)?;
+                    self.inventory.clone_from_slice(&trial);
+                    Some(())
+                };
+                if storage_first {
+                    into_storage().or_else(into_inventory)
+                } else {
+                    into_inventory().or_else(into_storage)
+                }
+            }
         }
     }
 }

@@ -92,7 +92,8 @@ fn placed_page_supported(page: u8) -> bool {
 // Native ticking tabs mutate their live projection. Two endpoints must not
 // tick the same archive through independent native menus.
 fn linked_live_page(page: u8) -> bool {
-    tank::index(page).is_some()
+    xp::index(page).is_some()
+        || tank::index(page).is_some()
         || battery::index(page).is_some()
         || jukebox_slot(page).is_some()
         || processing::cooking_page_kind(page).is_some()
@@ -1365,6 +1366,11 @@ enum OpenRequest {
         context: Context,
         cursor: Vec<u8>,
     },
+    XpExchange {
+        context: Context,
+        slot: usize,
+        tag: u64,
+    },
     ReleaseMob {
         context: Context,
         uuid: [u8; 16],
@@ -2454,6 +2460,7 @@ fn open(
         | OpenRequest::Place { .. }
         | OpenRequest::Pickup { .. }
         | OpenRequest::TankCursor { .. }
+        | OpenRequest::XpExchange { .. }
         | OpenRequest::ReleaseMob { .. } => {
             return false;
         }
@@ -2506,6 +2513,7 @@ fn open(
         | OpenRequest::Place { .. }
         | OpenRequest::Pickup { .. }
         | OpenRequest::TankCursor { .. }
+        | OpenRequest::XpExchange { .. }
         | OpenRequest::ReleaseMob { .. } => Err("Backpack carrier is not initialized."),
         OpenRequest::From {
             context,
@@ -2918,13 +2926,14 @@ fn open(
                     let Destination::AnvilTake(mut target) = destination else {
                         unreachable!()
                     };
-                    if matches!(target, processing::OutputTarget::Inventory)
-                        && expected
+                    if matches!(target, processing::OutputTarget::Inventory) {
+                        let state = expected
                             .as_deref()
                             .and_then(processing::Anvil::decode)
-                            .is_some_and(|state| state.shift_into_storage)
-                    {
-                        target = processing::OutputTarget::Backpack;
+                            .ok_or("Anvil upgrade changed.")?;
+                        target = processing::OutputTarget::AnvilShift {
+                            storage_first: state.shift_into_storage,
+                        };
                     }
                     let mut delivery = recipe_output::Delivery::prepare(
                         world, entity, context, &mut store, target, true,
@@ -3069,7 +3078,7 @@ fn open(
             return false;
         }
     }
-    if link.is_some() && (parent.is_some() || xp_slot.is_some() || pump_slot.is_some()) {
+    if link.is_some() && (parent.is_some() || pump_slot.is_some()) {
         return false;
     }
     let canonical = store.canonical(bag_id);
@@ -3662,10 +3671,7 @@ fn open(
                         BATTERY_OPEN + slot as u64,
                         "minecraft:redstone",
                     );
-                } else if link.is_none()
-                    && parent.is_none()
-                    && raw.as_deref().and_then(xp::Pump::decode).is_some()
-                {
+                } else if parent.is_none() && raw.as_deref().and_then(xp::Pump::decode).is_some() {
                     control(
                         MAX_UPGRADES + slot as u8,
                         XP_OPEN + slot as u64,
@@ -4591,12 +4597,15 @@ fn action(event: Action<'_>) {
             event.tag,
             xp::STORE_ALL | xp::TAKE_ALL | xp::STORE_LEVEL | xp::TAKE_LEVEL
         ) {
-            host.entities
-                .with_entity(event.world, ctx.owner.entity, |entity| {
-                    if ctx.owner.matches(entity) && authorized_context(event.world, entity, ctx) {
-                        xp::exchange(event.world, entity, ctx, slot, event.tag);
-                    }
-                });
+            queue(
+                event.world,
+                ctx.owner,
+                OpenRequest::XpExchange {
+                    context: ctx,
+                    slot,
+                    tag: event.tag,
+                },
+            );
         } else {
             let Ok(_lock) = STORE_LOCK.lock() else {
                 return;
@@ -4610,19 +4619,13 @@ fn action(event: Action<'_>) {
             if !store.live_context(event.world, ctx) {
                 return;
             }
-            let Some(raw) = store
-                .bags
-                .get_mut(&ctx.bag)
-                .and_then(|bag| bag.upgrades.get_mut(slot))
-            else {
+            let Some(raw) = store.recipe_upgrade_mut(ctx, slot) else {
                 return;
             };
-            if !same_stack(raw, &expected) {
+            if !same_stack(&Some(raw.clone()), &expected) {
                 return;
             }
-            let Some(bytes) = raw.as_deref() else {
-                return;
-            };
+            let bytes = raw.as_slice();
             let Some(mut pump) = xp::Pump::decode(bytes) else {
                 return;
             };
@@ -4632,7 +4635,7 @@ fn action(event: Action<'_>) {
             let Some(next) = pump.encode(bytes) else {
                 return;
             };
-            *raw = Some(next);
+            *raw = next;
             if write(event.world, &store) {
                 queue(
                     event.world,
@@ -6132,6 +6135,9 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                     }
                     OpenRequest::TankCursor { context, cursor } => {
                         return tank::exchange_cursor(world, e, context, &cursor);
+                    }
+                    OpenRequest::XpExchange { context, slot, tag } => {
+                        return xp::exchange(world, e, context, slot, tag);
                     }
                     OpenRequest::ReleaseMob { context, uuid } => {
                         if !mob_catcher::release_from_menu(world, e, context, uuid) {

@@ -471,7 +471,7 @@ pub(super) fn commit(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn commit_using(
+pub(super) fn commit_using(
     world: World<'_>,
     player: Entity<'_>,
     host: &Host,
@@ -523,7 +523,7 @@ fn commit_using(
     })
 }
 
-enum TransferGuard<'a> {
+pub(super) enum TransferGuard<'a> {
     BlockPick(BlockPickTransaction<'a>),
     Placed(CellEdit<'a>),
 }
