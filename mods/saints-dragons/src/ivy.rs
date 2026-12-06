@@ -2454,6 +2454,18 @@ fn idle_chatter_ready(cooldown: &mut u64, eligible: bool) -> bool {
     }
 }
 
+pub(crate) fn can_land_wander(world: World<'_>, ivy: Entity<'_>) -> bool {
+    ivy.flags() & ENTITY_ALIVE != 0
+        && ivy.vehicle().is_none()
+        && !underwater(world, ivy)
+        && !chatter_busy(ivy, moddedmc_api::tick_count())
+        && !FIGHTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&ivy.id())
+            .is_some_and(|state| state.stance)
+}
+
 pub(crate) fn underwater(world: World<'_>, ivy: Entity<'_>) -> bool {
     let Some((body, eyes, _)) = ivy.water_contact() else {
         return false;

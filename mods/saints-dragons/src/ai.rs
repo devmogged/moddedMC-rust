@@ -409,7 +409,7 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         && matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
         && (ai.target(mob).is_some()
             || crate::taming::order_name(mob) != "wander"
-            || crate::ivy::underwater(world, mob))
+            || !crate::ivy::can_land_wander(world, mob))
     {
         return false;
     }
@@ -419,6 +419,7 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             || crate::taming::order_name(mob) != "wander"
             || !can_use_ground_navigation(world, mob)
             || crate::breed::in_love(mob)
+            || crate::roost::sleep_clip(mob.id()).is_some()
             || (roost_bound && crate::roost::suspends_wandering(world, mob)))
     {
         return false;
@@ -476,7 +477,7 @@ fn ground_wander(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         goal_phase::START => {
             if let Some(target) = targets.get_mut(&mob.id()) {
                 target.started = moddedmc_api::tick_count();
-                if !can_use_ground_navigation(world, mob)
+                if (!ivy && !can_use_ground_navigation(world, mob))
                     || mob.view().zip(mob.body()).is_some_and(|(view, body)| {
                         ground_arrived(
                             view.position,
