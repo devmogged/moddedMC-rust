@@ -592,6 +592,7 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::pot::tick(world, events);
     crate::skillet::tick(world, events);
     crate::stove::tick(world, events);
+    crate::safety_net::tick(world, events);
     let Some(ids) = states() else { return };
     for event in events {
         if event.reason == moddedmc_api::abi::STATE_CHANGED {

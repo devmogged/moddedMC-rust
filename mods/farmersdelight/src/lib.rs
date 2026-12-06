@@ -23,6 +23,7 @@ mod prepared_foods;
 mod rope_fence;
 mod skillet;
 mod soil;
+mod safety_net;
 mod stove;
 mod tatami;
 mod trades;
@@ -54,6 +55,7 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
     let name = CONTENT.get()?.describe_state(context.state)?;
     match name.split('[').next()? {
         board::ID => board::place(context),
+        safety_net::ID => safety_net::place(context),
         pot::ID => pot::place(context),
         skillet::ID => skillet::place(context),
         stove::ID => stove::place(context),
@@ -285,6 +287,7 @@ impl Mod for FarmersDelight {
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
         rope_fence::start(content)?;
+        safety_net::start()?;
         board::start(content)?;
         cabinet::start()?;
         canvas_signs::start(content)?;
@@ -457,6 +460,7 @@ impl Mod for FarmersDelight {
         rope_fence::register(*content, registry)?;
         decor::register(*content, registry)?;
         tatami::register(*content, registry)?;
+        safety_net::register(*content, registry)?;
         trades::register(registry)
     }
 }
