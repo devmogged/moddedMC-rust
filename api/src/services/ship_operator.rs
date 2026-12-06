@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use crate::{RegistrationError, Registry, abi, content::World, entities::Entity, services};
 
-const NAME: &str = "smallships:operator";
+const NAME: &str = "small-ships:operator";
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -107,7 +107,7 @@ unsafe extern "C" fn sail(ship: abi::EntityRef, rider: abi::EntityRef, setting: 
     })
 }
 
-const BROADSIDE: &str = "smallships:broadside";
+const BROADSIDE: &str = "small-ships:broadside";
 type Fire = fn(World<'_>, Entity<'_>, Entity<'_>, f32, f32) -> bool;
 static FIRE: OnceLock<Fire> = OnceLock::new();
 
@@ -134,7 +134,7 @@ pub fn publish_broadside(registry: &mut Registry<'_>, fire: Fire) -> Result<(), 
 /// Ignite one available broadside from the current NPC helm, using ship cargo.
 /// Invoke outside entity ticks so the provider can journal the hull and cargo.
 pub fn fire(world: World<'_>, ship: Entity<'_>, rider: Entity<'_>, yaw: f32, pitch: f32) -> bool {
-    // SAFETY: this module defines the complete table for smallships:broadside v1.
+    // SAFETY: this module defines the complete table for small-ships:broadside v1.
     let Ok(table) = (unsafe { services::require::<Broadside>(BROADSIDE, 1) }) else {
         return false;
     };

@@ -3881,7 +3881,7 @@ radius, and retains the material identifier in saved curves. Call
 
 ## Small Ships broadside service
 
-Small Ships publishes the optional `smallships:broadside` v1 service for
+Small Ships publishes the optional `small-ships:broadside` v1 service for
 NPC helms. Its C table has a leading byte size followed by
 `fire(world, ship, rider, yaw, pitch)` at byte 8 on 64-bit hosts. Call it
 outside an entity tick. The provider checks the live helm, ship and gun
