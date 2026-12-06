@@ -1,0 +1,25 @@
+# The bot scenario covers the full incubation. Start at the last crack
+# here to observe the hatch cue and resulting entity with the companion.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 99 0 minecraft:soul_sand
+cmd setblock 0 100 0 legendary_monsters:skeletosaurus_egg[hatch=2]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":18}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"legendary_monsters:block/skeletosaurus_egg_very_cracked"}
+client-step 4040 assert_sound {"id":"minecraft:block.sniffer_egg.hatch","since_tick":0,"timeout_ms":300000}
+client assert_result {"pointer":"/count","equals":1}
+probe execute if block 0 100 0 minecraft:air
+expect ^Test passed$
+probe execute if entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"legendary_monsters:skeloraptor"}}}]
+expect ^Test passed[.] Count: 1$
+client screenshot {"name":"skeloraptor-hatchling","hide_hud":true}
+stop

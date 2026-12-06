@@ -1066,6 +1066,19 @@ do not mutate entities, change targets or reenter AI. Borrowed handles expire
 when the callback returns. An SDK panic or missing borrowed context allows the
 change. Without any successful registrations the engine does not install the hook.
 
+## Scheduled native block ticks (`moddedmc:block_ticks` v1)
+
+`moddedmc:block_ticks` v1 schedules the callback installed on a staged custom
+block by `BlockTicks::register::<B>`. The optional `ScheduledBlock::PLACED`
+callback runs when the block type changes to that block, after the new state
+is present. Falling blocks and native sliding doors keep their own scheduler
+behavior and cannot register this callback. `schedule(world, position, delay)`
+uses the native chunk queue with normal priority and accepts 0 through
+`i32::MAX` ticks in a loaded chunk. A pending tick for the same position and
+block type retains its deadline. Saves keep the remaining delay. A due
+callback runs synchronously in scheduling order with the current block state
+if the block type still matches. World handles are borrowed for one call.
+
 ## Registered world liquids
 
 Stage the filled item with `items::Items::add_item` before calling `NativeFluids::register`. The host stages the

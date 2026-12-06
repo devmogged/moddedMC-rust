@@ -1896,6 +1896,7 @@ pub struct Registration {
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     random_tick: Option<abi::ContentRandomTick>,
+    scheduled_tick: Option<ScheduledBlockCallbacks>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     physics: Option<content::BlockPhysics>,
@@ -1970,6 +1971,7 @@ struct RuntimeBlock {
     native_placement: Option<NativePlacement>,
     sign_wall: Option<String>,
     random_tick: Option<abi::ContentRandomTick>,
+    scheduled_tick: Option<ScheduledBlockCallbacks>,
     comparator_output: Option<abi::ContentComparatorOutput>,
     tooltip: Option<moddedmc_api::block_tooltips::Read>,
     item_input: Option<abi::ItemInputFn>,
@@ -2483,6 +2485,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         falling: false,
         mining_experience: None,
         random_tick: None,
+        scheduled_tick: None,
         comparator_output: None,
         tooltip: None,
         item_input: None,
@@ -2843,6 +2846,9 @@ unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     };
     if block.falling {
         return code::DUPLICATE_ID;
+    }
+    if block.scheduled_tick.is_some() {
+        return code::INVALID_DEFINITION;
     }
     block.falling = true;
     code::OK
@@ -3406,6 +3412,63 @@ fn uses_sign_template(registration: &Registration, template: &Block) -> bool {
                             })
                     })
         })
+}
+
+#[derive(Clone, Copy)]
+struct ScheduledBlockCallbacks {
+    tick: abi::ScheduledBlockTick,
+    placed: Option<abi::ScheduledBlockTick>,
+}
+
+pub static BLOCK_TICKS: abi::BlockTicksV1 = abi::BlockTicksV1 {
+    size: size_of::<abi::BlockTicksV1>(),
+    register: register_scheduled_block_tick,
+    schedule: schedule_content_block_tick,
+};
+
+unsafe extern "C" fn register_scheduled_block_tick(
+    reg: Reg,
+    id: Str,
+    tick: abi::ScheduledBlockTick,
+    placed: Option<abi::ScheduledBlockTick>,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the ID is borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.scheduled_tick.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.falling || content_doors::has_door_shape(&block.states) {
+        return code::INVALID_DEFINITION;
+    }
+    block.scheduled_tick = Some(ScheduledBlockCallbacks { tick, placed });
+    code::OK
+}
+
+unsafe extern "C" fn schedule_content_block_tick(raw: WorldRef, pos: Pos, delay: u32) -> bool {
+    // SAFETY: the world is borrowed until this synchronous call returns.
+    let (Some(world), Ok(delay)) = (unsafe { world(raw) }, i32::try_from(delay)) else {
+        return false;
+    };
+    let pos = block_pos(pos);
+    if !world.is_loaded(&pos) {
+        return false;
+    }
+    let block = world.get_block(&pos);
+    if runtime_block(block.id).is_none_or(|block| block.scheduled_tick.is_none()) {
+        return false;
+    }
+    world.schedule_block_tick_with_delay(
+        block,
+        pos,
+        delay,
+        pumpkin_world::tick::TickPriority::Normal,
+    )
 }
 
 unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
@@ -5721,6 +5784,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 native_placement: block.native_placement,
                 sign_wall: block.sign_wall,
                 random_tick: block.random_tick,
+                scheduled_tick: block.scheduled_tick,
                 comparator_output: block.comparator_output,
                 tooltip: block.tooltip,
                 item_input: block.item_input,
@@ -6622,6 +6686,16 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
+        if let Some(callback) = block.scheduled_tick.and_then(|callbacks| callbacks.placed) {
+            // SAFETY: the mod is loaded and the world is live for the callback.
+            unsafe {
+                callback(
+                    ptr::from_ref(args.world.as_ref()).cast(),
+                    abi_pos(*args.position),
+                    args.state_id.as_u32(),
+                );
+            }
+        }
         if block.falling {
             FallingBlock.placed(args);
         } else if block.registered_door {
@@ -6633,13 +6707,30 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
-        if block.falling {
+        if let Some(callbacks) = block.scheduled_tick {
+            let state = args.world.get_block_state_id(args.position);
+            if state.to_block().id != args.block.id {
+                return;
+            }
+            // SAFETY: the mod is loaded and the world is live for the callback.
+            unsafe {
+                (callbacks.tick)(
+                    ptr::from_ref(args.world.as_ref()).cast(),
+                    abi_pos(*args.position),
+                    state.as_u32(),
+                );
+            }
+        } else if block.falling {
             FallingBlock.on_scheduled_tick(args);
         } else if block.registered_door {
             content_doors::scheduled_tick(&args);
         } else if uses_redstone_lamp(args.block) {
             RedstoneLamp.on_scheduled_tick(args);
         }
+    }
+
+    fn needs_serial_scheduled_tick(&self, block: &Block) -> bool {
+        runtime_block(block.id).is_some_and(|block| block.scheduled_tick.is_some())
     }
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
@@ -11182,6 +11273,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            scheduled_tick: None,
             comparator_output: None,
             tooltip: None,
             physics: None,
@@ -11546,6 +11638,7 @@ mod tests {
             item_output_candidates: None,
             item_output_view: None,
             random_tick: None,
+            scheduled_tick: None,
             comparator_output: None,
             tooltip: None,
             physics: None,
