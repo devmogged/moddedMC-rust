@@ -39,6 +39,15 @@ cmd setblock 1022 300 1022 minecraft:oak_fence
 await 15 Changed the block at 1022, 300, 1022
 cmd setblock 1030 300 1022 minecraft:oak_fence
 await 15 Changed the block at 1030, 300, 1022
+# A shallow launch angle clears the stern even after the bot's heartbeat lowers it by 0.1.
+botselect captain
+bot physics off
+await 15 ^\[bot\] did: physics off$
+bot hotbar 0
+botselect crew
+bot physics off
+await 15 ^\[bot\] did: physics off$
+bot hotbar 0
 cmd tp captain 1025.5 299.5 1020.5
 await 15 \[bot\] teleported to .*1025\.5.*299\.5.*1020\.5
 cmd tp crew 1032.5 299.5 1020.5
@@ -52,7 +61,7 @@ botselect captain
 cmd item replace entity captain hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on captain with
 wait 0.5
-bot look 0 16.5
+bot look 0 15
 bot use-item main
 await-cmd 15 No items were found on player captain && clear captain smallships:oak_cog 0
 wait 0.5
@@ -64,7 +73,7 @@ botselect crew
 cmd item replace entity crew hotbar.0 with smallships:oak_cog 1
 await 15 Replaced a slot on crew with
 wait 0.5
-bot look 0 16.5
+bot look 0 15
 bot use-item main
 await-cmd 15 No items were found on player crew && clear crew smallships:oak_cog 0
 wait 0.5
@@ -75,7 +84,8 @@ await 15 Added tag 'moor_ship_b'
 
 cmd summon minecraft:cow 1020.5 300 1020.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_anchor"]}
 await 15 Summoned new Cow
-cmd summon minecraft:cow 1024.5 300 1019.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_correct"]}
+# Keep this cow clear of the cog's stern boarding area.
+cmd summon minecraft:cow 1024.5 300 1018.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_correct"]}
 await 15 Summoned new Cow
 cmd summon minecraft:cow 1022.5 300 1013.5 {NoAI:1b,PersistenceRequired:1b,Tags:["moor_far"]}
 await 15 Summoned new Cow
@@ -98,10 +108,15 @@ await 15 ^\[bot\] chat: moor:anchor$
 
 # Start with ship A and two cows held by captain. The far cow is outside the
 # post's seven-block mob box but inside the broad native fallback scan.
-bot use-entity cow 1024.5 300 1019.5 main
-cmd tp captain 1022.5 300 1016.5
-await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1016\.5
+bot use-entity cow 1024.5 300 1018.5 main
+bot cmd tellraw captain {"text":"moor:correct_held"}
+await 15 ^\[bot\] chat: moor:correct_held$
+cmd tp captain 1022.5 300 1014.5
+await 15 \[bot\] teleported to .*1022\.5.*300\.0.*1014\.5
+bot look 180 20
 bot use-entity cow 1022.5 300 1013.5 main
+bot cmd tellraw captain {"text":"moor:far_held"}
+await 15 ^\[bot\] chat: moor:far_held$
 cmd tp captain 1025.5 300 1023.5
 await 15 \[bot\] teleported to .*1025\.5.*300\.0.*1023\.5
 bot use-entity interaction 1025.5 299.99 1024.3 main
@@ -167,9 +182,9 @@ wait 1.5
 cmd time query gametime
 await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
 cmd data get entity @e[tag=moor_ship_a,limit=1] data."smallships:leash".tied
-await 15 ^Interaction has the following entity data: [0-9]+L$
+await 15 ^Cog has the following entity data: [0-9]+L$
 cmd data get entity @e[tag=moor_ship_b,limit=1] data."smallships:leash".tied
-await 15 ^Interaction has the following entity data: [0-9]+L$
+await 15 ^Cog has the following entity data: [0-9]+L$
 cmd tellraw captain {"text":"moddedmc_harness_packet_fence_21841"}
 await 15 ^\[bot\] moddedmc_harness_packet_fence_21841$
 stop
@@ -203,9 +218,9 @@ wait 1
 cmd time query gametime
 await 15 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
 cmd data get entity @e[tag=moor_ship_a,limit=1] data."smallships:leash".tied
-await 15 ^Interaction has the following entity data: [0-9]+L$
+await 15 ^Cog has the following entity data: [0-9]+L$
 cmd data get entity @e[tag=moor_ship_b,limit=1] data."smallships:leash".tied
-await 15 ^Interaction has the following entity data: [0-9]+L$
+await 15 ^Cog has the following entity data: [0-9]+L$
 cmd tellraw crew {"text":"moor:restored"}
 await 15 ^\[bot\] chat: moor:restored$
 
