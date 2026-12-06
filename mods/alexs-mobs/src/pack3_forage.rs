@@ -21,9 +21,9 @@ fn reached(position: [f64; 3], target: Pos) -> bool {
     dx * dx + dz * dz < 4. && (position[1] - f64::from(target.y)).abs() <= 3.
 }
 
-fn ring(origin: Pos, radius: i32) -> Vec<Pos> {
+fn ring(origin: Pos, radius: i32, height_offsets: &[i32]) -> Vec<Pos> {
     let mut positions = Vec::new();
-    for y in [-1, 0, -2, 1, -3, 2, 3] {
+    for &y in height_offsets {
         for x in -radius..=radius {
             for z in -radius..=radius {
                 if x.abs().max(z.abs()) == radius {
@@ -48,19 +48,23 @@ fn block_name(content: content::Content, state: u32) -> Option<String> {
         .map(|name| name.split('[').next().unwrap_or(&name).to_owned())
 }
 
-fn find(world: World<'_>, origin: Pos) -> Option<Pos> {
+pub(super) fn find_tagged(
+    world: World<'_>,
+    origin: Pos,
+    tag: &str,
+    height_offsets: &[i32],
+) -> Option<Pos> {
     let (content, tags) = (content::require().ok()?, tags::require().ok()?);
     let mut eligible = HashMap::new();
     for radius in 0..=32 {
-        let positions = ring(origin, radius);
+        let positions = ring(origin, radius, height_offsets);
         let mut states = vec![UNLOADED_STATE; positions.len()];
         if !world.read(&positions, &mut states) {
             continue;
         }
         for (pos, state) in positions.into_iter().zip(states) {
             if *eligible.entry(state).or_insert_with(|| {
-                block_name(content, state)
-                    .is_some_and(|name| tags.contains("block", BREAKABLE, &name))
+                block_name(content, state).is_some_and(|name| tags.contains("block", tag, &name))
             }) {
                 return Some(pos);
             }
@@ -162,7 +166,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             return false;
         }
         let [x, y, z] = view.position.map(|v| v.floor() as i32);
-        return find(world, Pos { x, y, z }).is_some_and(|pos| save(mob, pos, 0));
+        return find_tagged(world, Pos { x, y, z }, BREAKABLE, &[-1, 0, -2, 1, -3, 2, 3])
+            .is_some_and(|pos| save(mob, pos, 0));
     }
     let Some((pos, ticks)) = mob.opaque_data(TARGET).and_then(|bytes| decode(&bytes)) else {
         return false;
@@ -213,8 +218,9 @@ mod tests {
     #[test]
     fn forage_search_rings_and_reach_match_source_bounds() {
         let origin = Pos { x: -2, y: 64, z: 1 };
-        assert_eq!(ring(origin, 0).len(), 7);
-        assert_eq!(ring(origin, 32).len(), 32 * 8 * 7);
+        let heights = [-1, 0, -2, 1, -3, 2, 3];
+        assert_eq!(ring(origin, 0, &heights).len(), 7);
+        assert_eq!(ring(origin, 32, &heights).len(), 32 * 8 * 7);
         assert!(reached([-1.1, 67., 1.1], origin));
         assert!(!reached([0., 64., 1.], origin));
         assert!(!reached([-2., 67.01, 1.], origin));

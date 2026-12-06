@@ -20,6 +20,8 @@ struct Settings {
     tusklin_shoes_bartering_chance: f64,
     limit_guster_spawns_to_weather: bool,
     raccoon_steal_from_chests: bool,
+    crows_steal_crops: bool,
+    toucan_fruit_matches: Vec<String>,
     acacia_blossoms_drop_from_leaves: bool,
     acacia_blossom_chance: u32,
     bananas_drop_from_leaves: bool,
@@ -96,6 +98,15 @@ impl Default for Settings {
             tusklin_shoes_bartering_chance: f64::from(0.025_f32),
             limit_guster_spawns_to_weather: true,
             raccoon_steal_from_chests: true,
+            crows_steal_crops: true,
+            toucan_fruit_matches: [
+                "minecraft:apple|minecraft:oak_sapling",
+                "minecraft:golden_apple|minecraft:oak_sapling",
+                "minecraft:enchanted_golden_apple|minecraft:oak_sapling",
+                "alexsmobs:banana|minecraft:jungle_sapling",
+            ]
+            .map(str::to_owned)
+            .into(),
             acacia_blossoms_drop_from_leaves: true,
             acacia_blossom_chance: 130,
             bananas_drop_from_leaves: true,
@@ -158,6 +169,21 @@ impl Default for Settings {
 
 pub fn falconry_teleports_back() -> bool {
     with_settings(|settings| settings.falconry_teleports_back)
+}
+
+pub fn crows_steal_crops() -> bool {
+    with_settings(|settings| settings.crows_steal_crops)
+}
+
+pub fn toucan_sapling(item: &str) -> Option<String> {
+    with_settings(|settings| configured_toucan_sapling(settings, item).map(str::to_owned))
+}
+
+fn configured_toucan_sapling<'a>(settings: &'a Settings, item: &str) -> Option<&'a str> {
+    settings.toucan_fruit_matches.iter().rev().find_map(|line| {
+        let (fruit, sapling) = line.split_once('|')?;
+        (fruit == item && !sapling.is_empty()).then_some(sapling)
+    })
 }
 
 fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
@@ -565,6 +591,28 @@ pub fn seasons() -> Seasons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toucan_fruit_pairs_use_release_defaults_and_the_latest_configured_match() {
+        let defaults = Settings::default();
+        assert_eq!(
+            configured_toucan_sapling(&defaults, "minecraft:apple"),
+            Some("minecraft:oak_sapling")
+        );
+        assert_eq!(
+            configured_toucan_sapling(&defaults, "alexsmobs:banana"),
+            Some("minecraft:jungle_sapling")
+        );
+        assert_eq!(configured_toucan_sapling(&defaults, "minecraft:egg"), None);
+        let settings: Settings = serde_json::from_str(
+            r#"{"toucanFruitMatches":["minecraft:melon_slice|minecraft:oak_sapling","minecraft:melon_slice|minecraft:birch_sapling"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            configured_toucan_sapling(&settings, "minecraft:melon_slice"),
+            Some("minecraft:birch_sapling")
+        );
+    }
 
     #[test]
     fn guster_weather_limit_defaults_to_enabled_and_can_be_disabled() {
