@@ -3,17 +3,43 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     RegistrationError, Registry,
     abi::{Pos, UNLOADED_STATE},
+    block_light::BlockLight,
     block_physics::BlockPhysics,
     content::{Block, BlockMaterial, Content, NeighborShape, Place, Placement, State, World},
+    items::{Item, Items},
 };
 
 const DEEPSLATE: &str = "minecraft:deepslate";
-const GALENA_HARDNESS: f32 = 3.5;
-const GALENA_BLAST_RESISTANCE: f32 = 10.0;
 const IDENTITY: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const AXES: [&str; 3] = ["x", "y", "z"];
 const PILLAR: &str = "galena_pillar";
 static PILLAR_STATES: OnceLock<[[u32; 4]; 3]> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct Material {
+    template: &'static str,
+    hardness: f32,
+    blast_resistance: f32,
+    map_color: Option<&'static str>,
+}
+
+const GALENA: Material = Material {
+    // Cake supplies the default harp instrument without an inherited mining tag.
+    template: "minecraft:cake",
+    hardness: 3.5,
+    blast_resistance: 10.0,
+    map_color: Some("color_purple"),
+};
+const ENERGIZED_GALENA: Material = Material {
+    hardness: 3.0,
+    ..GALENA
+};
+const GALENA_IRON_ORE: Material = Material {
+    template: "minecraft:iron_ore",
+    hardness: 3.0,
+    blast_resistance: 3.0,
+    map_color: None,
+};
 
 struct Variant {
     properties: String,
@@ -52,16 +78,10 @@ pub(crate) fn register(
             content,
             physics,
             registry,
-            path,
-            name,
-            &[Variant {
-                properties: String::new(),
-                physical: DEEPSLATE.into(),
-                model: format!("alexscaves:block/{path}"),
-                x: 0,
-                y: 0,
-            }],
+            (path, name),
+            &[whole_block(path, DEEPSLATE)],
             None,
+            GALENA,
         )?;
     }
     for (base, name, double) in [
@@ -74,29 +94,98 @@ pub(crate) fn register(
             (&slab, format!("{name} Slab"), slabs(&slab, double)),
             (&stairs, format!("{name} Stairs"), stair_variants(&stairs)),
         ] {
-            register_block(content, physics, registry, path, &name, &variants, None)?;
+            register_block(
+                content,
+                physics,
+                registry,
+                (path, &name),
+                &variants,
+                None,
+                GALENA,
+            )?;
         }
     }
     register_block(
         content,
         physics,
         registry,
-        PILLAR,
-        "Galena Pillar",
+        (PILLAR, "Galena Pillar"),
         &pillar_variants(),
         Some(place_pillar),
+        GALENA,
     )?;
     content.on_neighbor_shape(registry, update_pillar)
+}
+
+pub(crate) fn register_strata(
+    content: Content,
+    physics: BlockPhysics,
+    light: BlockLight,
+    items: Items,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    for (path, name) in [
+        ("raw_scarlet_neodymium", "Raw Scarlet Neodymium"),
+        ("raw_azure_neodymium", "Raw Azure Neodymium"),
+    ] {
+        items.add_item(
+            registry,
+            &Item {
+                id: &format!("alexscaves:{path}"),
+                display_name: name,
+                carrier: "minecraft:raw_iron",
+                model: &format!("alexscaves:item/{path}"),
+            },
+        )?;
+    }
+
+    let ore = "galena_iron_ore";
+    register_block(
+        content,
+        physics,
+        registry,
+        (ore, "Galena Iron Ore"),
+        &[whole_block(ore, GALENA_IRON_ORE.template)],
+        None,
+        GALENA_IRON_ORE,
+    )?;
+    for (path, name) in [
+        ("energized_galena_neutral", "Energized Galena"),
+        ("energized_galena_scarlet", "Scarlet Energized Galena"),
+        ("energized_galena_azure", "Azure Energized Galena"),
+    ] {
+        register_block(
+            content,
+            physics,
+            registry,
+            (path, name),
+            &[whole_block(path, DEEPSLATE)],
+            None,
+            ENERGIZED_GALENA,
+        )?;
+        light.set_emission(registry, &format!("alexscaves:{path}"), 5)?;
+    }
+    Ok(())
+}
+
+fn whole_block(path: &str, physical: &str) -> Variant {
+    Variant {
+        properties: String::new(),
+        physical: physical.into(),
+        model: format!("alexscaves:block/{path}"),
+        x: 0,
+        y: 0,
+    }
 }
 
 fn register_block(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
-    path: &str,
-    name: &str,
+    (path, name): (&str, &str),
     variants: &[Variant],
     placement: Option<Place>,
+    material: Material,
 ) -> Result<(), RegistrationError> {
     let id = format!("alexscaves:{path}");
     let states: Vec<_> = variants.iter().map(Variant::state).collect();
@@ -115,17 +204,16 @@ fn register_block(
         registry,
         &id,
         &BlockMaterial {
-            // Cake supplies the default harp instrument without an inherited mining tag.
-            template: "minecraft:cake",
+            template: material.template,
             hardness: None,
-            map_color: Some("color_purple"),
+            map_color: material.map_color,
         },
     )?;
     physics.set(
         registry,
         &id,
-        GALENA_HARDNESS,
-        GALENA_BLAST_RESISTANCE,
+        material.hardness,
+        material.blast_resistance,
         true,
         DEEPSLATE,
     )
