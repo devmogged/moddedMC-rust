@@ -140,6 +140,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const GAZELLE: &str = "alexsmobs:gazelle";
 const PANIC: u64 = 1;
 const RUNNING: u64 = 2;
+const PANIC_DESTINATION: &str = "alexsmobs:gazelle_panic_destination";
 const GAZELLE_WANDER: u64 = 64950;
 const WALK: f64 = 0.25;
 const RUN: f64 = 0.475_f32 as f64;
@@ -389,9 +390,12 @@ fn hurt(
 // AnimalAIHerdPanic passes the living attacker to gazelles in a separate
 // 15-block cube. Inherited threats do not grant or renew the running cooldown.
 fn share_threat(world: World<'_>, mob: Entity<'_>, state: PanicState, position: [f64; 3]) {
-    let (Ok(entities), Ok(mobs), Ok(ai), Some(now)) =
-        (entities::require(), mobs::require(), mob_ai::require(), world.game_time())
-    else {
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(now)) = (
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+        world.game_time(),
+    ) else {
         return;
     };
     let [x, y, z] = position;
@@ -468,31 +472,6 @@ fn gazelle_interact(
     } else {
         UseResult::Pass
     }
-}
-
-fn herd_escape_destination(
-    candidates: impl IntoIterator<Item = Pos>,
-    mut score: impl FnMut(Pos) -> Option<moddedmc_api::abi::NavigationScore>,
-    mut reachable: impl FnMut([f64; 3]) -> bool,
-) -> Option<[f64; 3]> {
-    let mut ranked: Vec<_> = candidates
-        .into_iter()
-        .filter_map(|pos| {
-            let score = score(pos)?;
-            (score.malus == 0. && score.preference.is_finite()).then_some((pos, score.preference))
-        })
-        .collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-    ranked
-        .into_iter()
-        .map(|(pos, _)| {
-            [
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y),
-                f64::from(pos.z) + 0.5,
-            ]
-        })
-        .find(|&target| reachable(target))
 }
 
 fn gazelle_wander_offset(x: u64, y: u64, z: u64) -> [f64; 3] {
@@ -857,7 +836,19 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::CONTINUE {
         return ai.navigating(mob);
     }
-    if !matches!(phase, goal_phase::CAN_START | goal_phase::START) {
+    if phase == goal_phase::START {
+        if let Some(saved) = mob.data(PANIC_DESTINATION)
+            && let Ok(bytes) = <[u8; 24]>::try_from(saved)
+        {
+            let target = std::array::from_fn(|axis| {
+                f64::from_le_bytes(std::array::from_fn(|index| bytes[axis * 8 + index]))
+            });
+            mob.set_data(PANIC_DESTINATION, &[]);
+            ai.walk_to(mob, target, 1.1);
+        }
+        return false;
+    }
+    if phase != goal_phase::CAN_START {
         return false;
     }
     let Some(state) = panic_state(world, mob) else {
@@ -871,66 +862,29 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             .flatten()
         })
         .flatten();
-    match phase {
-        goal_phase::CAN_START => threat.is_some(),
-        goal_phase::START => {
-            let (Some(threat), Some(view)) = (threat, mob.view()) else {
-                return false;
-            };
-            let [x, y, z] = view.position;
-            if burning(mob) {
-                let origin = Pos {
-                    x: x.floor() as i32,
-                    y: y.floor() as i32,
-                    z: z.floor() as i32,
-                };
-                if let Some(water) = closest_water(origin, |at| {
-                    world.fluid_id(at).is_some_and(|id| {
-                        matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
-                    })
-                }) {
-                    ai.walk_to(
-                        mob,
-                        [f64::from(water.x), f64::from(water.y), f64::from(water.z)],
-                        1.1,
-                    );
-                    return false;
-                }
-            }
-            share_threat(world, mob, state, view.position);
-            let dx = x - threat[0];
-            let dz = z - threat[2];
-            let angle = if dx.hypot(dz) > 0.001 {
-                dz.atan2(dx)
-            } else {
-                random(628) as f64 / 100.
-            };
-            // Use the native walk-target preference within the released away search bounds.
-            let candidates = (0..10).map(|attempt| {
-                let a = angle + (random(201) as f64 - 100.) * std::f64::consts::PI / 200.;
-                let distance = 5. + random(12) as f64;
-                let height = if attempt < 3 {
-                    y
-                } else {
-                    y + random(15) as f64 - 7.
-                };
-                Pos {
-                    x: (x + distance * a.cos()).floor() as i32,
-                    y: height.floor() as i32,
-                    z: (z + distance * a.sin()).floor() as i32,
-                }
-            });
-            if let Some(target) = herd_escape_destination(
-                candidates,
-                |pos| ai.navigation_score(mob, pos),
-                |target| ai.navigation_reaches(mob, target, 0.) == Some(true),
-            ) {
-                ai.walk_to(mob, target, 1.1);
-            }
-            false
-        }
-        _ => false,
-    }
+    let (Some(threat), Some(view)) = (threat, mob.view()) else {
+        return false;
+    };
+    let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+    let water = burning(mob)
+        .then(|| {
+            closest_water(Pos { x, y, z }, |at| {
+                world.fluid_id(at).is_some_and(|id| {
+                    matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
+                })
+            })
+        })
+        .flatten();
+    let target = if let Some(water) = water {
+        Some([f64::from(water.x), f64::from(water.y), f64::from(water.z)])
+    } else {
+        share_threat(world, mob, state, view.position);
+        ai.sample_land_pos(mob, 16, 7, Some(threat))
+    };
+    target.is_some_and(|target| {
+        let bytes = target.map(f64::to_le_bytes);
+        mob.set_data(PANIC_DESTINATION, bytes.as_flattened())
+    })
 }
 
 fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -2041,27 +1995,6 @@ mod tests {
         assert_eq!(new_threat.until, 249);
         assert_eq!(new_threat.attacker, 10);
         assert_eq!(new_threat.threat_until, 300);
-    }
-
-    #[test]
-    fn herd_escape_skips_hazards_and_tries_the_next_ranked_path() {
-        let candidates = [1, 4, 3, 2].map(|x| Pos { x, y: 64, z: 0 });
-        let mut probed = Vec::new();
-        let target = herd_escape_destination(
-            candidates,
-            |pos| {
-                Some(moddedmc_api::abi::NavigationScore {
-                    preference: pos.x as f32,
-                    malus: if pos.x == 4 { 8. } else { 0. },
-                })
-            },
-            |target| {
-                probed.push(target[0]);
-                target[0] < 3.
-            },
-        );
-        assert_eq!(probed, [3.5, 2.5]);
-        assert_eq!(target, Some([2.5, 64., 0.5]));
     }
 
     #[test]

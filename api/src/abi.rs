@@ -6715,6 +6715,8 @@ pub struct MobAiV1 {
     pub remember_attacker: unsafe extern "C" fn(EntityRef, i32) -> bool,
     /// Synchronize the native sprint flag and sprint movement modifier.
     pub set_sprinting: unsafe extern "C" fn(EntityRef, bool) -> bool,
+    /// Sample the native land destination scorer, optionally away from a position.
+    pub sample_land_pos: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, bool, *mut Vec3) -> bool,
 }
 
 #[repr(C)]
@@ -6791,7 +6793,8 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
         assert_eq!(offset_of!(MobAiV1, remember_attacker), 224);
         assert_eq!(offset_of!(MobAiV1, set_sprinting), 232);
-        assert_eq!(size_of::<MobAiV1>(), 240);
+        assert_eq!(offset_of!(MobAiV1, sample_land_pos), 240);
+        assert_eq!(size_of::<MobAiV1>(), 248);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);

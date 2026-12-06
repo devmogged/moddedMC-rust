@@ -190,7 +190,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `remember_attacker`, `set_sprinting` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `remember_attacker`, `set_sprinting`, `sample_land_pos` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `defer_death_drops`, `has_deferred_death_items`, `publish_death_items_at` |
@@ -3743,8 +3743,11 @@ radius, and retains the material identifier in saved curves. Call
 checks for a loaded cell, including the distinction between rain and snow. The
 SDK returns `None` for unavailable cells or hosts. The query never loads terrain.
 
-`MobAi::require_native_panic_state` checks the 240-byte mob AI v1 prefix.
+`MobAi::require_native_panic_state` checks the 248-byte mob AI v1 prefix.
 `remember_attacker` at byte 224 refreshes native last-hurt memory against a
 living entity in the same world, or clears it when passed -1. `set_sprinting`
 at byte 232 changes the native sprint flag and its movement attribute modifier.
 Both operations mutate only registered custom mobs.
+`sample_land_pos` at byte 240 returns a candidate using the native land
+destination scorer and optional away direction. It samples without starting
+navigation. Horizontal and vertical radii are bounded by 64 and 32 blocks.

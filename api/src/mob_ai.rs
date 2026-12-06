@@ -403,12 +403,37 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 impl MobAi {
     pub fn require_native_panic_state(self) -> Result<(), InterfaceUnavailable> {
         self.0
-            .upto(std::mem::offset_of!(abi::MobAiV1, set_sprinting))
+            .upto(std::mem::offset_of!(abi::MobAiV1, sample_land_pos))
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
                 name: "moddedmc:mob_ai.native_panic_state",
                 version: 1,
             })
+    }
+
+    pub fn sample_land_pos(
+        self,
+        mob: Entity<'_>,
+        horizontal: i32,
+        vertical: i32,
+        away: Option<[f64; 3]>,
+    ) -> Option<[f64; 3]> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, sample_land_pos))?;
+        let mut output = abi::Vec3::default();
+        // SAFETY: the field is present and the mob and output are borrowed through the call.
+        unsafe {
+            ((&raw const (*api).sample_land_pos).read())(
+                mob.raw(),
+                horizontal,
+                vertical,
+                abi::Vec3(away.unwrap_or_default()),
+                away.is_some(),
+                &raw mut output,
+            )
+        }
+        .then_some(output.0)
     }
 
     pub fn remember_attacker(self, mob: Entity<'_>, attacker: Option<i32>) -> bool {
