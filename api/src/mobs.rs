@@ -36,6 +36,7 @@ impl VillagerReputation {
     }
 }
 
+pub use abi::MobMoveTarget;
 pub use abi::carrier_behavior;
 
 #[derive(Clone, Copy)]
@@ -56,6 +57,67 @@ pub fn require_lifecycle() -> Result<MobLifecycle, InterfaceUnavailable> {
         )
     }
     .map(MobLifecycle)
+}
+
+#[derive(Clone, Copy)]
+pub struct MobBehavior(&'static abi::MobLifecycleV1Control);
+
+pub type MoveControlHandler = fn(World<'_>, Entity<'_>, Option<MobMoveTarget>) -> bool;
+static MOVE_CONTROL: OnceLock<MoveControlHandler> = OnceLock::new();
+
+pub fn require_behavior() -> Result<MobBehavior, InterfaceUnavailable> {
+    // SAFETY: the table size includes the move control and experience fields.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobBehavior)
+}
+
+unsafe extern "C" fn move_control(
+    world: abi::WorldRef,
+    mob: abi::EntityRef,
+    waypoint: *const MobMoveTarget,
+) -> bool {
+    guard("mob move control", false, || {
+        let (Some(callback), Some(world), Some(mob)) = (
+            MOVE_CONTROL.get(),
+            World::borrowed(world),
+            Entity::borrowed(mob),
+        ) else {
+            return false;
+        };
+        // SAFETY: the optional waypoint is borrowed for this synchronous call.
+        callback(world, mob, unsafe { waypoint.as_ref() }.copied())
+    })
+}
+
+impl MobBehavior {
+    /// Override the controller tick for this kind. True skips carrier steering
+    /// while preserving ordinary travel, collision and look/jump ticks.
+    pub fn configure_move_control(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        callback: MoveControlHandler,
+    ) -> Result<(), RegistrationError> {
+        if !std::ptr::fn_addr_eq(*MOVE_CONTROL.get_or_init(|| callback), callback) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: registration and identifier are borrowed. The trampoline is static.
+        RegistrationError::from_code(unsafe {
+            (self.0.configure_move_control)(reg.reg, s(kind), move_control)
+        })
+    }
+
+    /// Set the native experience drop amount for a registered species.
+    pub fn set_experience_reward(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        reward: u32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifier are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_experience_reward)(reg.reg, s(kind), reward)
+        })
+    }
 }
 
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
@@ -187,7 +249,8 @@ impl MobLifecycle {
         tick: Option<TickHandler>,
         travel: Option<TravelHandler>,
     ) -> Result<(), RegistrationError> {
-        if suppress & !carrier_behavior::ALL != 0
+        if suppress & !(carrier_behavior::ALL | carrier_behavior::SLIME) != 0
+            || (suppress & carrier_behavior::SLIME != 0 && require_behavior().is_err())
             || tick.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TICK.get_or_init(|| f), f))
             || travel.is_some_and(|f| !std::ptr::fn_addr_eq(*MOB_TRAVEL.get_or_init(|| f), f))
         {

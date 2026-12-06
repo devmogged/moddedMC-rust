@@ -2509,7 +2509,7 @@ impl Goal for ModGoal {
     }
 
     fn should_run_every_tick(&self) -> bool {
-        true
+        self.0.controls & goal_control::REDUCED_TICK == 0
     }
 
     fn controls(&self) -> Controls {
