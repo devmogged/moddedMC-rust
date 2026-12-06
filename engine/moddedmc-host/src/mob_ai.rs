@@ -2734,7 +2734,7 @@ unsafe fn mob_attack(
             living.get_attribute_value(&pumpkin_data::attributes::Attributes::ATTACK_KNOCKBACK)
                 as f32,
         );
-        pumpkin_core::entity::combat::cause_extra_knockback(
+        pumpkin_core::entity::cause_extra_knockback(
             attacker.get_entity(),
             target.as_ref(),
             f64::from(knockback) * 0.5,
