@@ -557,6 +557,7 @@ pub fn configure(
     pack.action_assets();
     pack.mob_assets();
     pack.namespace_assets(blocks, items)?;
+    pack.statistic_translations();
     let roots = ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -2150,6 +2151,20 @@ impl Pack {
                 &translations.iter().map(String::as_str).collect(),
                 true,
             );
+        }
+    }
+
+    fn statistic_translations(&mut self) {
+        let ids = crate::mobs::custom_stat_ids();
+        let mut by_namespace = BTreeMap::<&str, Vec<String>>::new();
+        for (namespace, path) in ids.iter().filter_map(|id| id.split_once(':')) {
+            by_namespace
+                .entry(namespace)
+                .or_default()
+                .push(format!("stat.{namespace}.{path}"));
+        }
+        for (namespace, keys) in by_namespace {
+            self.translations(namespace, &keys.iter().map(String::as_str).collect(), false);
         }
     }
 
