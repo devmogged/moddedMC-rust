@@ -55,9 +55,6 @@ fn defaults() -> Result<Vec<u8>, RegistrationError> {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    // shortcut: the host has no global pre-loot mining callback with a live
-    // tool and generated drops; the nine-slot ghost inventory and its
-    // destruction/return lifecycle need that hook before they can be enabled.
     items::require_defaults()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add_item(
@@ -69,7 +66,10 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/iron_pickaxe",
             },
             &defaults()?,
-        )
+        )?;
+    items::require_mining_overflow()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register(reg, ID, 9)
 }
 
 #[cfg(test)]

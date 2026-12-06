@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-119 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+120 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -190,6 +190,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
+| [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `remember_attacker`, `set_sprinting`, `sample_land_pos` |
@@ -1128,6 +1129,16 @@ uses the native chunk queue with normal priority and accepts 0 through
 block type retains its deadline. Saves keep the remaining delay. A due
 callback runs synchronously in scheduling order with the current block state
 if the block type still matches. World handles are borrowed for one call.
+
+## Mining overflow (`moddedmc:mining_overflow` v1)
+
+`MiningOverflow::register(reg, item, slots)` enables native overflow for a custom
+item staged by the same mod. Slot count must be in 1 through 54. A player mining
+with this item and a completely occupied main inventory first fills compatible
+existing stacks and then saves remaining native rolled drops in the tool's
+`minecraft:container` component. Normal loot and experience still run. Every
+third player tick can return contents to available main inventory slots. Native
+durability breakage and dropped-item destruction spill the saved contents.
 
 ## Registered world liquids
 

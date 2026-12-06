@@ -123,6 +123,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEMS).cast()
         }
+        (abi::MINING_OVERFLOW, 1) => ptr::from_ref(&crate::content::MINING_OVERFLOW).cast(),
         (abi::ITEM_DEFAULTS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::content::ITEM_DEFAULTS).cast()

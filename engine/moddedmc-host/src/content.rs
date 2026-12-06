@@ -2091,6 +2091,7 @@ pub struct ItemRegistration {
     ranged: Option<pumpkin_core::item::items::ranged_profile::RangedProfile>,
     dispense: Option<abi::DispenseItemFn>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
+    mining_overflow: Option<u8>,
     gauge: Option<content_pack::ItemGauge>,
 }
 
@@ -4095,8 +4096,34 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         ranged: None,
         dispense: None,
         item_tick: None,
+        mining_overflow: None,
         gauge: None,
     });
+    code::OK
+}
+
+pub static MINING_OVERFLOW: abi::MiningOverflowV1 = abi::MiningOverflowV1 {
+    size: size_of::<abi::MiningOverflowV1>(),
+    register: register_mining_overflow,
+};
+
+unsafe extern "C" fn register_mining_overflow(reg: Reg, item: Str, slots: u8) -> i32 {
+    if !(1..=54).contains(&slots) || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and item are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.mining_overflow.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.mining_overflow = Some(slots);
     code::OK
 }
 
@@ -6042,6 +6069,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .iter_mut()
         .filter_map(|(_, item)| item.item_tick.take().map(|hook| (item.id.clone(), hook)))
         .collect();
+    let mining_overflow: Vec<_> = items
+        .iter_mut()
+        .filter_map(|(_, item)| {
+            item.mining_overflow
+                .take()
+                .map(|slots| (item.id.clone(), slots))
+        })
+        .collect();
     let (item_definitions, item_assets) = split_items(items);
     let fluids: Vec<_> = fluid_identities
         .iter()
@@ -6181,6 +6216,17 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         return Err(io::Error::other(
             "invalid or repeated ranged item registration",
         ));
+    }
+    let mining_overflow = mining_overflow
+        .into_iter()
+        .map(|(id, slots)| {
+            Item::from_registry_key(&id)
+                .map(|item| (item.id, slots))
+                .ok_or_else(|| io::Error::other("mining overflow item missing after registration"))
+        })
+        .collect::<io::Result<BTreeMap<_, _>>>()?;
+    if !pumpkin_core::entity::player::mining_overflow::install(mining_overflow) {
+        return Err(io::Error::other("repeated mining overflow registration"));
     }
     runtime.item_owners = owners
         .into_iter()

@@ -1198,6 +1198,15 @@ pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
 pub const ITEMS: &str = "moddedmc:items";
 pub const ITEM_DEFAULTS: &str = "moddedmc:item_defaults";
+
+pub const MINING_OVERFLOW: &str = "moddedmc:mining_overflow";
+
+/// Native per-item storage for mining drops that exceed player inventory space.
+#[repr(C)]
+pub struct MiningOverflowV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
 pub const COMPOSTABILITY: &str = "moddedmc:compostability";
 pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 pub const WANDERING_TRADES: &str = "moddedmc:wandering_trades";

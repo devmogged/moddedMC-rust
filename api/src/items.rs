@@ -16,6 +16,28 @@ pub fn require() -> Result<Items, InterfaceUnavailable> {
 }
 
 #[derive(Clone, Copy)]
+pub struct MiningOverflow(&'static abi::MiningOverflowV1);
+
+pub fn require_mining_overflow() -> Result<MiningOverflow, InterfaceUnavailable> {
+    // SAFETY: the complete named table is checked during lookup.
+    unsafe { require_interface(abi::MINING_OVERFLOW, 1) }.map(MiningOverflow)
+}
+
+impl MiningOverflow {
+    /// Store remaining native mining loot in this registered item's container
+    /// component when the player's main inventory has no empty slot.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        slots: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and ID are borrowed for this call.
+        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, s(item), slots) })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ItemDefaults(&'static abi::ItemDefaultsV1);
 
 pub fn require_defaults() -> Result<ItemDefaults, InterfaceUnavailable> {
