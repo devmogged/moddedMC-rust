@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-111 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+112 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -141,6 +141,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center` |
+| `moddedmc:brewing` | v1 | `add_recipe`, `add_named_effect` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid` |
@@ -193,7 +194,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
-| `moddedmc:mob_target_veto` | v1 | `register` |
+| `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
@@ -207,7 +208,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `firework_payload` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1010,6 +1011,39 @@ without a native reason use UNKNOWN. Callbacks must be synchronous and read-only
 do not mutate entities, change targets or reenter AI. Borrowed handles expire
 when the callback returns. An SDK panic or missing borrowed context allows the
 change. Without any successful registrations the engine does not install the hook.
+
+The appended active-target filter at byte 16 extends the table to 24 bytes.
+Require it with `TargetVeto::require_active_filter()` and register it with
+`register_active_filter` with a registered mob kind. It runs for each eligible proactive candidate before
+nearest-target selection and for the current target of a running proactive goal.
+A denial skips the candidate or ends the goal. Revenge and direct assignment
+retain their existing rules. The filter is synchronous and read-only.
+
+## Native brewing
+
+`moddedmc:brewing` v1 is a 24-byte table with `add_recipe` at byte 8 and
+`add_named_effect` at byte 16. Use `brewing::require()` during mod startup.
+Recipes accept two saved one-item NBT stacks and a reagent item ID. Matching uses
+the input item and all its effective components, ignoring stack count. The recipe
+runs after stock brewing and before dynamic datapack recipes. The native stand
+handles the brew timer, fuel, inventory admission, reagent use and remainder.
+Registrations are staged before worlds open and duplicate matches are rejected
+when item IDs are installed.
+
+A mod may bind one native effect to each PotionContents `custom_name` starting
+with its mod ID and a dot. Use that name and the appropriate custom color in the
+recipe's potion output. Drinking, splash, lingering and arrow paths all read the
+registered effect and use native duration rules. This representation needs no
+custom effect registry ID on the wire.
+
+## Firework payload damage
+
+The appended `projectile_world::firework_payload` call at byte 32 applies native
+firework damage from a loaded source entity using the supplied stack's
+`minecraft:fireworks` explosions. The two optional source IDs identify the
+causing entity and the attached entity. The attached entity receives full damage.
+Other living entities within five blocks use the native distance falloff and
+collider visibility checks. The caller owns the projectile and its visuals.
 
 ## Registered world liquids
 
@@ -2028,6 +2062,11 @@ before a path exists. Invalid handles or unsupported entity types return false.
 
 `is_projectile` at offset 544 identifies a native projectile independently
 of its owner. Require `EntitiesExtension::ProjectileIdentity`.
+
+The `*` selector on `on_damage_accepted` observes accepted damage globally,
+including players and vanilla mobs. The SDK exposes it as
+`Entities::on_any_damage_accepted`. The damage-source query is valid during
+the borrowed callback.
 
 `on_damage_accepted` at offset 552 registers a non-vetoing per-mob
 observer after an accepted native living hit, including absorbed hits, with

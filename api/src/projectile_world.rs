@@ -2,16 +2,23 @@
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World},
-    require_interface, s,
+    s,
 };
 
 #[derive(Clone, Copy)]
-pub struct ProjectileWorld(&'static abi::ProjectileWorldV1);
+pub struct ProjectileWorld(crate::InterfacePrefix<abi::ProjectileWorldV1>);
 
 pub fn require() -> Result<ProjectileWorld, InterfaceUnavailable> {
     content::require()?;
-    // SAFETY: this is the published version-one table.
-    unsafe { require_interface(abi::PROJECTILE_WORLD, 1) }.map(ProjectileWorld)
+    // SAFETY: the original version-one table ends after spawn_ownerless_controlled.
+    unsafe {
+        crate::InterfacePrefix::require(
+            abi::PROJECTILE_WORLD,
+            1,
+            std::mem::offset_of!(abi::ProjectileWorldV1, firework_payload),
+        )
+    }
+    .map(ProjectileWorld)
 }
 
 /// A registered content item's dispenser action. The stack is an immutable saved stack.
@@ -45,7 +52,11 @@ impl ProjectileWorld {
         }
         // SAFETY: the registrar and ID are borrowed for the call; callback is static.
         RegistrationError::from_code(unsafe {
-            (self.0.register_dispense)(registry.reg, s(item), callback::<B>)
+            ((&raw const (*self.0.ptr).register_dispense).read())(
+                registry.reg,
+                s(item),
+                callback::<B>,
+            )
         })
     }
 
@@ -58,7 +69,54 @@ impl ProjectileWorld {
         igniter: Option<i32>,
     ) -> bool {
         // SAFETY: the world handle is borrowed from the current callback.
-        unsafe { (self.0.prime_tnt)(world.raw(), position, fuse, igniter.unwrap_or(-1)) }
+        unsafe {
+            ((&raw const (*self.0.ptr).prime_tnt).read())(
+                world.raw(),
+                position,
+                fuse,
+                igniter.unwrap_or(-1),
+            )
+        }
+    }
+
+    pub fn require_firework_payload(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ProjectileWorldV1,
+                firework_payload
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:projectile_world.firework_payload",
+                version: 1,
+            })
+    }
+
+    /// Apply a firework stack's native area damage and optional attached-entity damage.
+    pub fn firework_payload(
+        self,
+        world: World<'_>,
+        source: i32,
+        owner: Option<i32>,
+        attached: Option<i32>,
+        stack: &[u8],
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::ProjectileWorldV1,
+            firework_payload
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the world and stack are borrowed.
+        unsafe {
+            ((&raw const (*api).firework_payload).read())(
+                world.raw(),
+                source,
+                owner.unwrap_or(-1),
+                attached.unwrap_or(-1),
+                abi::Str::new(stack),
+            )
+        }
     }
 
     /// Spawn a leased native projectile with no owner, for dispenser-like sources.
@@ -71,7 +129,7 @@ impl ProjectileWorld {
     ) -> Option<i32> {
         // SAFETY: the world and kind are borrowed for the call.
         let id = unsafe {
-            (self.0.spawn_ownerless_controlled)(
+            ((&raw const (*self.0.ptr).spawn_ownerless_controlled).read())(
                 world.raw(),
                 s(kind),
                 abi::Vec3(position),

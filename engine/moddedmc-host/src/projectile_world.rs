@@ -11,7 +11,30 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     register_dispense: crate::content::register_dispense,
     prime_tnt,
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
+    firework_payload,
 };
+
+unsafe extern "C" fn firework_payload(raw: WorldRef, source: i32, owner: i32, attached: i32, stack: Str) -> bool {
+    use pumpkin_core::entity::projectile::firework_rocket::deal_firework_damage;
+    use pumpkin_data::data_component_impl::FireworksImpl;
+
+    // SAFETY: the world and stack are borrowed for the call.
+    let (Some(world), Some(stack)) = (unsafe { crate::content::world(raw) }, crate::stacks::read_stack(stack))
+    else {
+        return false;
+    };
+    let (Some(source), Some(fireworks)) = (
+        world.get_entity_by_id(source), stack.get_data_component::<FireworksImpl>(),
+    ) else {
+        return false;
+    };
+    if !(1..=256).contains(&fireworks.explosions.len()) {
+        return false;
+    }
+    let owner = world.get_entity_by_id(owner);
+    deal_firework_damage(world, source.as_ref(), owner.as_deref(), (attached >= 0).then_some(attached), fireworks.explosions.len());
+    true
+}
 
 pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {
     let Some(callback) = crate::content::dispenser_callback(stack.item.id) else {

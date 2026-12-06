@@ -13,14 +13,22 @@ pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicat
 
 /// Global pre-commit attack target filter for native and mod mobs.
 #[derive(Clone, Copy)]
-pub struct TargetVeto(&'static abi::MobTargetVetoV1);
+pub struct TargetVeto(InterfacePrefix<abi::MobTargetVetoV1>);
 
 pub type TargetVetoHandler = fn(World<'_>, Entity<'_>, Entity<'_>, u32) -> bool;
 static TARGET_VETO: OnceLock<TargetVetoHandler> = OnceLock::new();
+static ACTIVE_TARGET_FILTER: OnceLock<TargetVetoHandler> = OnceLock::new();
 
 pub fn require_target_veto() -> Result<TargetVeto, InterfaceUnavailable> {
-    // SAFETY: the named version identifies this exact immutable table.
-    unsafe { crate::require_interface(abi::MOB_TARGET_VETO, 1) }.map(TargetVeto)
+    // SAFETY: the named version identifies the table; only the original prefix is required.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_TARGET_VETO,
+            1,
+            std::mem::offset_of!(abi::MobTargetVetoV1, register_active_filter),
+        )
+    }
+    .map(TargetVeto)
 }
 
 unsafe extern "C" fn target_veto(
@@ -53,7 +61,63 @@ impl TargetVeto {
             .set(handler)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration is borrowed and the trampoline is process-lifetime.
-        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, target_veto) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).register).read())(reg.reg, target_veto)
+        })
+    }
+
+    pub fn require_active_filter(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::MobTargetVetoV1,
+                register_active_filter
+            ))
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_target_veto.register_active_filter",
+                version: 1,
+            })
+    }
+
+    /// Deny a candidate before nearest-target selection or end the running proactive goal.
+    pub fn register_active_filter(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: TargetVetoHandler,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn dispatch(
+            world: abi::WorldRef,
+            mob: abi::EntityRef,
+            candidate: abi::EntityRef,
+            reason: u32,
+        ) -> bool {
+            guard("active target filter", true, || {
+                let (Some(handler), Some(world), Some(mob), Some(candidate)) = (
+                    ACTIVE_TARGET_FILTER.get(),
+                    World::borrowed(world),
+                    Entity::borrowed(mob),
+                    Entity::borrowed(candidate),
+                ) else {
+                    return true;
+                };
+                handler(world, mob, candidate, reason)
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::MobTargetVetoV1,
+                register_active_filter
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ACTIVE_TARGET_FILTER
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed and the field's presence was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_active_filter).read())(reg.reg, s(kind), dispatch)
+        })
     }
 }
 

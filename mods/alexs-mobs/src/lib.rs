@@ -7,6 +7,7 @@ mod bison;
 mod blobfish;
 mod blue_jay;
 mod bone_serpent;
+mod brewing;
 mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
@@ -1257,6 +1258,7 @@ impl Mod for AlexsMobs {
         banana_slug::require()?;
         rocky_roller::require()?;
         murmur::require()?;
+        brewing::require()?;
         potoo::require()?;
         rhinoceros::require()?;
         farseer::require()?;
@@ -1459,6 +1461,7 @@ impl Mod for AlexsMobs {
         pack6j_items::register(reg)?;
         squid_grapple::register(reg)?;
         equipment::register(reg)?;
+        brewing::register(reg)?;
         dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
         ai.add_goal(

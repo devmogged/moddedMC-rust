@@ -181,7 +181,20 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
 pub static TARGET_VETO: abi::MobTargetVetoV1 = abi::MobTargetVetoV1 {
     size: size_of::<abi::MobTargetVetoV1>(),
     register: stage_target_veto,
+    register_active_filter: stage_active_filter,
 };
+
+unsafe extern "C" fn stage_active_filter(reg: Reg, kind: Str, callback: abi::TargetVetoCallback) -> i32 {
+    // SAFETY: registration and kind are borrowed for the call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.active_target_filter.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.active_target_filter = Some(callback);
+    code::OK
+}
 
 static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
 
@@ -205,10 +218,18 @@ pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     }
 }
 
-fn target_veto(
+fn target_veto(mob: &dyn Mob, candidate: &dyn EntityBase, reason: TargetReason) -> bool {
+    let callbacks = crate::lock(&TARGET_VETO_CALLBACKS).clone();
+    filter_target(callbacks, mob, candidate, reason)
+}
+
+use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason;
+
+fn filter_target(
+    callbacks: impl IntoIterator<Item = abi::TargetVetoCallback>,
     mob: &dyn Mob,
     candidate: &dyn EntityBase,
-    reason: pumpkin_core::plugin::api::events::entity::entity_target::TargetReason,
+    reason: TargetReason,
 ) -> bool {
     use abi::target_reason as r;
     use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason as R;
@@ -226,10 +247,6 @@ fn target_veto(
     };
     let world = mob.get_entity().world.load_full();
     let base: &dyn EntityBase = mob;
-    let callbacks = TARGET_VETO_CALLBACKS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
     callbacks.into_iter().all(|callback| {
         // SAFETY: the world and entities remain borrowed throughout the callback.
         unsafe {
@@ -366,18 +383,28 @@ unsafe extern "C" fn add_native_goal(
         native_goal::ACTIVE_TARGET => {
             // SAFETY: the string is borrowed for the call.
             let name = unsafe { target_type.str() };
-            let filter = if name.is_empty() {
-                TargetMatch::Any
+            let (filter, logical_target) = if name.is_empty() {
+                (TargetMatch::Any, None)
+            } else if let Some((kind, carrier)) = mobs::target_carrier(name) {
+                (TargetMatch::Type(carrier), Some(kind))
             } else {
                 let Some(kind) = pumpkin_data::entity::EntityType::from_name(
                     name.strip_prefix("minecraft:").unwrap_or(name),
                 ) else {
                     return false;
                 };
-                TargetMatch::Type(kind)
+                (TargetMatch::Type(kind), None)
             };
-            me.target_selector
-                .add_goal(priority, ActiveTargetGoal::with_default(me, filter, true));
+            let callback = mobs::registered_kind(mob)
+                .and_then(|kind| types().get(kind).and_then(|ai| ai.active_target_filter));
+            let mut goal = ActiveTargetGoal::with_default(me, filter, true);
+            if logical_target.is_some() || callback.is_some() {
+                goal = goal.filtering(move |mob, candidate, reason| {
+                    logical_target.is_none_or(|kind| mobs::registered_kind(candidate) == Some(kind))
+                        && callback.is_none_or(|callback| filter_target([callback], mob, candidate, reason))
+                });
+            }
+            me.target_selector.add_goal(priority, goal);
         }
         _ => return false,
     }
@@ -705,6 +732,7 @@ pub struct TypeAi {
     heal: Option<abi::HealCallback>,
     armor_wear: Option<abi::ArmorWearCallback>,
     target_changed: Option<abi::TargetChangedCallback>,
+    active_target_filter: Option<abi::TargetVetoCallback>,
     use_mob: Option<abi::UseMobFn>,
     death: Option<abi::MobDeathFn>,
     death_tick: Option<abi::MobDeathTickFn>,
@@ -1097,6 +1125,7 @@ pub unsafe extern "C" fn on_damage_rejected(
 
 const PLAYER_KIND: &str = "minecraft:player";
 static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
+static ANY_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn on_damage_accepted(
     reg: Reg,
@@ -1105,11 +1134,12 @@ pub unsafe extern "C" fn on_damage_accepted(
 ) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
     let ai = unsafe {
-        if kind.str() == PLAYER_KIND {
+        let id = kind.str();
+        if matches!(id, PLAYER_KIND | "*") {
             Some(
                 native::staging(reg)
                     .mob_ai
-                    .entry(PLAYER_KIND.into())
+                    .entry(id.into())
                     .or_default(),
             )
         } else {
@@ -1877,6 +1907,9 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
 
 /// Commit a mod's staged AI after its registration succeeded.
 pub fn register(mut staged: BTreeMap<String, TypeAi>) {
+    if let Some(callback) = staged.remove("*").and_then(|ai| ai.damage_accepted) {
+        crate::lock(&ANY_DAMAGE_ACCEPTED).push(callback);
+    }
     if let Some(callback) = staged.remove(PLAYER_KIND).and_then(|ai| ai.damage_accepted) {
         crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
     }
@@ -1898,6 +1931,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.heal = entry.heal.or(ai.heal);
         entry.armor_wear = entry.armor_wear.or(ai.armor_wear);
         entry.target_changed = entry.target_changed.or(ai.target_changed);
+        entry.active_target_filter = entry.active_target_filter.or(ai.active_target_filter);
         entry.use_mob = entry.use_mob.or(ai.use_mob);
         entry.death = entry.death.or(ai.death);
         entry.death_tick = entry.death_tick.or(ai.death_tick);
@@ -2007,8 +2041,7 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
             }
             if let (Some(callbacks), Some(living)) = (HURT_COOLDOWN.get(), base.get_living_entity())
             {
-                let callbacks = crate::lock(callbacks).clone();
-                let id = Str::new(event.damage_type.message_id.as_bytes());
+                            let id = Str::new(event.damage_type.message_id.as_bytes());
                 // SAFETY: the world, entity and static damage message ID are live for the call.
                 if callbacks.iter().any(|callback| unsafe {
                     callback(
@@ -2113,7 +2146,8 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let watch_players = !crate::lock(&PLAYER_DAMAGE_ACCEPTED).is_empty();
-            if !watch_players && types().values().all(|ai| ai.damage_accepted.is_none()) {
+            let all = crate::lock(&ANY_DAMAGE_ACCEPTED).clone();
+            if all.is_empty() && !watch_players && types().values().all(|ai| ai.damage_accepted.is_none()) {
                 return;
             }
             let Some((world, entity)) = find(server, event.hit.entity_id) else {
@@ -2126,13 +2160,13 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
             };
             let mob = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted));
-            if players.is_empty() && mob.is_none() {
+            if all.is_empty() && players.is_empty() && mob.is_none() {
                 return;
             }
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             with_damage_source(&event.hit, || {
-                for callback in players.into_iter().chain(mob) {
+                for callback in players.into_iter().chain(mob).chain(all) {
                     // SAFETY: world, entity and name outlive this synchronous callback.
                     unsafe {
                         callback(
