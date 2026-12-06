@@ -281,9 +281,16 @@ fn hurt(
         platypus::poison(world, mob);
         return;
     }
-    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(seal::KIND) {
-        seal::hurt(world, mob);
-        return;
+    match mobs::require().ok().and_then(|m| m.kind(mob)) {
+        Some(seal::KIND) => {
+            seal::hurt(world, mob);
+            return;
+        }
+        Some(mungus::KIND) => {
+            mungus::hurt(world, mob, final_damage);
+            return;
+        }
+        _ => {}
     }
     insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
