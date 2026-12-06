@@ -20,7 +20,7 @@ cmd clear alice minecraft:emerald 0
 await 5 Found 4 matching item
 bot hotbar 0
 bot use 1025 101 1025
-await 15 Recruited a recruits:recruit for 4 emeralds
+await 15 Recruited a recruits:recruit for 4 minecraft:emerald\b
 cmd clear alice minecraft:emerald 0
 await 5 No items were found on player alice
 bot cmd recruits hold
