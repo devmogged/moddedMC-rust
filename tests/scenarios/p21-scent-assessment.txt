@@ -1,0 +1,25 @@
+# A wall blocks vision, and a wild Varasuchus assesses the player's scent.
+mods target/mods/saints-dragons-roosts/saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics off
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative
+cmd tp tester 1035.5 224 1030.5
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed && execute if loaded 1024 223 1024
+cmd fill 1024 223 1024 1039 223 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1030 224 1024 1030 240 1039 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd time set noon
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival
+cmd saintsdragons spawn varasuchus 1025 224 1030
+await 30 saintsdragons:varasuchus: spawned
+await 35 \[bot\] sound: saintsdragons:varasuchus_investigating
+reject (?i)panic|panicked
+bot quit
+stop

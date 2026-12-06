@@ -1255,6 +1255,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    The scent sensor runs only for Atroxiia, Ignivorus, Raevyx, Varasuchus and Volitans.
    Its cooldown starts when assessment starts. Water contact skips the stationary assessment,
    and other assessments finish before checking whether the source is recognizable.
+   The [scent scenario](../tests/scenarios/p21-scent-assessment.txt) recorded Varasuchus
+   starting its assessment while a stone wall blocked sight of the player.
    Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
    exact rescue activation and acceleration. The [perception scenario](../tests/scenarios/p2-senses.txt)
@@ -1345,6 +1347,7 @@ PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 | Stegonaut ground wander, Crucible hoppers, family spawn, care restart | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint`, `m-dragons-crucible-gated`, `m-dragons-family`, `m-dragons-care-restart` |
 | Ivy combat, venom arrows and cross-dimension recall | `1be2d68b9be1b845e9bcdbf5548dbe5aa4ff9c81a5c0c1da11b6dc8a0841c433` | `m-dragons-ivy-venom`, `m-dragons-ivy-recall-pack` |
 | Full roster persistence, perception, flight steering and solitary Nulljaw with the integrated server | `6a43d2dcd64a3669649928afb7697d3c92a32e6a9e38e7c490d93eab8e3de374` | `m-dragons-release-roster`, `m-dragons-perception-final`, `m-dragons-flight-facing-up`, `m-dragons-lone-nulljaw` |
+| Varasuchus scent assessment and Ignivorus multipart hits with the collision rig bundled | `ca757431a97ae0eeba8e1e5d1297a36cb78490e003750cdf445220ba092f36e6` | `m-dragons-scent-confirmed`, `m-dragons-final-native-rig` |
 
 Strict Clippy, 898 Saints Dragons tests, 156 SDK tests and the integrated server,
 bot and harness build passed. The integrated server's SHA-256 is
