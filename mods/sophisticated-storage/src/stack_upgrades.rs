@@ -7,7 +7,7 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API,
+    API, View,
     blocks::Storage,
     inventory::{Compound, Inventory, decode_stack, normalize, stack_limit},
     limited::Direction,
@@ -15,44 +15,47 @@ use crate::{
 
 const INSTALLED: &str = "UpgradeItems";
 const STACK_UPGRADE_LIMIT: usize = 2;
-const UPGRADES: &[(&str, &str, &str, f64)] = &[
-    ("upgrade_base", "Upgrade Base", "minecraft:item/paper", 1.0),
+const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
+type Upgrade = (&'static str, &'static str, &'static str, f64);
+const STACK_TIERS: &[Upgrade] = &[
     (
-        "stack_upgrade_tier_1",
+        "tier_1",
         "Stack Upgrade Tier 1",
         "minecraft:item/stick",
         2.0,
     ),
     (
-        "stack_upgrade_tier_1_plus",
+        "tier_1_plus",
         "Stack Upgrade Tier 1+",
         "minecraft:item/copper_ingot",
         3.0,
     ),
     (
-        "stack_upgrade_tier_2",
+        "tier_2",
         "Stack Upgrade Tier 2",
         "minecraft:item/iron_ingot",
         4.0,
     ),
     (
-        "stack_upgrade_tier_3",
+        "tier_3",
         "Stack Upgrade Tier 3",
         "minecraft:item/gold_ingot",
         8.0,
     ),
     (
-        "stack_upgrade_tier_4",
+        "tier_4",
         "Stack Upgrade Tier 4",
         "minecraft:item/diamond",
         16.0,
     ),
     (
-        "stack_upgrade_tier_5",
+        "tier_5",
         "Stack Upgrade Tier 5",
         "minecraft:item/netherite_ingot",
         32.0,
     ),
+];
+const DOWNGRADES: &[Upgrade] = &[
     (
         "stack_downgrade_tier_1",
         "Stack Downgrade Tier 1",
@@ -75,7 +78,29 @@ const UPGRADES: &[(&str, &str, &str, f64)] = &[
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(id, display_name, model, _) in UPGRADES {
+    let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let base = fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        (
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(16),
+            )])),
+        ),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    defaults.add_item(
+        reg,
+        &Item {
+            id: "sophisticatedstorage:upgrade_base",
+            display_name: "Upgrade Base",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/paper",
+        },
+        &base,
+    )?;
+    for &(id, display_name, model, _) in DOWNGRADES {
         items.add_item(
             reg,
             &Item {
@@ -86,17 +111,83 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             },
         )?;
     }
+    for (index, &(tier, display_name, model, _)) in STACK_TIERS.iter().enumerate() {
+        items.add_item(
+            reg,
+            &Item {
+                id: &format!("{STACK_PREFIX}{tier}"),
+                display_name,
+                carrier: "minecraft:paper",
+                model,
+            },
+        )?;
+        for &(target, target_name, target_model, _) in &STACK_TIERS[index + 1..] {
+            items.add_item(
+                reg,
+                &Item {
+                    id: &format!("{STACK_PREFIX}{tier}_to_{target}_conversion"),
+                    display_name: &format!(
+                        "{display_name} to {} Conversion",
+                        target_name.trim_start_matches("Stack Upgrade ")
+                    ),
+                    carrier: "minecraft:paper",
+                    model: target_model,
+                },
+            )?;
+        }
+    }
     Ok(())
 }
 
+fn item_id(stack: &Compound) -> Option<&str> {
+    match stack.get("id")? {
+        Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+
 fn factor(stack: &Compound) -> Option<f64> {
-    let Value::String(id) = stack.get("id")? else {
-        return None;
-    };
-    let path = id.strip_prefix("sophisticatedstorage:")?;
-    UPGRADES
+    let id = item_id(stack)?;
+    let (tiers, path) = id.strip_prefix(STACK_PREFIX).map_or_else(
+        || Some((DOWNGRADES, id.strip_prefix("sophisticatedstorage:")?)),
+        |path| Some((STACK_TIERS, path)),
+    )?;
+    tiers
         .iter()
-        .find_map(|&(name, _, _, factor)| (factor != 1.0 && path == name).then_some(factor))
+        .find_map(|&(name, _, _, factor)| (path == name).then_some(factor))
+}
+
+pub(crate) fn convert(context: &[u8], slot: u8, old: &[u8], token: &[u8]) -> Option<Vec<u8>> {
+    if !View::decode(context)?
+        .upgrade_range()
+        .contains(&usize::from(slot))
+    {
+        return None;
+    }
+    let old = decode_stack(old)?;
+    let token = decode_stack(token)?;
+    let (source, target) = item_id(&token)?
+        .strip_prefix(STACK_PREFIX)?
+        .strip_suffix("_conversion")?
+        .split_once("_to_")?;
+    if item_id(&old)?.strip_prefix(STACK_PREFIX)? != source {
+        return None;
+    }
+    let index = STACK_TIERS.iter().position(|&(id, ..)| id == source)?;
+    if !STACK_TIERS[index + 1..]
+        .iter()
+        .any(|&(id, ..)| id == target)
+    {
+        return None;
+    }
+    fastnbt::to_bytes(&Compound::from([
+        (
+            "id".into(),
+            Value::String(format!("{STACK_PREFIX}{target}")),
+        ),
+        ("count".into(), Value::Int(1)),
+    ]))
+    .ok()
 }
 
 fn installed(data: &Compound) -> &[Value] {

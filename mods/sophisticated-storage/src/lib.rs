@@ -77,6 +77,7 @@ impl Mod for SophisticatedStorage {
         inventory_menu::require_durable_checkpoint()?;
         let menus = inventory_menu::require_managed()?;
         menus.require_capacity()?;
+        menus.require_conversion()?;
         automation::require()?;
         limited::require(content, interaction)?;
         limited_visual::require()?;
@@ -329,7 +330,7 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
     if storage.is_limited() {
-        api.menus.open_capacity(
+        api.menus.open_conversion(
             player,
             menu,
             view.menu_id(),
@@ -345,6 +346,7 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
                     }
                 })
             },
+            stack_upgrades::convert,
             load,
         )
     } else {
