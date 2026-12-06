@@ -7488,6 +7488,84 @@ pub struct WorldgenLookupRegistry {
 /// Dimension-specific structure placement and deterministic start lookup.
 pub const WORLDGEN_STRUCTURES: &str = "moddedmc:worldgen_structures";
 
+/// Native biome selection and surface rules, registered before worlds load.
+pub const WORLDGEN_BIOMES: &str = "moddedmc:worldgen_biomes";
+pub const NO_BIOME_CANDIDATE: u32 = u32::MAX;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldgenClimate {
+    pub temperature: i64,
+    pub humidity: i64,
+    pub continentalness: i64,
+    pub erosion: i64,
+    pub depth: i64,
+    pub weirdness: i64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WorldgenBiomeQuery {
+    pub seed: u64,
+    pub dimension: Str,
+    pub quart: Pos,
+    pub climate: WorldgenClimate,
+    pub original_biome: Str,
+    pub tag: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WorldgenSurfaceQuery {
+    pub seed: u64,
+    pub dimension: Str,
+    pub biome: Str,
+    pub position: Pos,
+    pub original_state: u32,
+    pub minimum_y: i32,
+    pub maximum_y_exclusive: i32,
+    pub sea_level: i32,
+    pub stone_depth_above: i32,
+    pub stone_depth_below: i32,
+    pub surface_depth: i32,
+    /// First position above the fluid surface, or i32::MIN with no fluid.
+    pub fluid_height: i32,
+    pub preliminary_surface: i32,
+    pub tag: u64,
+}
+
+#[repr(C)]
+pub struct WorldgenBiomeSelector {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub candidates: *const Str,
+    pub candidate_count: usize,
+    pub tag: u64,
+    pub select: unsafe extern "C" fn(*mut std::ffi::c_void, WorldgenBiomeQuery) -> u32,
+}
+
+#[repr(C)]
+pub struct WorldgenSurfaceRule {
+    pub id: Str,
+    pub dimensions: *const Str,
+    pub dimension_count: usize,
+    pub biomes: *const Str,
+    pub biome_count: usize,
+    pub tag: u64,
+    pub replace: unsafe extern "C" fn(WorldgenSurfaceQuery) -> u32,
+}
+
+#[repr(C)]
+pub struct WorldgenBiomesV1 {
+    pub size: usize,
+    pub register_selector: unsafe extern "C" fn(Reg, *const WorldgenBiomeSelector) -> i32,
+    pub register_surface: unsafe extern "C" fn(Reg, *const WorldgenSurfaceRule) -> i32,
+    pub sample_climate:
+        unsafe extern "C" fn(*mut std::ffi::c_void, Pos, *mut WorldgenClimate) -> bool,
+}
+
+/// Native noise-world decoration, registered before worlds load.
 /// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 

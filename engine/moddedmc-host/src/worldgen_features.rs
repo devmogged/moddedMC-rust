@@ -95,7 +95,7 @@ fn resource_id(id: &str) -> bool {
         })
 }
 
-unsafe fn identifiers(ptr: *const Str, len: usize) -> Option<Vec<String>> {
+pub unsafe fn identifiers(ptr: *const Str, len: usize) -> Option<Vec<String>> {
     if len > 256 || (len != 0 && ptr.is_null()) {
         return None;
     }
