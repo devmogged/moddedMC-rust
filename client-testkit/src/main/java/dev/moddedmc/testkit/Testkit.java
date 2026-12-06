@@ -336,6 +336,9 @@ public final class Testkit implements FabricClientGameTest {
             JsonObject info = Wire.object("class", screen == null ? null : screen.getClass().getName(),
                 "title", screen == null ? null : screen.getTitle().getString(),
                 "container_id", null, "slots", null, "cursor", null);
+            if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
+                throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
+            }
             if (a.has("include_experience") && a.get("include_experience").getAsBoolean()) {
                 if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
                 info.add("experience", Wire.object("level", mc.player.experienceLevel,
