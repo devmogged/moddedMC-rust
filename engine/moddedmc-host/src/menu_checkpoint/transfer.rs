@@ -54,6 +54,7 @@ pub enum Target {
     Player(Uuid),
     PlayerExperience(Uuid),
     PlayerArrival(Uuid),
+    PlayerFood(Uuid),
     Block {
         dimension: String,
         pos: [i32; 3],
@@ -95,8 +96,14 @@ impl Target {
                 a == b
             }
             (
-                Self::Player(a) | Self::PlayerExperience(a) | Self::PlayerArrival(a),
-                Self::Player(b) | Self::PlayerExperience(b) | Self::PlayerArrival(b),
+                Self::Player(a)
+                | Self::PlayerExperience(a)
+                | Self::PlayerArrival(a)
+                | Self::PlayerFood(a),
+                Self::Player(b)
+                | Self::PlayerExperience(b)
+                | Self::PlayerArrival(b)
+                | Self::PlayerFood(b),
             ) => a == b,
             _ => self == other,
         }
@@ -108,6 +115,7 @@ impl Target {
             Self::Player(id)
             | Self::PlayerExperience(id)
             | Self::PlayerArrival(id)
+            | Self::PlayerFood(id)
             | Self::Entity(id)
             | Self::Publication(id) => {
                 tag.put_string(
@@ -116,6 +124,7 @@ impl Target {
                         Self::Player(_) => "player",
                         Self::PlayerExperience(_) => "player_experience",
                         Self::PlayerArrival(_) => "player_arrival",
+                        Self::PlayerFood(_) => "player_food",
                         Self::Publication(_) => "publication",
                         _ => "entity",
                     }
@@ -161,6 +170,7 @@ impl Target {
             "player_arrival" if tag.child_tags.len() == 2 => {
                 Self::PlayerArrival(tag.get_uuid("id")?)
             }
+            "player_food" if tag.child_tags.len() == 2 => Self::PlayerFood(tag.get_uuid("id")?),
             "entity" if tag.child_tags.len() == 2 => Self::Entity(tag.get_uuid("id")?),
             "publication" if tag.child_tags.len() == 2 => Self::Publication(tag.get_uuid("id")?),
             "block" if tag.child_tags.len() == 5 => Self::Block {

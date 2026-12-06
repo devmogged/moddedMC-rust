@@ -87,10 +87,51 @@ fn write_arrival(id: uuid::Uuid, nbt: &mut NbtCompound, bytes_: &[u8]) -> Option
     (arrival_image(id, nbt)?.as_slice() == bytes_).then_some(())
 }
 
+/// Canonical food and inventory participant. Unrelated player NBT is preserved.
+pub fn food_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
+    let mut image = NbtCompound::new();
+    let level = nbt.get_int("foodLevel")?;
+    let saturation = nbt.get_float("foodSaturationLevel")?;
+    if !(0..=20).contains(&level) || !(0.0..=20.0).contains(&saturation) {
+        return None;
+    }
+    image.put_int("foodLevel", level);
+    image.put_float("foodSaturationLevel", saturation);
+    put_bytes(
+        &mut image,
+        "inventory",
+        &Image::from_nbt(id, nbt)?.encode()?,
+    );
+    Some(Nbt::from(image).write_canonical().to_vec())
+}
+
+fn write_food(id: uuid::Uuid, nbt: &mut NbtCompound, encoded: &[u8]) -> Option<()> {
+    let image = crate::content::read_nbt(encoded)?;
+    let inventory = Image::decode(id, &bytes(&image, "inventory")?)?;
+    if Image::from_nbt(id, nbt)?.revision.checked_add(1) != Some(inventory.revision) {
+        return None;
+    }
+    nbt.put_int("foodLevel", image.get_int("foodLevel")?);
+    nbt.put_float(
+        "foodSaturationLevel",
+        image.get_float("foodSaturationLevel")?,
+    );
+    inventory.write_nbt(nbt)?;
+    (food_image(id, nbt)?.as_slice() == encoded).then_some(())
+}
+
 pub struct PlayerStorage<'a>(pub &'a ServerPlayerData);
 
 impl Storage for PlayerStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if let Target::PlayerFood(id) = target {
+            return self
+                .0
+                .load_persisted_data(id)
+                .map_err(|_| ReplayError::Unavailable)?
+                .map(|nbt| food_image(*id, &nbt).ok_or(ReplayError::Stale))
+                .transpose();
+        }
         if let Target::PlayerArrival(id) = target {
             return self
                 .0
@@ -122,6 +163,31 @@ impl Storage for PlayerStorage<'_> {
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if let Target::PlayerFood(id) = &edit.target {
+            let mut nbt = self
+                .0
+                .load_persisted_data(id)
+                .map_err(|_| ReplayError::Unavailable)?
+                .ok_or(ReplayError::Stale)?;
+            if food_image(*id, &nbt) != edit.before {
+                return Err(ReplayError::Stale);
+            }
+            write_food(
+                *id,
+                &mut nbt,
+                edit.after.as_deref().ok_or(ReplayError::Stale)?,
+            )
+            .ok_or(ReplayError::Stale)?;
+            let saved = self
+                .0
+                .save_menu_snapshot(id, None, nbt)
+                .map_err(|_| ReplayError::Unavailable)?;
+            return if food_image(*id, &saved) == edit.after {
+                Ok(())
+            } else {
+                Err(ReplayError::Unavailable)
+            };
+        }
         if let Target::PlayerArrival(id) = &edit.target {
             let mut nbt = self
                 .0

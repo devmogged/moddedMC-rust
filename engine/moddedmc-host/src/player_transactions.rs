@@ -2717,6 +2717,213 @@ unsafe fn durable_give_archive(
     sync_give(player, result)
 }
 
+/// Project hunger and saturation with the native eating rules.
+fn food_balance(level: u8, saturation: f32, nutrition: u8, saturation_added: f32) -> (u8, f32) {
+    let level = level.saturating_add(nutrition).min(20);
+    (
+        level,
+        (saturation + saturation_added).clamp(0.0, f32::from(level)),
+    )
+}
+
+unsafe extern "C" fn food_archive_record(ctx: *mut std::ffi::c_void, key: u64, value: Str) {
+    // SAFETY: the planner receives the pointer to this synchronous output.
+    let result = unsafe { &mut *ctx.cast::<Option<Vec<u8>>>() };
+    if key == 0 && (1..=abi::MAX_SAVED_DATA_BYTES).contains(&value.len) && !value.ptr.is_null() {
+        // SAFETY: the nonempty bounded bytes live for this call.
+        *result = Some(unsafe { value.bytes() }.to_vec());
+    }
+}
+
+pub unsafe extern "C" fn finish_food_archive(
+    raw: WorldRef,
+    player: EntityRef,
+    food: Str,
+    key: u64,
+    expected: Str,
+    context: *mut std::ffi::c_void,
+    plan: abi::FoodArchivePlanFn,
+) -> i32 {
+    use pumpkin_core::entity::living::LivingEntity;
+    use pumpkin_data::data_component_impl::{
+        ConsumableImpl, FoodImpl, OminousBottleAmplifierImpl, PotionContentsImpl,
+        SuspiciousStewEffectsImpl,
+    };
+
+    // SAFETY: the world, player and food are borrowed for this call.
+    let (Some(world), Some(player), Some(stack)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        parse_stack(food),
+    ) else {
+        return 0;
+    };
+    let (Some(food), Some(consumable)) = (
+        stack.get_data_component::<FoodImpl>(),
+        stack.get_data_component::<ConsumableImpl>(),
+    ) else {
+        return 0;
+    };
+    let Ok(nutrition) = u8::try_from(food.nutrition) else {
+        return 0;
+    };
+    if stack.item_count != 1
+        || nutrition == 0
+        || !food.saturation.is_finite()
+        || food.saturation < 0.0
+        || player.is_spectator()
+        || !player.living_entity.is_alive()
+        || !player.can_eat(food.can_always_eat)
+    {
+        return 0;
+    }
+    if !consumable.effects.is_empty()
+        || stack.get_data_component::<PotionContentsImpl>().is_some()
+        || stack
+            .get_data_component::<OminousBottleAmplifierImpl>()
+            .is_some()
+        || stack
+            .get_data_component::<SuspiciousStewEffectsImpl>()
+            .is_some()
+    {
+        return -1;
+    }
+    if crate::interaction::has_staged_hand_use(player)
+        || saved_data::external_checkpoint().is_some()
+        || player.get_entity().is_removed()
+        || !std::ptr::eq(world, player.world().as_ref())
+        || expected.len == 0
+        || expected.len > abi::MAX_SAVED_DATA_BYTES
+        || expected.ptr.is_null()
+        || context.is_null()
+    {
+        return -2;
+    }
+    let remainder = LivingEntity::detached_use_remainder(&stack, player.is_creative());
+    let bytes = remainder
+        .to_nbt()
+        .map_or_default(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+    let mut replacement = None::<Vec<u8>>;
+    let sink = abi::Sink {
+        ctx: (&raw mut replacement).cast(),
+        put: food_archive_record,
+    };
+    // SAFETY: the planner context and remainder are valid until it returns.
+    let result = unsafe { plan(context, Str::new(&bytes), sink) };
+    let Some(replacement) = replacement.filter(|_| matches!(result, 1 | 2)) else {
+        return -2;
+    };
+    let Some(archive) = crate::block_output::archive_edit(&abi::OutputArchiveEdit {
+        key,
+        expected_present: true,
+        expected,
+        replacement: Str::new(&replacement),
+    }) else {
+        return -2;
+    };
+    let Some(edits) = commit_food_archive(
+        world,
+        player,
+        archive,
+        (nutrition, food.saturation),
+        (result == 2 && !remainder.is_empty()).then_some(&remainder),
+    ) else {
+        return -2;
+    };
+    sync_give(player, Some(edits));
+    player.send_health();
+    player
+        .living_entity
+        .publish_checkpointed_food(player, &stack);
+    1
+}
+
+fn commit_food_archive(
+    world: &World,
+    player: &Player,
+    archive: TransferEdit,
+    nutrition: (u8, f32),
+    remainder: Option<&ItemStack>,
+) -> Option<Vec<Edit>> {
+    use crate::menu_checkpoint::transfer::player::{PlayerStorage, food_image};
+
+    let server = world.server.upgrade()?;
+    let storage = &server.player_data_storage;
+    if storage.save_root()? != world.level.level_folder.root_folder {
+        return None;
+    }
+    let id = player.gameprofile.id;
+    storage.with_transfer_save(player, |save| {
+        let mut image = Image::from_nbt(id, &save.nbt)?;
+        let (edits, publications) = match remainder {
+            Some(stack) => plan_give(world, player, &image, stack, true)?,
+            None => (Vec::new(), Vec::new()),
+        };
+        let _world = if publications.is_empty() {
+            None
+        } else {
+            Some(world.try_entity_checkpoint()?)
+        };
+        let _mutation = player.get_entity().try_checkpoint_mutation()?;
+        let prepared = prepare(player.inventory(), &edits)?;
+        if !prepared.matches_image(&image)
+            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            || player.get_entity().is_removed()
+            || !std::ptr::eq(world, player.world().as_ref())
+        {
+            return None;
+        }
+        let level = player.hunger_manager.level.load();
+        let saturation = player.hunger_manager.saturation.load();
+        if save.nbt.get_int("foodLevel")? != i32::from(level)
+            || save.nbt.get_float("foodSaturationLevel")?.to_bits() != saturation.to_bits()
+        {
+            return None;
+        }
+        let (next_level, next_saturation) =
+            food_balance(level, saturation, nutrition.0, nutrition.1);
+        let before = food_image(id, &save.nbt)?;
+        let mut nbt = save.nbt.clone();
+        apply_archive_slot_edits(&mut image, &edits)?;
+        image.revision = image.revision.checked_add(1)?;
+        image.write_nbt(&mut nbt)?;
+        nbt.put_int("foodLevel", i32::from(next_level));
+        nbt.put_float("foodSaturationLevel", next_saturation);
+        let after = food_image(id, &nbt)?;
+        let metadata = menu_checkpoint::metadata(&nbt)?;
+        let persisted = storage
+            .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+            .ok()?;
+        if food_image(id, &persisted)? != before {
+            return None;
+        }
+        let mut transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits: vec![
+                archive,
+                TransferEdit {
+                    target: Target::PlayerFood(id),
+                    before: Some(before),
+                    after: Some(after),
+                },
+            ],
+        };
+        transfer.edits.extend(publications);
+        complete_archive(commit_with_publications(
+            &saved_data::world_save_path(world),
+            &transfer,
+            world,
+            &server,
+            &mut PlayerStorage(storage),
+        ))?;
+        player.menu_checkpoint.store(metadata);
+        prepared.commit(&edits);
+        player.hunger_manager.set_level(next_level);
+        player.hunger_manager.set_saturation(next_saturation);
+        Some(edits)
+    })
+}
+
 unsafe extern "C" fn atomic_give_actor(
     raw: WorldRef,
     player: EntityRef,
