@@ -140,14 +140,13 @@ teleport merely for creative status. `TeleportPacket` rechecks permission
 server-side and requires a found stack. It scans up/down from sea level
 for a two-block free space above a non-free block.
 
-The native port needs a permission query and a safe destination search
-with loaded/generated terrain. Use the exact held-stack identity and
-saved target dimension. Reject stale or unprivileged requests; do not
-expose the unconditional Player::teleport call as a public menu action.
-The source's fixed fallback Y=256 is not a safe default for arbitrary
-dimensions and should not be copied as if it were a verified landing.
-The mod-side `teleport::find_landing` selector is implemented and
-unit-tested: scan the sea-level-outwards column, prefer upward ties,
-require two dry collision-free cells on safe support, and return None
-if no valid landing exists. It is not exposed as an action without
-server-side permissions and a coherent generated-column snapshot.
+The native action rechecks the listed-operator or Nature named permission
+before acquiring a chunk lease and again before moving the player. It requires
+the exact compass in hand, in the saved target dimension. The engine scans
+outward from sea level for a dry standing position and refuses an unsafe or
+unavailable landing. The protocol fixture exercises both items, permission
+revocation, hand changes, and a target retained across restart.
+
+The dedicated server has no integrated singleplayer cheats context. The native
+action uses a dry, collision-checked landing on safe support instead of the
+source's permissive block check or fixed Y=256 fallback.
