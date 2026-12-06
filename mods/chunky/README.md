@@ -114,6 +114,13 @@ Existing Pump chunks acquire a timestamp on their next terrain write. An age
 filter skips older records that have never been rewritten, even if neighboring
 chunks in the same region have timestamps.
 
+The Pump format smoke check reopened a region containing a v1 chunk and
+two chunks saved at distinct times. It verified the legacy timestamp was
+absent, decoded all three payloads, and removed one stamped chunk while
+preserving its neighbor. `chunky-trim-pump.txt` reproduced the missing
+age-filter deletion on the previous server. The pass against a server
+built with the timestamp change is pending.
+
 The optimized server and native package passed `chunky-selection.txt`
 (live border and spawn, unit suffixes, and a 35-position ellipse),
 `chunky-auto-resume.txt` (25-position task recovered after restart), and
