@@ -1,0 +1,25 @@
+# Native neighbor changes arm the Gustmaker and update the Sculk Boomer.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1027.5 185 1026.5
+cmd forceload add 1025 1025
+await-cmd 15 ^Test passed && execute if loaded 1035 184 1032
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await-cmd 20 ^Test passed && execute if block 1035 184 1032 minecraft:stone
+cmd fill 1024 185 1024 1039 188 1039 minecraft:air
+cmd setblock 1030 185 1028 alexsmobs:gustmaker[facing=east,triggered=false]
+cmd setblock 1034 185 1032 alexsmobs:sculk_boomer[open=false,powered=false]
+cmd setblock 1029 185 1028 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if block 1030 185 1028 alexsmobs:gustmaker[facing=east,triggered=true]
+cmd setblock 1029 185 1028 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1030 185 1028 alexsmobs:gustmaker[facing=east,triggered=false]
+cmd setblock 1033 185 1032 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if block 1034 185 1032 alexsmobs:sculk_boomer[powered=true]
+cmd setblock 1033 185 1032 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1034 185 1032 alexsmobs:sculk_boomer[powered=false]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
