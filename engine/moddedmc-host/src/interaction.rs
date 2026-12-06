@@ -92,6 +92,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_explosion_resistance,
     on_recipe_permission,
     on_recipe_dropped,
+    on_entity_block_placement,
 };
 
 fn timed_use_matches(
@@ -148,6 +149,7 @@ pub struct PreActions {
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
+    entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
     recipe_taken: Option<abi::RecipeTakenFn>,
     explosion_resistance: Option<abi::ExplosionResistanceFn>,
@@ -155,6 +157,7 @@ pub struct PreActions {
     recipe_dropped: Option<abi::RecipeDroppedFn>,
 }
 
+static ENTITY_BLOCK_PLACEMENTS: Mutex<Vec<abi::EntityBlockPlacementFn>> = Mutex::new(Vec::new());
 static GLOBAL_BLOCK_PERMISSIONS: Mutex<Vec<abi::GlobalBlockPermissionFn>> = Mutex::new(Vec::new());
 static EXPLOSION_BLOCK_FILTERS: Mutex<Vec<abi::ExplosionBlocksFn>> = Mutex::new(Vec::new());
 static RECIPE_TAKEN_CALLBACKS: Mutex<Vec<abi::RecipeTakenFn>> = Mutex::new(Vec::new());
@@ -311,6 +314,48 @@ fn gather_explosion_resistance(world: &World) -> Vec<(BlockPos, f32)> {
         };
     }
     output
+}
+
+unsafe extern "C" fn on_entity_block_placement(
+    reg: abi::Reg,
+    callback: abi::EntityBlockPlacementFn,
+) -> i32 {
+    // SAFETY: registration is active for this call.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .entity_block_placement;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+fn dispatch_entity_block_placement(
+    world: &World,
+    source: Option<&dyn EntityBase>,
+    position: BlockPos,
+    state: pumpkin_data::BlockStateId,
+) -> bool {
+    let callbacks = crate::lock(&ENTITY_BLOCK_PLACEMENTS).clone();
+    let source = source
+        .as_ref()
+        .map_or(ptr::null(), |entity| ptr::from_ref(entity).cast());
+    callbacks.iter().all(|callback| {
+        // SAFETY: world and optional source are borrowed until the callback returns.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                source,
+                abi::Pos {
+                    x: position.0.x,
+                    y: position.0.y,
+                    z: position.0.z,
+                },
+                state.as_u32(),
+            )
+        }
+    })
 }
 
 unsafe extern "C" fn on_global_block_permission(
@@ -566,6 +611,18 @@ pub fn register_pre_actions(actions: &PreActions) {
             )
         {
             tracing::error!("moddedmc: explosion resistance hook is already installed");
+        } else {
+            callbacks.push(callback);
+        }
+    }
+    if let Some(callback) = actions.entity_block_placement {
+        let mut callbacks = crate::lock(&ENTITY_BLOCK_PLACEMENTS);
+        if callbacks.is_empty()
+            && !pumpkin_core::block::registry::install_entity_block_placement_hook(
+                dispatch_entity_block_placement,
+            )
+        {
+            tracing::error!("moddedmc: entity block placement hook is already installed");
         } else {
             callbacks.push(callback);
         }

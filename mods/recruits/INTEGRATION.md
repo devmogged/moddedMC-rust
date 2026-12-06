@@ -847,8 +847,10 @@ error outputs to prime rather than assuming absent gates are code failures.
   placement/destruction, including vanilla blocks, with creative-operator
   bypass. The global explosion callback filters protected positions.
   Right-click ray interception, vanilla block tags and known container IDs
-  identify interactive targets. Arbitrary container detection and non-player
-  placement remain limited; ray interception can also handle a hit resolved
+  identify interactive targets. The non-player placement policy checks the same
+  claim flag, with a living source's team where present. It covers detached
+  native block items, falling blocks, snow golems and turtle eggs.
+  Arbitrary container detection remains limited; ray interception can also handle a hit resolved
   from an air-use packet. Bucket hits require membership independently of
   interaction flags; native fluid-inclusive ray targets and operator bypass
   on the pre-use callback remain unavailable. See `claim_protection.rs`.

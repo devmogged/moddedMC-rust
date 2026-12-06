@@ -1094,6 +1094,7 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
         assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
+        assert_eq!(offset_of!(InteractionV1, on_entity_block_placement), 400);
         assert_eq!(size_of::<InteractionV1>(), 400);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
@@ -3078,10 +3079,14 @@ pub struct InteractionV1 {
     pub on_recipe_permission: unsafe extern "C" fn(Reg, RecipePermissionFn) -> i32,
     /// Observe the actual spawned item when a crafting or smithing result is thrown.
     pub on_recipe_dropped: unsafe extern "C" fn(Reg, RecipeDroppedFn) -> i32,
+    /// Read-only veto of non-player placement. A null entity denotes detached placement.
+    pub on_entity_block_placement: unsafe extern "C" fn(Reg, EntityBlockPlacementFn) -> i32,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
+pub type EntityBlockPlacementFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32) -> bool;
+
 pub type RecipeDroppedFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
 pub type ExplosionResistanceFn = unsafe extern "C" fn(
     WorldRef,

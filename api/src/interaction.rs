@@ -442,6 +442,7 @@ pub enum InteractionExtension {
     ExplosionResistance,
     RecipePermission,
     RecipeDropped,
+    EntityBlockPlacement,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -523,6 +524,25 @@ unsafe extern "C" fn explosion_resistance(
             }
         }
     });
+}
+
+/// Read-only admission of a proposed non-player block placement.
+pub type EntityBlockPlacementCallback = fn(World<'_>, Option<Entity<'_>>, Pos, u32) -> bool;
+static ENTITY_BLOCK_PLACEMENT: OnceLock<EntityBlockPlacementCallback> = OnceLock::new();
+
+unsafe extern "C" fn entity_block_placement(
+    world: abi::WorldRef,
+    source: abi::EntityRef,
+    position: Pos,
+    state: u32,
+) -> bool {
+    guard("entity block placement", false, || {
+        World::borrowed(world)
+            .zip(ENTITY_BLOCK_PLACEMENT.get())
+            .is_some_and(|(world, callback)| {
+                callback(world, Entity::borrowed(source), position, state)
+            })
+    })
 }
 
 /// Global player block permission, including creative operator status.
@@ -1932,6 +1952,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
                 "moddedmc:interaction.recipe_dropped",
             ),
+            InteractionExtension::EntityBlockPlacement => (
+                std::mem::offset_of!(abi::InteractionV1, on_entity_block_placement),
+                "moddedmc:interaction.entity_block_placement",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2310,6 +2334,25 @@ impl Interaction {
     }
 
     /// Register one removal-only blast filter. A panic prevents block effects and fire.
+    pub fn on_entity_block_placement(
+        self,
+        reg: &mut Registry<'_>,
+        callback: EntityBlockPlacementCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::EntityBlockPlacement)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ENTITY_BLOCK_PLACEMENT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the appended field and registration are valid for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_entity_block_placement).read())(
+                reg.reg,
+                entity_block_placement,
+            )
+        })
+    }
+
     pub fn on_explosion_blocks(
         self,
         reg: &mut Registry<'_>,
