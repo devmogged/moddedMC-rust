@@ -130,6 +130,7 @@ impl Mod for Lootr {
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
+        entities.require_extension(EntitiesExtension::ScoreboardTags)?;
         entities.require_extension(EntitiesExtension::Projectiles)?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;

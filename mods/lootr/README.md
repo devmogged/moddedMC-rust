@@ -760,6 +760,8 @@ table prefixes.
   `/lootr cart [table]` creates a native chest cart with its table already
   reserved. Structure frames respect `convert_structure_item_frames`, the
   released entity type tag and the item blacklist, which excludes maps.
+  Eligible frames with the scoreboard tag `lootr:lootr_can_convert_item_frame`
+  also convert on admission.
   Moving cart refresh/decay and special end-ship conversions remain open.
 - Fake-player break overrides, source client-local settings and visual
   markers remain host gaps. The port uses
@@ -785,8 +787,8 @@ table prefixes.
 4. **Moving cart lifecycle.** Add persisted refresh and decay deadlines,
    including replacement with an empty vanilla cart when configured, and
    settle the private break-to-drop options for moving carts.
-5. **Frame conversion and support.** Implement the end-ship elytra settings,
-   explicit conversion tags and the self-support setting. Verify per-viewer
+5. **Frame conversion and support.** Implement the end-ship elytra settings
+   and the self-support setting. Verify per-viewer
    tracking and invisibility after successful claims.
 6. **Locks and names.** Extend native lock checks to the remaining item
    subpredicates and support styled or translated menu titles. Deferred

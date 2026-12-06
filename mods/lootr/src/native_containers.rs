@@ -162,7 +162,10 @@ pub(super) fn event(event: Event<'_>) -> bool {
         (Phase::Propose, Family::Frame) => {
             !policy.disable_conversion
                 && policy.convert_structure_item_frames
-                && event.structure
+                && (event.structure
+                    || event
+                        .entity
+                        .has_scoreboard_tag("lootr:lootr_can_convert_item_frame"))
                 && runtime.api.tags.contains(
                     "entity_type",
                     "lootr:convert/item_frames",
