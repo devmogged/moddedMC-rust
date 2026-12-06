@@ -14,6 +14,17 @@ struct Settings {
     raccoon_steal_from_chests: bool,
     acacia_blossoms_drop_from_leaves: bool,
     acacia_blossom_chance: u32,
+    bananas_drop_from_leaves: bool,
+    banana_chance: u32,
+    cave_centipede_spawn_height: i32,
+    mimicube_spawn_in_end_city: bool,
+    beached_cachalot_whales: bool,
+    beached_cachalot_whale_spawn_chance: u64,
+    beached_cachalot_whale_spawn_delay: u32,
+    cachalot_destruction: bool,
+    cachalot_volume: f32,
+    #[serde(deserialize_with = "probability")]
+    leafcutter_anthill_spawn_chance: f64,
     seagull_stealing: bool,
     seagull_stealing_blacklist: Vec<String>,
     spawn_rolls: BTreeMap<String, u32>,
@@ -70,6 +81,16 @@ impl Default for Settings {
             raccoon_steal_from_chests: true,
             acacia_blossoms_drop_from_leaves: true,
             acacia_blossom_chance: 130,
+            bananas_drop_from_leaves: true,
+            banana_chance: 200,
+            cave_centipede_spawn_height: 0,
+            mimicube_spawn_in_end_city: true,
+            beached_cachalot_whales: true,
+            beached_cachalot_whale_spawn_chance: 5,
+            beached_cachalot_whale_spawn_delay: 24_000,
+            cachalot_destruction: true,
+            cachalot_volume: 3.,
+            leafcutter_anthill_spawn_chance: 0.005_f32 as f64,
             seagull_stealing: true,
             seagull_stealing_blacklist: Vec::new(),
             spawn_rolls: BTreeMap::new(),
@@ -256,6 +277,45 @@ pub fn limit_guster_spawns_to_weather() -> bool {
 
 pub fn raccoon_steal_from_chests() -> bool {
     with_settings(|s| s.raccoon_steal_from_chests)
+}
+
+pub fn bananas() -> (bool, u32) {
+    with_settings(|s| {
+        (
+            s.bananas_drop_from_leaves,
+            s.banana_chance.min(i32::MAX as u32),
+        )
+    })
+}
+
+pub fn cave_centipede_spawn_height() -> i32 {
+    with_settings(|s| s.cave_centipede_spawn_height.clamp(-64, 320))
+}
+
+pub fn mimicube_spawn_in_end_city() -> bool {
+    with_settings(|s| s.mimicube_spawn_in_end_city)
+}
+
+pub fn beached_cachalot_schedule() -> (bool, u32, u64) {
+    with_settings(|s| {
+        (
+            s.beached_cachalot_whales,
+            s.beached_cachalot_whale_spawn_delay.min(i32::MAX as u32),
+            s.beached_cachalot_whale_spawn_chance.min(100),
+        )
+    })
+}
+
+pub fn cachalot_destruction() -> bool {
+    with_settings(|s| s.cachalot_destruction)
+}
+
+pub fn cachalot_volume() -> f32 {
+    with_settings(|s| s.cachalot_volume.clamp(0., 10.))
+}
+
+pub fn anthills_generate() -> bool {
+    with_settings(|s| s.leafcutter_anthill_spawn_chance > 0.)
 }
 
 pub fn acacia_blossoms() -> (bool, u32) {

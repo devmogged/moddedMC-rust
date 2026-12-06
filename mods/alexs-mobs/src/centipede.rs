@@ -359,7 +359,8 @@ const BIOMES: &str = "#minecraft:is_overworld&!#forge:no_default_monsters&!#mine
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     // The carrier supplies ordinary monster placement and darkness checks.
-    check.position.y <= 0 && !world.can_see_sky(check.position)
+    check.position.y <= super::config::cave_centipede_spawn_height()
+        && !world.can_see_sky(check.position)
 }
 
 fn death(_: World<'_>, mob: Entity<'_>) {

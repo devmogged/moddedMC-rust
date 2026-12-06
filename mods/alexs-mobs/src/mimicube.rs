@@ -361,7 +361,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     // AMWorldRegistry.java:28-29; AMConfig.java:204.
-    world.has_named_structure_piece_at(check.position, "minecraft:end_city") == Some(true)
+    !super::config::mimicube_spawn_in_end_city()
+        || world.has_named_structure_piece_at(check.position, "minecraft:end_city") == Some(true)
 }
 
 fn death(_: World<'_>, mob: Entity<'_>) {
