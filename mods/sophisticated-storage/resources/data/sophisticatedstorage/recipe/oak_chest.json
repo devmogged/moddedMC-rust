@@ -2,13 +2,13 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "mmm",
-    "mbm",
-    "mmm"
+    "PPP",
+    "PLP",
+    "PPP"
   ],
   "key": {
-    "m": "minecraft:oak_planks",
-    "b": "minecraft:lever"
+    "L": "minecraft:lever",
+    "P": "minecraft:oak_planks"
   },
   "result": {
     "id": "sophisticatedstorage:chest",

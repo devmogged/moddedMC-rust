@@ -4809,19 +4809,29 @@ pub struct MultiEntityCasV2 {
     ) -> bool,
 }
 
+/// A direct player transaction involving exact loaded block-state images.
+pub type PlayerCellStateCompare = unsafe extern "C" fn(
+    WorldRef,
+    EntityRef,
+    *const PlayerSlotEdit,
+    usize,
+    *const OutputCellEdit,
+    usize,
+    *const OutputArchiveEdit,
+) -> bool;
+
 /// Adds journaled placement into exact previously replaceable cells.
 #[repr(C)]
 pub struct MultiEntityCasV2Placement {
     pub base: MultiEntityCasV2,
-    pub place_player: unsafe extern "C" fn(
-        WorldRef,
-        EntityRef,
-        *const PlayerSlotEdit,
-        usize,
-        *const OutputCellEdit,
-        usize,
-        *const OutputArchiveEdit,
-    ) -> bool,
+    pub place_player: PlayerCellStateCompare,
+}
+
+/// Adds journaled replacement of existing custom block entities and their states.
+#[repr(C)]
+pub struct MultiEntityCasV2Replacement {
+    pub base: MultiEntityCasV2Placement,
+    pub replace_player: PlayerCellStateCompare,
 }
 
 #[repr(C)]
@@ -7563,6 +7573,15 @@ pub struct WorldgenFeaturesV1 {
     pub replace: unsafe extern "C" fn(*mut c_void, Pos, u32, u32) -> bool,
     /// Post-carver WORLD_SURFACE_WG height (exclusive), or i32::MIN if unavailable.
     pub surface_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+}
+
+#[repr(C)]
+pub struct WorldgenFeaturesV1Pools {
+    pub base: WorldgenFeaturesV1,
+    /// Frozen post-carver ocean-floor height, exclusive.
+    pub ocean_floor_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    /// Append a rigid legacy template to an existing jigsaw pool.
+    pub add_pool_template: unsafe extern "C" fn(Reg, Str, Str, u32, bool) -> i32,
 }
 
 /// Generate a container's loot using the active world's datapacks and player context.

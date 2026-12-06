@@ -14,7 +14,7 @@ use crate::{
     API, View,
     blocks::{FACES, Family, STORAGE, Storage, storage},
     inventory::{Compound, Inventory},
-    packing,
+    packing, wood,
 };
 
 pub(crate) const COLORS: &[&str] = &[
@@ -265,11 +265,14 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     let Some(storage) = storage(drop.state) else {
         return NativeBlockLootResult::Keep;
     };
-    if !has_portable_contents(storage, saved) {
-        return NativeBlockLootResult::Keep;
-    }
-    attach(storage, drop.stack, saved)
-        .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+    let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
+    let item = decorated.as_deref().unwrap_or(drop.stack);
+    let result = if has_portable_contents(storage, saved) {
+        attach(storage, item, saved).or(decorated)
+    } else {
+        decorated
+    };
+    result.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
 }
 
 fn has_contents(saved: &[u8], storage: &Storage) -> bool {
@@ -293,8 +296,10 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
     .ok()
 }
 
-pub(crate) fn portable(storage: &Storage, saved: &[u8]) -> Option<Vec<u8>> {
-    attach(storage, &box_item(storage)?, saved)
+pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Vec<u8>> {
+    let item = box_item(storage)?;
+    let decorated = wood::decorate_drop(state, storage, &item);
+    attach(storage, decorated.as_deref().unwrap_or(&item), saved)
 }
 
 fn attach(storage: &Storage, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
@@ -314,12 +319,16 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
     let clone = || {
         let saved = world.block_entity(pos)?;
         if with_data && (storage.family == Family::Shulker || packing::is_packed_bytes(&saved)) {
-            return portable(storage, &saved);
+            return portable(storage, &saved, state);
         }
         if storage.family == Family::Shulker {
-            return portable(storage, &empty_color(storage, &saved_color(&saved)?)?);
+            return portable(
+                storage,
+                &empty_color(storage, &saved_color(&saved)?)?,
+                state,
+            );
         }
-        None
+        wood::decorate_drop(state, storage, &box_item(storage)?)
     };
     clone().map_or(CloneItemResult::Default, CloneItemResult::Stack)
 }
@@ -338,7 +347,7 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
     else {
         return;
     };
-    let Some(stack) = portable(storage, &saved) else {
+    let Some(stack) = portable(storage, &saved, event.state) else {
         // Oversized inventories spill through the ordinary replacement callback.
         return;
     };
