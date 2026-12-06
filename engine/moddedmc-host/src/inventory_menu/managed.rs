@@ -368,8 +368,29 @@ fn stack_bytes(stack: &ItemStack) -> Option<bytes::Bytes> {
     (bytes.len() <= abi::MAX_STACK_BYTES).then_some(bytes)
 }
 
-fn decode_wide(stacks: &[Str], limits: &[u32]) -> Option<WideState> {
-    decode_wide_with(stacks, limits, None)
+fn decode_wide_slots(stacks: &[Str], limits: &[u32]) -> Option<WideState> {
+    if stacks.len() != limits.len() {
+        return None;
+    }
+    let slots = stacks
+        .iter()
+        .map(|stack| {
+            if stack.len > abi::MAX_STACK_BYTES {
+                return None;
+            }
+            if stack.len == 0 {
+                Some(WideStack::empty())
+            } else {
+                // SAFETY: descriptors are borrowed for the validated initializer/mutation call.
+                crate::menu_checkpoint::read_wide(unsafe { stack.bytes() })
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(WideState {
+        slots,
+        limits: limits.to_vec(),
+        capacity: None,
+    })
 }
 
 fn decode_wide_with(
@@ -377,34 +398,23 @@ fn decode_wide_with(
     limits: &[u32],
     capacity: Option<Arc<CapacityRule>>,
 ) -> Option<WideState> {
-    if stacks.len() != limits.len() {
-        return None;
-    }
-    let slots = stacks
+    let mut wide = decode_wide_slots(stacks, limits)?;
+    wide.capacity = capacity;
+    fits_capacity(&wide).then_some(wide)
+}
+
+fn fits_capacity(wide: &WideState) -> bool {
+    wide.slots
         .iter()
-        .zip(limits)
+        .zip(&wide.limits)
         .enumerate()
-        .map(|(index, (stack, &limit))| {
-            if stack.len > abi::MAX_STACK_BYTES {
-                return None;
-            }
-            let stack = if stack.len == 0 {
-                WideStack::empty()
-            } else {
-                // SAFETY: descriptors are borrowed for the validated initializer/mutation call.
-                crate::menu_checkpoint::read_wide(unsafe { stack.bytes() })?
-            };
-            let limit = capacity
+        .all(|(index, (stack, &limit))| {
+            let limit = wide
+                .capacity
                 .as_ref()
-                .map_or(limit, |f| f(index, stack.template()));
-            stack.fits(limit).then_some(stack)
+                .map_or(limit, |rule| rule(index, stack.template()));
+            stack.fits(limit)
         })
-        .collect::<Option<Vec<_>>>()?;
-    Some(WideState {
-        slots,
-        limits: limits.to_vec(),
-        capacity,
-    })
 }
 
 fn encode_wide(stacks: &[WideStack]) -> Option<Vec<Option<bytes::Bytes>>> {
@@ -544,7 +554,7 @@ fn apply_replacement(
         }
         // SAFETY: one logical limit per validated slot.
         let limits = unsafe { std::slice::from_raw_parts(raw.limits, raw.count) };
-        let Some(wide) = decode_wide(descriptors, limits) else {
+        let Some(wide) = decode_wide_slots(descriptors, limits) else {
             return false;
         };
         (wide.project(), Some(wide))
@@ -560,17 +570,13 @@ fn apply_mutation(
     stacks: Vec<ItemStack>,
     access: Vec<super::SlotAccess>,
     policies: Vec<u8>,
-    wide: Option<WideState>,
+    mut wide: Option<WideState>,
     persist: impl FnOnce() -> bool,
 ) -> bool {
     let mut current = lock(view);
     if current.as_ref().is_some_and(|state| {
         state.stacks.len() != stacks.len()
             || state.wide.is_some() != wide.is_some()
-            || state
-                .wide
-                .as_ref()
-                .is_some_and(|wide| wide.capacity.is_some())
             || wide.as_ref().is_some_and(|wide| {
                 wide.limits
                     .iter()
@@ -580,8 +586,19 @@ fn apply_mutation(
             || access.iter().enumerate().any(|(slot, access)| {
                 state.controls & (1 << slot) != 0 && (access.take || access.insert)
             })
-    }) || !persist()
-    {
+    }) {
+        return false;
+    }
+    if let Some(next) = wide.as_mut() {
+        next.capacity = current
+            .as_ref()
+            .and_then(|state| state.wide.as_ref())
+            .and_then(|old| old.capacity.clone());
+        if !fits_capacity(next) {
+            return false;
+        }
+    }
+    if !persist() {
         return false;
     }
     if let Some(state) = current.as_mut() {
@@ -908,7 +925,7 @@ mod tests {
 
     #[test]
     fn logical_slot_downgrade_is_rejected_before_persistence() {
-        use super::{WideStack, decode_wide, encode_wide};
+        use super::{WideStack, decode_wide_with, encode_wide};
         use moddedmc_api::abi::Str;
         use pumpkin_data::item::Item;
         let stack = WideStack::new(&ItemStack::new(1, &Item::DIAMOND), 1024);
@@ -921,9 +938,80 @@ mod tests {
             .iter()
             .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
             .collect::<Vec<_>>();
-        assert!(decode_wide(&descriptors, &[1024]).is_some());
-        assert!(decode_wide(&descriptors, &[1023]).is_none());
-        assert!(decode_wide(&descriptors, &[0]).is_none());
+        assert!(decode_wide_with(&descriptors, &[1024], None).is_some());
+        assert!(decode_wide_with(&descriptors, &[1023], None).is_none());
+        assert!(decode_wide_with(&descriptors, &[0], None).is_none());
+    }
+
+    #[test]
+    fn external_wide_write_preserves_candidate_capacity() -> Result<(), &'static str> {
+        use super::{CapacityRule, WideStack, WideState};
+        use pumpkin_data::item::Item;
+
+        let access = SlotAccess {
+            take: true,
+            insert: true,
+        };
+        let policy: Arc<CapacityRule> = Arc::new(|_, stack| {
+            if stack.item.id == Item::DIAMOND.id {
+                128
+            } else {
+                0
+            }
+        });
+        let empty = vec![ItemStack::EMPTY.clone(); 9];
+        let limits = vec![64; 9];
+        let view: View = Arc::new(Mutex::new(Some(State {
+            stacks: empty.clone(),
+            access: vec![access; 9],
+            policies: vec![0; 9],
+            controls: 0,
+            wide: Some(WideState {
+                slots: vec![WideStack::empty(); 9],
+                limits: limits.clone(),
+                capacity: Some(Arc::clone(&policy)),
+            }),
+        })));
+        let mutation = |item: &'static Item| {
+            let mut slots = vec![WideStack::empty(); 9];
+            slots[0] = WideStack::new(&ItemStack::new(1, item), 128)?;
+            Some(WideState {
+                slots,
+                limits: limits.clone(),
+                capacity: None,
+            })
+        };
+        let invalid = mutation(&Item::GOLD_INGOT).ok_or("build gold test stack")?;
+        let mut persisted_invalid = false;
+        assert!(!apply_mutation(
+            &view,
+            empty,
+            vec![access; 9],
+            vec![0; 9],
+            Some(invalid),
+            || {
+                persisted_invalid = true;
+                false
+            }
+        ));
+        assert!(!persisted_invalid);
+        let diamonds = mutation(&Item::DIAMOND).ok_or("build diamond test stack")?;
+        assert!(apply_mutation(
+            &view,
+            diamonds.project(),
+            vec![access; 9],
+            vec![0; 9],
+            Some(diamonds),
+            || true
+        ));
+        assert!(
+            lock(&view)
+                .as_ref()
+                .and_then(|state| state.wide.as_ref())
+                .and_then(|wide| wide.capacity.as_ref())
+                .is_some_and(|retained| Arc::ptr_eq(retained, &policy))
+        );
+        Ok(())
     }
 
     #[test]
