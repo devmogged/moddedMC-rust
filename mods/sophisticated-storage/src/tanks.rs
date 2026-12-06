@@ -22,6 +22,7 @@ use moddedmc_api::{
 };
 
 mod columns;
+pub(crate) mod held;
 
 use crate::{
     API, View,
@@ -583,6 +584,9 @@ fn stack(id: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if let Some(result) = held::transfer(event) {
+        return Some(result);
+    }
     tier_at(event.state)?;
     if !event.with_item {
         let player = event.player?.as_player()?;
