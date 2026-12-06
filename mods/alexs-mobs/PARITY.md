@@ -512,4 +512,8 @@ The entries below describe outstanding behavior across the port. Historical impl
 
 ### Live checks
 
-A dedicated server registered Alex's Mobs from a single `.mmc` and exposed `/alexsmobs`. The companion-protocol bot verified that a grizzly emptied a honeyed hive and released its saved bee, and that a named mimic octopus kept its guardian form and health after capture, server restart and release. A native bot landing awarded the anthill advancement after a pupa converted two soil blocks. The anthill worker-release assertion passed in one run and timed out in another. These runs used mod commit `ac573dbb7` and engine `c0c55d319`, with package SHA-256 `394b678a81142f05faf235ea1a0e0c41ffdc7bda39d8388ad9fdf70930d6855a`.
+A dedicated server registered Alex's Mobs from a single `.mmc` and exposed `/alexsmobs`. The companion-protocol bot verified that a grizzly emptied a honeyed hive and released its saved bee, and that a named mimic octopus kept its guardian form and health after capture, server restart and release. These runs used mod commit `ac573dbb7` and engine `c0c55d319`, with package SHA-256 `394b678a81142f05faf235ea1a0e0c41ffdc7bda39d8388ad9fdf70930d6855a`.
+
+On mod commit `57a008d8b` and engine `88313af4f`, a pupa converted two soil blocks, a worker emerged and a native bot landing awarded the anthill advancement. An Endergrade took one tagged chorus fruit into its main hand and healed five health points. The package SHA-256 was `423c0133224b61ee19c15a69730a9497dd14fe3e58f8f4dfa5e080f7f4c05a11`.
+
+On mod commit `45e25da85` and engine `88313af4f`, the bot received the Void Worm boss bar. After lethal damage, the test observed the wait before loot and experience, then found the slow-decay residue shell, glowing floating eye, two mandibles and native experience orbs. The package SHA-256 was `a8fcfa69e51cee3409e3619f5ed9fbb5c90ff15d9ed83db500cfa4f9b4906ff6`.

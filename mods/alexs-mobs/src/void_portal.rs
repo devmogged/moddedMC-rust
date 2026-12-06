@@ -365,7 +365,13 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
         es.with_entity(event.world, id, |entity| {
             let carrier = entity.type_id();
             let kind = mobs.kind(entity).unwrap_or(carrier);
-            if matches!(kind, super::void_worm::KIND | super::worm_parts::VOID)
+            if kind == super::worm_parts::VOID {
+                if portal.lifespan.saturating_sub(portal.age) < 22 {
+                    portal.lifespan = portal.lifespan.saturating_add(1);
+                }
+                return;
+            }
+            if kind == super::void_worm::KIND
                 || tags.contains("entity_type", IGNORES, kind)
                 || (carrier == "interaction" && read_portal(actors, entity).is_some())
             {
