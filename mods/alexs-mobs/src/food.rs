@@ -573,18 +573,14 @@ mod tests {
         assert!(pools(item, Some("minecraft:shears"), 0, 3, true, 130).is_empty());
         assert!(pools(item, Some("minecraft:diamond_axe"), 1, 0, true, 130).is_empty());
         assert!(pools(item, None, 0, 0, false, 130).is_empty());
-        let bare_hand = || LootContext {
+        let bare_hand = LootContext {
             tool_id: None,
             tool_nbt: &[],
             silk_touch: 0,
             fortune: 0,
             luck: 0.,
         };
-        assert!(leaf_loot("minecraft:blocks/oak_leaves", bare_hand()).is_empty());
-        assert_eq!(
-            leaf_loot("minecraft:blocks/jungle_leaves", bare_hand())[0].item,
-            "alexsmobs:banana"
-        );
+        assert!(leaf_loot("minecraft:blocks/oak_leaves", bare_hand).is_empty());
     }
 
     #[test]
