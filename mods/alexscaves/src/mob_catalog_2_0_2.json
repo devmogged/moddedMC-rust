@@ -1,0 +1,820 @@
+[
+  {
+    "id": "alexscaves:teletor",
+    "carrier": "minecraft:vex",
+    "dimensions": [
+      0.99,
+      1.99,
+      1.0945
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 2.0,
+      "minecraft:flying_speed": 1.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 18.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_teletor",
+      "name": "Teletor Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:magnetron",
+    "carrier": "minecraft:iron_golem",
+    "dimensions": [
+      0.8,
+      2.0,
+      1.1
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 2.0,
+      "minecraft:armor": 6.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 30.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_magnetron",
+      "name": "Magnetron Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:boundroid",
+    "carrier": "minecraft:shulker",
+    "dimensions": [
+      1.4,
+      0.75,
+      0.6375
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 5.0,
+      "minecraft:armor": 20.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 20.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_boundroid",
+      "name": "Boundroid Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:boundroid_winch",
+    "carrier": "minecraft:shulker",
+    "dimensions": [
+      0.8,
+      1.4,
+      1.19
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.2,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 20.0
+    }
+  },
+  {
+    "id": "alexscaves:ferrouslime",
+    "carrier": "minecraft:slime",
+    "dimensions": [
+      0.85,
+      0.85,
+      0.53125
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 2.0,
+      "minecraft:movement_speed": 0.35,
+      "minecraft:max_health": 10.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_ferrouslime",
+      "name": "Ferrouslime Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:notor",
+    "carrier": "minecraft:allay",
+    "dimensions": [
+      0.5,
+      0.65,
+      0.5525
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.15,
+      "minecraft:max_health": 6.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_notor",
+      "name": "Notor Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:subterranodon",
+    "carrier": "minecraft:phantom",
+    "dimensions": [
+      1.75,
+      1.2,
+      1.02
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 2.0,
+      "minecraft:flying_speed": 1.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 20.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_subterranodon",
+      "name": "Subterranodon Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:vallumraptor",
+    "carrier": "minecraft:wolf",
+    "dimensions": [
+      0.8,
+      1.5,
+      1.275
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 3.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 28.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_vallumraptor",
+      "name": "Vallumraptor Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:grottoceratops",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      2.3,
+      2.5,
+      2.125
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 10.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:knockback_resistance": 0.9,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 50.0,
+      "minecraft:armor": 8.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_grottoceratops",
+      "name": "Grottoceratops Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:trilocaris",
+    "carrier": "minecraft:tropical_fish",
+    "dimensions": [
+      0.9,
+      0.4,
+      0.34
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.15,
+      "minecraft:attack_damage": 1.0,
+      "minecraft:max_health": 10.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_trilocaris",
+      "name": "Trilocaris Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:tremorsaurus",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      2.5,
+      3.85,
+      3.2725
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 14.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:knockback_resistance": 0.9,
+      "minecraft:follow_range": 32.0,
+      "minecraft:max_health": 150.0,
+      "minecraft:armor": 8.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_tremorsaurus",
+      "name": "Tremorsaurus Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:relicheirus",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      2.65,
+      5.9,
+      5.841
+    ],
+    "attributes": {
+      "minecraft:attack_damage": 12.0,
+      "minecraft:movement_speed": 0.2,
+      "minecraft:max_health": 120.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_relicheirus",
+      "name": "Relicheirus Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:luxtructosaurus",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      6.0,
+      8.5,
+      7.225
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.325,
+      "minecraft:max_health": 600.0,
+      "minecraft:armor": 20.0,
+      "minecraft:knockback_resistance": 1.0,
+      "minecraft:attack_damage": 12.0,
+      "minecraft:follow_range": 256.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_luxtructosaurus",
+      "name": "Luxtructosaurus Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:atlatitan",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      5.0,
+      8.0,
+      6.8
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.325,
+      "minecraft:max_health": 400.0,
+      "minecraft:knockback_resistance": 1.0,
+      "minecraft:attack_damage": 8.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_atlatitan",
+      "name": "Atlatitan Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:nucleeper",
+    "carrier": "minecraft:creeper",
+    "dimensions": [
+      0.98,
+      3.95,
+      3.3575
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.2,
+      "minecraft:max_health": 40.0,
+      "minecraft:armor": 4.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_nucleeper",
+      "name": "Nucleeper Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:radgill",
+    "carrier": "minecraft:salmon",
+    "dimensions": [
+      0.9,
+      0.6,
+      0.51
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 8.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_radgill",
+      "name": "Radgill Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:brainiac",
+    "carrier": "minecraft:husk",
+    "dimensions": [
+      1.3,
+      2.5,
+      2.125
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 40.0,
+      "minecraft:follow_range": 32.0,
+      "minecraft:armor": 8.0,
+      "minecraft:attack_damage": 5.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_brainiac",
+      "name": "Brainiac Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gammaroach",
+    "carrier": "minecraft:silverfish",
+    "dimensions": [
+      1.25,
+      0.9,
+      0.765
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.4,
+      "minecraft:max_health": 14.0,
+      "minecraft:attack_damage": 2.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gammaroach",
+      "name": "Gammaroach Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:raycat",
+    "carrier": "minecraft:cat",
+    "dimensions": [
+      0.85,
+      0.6,
+      0.51
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.3,
+      "minecraft:max_health": 24.0,
+      "minecraft:attack_damage": 1.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_raycat",
+      "name": "Raycat Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:tremorzilla",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      4.5,
+      11.0,
+      9.35
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.3,
+      "minecraft:max_health": 500.0,
+      "minecraft:armor": 10.0,
+      "minecraft:follow_range": 128.0,
+      "minecraft:attack_damage": 30.0,
+      "minecraft:knockback_resistance": 1.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_tremorzilla",
+      "name": "Tremorzilla Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:lanternfish",
+    "carrier": "minecraft:cod",
+    "dimensions": [
+      0.5,
+      0.4,
+      0.34
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.15,
+      "minecraft:max_health": 2.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_lanternfish",
+      "name": "Lanternfish Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:sea_pig",
+    "carrier": "minecraft:pufferfish",
+    "dimensions": [
+      0.5,
+      0.65,
+      0.5525
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.05,
+      "minecraft:max_health": 8.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_sea_pig",
+      "name": "Sea Pig Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:hullbreaker",
+    "carrier": "minecraft:guardian",
+    "dimensions": [
+      4.65,
+      4.5,
+      2.025
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.3,
+      "minecraft:max_health": 400.0,
+      "minecraft:attack_damage": 16.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_hullbreaker",
+      "name": "Hullbreaker Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gossamer_worm",
+    "carrier": "minecraft:cod",
+    "dimensions": [
+      1.15,
+      0.5,
+      0.25
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.1,
+      "minecraft:max_health": 10.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gossamer_worm",
+      "name": "Gossamer Worm Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:tripodfish",
+    "carrier": "minecraft:tropical_fish",
+    "dimensions": [
+      0.95,
+      0.5,
+      0.425
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.3,
+      "minecraft:max_health": 8.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_tripodfish",
+      "name": "Tripodfish Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:deep_one",
+    "carrier": "minecraft:drowned",
+    "dimensions": [
+      0.9,
+      2.2,
+      1.87
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 30.0,
+      "minecraft:attack_damage": 3.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_deep_one",
+      "name": "Deep One Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:deep_one_knight",
+    "carrier": "minecraft:drowned",
+    "dimensions": [
+      1.15,
+      2.5,
+      2.125
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 60.0,
+      "minecraft:attack_damage": 5.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_deep_one_knight",
+      "name": "Deep One Knight Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:deep_one_mage",
+    "carrier": "minecraft:drowned",
+    "dimensions": [
+      1.35,
+      2.5,
+      2.125
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 80.0,
+      "minecraft:attack_damage": 4.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_deep_one_mage",
+      "name": "Deep One Mage Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:mine_guardian",
+    "carrier": "minecraft:guardian",
+    "dimensions": [
+      1.3,
+      1.3,
+      1.105
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 20.0,
+      "minecraft:attack_damage": 1.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_mine_guardian",
+      "name": "Mine Guardian Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gloomoth",
+    "carrier": "minecraft:bat",
+    "dimensions": [
+      0.99,
+      0.99,
+      0.8415
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.2,
+      "minecraft:max_health": 4.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gloomoth",
+      "name": "Gloomoth Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:underzealot",
+    "carrier": "minecraft:zombie",
+    "dimensions": [
+      0.8,
+      1.2,
+      1.02
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 20.0,
+      "minecraft:attack_damage": 4.0,
+      "minecraft:follow_range": 20.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_underzealot",
+      "name": "Underzealot Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:watcher",
+    "carrier": "minecraft:enderman",
+    "dimensions": [
+      0.9,
+      1.9,
+      1.615
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 30.0,
+      "minecraft:attack_damage": 4.0,
+      "minecraft:follow_range": 256.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_watcher",
+      "name": "Watcher Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:corrodent",
+    "carrier": "minecraft:silverfish",
+    "dimensions": [
+      0.9,
+      0.9,
+      0.765
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 16.0,
+      "minecraft:armor": 2.0,
+      "minecraft:attack_damage": 3.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_corrodent",
+      "name": "Corrodent Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:vesper",
+    "carrier": "minecraft:phantom",
+    "dimensions": [
+      1.2,
+      1.65,
+      1.4025
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 16.0,
+      "minecraft:attack_damage": 3.0,
+      "minecraft:follow_range": 52.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_vesper",
+      "name": "Vesper Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:forsaken",
+    "carrier": "minecraft:warden",
+    "dimensions": [
+      3.0,
+      3.5,
+      2.975
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 250.0,
+      "minecraft:follow_range": 64.0,
+      "minecraft:attack_damage": 10.0,
+      "minecraft:knockback_resistance": 0.6
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_forsaken",
+      "name": "Forsaken Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:sweetish_fish",
+    "carrier": "minecraft:cod",
+    "dimensions": [
+      0.7,
+      0.45,
+      0.3825
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 4.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_sweetish_fish",
+      "name": "Sweetish Fish Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:caniac",
+    "carrier": "minecraft:zombie",
+    "dimensions": [
+      0.9,
+      2.3,
+      1.955
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 38.0,
+      "minecraft:attack_damage": 2.0,
+      "minecraft:follow_range": 48.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_caniac",
+      "name": "Caniac Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gumbeeper",
+    "carrier": "minecraft:creeper",
+    "dimensions": [
+      0.8,
+      1.6,
+      1.36
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.2,
+      "minecraft:max_health": 14.0,
+      "minecraft:armor": 4.0,
+      "minecraft:attack_damage": 4.0,
+      "minecraft:follow_range": 32.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gumbeeper",
+      "name": "Gumbeeper Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:candicorn",
+    "carrier": "minecraft:horse",
+    "dimensions": [
+      1.7,
+      2.25,
+      1.9125
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 30.0,
+      "minecraft:attack_damage": 6.0,
+      "minecraft:follow_range": 64.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_candicorn",
+      "name": "Candicorn Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gum_worm",
+    "carrier": "minecraft:ravager",
+    "dimensions": [
+      3.5,
+      2.7,
+      1.08
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 150.0,
+      "minecraft:armor": 10.0,
+      "minecraft:attack_damage": 9.0,
+      "minecraft:follow_range": 128.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gum_worm",
+      "name": "Gum Worm Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:caramel_cube",
+    "carrier": "minecraft:slime",
+    "dimensions": [
+      0.8,
+      0.8,
+      0.4
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 4.0,
+      "minecraft:attack_damage": 2.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_caramel_cube",
+      "name": "Caramel Cube Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gummy_bear",
+    "carrier": "minecraft:polar_bear",
+    "dimensions": [
+      1.45,
+      1.2,
+      1.02
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 36.0,
+      "minecraft:attack_damage": 4.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gummy_bear",
+      "name": "Gummy Bear Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:licowitch",
+    "carrier": "minecraft:witch",
+    "dimensions": [
+      0.8,
+      1.9,
+      1.615
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.25,
+      "minecraft:max_health": 40.0,
+      "minecraft:attack_damage": 3.0,
+      "minecraft:follow_range": 48.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_licowitch",
+      "name": "Licowitch Spawn Egg"
+    }
+  },
+  {
+    "id": "alexscaves:gingerbread_man",
+    "carrier": "minecraft:husk",
+    "dimensions": [
+      0.5,
+      0.9,
+      0.765
+    ],
+    "attributes": {
+      "minecraft:movement_speed": 0.45,
+      "minecraft:max_health": 10.0,
+      "minecraft:attack_damage": 2.0,
+      "minecraft:follow_range": 48.0
+    },
+    "egg": {
+      "id": "alexscaves:spawn_egg_gingerbread_man",
+      "name": "Gingerbread Man Spawn Egg"
+    }
+  }
+]

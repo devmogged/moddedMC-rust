@@ -1,0 +1,75 @@
+//! The living entity and spawn egg registry from the 2.0.2 release.
+
+use std::collections::BTreeMap;
+
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    entities::{self, EntitiesExtension},
+    items::{self, Item},
+    mobs::{self, Mob},
+};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Species {
+    id: String,
+    carrier: String,
+    dimensions: [f32; 3],
+    attributes: BTreeMap<String, f64>,
+    egg: Option<Egg>,
+}
+
+#[derive(Deserialize)]
+struct Egg {
+    id: String,
+    name: String,
+}
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    mobs::require()?;
+    mobs::require_spawn_eggs()?;
+    entities::require()?.require_extension(EntitiesExtension::MobGeometry)
+}
+
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let mobs = mobs::require().map_err(missing)?;
+    let eggs = mobs::require_spawn_eggs().map_err(missing)?;
+    let items = items::require().map_err(missing)?;
+    let entities = entities::require().map_err(missing)?;
+    let species: Vec<Species> = serde_json::from_str(include_str!("mob_catalog_2_0_2.json"))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for row in species {
+        let attributes: Vec<_> = row
+            .attributes
+            .iter()
+            .map(|(id, &value)| (id.as_str(), value))
+            .collect();
+        mobs.add_mob(
+            registry,
+            &Mob {
+                id: &row.id,
+                carrier: &row.carrier,
+                attributes: &attributes,
+            },
+        )?;
+        entities.mob_geometry(registry, &row.id, row.dimensions, false, "")?;
+        if let Some(egg) = row.egg {
+            let path = egg
+                .id
+                .strip_prefix("alexscaves:")
+                .ok_or(RegistrationError::InvalidDefinition)?;
+            items.add_item(
+                registry,
+                &Item {
+                    id: &egg.id,
+                    display_name: &egg.name,
+                    carrier: "minecraft:pig_spawn_egg",
+                    model: &format!("alexscaves:item/{path}"),
+                },
+            )?;
+            eggs.bind(registry, &egg.id, &row.id)?;
+        }
+    }
+    Ok(())
+}

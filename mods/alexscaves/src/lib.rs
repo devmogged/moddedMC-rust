@@ -30,6 +30,7 @@ mod heart;
 mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
+mod mob_catalog;
 mod neodymium;
 mod ores;
 mod paintings;
@@ -42,6 +43,7 @@ mod spire;
 mod static_materials;
 mod sweets;
 mod toxic_materials;
+mod vessels;
 mod wood_fixtures;
 mod worldgen;
 
@@ -89,6 +91,8 @@ impl Mod for AlexsCaves {
         content.require_glass_render()?;
         content::placement::require()?;
         primordial_flora::require(content)?;
+        mob_catalog::require()?;
+        vessels::require()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
@@ -172,6 +176,8 @@ impl Mod for AlexsCaves {
         cave_scaffolding::register(content, physics, registry)?;
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
+        mob_catalog::register(registry)?;
+        vessels::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
