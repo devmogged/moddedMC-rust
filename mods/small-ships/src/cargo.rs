@@ -826,19 +826,26 @@ pub fn drop_contents(world: World<'_>, ship: Entity<'_>, kind: usize) {
     }
 }
 
-pub fn drop_cannons(world: World<'_>, position: [f64; 3], count: u8) {
-    let Some(stacks) = STACKS.get() else { return };
-    let stack: Stack = HashMap::from([
-        ("id".into(), Value::String("smallships:cannon".into())),
-        ("count".into(), Value::Int(1)),
-    ]);
-    let Ok(bytes) = fastnbt::to_bytes(&stack) else {
-        return;
+pub(crate) fn wreck_stacks(data: &Stack, kind: usize) -> Option<Vec<Vec<u8>>> {
+    let (pages, count) = match data.get(LAYOUT_KEY) {
+        None => layout(kind)?,
+        Some(Value::Compound(layout)) => {
+            let Value::Int(total) = layout.get("total")? else {
+                return None;
+            };
+            capacity_layout(usize::try_from(*total).ok()?)?
+        }
+        Some(_) => return None,
     };
-    let [x, y, z] = position;
-    for _ in 0..count {
-        stacks.spawn(world, [x, y + 4., z], [0., 0.1, 0.], &bytes);
+    let mut result = Vec::new();
+    for page in 0..pages {
+        let Some(saved) = data.get(&key(page)) else {
+            continue;
+        };
+        let hold = Hold::decode(Some(&fastnbt::to_bytes(saved).ok()?), count)?;
+        result.extend(hold.encode_slots()?.into_iter().flatten());
     }
+    Some(result)
 }
 
 #[cfg(test)]

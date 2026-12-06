@@ -2,7 +2,7 @@
 use crate::{
     API, Interfaces, LIVE, SHIP_ACTION_LOCK,
     ammo::Ammo,
-    audio, cargo, config, dockyard,
+    audio, config, dockyard,
     ship::{SAIL_COLORS, Ship, profile},
     supplies,
 };
@@ -275,6 +275,7 @@ pub(crate) fn finish_hand_repair(
             return;
         };
         if !ship.valid()
+            || ship.removal.is_some()
             || request
                 .repair
                 .apply(&mut ship, rand::random_range(5..10) as f32)
@@ -764,26 +765,48 @@ fn save(api: &Interfaces, actor: Entity<'_>, ship: &Ship) -> bool {
     true
 }
 
-// A wreck returns cargo (the existing destructive-removal callback) and one
-// cannon per occupied carriage, but never a replacement ship kit.
-fn break_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &Ship) -> bool {
-    let Some(view) = actor.view() else {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Removal {
+    Wreck,
+    CreativeDiscard,
+}
+
+pub(crate) fn remove_hull(
+    api: &Interfaces,
+    world: World<'_>,
+    actor: Entity<'_>,
+    ship: &Ship,
+) -> bool {
+    let Some(removal) = ship.removal else {
         return false;
     };
-    let count = crate::cannons(actor)
-        .and_then(|mut guns| {
-            guns.normalize(profile(ship.kind)?.cannons)
-                .then_some(guns.installed)
-        })
-        .unwrap_or(0);
-    let drops = api.mobs.boolean_gamerule(world, "minecraft:entity_drops") == Some(true);
-    if !actor.discard() {
+    let Some(payload) = api.actors.data(actor) else {
         return false;
+    };
+    // The checkpoint owns the root only. Release persistent riders through
+    // their separate journal so the root's removal never destroys them.
+    for id in api.mobs.passengers(actor) {
+        let released = api.entities.with_entity(world, id, |passenger| {
+            if passenger.as_player().is_some() {
+                passenger.stop_riding()
+            } else {
+                api.actors.dismount_persistent(world, actor, id, &payload)
+            }
+        });
+        if released != Some(true) {
+            return false;
+        }
     }
-    if drops {
-        cargo::drop_cannons(world, view.position, count);
+    let drops = removal == Removal::Wreck
+        && api.mobs.boolean_gamerule(world, "minecraft:entity_drops") == Some(true);
+    if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+        live.discard_without_drops = true;
     }
-    true
+    let removed = dockyard::discard_hull(world, actor, &payload, drops).unwrap_or(false);
+    if !removed && let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
+        live.discard_without_drops = false;
+    }
+    removed
 }
 
 fn apply_hull_hit(
@@ -795,7 +818,7 @@ fn apply_hull_hit(
     amount: f32,
     projectile: bool,
 ) -> bool {
-    if owner.is_some_and(|owner| is_crew(api, world, actor, owner)) {
+    if ship.removal.is_some() || owner.is_some_and(|owner| is_crew(api, world, actor, owner)) {
         return false;
     }
     let Some(view) = actor.view() else {
@@ -809,6 +832,16 @@ fn apply_hull_hit(
     let reduced = amount * crate::shields::damage_factor(actor, ship.kind);
     let Some(outcome) = hull_hit(ship, reduced, ticks, rand::random_range(0..4)) else {
         return false;
+    };
+    ship.removal = if outcome == HullResult::BreakWreck {
+        Some(Removal::Wreck)
+    } else if owner.is_some_and(|owner| {
+        api.mobs.game_mode(owner) == Some(1) && owner.flags() & ENTITY_SNEAKING != 0
+    }) {
+        // Ship.java:2361?2363 bypasses destruction drops.
+        Some(Removal::CreativeDiscard)
+    } else {
+        None
     };
     if !save(api, actor, ship) {
         return false;
@@ -832,22 +865,6 @@ fn apply_hull_hit(
     }
     if outcome == HullResult::StartedSinking {
         play_hit(api, world, [x, y + 1., z], false, 4., 0.6);
-    }
-    if outcome == HullResult::BreakWreck {
-        break_wreck(api, world, actor, ship);
-    } else if owner.is_some_and(|owner| {
-        api.mobs.game_mode(owner) == Some(1) && owner.flags() & ENTITY_SNEAKING != 0
-    }) {
-        // Ship.java:2361-2363 calls discard directly, bypassing destroy
-        // (2503-2513) and therefore cargo and cannon drops.
-        if let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id()) {
-            live.discard_without_drops = true;
-        }
-        if !actor.discard()
-            && let Some(live) = LIVE.lock().unwrap().get_mut(&actor.id())
-        {
-            live.discard_without_drops = false;
-        }
     }
     true
 }
@@ -1363,7 +1380,11 @@ pub fn tick_wreck(api: &Interfaces, world: World<'_>, actor: Entity<'_>, ship: &
             live.sunken_ticks
         };
         if expired(ticks, config::get().ship_general_despawn_time_sunken) {
-            return !break_wreck(api, world, actor, ship);
+            ship.removal = Some(Removal::Wreck);
+            if save(api, actor, ship) {
+                let _ = remove_hull(api, world, actor, ship);
+            }
+            return false;
         }
         actor.move_by([0., -0.2, 0.]);
     }

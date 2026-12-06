@@ -71,6 +71,8 @@ struct Interfaces {
     controls: native_entity::Controls,
     stacks: ItemStacks,
     block_outputs: moddedmc_api::block_output::BlockOutputs,
+    hull_discard: moddedmc_api::block_output::ArchiveDiscard,
+    hull_drops: moddedmc_api::block_output::ArchiveDrops,
     saved_data: moddedmc_api::saved_data::SavedData,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
@@ -221,6 +223,7 @@ impl Mod for SmallShips {
         actors.require_journaled_spawn()?;
         actors.require_seat_policies()?;
         actors.require_passenger_seats()?;
+        actors.require_persistent_dismount()?;
         let leashes = native_entity::require_leashes()?;
         leashes.require_fence_actions()?;
         leashes.require_shear()?;
@@ -241,6 +244,8 @@ impl Mod for SmallShips {
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             block_outputs: moddedmc_api::block_output::require()?,
+            hull_discard: moddedmc_api::block_output::require_archive_discard()?,
+            hull_drops: moddedmc_api::block_output::require_archive_drops()?,
             saved_data: moddedmc_api::saved_data::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
@@ -671,10 +676,12 @@ fn actor_event(event: Event<'_>) -> bool {
         return ground_cannon::event(api, event);
     }
     if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
-        if matches!(event.phase, Phase::Removed) {
+        let live = LIVE.lock().unwrap().remove(&id);
+        if matches!(event.phase, Phase::Removed)
+            && !live.as_ref().is_some_and(|live| live.discard_without_drops)
+        {
             let _ = dockyard::target_removed(event.world, actor.entity, actor.uuid);
         }
-        let live = LIVE.lock().unwrap().remove(&id);
         if let Some(mut live) = live {
             if should_drop_cargo(event.phase, live.discard_without_drops, || {
                 api.mobs
@@ -741,6 +748,10 @@ fn actor_event(event: Event<'_>) -> bool {
     else {
         return false;
     };
+    if matches!(event.phase, Phase::Tick) && ship.removal.is_some() {
+        damage::remove_hull(api, event.world, actor.entity, &ship);
+        return true;
+    }
     let Some(pr) = profile(ship.kind) else {
         return false;
     };

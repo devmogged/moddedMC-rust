@@ -297,8 +297,15 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 1. Verify contextual terrain collision on slabs and in an existing overlap.
    Verify alternate dismount poses and locked or towed water drift.
 2. Exercise construction and multi-step fitting refunds across restart.
-   A crash between native hull
-   destruction and its durable yard marker still needs an atomic removal seam.
+   Wreck expiry, breaking up a wreck and creative hull discard now persist
+   removal intent. The host journals hull removal together with the matching
+   dockyard claim and exact held cargo and cannon outputs in a save-global
+   archive. Each output batch is published together with its retirement from
+   the archive. A rejected decision leaves the hull and its cargo available
+   for retry. Existing dockyard removal records still load. A focused fixture
+   covers an exact component-bearing hold larger than one native drop batch,
+   claim preservation, stale payload rejection and creative discard. Live
+   crash verification is still required.
 3. Exercise Recruits captain route orders and broadside fire with both mods.
    Recruits needs its pending native mob transaction and replacement support
    before this runs on the same server.

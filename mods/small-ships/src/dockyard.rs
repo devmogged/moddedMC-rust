@@ -296,7 +296,8 @@ fn service_image(mut fields: Compound, pending: Option<&ServiceJob>) -> Option<V
 // start new work, but a ship that sinks during paid work is still its target.
 fn service_target(bytes: &[u8], existing_job: bool) -> Option<crate::Ship> {
     let ship: crate::Ship = serde_json::from_slice(bytes).ok()?;
-    (ship.valid() && (existing_job || !ship.wreck.sunken())).then_some(ship)
+    (ship.valid() && (existing_job || (ship.removal.is_none() && !ship.wreck.sunken())))
+        .then_some(ship)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -323,11 +324,196 @@ fn mark_removed(fields: Compound, removed: &RemovedTarget) -> Option<Vec<u8>> {
     service_image(fields, Some(&pending))
 }
 
-fn removal_records(bytes: Option<&[u8]>) -> Option<HashSet<RemovedTarget>> {
-    match bytes {
-        Some(bytes) => serde_json::from_slice(bytes).ok(),
-        None => Some(HashSet::new()),
+#[derive(Default, Serialize, Deserialize)]
+struct RemovalArchive {
+    targets: HashSet<RemovedTarget>,
+    drops: Vec<WreckDrops>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WreckDrops {
+    dimension: String,
+    position: [f64; 3],
+    stacks: Vec<fastnbt::ByteArray>,
+}
+
+impl RemovalArchive {
+    fn read(bytes: Option<&[u8]>) -> Option<Self> {
+        match bytes {
+            Some(bytes) if bytes.starts_with(b"[") => Some(Self {
+                targets: serde_json::from_slice(bytes).ok()?,
+                ..Self::default()
+            }),
+            Some(bytes) => fastnbt::from_bytes(bytes).ok(),
+            None => Some(Self::default()),
+        }
     }
+
+    fn encode(&self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(self).ok()
+    }
+
+    fn add_drops(&mut self, dimension: &str, position: [f64; 3], stacks: Vec<Vec<u8>>) {
+        if !stacks.is_empty() {
+            self.drops.push(WreckDrops {
+                dimension: dimension.into(),
+                position,
+                stacks: stacks
+                    .into_iter()
+                    .map(|stack| {
+                        fastnbt::ByteArray::new(stack.into_iter().map(u8::cast_signed).collect())
+                    })
+                    .collect(),
+            });
+        }
+    }
+
+    fn take_drops(&mut self, index: usize) -> Vec<Vec<u8>> {
+        let row = &mut self.drops[index];
+        let limit = row
+            .stacks
+            .len()
+            .min(moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS);
+        let result = row
+            .stacks
+            .drain(..limit)
+            .map(|stack| {
+                stack
+                    .into_inner()
+                    .into_iter()
+                    .map(i8::cast_unsigned)
+                    .collect()
+            })
+            .collect();
+        if row.stacks.is_empty() {
+            self.drops.remove(index);
+        }
+        result
+    }
+}
+
+pub(crate) fn discard_hull(
+    world: World<'_>,
+    actor: Entity<'_>,
+    expected_payload: &[u8],
+    drops: bool,
+) -> Option<bool> {
+    let api = API.get()?;
+    let key = *REMOVALS_KEY.get()?;
+    let target = api.mobs.uuid(actor)?;
+    let dimension = world.dimension_id()?;
+    let position = actor.view()?.position;
+    let _archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
+    let before = api.saved_data.read(&world, key);
+    Some(
+        api.hull_discard
+            .discard(world, actor, key, before.as_deref(), |record| {
+                let archive = RemovalArchive::read(before.as_deref())?;
+                let archive = plan_hull_discard(
+                    archive,
+                    record,
+                    expected_payload,
+                    target,
+                    (dimension, position),
+                    drops,
+                )?;
+                // The archive owns every stack as soon as the source actor is removed.
+                // It can outlive unloaded chunks and holds larger than one drop batch.
+                Some((archive.encode()?, Vec::new()))
+            }),
+    )
+}
+
+fn plan_hull_discard(
+    mut archive: RemovalArchive,
+    record: &[u8],
+    expected_payload: &[u8],
+    target: [u8; 16],
+    (dimension, position): (&str, [f64; 3]),
+    drops: bool,
+) -> Option<RemovalArchive> {
+    use fastnbt::Value;
+    let root: Compound = fastnbt::from_bytes(record).ok()?;
+    let Value::Compound(data) = root.get("data")? else {
+        return None;
+    };
+    let Value::Compound(native) = data.get("moddedmc")? else {
+        return None;
+    };
+    let Value::ByteArray(payload) = native.get("native_actor_data")? else {
+        return None;
+    };
+    if !payload
+        .iter()
+        .map(|&byte| byte.cast_unsigned())
+        .eq(expected_payload.iter().copied())
+    {
+        return None;
+    }
+    if let Some(saved) = data.get(CLAIM_KEY) {
+        let claim: Reservation = fastnbt::from_bytes(&fastnbt::to_bytes(saved).ok()?).ok()?;
+        if !claim.valid() {
+            return None;
+        }
+        archive.targets.insert(RemovedTarget {
+            target,
+            claim: claim.job,
+            dimension: claim.dimension,
+            yard: claim.yard,
+        });
+    }
+    if drops {
+        let ship = service_target(expected_payload, true)?;
+        archive.add_drops(dimension, position, cargo::wreck_stacks(data, ship.kind)?);
+        let mut guns: crate::ammo::CannonData = match data.get(crate::CANNON_DATA) {
+            Some(saved) => fastnbt::from_bytes(&fastnbt::to_bytes(saved).ok()?).ok()?,
+            None => Default::default(),
+        };
+        if !guns.normalize(profile(ship.kind)?.cannons) {
+            return None;
+        }
+        let cannon = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("smallships:cannon".into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+        .ok()?;
+        let [x, y, z] = position;
+        archive.add_drops(
+            dimension,
+            [x, y + 4., z],
+            vec![cannon; usize::from(guns.installed)],
+        );
+    }
+    Some(archive)
+}
+
+fn publish_wreck_drops(world: World<'_>, dimension: &str) -> Option<()> {
+    let api = API.get()?;
+    let key = *REMOVALS_KEY.get()?;
+    let _archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
+    let before = api.saved_data.read(&world, key)?;
+    let mut archive = RemovalArchive::read(Some(&before))?;
+    let index = archive.drops.iter().position(|entry| {
+        entry.dimension == dimension
+            && world
+                .block_solid(crate::block_pos(entry.position))
+                .is_some()
+    })?;
+    let origin = archive.drops[index].position;
+    let batch = archive.take_drops(index);
+    api.hull_drops
+        .spawn(
+            world,
+            origin,
+            &batch.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+            ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &archive.encode()?,
+            },
+            None,
+        )
+        .then_some(())
 }
 
 // DockyardBlockEntity.java:570-574,743-747,807-851: a lost ship
@@ -369,9 +555,9 @@ fn persist_removals(world: World<'_>, uncommitted: &mut HashSet<RemovedTarget>) 
     let data = API.get()?.saved_data;
     let key = *REMOVALS_KEY.get()?;
     let before = data.read(&world, key);
-    let mut records = removal_records(before.as_deref())?;
-    records.extend(uncommitted.iter().cloned());
-    let replacement = serde_json::to_vec(&records).ok()?;
+    let mut archive = RemovalArchive::read(before.as_deref())?;
+    archive.targets.extend(uncommitted.iter().cloned());
+    let replacement = archive.encode()?;
     if data.commit(&world, key, &replacement) != Some(true) {
         return None;
     }
@@ -1021,13 +1207,13 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         let archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
         let key = *REMOVALS_KEY.get()?;
         let before = api.saved_data.read(&world, key);
-        let mut records = removal_records(before.as_deref());
+        let mut archive = RemovalArchive::read(before.as_deref());
         let (replacement, elapsed, forget_removal) = tick_removed_service(
             fields,
             pending,
             world.dimension_id()?,
             yard,
-            records.as_mut(),
+            archive.as_mut().map(|archive| &mut archive.targets),
         )?;
         let committed = if forget_removal {
             // Retire the last evidence only with the exact yard settlement.
@@ -1038,7 +1224,7 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
                 ArchiveEdit {
                     key,
                     expected: before.as_deref(),
-                    replacement: &serde_json::to_vec(&records?).ok()?,
+                    replacement: &archive?.encode()?,
                 },
             )
         } else {
@@ -1067,6 +1253,9 @@ fn tick_service(world: World<'_>, yard: Pos) -> Option<()> {
         let claim_bytes = fastnbt::to_bytes(&claim).ok()?;
         let before = api.actors.data(actor)?;
         let mut ship = service_target(&before, true)?;
+        if ship.removal.is_some() {
+            return None;
+        }
         let finishing = pending.remaining <= 1;
         pending.remaining = pending.remaining.saturating_sub(1);
         pending.elapsed = pending.elapsed.wrapping_add(1);
@@ -1402,13 +1591,16 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
     Some(())
 }
 
-pub(crate) fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
+pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
     {
         let mut uncommitted = UNCOMMITTED_REMOVALS.lock().unwrap();
         let _ = persist_removals(world, &mut uncommitted);
+    }
+    if time.is_multiple_of(5) {
+        let _ = publish_wreck_drops(world, dimension);
     }
     let yards = {
         let mut all = YARDS.lock().unwrap();
@@ -3495,7 +3687,7 @@ mod tests {
         let mut committed = unrelated.clone();
         committed.insert(removed.clone());
         let archive_saved = serde_json::to_vec(&committed).unwrap();
-        let mut records = removal_records(Some(&archive_saved)).unwrap();
+        let mut records = RemovalArchive::read(Some(&archive_saved)).unwrap().targets;
         let (_, elapsed, forget) = advance(&yard_saved, &mut records).unwrap();
         assert_eq!(elapsed, 19);
         assert!(!forget);
@@ -3512,7 +3704,7 @@ mod tests {
 
         // The host must commit both replacements together. A rejected settlement
         // leaves the old archive readable and replanable even after restart.
-        let mut retry_records = removal_records(Some(&archive_saved)).unwrap();
+        let mut retry_records = RemovalArchive::read(Some(&archive_saved)).unwrap().targets;
         let (_, elapsed, forget) = advance(&next, &mut records).unwrap();
         assert_eq!((elapsed, forget), (20, true));
         let (end, elapsed, forget) = advance(&next, &mut retry_records).unwrap();
@@ -3530,6 +3722,108 @@ mod tests {
         assert!(committed.contains(&removed));
         let fields: Compound = fastnbt::from_bytes(&finished).unwrap();
         assert!(plan_refund(fields.clone(), service_job(&fields).unwrap(), |_| Some(64)).is_some());
+    }
+
+    #[test]
+    fn wreck_removal_preserves_exact_stacks_and_claim_across_drop_batches() {
+        use fastnbt::{ByteArray, Value};
+
+        let target = [7; 16];
+        let dimension = "minecraft:overworld";
+        let position = [1., 2., 3.];
+        let claim = Reservation {
+            dimension: dimension.into(),
+            yard: [4, 5, 6],
+            job: [1, 2, 3, 4],
+            refreshed: 10,
+        };
+        let mut ship = Ship::new(0, 0, 0.).unwrap();
+        ship.removal = Some(crate::damage::Removal::Wreck);
+        let payload = serde_json::to_vec(&ship).unwrap();
+        let stack = Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(7)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([("manifest".into(), Value::Byte(1))])),
+                )])),
+            ),
+        ]);
+        let claim_tag = fastnbt::from_bytes(&fastnbt::to_bytes(&claim).unwrap()).unwrap();
+        let page = Value::Compound(Compound::from([(
+            "slots".into(),
+            Value::List(vec![Value::Compound(stack.clone()); 54]),
+        )]));
+        let save = fastnbt::to_bytes(&Compound::from([(
+            "data".into(),
+            Value::Compound(Compound::from([
+                (CLAIM_KEY.into(), claim_tag),
+                ("smallships:cargo/0".into(), page.clone()),
+                ("smallships:cargo/1".into(), page),
+                (
+                    "moddedmc".into(),
+                    Value::Compound(Compound::from([(
+                        "native_actor_data".into(),
+                        Value::ByteArray(ByteArray::new(
+                            payload.iter().copied().map(u8::cast_signed).collect(),
+                        )),
+                    )])),
+                ),
+            ])),
+        )]))
+        .unwrap();
+        assert!(
+            plan_hull_discard(
+                RemovalArchive::default(),
+                &save,
+                b"stale",
+                target,
+                (dimension, position),
+                true
+            )
+            .is_none()
+        );
+        let archive = plan_hull_discard(
+            RemovalArchive::default(),
+            &save,
+            &payload,
+            target,
+            (dimension, position),
+            true,
+        )
+        .unwrap();
+        let persisted = archive.encode().unwrap();
+        let mut recovered = RemovalArchive::read(Some(&persisted)).unwrap();
+        assert!(recovered.targets.contains(&RemovedTarget {
+            target,
+            claim: claim.job,
+            dimension: claim.dimension,
+            yard: claim.yard
+        }));
+        let first = recovered.take_drops(0);
+        assert_eq!(first.len(), moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS);
+        assert!(!recovered.drops.is_empty());
+        let mut recovered = RemovalArchive::read(recovered.encode().as_deref()).unwrap();
+        let rest = recovered.take_drops(0);
+        assert_eq!(first.len() + rest.len(), 108);
+        assert!(recovered.drops.is_empty());
+        assert_eq!(recovered.targets.len(), 1);
+        for bytes in first.into_iter().chain(rest) {
+            assert_eq!(fastnbt::from_bytes::<Compound>(&bytes).unwrap(), stack);
+        }
+        let discard = plan_hull_discard(
+            RemovalArchive::default(),
+            &save,
+            &payload,
+            target,
+            (dimension, position),
+            false,
+        )
+        .unwrap();
+        assert!(discard.drops.is_empty());
+        assert_eq!(discard.targets.len(), 1);
     }
 
     #[test]
