@@ -207,7 +207,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
-| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
+| `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled`, `step_recoverable_arrow` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
@@ -1151,10 +1151,19 @@ burn flag keeps fire above the block burning in every dimension. Existing
 dimension-specific infiniburn tags continue to apply. Require it via
 `block_fire::require()`.
 
-The pre-world interface `moddedmc:projectile_world` v1 is a new named table
-(32 bytes on 64-bit hosts: size, register_dispense, prime_tnt,
-spawn_ownerless_controlled). Require it with `projectile_world::require()`.
+Require `moddedmc:projectile_world` v1 with `projectile_world::require()`.
+The original 32-byte prefix provides dispenser actions, TNT priming and
+ownerless controlled spawn on 64-bit hosts.
 
+- `step_recoverable_arrow` sweeps a leased vanilla arrow against loaded
+  collision shapes and filtered living entities. The mod supplies the
+  ammunition it has debited, as an exact one-item saved stack or empty bytes
+  for a plain arrow. A real block contact can embed the arrow and return it to
+  native simulation with survival pickup enabled. Border and entity contacts
+  leave it controlled. The mod stops driving or discarding the arrow after an
+  embedded result. Call `ProjectileWorld::require_arrow_recovery()` when a
+  mod requires this appended field. The spectral arrow carrier accepts only
+  spectral ammunition. The ordinary carrier accepts plain and tipped arrows.
 - `register_dispense(reg, item, callback)` binds one action to a content item
   already staged by the calling mod. Duplicate or unknown items are rejected.
   The synchronous callback receives the borrowed world, dispenser block

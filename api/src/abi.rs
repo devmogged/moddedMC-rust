@@ -5254,6 +5254,18 @@ pub struct ProjectileWorldV1 {
     pub register_dispense: unsafe extern "C" fn(Reg, Str, DispenseItemFn) -> i32,
     pub prime_tnt: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
     pub spawn_ownerless_controlled: unsafe extern "C" fn(WorldRef, Str, Vec3, Vec3) -> i32,
+    /// Sweep a leased vanilla arrow. On real terrain contact, release it with
+    /// one pickup stack (empty bytes select a plain arrow). Returns -1 on
+    /// error, 0 for a miss, 1 for a non-embedded block hit, 2 for an entity
+    /// hit and 3 after handing off the embedded arrow to native simulation.
+    pub step_recoverable_arrow: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        Str,
+        *const c_void,
+        ProjectileFilter,
+        *mut ControlledProjectileContact,
+    ) -> i32,
 }
 
 const _: () = {
@@ -5263,7 +5275,10 @@ const _: () = {
         std::mem::offset_of!(ProjectileWorldV1, spawn_ownerless_controlled)
             == 3 * size_of::<usize>()
     );
-    assert!(size_of::<ProjectileWorldV1>() == 4 * size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV1, step_recoverable_arrow) == 4 * size_of::<usize>()
+    );
+    assert!(size_of::<ProjectileWorldV1>() == 5 * size_of::<usize>());
 };
 
 #[repr(C)]
