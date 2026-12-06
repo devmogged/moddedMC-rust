@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:security_managers",
+    "#c:dyes/cyan"
+  ],
+  "result": {
+    "id": "refinedstorage:cyan_security_manager",
+    "count": 1
+  }
+}

@@ -1,0 +1,30 @@
+# The creative tank's released casing and both connected window variants.
+seed 20261206
+area -8 145 -8 8 156 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock -2 149 0 create:fluid_tank
+cmd setblock 0 149 0 create:creative_fluid_tank
+cmd setblock 2 149 0 create:creative_fluid_tank
+cmd setblock 2 150 0 create:creative_fluid_tank
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":10}
+client-step 30 wait_ticks {"ticks":30}
+client assert_model {"pos":[0,149,0],"expected":"create:block/creative_single_window"}
+client assert_model {"pos":[2,149,0],"expected":"create:block/creative_bottom_window"}
+client assert_model {"pos":[2,150,0],"expected":"create:block/creative_top_window"}
+cmd item replace entity TestClient hotbar.0 with create:creative_fluid_tank
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Creative Fluid Tank"}
+client close_screen
+client screenshot {"name":"create-creative-fluid-tank","hide_hud":true}
+client assert_no_render_errors
+stop

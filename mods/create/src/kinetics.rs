@@ -122,6 +122,7 @@ pub enum Kind {
     Gearshift(u8, bool),
     SequencedGearshift(crate::sequenced_gearshift::Gearshift),
     EncasedShaft(u8),
+    Flywheel(u8),
     Turntable,
     Arm(bool),
     Press(u8),
@@ -276,6 +277,7 @@ impl Kind {
             | Self::Clutch(axis, _)
             | Self::Gearshift(axis, _)
             | Self::EncasedShaft(axis)
+            | Self::Flywheel(axis)
             | Self::Wheel(axis)
             | Self::LargeWaterWheel(axis)
             | Self::Pulley(axis)
@@ -818,6 +820,7 @@ pub struct Kinetics {
     pub(crate) redstone_links: HashMap<Pos, crate::redstone_link::Link>,
     pub(crate) analog_lever_visuals: HashMap<Pos, crate::analog_lever::Visual>,
     pub(crate) brass_diodes: HashMap<Pos, crate::brass_diodes::Data>,
+    pub(crate) redstone_memory: HashMap<Pos, u64>,
     pub(crate) desk_bells: crate::desk_bell::Active,
     pub(crate) large_bells: crate::large_bells::Active,
     pub(crate) vaults: crate::item_vault::Connectivity,

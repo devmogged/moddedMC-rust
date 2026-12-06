@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:network_transmitters",
+    "#c:dyes/yellow"
+  ],
+  "result": {
+    "id": "refinedstorage:yellow_network_transmitter",
+    "count": 1
+  }
+}

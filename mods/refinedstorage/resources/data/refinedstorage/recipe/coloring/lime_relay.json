@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:relays",
-    "minecraft:lime_dye"
+    "#c:dyes/lime"
   ],
   "result": {
     "id": "refinedstorage:lime_relay",

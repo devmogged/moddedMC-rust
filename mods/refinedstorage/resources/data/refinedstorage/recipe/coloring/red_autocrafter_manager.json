@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:red_dye"
+    "#c:dyes/red"
   ],
   "result": {
     "id": "refinedstorage:red_autocrafter_manager",

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:autocrafters",
+    "#c:dyes/purple"
+  ],
+  "result": {
+    "id": "refinedstorage:purple_autocrafter",
+    "count": 1
+  }
+}

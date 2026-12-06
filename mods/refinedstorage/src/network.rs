@@ -18,6 +18,7 @@ pub enum Role {
     CraftingGrid,
     PatternGrid,
     Autocrafter,
+    AutocrafterManager,
     External,
     Importer,
     Exporter,
@@ -36,11 +37,17 @@ pub enum Role {
 pub struct Node {
     pub role: Role,
     pub face: u8,
+    pub channel: Option<&'static str>,
 }
 
 impl Node {
+    fn connects(self, side: u8, other: Self) -> bool {
+        (self.channel.is_none() || other.channel.is_none() || self.channel == other.channel)
+            && self.permits(side, Some(other.role))
+            && other.permits(side ^ 1, Some(self.role))
+    }
+
     /// Released v3.2.1 connection strategies, evaluated at both ends.
-    /// The uncoloured blocks in this port share one colour domain.
     fn permits(self, side: u8, other: Option<Role>) -> bool {
         match self.role {
             Role::Controller
@@ -48,7 +55,8 @@ impl Node {
             | Role::Storage
             | Role::NetworkReceiver
             | Role::NetworkTransmitter
-            | Role::DiskInterface => true,
+            | Role::DiskInterface
+            | Role::AutocrafterManager => true,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
             Role::SecurityManager => side != 1,
@@ -240,8 +248,7 @@ pub fn discover_with_bridges(
                 }
             };
             if let Some(other) = other
-                && node.permits(face, Some(other.role))
-                && other.permits(face ^ 1, Some(node.role))
+                && node.connects(face, other)
             {
                 nodes.insert(adjacent, other);
                 if nodes.len() > LIMIT {
@@ -317,9 +324,11 @@ pub fn reachable_with_active_bridges(
             let Some(other) = neighbor(site, face) else {
                 continue;
             };
-            if net.nodes.get(&other).is_some_and(|next| {
-                node.permits(face, Some(next.role)) && next.permits(face ^ 1, Some(node.role))
-            }) && seen.insert(other)
+            if net
+                .nodes
+                .get(&other)
+                .is_some_and(|next| node.connects(face, *next))
+                && seen.insert(other)
             {
                 queue.push_back(other);
             }
@@ -350,7 +359,11 @@ mod tests {
         Pos { x, y: 80, z }
     }
     fn n(role: Role) -> Node {
-        Node { role, face: 5 }
+        Node {
+            role,
+            face: 5,
+            channel: None,
+        }
     }
     #[test]
     fn only_connected_devices_with_one_controller_join_network() {
@@ -484,7 +497,14 @@ mod tests {
             };
             let blocks = HashMap::from([
                 (p(0, 0), n(Role::Controller)),
-                (p(1, 0), Node { role, face }),
+                (
+                    p(1, 0),
+                    Node {
+                        role,
+                        face,
+                        channel: None,
+                    },
+                ),
                 (p(2, 0), n(Role::Controller)),
             ]);
             let found = discover(|pos| Ok(blocks.get(&pos).copied()), p(0, 0)).unwrap();
@@ -505,6 +525,7 @@ mod tests {
                 Node {
                     role: Role::Autocrafter,
                     face: 4,
+                    channel: None,
                 },
             ),
             (p(3, 0), n(Role::Cable)),
@@ -522,6 +543,7 @@ mod tests {
                 Node {
                     role: Role::Autocrafter,
                     face: 3,
+                    channel: None,
                 },
             ),
             (p(1, 1), n(Role::Autocrafter)),
@@ -556,6 +578,7 @@ mod tests {
             Node {
                 role: Role::Autocrafter,
                 face: 4,
+                channel: None,
             },
         );
         assert_eq!(

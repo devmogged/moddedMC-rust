@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:destructors",
+    "#c:dyes/lime"
+  ],
+  "result": {
+    "id": "refinedstorage:lime_destructor",
+    "count": 1
+  }
+}

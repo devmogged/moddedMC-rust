@@ -1,0 +1,407 @@
+//! Manage the real pattern slots of an Autocrafter on the Manager's network.
+
+use fastnbt::Value;
+use moddedmc_api::{
+    Player, Pos,
+    content::{EntitySnapshot, World},
+    inventory_menu::{Access, Action, Control, ManagedChange},
+    multi_entity_cas::Participant,
+};
+
+use crate::{
+    MENU_SLOTS, OPERATIONS, Opened, Runtime, SESSIONS, Session, Stack, autocrafter_name,
+    autocrafting::{self, Autocrafter, Installed, MAX_PATTERNS},
+    blocks, decorated, graph, indicator, loaded_node,
+    network::{self, Role},
+    pattern_layout, release_catalog, security_manager,
+    settings::{self, Compound},
+    show,
+    storage_policy::Redstone,
+};
+
+const REDSTONE: u64 = 9400;
+const VIEW: u64 = 9401;
+const PREVIOUS: u64 = 9402;
+const NEXT: u64 = 9403;
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Settings {
+    pub(crate) redstone: Redstone,
+}
+
+impl settings::Settings for Settings {
+    fn decode(root: &Compound) -> Option<Self> {
+        let redstone = match root.get("rm") {
+            None => Redstone::Ignore,
+            Some(Value::Int(value)) => Redstone::from_id(i8::try_from(*value).ok()?)?,
+            _ => return None,
+        };
+        Some(Self { redstone })
+    }
+
+    fn encode(&self, root: &mut Compound) -> Option<()> {
+        root.insert("rm".into(), Value::Int(self.redstone.id().into()));
+        Some(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(i8)]
+pub(crate) enum View {
+    #[default]
+    Visible,
+    NotFull,
+    All,
+}
+
+impl View {
+    pub(crate) fn decode(value: Option<&Value>) -> Option<Self> {
+        match value {
+            None | Some(Value::Byte(0)) => Some(Self::Visible),
+            Some(Value::Byte(1)) => Some(Self::NotFull),
+            Some(Value::Byte(2)) => Some(Self::All),
+            _ => None,
+        }
+    }
+
+    fn next(self) -> Self {
+        match self {
+            Self::Visible => Self::NotFull,
+            Self::NotFull => Self::All,
+            Self::All => Self::Visible,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Visible => "Visible Autocrafters",
+            Self::NotFull => "Autocrafters with Free Slots",
+            Self::All => "All Autocrafters",
+        }
+    }
+
+    fn includes(self, crafter: &Autocrafter) -> bool {
+        match self {
+            Self::Visible => !crafter.hidden_from_manager,
+            Self::NotFull => crafter.patterns.len() < MAX_PATTERNS,
+            Self::All => true,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Page {
+    site: Pos,
+    incarnation: u64,
+    slots: [Option<Installed>; MAX_PATTERNS],
+}
+
+fn pattern_slots(state: &Autocrafter) -> [Option<Installed>; MAX_PATTERNS] {
+    let mut slots = std::array::from_fn(|_| None);
+    for (&index, pattern) in state.pattern_slots.iter().zip(&state.patterns) {
+        slots[usize::from(index)] = Some(pattern.clone());
+    }
+    slots
+}
+
+fn equal_slot(a: Option<&Installed>, b: Option<&Installed>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.same(b),
+        _ => false,
+    }
+}
+
+fn live_network(api: Runtime, world: World<'_>, site: Pos) -> Option<network::Network> {
+    let config = settings::load::<Settings>(world, site)?;
+    config
+        .redstone
+        .active(world.has_neighbor_signal(site))
+        .then(|| graph(api, world, site).ok())?
+}
+
+fn button(
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+    slot: u8,
+    tag: u64,
+    id: &str,
+    title: &str,
+) {
+    slots[usize::from(slot)] =
+        Stack::of(id).and_then(|stack| decorated(&stack, Some(title), &[], false));
+    controls.push(Control { slot, tag });
+}
+
+pub(crate) struct Projection {
+    pub(crate) number: usize,
+    pub(crate) title: String,
+    pub(crate) target: Option<Page>,
+}
+
+pub(crate) fn render(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    page: usize,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) -> Option<Projection> {
+    let config = settings::load::<Settings>(world, site)?;
+    let view = crate::grid_preferences::get(world, player).manager_view;
+    button(
+        slots,
+        controls,
+        52,
+        REDSTONE,
+        config.redstone.icon(),
+        config.redstone.name(),
+    );
+    button(
+        slots,
+        controls,
+        51,
+        VIEW,
+        "minecraft:comparator",
+        view.name(),
+    );
+    let inactive = |title: &str| Projection {
+        number: 0,
+        title: format!("Autocrafter Manager - {title}"),
+        target: None,
+    };
+    let Some(net) = live_network(api, world, site) else {
+        slots[22] = indicator("minecraft:barrier");
+        return Some(inactive("Offline"));
+    };
+    let mut crafters = Vec::new();
+    for (&position, node) in &net.nodes {
+        if node.role != Role::Autocrafter {
+            continue;
+        }
+        let Some(before) = world.entity_snapshot(position) else {
+            continue;
+        };
+        let Some(state) = autocrafting::from_nbt(&before.nbt) else {
+            continue;
+        };
+        if view.includes(&state) {
+            let (root, chain) = network::chain_status(|at| loaded_node(api, world, at), position);
+            let name = autocrafter_name(api, world, root, chain);
+            crafters.push((name, position, before.incarnation));
+        }
+    }
+    crafters.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| (a.1.y, a.1.z, a.1.x).cmp(&(b.1.y, b.1.z, b.1.x)))
+    });
+    if crafters.is_empty() {
+        return Some(inactive("No matching Autocrafters"));
+    }
+    let page = page.min(crafters.len() - 1);
+    let (name, position, incarnation) = &crafters[page];
+    let state = autocrafting::load(world, *position)?;
+    let pattern_slots = pattern_slots(&state);
+    for (slot, pattern) in slots.iter_mut().zip(&pattern_slots) {
+        *slot = pattern.as_ref().and_then(Installed::item_stack);
+    }
+    if page > 0 {
+        button(
+            slots,
+            controls,
+            45,
+            PREVIOUS,
+            "minecraft:arrow",
+            "Previous Autocrafter",
+        );
+    }
+    if page + 1 < crafters.len() {
+        button(
+            slots,
+            controls,
+            53,
+            NEXT,
+            "minecraft:arrow",
+            "Next Autocrafter",
+        );
+    }
+    Some(Projection {
+        number: page,
+        title: format!(
+            "Autocrafter Manager - {name} ({}/{})",
+            page + 1,
+            crafters.len()
+        ),
+        target: Some(Page {
+            site: *position,
+            incarnation: *incarnation,
+            slots: pattern_slots,
+        }),
+    })
+}
+
+pub(crate) fn select(session: &Session, ctx: &Action<'_>) {
+    let page = match ctx.tag {
+        PREVIOUS => session.page.saturating_sub(1),
+        NEXT => session.page.saturating_add(1),
+        VIEW => {
+            crate::grid_preferences::update(ctx.world, &ctx.player, |prefs| {
+                prefs.manager_view = prefs.manager_view.next();
+            });
+            0
+        }
+        REDSTONE => {
+            settings::update::<Settings>(ctx.world, session.site, |settings| {
+                settings.redstone = settings.redstone.next();
+                true
+            });
+            session.page
+        }
+        _ => return,
+    };
+    show(&ctx.player, ctx.world, session.site, page, Opened::AtBlock);
+}
+
+pub(crate) fn access(target: bool) -> Vec<Access> {
+    (0..MENU_SLOTS)
+        .map(|slot| Access {
+            take: target && slot < MAX_PATTERNS,
+            insert: target && slot < MAX_PATTERNS,
+        })
+        .collect()
+}
+
+fn read_pattern(bytes: &[u8]) -> Option<Installed> {
+    let stack = Stack::parse(bytes)?;
+    if stack.id != "refinedstorage:pattern" || stack.count != 1 {
+        return None;
+    }
+    let Value::Compound(components) = stack.key.get("components")? else {
+        return None;
+    };
+    let Value::Compound(data) = components.get("minecraft:custom_data")? else {
+        return None;
+    };
+    let Value::ByteArray(data) = data.get("moddedmc:data")? else {
+        return None;
+    };
+    Installed::from_item_data(
+        &data
+            .iter()
+            .copied()
+            .map(i8::cast_unsigned)
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub(crate) fn accepts(slot: u8, bytes: &[u8]) -> bool {
+    usize::from(slot) < MAX_PATTERNS && read_pattern(bytes).is_some()
+}
+
+pub(crate) fn route(bytes: &[u8]) -> u64 {
+    if accepts(0, bytes) {
+        (1 << MAX_PATTERNS) - 1
+    } else {
+        0
+    }
+}
+
+fn manager_snapshot(api: Runtime, world: World<'_>, session: &Session) -> Option<EntitySnapshot> {
+    let saved = world.entity_snapshot(session.site)?;
+    (saved.incarnation == session.incarnation
+        && blocks::same_view_state(api.content, session.state, saved.state))
+    .then_some(saved)
+}
+
+pub(crate) fn changed(
+    mut event: ManagedChange<'_>,
+    id: u64,
+    api: Runtime,
+    session: &Session,
+    page: &Page,
+) -> Option<()> {
+    let world = event.change.world;
+    let _guard = OPERATIONS.try_lock().ok()?;
+    let manager = manager_snapshot(api, world, session)?;
+    let net = live_network(api, world, session.site)?;
+    if net.nodes.get(&page.site)?.role != Role::Autocrafter {
+        return None;
+    }
+    let uuid = format!("{:032x}", u128::from_be_bytes(event.change.player_uuid));
+    if !security_manager::allowed_uuid(
+        api,
+        world,
+        session.site,
+        Some(&uuid),
+        security_manager::Permission::Open,
+    ) || !security_manager::allowed_uuid(
+        api,
+        world,
+        session.site,
+        Some(&uuid),
+        security_manager::Permission::Autocrafting,
+    ) {
+        return None;
+    }
+    let mut proposed = std::array::from_fn(|_| None);
+    for (index, new) in event.change.slots().take(MAX_PATTERNS).enumerate() {
+        if let Some(bytes) = new {
+            let pattern = read_pattern(bytes)?;
+            if !equal_slot(Some(&pattern), page.slots[index].as_ref()) {
+                pattern_layout(api, world, &pattern)?;
+            }
+            proposed[index] = Some(pattern);
+        }
+    }
+    let (before, replacement, ()) = autocrafting::prepare_update(world, page.site, |state| {
+        let current = pattern_slots(state);
+        if !current
+            .iter()
+            .zip(&page.slots)
+            .all(|(a, b)| equal_slot(a.as_ref(), b.as_ref()))
+        {
+            return None;
+        }
+        state.replace_patterns(proposed.clone())
+    })?;
+    if before.incarnation != page.incarnation
+        || !blocks::kind(api.content, before.state)
+            .is_some_and(|(definition, _)| definition.role == Role::Autocrafter)
+    {
+        return None;
+    }
+    if event.commit_external(|| {
+        api.multi_entity_cas.compare(
+            world,
+            &[
+                Participant {
+                    position: session.site,
+                    expected: &manager,
+                    replacement: &manager.nbt,
+                },
+                Participant {
+                    position: page.site,
+                    expected: &before,
+                    replacement: &replacement,
+                },
+            ],
+        )
+    }) && let Ok(mut sessions) = SESSIONS.lock()
+        && let Some(current) = sessions
+            .get_mut(&id)
+            .and_then(|session| session.manager.as_mut())
+    {
+        current.slots = proposed;
+    }
+    Some(())
+}
+
+pub(crate) fn refresh_active(api: Runtime, world: World<'_>, site: Pos, state: u32) {
+    let active = live_network(api, world, site).is_some();
+    if let Some(next) = release_catalog::manager_active(api.content, state, active)
+        && state != next
+    {
+        world.compare_state(site, state, next);
+    }
+}

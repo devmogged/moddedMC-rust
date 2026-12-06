@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:relays",
-    "minecraft:red_dye"
+    "#c:dyes/red"
   ],
   "result": {
     "id": "refinedstorage:red_relay",
