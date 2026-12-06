@@ -4806,6 +4806,14 @@ pub struct MixedItemTransferV1 {
     ) -> bool,
 }
 
+pub const ENERGY_WORLD: &str = "moddedmc:energy_world";
+
+#[repr(C)]
+pub struct EnergyWorldV1 {
+    pub size: usize,
+    pub plan: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str, i64, bool, Sink) -> bool,
+}
+
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
 #[repr(C)]
