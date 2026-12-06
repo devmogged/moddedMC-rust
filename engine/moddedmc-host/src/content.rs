@@ -6909,6 +6909,7 @@ unsafe extern "C" fn queue_populated(
             for pos in positions {
                 converted += usize::from(populated_at(&world, owner_index, pos, callback));
             }
+            drop(neighbor_tickets);
             tokio::task::yield_now().await;
         }
         tracing::info!(owner = %owner_name, dimension = %world.dimension.minecraft_name, converted, "finished populated container conversion");
