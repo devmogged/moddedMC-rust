@@ -1,0 +1,69 @@
+# Craft and place Abyssal Chasm bone decorations in survival.
+mods target/mods/alexscaves.mmc
+start
+await 10 registered content block alexscaves:hollow_bone
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1024 105 1026 minecraft:stone
+cmd setblock 1026 105 1026 minecraft:stone
+cmd setblock 1025 105 1026 minecraft:water
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+cmd tp mason 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival mason
+cmd item replace entity mason hotbar.0 with minecraft:bone_block 3
+cmd item replace entity mason hotbar.2 with alexscaves:hollow_bone
+cmd item replace entity mason hotbar.3 with alexscaves:bone_ribs 2
+cmd item replace entity mason hotbar.4 with alexscaves:baleen_bone
+cmd item replace entity mason hotbar.5 with minecraft:iron_pickaxe
+
+bot use 1024 105 1023 south
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 4 right
+bot inventory-click 7 right
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 10 Found 9 matching item && clear mason alexscaves:thin_bone 0
+bot hotbar 1
+bot use 1024 105 1026 east main 1 0.8 0.5
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:thin_bone[axis=x,offset=2,waterlogged=true]
+bot use 1024 105 1026 west main 0 0.2 0.5
+await-cmd 10 Test passed && execute if block 1023 105 1026 alexscaves:thin_bone[axis=x,offset=0,waterlogged=false]
+bot hotbar 2
+bot use 1024 105 1026 up
+await-cmd 10 Test passed && execute if block 1024 106 1026 alexscaves:hollow_bone[axis=y,waterlogged=false]
+bot hotbar 3
+bot use 1026 105 1026 north main 0.5 0.8 0
+await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:bone_ribs[facing=north,under=false]
+bot use 1026 105 1025 up
+await-cmd 10 Test passed && execute if block 1026 106 1025 alexscaves:bone_ribs[facing=north,under=true]
+bot hotbar 4
+bot use 1026 105 1026 west main 0 0.2 0.5
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:thin_bone[axis=x,offset=2,waterlogged=true]
+bot use 1026 105 1026 east main 1 0.2 0.5
+await-cmd 10 Test passed && execute if block 1027 105 1026 alexscaves:baleen_bone[x=true,waterlogged=false]
+
+bot hotbar 5
+wait 0.5
+bot dig start 1023 105 1026 north
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1023 105 1026 minecraft:air
+cmd tp mason 1023.5 105 1026.5
+await 15 \[bot\] teleported to .*1023\.5.*1026\.5
+await-cmd 12 Found 8 matching item && clear mason alexscaves:thin_bone 0
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1025 105 1026 alexscaves:thin_bone[axis=x,offset=2,waterlogged=true] if block 1024 106 1026 alexscaves:hollow_bone[axis=y,waterlogged=false] if block 1026 106 1025 alexscaves:bone_ribs[facing=north,under=true] if block 1027 105 1026 alexscaves:baleen_bone[x=true,waterlogged=false]
+reject (?i)panicked|\[bot\] error:
+stop

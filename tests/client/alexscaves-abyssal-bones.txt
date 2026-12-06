@@ -1,0 +1,26 @@
+# Display the directional Abyssal Chasm bone shapes.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -3 150 1 alexscaves:hollow_bone[axis=x]
+cmd setblock -1 150 1 alexscaves:thin_bone[axis=x,offset=2]
+cmd setblock 1 150 1 alexscaves:bone_ribs[facing=north,under=true]
+cmd setblock 3 150 1 alexscaves:baleen_bone[x=true]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":12}
+client wait_chunks
+client assert_model {"pos":[-3,150,1],"expected":"alexscaves:block/hollow_bone_horizontal"}
+client assert_model {"pos":[-1,150,1],"expected":"alexscaves:block/thin_bone_upper"}
+client assert_model {"pos":[1,150,1],"expected":"alexscaves:block/bone_ribs_flipped"}
+client assert_model {"pos":[3,150,1],"expected":"alexscaves:block/baleen_bone"}
+client screenshot {"name":"abyssal-bone-shapes","hide_hud":true}
+client assert_no_render_errors
+stop

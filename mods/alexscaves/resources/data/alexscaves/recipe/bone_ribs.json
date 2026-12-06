@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GG", " G"],
+  "key": {"G": "alexscaves:thin_bone"},
+  "result": {"id": "alexscaves:bone_ribs", "count": 1}
+}
