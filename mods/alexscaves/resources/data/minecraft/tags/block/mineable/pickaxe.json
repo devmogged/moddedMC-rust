@@ -85,6 +85,11 @@
     "alexscaves:block_of_polished_chocolate",
     "alexscaves:block_of_chiseled_chocolate",
     "alexscaves:limestone_chiseled",
-    "alexscaves:amber"
+    "alexscaves:amber",
+    "#alexscaves:cave_paintings",
+    "alexscaves:hollow_bone",
+    "alexscaves:thin_bone",
+    "alexscaves:bone_ribs",
+    "alexscaves:baleen_bone"
   ]
 }
