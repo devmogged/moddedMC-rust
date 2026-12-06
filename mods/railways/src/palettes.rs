@@ -281,7 +281,12 @@ pub fn register(
 pub(super) fn place(args: Placement<'_>) -> Option<u32> {
     let content = content::require().ok()?;
     let current = content.describe_state(args.state)?;
-    let (block, state) = current.split_once('[')?;
+    let Some((block, state)) = current.split_once('[') else {
+        return super::hardware::place(&args, content, &current);
+    };
+    if let Some(state) = super::hardware::place(&args, content, block) {
+        return Some(state);
+    }
     if super::track_hardware::owns(block) {
         return super::track_hardware::placed(args, content, block);
     }

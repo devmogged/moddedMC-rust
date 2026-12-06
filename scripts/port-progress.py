@@ -154,6 +154,16 @@ def port_has(crate):
     recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
     tokens = set(re.findall(r"[a-z0-9_]+", src))
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
+
+    generated_blocks = set()
+    if crate == "railways":
+        # palettes::register crosses these tuples and leaves the default color unprefixed.
+        palette = (root / "src/palettes.rs").read_text(encoding="utf-8")
+        colors = palette.split("const COLORS:", 1)[1].split("];", 1)[0]
+        styles = palette.split("const STYLES:", 1)[1].split("];", 1)[0]
+        for color, label in re.findall(r'\(\s*"([a-z0-9_]+)",\s*"([^"]*)"', colors):
+            for style in re.findall(r'\(\s*"([a-z0-9_]+)"', styles):
+                generated_blocks.add(f"{color}_{style}" if label else style)
     # "smallships:{wood}_{kind}": fixed parts must match and every placeholder must be a word the port
     # uses. A format with no letters of its own ("{}_{}") only combines catalog entries.
     pats = set()
@@ -176,7 +186,8 @@ def port_has(crate):
     def has(kind, name):
         if kind == "recipe":
             return name in recipes
-        return name in tokens or any(fits(name, p, tokens if own else ids) for p, own in pats)
+        return ((kind == "block" and name in generated_blocks) or name in tokens
+                or any(fits(name, p, tokens if own else ids) for p, own in pats))
 
     return has
 
