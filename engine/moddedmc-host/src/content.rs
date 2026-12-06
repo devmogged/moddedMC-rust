@@ -5015,7 +5015,7 @@ pub fn register(
     owner: usize,
     definitions: Vec<Registration>,
     items: Vec<ItemRegistration>,
-    hooks: Hooks,
+    hooks: &Hooks,
 ) {
     let mut pending = lock(&PENDING);
     if let Some(policy) = hooks.piston_block_entity_policy {

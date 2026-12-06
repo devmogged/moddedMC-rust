@@ -938,7 +938,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         effects::register_first_strike(callback);
     }
     projectile_world::commit_resume(module.id, content_hooks.projectile_resume);
-    content::register(mod_idx, definitions, content_items, content_hooks);
+    content::register(mod_idx, definitions, content_items, &content_hooks);
     mobs::register(module.id, mobs);
     mobs::register_villager_work(villager_work);
     world_lifecycle::commit(world_lifecycle);
