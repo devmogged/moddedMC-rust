@@ -35,7 +35,7 @@ Calls are the functions in the newest version's table.
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
-| `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach` |
+| `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](docs/MOD-ABI.md#moddedmcarchive_drops) | v1, v2 | `discard` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4 | `compare_with_delay` |

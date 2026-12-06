@@ -1430,6 +1430,11 @@ pub const LEASH_NONE: i32 = 0;
 pub const LEASH_EXPIRED: i32 = -1;
 pub const LEASH_INVALID: i32 = -2;
 
+/// Authorize clearing a saved rope record from its NBT and the live holder.
+/// Both the holder UUID and the optional knot position are borrowed.
+pub type ActorLeashShearFn =
+    unsafe extern "C" fn(saved: Str, holder_uuid: *const [u8; 16], knot: *const Pos) -> bool;
+
 #[repr(C)]
 pub struct ActorLeashesV1 {
     pub size: usize,
@@ -1441,6 +1446,22 @@ pub struct ActorLeashesV1 {
     pub attach_fence: unsafe extern "C" fn(EntityRef, expected: i32, Pos) -> bool,
     /// Detach only the observed holder (including LEASH_EXPIRED).
     pub detach: unsafe extern "C" fn(EntityRef, expected: i32, drop_lead: bool) -> bool,
+    /// Return the live knot ID (or LEASH_NONE) and send nearby actor IDs as sink keys.
+    /// Actors must be held by the clicking player or this exact knot. LEASH_INVALID on rejection.
+    pub fence_actors: unsafe extern "C" fn(player: EntityRef, Pos, reach: f64, Sink) -> i32,
+    /// Transfer native mobs held by the player within seven blocks of a fence block's bounds.
+    /// A positive knot ID requires that exact knot. LEASH_NONE permits creating one.
+    /// True claims the click once eligible mobs are found, including a rejected transfer.
+    pub bind_fence_mobs: unsafe extern "C" fn(player: EntityRef, Pos, knot: i32) -> bool,
+    /// Attach at this active fence and return its knot ID, or LEASH_INVALID.
+    /// A positive knot ID requires that exact knot. LEASH_NONE permits reuse or creation.
+    /// Optional entity data uses the same key and NBT as EntitiesV1::set_data.
+    /// Both strings empty omit the update.
+    pub attach_fence_exact:
+        unsafe extern "C" fn(EntityRef, expected: i32, Pos, knot: i32, key: Str, data: Str) -> i32,
+    /// Register an actor-owned record to clear when native shears cut the live leash.
+    /// The validator runs under native guards and must not reenter the host or block.
+    pub on_shear: unsafe extern "C" fn(Reg, key: Str, ActorLeashShearFn) -> i32,
 }
 
 pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
