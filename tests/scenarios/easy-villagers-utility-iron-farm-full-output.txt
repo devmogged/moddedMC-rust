@@ -89,11 +89,23 @@ await 5 \[\[B;\s*\], \[B;\s*\], \[B; 10b, 0b, 0b, 8b, 0b, 2b, 105b, 100b, 0b, 20
 cmd clear alice minecraft:iron_ingot
 cmd clear alice minecraft:poppy
 wait 1
-# Remove the occupied station and recover its exact loose contents.
-# Portable stateful station items remain a generic host dependency.
+# Test the oversized-station fallback with a valid 198 KiB saved payload.
+# Padding leaves the resident, progress and every tested stack intact.
 cmd tp alice 1023.5 101 1024.5
 bot hotbar 0
-cmd setblock 1027 101 1025 minecraft:air
+cmd data modify block 1027 101 1025 PortableFixturePadding set value ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd data modify block 1027 101 1025 PortableFixturePadding append from block 1027 101 1025 PortableFixturePadding[]
+cmd setblock 1027 101 1025 minecraft:air destroy
 wait 1
 cmd execute positioned 1027.5 101 1025.5 run data get entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}},distance=..2,limit=1] Item.count
 await 3 following entity data: 1$

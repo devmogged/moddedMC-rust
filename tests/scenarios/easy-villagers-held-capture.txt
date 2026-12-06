@@ -1,0 +1,56 @@
+# An occupied hand preserves the held item and captures only when inventory has room.
+mods target\mods\easy-villagers.mmc
+start
+expect moddedmc: loaded easy-villagers
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 101 1020 1033 108 1033 minecraft:air
+cmd fill 1020 100 1020 1033 100 1033 minecraft:stone
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+await 15 Teleported alice
+cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1047],Tags:["held_capture"],NoAI:1b,Xp:32}
+await-cmd 15 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=held_capture,limit=1] Xp
+cmd item replace entity alice hotbar.0 with minecraft:bread[minecraft:custom_data={Marker:73}] 3
+cmd give alice minecraft:stone 2240
+await-cmd 15 Found 2240 matching item && clear alice minecraft:stone 0
+bot hotbar 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+await 10 \[bot\] did: use-entity villager
+bot input none
+wait 1
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,tag=held_capture]
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:villager"}}]
+cmd item replace entity alice hotbar.1 with minecraft:air
+await-cmd 10 Found 2176 matching item && clear alice minecraft:stone 0
+bot input sneak
+bot use-entity villager 1025.5 101 1025.5 main
+bot input none
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:villager,tag=held_capture]
+await-cmd 10 following entity data: "easy_villagers:villager"$ && data get entity alice Inventory[{Slot:1b}].id
+await-cmd 10 Found 1 matching item && clear alice easy_villagers:villager 0
+await-cmd 10 following entity data: 73$ && data get entity alice Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+await-cmd 10 following entity data: 3$ && data get entity alice Inventory[{Slot:0b}].count
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1020 1020 1033 1033
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1025.5 101 1024.5
+await 15 Teleported alice
+bot hotbar 1
+bot use 1027 100 1025 up
+await-cmd 15 following entity data: \[I; 123, 456, 789, 1047\] && data get entity @e[type=minecraft:villager,tag=held_capture,limit=1] UUID
+await-cmd 10 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=held_capture,limit=1] Xp
+await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+bot quit
+reject (?i)panic|panicked|capture rollback failed|\[bot\] error:
+stop

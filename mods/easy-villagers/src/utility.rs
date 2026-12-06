@@ -2769,8 +2769,8 @@ fn plan_receive(
     None
 }
 
-/// Keep the complete output in the station if the player has no room. No
-/// compensating write or drop can accidentally target a replacement station.
+/// Withdraw a whole output. The Viewer can drop its resident as an atomic
+/// cell-to-item transfer if the player has no room.
 pub(crate) fn withdraw_to_player(
     ctx: &UseBlock<'_>,
     snapshot: &content::EntitySnapshot,
@@ -2801,28 +2801,45 @@ pub(crate) fn withdraw_to_player(
     } else {
         None
     };
-    let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) else {
-        ctx.action_bar("Make room in your inventory before extracting");
-        return BlockUseResult::Success;
-    };
-    let slots: Vec<_> = edits
-        .iter()
-        .map(|edit| SlotEdit {
-            slot: edit.slot,
-            expected: &edit.before,
-            replacement: &edit.after,
-        })
-        .collect();
-    if runtime.transactions.compare(
-        ctx.world,
-        player,
-        &slots,
-        Some(BlockEntityEdit {
-            position: ctx.position,
-            expected: snapshot,
-            replacement: next,
-        }),
-    ) {
+    let committed =
+        if let Some(edits) = plan_receive(&inventory, item, maximum, preferred_empty_slot) {
+            let slots: Vec<_> = edits
+                .iter()
+                .map(|edit| SlotEdit {
+                    slot: edit.slot,
+                    expected: &edit.before,
+                    replacement: &edit.after,
+                })
+                .collect();
+            runtime.transactions.compare(
+                ctx.world,
+                player,
+                &slots,
+                Some(BlockEntityEdit {
+                    position: ctx.position,
+                    expected: snapshot,
+                    replacement: next,
+                }),
+            )
+        } else if from_state(ctx.state) == Some(Kind::InventoryViewer) {
+            runtime.block_output.item(
+                ctx.world,
+                moddedmc_api::block_output::CellEdit {
+                    position: ctx.position,
+                    state: snapshot.state,
+                    incarnation: snapshot.incarnation,
+                    expected: Some(&snapshot.nbt),
+                    replacement_state: snapshot.state,
+                    replacement: Some(next),
+                },
+                None,
+                item,
+            )
+        } else {
+            ctx.action_bar("Make room in your inventory before extracting");
+            return BlockUseResult::Success;
+        };
+    if committed {
         if let Some(cue) = cue {
             crate::sound::play(ctx.world, ctx.position, cue);
         }
@@ -2885,45 +2902,14 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
     Some(result)
 }
 
-pub fn replaced(world: World<'_>, event: &ContentEvent) {
-    let Some(kind) = from_state(event.previous) else {
-        return;
-    };
-    if event.previous == event.state || event.reason == content::MOVED_STATE_CHANGED {
-        return;
-    }
-    let Some(runtime) = RUNTIME.get() else {
-        return;
-    };
-    // Replaced callbacks run after the block state changes but before the
-    // previous block entity is discarded. Snapshot CAS cannot see it here.
-    let Some(bytes) = world.block_entity(event.position) else {
-        return;
-    };
-    let Some(machine) = Machine::read(kind, &bytes) else {
-        return;
-    };
-    let Some(stacks) = runtime.stacks else {
-        return;
-    };
-    let pos = event.position;
-    for stack in machine.drops() {
-        if stacks
-            .spawn(
-                world,
-                [
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y) + 0.75,
-                    f64::from(pos.z) + 0.5,
-                ],
-                [0.0, 0.15, 0.0],
-                &stack,
-            )
-            .is_none()
-        {
-            moddedmc_api::error("easy_villagers: failed to drop utility station contents");
-        }
-    }
+pub(crate) fn station_loot(
+    stacks: moddedmc_api::stacks::ItemStacks,
+    drop: &content::NativeBlockDrop<'_>,
+) -> Option<Vec<Vec<u8>>> {
+    let kind = from_state(drop.state)?;
+    let machine = Machine::read(kind, drop.block_entity?)?;
+    let portable = kind != Kind::InventoryViewer && machine.base.contains_key(RECORD);
+    crate::portable_station_drop(stacks, drop, portable, || machine.drops())
 }
 
 #[cfg(test)]

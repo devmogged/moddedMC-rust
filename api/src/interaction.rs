@@ -442,6 +442,7 @@ pub enum InteractionExtension {
     ExplosionResistance,
     RecipePermission,
     RecipeDropped,
+    CaptureMob,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1108,7 +1109,46 @@ fn dispatch_entity_use(
     })
 }
 
+unsafe extern "C" fn encode_capture(
+    ctx: *mut std::ffi::c_void,
+    record: abi::Str,
+    out: abi::Sink,
+) -> bool {
+    guard("mob capture encoder", false, || {
+        // SAFETY: the encoder and entity record are borrowed for this synchronous call.
+        let encode = unsafe { &*ctx.cast::<fn(&[u8]) -> Option<Vec<u8>>>() };
+        let Some(stack) = encode(unsafe { record.bytes() }) else {
+            return false;
+        };
+        // SAFETY: the sink copies the stack synchronously.
+        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&stack)) };
+        true
+    })
+}
+
 impl UseMob<'_> {
+    /// Atomically replace the clicked root mob with one item made from its checkpointed record.
+    /// Uses the empty clicked main hand first, then the first empty main inventory slot.
+    /// The encoder must only transform the borrowed bytes. False leaves both participants intact.
+    pub fn capture_to_inventory(&mut self, encode: fn(&[u8]) -> Option<Vec<u8>>) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::InteractionV1, capture_mob))
+        else {
+            return false;
+        };
+        // SAFETY: the active callback owns the handles and the encoder lives until return.
+        unsafe {
+            ((&raw const (*api).capture_mob).read())(
+                self.raw_player,
+                self.stack.raw,
+                self.raw_mob,
+                std::ptr::from_ref(&encode).cast_mut().cast(),
+                encode_capture,
+            )
+        }
+    }
+
     /// Atomically exchange the actual held stack and clicked actor payload or mod mob state.
     /// Both replacements must change. Empty stack bytes represent an empty hand.
     /// The mod plans item conservation; do not separately write either participant.
@@ -1927,6 +1967,10 @@ impl Interaction {
             InteractionExtension::RecipePermission => (
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
                 "moddedmc:interaction.recipe_permission",
+            ),
+            InteractionExtension::CaptureMob => (
+                std::mem::offset_of!(abi::InteractionV1, capture_mob),
+                "moddedmc:interaction.capture_mob",
             ),
             InteractionExtension::RecipeDropped => (
                 std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
