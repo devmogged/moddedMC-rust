@@ -14,6 +14,7 @@ static TABLE: Table = Table {
     events,
     use_item,
     register_without_collision,
+    register_mixed_crossing,
 };
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -87,6 +88,46 @@ unsafe fn register_track(
             };
             services::with_borrowed_registry(registry, |registry| {
                 super::runtime::register_addon(content, registry, &track, has_collision)
+            })
+        };
+        match result {
+            Ok(()) => abi::code::OK,
+            Err(RegistrationError::DuplicateId) => abi::code::DUPLICATE_ID,
+            Err(_) => abi::code::INVALID_DEFINITION,
+        }
+    }))
+    .unwrap_or(abi::code::INVALID_DEFINITION)
+}
+
+unsafe extern "C" fn register_mixed_crossing(
+    registry: abi::Reg,
+    id: abi::Str,
+    name: abi::Str,
+    graph_material: abi::Str,
+    model_root: abi::Str,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(&content) = crate::CONTENT.get() else {
+            return abi::code::INVALID_DEFINITION;
+        };
+        if registry.is_null()
+            || [id, name, graph_material, model_root]
+                .iter()
+                .any(|value| value.ptr.is_null() || !(1..=256).contains(&value.len))
+        {
+            return abi::code::INVALID_DEFINITION;
+        }
+        // SAFETY: the caller supplies the live registrar and definition strings.
+        let result = unsafe {
+            services::with_borrowed_registry(registry, |registry| {
+                super::crossing::register(
+                    content,
+                    registry,
+                    id.str(),
+                    name.str(),
+                    graph_material.str(),
+                    model_root.str(),
+                )
             })
         };
         match result {

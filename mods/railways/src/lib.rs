@@ -9,6 +9,7 @@ use moddedmc_api::{
     services::create_tracks::{self, StandardTrack, Tracks},
 };
 
+mod crossing;
 mod materials;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
@@ -20,11 +21,27 @@ impl Mod for Railways {
         let content = content::require()?;
         content.require_block_material()?;
         content.require_state_shapes()?;
+        content.require_block_itemless()?;
+        content.require_replaced()?;
+        content.require_sneak_use()?;
+        for ext in [
+            content::WorldExtension::DescribeState,
+            content::WorldExtension::GameTime,
+            content::WorldExtension::Destroy,
+        ] {
+            content.require_extension(ext)?;
+        }
         block_physics::require()?;
-        interaction::require()?;
+        let interaction = interaction::require()?;
+        interaction.require_extension(interaction::InteractionExtension::BlockUse)?;
+        interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
+        moddedmc_api::entities::require()?;
+        moddedmc_api::stacks::require()?;
+        moddedmc_api::effects::require()?;
         items::require()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
+        tracks.require_mixed_crossing()?;
         let _ = TRACKS.set(tracks);
         Ok(())
     }
@@ -32,13 +49,24 @@ impl Mod for Railways {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let tracks = TRACKS.get().ok_or(RegistrationError::InvalidDefinition)?;
         let unavailable = |_| RegistrationError::InvalidDefinition;
-        interaction::require()
-            .map_err(unavailable)?
-            .on_use_on_block(registry, use_on_block)?;
+        let interaction = interaction::require().map_err(unavailable)?;
+        interaction.on_use_on_block(registry, use_on_block)?;
+        interaction.on_use_block(registry, crossing::use_block)?;
+        interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
+        content.on_replaced(registry, crossing::replaced)?;
         let items = items::require().map_err(unavailable)?;
         let physics = block_physics::require().map_err(unavailable)?;
+        tracks.register_mixed_crossing(
+            registry,
+            crossing::ID,
+            "Generic Crossing",
+            "railways:phantom",
+            "railways:moddedmc/parts/crossing",
+        )?;
+        content.allow_sneak_use(registry, crossing::ID)?;
+        set_track_properties(content, physics, registry, crossing::ID)?;
         for material in materials::STANDARD {
             let id = format!("railways:track_{}", material.key);
             let intermediate = format!("track_incomplete_{}", material.key);
@@ -63,19 +91,28 @@ impl Mod for Railways {
             } else {
                 tracks.register(registry, &track)?;
             }
-            content.set_block_material(
-                registry,
-                &id,
-                &BlockMaterial {
-                    template: "minecraft:stone",
-                    hardness: Some(0.8),
-                    map_color: Some("metal"),
-                },
-            )?;
-            physics.set(registry, &id, 0.8, 0.8, true, "minecraft:iron_block")?;
+            set_track_properties(content, physics, registry, &id)?;
         }
         Ok(())
     }
+}
+
+fn set_track_properties(
+    content: content::Content,
+    physics: block_physics::BlockPhysics,
+    registry: &mut Registry<'_>,
+    id: &str,
+) -> Result<(), RegistrationError> {
+    content.set_block_material(
+        registry,
+        id,
+        &BlockMaterial {
+            template: "minecraft:stone",
+            hardness: Some(0.8),
+            map_color: Some("metal"),
+        },
+    )?;
+    physics.set(registry, id, 0.8, 0.8, true, "minecraft:iron_block")
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
