@@ -1650,7 +1650,7 @@ unsafe extern "C" fn mob_explosion(
         Some(entity)
     };
     if power > 64.0 {
-        return world.queue_mob_explosion(position, power, fire, source);
+        return world.queue_mob_explosion(position, power, fire, source.as_ref());
     }
     let blast = Explosion::new(
         power,
