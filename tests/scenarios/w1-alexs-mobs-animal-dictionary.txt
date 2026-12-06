@@ -20,8 +20,11 @@ await-cmd 15 ^Test passed && execute if loaded 1029 184 1028
 cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd summon minecraft:pig 1029.5 185 1028.5 {NoAI:1b}
+await 10 Summoned new Pig
+wait 1
 bot use-entity pig 1029.5 185 1028.5 main
 await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={alexsmobs:alexsmobs/root=true}]
+reject (?i)panic|panicked|\[bot\] error
 cmd clear tester alexsmobs:animal_dictionary
 await 10 Removed 1
 bot quit

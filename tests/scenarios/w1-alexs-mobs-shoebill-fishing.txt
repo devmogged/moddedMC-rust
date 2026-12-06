@@ -6,18 +6,26 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd gamerule minecraft:spawn_mobs false
 cmd gamemode creative tester
-cmd tp tester 1025.5 185 1025.5
+cmd tp tester 1026.5 185 1026.5
 cmd forceload add 1025 1025
 await-cmd 15 ^Test passed && execute if loaded 1028 184 1028
 cmd fill 1024 184 1024 1036 184 1036 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1024 185 1024 1036 189 1036 minecraft:air
 await 15 Successfully filled|No blocks were filled
-cmd fill 1027 185 1027 1032 185 1032 minecraft:water
-await 15 Successfully filled|No blocks were filled
 cmd tick freeze
-cmd alexsmobs shoebill 1028 185 1028
-await 10 Shoebill spawned:
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_shoebill
+await-cmd 10 following entity data: "alexsmobs:spawn_egg_shoebill" && data get entity tester Inventory[{Slot:0b}].id
+bot use 1027 184 1026 up
+await-cmd 10 following entity data: "alexsmobs:shoebill" && data get entity @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:shoebill"}}},limit=1] data.moddedmc.mob
+# Keep the wading bird within one block of the fishing position.
+cmd tp tester 1025.5 185 1028.5
+cmd fill 1026 185 1025 1028 187 1027 minecraft:stone hollow
+await 15 Successfully filled
+cmd setblock 1027 187 1026 minecraft:air
+cmd setblock 1027 185 1026 minecraft:water
+await 10 Changed the block
 # Set the saved fishing cooldown to zero and the luck upgrade to three.
 cmd data modify entity @e[type=minecraft:chicken,nbt={data:{moddedmc:{mob:"alexsmobs:shoebill"}}},limit=1] data.moddedmc.state set value [B;123b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,44b,34b,108b,117b,99b,107b,34b,58b,51b,44b,34b,108b,117b,114b,101b,34b,58b,48b,44b,34b,114b,101b,118b,101b,110b,103b,101b,34b,58b,48b,44b,34b,102b,108b,121b,105b,110b,103b,34b,58b,102b,97b,108b,115b,101b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,48b,44b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,95b,116b,105b,99b,107b,34b,58b,48b,44b,34b,119b,97b,116b,101b,114b,34b,58b,110b,117b,108b,108b,44b,34b,105b,100b,108b,101b,34b,58b,48b,44b,34b,110b,97b,118b,105b,103b,97b,116b,101b,34b,58b,48b,44b,34b,102b,108b,105b,103b,104b,116b,95b,116b,105b,99b,107b,115b,34b,58b,48b,44b,34b,102b,108b,105b,103b,104b,116b,95b,116b,97b,114b,103b,101b,116b,34b,58b,110b,117b,108b,108b,44b,34b,116b,101b,109b,112b,116b,95b,100b,101b,108b,97b,121b,34b,58b,48b,125b]
 await 10 Modified entity data
