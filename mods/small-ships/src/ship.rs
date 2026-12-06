@@ -157,6 +157,10 @@ pub(crate) struct HullGeometry {
     pub mast_parts: Vec<[f64; 5]>,
 }
 
+const ADDON_PART_Y_LIMIT: f64 = 8.;
+const ADDON_PART_HEIGHT_LIMIT: f64 = 24.;
+pub(crate) const ADDON_VERTICAL_SPAN: f64 = 2. * ADDON_PART_Y_LIMIT + ADDON_PART_HEIGHT_LIMIT;
+
 impl HullGeometry {
     pub fn valid(&self) -> bool {
         (0.25..=4.).contains(&self.carrier_width)
@@ -165,8 +169,8 @@ impl HullGeometry {
             && self.hull_parts.iter().chain(&self.mast_parts).all(
                 |&[fore, vertical, lateral, width, height]| {
                     (0.0625..=8.).contains(&width)
-                        && (0.0625..=24.).contains(&height)
-                        && (-8. ..=8.).contains(&vertical)
+                        && (0.0625..=ADDON_PART_HEIGHT_LIMIT).contains(&height)
+                        && (-ADDON_PART_Y_LIMIT..=ADDON_PART_Y_LIMIT).contains(&vertical)
                         // Keep this hull inside the dockyard's candidate padding.
                         && fore.hypot(lateral) + width * 0.5 <= 8.5
                 },

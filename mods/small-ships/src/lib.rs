@@ -1941,7 +1941,7 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 let result = api.mobs.step_controlled_projectile_contact(
                     projectile,
                     shot.velocity,
-                    false,
+                    true,
                     |e| {
                         e.id() != shot.owner
                             && e.id() != shot.ship
@@ -2036,6 +2036,12 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
                     ..
                 }) = result
                 {
+                    api.effects.emit_game_event(
+                        world,
+                        "minecraft:projectile_land",
+                        position,
+                        Some(projectile.id()),
+                    );
                     api.entities.with_entity(world, shot.owner, |owner| {
                         if api.mobs.uuid(owner) != Some(shot.owner_uuid) {
                             return;

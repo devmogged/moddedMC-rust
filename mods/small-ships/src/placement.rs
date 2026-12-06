@@ -215,8 +215,7 @@ pub(crate) fn touches(ship: &Ship, position: [f64; 3], vessel: &Vessel) -> bool 
     parts(ship, position).any(|part| vessel.boxes.iter().any(|other| overlaps(part, *other)))
 }
 
-/// Use a complete entity query padded for the largest built-in hull rather
-/// than the native carrier's much smaller bounding box.
+/// Include carriers whose built-in or add-on parts can reach this sweep.
 pub(crate) fn nearby_vessels(
     world: World<'_>,
     origin: [f64; 3],
@@ -226,7 +225,7 @@ pub(crate) fn nearby_vessels(
     let Some(api) = API.get() else {
         return Vec::new();
     };
-    let padding = [20., 20., 20.];
+    let padding = [20., crate::ship::ADDON_VERTICAL_SPAN, 20.];
     let min = std::array::from_fn(|i| origin[i] + motion[i].min(0.) - padding[i]);
     let max = std::array::from_fn(|i| origin[i] + motion[i].max(0.) + padding[i]);
     let mut vessels = Vec::new();

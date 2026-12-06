@@ -55,7 +55,14 @@ bot expect riding minecraft:interaction
 await 15 \[bot\] expect riding ok minecraft:interaction
 cmd item replace entity captain hotbar.1 with smallships:cannon_ball 2
 await 15 Replaced a slot on captain with
+# The native target callback pulses the adjacent copper bulb, which latches
+# the hit after the eight-tick target pulse ends.
+cmd setblock 1025 300 1028 minecraft:target
+await 15 Changed the block at 1025, 300, 1028
+cmd setblock 1026 300 1028 minecraft:copper_bulb
+await 15 Changed the block at 1026, 300, 1028
 bot action smallships:fire_cannon pressed
 await-cmd 15 Found 1 matching item && clear captain smallships:cannon_ball 0
+await-cmd 15 ^Test passed$ && execute if block 1026 300 1028 minecraft:copper_bulb[lit=true]
 bot quit
 stop

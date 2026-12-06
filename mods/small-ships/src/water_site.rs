@@ -64,6 +64,25 @@ fn known_overlap(parts: &[[f64; 5]], yard: Pos, site: Pos, occupied: &[Bounds]) 
     site_boxes(parts, yard, site).any(|part| occupied.iter().any(|other| part.overlaps(*other)))
 }
 
+fn addon_clear(world: World<'_>, ship: &Ship, yard: Pos, site: Pos) -> bool {
+    if ship.geometry.is_none() {
+        return true;
+    }
+    let mut hull = ship.clone();
+    hull.yaw = (-f64::from(site.x - yard.x))
+        .atan2(f64::from(site.z - yard.z))
+        .to_degrees() as f32;
+    crate::placement::clear(
+        world,
+        &hull,
+        [
+            f64::from(site.x) + 0.5,
+            f64::from(site.y) + 1.,
+            f64::from(site.z) + 0.5,
+        ],
+    ) == Some(true)
+}
+
 pub(crate) fn vanilla_boat(id: &str) -> bool {
     // The host exposes Pumpkin's bare resource_name, not a namespaced ID.
     let name = id.strip_prefix("minecraft:").unwrap_or(id);
@@ -83,7 +102,7 @@ fn observed_vessels(world: World<'_>, yard: Pos, except: i32) -> Vec<Bounds> {
         f64::from(yard.y) + 0.5,
         f64::from(yard.z) + 0.5,
     ];
-    let extent = [48., 26., 48.];
+    let extent = [48., crate::ship::ADDON_VERTICAL_SPAN + 4., 48.];
     let ids = api.entities.entities_matching(
         world,
         std::array::from_fn(|i| center[i] - extent[i]),
@@ -252,12 +271,8 @@ fn water_column(
     Some(states[..count].iter().all(|state| air.contains(state)))
 }
 
-pub(crate) fn find(
-    world: World<'_>,
-    yard: Pos,
-    parts: &[[f64; 5]],
-    previous: Option<Pos>,
-) -> Option<Pos> {
+pub(crate) fn find(world: World<'_>, yard: Pos, ship: &Ship, previous: Option<Pos>) -> Option<Pos> {
+    let parts = ship.hull_parts();
     let api = API.get()?;
     let [Some(a), Some(b), Some(c)] = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
         .map(|id| api.content.state(id))
@@ -273,6 +288,7 @@ pub(crate) fn find(
             water_column(world, p, draft, 3, &air) == Some(true)
         })
         && !known_overlap(parts, yard, site, &occupied)
+        && addon_clear(world, ship, yard, site)
     {
         return Some(site);
     }
@@ -281,14 +297,15 @@ pub(crate) fn find(
         yard,
         COLUMN_BUDGET,
         |p, depth, clearance| water_column(world, p, depth, clearance, &air),
-        |site| known_overlap(parts, yard, site, &occupied),
+        |site| known_overlap(parts, yard, site, &occupied) || !addon_clear(world, ship, yard, site),
     ) {
         Search::Found(site) => Some(site),
         _ => None,
     }
 }
 
-pub fn preview(world: World<'_>, yard: Pos, name: &str, parts: &[[f64; 5]], except: i32) -> String {
+pub fn preview(world: World<'_>, yard: Pos, name: &str, ship: &Ship, except: i32) -> String {
+    let parts = ship.hull_parts();
     let Some(depth) = depth(parts) else {
         return "Water site preview unavailable.".into();
     };
@@ -310,7 +327,7 @@ pub fn preview(world: World<'_>, yard: Pos, name: &str, parts: &[[f64; 5]], exce
         |site| {
             let blocked = known_overlap(parts, yard, site, &occupied);
             rejected += usize::from(blocked);
-            blocked
+            blocked || !addon_clear(world, ship, yard, site)
         },
     );
     let result = match result {

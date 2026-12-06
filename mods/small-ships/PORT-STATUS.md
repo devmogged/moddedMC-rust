@@ -49,9 +49,12 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   friction is averaged across colliders touching the carrier's base, excluding
   lily pads. The multipart sweep clips vertical inertia. The carrier now
   accumulates native water-flow vectors over its contracted box before applying
-  boat drag. Unlocked propulsion owns horizontal movement while underway;
-  currents still act vertically and on drifting locked or towed hulls.
-  Full native entity collision context, lava and live current checks remain.
+  boat drag. The same scan accumulates lava separately and applies the
+  release's hot-dimension and ordinary lava speeds without enabling sailing
+  or buoyancy in lava. Unlocked propulsion owns horizontal movement while
+  underway; currents still act vertically and on drifting locked or towed
+  hulls. Native entity collision context, lava contact damage parity and live
+  current checks remain.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
@@ -66,8 +69,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   riders receive the ship's yaw delta; native yaw clamping applies.
   The helm lookup reads the native occupant of seat zero and checks the
   saved captain and driver policy. Other riders cannot take control when
-  their passenger list order changes. Alternate dismount poses and runtime
-  verification remain outstanding.
+  their passenger list order changes. The native floor policy checks alternate
+  rider poses. Runtime verification remains outstanding.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
@@ -158,11 +161,14 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   and rail, mounted driving and aiming, a one-slot durable inventory,
   preference-aware ignition and the shared shell impacts. A second rider can
   board the barrel, and nearby eligible mobs load there automatically. Barrel
-  riders launch without spending a ball. Configured NPC helmsmen can aim
-  with their look and fire via a submitted jump bit, paying from the hold.
-  The Recruits caller, NPC-owned rounds, exact barrel flight and full
-  impact callbacks remain open. Ground-cannon
-  runtime and companion visual verification are pending.
+  riders launch from the muzzle without spending a ball, at three times the
+  normal shot speed. Players use the native 40-tick spin pose. Configured NPC
+  helmsmen can aim with their look and fire via a submitted jump bit, paying
+  from the hold.
+  Shells dispatch native block impacts and projectile-land game events. The
+  Recruits caller, NPC-owned rounds and companion visual verification remain
+  open. The ground-cannon fixture checks a target's native pulse with a copper
+  bulb as a latch.
 - [x] Audit `Ship`, `SailDamage` and `Shieldable`. Hull/sail damage, shield
   mitigation, wreck state, sinking lifetime and drops are implemented.
 - [x] Port hand hull repair (iron nugget and planks) and sail patching (string and
@@ -193,7 +199,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   across reloads. Add-ons may supply independent hull and mast geometry and a
   carrier width. A native add-on factory can supply the same geometry for a
   selected wood. The yard previews and revalidates that footprint and saves
-  the validated geometry before charging materials. Collision, boarding,
+  the validated geometry before charging materials. The add-on site check
+  uses the full hull and mast volume for terrain clearance. Collision, boarding,
   ram mass, mast damage and dockyard reach use the saved geometry. The
   chosen base hull still supplies movement, cargo, seats and gun mounts.
   Live geometry and native factory integration checks remain pending.
@@ -235,7 +242,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   The host sends the configured vanilla boat factor to the controlling
   companion, which scales the native oar acceleration. The short boat-identity
   lease expires after dismount or disabling slowdown. Real-client speed
-  measurements remain pending.
+  measurements remain pending. The helm's action bar shows wind strength,
+  its compass source and its relation to the bow. Cannon aim takes priority.
+  The reference uses directional wind particles and a wind-driven staff banner;
+  those client visuals are still pending.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
@@ -260,7 +270,7 @@ captured mouse motion and scroll selection. Discharge uses the latest saved
 mount or broadside aim. The prior held-item firing path remains available to
 stock clients. Strict Clippy and all 120 unit tests passed.
 
-## Initial vertical slice
+## Initial vertical slice (historical)
 
 The hold menu requires the actor transaction interface and the managed-menu
 preimage extension. Every write now compares the menu's original slots to
@@ -308,7 +318,7 @@ player inventory and cursor checkpoint into the same actor transfer decision.
   reduces speed by up to 10%, with the released dhow exemption.
 * Four stock block displays reconstruct the hull after load.
 
-## Remaining parity
+## Gaps at the initial vertical slice (historical)
 
 This is a starter slice, not a full port. Live scenarios must be run by the
 coordinator. Stable actor seats enforce living rider admission, carry the helmsman and mobs with the hull, clamp rider yaw, and look for a floor under each station before using its configured fallback. Nearby eligible mobs use hull-contact boarding; mount blacklist and driver-entity settings are configurable. NPC steering input, alternate dismount poses and live parity verification remain pending.

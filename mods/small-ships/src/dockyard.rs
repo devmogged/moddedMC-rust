@@ -4,7 +4,7 @@ use crate::{
     ammo::AmmoStock,
     cannons, cargo,
     construction::{self, HullChoice},
-    ship::{TYPES, WOODS, profile},
+    ship::{Ship, TYPES, WOODS, profile},
 };
 use moddedmc_api::{
     Menu, MenuButton, Player, Pos, RegistrationError, Registry,
@@ -1259,7 +1259,7 @@ fn start_build(
         crate::supplies::plan(rider, &costs)?
     };
     let ship = construction::ship_for_build(wood, &hull)?;
-    let site = crate::water_site::find(world, yard, ship.hull_parts(), None)?;
+    let site = crate::water_site::find(world, yard, &ship, None)?;
     let pending = BuildJob {
         wood,
         kind: hull.kind,
@@ -1348,7 +1348,7 @@ fn tick_build(world: World<'_>, yard: Pos) -> Option<()> {
         (x.abs_diff(yard.x) <= 24 && z.abs_diff(yard.z) <= 24 && y.abs_diff(yard.y) <= 4)
             .then_some(Pos { x, y, z });
     let mut ship = build.ship()?;
-    let site = crate::water_site::find(world, yard, ship.hull_parts(), previous);
+    let site = crate::water_site::find(world, yard, &ship, previous);
     let Some(site) = site else {
         // Keep the paid job; retry when the harbour is clear again.
         build.remaining = 100;
@@ -2522,12 +2522,12 @@ fn show_water_site(
     world: World<'_>,
     yard: Pos,
     name: &str,
-    parts: &[[f64; 5]],
+    ship: &Ship,
     except: i32,
 ) {
     player.show_menu(&Menu {
         title: "Water site preview".into(),
-        body: crate::water_site::preview(world, yard, name, parts, except),
+        body: crate::water_site::preview(world, yard, name, ship, except),
         buttons: vec![MenuButton {
             label: "Close".into(),
             tooltip: String::new(),
@@ -2776,14 +2776,7 @@ pub fn click(player: Player<'_>, action: &str) {
                     && construction::buildable(&hull)
                     && let Some(ship) = construction::ship_for_build(wood, &hull)
                 {
-                    show_water_site(
-                        &player,
-                        world,
-                        yard,
-                        hull.name(),
-                        ship.hull_parts(),
-                        rider.id(),
-                    );
+                    show_water_site(&player, world, yard, hull.name(), &ship, rider.id());
                 } else {
                     player.action_bar("Water site preview unavailable.");
                 }
@@ -2802,14 +2795,9 @@ pub fn click(player: Player<'_>, action: &str) {
             let selection = (direction - 2) as usize;
             if selection >= WOODS.len() {
                 let kind = selection - WOODS.len();
-                show_water_site(
-                    &player,
-                    world,
-                    yard,
-                    TYPES[kind],
-                    hull_parts(kind),
-                    rider.id(),
-                );
+                if let Some(ship) = Ship::new(0, kind, 0.) {
+                    show_water_site(&player, world, yard, TYPES[kind], &ship, rider.id());
+                }
                 return;
             }
             construction_preview(&player, world, rider, yard, incarnation, selection);
