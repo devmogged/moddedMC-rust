@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-109 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+110 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -197,6 +197,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
@@ -325,6 +326,30 @@ and translucent with the supplied ARGB tint; no gameplay or collision is implied
 A true host return means a packet was sent to the named loaded player, not that
 the client accepted or rendered it. SDK: `private_mesh::require()`,
 `PrivateMeshes::show/clear`, `Mesh` and `Quad`.
+
+### Placement presentation (`moddedmc:placement_presentation` v1)
+
+`moddedmc:placement_presentation` v1 supplies
+`show(world, player_id, key, target, ttl, valid, cue, texture, opacity, pulse)`.
+It refreshes a viewer-local target and direction cue without creating a world
+entity or transferring placement authority to the client. Use a mod-namespaced
+key; target coordinates must be
+finite, within world bounds, and within 256 blocks of the recipient. TTL is
+1–40 client ticks; zero clears that key. The companion accepts at most eight
+leases, rejects updates for another dimension, and clears state on disconnect
+or level change. Renewing a key keeps its activation and cue angle; retargeting
+does not restart the fade. `valid` advances activation by one per client tick
+to ten; false reduces it by two to zero. When `pulse` is true, the opacity
+multiplier is `0.55 - 0.2*cos(2*pi*(timeMillis % 2500)/2500)`; when false it is
+1. Both modes multiply by `opacity * activation/10`. Opacity must be finite and
+within 0–1; the mod supplies its release-specific multiplier so the generic
+renderer does not duplicate model tint or scale.
+The directional cue uses the player's partial-tick view, alpha squared, a
+0.25 angular chase, and sixteen 22.5-degree frames. Cue mode is disabled,
+triangle, or a vertically stacked 16-frame texture atlas. A true return means
+the target packet was sent to a loaded player; it does not prove client
+acceptance or rendering. SDK: `placement_presentation::require()`,
+`PlacementPresentation::show/clear`, `Update`, and `Cue`.
 
 | Interface | Function | Contract |
 | --- | --- | --- |
@@ -745,7 +770,7 @@ To opt a content block into native candle behaviour, add it to the `minecraft:ca
 | `moddedmc:container_transfer` v1 | `transfer(world, source, source_face, source_slot, expected, destination, destination_face, destination_slot, amount)` | Live exact-preimage transfer between supported vanilla inventories. The complete saved item, count and components must still match the source. Resolve double chests to physical slots, enforce sided slot rules and stack limits, and return the actual moved count (zero for stale, malformed, unsupported or contended participants). Use `containers::require_transfers()` in `Mod::start` to reject older hosts. No cross-file crash durability; no mod-owned block entity or player participant in this version. |
 | `moddedmc:container_transfer` v2 | `transfer(world, source, source_face, source_slot, expected, destination, destination_face, destination_slot, destination_expected, amount)` | Exact positive count, with both saved stack preimages (empty bytes for an empty destination). Journal the complete before/after images of distinct loaded physical inventories, or one image for two slots in the same inventory. Resolve ordinary and trapped double chests to their physical halves. Supports stable chest, barrel, shulker, dispenser and dropper records without unresolved loot or external custom data; ticking inventories fail closed. False means no decision was committed. Require `containers::require_journaled_transfers()`. |
 | `moddedmc:mixed_item_transfer` v1 | `compare(world, position, face, slot, expected_state, expected, moved, insert, entities, count)` | Exact durable slot transfer with 1–8 loaded content entity participants in the same world. The addressed block state and full logical slot stack must match (empty bytes for an empty slot); `moved` is the exact nonempty saved stack to insert or extract. Choose a smaller amount explicitly when only part fits. The host resolves right-before-left double chest slots, enforces native sided slot rules and capacity, and journals the physical inventory image with the content edits. Initially supports loaded chests, trapped chests, barrels, shulker boxes, droppers and dispensers without deferred loot or plugin data. Ticking and virtual inventories are not admitted by this slice. Reject stale, unavailable, unsupported or insufficient-capacity requests before commitment. The caller accounts for the moved stack in opaque entity replacements and must not debit or credit separately. Once committed, interrupted settlement requires recovery. Require `containers::require_mixed_item_transfer()`; legacy interfaces are unchanged. |
-| `moddedmc:mixed_fluid_transfer` v1 | `compare(world, position, face, expected_state, incarnation, expected_entity, fluid, components, amount, insert, entities, count)` | Exact durable millibucket transfer with digital participants. Cauldron fills/drains and source drains require zero incarnation, empty entity image and empty components; the entire requested quantity must be representable. Source fills requiring unreplayable fluid placement callbacks reject. Registered content tanks require a complete exact provider entity snapshot and an owner-published pure `<namespace>:fluid_transfer_plan` v1 table. It receives state, side, expected NBT, exact fluid ID/components, quantity and direction, and emits a complete replacement NBT at key zero or rejects. No mutation or host calls in the planner. The provider and 1–7 digital entities settle together; plain cells allow 1–8 digital entities. No-op and stale edits, unregistered planners, unsupported resources or partial acceptance reject. Require `fluid_world::require_mixed_transfer()`. Existing live fluid handlers are unchanged. |
+| `moddedmc:mixed_fluid_transfer` v1 | `compare(world, position, face, expected_state, incarnation, expected_entity, fluid, components, amount, insert, entities, count)` | Exact durable millibucket transfer with digital participants. Cauldron fills/drains and source drains require zero incarnation, empty entity image and empty components; the entire requested quantity must be representable. Source fills requiring unreplayable fluid placement callbacks reject. Registered content tanks require a complete exact provider entity snapshot and an owner-published pure `<package ID>:fluid_transfer_plan` v1 table. It receives state, side, expected NBT, exact fluid ID/components, quantity and direction, and emits a complete replacement NBT at key zero or rejects. No mutation or host calls in the planner. The provider and 1–7 digital entities settle together; plain cells allow 1–8 digital entities. No-op and stale edits, unregistered planners, unsupported resources or partial acceptance reject. Require `fluid_world::require_mixed_transfer()`. Existing live fluid handlers are unchanged. |
 | `moddedmc:container_archive_insert` v1 | `insert(world, destination, face, slot, expected, offered, archive)` | Opt-in durable insertion of the entire nonempty saved stack into an exact slot preimage (empty bytes mean an empty slot), paired with the registered archive's expected/replacement bytes. The caller owns the debit in its opaque archive and must not save it separately. The host flushes the native block entity preimage, journals both participants, and settles before returning true; restart replays pending decisions. Supported loaded single chests, trapped chests, barrels, shulker boxes, dispensers and droppers without deferred loot or external block entity data; unsupported, stale, contended or insufficient space returns false without transfer. Double chests, ticking inventories and virtual input callbacks are excluded. Require `containers::require_archive_insert()`. Existing insert and transfer functions retain their behavior. |
 | `moddedmc:container_archive_stacked_insert` v1 | `insert_stacked(world, destination, face, offered, archive)` | Opt-in durable all-or-nothing insertion into matching stacks then empty slots. The caller's registered archive replacement must debit the entire offered stack; do not save it separately. The host plans under the inventory lock, flushes the complete native block entity preimage, journals the archive and all touched slots together and settles before returning true. Restart replays pending decisions. Supported loaded single chests, trapped chests, barrels, shulker boxes, dispensers and droppers without deferred loot or external block entity data; unsupported, stale, contended or insufficient space returns false. Double chests, ticking inventories and virtual callbacks are excluded. Require `containers::require_archive_stacked_insert()`. Existing container operations retain their behavior. |
 | `moddedmc:player_item_transaction` v1 | `compare(world, player, slots, count, entity)` | All-or-nothing exact saved-stack replacement of 1–37 distinct physical player slots (0–35 and offhand 40), with an optional single custom block entity guarded by position, state, incarnation and complete NBT. Empty stack bytes denote an empty slot. Invalid/stale inputs, invalid slot, overstacked replacement, unavailable entity or contended player locks return false with no committed mutation. With a block participant, the host journals the complete player and cell images together, requiring persistent storage and a checkpointable cell; an interrupted committed decision requires restart recovery. Slot-only calls remain live and older hosts provide only live atomicity. Use `player_transactions::require()` in `Mod::start`. The mod owns item accounting inside its opaque entity NBT. |
@@ -3186,9 +3211,8 @@ contract.
 
 Mod providers publish a process-lifetime `services::fluid_handlers::Table`
 via the existing `Services::publish` during registration under
-`<block namespace>:fluid_handlers` v1 (namespace must match the registering
-mod id). The host resolves the provider from the live block at the target
-position; a provider must decline unsupported blocks/faces, respect simulation,
+`<package ID>:fluid_handlers` v1. The host uses the package that registered
+the live target block. A provider must decline unsupported blocks and faces, respect simulation,
 guard its storage writes and return only committed amounts. Callback arguments
 and visitor contexts are borrowed synchronously; do not retain them, unwind,
 or recursively call this service. Existing Create tank declarations describe

@@ -19,7 +19,7 @@ pub struct Table {
 }
 
 /// Pure saved-image planner for durable fluid exchange. Publish as
-/// `<block namespace>:fluid_transfer_plan` v1. Return true and emit exactly
+/// `<package ID>:fluid_transfer_plan` v1. Return true and emit exactly
 /// one complete replacement entity NBT at key zero only if the requested
 /// amount, fluid id/components and face can be honored exactly. No world
 /// calls, callbacks, side effects or mutations of other cells are permitted.
@@ -40,8 +40,8 @@ pub struct PlanTable {
 
 pub const PLAN_VERSION: u32 = 1;
 
-/// A provider publishes this same table as `<block namespace>:fluid_handlers`
-/// using Services::publish. Callbacks must handle all blocks of that namespace,
+/// A provider publishes this same table as `<package ID>:fluid_handlers`
+/// using Services::publish. Callbacks must handle the package's blocks,
 /// respect the queried face, and never unwind or recursively call this service.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tank {
