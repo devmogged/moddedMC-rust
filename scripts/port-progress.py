@@ -65,6 +65,10 @@ NON_REGISTRY_TRANSLATIONS = {
     "waystones": {("item", "warp_scroll_bound")},
     # SsnRegistry has no controller. The book recipe produces patchouli:guide_book.
     "storagenetwork": {("block", "controller"), ("item", "network_book")},
+    # The Fabric build shares these strings with NeoForge, which alone registers the debug stick.
+    "refinedstorage": {("item", "color_and_item_name"), ("item", "debug_stick")},
+    # The generic connector strings name its block entity; only wood-prefixed blocks and items are registered.
+    "sophisticatedstorage": {("block", "storage_connector"), ("item", "storage_connector")},
 }
 
 
@@ -107,17 +111,21 @@ def original(jar, ns):
 def port_has(crate):
     """Whether the crate's Rust source names an id, directly or through an id format string."""
     root = Path("mods", crate)
-    src = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs"))
+    sources = [p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs")]
+    src = "\n".join(sources)
     recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
     tokens = set(re.findall(r"[a-z0-9_]+", src))
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
     # "smallships:{wood}_{kind}": fixed parts must match and every placeholder must be a word the port
     # uses. A format with no letters of its own ("{}_{}") only combines catalog entries.
     pats = set()
-    for lit in re.findall(r'"([a-z0-9_:]*\{[^"]*)"', src):
-        parts = tuple(p for p in re.split(r"(\{[^}]*\})", lit.split(":")[-1]) if p)
-        if all(p.startswith("{") or re.fullmatch(r"[a-z0-9_/]+", p) for p in parts) and any(not p.startswith("{") for p in parts):
-            pats.add((parts, bool(re.search("[a-z]", re.sub(r"\{[^}]*\}", "", lit)))))
+    for source in sources:
+        constants = dict(re.findall(r'\bconst\s+([A-Z][A-Z0-9_]*)\s*:\s*&str\s*=\s*"([a-z0-9_:/]+)"', source))
+        for lit in re.findall(r'"([a-z0-9_:]*\{[^"]*)"', source):
+            lit = re.sub(r"\{([A-Z][A-Z0-9_]*)\}", lambda match: constants.get(match[1], match[0]), lit)
+            parts = tuple(p for p in re.split(r"(\{[^}]*\})", lit.split(":")[-1]) if p)
+            if all(p.startswith("{") or re.fullmatch(r"[a-z0-9_/]+", p) for p in parts) and any(not p.startswith("{") for p in parts):
+                pats.add((parts, bool(re.search("[a-z]", re.sub(r"\{[^}]*\}", "", lit)))))
 
     def fits(name, parts, words):
         if not parts:

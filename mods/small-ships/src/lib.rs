@@ -2,6 +2,7 @@
 mod ammo;
 mod audio;
 mod banner;
+mod boat_physics;
 mod cannon_controls;
 mod cargo;
 mod config;
@@ -55,6 +56,8 @@ struct Interfaces {
     content: Content,
     entities: Entities,
     mobs: Mobs,
+    tags: moddedmc_api::tags::Tags,
+    physics: moddedmc_api::mobs::MobPhysics,
     mob_ai: MobAi,
     interaction: Interaction,
     items: Items,
@@ -84,6 +87,7 @@ struct Live {
     sunken_ticks: u32,
     ram_rearm_pos: Option<[f64; 3]>,
     ram_impulse: [f64; 2],
+    boat_motion: boat_physics::Motion,
     discard_without_drops: bool,
     displays: [Option<i32>; 4],
     rig: visuals::LiveRig,
@@ -179,6 +183,8 @@ impl Mod for SmallShips {
             EntitiesExtension::Damage,
             EntitiesExtension::EntityEvents,
             EntitiesExtension::Pickable,
+            EntitiesExtension::ProjectileIdentity,
+            EntitiesExtension::RidingQueries,
         ] {
             entities.require_extension(extension)?;
         }
@@ -210,6 +216,8 @@ impl Mod for SmallShips {
             content,
             entities,
             mobs,
+            tags: moddedmc_api::tags::require()?,
+            physics: moddedmc_api::mobs::require_physics()?,
             mob_ai: mob_ai::require()?,
             interaction,
             items: items::require()?,
@@ -748,6 +756,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     sunken_ticks: 0,
                     ram_rearm_pos: None,
                     ram_impulse: [0.; 2],
+                    boat_motion: boat_physics::Motion::default(),
                     discard_without_drops: false,
                     displays: [None; 4],
                     rig: visuals::LiveRig::default(),
@@ -782,9 +791,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     let Some(uuid) = api.mobs.uuid(rider).filter(|uuid| *uuid != [0; 16]) else {
                         return false;
                     };
-                    let Some((mut seats, _)) =
-                        current_seats(api, event.world, actor.entity, &passengers)
-                    else {
+                    let Some((mut seats, _)) = current_seats(api, event.world, actor.entity) else {
                         return false;
                     };
                     let mounted = rider.vehicle() == Some(id);
@@ -897,15 +904,13 @@ fn actor_event(event: Event<'_>) -> bool {
                     }
                 });
             }
-            let passengers = api.mobs.passengers(actor.entity);
-            let driver = current_seats(api, event.world, actor.entity, &passengers)
-                .and_then(|(_, driver)| driver);
+            let driver =
+                current_seats(api, event.world, actor.entity).and_then(|(_, driver)| driver);
             if !dockyard::working(event.world, actor.entity) {
                 auto_board(api, event.world, actor, &ship, driver);
             }
-            let passengers = api.mobs.passengers(actor.entity);
-            let driver = current_seats(api, event.world, actor.entity, &passengers)
-                .and_then(|(_, driver)| driver);
+            let driver =
+                current_seats(api, event.world, actor.entity).and_then(|(_, driver)| driver);
             helm = driver;
             let locked = dockyard::working(event.world, actor.entity);
             let input = driver.filter(|_| !locked).and_then(|rider| {
@@ -941,14 +946,21 @@ fn actor_event(event: Event<'_>) -> bool {
                 })
             });
             let (leashed, pull) = leash::tick(api, event.world, actor.entity);
-            let wet = view.as_ref().is_some_and(|view| {
-                placement::in_water(event.world, &ship, view.position) == Some(true)
-            });
+            let previous_motion = LIVE.lock().unwrap().get(&id).map(|live| live.boat_motion);
+            let boat_step = previous_motion
+                .zip(view.as_ref())
+                .and_then(|(motion, view)| motion.step(api, event.world, &ship, view.position));
+            let wet = boat_step.is_some_and(|step| step.wet);
+            let inertial = boat_step.map_or([0.; 3], |step| step.motion);
             let (motion, intermediate_sail) = if leashed || locked || !wet {
                 // The release only applies propulsion and rudder input in water,
                 // with neither a tow nor a dockyard lock.
                 ship.suspend_propulsion(driver.is_some());
-                (if leashed { pull } else { [0.; 3] }, None)
+                let mut motion = if leashed { pull } else { inertial };
+                if leashed {
+                    motion[1] += inertial[1];
+                }
+                (motion, None)
             } else {
                 let step = ship.advance_with_cargo(
                     input,
@@ -958,7 +970,9 @@ fn actor_event(event: Event<'_>) -> bool {
                     water_color,
                     &config::get(),
                 );
-                (step.motion, step.intermediate_sail)
+                let mut motion = step.motion;
+                motion[1] = inertial[1];
+                (motion, step.intermediate_sail)
             };
             let mut hull_motion = [0.; 3];
             if let Some(view) = view {
@@ -1008,12 +1022,19 @@ fn actor_event(event: Event<'_>) -> bool {
                 } else {
                     placement::horizontal(event.world, &ship, view.position, drive_motion, &vessels)
                 };
-                let at = std::array::from_fn(|i| view.position[i] + allowed[i]);
-                motion[1] += placement::vertical(event.world, &ship, at).unwrap_or(0.);
-                let vertical_at = [at[0], at[1] + motion[1], at[2]];
-                if clear_hull(event.world, &ship, vertical_at) {
-                    allowed[1] = motion[1];
-                }
+                let at: [f64; 3] = std::array::from_fn(|i| view.position[i] + allowed[i]);
+                let entry = boat_step.map_or(0., |step| step.entry);
+                let entry = if entry != 0.
+                    && clear_hull(event.world, &ship, [at[0], at[1] + entry, at[2]])
+                {
+                    entry
+                } else {
+                    0.
+                };
+                let after_entry = [at[0], at[1] + entry, at[2]];
+                allowed[1] = entry
+                    + placement::vertical(event.world, &ship, after_entry, motion[1]).unwrap_or(0.);
+                motion[1] += entry;
                 if swept.is_some() || (!leashed && ship.yaw != view.yaw) {
                     actor.entity.change(&EntityChange {
                         mask: SET_YAW,
@@ -1023,7 +1044,16 @@ fn actor_event(event: Event<'_>) -> bool {
                 }
                 if allowed != [0.; 3] {
                     actor.entity.move_by(allowed);
-                    hull_motion = allowed;
+                    if let Some(after) = actor.entity.view() {
+                        hull_motion =
+                            std::array::from_fn(|axis| after.position[axis] - view.position[axis]);
+                    }
+                }
+                if let Some(live) = LIVE.lock().unwrap().get_mut(&id) {
+                    live.boat_motion = boat_step
+                        .map_or_else(boat_physics::Motion::default, |step| {
+                            step.finish(motion, hull_motion, entry)
+                        });
                 }
                 if blocked && leashed {
                     ship.yaw = view.yaw;
@@ -1202,7 +1232,7 @@ fn auto_board(
         return;
     }
     let passengers = api.mobs.passengers(actor.entity);
-    let Some((mut saved, _)) = current_seats(api, world, actor.entity, &passengers) else {
+    let Some((mut saved, _)) = current_seats(api, world, actor.entity) else {
         return;
     };
     let Some(pr) = profile(ship.kind) else { return };
@@ -1306,15 +1336,12 @@ fn current_seats(
     api: &Interfaces,
     world: World<'_>,
     entity: Entity<'_>,
-    passengers: &[i32],
 ) -> Option<(Seats, Option<i32>)> {
     let mut seats = Seats::decode(entity.data(SEAT_DATA).as_deref())?;
-    let config = config::get();
-    let mut driver = None;
-    let mut npc = None;
-    for &id in passengers {
-        // An unresolved passenger is not proof that the saved driver left.
-        let occupant = api.entities.with_entity(world, id, |rider| {
+    let pilot = if let Some(id) = entity.seat_occupant(0) {
+        let config = config::get();
+        // Keep saved ownership if the native helm occupant cannot be resolved.
+        let (uuid, player, eligible) = api.entities.with_entity(world, id, |rider| {
             let uuid = api.mobs.uuid(rider)?;
             let player = rider.as_player().is_some();
             let kind = api.mobs.kind(rider).unwrap_or(rider.type_id());
@@ -1322,34 +1349,16 @@ fn current_seats(
                 uuid,
                 player,
                 rider.vehicle() == Some(entity.id())
-                    && api.actors.passenger_seat(entity, id) == Some(0)
                     && config.may_board(kind)
                     && !water_mobs::water_animal(kind)
                     && config.can_drive(player, kind),
             ))
         })??;
-        let (uuid, player, eligible) = occupant;
-        if !eligible {
-            continue;
-        }
-        if seats.is_driver(uuid) {
-            driver = Some(id);
-            break;
-        }
-        if !player {
-            npc = Some((id, uuid));
-        }
-    }
-    let mut changed = seats.clear_absent_driver(driver.is_some());
-    // Only an explicitly mounted, allowed NPC in the actual helm seat may
-    // claim an unassigned helm. Never promote a passenger or guest player.
-    if driver.is_none()
-        && let Some((id, uuid)) = npc
-        && seats.assign_driver(uuid)
-    {
-        driver = Some(id);
-        changed = true;
-    }
+        eligible.then_some((id, uuid, player))
+    } else {
+        None
+    };
+    let (driver, changed) = seats.reconcile_helm(pilot);
     if changed && !save_seats(entity, &seats) {
         return None;
     }
@@ -1511,7 +1520,7 @@ fn cannon_use(ctx: &ItemUse<'_>, player: Entity<'_>) -> u32 {
                 return 0;
             }
             let passengers = api.mobs.passengers(entity);
-            let Some((_, driver)) = current_seats(api, ctx.world, entity, &passengers) else {
+            let Some((_, driver)) = current_seats(api, ctx.world, entity) else {
                 return 0;
             };
             if !passengers.contains(&player.id()) {

@@ -1899,6 +1899,22 @@ impl ItemBehaviour for ItemUse {
         )
     }
 
+    fn use_on_block(
+        &self,
+        item: &mut ItemStack,
+        player: &Player,
+        location: BlockPos,
+        face: BlockDirection,
+        cursor_pos: Vector3<f32>,
+        _block: &Block,
+        _server: &Server,
+    ) -> BlockActionResult {
+        let callbacks = use_on_block_callbacks(item.item.id);
+        dispatch_use_on_block(
+            item, player, location, face, cursor_pos, callbacks, false, None,
+        )
+    }
+
     fn use_on_block_in_hand(
         &self,
         item: &mut ItemStack,
@@ -2611,7 +2627,7 @@ impl TransactionAccess {
 }
 
 /// A single block-use callback can edit its staged hand. Item-on-block
-/// callbacks lack hand identity, so only slots disjoint from both hands qualify.
+/// and entity callbacks can edit slots disjoint from both hands.
 pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
     BORROWED_HANDS.with_borrow(|hands| {
         let mut matching = hands.iter().filter(|hand| ptr::eq(hand.player, player));
@@ -2628,8 +2644,16 @@ pub fn transaction_hand(player: &Player) -> Result<TransactionAccess, ()> {
             .get()
             .filter(|used| ptr::eq(used.player, player))
             .and_then(|used| used.transaction)
-            .filter(|hand| matches!(hand.target, HandTarget::Block(..)))
-            .map(TransactionAccess::Block)
+            .map(|hand| match hand.target {
+                HandTarget::Block(..) => TransactionAccess::Block(hand),
+                HandTarget::Entity(_) => {
+                    let selected = match hand.hand {
+                        Hand::Right => hand.slot,
+                        Hand::Left => usize::from(player.inventory().get_selected_slot()),
+                    };
+                    TransactionAccess::Disjoint(selected)
+                }
+            })
             .ok_or(())
     })
 }

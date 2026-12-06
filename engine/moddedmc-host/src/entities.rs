@@ -84,14 +84,6 @@ pub unsafe extern "C" fn is_enemy(raw: abi::EntityRef) -> i32 {
     })
 }
 
-pub unsafe extern "C" fn controlling_passenger(raw: abi::EntityRef) -> i32 {
-    // SAFETY: the entity is borrowed for the call.
-    unsafe { entity(raw) }
-        .and_then(EntityBase::get_controlling_passenger)
-        .filter(|rider| !rider.get_entity().is_removed())
-        .map_or(-1, |rider| rider.get_entity().entity_id)
-}
-
 pub unsafe extern "C" fn is_equine(raw: abi::EntityRef) -> bool {
     // SAFETY: the entity is borrowed for the call.
     unsafe { entity(raw) }
@@ -1699,6 +1691,34 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
     flags
 }
 
+pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32 {
+    // SAFETY: the entity is live for the callback.
+    let Some(vehicle) = (unsafe { entity(raw) }).map(EntityBase::get_entity) else {
+        return -1;
+    };
+    if vehicle.is_removed() {
+        return -1;
+    }
+    // Match the engine's passenger-then-seat lock order.
+    let passengers = vehicle
+        .passengers
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    passengers
+        .iter()
+        .map(|rider| rider.get_entity())
+        .find(|rider| !rider.is_removed() && vehicle.passenger_seat(rider.entity_id) == Some(index))
+        .map_or(-1, |rider| rider.entity_id)
+}
+
+pub unsafe extern "C" fn controlling_passenger(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is live for the callback.
+    (unsafe { entity(raw) })
+        .filter(|vehicle| !vehicle.get_entity().is_removed())
+        .and_then(EntityBase::get_controlling_passenger)
+        .map_or(-1, |rider| rider.get_entity().entity_id)
+}
+
 pub unsafe extern "C" fn move_by(raw: abi::EntityRef, delta: abi::Vec3) {
     // SAFETY: the entity is live for the callback.
     if let (Some(base), Some(delta)) = (unsafe { entity(raw) }, finite(delta)) {
@@ -3206,6 +3226,31 @@ mod tests {
             2
         ));
         assert_eq!(vehicle.passenger_seat(rider.entity_id), Some(2));
+        let base: &dyn EntityBase = vehicle.as_ref();
+        let raw = std::ptr::from_ref(&base).cast();
+        // SAFETY: raw borrows the live vehicle for each query.
+        let (seats, controller) = unsafe {
+            (
+                [
+                    seat_occupant(raw, 0),
+                    seat_occupant(raw, 2),
+                    seat_occupant(raw, 4),
+                ],
+                controlling_passenger(raw),
+            )
+        };
+        assert_eq!(seats, [-1, rider.entity_id, -1]);
+        assert_eq!(controller, -1);
+        let rider_base: &dyn EntityBase = rider.as_ref();
+        // SAFETY: both handles borrow live entities.
+        let (stopped, seat) = unsafe {
+            (
+                stop_riding(std::ptr::from_ref(&rider_base).cast()),
+                seat_occupant(raw, 2),
+            )
+        };
+        assert!(stopped);
+        assert_eq!(seat, -1);
         drop(guard);
         runtime.block_on(world.level.shutdown());
         drop(world);

@@ -23,6 +23,7 @@ const SLOTS: [Slot; 6] = [
     Slot::MainHand,
     Slot::OffHand,
 ];
+type ResolvedSlots = [Vec<Vec<u8>>; SLOTS.len()];
 
 #[derive(Debug)]
 struct Pool {
@@ -30,6 +31,7 @@ struct Pool {
     dimensions: Vec<String>,
     chance: f64,
     slots: [Vec<String>; 6],
+    resolved_slots: OnceLock<ResolvedSlots>,
 }
 
 impl Pool {
@@ -69,6 +71,7 @@ impl Pool {
             dimensions,
             chance,
             slots,
+            resolved_slots: OnceLock::new(),
         })
     }
 
@@ -81,6 +84,14 @@ impl Pool {
         for slot in &mut self.slots {
             slot.retain(|id| enabled(id));
         }
+    }
+
+    fn resolve_slots(&self, mut resolve: impl FnMut(&str) -> Option<Vec<u8>>) -> &ResolvedSlots {
+        self.resolved_slots.get_or_init(|| {
+            self.slots
+                .each_ref()
+                .map(|slot| slot.iter().filter_map(|id| resolve(id)).collect())
+        })
     }
 }
 
@@ -173,9 +184,11 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, _random: SpawnRan
     let Some(pools) = POOLS.get() else {
         return;
     };
+    let kind = mob.type_id();
+    let dimension = world.dimension_id().unwrap_or_default();
     let matching: Vec<_> = pools
         .iter()
-        .filter(|pool| pool.matches(mob.type_id(), world.dimension_id().unwrap_or_default()))
+        .filter(|pool| pool.matches(kind, dimension))
         .collect();
     if matching.is_empty() {
         return;
@@ -187,7 +200,13 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, _random: SpawnRan
     let Ok(equipment) = equipment::require() else {
         return;
     };
-    for (slot, items) in SLOTS.into_iter().zip(&pool.slots) {
+    // The item registry is frozen by the time mobs spawn. Resolve stack IDs
+    // before any slot roll, as the release does when loading its pools.
+    let slots = pool.resolve_slots(|item| {
+        let stack = fastnbt::to_bytes(&fastnbt::nbt!({"id": item, "count": 1i32})).ok()?;
+        equipment.stack_slot(&stack).map(|_| stack)
+    });
+    for (slot, items) in SLOTS.into_iter().zip(slots) {
         let chance = if slot == Slot::OffHand {
             pool.chance * 0.5
         } else {
@@ -204,11 +223,7 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, _random: SpawnRan
             }
             continue;
         };
-        if let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({"id": item.as_str(), "count": 1i32}))
-            && equipment.stack_slot(&stack).is_some()
-        {
-            equipment.set_living_equipment(mob, slot, Some(&stack), false);
-        }
+        equipment.set_living_equipment(mob, slot, Some(item), false);
     }
 }
 
@@ -239,6 +254,24 @@ mod tests {
         assert_eq!(roll_bound(pool.slots[4].len(), pool.chance), 6);
         assert!(pool.slots[5].is_empty());
         assert_eq!(roll_bound(pool.slots[5].len(), pool.chance * 0.5), 0);
+    }
+
+    #[test]
+    fn unknown_items_do_not_take_a_roll_from_registered_stacks() {
+        let pool = Pool::parse(
+            "minecraft:zombie * 1 | typo | | | | minecraft:bow missing:blade minecraft:bow minecraft:stick |",
+            0.5,
+        )
+        .unwrap();
+        let slots = pool.resolve_slots(|item| match item {
+            "minecraft:bow" => Some(vec![1]),
+            "minecraft:stick" => Some(vec![2]),
+            _ => None,
+        });
+        assert!(slots[0].is_empty());
+        assert_eq!(slots[4], [vec![1], vec![1], vec![2]]);
+        assert_eq!(roll_bound(slots[4].len(), pool.chance), 3);
+        assert_eq!(pool.resolve_slots(|_| panic!("registry is frozen")), slots);
     }
 
     #[test]

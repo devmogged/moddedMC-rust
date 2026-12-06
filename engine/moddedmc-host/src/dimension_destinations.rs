@@ -28,10 +28,9 @@ unsafe extern "C" fn destination(dimension: Str, out: *mut abi::DimensionDestina
         return false;
     }
     // SAFETY: the identifier is borrowed for the call.
-    let dimension = unsafe { dimension.str() };
     let Some(world) = native::SERVER
         .get()
-        .and_then(|server| exact_active_world(server, dimension))
+        .and_then(|server| exact_active_world(server, unsafe { dimension.str() }))
     else {
         return false;
     };
@@ -59,9 +58,9 @@ unsafe extern "C" fn destination(dimension: Str, out: *mut abi::DimensionDestina
             min_y: world.dimension.min_y,
             max_y: world.dimension.min_y + world.dimension.height,
             border: bounds,
-        };
-        true
-    }
+        }
+    };
+    true
 }
 
 unsafe extern "C" fn personal_respawn(

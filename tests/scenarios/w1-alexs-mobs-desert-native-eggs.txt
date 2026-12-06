@@ -1,0 +1,52 @@
+# The three release desert eggs use native dispenser, spawner, fluid and offspring routes.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+cmd tp tester 1025.5 300 1025.5
+cmd fill 1024 299 1024 1038 299 1038 minecraft:grass_block
+await-cmd 15 Test passed && execute if block 1025 299 1027 minecraft:grass_block
+cmd gamemode survival tester
+
+# Rattlesnake dispenser consumes the egg and spawns the registered kind.
+cmd setblock 1030 300 1025 minecraft:dispenser[facing=east]
+cmd item replace block 1030 300 1025 container.0 with alexsmobs:spawn_egg_rattlesnake
+await-cmd 10 "alexsmobs:spawn_egg_rattlesnake" && data get block 1030 300 1025 Items[0].id
+cmd setblock 1030 301 1025 minecraft:redstone_block
+await-cmd 10 "alexsmobs:rattlesnake" && data get entity @e[type=minecraft:rabbit,nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1] data.moddedmc.mob
+await-cmd 10 block data: \[\] && data get block 1030 300 1025 Items
+
+# Roadrunner egg sets a spawner target even when the adjacent block is filled.
+cmd setblock 1025 300 1027 minecraft:spawner
+cmd setblock 1025 301 1027 minecraft:stone
+await-cmd 10 Test passed && execute if block 1025 301 1027 minecraft:stone
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_roadrunner 2
+bot hotbar 0
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+bot use 1025 300 1027 up
+await-cmd 10 "alexsmobs:roadrunner" && data get block 1025 300 1027 SpawnData.entity."pumpkin:custom_spawn_kind"
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+
+# Source-water use produces a gazelle, and using another egg on it produces a gazelle baby.
+cmd setblock 1025 300 1026 minecraft:water
+await-cmd 10 Test passed && execute if block 1025 300 1026 minecraft:water
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_gazelle 2
+await-cmd 10 "alexsmobs:spawn_egg_gazelle" && data get entity tester Inventory[{Slot:0b}].id
+bot look 0 45
+bot use-item main
+await-cmd 10 "alexsmobs:gazelle" && data get entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] data.moddedmc.mob
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd setblock 1025 300 1026 minecraft:air
+cmd data merge entity @e[type=minecraft:sheep,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] {NoAI:1b,Tags:["gazelle_parent"]}
+cmd tp @e[tag=gazelle_parent,limit=1] 1025.5 300 1026.5
+await-cmd 10 Test passed && execute if entity @e[tag=gazelle_parent,x=1025.5,y=300,z=1026.5,distance=..0.5]
+bot use-entity sheep 1025.5 300 1026.5 main
+await-cmd 10 entity data: -[0-9]+ && data get entity @e[type=minecraft:sheep,tag=!gazelle_parent,nbt={data:{moddedmc:{mob:"alexsmobs:gazelle"}}},limit=1] Age
+bot expect slot 36 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 36
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -473,10 +473,35 @@ fn below(pos: Pos) -> Pos {
     }
 }
 
-fn state_at(world: World<'_>, pos: Pos) -> Option<String> {
+static HEAT_SOURCE: OnceLock<moddedmc_api::services::farmersdelight_heat::Source> = OnceLock::new();
+
+pub(super) fn publish_heat(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    use moddedmc_api::services::{self, farmersdelight_heat};
+
+    static TABLE: farmersdelight_heat::Table = farmersdelight_heat::Table {
+        size: size_of::<farmersdelight_heat::Table>(),
+        register_source,
+    };
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: this immutable C table lives for the duration of the process.
+    unsafe {
+        host.publish(
+            registry,
+            farmersdelight_heat::NAME,
+            farmersdelight_heat::VERSION,
+            (&raw const TABLE).cast(),
+        )
+    }
+}
+
+extern "C" fn register_source(source: moddedmc_api::services::farmersdelight_heat::Source) -> bool {
+    std::ptr::fn_addr_eq(*HEAT_SOURCE.get_or_init(|| source), source)
+}
+
+fn state_at(world: World<'_>, pos: Pos) -> Option<(u32, String)> {
     let mut state = [0];
     world.read(&[pos], &mut state).then_some(())?;
-    crate::CONTENT.get()?.describe_state(state[0])
+    Some((state[0], crate::CONTENT.get()?.describe_state(state[0])?))
 }
 
 fn block_id(state: &str) -> &str {
@@ -489,26 +514,35 @@ fn in_block_tag(state: &str, tag: &str) -> bool {
 }
 
 pub(super) fn tray(world: World<'_>, pos: Pos) -> usize {
-    usize::from(state_at(world, below(pos)).is_some_and(|state| in_block_tag(&state, TRAY_HEAT)))
+    usize::from(
+        state_at(world, below(pos)).is_some_and(|(_, state)| in_block_tag(&state, TRAY_HEAT)),
+    )
 }
 
 pub(super) fn heated(world: World<'_>, pos: Pos) -> bool {
-    let Some(base) = state_at(world, below(pos)) else {
+    let Some((base_id, base)) = state_at(world, below(pos)) else {
         return false;
     };
-    let source = if in_block_tag(&base, HEAT) {
-        base
+    let (id, source) = if in_block_tag(&base, HEAT) {
+        (base_id, base)
     } else if in_block_tag(&base, CONDUCTORS) {
-        let Some(through) = state_at(world, below(below(pos))) else {
+        let Some((id, through)) = state_at(world, below(below(pos))) else {
             return false;
         };
         if !in_block_tag(&through, HEAT) {
             return false;
         }
-        through
+        (id, through)
     } else {
         return false;
     };
+    if let Some(source) = HEAT_SOURCE.get() {
+        match source(id) {
+            0 => return false,
+            1 => return true,
+            _ => (),
+        }
+    }
     !source
         .split(['[', ',', ']'])
         .any(|property| property == "lit=false")

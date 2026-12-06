@@ -220,7 +220,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::Damage,
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::EntityEvents,
-            EntitiesExtension::ControllingPassenger,
+            EntitiesExtension::RidingQueries,
             EntitiesExtension::EquineControl,
             EntitiesExtension::ArrowHitFeedback,
         ] {
@@ -452,7 +452,7 @@ fn on_actor(event: Event<'_>) -> bool {
                             );
                             return true;
                         }
-                        let mounted = runtime.apis.mobs.passengers(event.actor.entity).is_empty()
+                        let mounted = event.actor.entity.seat_occupant(0).is_none()
                             && player
                                 .with_entity_context(|_, rider| {
                                     vehicle_interactions::mount(event.actor, rider, 0)
@@ -562,12 +562,7 @@ fn on_actor(event: Event<'_>) -> bool {
                         return true;
                     }
                     {
-                        let driver = runtime
-                            .apis
-                            .mobs
-                            .passengers(event.actor.entity)
-                            .into_iter()
-                            .find(|&id| event.actor.passenger_seat(id) == Some(0));
+                        let driver = event.actor.entity.seat_occupant(0);
                         let control = driver.and_then(|id| {
                             runtime
                                 .apis
@@ -815,43 +810,36 @@ fn on_actor(event: Event<'_>) -> bool {
                         draw_cart(runtime, event.world, event.actor.uuid, position, &cart);
                         return true;
                     }
-                    let passengers = runtime.apis.mobs.passengers(event.actor.entity);
-                    let mut driver = None;
-                    let mut horse_attached = false;
-                    for id in passengers {
-                        let Some((is_horse, kind, flags)) = runtime
+                    let driver = event.actor.entity.seat_occupant(0).and_then(|id| {
+                        runtime
                             .apis
                             .entities
-                            .with_entity(event.world, id, |entity| {
-                                let view = entity.view()?;
-                                if entity.flags() & ENTITY_ALIVE == 0 {
+                            .with_entity(event.world, id, |rider| {
+                                if rider.flags() & ENTITY_ALIVE == 0
+                                    || (cart.kind == CartKind::SmallHorse
+                                        && rider.as_player().is_none())
+                                    || rider.is_equine()
+                                {
                                     return None;
                                 }
-                                Some((
-                                    entity.is_equine(),
-                                    view.kind,
-                                    runtime
-                                        .apis
-                                        .actor_controls
-                                        .input(event.actor.entity, entity),
-                                ))
-                            })
-                            .flatten()
-                        else {
-                            continue;
-                        };
-                        horse_attached |= is_horse && event.actor.passenger_seat(id) == Some(1);
-                        if can_drive_seat(kind, cart.kind == CartKind::SmallHorse)
-                            && event.actor.passenger_seat(id) == Some(0)
-                            && let Some(flags) = flags
-                            && flags & PLAYER_INPUT_SNEAK == 0
-                        {
-                            driver = Some(flags);
-                        }
-                    }
-                    if cart.kind == CartKind::SmallHorse {
-                        let _ = cart.set_horse_attached(horse_attached);
-                    }
+                                runtime
+                                    .apis
+                                    .actor_controls
+                                    .input(event.actor.entity, rider)
+                                    .filter(|flags| flags & PLAYER_INPUT_SNEAK == 0)
+                            })?
+                    });
+                    let horse = if cart.kind == CartKind::SmallHorse {
+                        let horse = event.actor.entity.seat_occupant(1).filter(|&id| {
+                            runtime.apis.entities.with_entity(event.world, id, |horse| {
+                                horse.flags() & ENTITY_ALIVE != 0 && horse.is_equine()
+                            }) == Some(true)
+                        });
+                        let _ = cart.set_horse_attached(horse.is_some());
+                        horse
+                    } else {
+                        None
+                    };
                     let motion = cart.tick(driver.unwrap_or(0), driver.is_some());
                     vehicle_interactions::move_vehicle(
                         runtime,
@@ -861,37 +849,31 @@ fn on_actor(event: Event<'_>) -> bool {
                         cart.speed,
                         motion,
                     );
-                    if cart.kind == CartKind::SmallHorse {
+                    if let Some(id) = horse {
                         let gallop = event.actor.entity.view().is_some_and(|view| view.on_ground)
                             && event
                                 .actor
                                 .entity
                                 .age()
                                 .is_some_and(|age| horse_gallop_due(cart.speed, age));
-                        for id in runtime.apis.mobs.passengers(event.actor.entity) {
-                            if event.actor.passenger_seat(id) == Some(1) {
-                                runtime.apis.entities.with_entity(event.world, id, |horse| {
-                                    if horse.is_equine() {
-                                        vehicle_interactions::drive_horse(
-                                            horse,
-                                            &cart,
-                                            motion,
-                                            driver.is_some(),
-                                        );
-                                        if gallop && let Some(view) = horse.view() {
-                                            let _ = runtime.apis.effects.play_sound(
-                                                event.world,
-                                                view.position,
-                                                "minecraft:entity.horse.gallop",
-                                                moddedmc_api::abi::SOUND_NEUTRAL,
-                                                0.4,
-                                                rand::random_range(0.85..1.15),
-                                            );
-                                        }
-                                    }
-                                });
+                        runtime.apis.entities.with_entity(event.world, id, |horse| {
+                            vehicle_interactions::drive_horse(
+                                horse,
+                                &cart,
+                                motion,
+                                driver.is_some(),
+                            );
+                            if gallop && let Some(view) = horse.view() {
+                                let _ = runtime.apis.effects.play_sound(
+                                    event.world,
+                                    view.position,
+                                    "minecraft:entity.horse.gallop",
+                                    moddedmc_api::abi::SOUND_NEUTRAL,
+                                    0.4,
+                                    rand::random_range(0.85..1.15),
+                                );
                             }
-                        }
+                        });
                     }
                     if let Some(data) = encode_actor(&ActorData::Cart(cart.clone())) {
                         let _ = event.actor.set_data(&data);
@@ -1108,19 +1090,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
     else {
         return;
     };
-    let passengers = runtime.apis.mobs.passengers(event.actor.entity);
-    let horse = passengers
-        .iter()
-        .filter(|&&id| event.actor.passenger_seat(id) == Some(1))
-        .find_map(|id| {
-            runtime
-                .apis
-                .entities
-                .with_entity(event.world, *id, |entity| {
-                    entity.is_equine().then_some(entity.id())
-                })
-                .flatten()
-        });
+    let horse = event.actor.entity.seat_occupant(1);
     if flags & PLAYER_INPUT_SNEAK != 0 {
         if cart.kind != CartKind::SmallHorse {
             // The release's transport cart has no inventory GUI.
@@ -1217,10 +1187,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
             }
         }
     }
-    if passengers
-        .iter()
-        .any(|&id| event.actor.passenger_seat(id) == Some(0))
-    {
+    if event.actor.entity.seat_occupant(0).is_some() {
         return;
     }
     let mounted = player
@@ -1650,38 +1617,13 @@ fn projectile_water_contact(
 
 // A mounted target is checked through its controller; an unmounted target
 // is checked directly only when the causing entity is living.
-#[derive(Clone, Copy)]
-enum ControllerSelection {
-    Native(Option<i32>),
-    DriverSeat { player_only: bool },
-}
-
-fn can_drive_seat(kind: u8, player_only: bool) -> bool {
-    if player_only {
-        kind & ENTITY_PLAYER != 0
-    } else {
-        kind & (ENTITY_LIVING | ENTITY_PLAYER) != 0
-    }
-}
-
 fn team_check_target(
     owner_living: bool,
     target: i32,
-    passengers: &[i32],
-    selection: ControllerSelection,
-    mut seat: impl FnMut(i32) -> Option<usize>,
-    mut kind: impl FnMut(i32) -> u8,
+    controller: Option<i32>,
+    has_passengers: impl FnOnce() -> bool,
 ) -> Option<i32> {
-    if passengers.is_empty() {
-        return owner_living.then_some(target);
-    }
-    match selection {
-        ControllerSelection::Native(driver) => driver,
-        ControllerSelection::DriverSeat { player_only } => passengers
-            .iter()
-            .copied()
-            .find(|&id| seat(id) == Some(0) && can_drive_seat(kind(id), player_only)),
-    }
+    controller.or_else(|| (owner_living && !has_passengers()).then_some(target))
 }
 
 fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target: i32) -> bool {
@@ -1695,38 +1637,25 @@ fn projectile_team_allows(runtime: Runtime, world: World<'_>, owner: i32, target
         .unwrap_or(false);
     let checked = entities
         .with_entity(world, target, |entity| {
-            let passengers = runtime.apis.mobs.passengers(entity);
-            let selection = if passengers.is_empty() {
-                ControllerSelection::Native(None)
-            } else {
-                match runtime
-                    .apis
-                    .actors
-                    .data(entity)
-                    .filter(|bytes| bytes.len() <= 16 * 1024)
-                    .and_then(|bytes| serde_json::from_slice::<ActorData>(&bytes).ok())
-                {
-                    Some(ActorData::Machine(_)) => {
-                        ControllerSelection::DriverSeat { player_only: false }
-                    }
-                    Some(ActorData::Cart(cart)) => ControllerSelection::DriverSeat {
-                        player_only: cart.kind == CartKind::SmallHorse,
-                    },
-                    _ => ControllerSelection::Native(entity.controlling_passenger()),
+            let controller = entity.controlling_passenger().or_else(|| {
+                let operator = entity.seat_occupant(0)?;
+                // A siege station's driver seat supplies its controller.
+                let bytes = runtime.apis.actors.data(entity)?;
+                if bytes.len() > 16 * 1024 {
+                    return None;
                 }
-            };
-            team_check_target(
-                owner_living,
-                target,
-                &passengers,
-                selection,
-                |id| runtime.apis.actors.passenger_seat(entity, id),
-                |id| {
-                    entities
-                        .with_entity(world, id, |rider| rider.view().map_or(0, |view| view.kind))
-                        .unwrap_or(0)
-                },
-            )
+                match serde_json::from_slice::<ActorData>(&bytes).ok()? {
+                    ActorData::Machine(_) => Some(operator),
+                    ActorData::Cart(cart) if cart.kind != CartKind::SmallHorse => Some(operator),
+                    ActorData::Cart(_) => entities.with_entity(world, operator, |rider| {
+                        rider.as_player().map(|_| operator)
+                    })?,
+                    ActorData::Projectile(_) => None,
+                }
+            });
+            team_check_target(owner_living, target, controller, || {
+                !runtime.apis.mobs.passengers(entity).is_empty()
+            })
         })
         .flatten();
     // The release checks the owner's scoreboard team against the actual
@@ -3119,79 +3048,10 @@ mod tests {
 
     #[test]
     fn projectile_team_target_uses_live_controller_and_living_owner_rules() {
-        let kinds = |id| match id {
-            2 => ENTITY_LIVING,
-            3 => ENTITY_PLAYER,
-            _ => 0,
-        };
-        let uncontrolled = ControllerSelection::Native(None);
-        let no_seat = |_| None;
-        assert_eq!(
-            team_check_target(true, 10, &[], uncontrolled, no_seat, kinds),
-            Some(10)
-        );
-        assert_eq!(
-            team_check_target(false, 10, &[], uncontrolled, no_seat, kinds),
-            None
-        );
-        assert_eq!(
-            team_check_target(
-                false,
-                10,
-                &[2, 3],
-                ControllerSelection::Native(Some(3)),
-                no_seat,
-                kinds,
-            ),
-            Some(3)
-        );
-        assert_eq!(
-            team_check_target(true, 10, &[1, 3], uncontrolled, no_seat, kinds),
-            None
-        );
-        let horse_cart = ControllerSelection::DriverSeat { player_only: true };
-        let seats = |id| match id {
-            2 => Some(1),
-            3 => Some(0),
-            _ => None,
-        };
-        assert_eq!(
-            team_check_target(true, 10, &[2, 3], horse_cart, seats, kinds),
-            Some(3)
-        );
-        assert_eq!(
-            team_check_target(true, 10, &[2], horse_cart, seats, kinds),
-            None
-        );
-        assert_eq!(
-            team_check_target(true, 10, &[3, 2], horse_cart, seats, kinds),
-            Some(3)
-        );
-        let transport = ControllerSelection::DriverSeat { player_only: false };
-        assert_eq!(
-            team_check_target(
-                true,
-                10,
-                &[3, 2],
-                transport,
-                |id| (id == 2).then_some(0),
-                kinds
-            ),
-            Some(2)
-        );
-        assert_eq!(
-            team_check_target(
-                true,
-                10,
-                &[3, 2],
-                horse_cart,
-                |id| (id == 2).then_some(0),
-                kinds
-            ),
-            None
-        );
-        assert!(can_drive_seat(ENTITY_LIVING, false));
-        assert!(!can_drive_seat(ENTITY_LIVING, true));
+        assert_eq!(team_check_target(true, 10, None, || false), Some(10));
+        assert_eq!(team_check_target(false, 10, None, || false), None);
+        assert_eq!(team_check_target(true, 10, None, || true), None);
+        assert_eq!(team_check_target(false, 10, Some(3), || true), Some(3));
     }
 
     #[test]
