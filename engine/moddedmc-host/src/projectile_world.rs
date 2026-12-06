@@ -204,10 +204,13 @@ unsafe extern "C" fn spawn(
 }
 
 unsafe extern "C" fn set_state(raw: abi::EntityRef, state: Str) -> bool {
+    if state.ptr.is_null() || !(1..=abi::MAX_PROJECTILE_STATE).contains(&state.len) {
+        return false;
+    }
     // SAFETY: the entity and state are borrowed for the call.
-    let (Some(projectile), Some(bytes)) =
-        (unsafe { crate::content::entity(raw) }, state_bytes(state))
-    else {
+    let (Some(projectile), bytes) = (unsafe { crate::content::entity(raw) }, unsafe {
+        state.bytes()
+    }) else {
         return false;
     };
     let base = projectile.get_entity();
@@ -222,7 +225,16 @@ unsafe extern "C" fn set_state(raw: abi::EntityRef, state: Str) -> bool {
     let Some(NbtTag::Compound(flight)) = namespace.child_tags.get_mut(FLIGHT) else {
         return false;
     };
-    flight.put("state", NbtTag::ByteArray(bytes));
+    let Some(NbtTag::ByteArray(saved)) = flight.child_tags.get_mut("state") else {
+        return false;
+    };
+    if saved.len() == bytes.len() {
+        for (saved, new) in saved.iter_mut().zip(bytes) {
+            *saved = new.cast_signed();
+        }
+    } else {
+        *saved = bytes.iter().map(|b| b.cast_signed()).collect();
+    }
     true
 }
 
