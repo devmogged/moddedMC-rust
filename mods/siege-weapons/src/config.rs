@@ -34,7 +34,7 @@ fn apply_reload(current: &RwLock<Config>, candidate: Option<Config>) -> bool {
 }
 
 pub fn reload() -> bool {
-    if read_candidate(&moddedmc_api::data_dir())
+    if read_candidate(moddedmc_api::data_dir())
         .is_ok_and(|candidate| apply_reload(live(), candidate))
     {
         return true;
@@ -130,7 +130,7 @@ impl Config {
 
     pub fn load() -> Self {
         let path = moddedmc_api::data_dir().join("server.json");
-        match read_candidate(&moddedmc_api::data_dir()) {
+        match read_candidate(moddedmc_api::data_dir()) {
             Ok(Some(config)) if config.valid() => config,
             Ok(Some(_)) => {
                 moddedmc_api::warn(
