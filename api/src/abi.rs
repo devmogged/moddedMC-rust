@@ -1191,7 +1191,8 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, combat_random_int), 824);
         assert_eq!(offset_of!(EntitiesV1, combat_random_float), 832);
         assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 840);
-        assert_eq!(size_of::<EntitiesV1>(), 848);
+        assert_eq!(offset_of!(EntitiesV1, dominant_arm), 848);
+        assert_eq!(size_of::<EntitiesV1>(), 856);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -3063,6 +3064,8 @@ pub struct EntitiesV1 {
     pub combat_random_float: unsafe extern "C" fn(EntityRef) -> f32,
     /// Native standard normal draw, with cached pair. NaN for an invalid handle.
     pub combat_random_gaussian: unsafe extern "C" fn(EntityRef) -> f64,
+    /// Living entity's main arm: 0 left, 1 right, -1 unavailable.
+    pub dominant_arm: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -3981,6 +3984,8 @@ pub struct EffectsV1 {
     pub boat_acceleration: unsafe extern "C" fn(EntityRef, f32) -> bool,
     /// Publish a short camera pose for the player while the named action is held.
     pub mounted_view: unsafe extern "C" fn(EntityRef, Str, *const MountedView) -> bool,
+    /// Play the given runtime block state's material break sound at a precise position.
+    pub play_block_break_sound: unsafe extern "C" fn(WorldRef, Vec3, u32, u8, f32, f32) -> bool,
 }
 
 #[repr(C)]
@@ -4132,8 +4137,12 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, mounted_view),
         projectile_prefix + 16 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 17 * pointer);
     assert_eq!(size_of::<MountedView>(), 24);
+    assert_eq!(
+        offset_of!(EffectsV1, play_block_break_sound),
+        projectile_prefix + 17 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 18 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

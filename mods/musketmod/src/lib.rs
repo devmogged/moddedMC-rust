@@ -276,54 +276,36 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         && other_id.as_deref() == Some("musketmod:pistol")
         && reload_state(ctx.other_hand.data().as_deref()) == ReloadState::Loaded
     {
-        let nbt = ctx
-            .other_hand
-            .read()
-            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
-        let power = nbt
-            .as_ref()
-            .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
-        let flame = nbt
-            .as_ref()
-            .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
         projectiles::fire(
             ctx.world,
             player,
             &mut ctx.other_hand,
             "musketmod:pistol",
-            power,
-            flame,
             ctx.creative,
+            false,
         );
         return ItemUseResult::Handled;
     }
-    let item_nbt = ctx
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
     match ctx.phase {
         ItemUseStagePhase::Start => {
             if loaded {
-                let power = item_nbt
-                    .as_ref()
-                    .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
-                let flame = item_nbt
-                    .as_ref()
-                    .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
                 projectiles::fire(
                     ctx.world,
                     player,
                     &mut ctx.stack,
                     ctx.item,
-                    power,
-                    flame,
                     ctx.creative,
+                    ctx.main_hand,
                 );
                 return ItemUseResult::Handled;
             }
             let ReloadState::Loading(progress) = state else {
                 return ItemUseResult::Handled;
             };
+            let item_nbt = ctx
+                .stack
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
             let free = ctx.creative
                 || item_nbt
                     .as_ref()

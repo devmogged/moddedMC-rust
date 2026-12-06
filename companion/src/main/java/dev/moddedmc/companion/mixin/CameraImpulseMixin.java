@@ -2,6 +2,7 @@ package dev.moddedmc.companion.mixin;
 
 import dev.moddedmc.companion.CameraImpulse;
 import dev.moddedmc.companion.LocalFov;
+import dev.moddedmc.companion.MusketPresentation;
 import dev.moddedmc.companion.ScreenShake;
 import dev.moddedmc.companion.rig.RiderSeats;
 import dev.moddedmc.companion.rig.DragonCamera;
@@ -71,10 +72,12 @@ abstract class CameraImpulseMixin {
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void moddedmc$dragonOffsets(float partial, CallbackInfo ci) {
         var frame = moddedmc$cameraFrame;
+        float recoil = entity() instanceof net.minecraft.world.entity.LivingEntity living
+                ? MusketPresentation.recoil(living, partial) : 0;
         if (frame.forward() != 0 || frame.height() != 0 || frame.lateral() != 0)
             move(frame.forward(), frame.height(), frame.lateral());
-        if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0) {
-            setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch(), -90, 90));
+        if (frame.pitch() != 0 || frame.wobbleYaw() != 0 || frame.wobblePitch() != 0 || recoil != 0) {
+            setRotation(yRot() + frame.wobbleYaw(), Mth.clamp(xRot() + frame.pitch() + frame.wobblePitch() + recoil, -90, 90));
         }
         var mountedView = MountedView.sample(entity(), partial);
         if (mountedView != null) {

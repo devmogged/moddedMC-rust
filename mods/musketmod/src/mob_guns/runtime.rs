@@ -444,6 +444,7 @@ fn tick(
                 profile: gun.profile,
                 power: reload::enchantment_level(&gun.saved, "minecraft:power"),
                 flame: reload::enchantment_level(&gun.saved, "minecraft:flame") > 0,
+                main_hand: gun.slot == Slot::MainHand,
             };
             if let Some(unloaded) = reload::with_loaded(gun.saved, false) {
                 // GunItem.mobUse clears the loaded flag but does not damage

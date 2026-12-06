@@ -10,7 +10,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ENTITY_NO_PHYSICS,
     content::{self, Content, ContentEvent, World, WorldExtension},
-    effects::{self, Effects, SOUND_NEUTRAL},
+    effects::{self, Effects, ParticleOption, SOUND_NEUTRAL},
     entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidGeometry},
     interaction::Stack,
@@ -184,6 +184,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Carriers,
         EntitiesExtension::MobGeometry,
         EntitiesExtension::CombatRandom,
+        EntitiesExtension::DominantArm,
         EntitiesExtension::ProjectileIdentity,
     ] {
         entities.require_extension(extension)?;
@@ -207,6 +208,8 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     effects.require_projectile_owner()?;
     effects.require_game_events()?;
     effects.require_player_sound()?;
+    effects.require_particle_options()?;
+    effects.require_block_break_sound()?;
     let _ = HOST.set(Host {
         content,
         entities,
@@ -311,21 +314,21 @@ pub fn fire(
     player: Entity<'_>,
     stack: &mut Stack<'_>,
     item: &str,
-    power: u8,
-    flame: bool,
     creative: bool,
+    main_hand: bool,
 ) -> Option<()> {
     let view = player.view()?;
     let host = HOST.get()?;
+    let expected = stack.read()?;
+    let saved = fastnbt::from_bytes(&expected).ok()?;
     let shot = Shot {
         direction: aim(view.yaw, view.pitch),
         item,
         profile: ballistics::profile(item)?,
-        power,
-        flame,
+        power: crate::reload::enchantment_level(&saved, "minecraft:power"),
+        flame: crate::reload::enchantment_level(&saved, "minecraft:flame") > 0,
+        main_hand,
     };
-    let expected = stack.read()?;
-    let saved = fastnbt::from_bytes(&expected).ok()?;
     let unloaded = crate::reload::with_loaded(saved, false)?;
     let replacement = if creative {
         unloaded
@@ -353,6 +356,7 @@ pub(super) struct Shot<'a> {
     pub profile: Profile,
     pub power: u8,
     pub flame: bool,
+    pub main_hand: bool,
 }
 
 pub(super) fn fire_mob(
@@ -394,6 +398,7 @@ fn fire_with(
         mut profile,
         power,
         flame,
+        main_hand,
     }: Shot<'_>,
     launch: impl FnOnce(&[StatefulSpawn<'_>]) -> bool,
 ) -> Option<()> {
@@ -433,12 +438,26 @@ fn fire_with(
                 .play_sound(world, view.position, sound, source, volume, pitch);
         },
     );
+    let muzzle = shooter
+        .is_right_handed()
+        .map_or(Vec3(origin), |right_handed| {
+            Vec3(origin).plus(muzzle_offset(
+                view.yaw,
+                view.pitch,
+                right_handed == main_hand,
+            ))
+        });
     // A zero-count vanilla particle packet uses its offset as a velocity vector.
-    for (position, velocity) in ballistics::muzzle_puffs(Vec3(origin), direction, &mut seed) {
+    for (position, velocity) in ballistics::muzzle_puffs(muzzle, direction, &mut seed) {
         host.effects
             .particles(world, "minecraft:poof", position.0, velocity.0, 1.0, 0);
     }
     Some(())
+}
+
+fn muzzle_offset(yaw: f32, pitch: f32, right: bool) -> Vec3 {
+    let side = aim(yaw + if right { 90.0 } else { -90.0 }, 0.0);
+    side.plus(aim(yaw, pitch + 90.0)).scale(0.15)
 }
 
 fn sound_category(kind: u8) -> u8 {
@@ -549,7 +568,24 @@ fn fly_by(host: &Host, world: World<'_>, bullet: &mut Bullet, segment: Segment) 
     }
 }
 
-fn water_hit(host: &Host, world: World<'_>, bullet: &mut Bullet, position: Vec3, movement: Vec3) {
+fn water_hit(
+    host: &Host,
+    world: World<'_>,
+    bullet: &mut Bullet,
+    position: Vec3,
+    movement: Vec3,
+    upwards: bool,
+) {
+    let volume = cue_energy(bullet.state.flight, movement);
+    impact_particles(
+        host,
+        world,
+        bullet,
+        position,
+        volume,
+        if upwards { 0.02 } else { 0.0 },
+        None,
+    );
     if cue_roll(bullet.state.flight.pellets, &mut bullet.state.cue_seed) {
         let pitch = 0.95 + 0.1 * ballistics::random_unit(&mut bullet.state.cue_seed) as f32;
         host.effects.play_sound(
@@ -557,7 +593,98 @@ fn water_hit(host: &Host, world: World<'_>, bullet: &mut Bullet, position: Vec3,
             position.0,
             "musketmod:bullet_water_hit",
             SOUND_NEUTRAL,
-            cue_energy(bullet.state.flight, movement),
+            volume,
+            pitch,
+        );
+    }
+}
+
+fn impact_particles(
+    host: &Host,
+    world: World<'_>,
+    bullet: &mut Bullet,
+    position: Vec3,
+    energy: f32,
+    rise: f64,
+    block_state: Option<u32>,
+) {
+    let amount = 5.0 * energy / f32::from(bullet.state.flight.pellets);
+    let count = amount as u32
+        + u32::from(
+            ballistics::random_unit(&mut bullet.state.cue_seed) < f64::from(amount.fract()),
+        );
+    let (particle, option) = block_state
+        .map_or(("minecraft:splash", ParticleOption::None), |state| {
+            ("minecraft:block", ParticleOption::Block(state))
+        });
+    if count > 0 && rise == 0.0 {
+        host.effects.particles_with_options(
+            world, particle, position.0, [0.0; 3], 0.01, count, option, None,
+        );
+    } else {
+        for _ in 0..count {
+            let velocity = std::array::from_fn(|axis| {
+                let sample = ballistics::random_unit(&mut bullet.state.cue_seed).max(f64::EPSILON);
+                let angle =
+                    std::f64::consts::TAU * ballistics::random_unit(&mut bullet.state.cue_seed);
+                (-2.0 * sample.ln()).sqrt() * angle.cos() * 0.01
+                    + if axis == 1 { rise } else { 0.0 }
+            });
+            host.effects
+                .particles(world, particle, position.0, velocity, 1.0, 0);
+        }
+    }
+}
+
+fn water_trail(host: &Host, world: World<'_>, bullet: &mut Bullet, origin: Vec3, movement: Vec3) {
+    let Some(dir) = movement.normalized() else {
+        return;
+    };
+    let probability = 1.5 * f64::from(cue_energy(bullet.state.flight, movement))
+        / f64::from(bullet.state.flight.pellets);
+    let length = movement.length();
+    // Limit cosmetics for extreme operator-configured bullet speeds.
+    for i in 0..((length - 0.5).ceil() as u32).min(64) {
+        if ballistics::random_unit(&mut bullet.state.cue_seed) < probability {
+            let point = origin.plus(dir.scale(f64::from(i) + 1.5));
+            host.effects
+                .particles(world, "minecraft:bubble", point.0, [0.0; 3], 0.0, 0);
+        }
+    }
+}
+
+fn block_impact_cue(
+    host: &Host,
+    world: World<'_>,
+    bullet: &mut Bullet,
+    position: Vec3,
+    movement: Vec3,
+    pos: Pos,
+) {
+    let mut state = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) || state[0] == moddedmc_api::content::UNLOADED_STATE {
+        return;
+    }
+    let volume = cue_energy(bullet.state.flight, movement);
+    impact_particles(host, world, bullet, position, volume, 0.0, Some(state[0]));
+    if bullet.state.flame && !bullet.state.flight.touched_water {
+        host.effects.particles(
+            world,
+            "minecraft:dripping_lava",
+            position.0,
+            [0.0, 0.01, 0.0],
+            1.0,
+            0,
+        );
+    }
+    if cue_roll(bullet.state.flight.pellets, &mut bullet.state.cue_seed) {
+        let pitch = 0.95 + 0.1 * ballistics::random_unit(&mut bullet.state.cue_seed) as f32;
+        host.effects.play_block_break_sound(
+            world,
+            position.0,
+            state[0],
+            SOUND_NEUTRAL,
+            volume,
             pitch,
         );
     }
@@ -716,7 +843,10 @@ fn step(
             }
         });
     let fluid = if water {
-        FluidEntry::Water(None)
+        FluidEntry::Water {
+            origin: segment.from,
+            surface: None,
+        }
     } else {
         apply_fluid_entry(
             host,
@@ -728,8 +858,11 @@ fn step(
         )
     };
     let movement = segment.to.plus(segment.from.scale(-1.0));
-    if let FluidEntry::Water(Some(position)) = fluid {
-        water_hit(host, world, b, position, movement);
+    if let FluidEntry::Water { origin, surface } = fluid {
+        if let Some(upwards) = surface {
+            water_hit(host, world, b, origin, movement, upwards);
+        }
+        water_trail(host, world, b, origin, movement);
     }
     if let FluidEntry::Lava { position, cell } = fluid {
         // BulletEntity.java:204-208,219-249 treats lava as the selected
@@ -747,9 +880,8 @@ fn step(
             true
         }
         ProjectileStep::Block(position) => {
-            host.effects
-                .particles(world, "minecraft:smoke", position, [0.05; 3], 0.02, 3);
             if let Some(block) = block {
+                block_impact_cue(host, world, b, Vec3(position), movement, block);
                 if b.state.flame && !b.state.flight.touched_water {
                     host.mobs.set_on_fire(carrier, 1);
                 }
@@ -854,9 +986,8 @@ fn bullet_target(
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum FluidEntry {
     Dry,
-    // A new surface entry has a cue position; continued water contact and
-    // contact coincident with another hit have none.
-    Water(Option<Vec3>),
+    // Surface is Some only for a new, unobstructed entry. Its value marks the top face.
+    Water { origin: Vec3, surface: Option<bool> },
     Lava { position: Vec3, cell: Pos },
 }
 
@@ -899,8 +1030,18 @@ fn apply_fluid_entry(
     if contact.lava {
         return lava_entry(contact, collision.then_some(hit_distance));
     }
-    let surface = (!collision || entry < hit_distance)
-        .then(|| segment.from.plus(movement.scale(entry / speed)));
+    let surface = (!collision || entry < hit_distance).then(|| {
+        host.fluid
+            .heights(world, contact.cell)
+            .is_some_and(|heights| {
+                movement.0[1] < 0.0
+                    && (contact.position.0[1]
+                        - f64::from(contact.cell.y)
+                        - f64::from(heights.height))
+                    .abs()
+                        < 1e-6
+            })
+    });
     let (new_speed, reaches_hit) = water_speed(speed, entry, collision.then_some(hit_distance));
     let movement = movement.scale(new_speed / speed);
     segment.to = segment.from.plus(movement);
@@ -912,7 +1053,10 @@ fn apply_fluid_entry(
         carrier.set_position(segment.to.0);
         *hit = ProjectileStep::Miss(segment.to.0);
     }
-    FluidEntry::Water(surface)
+    FluidEntry::Water {
+        origin: contact.position,
+        surface,
+    }
 }
 
 fn lava_entry(contact: FluidContact, hit: Option<f64>) -> FluidEntry {
@@ -1144,6 +1288,18 @@ fn impact_block(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muzzle_offset_mirrors_the_arm_and_tracks_pitch() {
+        let right = muzzle_offset(0.0, 0.0, true).0;
+        let left = muzzle_offset(0.0, 0.0, false).0;
+        assert!((right[0] + 0.15).abs() < 1e-6);
+        assert!((left[0] - 0.15).abs() < 1e-6);
+        assert!((right[1] + 0.15).abs() < 1e-6);
+        assert!((left[1] + 0.15).abs() < 1e-6);
+        let down = muzzle_offset(0.0, 90.0, true).0;
+        assert!((down[2] + 0.15).abs() < 1e-6);
+    }
 
     #[test]
     fn restores_flaming_pellet_after_water_contact_with_its_exact_rng_state() {

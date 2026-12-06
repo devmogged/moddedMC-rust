@@ -21,8 +21,12 @@ bot look 0 0
 bot use-item main
 wait 2.2
 await-cmd 5 following entity data: \[B; 1B\] && data get entity glass Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot particles-clear
 bot use-item main
+await 5 \[bot\] sound: (?:minecraft:)?block\.glass\.break$
 await-cmd 5 Test passed && execute if block 1024 102 1027 minecraft:air if block 1024 102 1028 minecraft:stone
+bot expect particle minecraft:block near 1024.5 102.62 1027.5 within 1 count 5
+await 5 ^\[bot\] expect particle ok
 await-cmd 5 following entity data: 1$ && data get entity glass Inventory[{Slot:0b}].components."minecraft:damage"
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity @e[tag=musket_near_miss,limit=1] Health
 reject (?i)panic|panicked|\[bot\] error:

@@ -89,6 +89,8 @@ public final class Companion implements ClientModInitializer {
         LocalFov.register();
         EntityTeleport.register();
         CustomParticles.register();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(MusketPresentation::tick);
         ScreenShake.register();
         DragonDebug.register();
         PlayerAfterimages.register();
