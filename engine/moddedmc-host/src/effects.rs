@@ -1180,6 +1180,54 @@ unsafe extern "C" fn entity_chatter(
     true
 }
 
+fn boat_acceleration_payload(mount: i32, uuid: Uuid, factor: f32) -> Option<[u8; 25]> {
+    if !(0.05..=1.0).contains(&factor) {
+        return None;
+    }
+    let mut data = [1; 25];
+    data[1..5].copy_from_slice(&mount.to_be_bytes());
+    data[5..21].copy_from_slice(uuid.as_bytes());
+    data[21..25].copy_from_slice(&factor.to_be_bytes());
+    Some(data)
+}
+
+unsafe extern "C" fn boat_acceleration(raw: abi::EntityRef, factor: f32) -> bool {
+    // SAFETY: the caller borrows the entity handle for this call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Some(mount) = player.get_entity().get_vehicle() else {
+        return false;
+    };
+    let entity = mount.get_entity();
+    if entity.entity_type.boat.is_none()
+        || crate::mobs::registered_kind(mount.as_ref()).is_some()
+        || mount
+            .get_controlling_passenger()
+            .is_none_or(|driver| driver.get_entity().entity_id != player.entity_id())
+    {
+        return false;
+    }
+    let Some(payload) = boat_acceleration_payload(entity.entity_id, entity.entity_uuid, factor)
+    else {
+        return false;
+    };
+    player.try_send_client_packet(&CCustomPayload::new("moddedmc:boat_acceleration", &payload));
+    true
+}
+
+#[test]
+fn boat_acceleration_encodes_a_bounded_versioned_lease() {
+    let uuid = Uuid::from_bytes([0x12; 16]);
+    let data = boat_acceleration_payload(42, uuid, 0.25).unwrap();
+    assert_eq!(&data[..5], &[1, 0, 0, 0, 42]);
+    assert_eq!(&data[5..21], uuid.as_bytes());
+    assert_eq!(&data[21..], &[0x3e, 0x80, 0, 0]);
+    assert!(boat_acceleration_payload(42, uuid, f32::NAN).is_none());
+    assert!(boat_acceleration_payload(42, uuid, 0.04).is_none());
+}
+
 unsafe extern "C" fn camera_impulse(
     raw: WorldRef,
     entity: i32,
@@ -1885,6 +1933,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     can_harm_player,
     item_stack_particles,
     block_explosion,
+    boat_acceleration,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

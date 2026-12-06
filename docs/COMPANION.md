@@ -108,6 +108,15 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+## Vanilla boat acceleration (version 1)
+
+The play channel `moddedmc:boat_acceleration` sends 25 bytes. It carries the
+u8 version (1), the i32 boat entity ID, its 16-byte UUID, and an f32 factor
+between 0.05 and 1, in network byte order. The local player must be the boat's
+controller. The companion scales the forward, reverse and turn-in-place paddle
+acceleration constants. Steering and the vanilla movement packet are unchanged.
+A lease expires after 16 client ticks, on dismount or on disconnect.
+
 ## Private meshes (version 1)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation

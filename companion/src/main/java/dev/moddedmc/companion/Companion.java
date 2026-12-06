@@ -77,6 +77,7 @@ public final class Companion implements ClientModInitializer {
         }
         EntityChatter.register();
         CameraImpulse.register();
+        BoatAcceleration.register();
         EntityTeleport.register();
         CustomParticles.register();
         ScreenShake.register();

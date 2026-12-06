@@ -185,7 +185,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   blocks), not the multipart hull width, as required by Ship.java:713.
   Native pre-mount policy, exact
   pushability and modded aquatic classification remain incomplete.
-  Vanilla boat slowdown still needs a native boat acceleration/turn hook.
+  The host sends the configured vanilla boat factor to the controlling
+  companion, which scales the native oar acceleration. The short boat-identity
+  lease expires after dismount or disabling slowdown. Real-client speed
+  measurements remain pending.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
