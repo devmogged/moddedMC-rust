@@ -1,7 +1,8 @@
 //! Authoritative inventory-file adapter. Startup may use it before players
 //! join; live callers must hold the player's mutation and save fences.
 
-use pumpkin_core::data::player_server::ServerPlayerData;
+use pumpkin_core::data::player_server::{PENDING_FOOD_EFFECTS, ServerPlayerData};
+use pumpkin_data::item_stack::ItemStack;
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::experience;
 
@@ -97,6 +98,13 @@ pub fn food_image(id: uuid::Uuid, nbt: &NbtCompound) -> Option<Vec<u8>> {
     }
     image.put_int("foodLevel", level);
     image.put_float("foodSaturationLevel", saturation);
+    if let Some(pending) = nbt.get(PENDING_FOOD_EFFECTS) {
+        let stack = ItemStack::read_item_stack(pending.extract_compound()?)?;
+        if stack.item_count != 1 {
+            return None;
+        }
+        image.put_compound(PENDING_FOOD_EFFECTS, stack.to_nbt()?);
+    }
     put_bytes(
         &mut image,
         "inventory",
@@ -116,6 +124,11 @@ fn write_food(id: uuid::Uuid, nbt: &mut NbtCompound, encoded: &[u8]) -> Option<(
         "foodSaturationLevel",
         image.get_float("foodSaturationLevel")?,
     );
+    if let Some(pending) = image.get_compound(PENDING_FOOD_EFFECTS) {
+        nbt.put_compound(PENDING_FOOD_EFFECTS, pending.clone());
+    } else {
+        nbt.child_tags.remove(PENDING_FOOD_EFFECTS);
+    }
     inventory.write_nbt(nbt)?;
     (food_image(id, nbt)?.as_slice() == encoded).then_some(())
 }

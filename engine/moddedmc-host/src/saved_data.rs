@@ -2998,6 +2998,9 @@ mod tests {
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn food_archive_replays_debit_and_player_food_once() -> std::io::Result<()> {
         use crate::menu_checkpoint::{fixture_journal, transfer::player::food_image};
+        use pumpkin_core::data::player_server::PENDING_FOOD_EFFECTS;
+        use pumpkin_data::{item::Item, item_stack::ItemStack};
+
         struct Interrupted<'a>(PlayerStorage<'a>);
         impl Storage for Interrupted<'_> {
             fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
@@ -3023,6 +3026,8 @@ mod tests {
             .unwrap();
         after.put_int("foodLevel", 17);
         after.put_float("foodSaturationLevel", 8.0);
+        let consumed = ItemStack::new(1, &Item::GOLDEN_APPLE).to_nbt().unwrap();
+        after.put_compound(PENDING_FOOD_EFFECTS, consumed.clone());
         storage
             .save_menu_snapshot(&player, None, before.clone())
             .unwrap();
@@ -3073,6 +3078,7 @@ mod tests {
         assert_eq!(saved.get_int("Unrelated"), Some(42));
         assert_eq!(saved.get_int("foodLevel"), Some(17));
         assert_eq!(saved.get_float("foodSaturationLevel"), Some(8.0));
+        assert_eq!(saved.get_compound(PENDING_FOOD_EFFECTS), Some(&consumed));
         assert_eq!(
             Image::from_nbt(player, &saved).unwrap().encode().unwrap(),
             journal.pending.after
