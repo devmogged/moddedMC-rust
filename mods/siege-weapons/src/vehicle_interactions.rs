@@ -183,6 +183,7 @@ pub(super) fn detach_horse(actor: native_entity::Actor<'_>, horse: entities::Ent
     if !horse.stop_riding() {
         return false;
     }
+    let _ = horse.equine_control(false, None);
     horse.set_position(horse_detach_position(view.position, view.yaw));
     let _ = horse.change(&moddedmc_api::abi::EntityChange {
         mask: moddedmc_api::abi::SET_YAW | moddedmc_api::abi::SET_MOTION,
@@ -201,17 +202,33 @@ pub(super) fn orient(actor: entities::Entity<'_>, yaw: f32) {
     });
 }
 
-pub(super) fn orient_horse(horse: entities::Entity<'_>, cart: &Cart) {
-    let _ = horse.change(&moddedmc_api::abi::EntityChange {
-        mask: moddedmc_api::abi::SET_YAW
-            | moddedmc_api::abi::SET_BODY_YAW
-            | moddedmc_api::abi::SET_HEAD_YAW,
-        yaw: cart.yaw,
-        body_yaw: cart.yaw + cart.steering / 2.0,
-        head_yaw: cart.yaw + cart.steering,
+pub(super) fn drive_horse(
+    horse: entities::Entity<'_>,
+    cart: &Cart,
+    motion: [f64; 3],
+    has_driver: bool,
+) {
+    let _ = horse.equine_control(true, has_driver.then_some(cart.speed));
+    let motion = if cart.speed.abs() > 0.005 {
+        [motion[0], 0.0, motion[2]]
+    } else {
+        [0.0; 3]
+    };
+    let mut change = moddedmc_api::abi::EntityChange {
+        mask: moddedmc_api::abi::SET_MOTION,
+        motion,
         ..Default::default()
-    });
-    let _ = horse.set_pitch(0.0);
+    };
+    if has_driver {
+        change.mask |= moddedmc_api::abi::SET_YAW
+            | moddedmc_api::abi::SET_BODY_YAW
+            | moddedmc_api::abi::SET_HEAD_YAW;
+        change.yaw = cart.yaw;
+        change.body_yaw = cart.yaw + cart.steering / 2.0;
+        change.head_yaw = cart.yaw + cart.steering;
+        let _ = horse.set_pitch(0.0);
+    }
+    let _ = horse.change(&change);
 }
 
 fn gravity_step(vertical: f64, grounded: bool) -> f64 {

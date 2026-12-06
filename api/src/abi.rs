@@ -2845,6 +2845,10 @@ pub struct EntitiesV1 {
     pub is_crouching: unsafe extern "C" fn(EntityRef) -> i32,
     /// Loaded native controlling passenger, or -1 when uncontrolled.
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Whether the loaded entity implements the native abstract horse class.
+    pub is_equine: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Change equine AI and, when speed is nonnegative, clear standing/eating and set gait.
+    pub equine_control: unsafe extern "C" fn(EntityRef, bool, f32) -> bool,
 }
 
 #[repr(C)]

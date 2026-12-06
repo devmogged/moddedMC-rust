@@ -174,10 +174,15 @@ pub(super) fn discard_pending(world: World<'_>) {
                         if view.kind & ENTITY_PLAYER != 0 {
                             rider.stop_riding()
                         } else {
-                            runtime
+                            let equine = rider.equine_control(false, None);
+                            let dismounted = runtime
                                 .apis
                                 .actors
-                                .dismount_persistent(world, actor, id, &payload)
+                                .dismount_persistent(world, actor, id, &payload);
+                            if !dismounted && equine {
+                                let _ = rider.equine_control(true, None);
+                            }
+                            dismounted
                         }
                     })
                     .unwrap_or(false)

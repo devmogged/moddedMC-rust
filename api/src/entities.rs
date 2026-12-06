@@ -445,6 +445,7 @@ pub enum EntitiesExtension {
     EnemyClass,
     CrouchingPose,
     ControllingPassenger,
+    EquineControl,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1060,6 +1061,10 @@ impl Entities {
             EntitiesExtension::ControllingPassenger => (
                 std::mem::offset_of!(abi::EntitiesV1, controlling_passenger),
                 "moddedmc:entities.controlling_passenger",
+            ),
+            EntitiesExtension::EquineControl => (
+                std::mem::offset_of!(abi::EntitiesV1, equine_control),
+                "moddedmc:entities.equine_control",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -1809,6 +1814,32 @@ impl Entity<'_> {
         // SAFETY: the appended field is size checked and the entity is borrowed.
         let id = unsafe { ((&raw const (*api).controlling_passenger).read())(self.raw) };
         (id >= 0).then_some(id)
+    }
+
+    /// True when the loaded entity implements the native abstract horse class.
+    pub fn is_equine(self) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, is_equine))
+            .is_some_and(|api| {
+                // SAFETY: the field was size checked and the entity is borrowed for the call.
+                unsafe { ((&raw const (*api).is_equine).read())(self.raw) }
+            })
+    }
+
+    /// Toggle native equine AI and optionally set the driven gait.
+    pub fn equine_control(self, disable_ai: bool, speed: Option<f32>) -> bool {
+        self.api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, equine_control))
+            .is_some_and(|api| {
+                // SAFETY: the field was size checked and the entity is borrowed for the call.
+                unsafe {
+                    ((&raw const (*api).equine_control).read())(
+                        self.raw,
+                        disable_ai,
+                        speed.unwrap_or(-1.0),
+                    )
+                }
+            })
     }
 
     /// Actual crouching pose, independent of sneak input. None on older hosts.

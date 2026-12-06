@@ -92,6 +92,36 @@ pub unsafe extern "C" fn controlling_passenger(raw: abi::EntityRef) -> i32 {
         .map_or(-1, |rider| rider.get_entity().entity_id)
 }
 
+pub unsafe extern "C" fn is_equine(raw: abi::EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(pumpkin_core::entity::mob::Mob::as_abstract_horse)
+        .is_some()
+}
+
+pub unsafe extern "C" fn equine_control(raw: abi::EntityRef, disable_ai: bool, speed: f32) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(horse) = unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .and_then(pumpkin_core::entity::mob::Mob::as_abstract_horse)
+    else {
+        return false;
+    };
+    if speed != -1.0 && !(0.0..=4.0).contains(&speed) {
+        return false;
+    }
+    let mob = horse.get_mob_entity();
+    let _mutation = mob.living_entity.entity.checkpoint_mutation();
+    mob.set_no_ai(disable_ai);
+    if speed >= 0.0 {
+        horse.set_eating(false);
+        horse.clear_standing();
+        mob.set_speed(speed);
+    }
+    true
+}
+
 pub unsafe extern "C" fn is_crouching(raw: abi::EntityRef) -> i32 {
     use pumpkin_data::entity::EntityPose;
     // SAFETY: the entity is borrowed for the call.

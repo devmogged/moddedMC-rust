@@ -221,6 +221,7 @@ impl Mod for SiegeWeapons {
             EntitiesExtension::PlayerInventory,
             EntitiesExtension::EntityEvents,
             EntitiesExtension::ControllingPassenger,
+            EntitiesExtension::EquineControl,
         ] {
             entities.require_extension(extension)?;
         }
@@ -816,13 +817,12 @@ fn on_actor(event: Event<'_>) -> bool {
                             .apis
                             .entities
                             .with_entity(event.world, id, |entity| {
-                                let kind = entity.type_id();
                                 let view = entity.view()?;
                                 if entity.flags() & ENTITY_ALIVE == 0 {
                                     return None;
                                 }
                                 Some((
-                                    is_horse_type(kind),
+                                    entity.is_equine(),
                                     view.kind,
                                     runtime
                                         .apis
@@ -865,8 +865,13 @@ fn on_actor(event: Event<'_>) -> bool {
                         for id in runtime.apis.mobs.passengers(event.actor.entity) {
                             if event.actor.passenger_seat(id) == Some(1) {
                                 runtime.apis.entities.with_entity(event.world, id, |horse| {
-                                    if is_horse_type(horse.type_id()) {
-                                        vehicle_interactions::orient_horse(horse, &cart);
+                                    if horse.is_equine() {
+                                        vehicle_interactions::drive_horse(
+                                            horse,
+                                            &cart,
+                                            motion,
+                                            driver.is_some(),
+                                        );
                                         if gallop && let Some(view) = horse.view() {
                                             let _ = runtime.apis.effects.play_sound(
                                                 event.world,
@@ -1106,7 +1111,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                 .apis
                 .entities
                 .with_entity(event.world, *id, |entity| {
-                    is_horse_type(entity.type_id()).then_some(entity.id())
+                    entity.is_equine().then_some(entity.id())
                 })
                 .flatten()
         });
@@ -1162,7 +1167,7 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                     .apis
                     .entities
                     .with_entity(event.world, id, |entity| {
-                        if !is_horse_type(entity.type_id())
+                        if !entity.is_equine()
                             || entity.flags() & ENTITY_ALIVE == 0
                             || entity.vehicle().is_some()
                             || !runtime.apis.mobs.passengers(entity).is_empty()
@@ -1183,7 +1188,11 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
                 .apis
                 .entities
                 .with_entity(event.world, horse_id, |horse| {
-                    event.actor.mount_seat(horse, 1, false)
+                    if !event.actor.mount_seat(horse, 1, false) {
+                        return false;
+                    }
+                    let _ = horse.equine_control(true, None);
+                    true
                 })
                 .unwrap_or(false);
             if attached {
@@ -1208,17 +1217,6 @@ fn use_cart_actor(runtime: Runtime, event: Event<'_>, cart: &mut Cart) {
     if mounted {
         player.action_bar("Mounted. W/S accelerates and brakes; A/D steers.");
     }
-}
-
-fn is_horse_type(kind: &str) -> bool {
-    matches!(
-        kind,
-        "minecraft:horse"
-            | "minecraft:donkey"
-            | "minecraft:mule"
-            | "minecraft:skeleton_horse"
-            | "minecraft:zombie_horse"
-    )
 }
 
 fn use_siege_item(ctx: &mut ItemUse<'_>) -> ItemUseResult {

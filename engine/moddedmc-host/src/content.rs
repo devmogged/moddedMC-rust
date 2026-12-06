@@ -8807,6 +8807,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     is_enemy: crate::entities::is_enemy,
     is_crouching: crate::entities::is_crouching,
     controlling_passenger: crate::entities::controlling_passenger,
+    is_equine: crate::entities::is_equine,
+    equine_control: crate::entities::equine_control,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
