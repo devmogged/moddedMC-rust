@@ -578,19 +578,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         mob.hurt("minecraft:dry_out", 2.);
     }
     if !no_ai {
-        let feet = Pos {
-            x: v.position[0].floor() as i32,
-            y: v.position[1].floor() as i32,
-            z: v.position[2].floor() as i32,
-        };
         let hydrated = immersed
-            || world.raining_at(feet) == Some(true)
-            || mob.body().is_some_and(|body| {
-                world.raining_at(Pos {
-                    y: body.max[1].floor() as i32,
-                    ..feet
-                }) == Some(true)
-            })
+            || super::raining_on(world, mob, v.position)
             || equipment::require().is_ok_and(|equipment| {
                 equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
             });

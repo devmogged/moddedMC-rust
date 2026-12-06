@@ -393,6 +393,8 @@ fn transport(event: &Event<'_>, portal: &mut Portal, position: [f64; 3]) {
                 return;
             }
             if kind == super::void_worm::KIND
+                || (kind == super::worm_parts::BONE
+                    && event.world.dimension_id() != Some(dimension))
                 || tags.contains("entity_type", IGNORES, kind)
                 || (carrier == "minecraft:interaction" && read_portal(actors, entity).is_some())
             {

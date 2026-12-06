@@ -2239,9 +2239,10 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     };
     let bright = || world.raw_brightness(pos, 0).is_some_and(|light| light > 8);
     match check.kind {
-        // shortcut: vanilla overworld sea level is 63; a dimension-specific
-        // sea-level query is needed for modded dimension generators.
-        ANACONDA => pos.y < 67 && floor_tag(world, floor, "alexsmobs:anaconda_spawns"),
+        ANACONDA => {
+            pos.y < world.sea_level().unwrap_or(63) + 4
+                && floor_tag(world, floor, "alexsmobs:anaconda_spawns")
+        }
         KOMODO => floor_tag(world, floor, "alexsmobs:komodo_dragon_spawns") && bright(),
         TOAD => lava(world, floor) || world.face_sturdy(floor, 1),
         HAWK => {
