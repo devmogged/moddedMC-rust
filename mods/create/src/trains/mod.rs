@@ -25,6 +25,7 @@ pub(crate) mod signal;
 pub(crate) mod station;
 mod targeting;
 mod track;
+mod track_outline;
 pub(super) mod track_service;
 pub(crate) mod train_names;
 mod travelling_point;

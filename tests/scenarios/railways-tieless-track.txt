@@ -1,0 +1,70 @@
+# Build Tieless track, place it in Survival and check collision before and after a restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect registered content block railways:track_tieless \(76 states\)
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2252.5 101 2252.5 90 35
+await-cmd 30 ^Test passed && execute if loaded 2248 99 2248 if loaded 2262 108 2262
+cmd fill 2248 99 2248 2262 99 2262 minecraft:stone
+cmd fill 2248 100 2248 2262 108 2262 minecraft:air
+cmd setblock 2251 100 2251 create:depot
+cmd setblock 2251 102 2251 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2250 102 2251 create:creative_motor[facing=east]
+cmd setblock 2254 100 2251 create:depot
+cmd setblock 2254 102 2251 create:mechanical_press[facing=east]
+cmd setblock 2253 102 2251 create:creative_motor[facing=east]
+await-cmd 15 ^create:deployer.*Speed= && kinetics 2251 102 2251
+await-cmd 15 ^create:mechanical_press.*Speed= && kinetics 2254 102 2251
+cmd kinetics 2250 102 2251 128
+cmd kinetics 2253 102 2251 128
+await-cmd 15 ^create:deployer.*Speed=128 && kinetics 2251 102 2251
+await-cmd 15 ^create:mechanical_press.*Speed=128 && kinetics 2254 102 2251
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 8 Replaced a slot on tester
+bot use 2251 102 2251 down
+await-cmd 8 block data: "minecraft:iron_nugget"$ && data get block 2251 102 2251 Deployer.HeldItem.id
+cmd item replace entity tester weapon.mainhand with minecraft:glass_pane 1
+await 8 Replaced a slot on tester
+bot use 2251 100 2251
+await-cmd 15 block data: 1$ && data get block 2251 100 2251 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd item replace entity tester weapon.mainhand with create:zinc_nugget 1
+await 8 Replaced a slot on tester
+bot use 2251 102 2251 down
+await-cmd 15 block data: 2$ && data get block 2251 100 2251 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+bot use 2251 100 2251
+await-cmd 8 Found 1 matching item && clear tester railways:track_incomplete_tieless 0
+bot use 2254 100 2251
+await-cmd 15 block data: "railways:track_tieless"$ && data get block 2254 100 2251 HeldItem.Item.id
+bot use 2254 100 2251
+await-cmd 8 Found 1 matching item && clear tester railways:track_tieless 0
+
+cmd tp tester 2253.5 100 2252.5 90 35
+await 10 \[bot\] teleported to .*2253\.5.*2252\.5
+bot use 2250 99 2254 up
+await-cmd 8 railways:track_tieless\[shape=xo,turn=false,waterlogged=false\] at 2250 100 2254 && track 2250 100 2254
+await-cmd 8 No items were found && clear tester railways:track_tieless 0
+cmd setblock 2251 100 2254 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=1 && railway 2250 100 2254
+
+# A falling entity reaches the base under Tieless and rests above a normal rail.
+cmd summon minecraft:armor_stand 2250.5 101.5 2254.5 {Tags:["tieless_probe"]}
+cmd summon minecraft:armor_stand 2251.5 101.5 2254.5 {Tags:["andesite_probe"]}
+await-cmd 8 entity data: 100(\.0)?d?$ && data get entity @e[type=minecraft:armor_stand,tag=tieless_probe,limit=1] Pos[1]
+await-cmd 8 entity data: 100\.125d?$ && data get entity @e[type=minecraft:armor_stand,tag=andesite_probe,limit=1] Pos[1]
+cmd save-all flush
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute if block 2250 100 2254 railways:track_tieless[shape=xo] if block 2251 100 2254 create:track[shape=xo]
+await-cmd 12 Create railway: Graphs=1 && railway 2250 100 2254
+cmd tp @e[type=minecraft:armor_stand,tag=tieless_probe,limit=1] 2250.5 101.5 2254.5
+await-cmd 8 entity data: 100(\.0)?d?$ && data get entity @e[type=minecraft:armor_stand,tag=tieless_probe,limit=1] Pos[1]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop
