@@ -1,0 +1,92 @@
+# Galena Spire support, shape changes, waterlogging and drops in survival.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:galena_spire
+cmd difficulty peaceful
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+cmd tp mason 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1025 104 1025
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1027 108 1025 minecraft:stone
+cmd gamemode survival mason
+cmd setblock 1025 105 1025 minecraft:crafting_table
+cmd item replace entity mason hotbar.0 with alexscaves:galena 5
+bot hotbar 1
+bot look 0 30
+wait 1
+bot physics-tick 3
+bot use 1025 105 1025 north
+wait 1
+bot inventory-click 37 left
+bot inventory-click 2 right
+bot inventory-click 5 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 8 matching item && clear mason alexscaves:galena_spire 0
+cmd setblock 1025 105 1025 minecraft:air
+bot hotbar 0
+wait 1
+bot use 1025 104 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:galena_spire[down=false,shape=3,waterlogged=false]
+bot use 1025 105 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:galena_spire[down=false,shape=2,waterlogged=false]
+bot use 1025 106 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:galena_spire[down=false,shape=1,waterlogged=false]
+bot use 1025 107 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:galena_spire[down=false,shape=0,waterlogged=false] if block 1025 106 1025 alexscaves:galena_spire[down=false,shape=1,waterlogged=false] if block 1025 107 1025 alexscaves:galena_spire[down=false,shape=2,waterlogged=false] if block 1025 108 1025 alexscaves:galena_spire[down=false,shape=3,waterlogged=false]
+bot use 1027 108 1025 down
+await-cmd 10 Test passed && execute if block 1027 107 1025 alexscaves:galena_spire[down=true,shape=3,waterlogged=false]
+bot use 1027 107 1025 down
+await-cmd 10 Test passed && execute if block 1027 107 1025 alexscaves:galena_spire[down=true,shape=2,waterlogged=false] if block 1027 106 1025 alexscaves:galena_spire[down=true,shape=3,waterlogged=false]
+cmd setblock 1022 105 1025 minecraft:stone
+cmd setblock 1024 105 1025 minecraft:stone
+cmd setblock 1023 105 1024 minecraft:stone
+cmd setblock 1023 105 1026 minecraft:stone
+cmd setblock 1023 105 1025 minecraft:water
+bot use 1023 104 1025 up
+await-cmd 10 Test passed && execute if block 1023 105 1025 alexscaves:galena_spire[down=false,shape=3,waterlogged=true]
+await-cmd 10 Found 1 matching item && clear mason alexscaves:galena_spire 0
+
+# An ordinary pickaxe breaks the spire without recovering it.
+cmd item replace entity mason hotbar.1 with minecraft:iron_pickaxe
+bot hotbar 1
+wait 1
+bot dig start 1027 106 1025 north
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1027 106 1025 minecraft:air if block 1027 107 1025 alexscaves:galena_spire[down=true,shape=3,waterlogged=false]
+cmd tp mason 1027.5 105 1025.5
+await 15 \[bot\] teleported to .*1027\.5.*1025\.5
+wait 1
+await-cmd 10 Found 1 matching item && clear mason alexscaves:galena_spire 0
+
+# Removing the ground support clears the entire standing spire.
+cmd setblock 1025 104 1025 minecraft:air
+await-cmd 10 Test passed && execute if block 1025 105 1025 minecraft:air if block 1025 106 1025 minecraft:air if block 1025 107 1025 minecraft:air if block 1025 108 1025 minecraft:air
+bot quit
+stop
+start
+await-cmd 20 Test passed && execute if block 1023 105 1025 alexscaves:galena_spire[down=false,shape=3,waterlogged=true] if block 1027 107 1025 alexscaves:galena_spire[down=true,shape=3,waterlogged=false]
+botstart mason
+await 30 \[bot\] joined as mason
+bot physics manual
+bot hotbar 1
+cmd enchant mason minecraft:silk_touch 1
+wait 1
+bot dig start 1027 107 1025 down
+wait 3
+bot dig finish
+await-cmd 10 Test passed && execute if block 1027 107 1025 minecraft:air
+await-cmd 10 Found 2 matching item && clear mason alexscaves:galena_spire 0
+reject \[bot\] error:|panicked
+bot quit
+stop
