@@ -14,10 +14,14 @@ cmd item replace entity flint hotbar.0 with musketmod:musket
 cmd item replace entity flint weapon.offhand with musketmod:cartridge 1
 cmd item replace entity flint inventory.0 with musketmod:cartridge 2
 bot hotbar 0
-wait 1
+cmd tick rate 1
+await 10 Set the target tick rate to 1(?:\.0)? per second
 bot use-item main
+await 20 \[bot\] sound: musketmod:musket_load0
 bot release-item
-await 10 \[bot\] sound: musketmod:musket_load0
+await 10 \[bot\] did: release-item
+cmd tick rate 20
+await 10 Set the target tick rate to 20(?:\.0)? per second
 await-cmd 5 Found 3 matching item && clear flint musketmod:cartridge 0
 bot use-item main
 await-cmd 25 following entity data: \[B; 1B\] && data get entity flint Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"

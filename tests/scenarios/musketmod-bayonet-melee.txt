@@ -2,26 +2,24 @@
 mods target\mods\musketmod.mmc
 start
 expect registered content item musketmod:musket_with_bayonet
-botstart bayonet
-wait 3
-cmd gamemode survival bayonet
-cmd tp bayonet 1025.5 105 1025.5 0 0
+cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1025 1025
-wait 2
+await-cmd 45 ^Test passed$ && execute if loaded 1025 105 1027
 cmd fill 1024 104 1024 1028 104 1032 minecraft:stone
 cmd fill 1024 105 1024 1028 107 1032 minecraft:air
+botstart bayonet
+await 30 \[bot\] joined as bayonet
+cmd gamemode survival bayonet
 cmd tp bayonet 1025.5 105 1025.5 0 0
+await 15 \[bot\] teleported to
 cmd item replace entity bayonet hotbar.0 with musketmod:musket_with_bayonet
 bot hotbar 0
 cmd summon minecraft:cow 1025.5 105 1027.5 {NoAI:1b,Silent:1b,Tags:["bayonet_target"]}
+await-cmd 10 following entity data: 10f$ && data get entity @e[type=minecraft:cow,tag=bayonet_target,limit=1] Health
 wait 2
-cmd data get entity @e[type=minecraft:cow,tag=bayonet_target,limit=1] Health
-await 2 following entity data: 10f$
 bot look 0 0
 bot attack cow 1025.5 105 1027.5
-wait 0.8
-cmd data get entity bayonet Inventory[{Slot:0b}].components."minecraft:damage"
-await 2 following entity data: 1$
+await-cmd 10 following entity data: 1$ && data get entity bayonet Inventory[{Slot:0b}].components."minecraft:damage"
 cmd data get entity @e[type=minecraft:cow,tag=bayonet_target,limit=1] Health
 # A fully charged normal hit deals 5; a vanilla critical hit deals 7.5.
 await 2 Cow has the following entity data: (5|2\.5)f$
