@@ -226,7 +226,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     items::require()?.require_crafting_remainder()?;
     effects::require()?.require_custom_effects()?;
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
-    content::require()?.require_extension(WorldExtension::WeatherState)?;
+    content::require()?.require_extension(WorldExtension::LocalRain)?;
     content::require()?.require_extension(WorldExtension::Surface)?;
     entities::require()?.require_extension(EntitiesExtension::PlayerFlight)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
@@ -544,17 +544,10 @@ fn oiled_motion(vertical: f64, sneaking: bool, grounded: bool) -> f64 {
 
 fn oiled(world: World<'_>, entity: Entity<'_>, _: EffectInstance) -> bool {
     if let Some(view) = entity.view() {
-        let [x, y, z] = view.position;
-        let pos = moddedmc_api::abi::Pos {
-            x: x.floor() as i32,
-            y: y.floor() as i32,
-            z: z.floor() as i32,
-        };
-        // shortcut: sky-exposed global rain approximates local precipitation until native rain contact is exposed.
         let wet = entity
             .water_contact()
             .is_some_and(|(body, eyes, _)| body || eyes)
-            || (world.weather_state().is_some_and(|w| w.raining) && world.can_see_sky(pos));
+            || super::raining_on(world, entity, view.position);
         if wet {
             let sneaking = entity.flags() & entities::ENTITY_SNEAKING != 0;
             if sneaking {
@@ -1005,11 +998,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
             .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
     };
     match check.kind {
-        // shortcut: sea level is the vanilla overworld default until
-        // host-mob-world-queries exposes the generator's actual sea level.
         ORCA | SHARK => {
             check.position.y > 45
-                && check.position.y < 63
+                && check.position.y < world.sea_level().unwrap_or(63)
                 && water()
                 && (check.kind != ORCA || super::random(6) == 0)
         }

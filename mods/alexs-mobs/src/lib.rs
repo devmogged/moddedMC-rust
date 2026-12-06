@@ -164,6 +164,25 @@ fn replace_block(world: World<'_>, position: Pos, expected: u32, state: u32) -> 
     )
 }
 
+fn dimension_ceiling(world: World<'_>) -> Option<i32> {
+    entities::require_dimension_destinations()
+        .ok()?
+        .destination(world.dimension_id()?)
+        .map(|info| info.max_y)
+}
+
+fn raining_on(world: World<'_>, entity: Entity<'_>, position: [f64; 3]) -> bool {
+    let [x, y, z] = position.map(|coordinate| coordinate.floor() as i32);
+    let feet = Pos { x, y, z };
+    world.raining_at(feet) == Some(true)
+        || entity.body().is_some_and(|body| {
+            world.raining_at(Pos {
+                y: body.max[1].floor() as i32,
+                ..feet
+            }) == Some(true)
+        })
+}
+
 fn random(bound: u64) -> u64 {
     let mut old = RANDOM.load(Ordering::Relaxed);
     loop {

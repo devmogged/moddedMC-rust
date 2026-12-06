@@ -340,9 +340,8 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
                 && world.raw_brightness(pos, 0).is_some_and(|light| light > 8)
         }
         CROW => world.raw_brightness(pos, 0).is_some_and(|light| light > 8),
-        // shortcut: use the vanilla overworld sea level; custom dimensions need a host sea-level read.
         CROCODILE => {
-            pos.y < 67
+            pos.y < world.sea_level().unwrap_or(63) + 4
                 && floor_matches(
                     world,
                     Pos {

@@ -139,8 +139,8 @@ fn habitat(world: World<'_>, p: Pos) -> bool {
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let p = check.position;
-    // shortcut: no dimension sea-level query; use the Overworld's sea level.
-    p.y < 67 && block_tag(world, Pos { y: p.y - 1, ..p }, "alexsmobs:platypus_spawns")
+    p.y < world.sea_level().unwrap_or(63) + 4
+        && block_tag(world, Pos { y: p.y - 1, ..p }, "alexsmobs:platypus_spawns")
 }
 fn valid_dig(world: World<'_>, p: Pos) -> bool {
     block_tag(world, p, "alexsmobs:platypus_digables") && water(world, Pos { y: p.y + 1, ..p })

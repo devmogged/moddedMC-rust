@@ -550,10 +550,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         goals.add(mob, n::LOOK_AT_ENTITY, 8, 6., "minecraft:player");
     }
     let wet = wet(world, mob);
-    // shortcut: sky-exposed global rain approximates local precipitation.
-    let rain =
-        world.weather_state().is_some_and(|w| w.raining) && world.can_see_sky(pos(v.position));
-    if s.moisture_tick(wet || rain) && random(2) == 0 {
+    let hydrated = wet
+        || super::raining_on(world, mob, v.position)
+        || moddedmc_api::equipment::require().is_ok_and(|equipment| {
+            equipment.living_held_item(mob, true).as_deref() == Some("minecraft:water_bucket")
+        });
+    if s.moisture_tick(hydrated) && random(2) == 0 {
         mob.hurt("minecraft:dry_out", 1.);
     }
     if effects::require().is_ok_and(|e| e.has_effect(mob, "minecraft:levitation") == Some(true)) {
@@ -1064,7 +1066,9 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     while p.y > 1 && world.fluid_id(p).is_some_and(|f| f != "minecraft:empty") {
         p.y -= 1;
     }
-    if p.y >= 64 || (world.in_biome(check.position, WHITE) == Some(true) && random(2) == 0) {
+    if p.y > world.sea_level().unwrap_or(63)
+        || (world.in_biome(check.position, WHITE) == Some(true) && random(2) == 0)
+    {
         return false;
     }
     let (Ok(c), Ok(t)) = (content::require(), tags::require()) else {
@@ -1133,6 +1137,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         content::WorldExtension::Destroy,
         content::WorldExtension::DescribeState,
         content::WorldExtension::CompareState,
+        content::WorldExtension::LocalRain,
     ] {
         content.require_extension(extension)?;
     }

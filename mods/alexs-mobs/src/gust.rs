@@ -416,16 +416,9 @@ fn tick(world: World<'_>, actor: Entity<'_>, gust: &mut Gust) -> bool {
     };
     let at = view.position;
     gust.age += 1;
-    // shortcut: the ABI has no dimension height accessor; use vanilla limits.
-    let ceiling = if matches!(
-        world.dimension_id(),
-        Some("minecraft:the_nether" | "minecraft:the_end")
-    ) {
-        256.
-    } else {
-        320.
-    };
-    if gust.age > 300 || at[1] > ceiling {
+    if gust.age > 300
+        || super::dimension_ceiling(world).is_some_and(|ceiling| at[1] > f64::from(ceiling))
+    {
         return false;
     }
     if let Ok(fx) = effects::require() {
@@ -642,6 +635,7 @@ pub(super) fn place(p: Placement<'_>) -> Option<u32> {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
+    entities::require_dimension_destinations()?;
     projectile_world::require_named_commands()?;
     let c = content::require()?;
     c.require_block_material()?;
