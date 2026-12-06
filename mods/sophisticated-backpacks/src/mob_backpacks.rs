@@ -9,6 +9,7 @@ use moddedmc_api::{
 
 const SPAWNED: &str = "sophisticatedbackpacks:spawned_with_backpack";
 const CONTENTS: &str = "sophisticatedbackpacks:spawn_contents";
+const MUSIC: &str = "sophisticatedbackpacks:mob_jukebox";
 const MAIN: &str = "sophisticatedcore:main_color";
 const ACCENT: &str = "sophisticatedcore:accent_color";
 const HEALTH: &str = "minecraft:max_health";
@@ -64,6 +65,7 @@ struct Config {
     buff_health: bool,
     buff_with_potion_effects: bool,
     equip_with_armor: bool,
+    play_jukebox: bool,
     backpack_drop_chance: f32,
     looting_chance_increase_per_level: f32,
     leather_weight: u32,
@@ -85,6 +87,7 @@ impl Default for Config {
             buff_health: true,
             buff_with_potion_effects: true,
             equip_with_armor: true,
+            play_jukebox: true,
             backpack_drop_chance: 0.5,
             looting_chance_increase_per_level: 0.15,
             leather_weight: 625,
@@ -215,28 +218,49 @@ fn spawn_backpack(
     let (first, weights) = tier_weights(config, equipment.regional_difficulty(world, mob)?);
     let tier = roll_index(&weights[first..], random)? + first;
     let difficulty = TIER_DIFFICULTY[tier];
-    let raw = marker(&format!("{NS}{}", TIERS[tier].0))?;
+    let carrier = format!("{NS}{}", TIERS[tier].0);
+    let raw = marker(&carrier)?;
     let raw = tank::set_field(&raw, SPAWNED, Value::Byte(1))?;
     let raw = tank::set_field(&raw, MAIN, Value::Int((0xff00_0000 | main) as i32))?;
     let mut raw = tank::set_field(&raw, ACCENT, Value::Int((0xff00_0000 | accent) as i32))?;
+    let size = Bag::new(tier as u8).items.len();
+    let (mut contents, music) = if config.play_jukebox
+        && tier_config::profile(tier as u8).is_some_and(|profile| profile.upgrade_slot_count > 0)
+        && random.next_u64().is_multiple_of(4)
+    {
+        music_loot(&carrier, size, random)
+    } else {
+        (Vec::new(), None)
+    };
     if config.add_loot {
         let rolls = u32::from(difficulty) + (random.next_u64() % 3) as u32;
-        let size = Bag::new(tier as u8).items.len();
-        let contents = roll_contents(world, mob, loot, rolls, size, random);
-        if !contents.is_empty() {
-            let values = contents
-                .into_iter()
-                .map(|raw| {
-                    Value::ByteArray(fastnbt::ByteArray::new(
-                        raw.into_iter().map(|b| b as i8).collect(),
-                    ))
-                })
-                .collect();
-            raw = tank::set_field(&raw, CONTENTS, Value::List(values))?;
-        }
+        contents.extend(roll_contents(
+            world,
+            mob,
+            loot,
+            rolls,
+            size - contents.len(),
+            random,
+        ));
+    }
+    if !contents.is_empty() {
+        let values = contents
+            .into_iter()
+            .map(|raw| {
+                Value::ByteArray(fastnbt::ByteArray::new(
+                    raw.into_iter().map(|b| b as i8).collect(),
+                ))
+            })
+            .collect();
+        raw = tank::set_field(&raw, CONTENTS, Value::List(values))?;
     }
     if !equipment.set_living_equipment(mob, Slot::Chest, Some(&raw), true) {
         return None;
+    }
+    if let Some(music) = music
+        && let Ok(bytes) = fastnbt::to_bytes(&music)
+    {
+        mob.set_data(MUSIC, &bytes);
     }
     if config.buff_with_potion_effects {
         add_effects(mob, difficulty, random);
@@ -248,6 +272,169 @@ fn spawn_backpack(
         add_armor(equipment, mob, tier, random);
     }
     Some(())
+}
+
+#[derive(Serialize, Deserialize)]
+struct Music {
+    carrier: String,
+    discs: Vec<String>,
+}
+
+fn music_loot(
+    carrier: &str,
+    size: usize,
+    random: &mut SpawnRandom<'_>,
+) -> (Vec<Vec<u8>>, Option<Music>) {
+    const DISCS: &[&str] = &[
+        "11",
+        "13",
+        "5",
+        "blocks",
+        "bounce",
+        "cat",
+        "chirp",
+        "creator",
+        "creator_music_box",
+        "far",
+        "lava_chicken",
+        "mall",
+        "mellohi",
+        "otherside",
+        "pigstep",
+        "precipice",
+        "relic",
+        "stal",
+        "strad",
+        "tears",
+        "wait",
+        "ward",
+    ];
+    let Some(host) = HOST.get() else {
+        return (Vec::new(), None);
+    };
+    let advanced = random.next_u64().is_multiple_of(4);
+    let upgrade = if advanced {
+        "advanced_jukebox_upgrade"
+    } else {
+        "jukebox_upgrade"
+    };
+    let Some(upgrade) = marker(&format!("{NS}{upgrade}")) else {
+        return (Vec::new(), None);
+    };
+    let count = if advanced {
+        let groups = (jukebox::capacity(&upgrade).unwrap_or_default() / 3).max(1);
+        1 + (random.next_u64() % groups as u64) as usize
+    } else {
+        1
+    };
+    let mut contents = vec![upgrade];
+    let mut candidates: Vec<_> = DISCS
+        .iter()
+        .filter_map(|name| {
+            let id = format!("minecraft:music_disc_{name}");
+            let raw = marker(&id)?;
+            (host.stacks.info(&raw).is_some() && jukebox::song(&raw).is_some()).then_some((id, raw))
+        })
+        .collect();
+    let mut discs = Vec::new();
+    for _ in 0..count.min(size.saturating_sub(1)).min(candidates.len()) {
+        let index = (random.next_u64() % candidates.len() as u64) as usize;
+        let (id, raw) = candidates.swap_remove(index);
+        discs.push(id);
+        contents.push(raw);
+    }
+    let music = (!discs.is_empty()).then(|| Music {
+        carrier: carrier.to_owned(),
+        discs,
+    });
+    (contents, music)
+}
+
+struct Playing {
+    uuid: [u8; 16],
+    sound: String,
+    until: u64,
+    next: usize,
+}
+
+type MobPlayback = HashMap<(usize, i32), Playing>;
+static PLAYING: LazyLock<Mutex<MobPlayback>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(super) fn music_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
+    let Some(host) = HOST.get() else { return };
+    let key = (world.id(), mob.id());
+    let music = mob
+        .data(MUSIC)
+        .and_then(|bytes| fastnbt::from_bytes::<Music>(&bytes).ok());
+    let Ok(mut playing) = PLAYING.try_lock() else {
+        return;
+    };
+    if music.is_none() && !playing.contains_key(&key) {
+        return;
+    }
+    let Some(uuid) = host.mobs.uuid(mob) else {
+        return;
+    };
+    let armed = music.as_ref().is_some_and(|music| {
+        mob.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
+            && equipment::require()
+                .ok()
+                .and_then(|eq| eq.living_armor(mob))
+                .is_some_and(|armor| armor[1] == music.carrier)
+    });
+    let previous = playing.get(&key).filter(|track| track.uuid == uuid);
+    if !armed {
+        if let Some(previous) = playing.remove(&key).filter(|track| track.uuid == uuid) {
+            host.effects
+                .stop_entity_audio(world, mob.id(), &previous.sound);
+        }
+        return;
+    }
+    if previous.is_some_and(|track| now < track.until) {
+        return;
+    }
+    let Some(Music { discs, .. }) = music else {
+        return;
+    };
+    if discs.is_empty() || discs.len() > 16 {
+        return;
+    }
+    let index = previous.map_or(0, |track| track.next) % discs.len();
+    let Some(song) = marker(&discs[index]).and_then(|raw| jukebox::song(&raw)) else {
+        return;
+    };
+    if host.effects.start_entity_audio(
+        world,
+        mob.id(),
+        &song.sound,
+        moddedmc_api::effects::SOUND_RECORDS,
+        1.0,
+        1.0,
+        song.ticks,
+        false,
+    ) {
+        playing.insert(
+            key,
+            Playing {
+                uuid,
+                sound: song.sound,
+                until: now.saturating_add(u64::from(song.ticks)),
+                next: index + 1,
+            },
+        );
+    }
+}
+
+pub(super) fn retire_music(world: World<'_>) {
+    let Some(host) = HOST.get() else { return };
+    if let Ok(mut playing) = PLAYING.try_lock() {
+        playing.retain(|&(id, entity), track| {
+            id != world.id()
+                || host.entities.with_entity(world, entity, |entity| {
+                    host.mobs.uuid(entity) == Some(track.uuid)
+                }) == Some(true)
+        });
+    }
 }
 
 fn roll_contents(
@@ -378,7 +565,15 @@ pub(super) fn bind(raw: &[u8], bag: &mut Bag) -> Option<Vec<u8>> {
                 return None;
             };
             let stack: Vec<u8> = bytes.into_inner().into_iter().map(|b| b as u8).collect();
-            if !processing::safe_stack(&stack) || stack_count(&stack).is_none_or(|count| count <= 0)
+            let music_upgrade = single_item_id(&stack).is_some_and(|id| {
+                matches!(
+                    id.as_str(),
+                    "sophisticatedbackpacks:jukebox_upgrade"
+                        | "sophisticatedbackpacks:advanced_jukebox_upgrade"
+                )
+            });
+            if (!processing::safe_stack(&stack) && !music_upgrade)
+                || stack_count(&stack).is_none_or(|count| count <= 0)
             {
                 return None;
             }
