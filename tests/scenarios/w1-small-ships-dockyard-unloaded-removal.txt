@@ -52,7 +52,7 @@ await-cmd 15 No items were found on player captain && clear captain smallships:o
 # Only one ship was launched. Keep its identity across the move and removal.
 cmd tag @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..2] add ss_reserved_cog
 await 15 Added tag
-await-cmd 15 ^Test passed, count: 1$ && execute if entity @e[type=minecraft:interaction,tag=ss_reserved_cog]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=ss_reserved_cog]
 cmd item replace entity captain hotbar.1 with smallships:cannon 1
 await 15 Replaced a slot on captain with
 bot use 1024 300 1020
