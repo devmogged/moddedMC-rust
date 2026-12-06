@@ -2,14 +2,14 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "PsP",
-    "PlP",
-    "PsP"
+    "PSP",
+    "PLP",
+    "PSP"
   ],
   "key": {
+    "L": "minecraft:lever",
     "P": "minecraft:oak_planks",
-    "s": "minecraft:oak_slab",
-    "l": "minecraft:lever"
+    "S": "minecraft:oak_slab"
   },
   "result": {
     "id": "sophisticatedstorage:barrel",
