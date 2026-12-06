@@ -13,14 +13,22 @@ pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicat
 
 /// Global pre-commit attack target filter for native and mod mobs.
 #[derive(Clone, Copy)]
-pub struct TargetVeto(&'static abi::MobTargetVetoV1);
+pub struct TargetVeto(InterfacePrefix<abi::MobTargetVetoV1>);
 
 pub type TargetVetoHandler = fn(World<'_>, Entity<'_>, Entity<'_>, u32) -> bool;
 static TARGET_VETO: OnceLock<TargetVetoHandler> = OnceLock::new();
+static ACTIVE_TARGET_FILTER: OnceLock<TargetVetoHandler> = OnceLock::new();
 
 pub fn require_target_veto() -> Result<TargetVeto, InterfaceUnavailable> {
-    // SAFETY: the named version identifies this exact immutable table.
-    unsafe { crate::require_interface(abi::MOB_TARGET_VETO, 1) }.map(TargetVeto)
+    // SAFETY: the named version identifies the table; only the original prefix is required.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_TARGET_VETO,
+            1,
+            std::mem::offset_of!(abi::MobTargetVetoV1, register_active_filter),
+        )
+    }
+    .map(TargetVeto)
 }
 
 unsafe extern "C" fn target_veto(
@@ -53,7 +61,63 @@ impl TargetVeto {
             .set(handler)
             .map_err(|_| RegistrationError::DuplicateId)?;
         // SAFETY: registration is borrowed and the trampoline is process-lifetime.
-        RegistrationError::from_code(unsafe { (self.0.register)(reg.reg, target_veto) })
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).register).read())(reg.reg, target_veto)
+        })
+    }
+
+    pub fn require_active_filter(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::MobTargetVetoV1,
+                register_active_filter
+            ))
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_target_veto.register_active_filter",
+                version: 1,
+            })
+    }
+
+    /// Deny a candidate before nearest-target selection or end the running proactive goal.
+    pub fn register_active_filter(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        handler: TargetVetoHandler,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn dispatch(
+            world: abi::WorldRef,
+            mob: abi::EntityRef,
+            candidate: abi::EntityRef,
+            reason: u32,
+        ) -> bool {
+            guard("active target filter", true, || {
+                let (Some(handler), Some(world), Some(mob), Some(candidate)) = (
+                    ACTIVE_TARGET_FILTER.get(),
+                    World::borrowed(world),
+                    Entity::borrowed(mob),
+                    Entity::borrowed(candidate),
+                ) else {
+                    return true;
+                };
+                handler(world, mob, candidate, reason)
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::MobTargetVetoV1,
+                register_active_filter
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        ACTIVE_TARGET_FILTER
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: registration is borrowed and the field's presence was checked.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_active_filter).read())(reg.reg, s(kind), dispatch)
+        })
     }
 }
 
@@ -213,6 +277,9 @@ pub enum MobAiExtension {
     VanillaGoals,
     MountedMobControl,
     NavigationQueries,
+    ImmediateTargetGoal,
+    NavigatorSelection,
+    BoundedRoutes,
 }
 
 #[derive(Clone, Copy)]
@@ -383,6 +450,18 @@ impl MobAi {
                 std::mem::offset_of!(abi::MobAiV1, navigation_reaches),
                 "moddedmc:mob_ai.navigation_queries",
             ),
+            MobAiExtension::ImmediateTargetGoal => (
+                std::mem::offset_of!(abi::MobAiV1, start_target_goal),
+                "moddedmc:mob_ai.start_target_goal",
+            ),
+            MobAiExtension::NavigatorSelection => (
+                std::mem::offset_of!(abi::MobAiV1, configure_navigator),
+                "moddedmc:mob_ai.navigator_selection",
+            ),
+            MobAiExtension::BoundedRoutes => (
+                std::mem::offset_of!(abi::MobAiV1, follow_navigation_route),
+                "moddedmc:mob_ai.bounded_routes",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -532,7 +611,7 @@ impl MobAi {
         })
     }
 
-    /// Stage a native panic or random-stroll goal on every mob of a registered mod type.
+    /// Stage a native movement or door-interaction goal on every mob of a registered mod type.
     pub fn add_navigation_goal(
         self,
         reg: &mut Registry<'_>,
@@ -750,6 +829,68 @@ impl MobAi {
         })
     }
 
+    /// Choose the native path evaluator for this registered mob type on spawn and reload.
+    /// Its carrier continues to supply movement control and travel.
+    pub fn configure_navigator(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        navigator: abi::MobNavigator,
+    ) -> Result<(), RegistrationError> {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, configure_navigator))
+        else {
+            return Err(RegistrationError::InvalidDefinition);
+        };
+        // SAFETY: the sized table contains the function and both inputs are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).configure_navigator).read())(reg.reg, s(kind), navigator as u8)
+        })
+    }
+
+    /// Search for a nonempty route of at most `query.max_nodes`, including the starting node.
+    /// A partial route can qualify. Check the endpoint before following it.
+    pub fn navigation_route(
+        self,
+        mob: Entity<'_>,
+        query: abi::NavigationQuery,
+    ) -> Option<abi::NavigationRoute> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, navigation_route))?;
+        let mut route = abi::NavigationRoute::default();
+        // SAFETY: the sized table contains the function and the output is borrowed.
+        unsafe { ((&raw const (*api).navigation_route).read())(mob.raw(), query, &raw mut route) }
+            .then_some(route)
+    }
+
+    /// Start a fresh bounded route only if it ends at the previously approved endpoint.
+    /// A relevant terrain change ends the route rather than silently replanning it.
+    pub fn follow_navigation_route(
+        self,
+        mob: Entity<'_>,
+        query: abi::NavigationQuery,
+        endpoint: [f64; 3],
+        speed: f64,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, follow_navigation_route))
+        else {
+            return false;
+        };
+        // SAFETY: the sized table contains the function and the entity is borrowed.
+        unsafe {
+            ((&raw const (*api).follow_navigation_route).read())(
+                mob.raw(),
+                query,
+                abi::Vec3(endpoint),
+                speed,
+            )
+        }
+    }
+
     /// Native walk-target preference and path malus. Negative malus marks unsuitable cells.
     pub fn navigation_score(
         self,
@@ -819,6 +960,20 @@ impl MobAi {
         unsafe {
             ((&raw const (*api).prepare_horse).read())(horse.raw(), &owner.unwrap_or_default())
         }
+    }
+
+    /// Ask a registered TARGET-only goal to run CAN_START and START immediately.
+    /// The selector still arbitrates priority, interruption and control ownership.
+    /// False means the goal did not start, including if the selector is already executing.
+    pub fn start_target_goal(self, mob: Entity<'_>, key: u64) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, start_target_goal))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed for this call.
+        unsafe { ((&raw const (*api).start_target_goal).read())(mob.raw(), key) }
     }
 
     /// Target the loaded entity `target`, or clear with `None`.

@@ -40,9 +40,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.EntityHitResult;
 
@@ -57,6 +59,8 @@ public final class PlayerActions {
     private static final String INVENTORY = "moddedmc:mounted_inventory";
     private static final String[] DIRECTIONS = {"forward", "back", "left", "right"};
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
+    private static final String ITEM_ATTACK = "moddedmc:attack_click/";
+    private static final Map<Identifier, Definition> itemAttack = new HashMap<>();
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final Map<ItemScroll, Definition> itemScroll = new HashMap<>();
     private static final List<InventoryButton> inventoryButtons = new ArrayList<>();
@@ -207,6 +211,27 @@ public final class PlayerActions {
         }
     }
 
+    record AttackClick(Identifier model) {
+        static AttackClick parse(String key, boolean targeted, int phases) {
+            if (!key.startsWith(ITEM_ATTACK) || !targeted || phases != PRESSED) return null;
+            var model = Identifier.tryParse(key.substring(ITEM_ATTACK.length()));
+            return model == null || model.getNamespace().equals("minecraft") ? null : new AttackClick(model);
+        }
+    }
+
+    public static boolean attackHeldItem(Minecraft client) {
+        var player = client.player;
+        if (!enabled || itemAttack.isEmpty() || player == null || !player.isAlive()
+                || player.isSpectator() || player.isBlocking() || client.gui.screen() != null
+                || client.getConnection() == null || !(client.hitResult instanceof EntityHitResult)) return false;
+        var model = player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+        var action = model == null ? null : itemAttack.get(model);
+        if (action == null) return false;
+        send(client, action, PRESSED);
+        player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+        return true;
+    }
+
     private record ItemScroll(Identifier model, boolean forward) {
         static ItemScroll parse(Definition action) {
             if (action.targeted || action.phases != PRESSED) return null;
@@ -269,6 +294,11 @@ public final class PlayerActions {
         resetMounted();
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         for (var action : definitions) {
+            if (action.key.startsWith(ITEM_ATTACK)) {
+                var binding = AttackClick.parse(action.key, action.targeted, action.phases);
+                if (binding != null) itemAttack.putIfAbsent(binding.model, action);
+                continue;
+            }
             if (action.key.startsWith(ITEM_SCROLL)) {
                 var binding = ItemScroll.parse(action);
                 if (binding != null) itemScroll.putIfAbsent(binding, action);
@@ -311,6 +341,7 @@ public final class PlayerActions {
         active.clear();
         inventoryButtons.clear();
         itemScroll.clear();
+        itemAttack.clear();
         if (keys.isEmpty()) return;
         var mappings = new ArrayList<>(Arrays.asList(client.options.keyMappings));
         keys.clear(mappings, KeyMappingAccessor.moddedmc$getAll(), KeyCategoryAccessor.moddedmc$getSortOrder());
@@ -433,6 +464,14 @@ public final class PlayerActions {
         boolean clicked = eligible && key.consumeClick();
         if (eligible) while (key.consumeClick()) {}
         mountedInput.mouse(index, eligible && key.isDown(), clicked, phase -> send(client, action, phase));
+    }
+
+    public static boolean holding(Minecraft client, String id) {
+        var binding = active.get(id);
+        return enabled && binding != null && client.gui.screen() == null
+                && client.player != null && client.player.isAlive()
+                && binding.mapping.isDown() && (!binding.ctrl || client.hasControlDown())
+                && (!binding.alt || client.hasAltDown());
     }
 
     private static final class Binding {

@@ -57,7 +57,7 @@ struct Interfaces {
     entities: Entities,
     mobs: Mobs,
     tags: moddedmc_api::tags::Tags,
-    physics: moddedmc_api::mobs::MobPhysics,
+    boat_physics: moddedmc_api::boat_physics::BoatPhysics,
     mob_ai: MobAi,
     interaction: Interaction,
     items: Items,
@@ -155,7 +155,7 @@ impl Mod for SmallShips {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::ActorUse)?;
         interaction.require_extension(InteractionExtension::HandEntityTransaction)?;
-        interaction.require_extension(InteractionExtension::VanillaItemUse)?;
+        interaction.require_extension(InteractionExtension::PreUseRay)?;
         for extension in [
             WorldExtension::FluidId,
             WorldExtension::CollisionShape,
@@ -208,20 +208,23 @@ impl Mod for SmallShips {
         actors.require_seats()?;
         actors.require_journaled_spawn()?;
         actors.require_seat_policies()?;
+        let leashes = native_entity::require_leashes()?;
+        leashes.require_fence_actions()?;
+        leashes.require_shear()?;
         let _ = API.set(Interfaces {
             lifecycle: moddedmc_api::lifecycle::require()?.require_config_reload()?,
             content,
             entities,
             mobs,
             tags: moddedmc_api::tags::require()?,
-            physics: moddedmc_api::mobs::require_physics()?,
+            boat_physics: moddedmc_api::boat_physics::require()?,
             mob_ai: mob_ai::require()?,
             interaction,
             items: items::require()?,
             defaults: items::require_defaults()?,
             actors,
             transactions: native_entity::require_block_transactions()?,
-            leashes: native_entity::require_leashes()?,
+            leashes,
             controls: native_entity::require_controls()?,
             stacks: stacks::require()?,
             block_outputs: moddedmc_api::block_output::require()?,
@@ -269,6 +272,7 @@ impl Mod for SmallShips {
             )?;
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
+        api.leashes.on_shear(registry, leash::KEY, leash::shear)?;
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
@@ -279,8 +283,7 @@ impl Mod for SmallShips {
         api.interaction.on_use_block(registry, dockyard::used)?;
         api.interaction.on_item_use(registry, item_use)?;
         api.interaction.on_use_on_block(registry, use_on_block)?;
-        api.interaction
-            .on_vanilla_use_on_block(registry, leash::use_fence)?;
+        api.interaction.on_pre_use_ray(registry, leash::use_fence)?;
         api.content.on_tick(registry, tick_shots)?;
         Ok(())
     }
@@ -1797,6 +1800,18 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
         return;
     };
+    // Vanilla boat acceleration is simulated by the driving companion.
+    if time.is_multiple_of(8) && api.effects.require_boat_acceleration().is_ok() {
+        let config = config::get();
+        if config.vanilla_boat_slowdown_enable && config.vanilla_boat_speed_factor < 1.0 {
+            for id in api.entities.players(world) {
+                api.entities.with_entity(world, id, |player| {
+                    api.effects
+                        .boat_acceleration(player, config.vanilla_boat_speed_factor as f32);
+                });
+            }
+        }
+    }
     // Actor ticks acquire the ship lock before publishing new shots. Do not
     // hold the shot map lock while damage acquires the ship lock.
     let shots: Vec<_> = SHOTS

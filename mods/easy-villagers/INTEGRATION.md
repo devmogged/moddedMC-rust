@@ -180,22 +180,12 @@ persisted contents and their one-shot withdrawal after restart.
 
 ## Generic host gaps for prime
 
-- **Entity capture journal:** Saving the villager into the player inventory,
-  discarding its live entity and flushing the independently saved player/chunk
-  are not one durable operation. A crash at the transfer boundary can still
-  duplicate or lose a villager, even if current in-memory UUID tombstones and
-  blocking CAS checks pass. Add a host entity+item transfer journal.
-  An empty main hand receives the capsule directly. With an occupied hand,
-  capture credits the first empty main-inventory slot before discarding the
-  villager, following `VillagerEvents.java:66–82`. A full inventory leaves
-  both the held item and villager in place. The held-capture scenario covers
-  slot identity, full-inventory refusal and UUID/XP recovery after restart.
-- **Passengers and mounts:** the mod rejects villagers that carry passengers
-  or ride another entity before calling `MobStorage::save`, and capsule decode
-  rejects any payload containing `Passengers`. The generic serializer still
-  strips that field, so never remove the mod-side relationship check. A
-  world-wide persistent UUID ledger (including unloaded chunks) and durable
-  cross-dimensional capture policy remain host-level work.
+- **Entity capture journal available.** The fenced entity image supplies the
+  capsule NBT. One transfer decision credits the player and removes the
+  villager from the world. The empty main hand is preferred, then the first
+  empty main inventory slot. A full inventory leaves the villager in place.
+  The host rejects sleeping villagers, mounts and passenger trees before
+  encoding. The forced-crash scenario covers both sides of the journal decision.
 - **Hopper operations:** The existing `moddedmc:item_input` output extension
   now serves the source's output resource handlers. A read-only one-item peek
   is followed by a semantic stack match and block-entity CAS. The manual
@@ -316,8 +306,8 @@ remaining 63. Replacement drops are checked separately: 64 of each stored
 commodity, the farmer's one installed seed, and one resident capsule. The
 capsule is reinstalled in a new station, recovered and released with its
 original UUID and XP; the farmer must retain its assigned profession.
-These checks exercise the port's loose-drop behavior, not upstream portable
-station items. The fixtures are statically reviewed and runtime pending.
+These checks exercise the loose-drop fallback for oversized stations.
+The fixtures are statically reviewed and runtime pending.
 
 All five remaining station families now have confirmed chunk-unload/reload
 steps in their existing acceptance fixtures, with a separate cold restart.
@@ -370,8 +360,7 @@ the empty Breeder six marked bread from both paths. Neither can produce
 anything without residents; manual withdrawal returns the exact count and
 marker and leaves the input bank empty. All eight station families check that
 command replacement starts without the old station record before any new
-installation. This is native loose-content conservation, not portable item
-parity.
+installation. The oversized station exercises the loose-drop fallback.
 
 The manual Trader survival fixture now checks the exact two-trade reputation
 of four points for Alice's UUID and the custom-data marker on both the
@@ -393,19 +382,20 @@ took the first output. This exercises overlapping opportunities through the
 real host paths; the harness cannot force an exact simultaneous CAS
 interleaving. Those fixtures remain unexecuted. The Incubator and Converter
 retry the player output click after locking the hopper; the input clicks
-still require a successful commit under ordinary scheduling. The generic
-durable cross-participant journal and unloaded UUID ledger are still required
-for guarantees against arbitrary process termination. Real-client animations,
-sounds and original interactive screens remain separate acceptance checks.
+still require a successful commit under ordinary scheduling. The capture journal protects the villager and capsule
+across process termination. Station and unloaded UUID lifecycle checks remain,
+along with real-client animations, sounds and original interactive screens.
 
-**Portable stations:** The seven craftable station loot tables in the pinned
-1.1.49 release use `easy_villagers:copy_block_entity`.
-`CopyBlockEntityData.java:27–36` copies the block entity into the dropped
-block item's data component, including inventories and progress. The current
-port instead spawns individual contents on replacement; the viewer fixture
-checks that conservation behavior, not portable-station parity. The
-`content.on_replaced` observer has no mutable pending loot or held placement
-stack, and `interaction.on_player_will_destroy` only observes player breaks.
-Exact portable item behavior requires a coordinator-owned generic
-block-entity-aware drop and placement transfer that handles player breaks,
-explosions and non-dropping replacements without duplicate drops.
+### Portable stations
+
+The seven craftable station loot tables in the pinned 1.1.49 release use
+`easy_villagers:copy_block_entity`. The port packs the pre-break block entity
+into the rolled station item, including residents, inventories and progress.
+Normal placement restores it at the new position. If the full snapshot exceeds
+the host's saved-stack limit, the station and its contents drop as separate
+items. The Inventory Viewer uses separate contents drops when its block drops.
+Creative destruction and replacements that request no loot produce no drops.
+
+### Managed station screens
+
+With the companion, empty-hand use opens the station's input and output banks for the Trader, Breeder, Incubator, Converter, Farmer and Iron Farm. The Trader has previous, next and trade controls. Output slots are take-only, and each accepted player transfer journals the exact station and inventory images. Check a timed station while its screen stays open, then switch between offers and collect a Trader result. Resident, seed and workstation installation still use the station's block interactions.

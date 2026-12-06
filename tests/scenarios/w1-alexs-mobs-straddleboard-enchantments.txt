@@ -1,0 +1,23 @@
+# Native registry admission for the four released Straddleboard enchantments.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with alexsmobs:straddleboard
+await-cmd 10 following entity data: "alexsmobs:straddleboard" && data get entity tester SelectedItem.id
+cmd enchant tester alexsmobs:straddle_jump 3
+await 5 Applied enchantment
+cmd enchant tester alexsmobs:lavawax 1
+await 5 Applied enchantment
+cmd enchant tester alexsmobs:serpentfriend 1
+await 5 Applied enchantment
+cmd enchant tester alexsmobs:board_return 1
+await 5 Applied enchantment
+await-cmd 10 following entity data: (?=.*alexsmobs:straddle_jump)(?=.*alexsmobs:lavawax)(?=.*alexsmobs:serpentfriend)(?=.*alexsmobs:board_return) && data get entity tester SelectedItem.components."minecraft:enchantments"
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword
+await-cmd 10 following entity data: "minecraft:diamond_sword" && data get entity tester SelectedItem.id
+cmd enchant tester alexsmobs:serpentfriend 1
+await 5 cannot support that enchantment|commands.enchant.failed.incompatible
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

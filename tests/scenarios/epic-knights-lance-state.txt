@@ -1,0 +1,18 @@
+# Right-click the same lance twice and inspect the saved marker and client model flag.
+mods target\mods\epic-knights.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with magistuarmory:iron_chivalrylance
+await 5 Replaced a slot on tester
+bot use-item main
+await 5 \[bot\] did: use-item main
+await-cmd 5 following entity data: 1$ && data get entity tester SelectedItem.components."minecraft:custom_data"."magistuarmory:lance_raised"
+await-cmd 5 following entity data: 1b$ && data get entity tester SelectedItem.components."minecraft:custom_model_data".flags[0]
+bot use-item main
+await-cmd 5 following entity data: 0$ && data get entity tester SelectedItem.components."minecraft:custom_data"."magistuarmory:lance_raised"
+await-cmd 5 following entity data: 0b$ && data get entity tester SelectedItem.components."minecraft:custom_model_data".flags[0]
+reject (?i)panic|panicked|failed to register|\[bot\] error
+bot quit
+stop

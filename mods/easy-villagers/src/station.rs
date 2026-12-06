@@ -208,7 +208,11 @@ impl Station {
         (bytes.len() <= MAX_STATE).then_some(bytes)
     }
 
-    fn drops(&self) -> Vec<Vec<u8>> {
+    pub(crate) fn has_saved_data(&self) -> bool {
+        self.base.contains_key(FIELD)
+    }
+
+    pub(crate) fn drops(&self) -> Vec<Vec<u8>> {
         let mut result: Vec<_> = self
             .machine
             .input
@@ -605,48 +609,6 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             && let Some(workstation) = station.workstation.as_deref()
         {
             crate::sound::work(world, pos, workstation);
-        }
-    }
-}
-
-pub fn replaced(world: World<'_>, event: &ContentEvent) {
-    let Some(runtime) = RUNTIME.get() else {
-        return;
-    };
-    if runtime.content.state(BLOCK) != Some(event.previous)
-        || event.previous == event.state
-        || event.reason == content::MOVED_STATE_CHANGED
-    {
-        return;
-    }
-    // Pumpkin changes the block state *before* invoking the content replaced
-    // hook, then removes the previous block entity afterward. A custom
-    // World::entity snapshot rejects the now-mismatched block state and
-    // would silently lose all stored villager/trade items. Read the still-live
-    // old block entity directly during this replacement callback.
-    let Some(saved) = world.block_entity(event.position) else {
-        return;
-    };
-    let Some(station) = Station::read(&saved) else {
-        return;
-    };
-    let Some(stacks) = runtime.stacks else {
-        return;
-    };
-    let pos = event.position;
-    for stack in station.drops() {
-        let spawned = stacks.spawn(
-            world,
-            [
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y) + 0.75,
-                f64::from(pos.z) + 0.5,
-            ],
-            [0.0, 0.15, 0.0],
-            &stack,
-        );
-        if spawned.is_none() {
-            moddedmc_api::error("easy_villagers: failed to drop stored trader item");
         }
     }
 }

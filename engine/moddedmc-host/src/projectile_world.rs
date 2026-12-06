@@ -1,10 +1,15 @@
-use std::{ptr, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    ptr,
+    sync::{Arc, LazyLock, Mutex},
+};
 
 use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::{block::blocks::tnt::TNTBlock, entity::EntityBase, world::World};
 use pumpkin_data::{FacingExt, block_properties::Facing, item_stack::ItemStack};
-use pumpkin_nbt::Nbt;
+use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
+use uuid::Uuid;
 
 pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     size: size_of::<abi::ProjectileWorldV1>(),
@@ -12,6 +17,150 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     prime_tnt,
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
 };
+
+pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
+    base: abi::ProjectileWorldV1 {
+        size: size_of::<abi::ProjectileWorldV2>(),
+        register_dispense: crate::content::register_dispense,
+        prime_tnt,
+        spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
+    },
+    spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
+    arrow_stacks,
+    arrow_post_hurt,
+    block_impact,
+    firework_payload,
+};
+
+unsafe extern "C" fn block_impact(raw: abi::EntityRef, block: abi::Pos, point: abi::Vec3) -> bool {
+    use pumpkin_core::entity::projectile::controlled_block_impact_at;
+    use pumpkin_util::math::vector3::Vector3;
+    use std::sync::atomic::Ordering;
+
+    // SAFETY: the projectile is borrowed for the call.
+    let Some(projectile) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    let base = projectile.get_entity();
+    let [x, y, z] = point.0;
+    let point = Vector3::new(x, y, z);
+    let block = crate::content::block_pos(block);
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) <= 0
+        || ![x, y, z].iter().all(|n| n.is_finite())
+        || (base.pos.load() - point).length_squared() > 1.0e-8
+    {
+        return false;
+    }
+    if (block.0.x as f64 - x).abs() > 1.000001
+        || (block.0.y as f64 - y).abs() > 1.000001
+        || (block.0.z as f64 - z).abs() > 1.000001
+    {
+        return false;
+    }
+    controlled_block_impact_at(projectile, &block, &point)
+}
+
+unsafe extern "C" fn arrow_stacks(raw: abi::EntityRef, out: abi::Sink) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    // SAFETY: the arrow and output sink are borrowed for this call.
+    let Some(arrow) = (unsafe { crate::content::entity(raw) })
+        .and_then(|base| base.cast_any().downcast_ref::<ArrowEntity>())
+    else {
+        return false;
+    };
+    let Some(ammunition) = arrow.get_ammunition_item().to_nbt() else {
+        return false;
+    };
+    let ammunition = Nbt::from(ammunition).write_canonical();
+    let weapon = arrow
+        .get_weapon_item()
+        .and_then(|stack| stack.to_nbt())
+        .map(|stack| Nbt::from(stack).write_canonical());
+    if ammunition.len() > abi::MAX_STACK_BYTES
+        || weapon
+            .as_ref()
+            .is_some_and(|bytes| bytes.len() > abi::MAX_STACK_BYTES)
+    {
+        return false;
+    }
+    // SAFETY: the output copies these temporary byte buffers synchronously.
+    unsafe {
+        (out.put)(out.ctx, 0, Str::new(&ammunition));
+        if let Some(weapon) = weapon {
+            (out.put)(out.ctx, 1, Str::new(&weapon));
+        }
+    }
+    true
+}
+
+unsafe extern "C" fn arrow_post_hurt(raw: abi::EntityRef, target: abi::EntityRef) -> bool {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    use std::sync::atomic::Ordering;
+    // SAFETY: both handles are borrowed for this call.
+    let (Some(arrow), Some(target)) = (
+        (unsafe { crate::content::entity(raw) })
+            .and_then(|base| base.cast_any().downcast_ref::<ArrowEntity>()),
+        unsafe { crate::content::entity(target) },
+    ) else {
+        return false;
+    };
+    let Some(living) = target.get_living_entity() else {
+        return false;
+    };
+    if arrow
+        .entity
+        .controlled_projectile_lease
+        .load(Ordering::Relaxed)
+        <= 0
+        || arrow.entity.is_removed()
+        || !Arc::ptr_eq(
+            &arrow.entity.world.load(),
+            &target.get_entity().world.load(),
+        )
+    {
+        return false;
+    }
+    arrow.do_post_hurt_effects(living, target);
+    true
+}
+
+unsafe extern "C" fn firework_payload(
+    raw: WorldRef,
+    source: i32,
+    owner: i32,
+    attached: i32,
+    stack: Str,
+) -> bool {
+    use pumpkin_core::entity::projectile::firework_rocket::deal_firework_damage;
+    use pumpkin_data::data_component_impl::FireworksImpl;
+
+    // SAFETY: the world and stack are borrowed for the call.
+    let (Some(world), Some(stack)) = (
+        unsafe { crate::content::world(raw) },
+        crate::stacks::read_stack(stack),
+    ) else {
+        return false;
+    };
+    let (Some(source), Some(fireworks)) = (
+        world.get_entity_by_id(source),
+        stack.get_data_component::<FireworksImpl>(),
+    ) else {
+        return false;
+    };
+    if !(1..=256).contains(&fireworks.explosions.len()) {
+        return false;
+    }
+    let owner = world.get_entity_by_id(owner);
+    deal_firework_damage(
+        world,
+        source.as_ref(),
+        owner.as_deref(),
+        (attached >= 0).then_some(attached),
+        fireworks.explosions.len(),
+    );
+    true
+}
 
 pub fn dispense(world: &Arc<World>, position: &BlockPos, facing: Facing, stack: &ItemStack) -> u8 {
     let Some(callback) = crate::content::dispenser_callback(stack.item.id) else {
@@ -57,4 +206,228 @@ unsafe extern "C" fn prime_tnt(raw: WorldRef, position: abi::Pos, fuse: u32, ign
         fuse,
         owner.as_deref().map(EntityBase::get_entity),
     )
+}
+
+const FLIGHT: &str = "controlled_projectile";
+static RESUME: LazyLock<Mutex<BTreeMap<String, abi::ProjectileResumeFn>>> =
+    LazyLock::new(Mutex::default);
+
+pub static STATE: abi::ProjectileStateV1 = abi::ProjectileStateV1 {
+    size: size_of::<abi::ProjectileStateV1>(),
+    register_resume,
+    spawn,
+    set_state,
+    compare_hand,
+};
+
+unsafe extern "C" fn register_resume(reg: abi::Reg, callback: abi::ProjectileResumeFn) -> i32 {
+    // SAFETY: the registrar is borrowed for registration.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .content_hooks
+        .projectile_resume;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    abi::code::OK
+}
+
+pub fn commit_resume(mod_id: &str, callback: Option<abi::ProjectileResumeFn>) {
+    if let Some(callback) = callback {
+        crate::lock(&RESUME).insert(mod_id.to_owned(), callback);
+    }
+}
+
+pub fn resume(projectile: &dyn EntityBase) {
+    let base = projectile.get_entity();
+    let Some(NbtTag::Compound(flight)) = base.get_custom_data("moddedmc", FLIGHT) else {
+        return;
+    };
+    let (Some(mod_id), Some(state)) = (flight.get_string("mod"), flight.get_byte_array("state"))
+    else {
+        return;
+    };
+    if state.is_empty() || state.len() > abi::MAX_PROJECTILE_STATE {
+        return;
+    }
+    let callback = crate::lock(&RESUME).get(mod_id).copied();
+    if let Some(callback) = callback {
+        let state: Vec<_> = state.iter().map(|b| b.cast_unsigned()).collect();
+        let world = base.world.load();
+        // SAFETY: the world, entity and payload are borrowed throughout the callback.
+        unsafe {
+            callback(
+                ptr::from_ref(world.as_ref()).cast(),
+                (&raw const projectile).cast(),
+                Str::new(&state),
+            );
+        }
+    }
+}
+
+fn state_bytes(state: Str) -> Option<Box<[i8]>> {
+    if state.ptr.is_null() || !(1..=abi::MAX_PROJECTILE_STATE).contains(&state.len) {
+        return None;
+    }
+    // SAFETY: the SDK borrows the state byte range for this call.
+    Some(
+        unsafe { state.bytes() }
+            .iter()
+            .map(|b| b.cast_signed())
+            .collect(),
+    )
+}
+
+fn registered_mod(mod_id: Str) -> Option<String> {
+    if mod_id.ptr.is_null() || !(1..=128).contains(&mod_id.len) {
+        return None;
+    }
+    // SAFETY: the SDK borrows the ID byte range for this call.
+    let mod_id = std::str::from_utf8(unsafe { mod_id.bytes() }).ok()?;
+    crate::lock(&RESUME)
+        .get_key_value(mod_id)
+        .map(|(key, _)| key.clone())
+}
+
+fn prepare(
+    world: &Arc<World>,
+    mod_id: &str,
+    owner: Option<Uuid>,
+    shot: &abi::StatefulProjectileSpawn,
+) -> Option<Arc<dyn EntityBase>> {
+    use pumpkin_core::entity::projectile::queue_controlled_projectile_resume;
+
+    let bytes = state_bytes(shot.state)?;
+    let native = abi::ControlledProjectileSpawn {
+        uuid: *Uuid::new_v4().as_bytes(),
+        kind: shot.kind,
+        position: shot.position,
+        velocity: shot.velocity,
+    };
+    let projectile = crate::journaled_projectiles::make_projectile(world, owner, &native)?;
+    let mut flight = NbtCompound::new();
+    flight.put_string("mod", mod_id.to_owned());
+    flight.put("state", NbtTag::ByteArray(bytes));
+    let base = projectile.get_entity();
+    base.set_custom_data("moddedmc", FLIGHT, NbtTag::Compound(flight));
+    queue_controlled_projectile_resume(base);
+    Some(projectile)
+}
+
+unsafe extern "C" fn spawn(
+    raw: WorldRef,
+    mod_id: Str,
+    owner: i32,
+    shot: *const abi::StatefulProjectileSpawn,
+) -> i32 {
+    // SAFETY: world and shot descriptor are borrowed for the call.
+    let (Some(world), Some(shot), Some(mod_id)) = (
+        unsafe { crate::content::world(raw) }.and_then(crate::content::shared),
+        unsafe { shot.as_ref() },
+        registered_mod(mod_id),
+    ) else {
+        return -1;
+    };
+    let owner = if owner == -1 {
+        None
+    } else {
+        let Some(owner) = world.get_entity_by_id(owner) else {
+            return -1;
+        };
+        Some(owner.get_entity().entity_uuid)
+    };
+    let Some(projectile) = prepare(&world, &mod_id, owner, shot) else {
+        return -1;
+    };
+    let id = projectile.get_entity().entity_id;
+    if world.spawn_entity(projectile) {
+        id
+    } else {
+        -1
+    }
+}
+
+unsafe extern "C" fn set_state(raw: abi::EntityRef, state: Str) -> bool {
+    if state.ptr.is_null() || !(1..=abi::MAX_PROJECTILE_STATE).contains(&state.len) {
+        return false;
+    }
+    // SAFETY: the entity and state are borrowed for the call.
+    let (Some(projectile), bytes) = (unsafe { crate::content::entity(raw) }, unsafe {
+        state.bytes()
+    }) else {
+        return false;
+    };
+    let base = projectile.get_entity();
+    let _mutation = base.checkpoint_mutation();
+    if base.is_removed() {
+        return false;
+    }
+    let mut data = crate::lock(&base.custom_data);
+    let Some(NbtTag::Compound(namespace)) = data.child_tags.get_mut("moddedmc") else {
+        return false;
+    };
+    let Some(NbtTag::Compound(flight)) = namespace.child_tags.get_mut(FLIGHT) else {
+        return false;
+    };
+    let Some(NbtTag::ByteArray(saved)) = flight.child_tags.get_mut("state") else {
+        return false;
+    };
+    if saved.len() == bytes.len() {
+        for (saved, new) in saved.iter_mut().zip(bytes) {
+            *saved = new.cast_signed();
+        }
+    } else {
+        *saved = bytes.iter().map(|b| b.cast_signed()).collect();
+    }
+    true
+}
+
+unsafe extern "C" fn compare_hand(
+    raw: WorldRef,
+    mod_id: Str,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    shots: *const abi::StatefulProjectileSpawn,
+    count: usize,
+) -> bool {
+    if shots.is_null() || !(1..=abi::MAX_PROJECTILE_BATCH).contains(&count) {
+        return false;
+    }
+    let Some(mod_id) = registered_mod(mod_id) else {
+        return false;
+    };
+    // SAFETY: the SDK provides a borrowed array of initialized launch descriptors.
+    let shots = unsafe { std::slice::from_raw_parts(shots, count) };
+    // SAFETY: the handles and saved images remain valid through settlement.
+    unsafe {
+        crate::journaled_projectiles::launch(
+            raw,
+            player,
+            stack,
+            expected,
+            replacement,
+            |world, dimension, owner| {
+                let batch = Uuid::new_v4();
+                let mut chunk = None;
+                shots
+                    .iter()
+                    .zip(0i32..)
+                    .map(|(shot, order)| {
+                        let projectile = prepare(world, &mod_id, Some(owner), shot)?;
+                        let position = projectile.get_entity().chunk_pos.load();
+                        if *chunk.get_or_insert(position) != position {
+                            return None;
+                        }
+                        crate::journaled_projectiles::publication_edit(
+                            dimension,
+                            projectile.as_ref(),
+                            Some((batch, order)),
+                        )
+                    })
+                    .collect()
+            },
+        )
+    }
 }

@@ -13,6 +13,7 @@ pub mod mob_guns;
 mod projectiles;
 pub mod reload;
 mod reload_inventory;
+mod scope;
 
 use std::sync::OnceLock;
 
@@ -44,21 +45,7 @@ const GUNS: &[(&str, &str, u16, u16, bool)] = &[
     ("pistol", "Flintlock Pistol", 200, 12, false),
 ];
 
-// Musket Mod 1.5.4's enchantable tags add these items to both admission
-// predicates. Empty tags add nothing; vanilla admission remains independent.
-const ENCHANTMENT_SUPPORT: &[(&str, &str)] = &[
-    (
-        "minecraft:bane_of_arthropods",
-        "musketmod:musket_with_bayonet",
-    ),
-    ("minecraft:sharpness", "musketmod:musket_with_bayonet"),
-    ("minecraft:smite", "musketmod:musket_with_bayonet"),
-    ("minecraft:flame", "musketmod:blunderbuss"),
-    ("minecraft:knockback", "musketmod:musket"),
-    ("minecraft:knockback", "musketmod:musket_with_scope"),
-    ("minecraft:quick_charge", "musketmod:pistol"),
-];
-
+const ID: &str = "musketmod";
 const CARTRIDGE: &str = "musketmod:cartridge";
 const LOADED: u8 = 1;
 // Upstream defaults to three 0.5-second stages.
@@ -118,7 +105,7 @@ impl Mod for MusketMod {
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let enchantments = enchantments::require()?;
-        enchantments.require_admission()?;
+        enchantments.require_tag_rules()?;
         let _ = ENCHANTMENTS.set(enchantments);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUseControl)?;
@@ -126,6 +113,7 @@ impl Mod for MusketMod {
         let _ = INTERACTION.set(interaction);
         projectiles::start()?;
         reload_inventory::start()?;
+        scope::start()?;
         mob_guns::runtime::start()?;
         let loot = container_loot::require()?;
         loot.require_tables()?;
@@ -169,8 +157,14 @@ impl Mod for MusketMod {
         let enchantments = *ENCHANTMENTS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
-        for &(enchantment, item) in ENCHANTMENT_SUPPORT {
-            enchantments.add_enchantment_support(registry, enchantment, item, true)?;
+        for &(path, ..) in GUNS {
+            enchantments.add_enchantment_tag_rule(
+                registry,
+                &format!("musketmod:{path}"),
+                "minecraft",
+                "musketmod:enchantable/",
+                true,
+            )?;
         }
         items.add_item(
             registry,
@@ -196,6 +190,7 @@ impl Mod for MusketMod {
             .on_item_use_control(registry, use_control)?;
         projectiles::register(registry)?;
         reload_inventory::register(registry)?;
+        scope::register(registry)?;
         mob_guns::runtime::register(registry)?;
         LOOT.get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -284,54 +279,36 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
         && other_id.as_deref() == Some("musketmod:pistol")
         && reload_state(ctx.other_hand.data().as_deref()) == ReloadState::Loaded
     {
-        let nbt = ctx
-            .other_hand
-            .read()
-            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
-        let power = nbt
-            .as_ref()
-            .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
-        let flame = nbt
-            .as_ref()
-            .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
         projectiles::fire(
             ctx.world,
             player,
             &mut ctx.other_hand,
             "musketmod:pistol",
-            power,
-            flame,
             ctx.creative,
+            false,
         );
         return ItemUseResult::Handled;
     }
-    let item_nbt = ctx
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
     match ctx.phase {
         ItemUseStagePhase::Start => {
             if loaded {
-                let power = item_nbt
-                    .as_ref()
-                    .map_or(0, |v| reload::enchantment_level(v, "minecraft:power"));
-                let flame = item_nbt
-                    .as_ref()
-                    .is_some_and(|v| reload::enchantment_level(v, "minecraft:flame") > 0);
                 projectiles::fire(
                     ctx.world,
                     player,
                     &mut ctx.stack,
                     ctx.item,
-                    power,
-                    flame,
                     ctx.creative,
+                    ctx.main_hand,
                 );
                 return ItemUseResult::Handled;
             }
             let ReloadState::Loading(progress) = state else {
                 return ItemUseResult::Handled;
             };
+            let item_nbt = ctx
+                .stack
+                .read()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
             let free = ctx.creative
                 || item_nbt
                     .as_ref()
@@ -481,32 +458,17 @@ mod tests {
     }
 
     #[test]
-    fn registered_enchantment_support_matches_source_tags() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    fn source_enchantment_tag_members_are_registered_guns() {
+        let source_tags = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("resources/data/musketmod/tags/item/enchantable");
-        let mut expected = Vec::new();
-        for entry in std::fs::read_dir(root).unwrap() {
-            let path = entry.unwrap().path();
-            let name = path.file_stem().unwrap().to_str().unwrap();
+        for entry in std::fs::read_dir(source_tags).unwrap() {
             let tag: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+                serde_json::from_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap())
+                    .unwrap();
             for item in tag["values"].as_array().unwrap() {
-                expected.push((
-                    format!("minecraft:{name}"),
-                    item.as_str().unwrap().to_owned(),
-                ));
+                assert!(gun(item.as_str().unwrap()).is_some());
             }
         }
-        let mut actual: Vec<_> = ENCHANTMENT_SUPPORT
-            .iter()
-            .map(|&(enchantment, item)| {
-                assert!(gun(item).is_some());
-                (enchantment.to_owned(), item.to_owned())
-            })
-            .collect();
-        expected.sort();
-        actual.sort();
-        assert_eq!(actual, expected);
     }
 
     #[test]

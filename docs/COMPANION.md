@@ -44,6 +44,12 @@ Mods can declare PNG paths and localization keys in
 `<kind>.<namespace>.<name>` form. Shipped resources take precedence over the
 matching local release JAR.
 
+Native equipment can use vanilla layered definitions. List same-namespace
+equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
+The host publishes each `equipment/<path>.json` with its referenced
+`textures/entity/equipment/<layer>/<texture>.png` files. Equipped stacks
+select a definition through `minecraft:equippable.asset_id`.
+
 ## Native item gauges
 
 The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered
@@ -109,6 +115,27 @@ When hashed delivery is unavailable (for example, the pack exceeds the manifest 
 
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
+## Vanilla boat acceleration (version 1)
+
+The play channel `moddedmc:boat_acceleration` sends 25 bytes. It carries the
+u8 version (1), the i32 boat entity ID, its 16-byte UUID, and an f32 factor
+between 0.05 and 1, in network byte order. The local player must be the boat's
+controller. The companion scales the forward, reverse and turn-in-place paddle
+acceleration constants. Steering and the vanilla movement packet are unchanged.
+A lease expires after 16 client ticks, on dismount or on disconnect.
+
+## Held mounted view (version 1)
+
+Play messages on `moddedmc:mounted_view` carry a u8 version (1), i32 vehicle
+entity ID, UUID, three f32 mount-local offsets, f32 relative yaw, f32 pitch,
+f32 distance along the look vector, and a u8 length followed by a namespaced
+player-action ID. Numeric fields are big-endian and the ID is at most 128 ASCII
+bytes. The offset components are bounded by ?32 blocks, yaw by ?180 degrees,
+pitch by ?90 degrees and distance by ?8 blocks. The companion interpolates the
+mount transform, clips the short camera displacement at visual block shapes,
+and applies the view only while the declared binding is held and both vehicle
+identifiers still match. The lease expires after 12 client ticks.
+
 ## Private meshes (versions 1 and 2)
 
 The play channel `moddedmc:private_mesh` carries a viewer-only presentation
@@ -143,6 +170,29 @@ viewer-private and an omitted interpolation bit or incompatible layout snaps.
 The interpolation starts at the currently displayed geometry rather than the
 previous target, so early updates do not jump backwards. A repeated identical
 lease refresh does not restart the transition.
+
+## Managed inventory presentation (version 1)
+
+The `moddedmc:native_screen` play channel begins with an unsigned version byte
+(1) and opcode. A companion advertises support with `[1,0]` on join. The
+server opens and synchronizes a native chest menu first. Opcode 1 attaches a
+JSON object with `menu` (native sync ID), `token` (unique view ID),
+`layout` and `state`. Opcode 3 replaces `state` on the same menu and token.
+The companion keeps the native menu, stack identities, cursor and revision.
+
+Layout contains pixel `width`, `height`, an `inventory` array of player X, Y
+and hotbar Y, and `slots` with numeric `index`, `role`, `x` and `y`.
+Roles 0 through 9 are storage, input, result, control, cursor control,
+head, chest, legs, feet and display. Omitted slots are hidden. State contains
+plain `text`, `progress` (-1 or a percentage), and a `disabled` bit mask of
+control slots. Server packets carry at most 8 KiB.
+
+The companion sends opcode 2 for a control click with a big-endian u64 token,
+u32 sequence starting at one, and u8 native slot. The host consumes increasing
+sequences only for the player's current valid view and enforces the declared
+control and cursor policies. Item moves use ordinary container packets.
+Clients without this channel receive the original native chest window and
+can invoke existing controls through ordinary clicks.
 
 ## Pack inventory screens (version 1)
 
@@ -273,7 +323,15 @@ client-supplied action or text. A reply arriving after dismissal is itself
 dismissed so the mod does not retain a session for an invisible screen.
 The host removes this marker from fallback dialogs. Validated text is appended
 to the action ID after a slash; the receiving mod must still check ownership,
-input semantics, and live state. No ABI fields or inventory slots are added.
+input semantics, and live state.
+
+A standalone layout can declare a top-down `plot` with a field name and a
+rectangle defined by `x`, `y`, `width` and `height`. The state field holds up
+to 512 ordered integer coordinate pairs. The companion fits the path to the
+rectangle at a uniform scale. The layout may omit its background texture to
+use the built-in panel. A list can declare `copyField` to copy a row's bounded
+string into the local clipboard when clicked. Recruits uses both options
+for its patrol editor and shares at most three waypoints per copied segment.
 
 ## Owner play test
 
@@ -315,6 +373,10 @@ Omit the compound to play the legacy `moddedmc:rig_clip` or the rig's default.
 
 An optional `textures` object maps names to full texture resource IDs. The server can set `moddedmc:rig_texture` in the display stack's `minecraft:custom_data` to select one of those names. An unknown name or unavailable texture uses the descriptor's default `texture`.
 
+`moddedmc:rig_overlay` selects a second, translucent texture from that same
+map. The overlay uses the rig's current pose and light. An empty or unknown
+name clears the layer. Hidden rigs and GUI previews omit it.
+
 Optional `preview_geometry` references a separate posed GeckoLib geometry for
 an unloaded or stored rig in a standalone screen. The pack includes this
 geometry with the ordinary rig resources.
@@ -324,6 +386,19 @@ An optional `rider_seats` array describes passenger seats in passenger-list orde
 A seat can also declare `rider_transform` with `x`, `y`, `z` in bone-local blocks and `yaw` in degrees. This transform attaches the rendered rider to the full animated bone rotation and applies the mount body yaw plus the configured yaw correction. Client tick positioning still uses the rig locator in model pixels. Fixed displays evaluate the seat at the requested render time before camera alignment or rider extraction, including when the display is off screen.
 
 A body display can set `moddedmc:rig_sneak_action` to a registered companion key ID. While that display belongs to the local player's vehicle and the player is its first passenger, the companion combines sneak with that key binding and clears sneak in the vanilla input packet. Saint's Dragons sets this field during dry flight on species that require landing before dismount.
+
+A tracked item display can publish a third-person mount camera. In its synchronized
+item custom data, `moddedmc:rig_mount` is the vehicle's network entity ID and
+`moddedmc:mounted_camera` is a compound with `version` (1), `mount_uuid` (32
+lowercase hexadecimal digits), `driver` (the rider's network ID, or -1), and
+finite `min_zoom`, `initial_zoom` and `max_zoom` (ordered, from 1 to 32).
+The companion checks both vehicle identifiers against the local rider's current
+mount. The camera centers horizontally on that mount in third person and
+scales the vanilla, collision-clipped distance by `max(0.25, zoom - 4)`.
+Entering the driver's seat can switch first person to third-person back.
+Leaving the seat restores the previous view if it is still third-person back.
+The scroll wheel changes zoom within the supplied bounds while mounted in
+third person. A new mount starts at its supplied initial zoom.
 
 An optional `report_bone` names an animated bone whose world position is sent by the local first rider at most once per client tick. The negotiated player-actions channel uses version 1, opcode 6, signed big-endian entity ID, one-byte ASCII name length (1–64), name, then three big-endian doubles. The server validates the reporting player, tracked carrier, rate, coordinates and freshness before exposing the position to mods; the mod supplies the fallback and any tighter bounds. Reports do not move entities by themselves.
 
@@ -375,7 +450,10 @@ scaling and source-specific animation triggers remain to be ported.
 The play channel `moddedmc:mob_presentation` carries a UTF-8 JSON object up to
 1,024 bytes: `version` (1), `entity` (network ID), `uuid`, `kind` (registered
 mob ID), `pose`, `variant`, and `age` (elapsed server ticks since the pose or
-variant changed, saturated at u32 maximum). The host sends changed state,
+variant changed, saturated at u32 maximum), and optional `overlay`. A model's
+`overlay_textures` map selects from its declared textures to draw a second
+translucent layer on the current pose. Overlay changes retain the pose age.
+The host sends changed state,
 replays to newly tracking players, and refreshes every 20 ticks. The
 companion matches the live entity ID and UUID before returning state to a
 renderer, expires state after 60 ticks without refresh, and clears the
@@ -399,6 +477,7 @@ debug view. A carrier still uses its usual attachment points.
 ### Worn armor
 
 A pack may supply `assets/<namespace>/moddedmc/armor.json`, an object keyed by armor set.
+Each entry can declare `version: 1`. Existing entries without a version use v1.
 Each set lists exactly four `items` (the item-model IDs sent on the wire, in head,
 chest, legs and feet order) and one or more full resource IDs in `textures`.
 For a standard humanoid model, optional `inner_texture` selects the leggings
@@ -411,14 +490,16 @@ An optional `glow` is a separate emissive texture. `glide` and `flap` identify
 animation clips, `flap_sound` identifies the entity-bound boost sound used to
 trigger the flap on its wearer, and `dive` maps bone names to rotation
 deltas in degrees. Flight animations require the complete set and fall-flying.
-A chest item can use `item_parts` without geometry. It may also define
+A single equipped item can use `item_parts` without geometry. A chest item may also define
 `textures` for its outer chest armor and `inner_texture` for a thinner chest
 layer under it. The chest stack's equippable component must declare an asset ID
 so vanilla includes it in the render state.
 Put `minecraft:air` in its three unused slots. Each part references a pack
-item model from `display_parts.json` and accepts an `offset` in blocks,
+item model from `display_parts.json` and accepts a humanoid `bone` (body,
+head, left_arm, right_arm, left_leg or right_leg), an `offset` in blocks,
 `yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
-rotation around the model's X axis. Parts follow the humanoid's pose.
+rotation around the model's X axis. Parts follow the chosen bone in the
+humanoid's pose. The default bone is body.
 An optional ordered list of `tint_keys` (up to four namespaced custom-data
 integer keys) supplies the worn stack's first present RGB color to the part's
 `minecraft:dye` item tint. Otherwise the model's tint default is used.
@@ -445,6 +526,28 @@ data merge entity @e[type=minecraft:item_display,tag=rig_test,limit=1] {item:{id
 ```
 
 The first command shows a swinging arm and the second parks it upright. The item model is a gold block on a stock client with the test pack enabled.
+
+### Local FOV and moving audio (version 1)
+
+`moddedmc:local_fov` sends a version byte, signed big-endian i32 player
+entity ID, f32 scale and u16 tick duration. Apply the scale to the local
+first-person world camera only. Zero duration clears it. Expiry, player
+replacement, death, world change and disconnect also clear it.
+
+`moddedmc:mount_hint` sends a version byte (1), a signed big-endian i32 mount
+entity ID, an unsigned big-endian u16 duration and up to 128 bytes of plain
+UTF-8. The companion clears the line on dismount, world change, death,
+disconnect or lease expiry. Duration zero clears it immediately.
+
+`moddedmc:entity_audio` sends JSON version 1. A start pairs an entity ID and
+UUID, sound key, category, pitch, volume, duration, loop flag and playback
+UUID with the next matching native entity-sound packet. A stop names
+the entity and sound key. An update supplies the entity and playback
+identity, remaining duration, pitch and volume with `update: true`. The
+companion applies it to a matching instance without retriggering playback.
+Active loops and records replay the current lease when a player starts
+tracking the entity. The companion follows the matched entity until the
+lease expires, the entity leaves or the world changes.
 
 ### Procedural arc displays
 

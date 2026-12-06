@@ -1,0 +1,74 @@
+{
+  "route_map": {
+    "version": 2,
+    "title": "Patrol route",
+    "width": 304,
+    "height": 238,
+    "color": -15125729,
+    "atlases": {},
+    "tabs": [],
+    "lists": [
+      {
+        "source": "waypoints",
+        "x": 155,
+        "y": 26,
+        "width": 141,
+        "count": 9,
+        "spacing": 13,
+        "field": "label",
+        "empty": "No waypoints",
+        "copyField": "copy"
+      },
+      {
+        "source": "controls",
+        "x": 8,
+        "y": 163,
+        "width": 288,
+        "count": 5,
+        "spacing": 12,
+        "field": "label",
+        "actionField": "action",
+        "inputActionField": "typed"
+      }
+    ],
+    "labels": [
+      {
+        "field": "name",
+        "x": 8,
+        "y": 8,
+        "width": 288,
+        "lines": 1
+      },
+      {
+        "field": "copy_help",
+        "x": 155,
+        "y": 13,
+        "width": 141,
+        "lines": 1
+      },
+      {
+        "field": "feedback",
+        "x": 8,
+        "y": 226,
+        "width": 288,
+        "lines": 1
+      }
+    ],
+    "layers": [],
+    "controls": [],
+    "plot": {
+      "field": "points",
+      "x": 8,
+      "y": 25,
+      "width": 139,
+      "height": 112
+    },
+    "input": {
+      "x": 12,
+      "y": 144,
+      "width": 280,
+      "height": 15,
+      "maxLength": 128
+    }
+  }
+}

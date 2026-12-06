@@ -19,6 +19,8 @@ struct State {
     attack: u8,
     destination: Option<[f64; 3]>,
     melee: bool,
+    board_check: u16,
+    boast_board: Option<[u8; 16]>,
 }
 
 fn pos(at: [f64; 3]) -> Pos {
@@ -128,6 +130,35 @@ fn swim_destination(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     None
 }
 
+fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
+fn find_boast_board(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<[u8; 16]> {
+    let es = entities::require().ok()?;
+    let m = mobs::require().ok()?;
+    let actors = moddedmc_api::native_entity::require().ok()?;
+    let body = mob.body()?;
+    let reach = [100., 15., 100.];
+    let min = std::array::from_fn(|i| body.min[i] - reach[i]);
+    let max = std::array::from_fn(|i| body.max[i] + reach[i]);
+    es.entities_matching(world, min, max, mob.id(), 0)
+        .into_iter()
+        .filter_map(|id| {
+            es.with_entity(world, id, |board| {
+                if !super::straddleboard::serpentfriend_board(actors, board)
+                    || m.passengers(board).is_empty()
+                {
+                    return None;
+                }
+                Some((distance_sq(board.view()?.position, at), m.uuid(board)?))
+            })
+            .flatten()
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, uuid)| uuid)
+}
+
 fn native_goals(neutral: bool) -> impl Iterator<Item = (u32, u8, f64, &'static str)> {
     [
         (native::REVENGE, 1, 1., ""),
@@ -189,6 +220,22 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         })
         .flatten()
     });
+    if s.board_check == 0 {
+        s.board_check = 100 + random(150) as u16;
+        s.boast_board = find_boast_board(world, mob, v.position);
+    } else {
+        s.board_check -= 1;
+    }
+    let board = s.boast_board.and_then(|uuid| {
+        let id = m.by_uuid(world, &uuid)?;
+        let at = es.with_entity(world, id, |board| board.view())??.position;
+        let distance = distance_sq(at, v.position);
+        (distance <= 200. * 200.).then_some((at, distance))
+    });
+    if board.is_none() {
+        s.boast_board = None;
+    }
+
     let mut impulse = None;
     if s.jump == 0 && wet {
         if let Some((_, at)) = target {
@@ -202,6 +249,16 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 s.destination = Some(at);
             }
+        } else if board.is_some_and(|(_, distance)| distance < 15. * 15.) {
+            let yaw = f64::from(v.yaw).to_radians();
+            let pitch = f64::from(v.pitch).to_radians();
+            impulse = Some([
+                -yaw.sin() * pitch.cos() * 0.6,
+                0.7 + unit() * 0.8,
+                -pitch.sin() * 0.6,
+            ]);
+            s.jump = 100 + random(300) as u16;
+            s.melee = false;
         } else if random(10) == 0 {
             let (dx, dz) = jump_direction(v.yaw);
             if jump_clear(world, p, dx, dz) {
@@ -262,6 +319,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         s.melee = false;
         if let Some((_, at)) = target {
             s.destination = Some(at);
+        } else if let Some((at, distance)) = board {
+            s.destination = (distance > 25.).then_some(at);
         } else if s.destination.is_none_or(|at| {
             at.into_iter()
                 .zip(v.position)
@@ -296,7 +355,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         });
     } else if s.jump == 0 || v.on_ground {
         s.melee = false;
-        if let Some(at) = find_liquid(world, p) {
+        if let Some((at, distance)) = board {
+            if distance > 25. {
+                ai.walk_to(mob, at, 1.5);
+            } else {
+                ai.stop(mob);
+            }
+        } else if let Some(at) = find_liquid(world, p) {
             ai.walk_to(mob, at, 0.5);
         }
     }

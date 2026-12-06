@@ -43,7 +43,16 @@ wait 1
 expect \[bot\] expect inventory ok tracker 36 absent
 bot use-item main
 wait 1
-expect \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed
+expect \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed.*Radius: [0-9]+ blocks
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+bot hotbar 0
+bot expect tracker 36 absent
+bot use-item main
+await 10 \[bot\] dialog: .*Previous search for minecraft:desert_pyramid failed.*Radius: [0-9]+ blocks
 cmd gamemode creative tester
 cmd tp tester -1368 100 -1752
 wait 3

@@ -35,7 +35,15 @@ struct Hold {
     main_hand: bool,
     shattered: bool,
     expires: i64,
-    lease: Option<ExitLease>,
+    destination: Option<Destination>,
+}
+
+enum Destination {
+    Origin {
+        direction: [i8; 3],
+        _ticket: ChunkTicket,
+    },
+    Exit(ExitLease),
 }
 
 struct ExitLease {
@@ -44,7 +52,7 @@ struct ExitLease {
 }
 
 static HELD: LazyLock<Mutex<HashMap<i32, Hold>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-static PORTALS: LazyLock<Mutex<HashMap<[u8; 16], [ChunkTicket; 2]>>> =
+static PORTALS: LazyLock<Mutex<HashMap<[u8; 16], Vec<ChunkTicket>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
@@ -52,7 +60,10 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     loaded_worlds::require()?;
     chunks::require_tickets(OWNER)?;
     native_entity::require_staged_actor_pair()?;
-    content::require()?.require_extension(WorldExtension::Outline)
+    let world = content::require()?;
+    world.require_extension(WorldExtension::Surface)?;
+    world.require_extension(WorldExtension::Destroy)?;
+    world.require_extension(WorldExtension::OutlineWithFluids)
 }
 
 pub(super) fn tick(world: World<'_>, now: u64) {
@@ -85,14 +96,44 @@ pub(super) fn retain_pair(
     id: [u8; 16],
     (source_dimension, source): (&str, [f64; 3]),
     (destination_dimension, destination): (&str, [f64; 3]),
+    shattered: bool,
 ) {
     let mut portals = PORTALS.lock().unwrap_or_else(PoisonError::into_inner);
     if let std::collections::hash_map::Entry::Vacant(entry) = portals.entry(id)
-        && let Some(source) = lease(&destination_chunk(source_dimension, source))
-        && let Some(destination) = lease(&destination_chunk(destination_dimension, destination))
+        && let Some(source_ticket) = lease(&destination_chunk(source_dimension, source))
+        && let Some(destination_ticket) =
+            lease(&destination_chunk(destination_dimension, destination))
     {
-        entry.insert([source, destination]);
+        entry.insert(pair_tickets(
+            [source_ticket, destination_ticket],
+            [
+                (source_dimension, source),
+                (destination_dimension, destination),
+            ],
+            shattered,
+        ));
     }
+}
+
+fn pair_tickets(
+    endpoints: [ChunkTicket; 2],
+    positions: [(&str, [f64; 3]); 2],
+    shattered: bool,
+) -> Vec<ChunkTicket> {
+    let mut tickets = Vec::from(endpoints);
+    if shattered && let Ok(host) = chunks::require_tickets(OWNER) {
+        for (dimension, position) in positions {
+            let endpoint = block(position);
+            let obstruction = void_portal::obstruction_cell(position);
+            let chunk = (obstruction.x.div_euclid(16), obstruction.z.div_euclid(16));
+            if chunk != (endpoint.x.div_euclid(16), endpoint.z.div_euclid(16))
+                && let Some(ticket) = host.acquire(dimension, chunk.0, chunk.1, 0, false)
+            {
+                tickets.push(ticket);
+            }
+        }
+    }
+    tickets
 }
 
 pub(super) fn release_pair(id: [u8; 16]) {
@@ -158,7 +199,18 @@ fn destination(
     player: Entity<'_>,
     view: EntityView,
     shattered: bool,
-) -> Option<CarverExit> {
+    previous: Option<Destination>,
+) -> Option<Destination> {
+    match previous {
+        Some(Destination::Exit(exit)) => return Some(Destination::Exit(exit)),
+        Some(Destination::Origin { direction, _ticket }) => {
+            return match world.surface_height(0, 0, heightmap::MOTION_BLOCKING) {
+                Some(y) => origin_exit(y, direction),
+                None => Some(Destination::Origin { direction, _ticket }),
+            };
+        }
+        None => {}
+    }
     let lookup = entities::require_dimension_destinations().ok()?;
     let mut direction = cardinal(look(view));
     // The original carver turns an upward attachment into downward attachment.
@@ -179,28 +231,48 @@ fn destination(
                 bounds.max_y,
                 distance,
             ),
-            2000,
+            void_portal::SHATTERED_LIFESPAN,
         )
     } else if let Some(respawn) = lookup.personal_respawn(player.as_player()?) {
         let mut position = respawn.position;
         position.y = position.y.checked_add(2)?;
         (respawn.dimension, position, 1200)
     } else {
-        // Use the released origin-column rule where its heightmap is loaded.
-        // shortcut: use shared spawn when the source origin column is unloaded.
-        let mut position = world
-            .surface_height(0, 0, heightmap::MOTION_BLOCKING)
-            .map_or_else(
-                || {
-                    lookup
-                        .destination(OVERWORLD)
-                        .map(|target| target.shared_spawn)
-                },
-                |y| Some(Pos { x: 0, y, z: 0 }),
-            )?;
-        position.y = position.y.checked_add(2)?;
-        (OVERWORLD.to_owned(), position, 1200)
+        if let Some(y) = world.surface_height(0, 0, heightmap::MOTION_BLOCKING) {
+            return origin_exit(y, direction);
+        }
+        let ticket =
+            chunks::require_tickets(OWNER)
+                .ok()?
+                .acquire(world.dimension_id()?, 0, 0, 0, false)?;
+        return Some(Destination::Origin {
+            direction,
+            _ticket: ticket,
+        });
     };
+    prepare_exit(dimension, position, direction, lifespan)
+}
+
+fn origin_exit(height: i32, direction: [i8; 3]) -> Option<Destination> {
+    prepare_exit(
+        OVERWORLD.to_owned(),
+        Pos {
+            x: 0,
+            y: height.checked_add(2)?,
+            z: 0,
+        },
+        direction,
+        1200,
+    )
+}
+
+fn prepare_exit(
+    dimension: String,
+    position: Pos,
+    direction: [i8; 3],
+    lifespan: u16,
+) -> Option<Destination> {
+    let lookup = entities::require_dimension_destinations().ok()?;
     let bounds = lookup.destination(&dimension)?;
     let position = bounds.border.clamp(
         [
@@ -210,12 +282,16 @@ fn destination(
         ]
         .map(|value| f64::from(value) + 0.5),
     );
-    Some(CarverExit {
-        dimension,
-        position,
-        direction,
-        lifespan,
-    })
+    let ticket = lease(&destination_chunk(&dimension, position))?;
+    Some(Destination::Exit(ExitLease {
+        exit: CarverExit {
+            dimension,
+            position,
+            direction,
+            lifespan,
+        },
+        ticket,
+    }))
 }
 
 fn begin(
@@ -228,8 +304,7 @@ fn begin(
     let mut eye = view.position;
     eye[1] += player.eye_height()?;
     let end = std::array::from_fn(|i| eye[i] + direction[i] * 1.5);
-    // shortcut: the available outline trace omits fluid intersections.
-    let hit = ctx.world.outline(eye, end)?.location.0;
+    let hit = ctx.world.outline_with_fluids(eye, end)?.location.0;
     Some(Hold {
         entrance: std::array::from_fn(|i| hit[i] - f64::from(normal[i]) * 0.1),
         dimension: ctx.world.dimension_id()?,
@@ -239,7 +314,7 @@ fn begin(
             .world
             .game_time()?
             .saturating_add(i64::from(CHARGE + LOAD_GRACE)),
-        lease: None,
+        destination: None,
     })
 }
 
@@ -289,23 +364,21 @@ pub(super) fn use_control(
     if elapsed >= CHARGE {
         // Freeze the destination at charge completion. Looking around while
         // the chunk loads must not start new remote generation requests.
-        let Some(exit_lease) = hold.lease.take().or_else(|| {
-            let exit = destination(ctx.world, player, view, hold.shattered)?;
-            let ticket = lease(&destination_chunk(&exit.dimension, exit.position))?;
-            Some(ExitLease { exit, ticket })
-        }) else {
+        let Some(destination) = destination(
+            ctx.world,
+            player,
+            view,
+            hold.shattered,
+            hold.destination.take(),
+        ) else {
             return ItemUseControl::Stop;
         };
-        if exit_loaded(&exit_lease.exit) {
-            return finish(
-                ctx,
-                player,
-                hold.entrance,
-                &exit_lease.exit,
-                exit_lease.ticket,
-            );
+        match destination {
+            Destination::Exit(ExitLease { exit, ticket }) if exit_loaded(&exit) => {
+                return finish(ctx, player, hold.entrance, &exit, ticket);
+            }
+            pending => hold.destination = Some(pending),
         }
-        hold.lease = Some(exit_lease);
     }
     if elapsed.is_multiple_of(5)
         && let Ok(fx) = effects::require()
@@ -354,11 +427,10 @@ fn finish(
         };
         damaged
     };
-    let Some(source_ticket) = ctx
-        .world
-        .dimension_id()
-        .and_then(|dimension| lease(&destination_chunk(dimension, entrance)))
-    else {
+    let Some(source_dimension) = ctx.world.dimension_id() else {
+        return ItemUseControl::Stop;
+    };
+    let Some(source_ticket) = lease(&destination_chunk(source_dimension, entrance)) else {
         return ItemUseControl::Stop;
     };
     if let Some(id) = void_portal::spawn_carver(
@@ -375,7 +447,16 @@ fn finish(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(id)
-            .or_insert([source_ticket, destination_ticket]);
+            .or_insert_with(|| {
+                pair_tickets(
+                    [source_ticket, destination_ticket],
+                    [
+                        (source_dimension, entrance),
+                        (&exit.dimension, exit.position),
+                    ],
+                    exit.lifespan == void_portal::SHATTERED_LIFESPAN,
+                )
+            });
         player.player_item_ready(ctx.item, CHARGE);
         if let Ok(fx) = effects::require() {
             fx.play_sound(
@@ -394,6 +475,18 @@ fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floor_to_block_preserves_negative_entrance_cells() {
+        assert_eq!(
+            block([-0.1, -63.5, 16.0]),
+            Pos {
+                x: -1,
+                y: -64,
+                z: 16
+            }
+        );
+    }
 
     #[test]
     fn shattered_destination_uses_height_limits_and_border_margin() {

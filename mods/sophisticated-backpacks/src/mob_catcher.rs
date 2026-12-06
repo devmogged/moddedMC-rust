@@ -1,11 +1,15 @@
 //! Mob catchers: store native entity snapshots in the backpack archive.
 use super::*;
-use moddedmc_api::{Pos, interaction::UseOnBlock};
+use moddedmc_api::{
+    Pos,
+    interaction::{UseMob, UseOnBlock},
+};
 
 const BASIC: &str = "sophisticatedbackpacks:mob_catcher_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_mob_catcher_upgrade";
+#[cfg(test)]
 const VILLAGER: &str = "minecraft:villager";
-static STORAGE: OnceLock<mobs::MobStorage> = OnceLock::new();
+static STORAGE: OnceLock<mobs::DurableMobStorage> = OnceLock::new();
 static CLONE: OnceLock<mobs::MobClone> = OnceLock::new();
 static CONFIG: OnceLock<Config> = OnceLock::new();
 static CAPTURES: LazyLock<Mutex<HashMap<(usize, i32), CaptureRequest>>> =
@@ -14,6 +18,8 @@ static CAPTURES: LazyLock<Mutex<HashMap<(usize, i32), CaptureRequest>>> =
 struct CaptureRequest {
     owner: Owner,
     carrier: (u64, u8),
+    hand: u32,
+    aimed: bool,
     target: i32,
     uuid: [u8; 16],
 }
@@ -28,7 +34,10 @@ struct Config {
     entity_block_list: Vec<String>,
     hostile_overrides: Vec<String>,
     passive_overrides: Vec<String>,
-    disallow_inventory_entities: bool,
+    // Vanilla 26.3 has no living roots implementing Java Container.
+    // Retain the setting for compatibility with configurations from the Java mod.
+    #[serde(rename = "disallowInventoryEntities")]
+    _disallow_inventory_entities: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -40,7 +49,7 @@ impl Default for Config {
             entity_block_list: Vec::new(),
             hostile_overrides: Vec::new(),
             passive_overrides: Vec::new(),
-            disallow_inventory_entities: false,
+            _disallow_inventory_entities: false,
         }
     }
 }
@@ -65,7 +74,7 @@ impl Catcher {
     }
 }
 pub(super) fn configure() -> Result<(), InterfaceUnavailable> {
-    let _ = STORAGE.set(mobs::require_storage()?);
+    let _ = STORAGE.set(mobs::require_durable_storage()?);
     let _ = CLONE.set(mobs::require_clone()?);
     entities::require()?.require_extension(entities::EntitiesExtension::JournaledDiscard)?;
     CONFIG.get_or_init(|| {
@@ -424,65 +433,21 @@ fn matches_entity(tags: moddedmc_api::tags::Tags, entries: &[String], kind: &str
     })
 }
 
-// Vanilla 26.3 Enemy or MONSTER category. For registered mobs the host does not
-// expose their logical category yet; use their native carrier and config overrides.
-fn native_hostile(kind: &str) -> bool {
-    matches!(
-        kind.strip_prefix("minecraft:").unwrap_or(kind),
-        "blaze"
-            | "bogged"
-            | "breeze"
-            | "camel_husk"
-            | "cave_spider"
-            | "creaking"
-            | "creeper"
-            | "drowned"
-            | "elder_guardian"
-            | "enderman"
-            | "endermite"
-            | "ender_dragon"
-            | "evoker"
-            | "ghast"
-            | "giant"
-            | "guardian"
-            | "hoglin"
-            | "husk"
-            | "illusioner"
-            | "magma_cube"
-            | "parched"
-            | "phantom"
-            | "piglin"
-            | "piglin_brute"
-            | "pillager"
-            | "ravager"
-            | "shulker"
-            | "silverfish"
-            | "skeleton"
-            | "slime"
-            | "spider"
-            | "stray"
-            | "sulfur_cube"
-            | "vex"
-            | "vindicator"
-            | "warden"
-            | "witch"
-            | "wither"
-            | "wither_skeleton"
-            | "zoglin"
-            | "zombie"
-            | "zombie_horse"
-            | "zombie_nautilus"
-            | "zombie_villager"
-            | "zombified_piglin"
+fn hostile(passive_override: bool, hostile_override: bool, native_hostile: bool) -> bool {
+    !passive_override && (hostile_override || native_hostile)
+}
+
+fn capture_kind(native: &str, registered: Option<&str>) -> String {
+    registered.map_or_else(
+        || {
+            if native.contains(':') {
+                native.to_owned()
+            } else {
+                format!("minecraft:{native}")
+            }
+        },
+        str::to_owned,
     )
-}
-
-fn hostile(passive_override: bool, hostile_override: bool, native_kind: &str) -> bool {
-    !passive_override && (hostile_override || native_hostile(native_kind))
-}
-
-fn supports_capture(kind: &str, registered: bool, catcher: Catcher, hostile: bool) -> bool {
-    (kind == VILLAGER || registered) && catcher.accepts(hostile)
 }
 
 fn capture_cost(
@@ -503,41 +468,29 @@ fn capture_cost(
 
 fn eligible(
     host: &Host,
+    storage: mobs::DurableMobStorage,
     config: &Config,
     player: Entity<'_>,
     mob: Entity<'_>,
     catcher: Catcher,
-) -> Option<(&'static str, bool)> {
-    let native_kind = mob.type_id();
-    let registered = host.mobs.kind(mob);
-    let kind = registered.unwrap_or(native_kind);
-    let kind = if kind == "villager" { VILLAGER } else { kind };
-    let passive_override = matches_entity(host.tags, &config.passive_overrides, kind);
+) -> Option<(String, bool)> {
+    let native = mob.type_id();
+    let native_hostile = storage.storable_hostile(mob)?;
+    let kind = capture_kind(native, host.mobs.kind(mob));
     let is_hostile = hostile(
-        passive_override,
-        matches_entity(host.tags, &config.hostile_overrides, kind),
-        native_kind,
+        matches_entity(host.tags, &config.passive_overrides, &kind),
+        matches_entity(host.tags, &config.hostile_overrides, &kind),
+        native_hostile,
     );
-    // shortcut: host snapshot support is limited to villagers and registered mobs.
-    // Inventory exposure and logical mod mob categories need host capabilities.
-    (supports_capture(kind, registered.is_some(), catcher, is_hostile)
+    (catcher.accepts(is_hostile)
         && !matches!(
-            kind,
-            "minecraft:player"
-                | "minecraft:wither"
-                | "minecraft:ender_dragon"
-                | "player"
-                | "wither"
-                | "ender_dragon"
+            native.strip_prefix("minecraft:").unwrap_or(native),
+            "player" | "wither" | "ender_dragon"
         )
-        && mob.flags() & entities::ENTITY_ALIVE != 0
-        && mob.vehicle().is_none()
-        && host.mobs.passengers(mob).is_empty()
-        && !config.disallow_inventory_entities
-        && !matches_entity(host.tags, &config.entity_block_list, kind)
+        && !matches_entity(host.tags, &config.entity_block_list, &kind)
         && !host
             .tags
-            .contains("entity_type", "c:capturing_not_supported", kind)
+            .contains("entity_type", "c:capturing_not_supported", &kind)
         && host
             .mobs
             .pet_owner(mob)
@@ -551,44 +504,103 @@ fn available(store: &Store, id: u64, tier: u8) -> Option<u64> {
     }
     let canonical = store.canonical(id);
     let bag = store.bags.get(&canonical)?;
-    (bag.valid() && installed(&bag.upgrades)).then_some(canonical)
+    (canonical == id && bag.valid() && installed(&bag.upgrades)).then_some(canonical)
 }
 
-// shortcut: needs host composable held-item entity interaction. A targeted
-// capture key avoids replacing another mod's exclusive per-kind hook.
 pub(super) fn capture_key(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     if phase != player_actions::ACTION_PRESSED {
         return;
     }
-    let (Some(host), Some(owner), Some(carrier), Some(target)) = (
-        HOST.get(),
-        Owner::capture(player),
-        selected_carrier(player),
+    let Some(hand) = player.player_selected_slot() else {
+        return;
+    };
+    let (Some(carrier), Some(target)) = (
+        player
+            .player_inventory_stack(hand)
+            .as_deref()
+            .and_then(single_bag),
         aimed_target(world, player),
     ) else {
         return;
     };
-    let Some(Some(uuid)) = host
-        .entities
-        .with_entity(world, target, |mob| host.mobs.uuid(mob))
-    else {
-        return;
+    let Some(host) = HOST.get() else { return };
+    host.entities.with_entity(world, target, |mob| {
+        queue_capture(world, player, mob, carrier, hand, true);
+    });
+}
+
+pub(super) fn capture_click(event: &mut UseMob<'_>) -> UseResult {
+    let (Some(player), Some(mob), Some(carrier)) = (
+        event.player,
+        event.mob,
+        event.stack.read().as_deref().and_then(single_bag),
+    ) else {
+        return UseResult::Pass;
     };
-    if let Ok(mut pending) = CAPTURES.lock() {
-        pending.insert(
-            (world.id(), owner.entity),
-            CaptureRequest {
-                owner,
-                carrier,
-                target,
-                uuid,
-            },
-        );
+    let Some(hand) = (if event.main_hand {
+        player.player_selected_slot()
+    } else {
+        Some(40)
+    }) else {
+        return UseResult::Pass;
+    };
+    if !read(event.world).is_some_and(|store| available(&store, carrier.0, carrier.1).is_some()) {
+        return UseResult::Pass;
+    }
+    if queue_capture(event.world, player, mob, carrier, hand, false) {
+        UseResult::Consume
+    } else {
+        UseResult::Fail
     }
 }
 
-fn selected_carrier(player: Entity<'_>) -> Option<(u64, u8)> {
-    single_bag(&player.player_inventory_stack(player.player_selected_slot()?)?)
+fn queue_capture(
+    world: World<'_>,
+    player: Entity<'_>,
+    mob: Entity<'_>,
+    carrier: (u64, u8),
+    hand: u32,
+    aimed: bool,
+) -> bool {
+    let (Some(host), Some(owner), Ok(mut pending)) =
+        (HOST.get(), Owner::capture(player), CAPTURES.lock())
+    else {
+        return false;
+    };
+    let Some(uuid) = host.mobs.uuid(mob) else {
+        return false;
+    };
+    pending.insert(
+        (world.id(), owner.entity),
+        CaptureRequest {
+            owner,
+            carrier,
+            hand,
+            aimed,
+            target: mob.id(),
+            uuid,
+        },
+    );
+    true
+}
+
+fn target_in_reach(player: Entity<'_>, mob: Entity<'_>) -> Option<bool> {
+    let eye = player.eye_height()?;
+    let mut position = player.view()?.position;
+    position[1] += eye;
+    let bounds = mob.body()?;
+    let distance: f64 = (0..3)
+        .map(|axis| {
+            let offset = (bounds.min[axis] - position[axis])
+                .max(position[axis] - bounds.max[axis])
+                .max(0.0);
+            offset * offset
+        })
+        .sum();
+    let range = player
+        .attribute_value("minecraft:entity_interaction_range")
+        .unwrap_or(3.0);
+    Some(distance <= range * range)
 }
 
 fn aimed_target(world: World<'_>, player: Entity<'_>) -> Option<i32> {
@@ -632,15 +644,17 @@ pub(super) fn tick_capture(world: World<'_>) {
             .with_entity(world, request.owner.entity, |player| {
                 let (id, tier) = request.carrier;
                 if !request.owner.matches(player)
-                    || selected_carrier(player) != Some(request.carrier)
+                    || (request.hand != 40 && player.player_selected_slot() != Some(request.hand))
                     || closed_root(host, player, id) != Some(true)
-                    || aimed_target(world, player) != Some(request.target)
+                    || (request.aimed && aimed_target(world, player) != Some(request.target))
                 {
                     return;
                 }
                 host.entities.with_entity(world, request.target, |mob| {
-                    if host.mobs.uuid(mob) == Some(request.uuid) {
-                        capture(world, player, mob, id, tier);
+                    if host.mobs.uuid(mob) == Some(request.uuid)
+                        && target_in_reach(player, mob) == Some(true)
+                    {
+                        capture(world, player, mob, id, tier, request.hand);
                     }
                 });
             });
@@ -653,22 +667,7 @@ fn capture_snapshot(
     mut saved: Captured,
     nbt: &[u8],
 ) -> Option<Vec<u8>> {
-    if nbt.len() > moddedmc_api::abi::MAX_STACK_BYTES {
-        return None;
-    }
-    let fields: HashMap<String, Value> = fastnbt::from_bytes(nbt).ok()?;
-    let Value::IntArray(uuid) = fields.get("UUID")? else {
-        return None;
-    };
-    if uuid.len() != 4
-        || !uuid
-            .iter()
-            .flat_map(|word| word.to_be_bytes())
-            .eq(saved.uuid)
-    {
-        return None;
-    }
-    if fields.contains_key("Passengers") {
+    if !snapshot_matches_uuid(nbt, saved.uuid) {
         return None;
     }
     saved.nbt = nbt.to_vec();
@@ -676,7 +675,26 @@ fn capture_snapshot(
     store.encode()
 }
 
-fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier: u8) -> UseResult {
+fn snapshot_matches_uuid(nbt: &[u8], identity: [u8; 16]) -> bool {
+    if nbt.len() > moddedmc_api::abi::MAX_STACK_BYTES {
+        return false;
+    }
+    let Some(fields) = stack_fields(nbt) else {
+        return false;
+    };
+    matches!(fields.get("UUID"), Some(Value::IntArray(uuid))
+        if uuid.len() == 4 && uuid.iter().flat_map(|word| word.to_be_bytes()).eq(identity))
+        && !fields.contains_key("Passengers")
+}
+
+fn capture(
+    world: World<'_>,
+    player: Entity<'_>,
+    mob: Entity<'_>,
+    id: u64,
+    tier: u8,
+    hand: u32,
+) -> UseResult {
     let (Some(host), Some(storage), Some(config)) = (HOST.get(), STORAGE.get(), CONFIG.get())
     else {
         return UseResult::Pass;
@@ -702,7 +720,7 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
     let Some(catcher) = best_upgrade(&store.bags[&canonical].upgrades) else {
         return UseResult::Pass;
     };
-    let Some((kind, hostile)) = eligible(host, config, player, mob, catcher) else {
+    let Some((kind, hostile)) = eligible(host, *storage, config, player, mob, catcher) else {
         requester.action_bar("This mob cannot be captured by this mob catcher.");
         return UseResult::Fail;
     };
@@ -716,7 +734,11 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
     let Some(snapshot) = host.transfers.snapshot(player) else {
         return UseResult::Fail;
     };
-    if single_bag(&snapshot.slots[usize::from(snapshot.selected)]) != Some((id, tier))
+    if snapshot
+        .slots
+        .get(hand as usize)
+        .and_then(|raw| single_bag(raw))
+        != Some((id, tier))
         || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
         || !no_foreign_carrier(world, Some(player.id()), id)
@@ -748,12 +770,8 @@ fn capture(world: World<'_>, player: Entity<'_>, mob: Entity<'_>, id: u64, tier:
         requester.action_bar("There is no empty rectangle for this mob.");
         return UseResult::Fail;
     };
-    // Storage admission rejects sleeping villagers and unsupported root kinds.
-    if storage.save(mob).is_none() {
-        return UseResult::Fail;
-    }
     let saved = Captured {
-        kind: kind.into(),
+        kind,
         uuid,
         nbt: Vec::new(),
         x,
@@ -836,8 +854,6 @@ fn ahead(position: [f64; 3], yaw: f32, distance: f64) -> Pos {
     }
 }
 
-// shortcut: needs host captured-mob menu control and targeted release; sneak-use
-// the held backpack against a block to release the first stored mob for now.
 pub(super) fn release(event: &mut UseOnBlock<'_>) -> UseResult {
     if !event.sneaking {
         return UseResult::Pass;
@@ -845,59 +861,228 @@ pub(super) fn release(event: &mut UseOnBlock<'_>) -> UseResult {
     let Some((id, tier)) = event.stack.read().as_deref().and_then(single_bag) else {
         return UseResult::Pass;
     };
-    let (Some(host), Some(storage), Some(player)) = (HOST.get(), STORAGE.get(), event.player)
-    else {
+    let (Some(host), Some(player)) = (HOST.get(), event.player) else {
         return UseResult::Pass;
     };
+    let closed = closed_root(host, player, id) == Some(true);
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return UseResult::Fail;
     };
-    let Some(mut store) = read(event.world) else {
+    let Some(&key) = KEY.get() else {
+        return UseResult::Fail;
+    };
+    let Some(Some(before)) = host.transfers.read(event.world, key) else {
+        return UseResult::Pass;
+    };
+    let Some(store) = Store::decode(&before) else {
         return UseResult::Fail;
     };
     let Some(canonical) = available(&store, id, tier) else {
         return UseResult::Pass;
     };
-    let Some(saved) = store.bags[&canonical].captured_mobs.first().cloned() else {
+    if store.bags[&canonical].captured_mobs.is_empty() {
         return UseResult::Pass;
-    };
-    if closed_root(host, player, id) != Some(true) {
+    }
+    if !closed || !has_unique_loaded_carrier(event.world, player, id, tier) {
         return UseResult::Fail;
     }
-    let mut candidates = Vec::with_capacity(4);
-    candidates.extend(
-        [event.face, 1]
-            .into_iter()
-            .filter_map(|face| adjacent(event.position, face)),
+    let positions = [event.face, 1]
+        .into_iter()
+        .filter_map(|face| adjacent(event.position, face));
+    release_stored(
+        event.world,
+        player,
+        store,
+        canonical,
+        None,
+        (key, &before),
+        positions,
+    )
+}
+
+pub(super) const MENU: u8 = 157;
+pub(super) const RELEASE: u64 = 7300;
+
+pub(super) fn menu_page(page: u8) -> Option<usize> {
+    (MENU..MENU + UPGRADES)
+        .contains(&page)
+        .then(|| usize::from(page - MENU))
+}
+
+pub(super) fn menu_mobs(bag: &Bag, page: usize) -> &[Captured] {
+    let start = (page * PAGE_SIZE).min(bag.captured_mobs.len());
+    let stop = (start + PAGE_SIZE).min(bag.captured_mobs.len());
+    &bag.captured_mobs[start..stop]
+}
+
+impl Captured {
+    pub(super) fn identity(&self) -> [u8; 16] {
+        self.uuid
+    }
+
+    pub(super) fn menu_icon(&self) -> Stack {
+        let kind = self
+            .kind
+            .split_once(':')
+            .map_or(self.kind.as_str(), |(_, path)| path);
+        linked::control_icon(
+            "minecraft:name_tag",
+            &format!("Release {}", kind.replace('_', " ")),
+        )
+    }
+}
+
+pub(super) fn release_from_menu(
+    world: World<'_>,
+    player: Entity<'_>,
+    context: Context,
+    uuid: [u8; 16],
+) -> bool {
+    let (Some(host), Some(requester), Some(&kind), Some(&key)) =
+        (HOST.get(), player.as_player(), KIND.get(), KEY.get())
+    else {
+        return false;
+    };
+    let Some(cursor) = host.cursor.get(&requester, kind, context.menu) else {
+        return false;
+    };
+    if menu_page(context.page).is_none()
+        || !context.owner.matches(player)
+        || !active(context)
+        || !authorized_context(world, player, context)
+        || (context.parent.is_some()
+            && (carries_id(player, context.bag)
+                || !no_foreign_carrier(world, Some(player.id()), context.bag)
+                || stack_bag(&cursor).is_some_and(|(bag, _)| bag == context.bag)))
+    {
+        return false;
+    }
+    let Ok(_lock) = STORE_LOCK.try_lock() else {
+        return false;
+    };
+    let Some(Some(before)) = host.transfers.read(world, key) else {
+        return false;
+    };
+    let Some(store) = Store::decode(&before) else {
+        return false;
+    };
+    if !store.live_context(world, context) || store.canonical(context.bag) != context.bag {
+        return false;
+    }
+    let Some(view) = player.view() else {
+        return false;
+    };
+    let Some(eye) = player.eye_height() else {
+        return false;
+    };
+    let mut from = view.position;
+    from[1] += eye;
+    let (yaw, pitch) = (
+        f64::from(view.yaw).to_radians(),
+        f64::from(view.pitch).to_radians(),
     );
-    if let Some(view) = player.view() {
-        candidates.extend([1.0, 2.0].map(|distance| ahead(view.position, view.yaw, distance)));
-    }
-    let groundless = without_ground(&saved.nbt);
-    // The host restores only if the saved UUID is absent and its loaded
-    // collision box is clear. Do not consume the archive on any failed spawn.
-    let Some(spawned) = candidates.into_iter().find_map(|pos| {
-        let at = target(event.world, pos, groundless)?;
-        storage.restore(event.world, &saved.kind, &saved.nbt, at)
-    }) else {
+    let range = player
+        .attribute_value("minecraft:block_interaction_range")
+        .unwrap_or(4.5)
+        .clamp(0.0, 64.0);
+    let to = [
+        from[0] - yaw.sin() * pitch.cos() * range,
+        from[1] - pitch.sin() * range,
+        from[2] + yaw.cos() * pitch.cos() * range,
+    ];
+    let positions = world
+        .outline(from, to)
+        .filter(|hit| hit.hit)
+        .into_iter()
+        .flat_map(|hit| {
+            [hit.face, 1]
+                .into_iter()
+                .filter_map(move |face| adjacent(hit.block, face))
+        });
+    matches!(
+        release_stored(
+            world,
+            player,
+            store,
+            context.bag,
+            Some(uuid),
+            (key, &before),
+            positions
+        ),
+        UseResult::Consume
+    )
+}
+
+fn release_stored(
+    world: World<'_>,
+    player: Entity<'_>,
+    mut store: Store,
+    canonical: u64,
+    uuid: Option<[u8; 16]>,
+    (key, before): (Key, &[u8]),
+    positions: impl IntoIterator<Item = Pos>,
+) -> UseResult {
+    let (Some(host), Some(storage), Some(view), Some(bag)) = (
+        HOST.get(),
+        STORAGE.get(),
+        player.view(),
+        store.bags.get_mut(&canonical),
+    ) else {
         return UseResult::Fail;
     };
-    store
-        .bags
-        .get_mut(&canonical)
-        .unwrap()
+    let Some(index) = bag
         .captured_mobs
-        .remove(0);
-    if !write(event.world, &store) {
-        if host
-            .entities
-            .with_entity(event.world, spawned, |mob| mob.discard())
-            != Some(true)
-        {
-            moddedmc_api::error("mob catcher release rollback failed");
-        }
+        .iter()
+        .position(|mob| uuid.is_none_or(|id| mob.uuid == id))
+    else {
+        return UseResult::Fail;
+    };
+    let saved = bag.captured_mobs.remove(index);
+    if !snapshot_matches_uuid(&saved.nbt, saved.uuid) {
         return UseResult::Fail;
     }
+    let Some(after) = store.encode() else {
+        return UseResult::Fail;
+    };
+    let fallback = [1.0, 2.0].map(|distance| ahead(view.position, view.yaw, distance));
+    let groundless = without_ground(&saved.nbt);
+    if !positions
+        .into_iter()
+        .chain(fallback)
+        .filter_map(|pos| target(world, pos, groundless))
+        .any(|at| {
+            storage.restore_archive(
+                world,
+                &saved.kind,
+                &saved.nbt,
+                at,
+                view.yaw,
+                moddedmc_api::block_output::ArchiveEdit {
+                    key,
+                    expected: Some(before),
+                    replacement: &after,
+                },
+            )
+        })
+    {
+        host.effects.play_sound(
+            world,
+            view.position,
+            "minecraft:block.note_block.bass",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            0.7,
+            0.8,
+        );
+        return UseResult::Fail;
+    }
+    host.effects.play_sound(
+        world,
+        view.position,
+        "minecraft:entity.item.pickup",
+        moddedmc_api::effects::SOUND_PLAYERS,
+        0.7,
+        1.2,
+    );
     if let Some(requester) = player.as_player() {
         requester.action_bar("Released mob.");
     }
@@ -944,6 +1129,27 @@ mod tests {
             Value::IntArray(fastnbt::IntArray::new(vec![1, 2, 3, 5])),
         );
         assert!(capture_snapshot(store, id, saved, &fastnbt::to_bytes(&record).unwrap()).is_none());
+    }
+
+    #[test]
+    fn catcher_pages_keep_the_uuid_bound_to_each_displayed_entry() {
+        let mut bag = Bag::new(3);
+        for id in 0..=PAGE_SIZE {
+            bag.captured_mobs.push(Captured {
+                kind: VILLAGER.into(),
+                uuid: [id as u8; 16],
+                nbt: Vec::new(),
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+                cost: 1,
+                hostile: false,
+            });
+        }
+        assert_eq!(menu_mobs(&bag, menu_page(MENU).unwrap()).len(), PAGE_SIZE);
+        assert_eq!(menu_mobs(&bag, 1)[0].identity(), [PAGE_SIZE as u8; 16]);
+        assert!(menu_mobs(&bag, 2).is_empty());
     }
 
     #[test]
@@ -995,34 +1201,17 @@ mod tests {
 
     #[test]
     fn passive_override_takes_precedence_over_hostility() {
-        assert!(hostile(false, false, "minecraft:zombie"));
-        assert!(hostile(false, false, "zombie_horse"));
-        assert!(!hostile(false, false, VILLAGER));
-        assert!(hostile(false, true, VILLAGER));
-        assert!(!hostile(true, true, "minecraft:zombie"));
+        assert!(hostile(false, false, true));
+        assert!(!hostile(false, false, false));
+        assert!(hostile(false, true, false));
+        assert!(!hostile(true, true, true));
     }
 
     #[test]
-    fn basic_catcher_accepts_registered_passive_mobs_without_override() {
-        let kind = "example:passive_mob";
-        assert!(supports_capture(
-            kind,
-            true,
-            Catcher::Basic,
-            hostile(false, false, "minecraft:cow"),
-        ));
-        assert!(!supports_capture(
-            kind,
-            true,
-            Catcher::Basic,
-            hostile(false, false, "minecraft:zombie"),
-        ));
-        assert!(!supports_capture(
-            "minecraft:cow",
-            false,
-            Catcher::Basic,
-            false,
-        ));
+    fn capture_uses_the_logical_kind_or_namespaces_the_native_type() {
+        assert_eq!(capture_kind("cow", None), "minecraft:cow");
+        assert_eq!(capture_kind("minecraft:villager", None), VILLAGER);
+        assert_eq!(capture_kind("zombie", Some("example:mob")), "example:mob");
     }
 
     #[test]

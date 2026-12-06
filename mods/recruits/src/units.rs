@@ -1437,7 +1437,11 @@ fn prepare_noble_hire(state: &mut Recruit, owner: [u8; 16], group: NobleGroup) {
             | Class::SiegeEngineer
     ) {
         for _ in 0..4 {
-            state.gain_xp(crate::config::xp_threshold(), crate::config::xp_threshold());
+            state.gain_xp(
+                crate::config::xp_threshold(),
+                crate::config::xp_threshold(),
+                None,
+            );
         }
     }
 }

@@ -19,8 +19,11 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
     interaction::{BlockUseResult, UseBlock},
-    inventory_menu::{self, Access, ManagedChange, ManagedSlots, MenuKind, Validity},
+    inventory_menu::{
+        self, Access, Action, Control, ManagedChange, ManagedSlots, MenuKind, Validity,
+    },
     item_input::{Offer, Take},
+    native_screen::{Layout, Role, Slot, State as ScreenState},
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 
@@ -117,21 +120,47 @@ const IRON_TIME: i64 = 4800;
 #[cfg(test)]
 const CONVERSION_TIME: i64 = 60 + 60 + 6000 + 60;
 static NEWBORN_COUNTER: AtomicU64 = AtomicU64::new(1);
-static VIEWER_MENU: OnceLock<MenuKind> = OnceLock::new();
+static STATION_MENU: OnceLock<MenuKind> = OnceLock::new();
 
-pub fn register_viewer_menu(
+pub fn register_station_menus(
     menus: inventory_menu::Managed,
     reg: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    // The SDK registers one managed callback set per mod. The view ID and
+    // opening context distinguish the resident viewer from the machine banks.
     let kind = menus.register(
         reg,
-        viewer_changed,
-        |_| {},
-        viewer_valid,
-        viewer_accepts,
-        viewer_route,
+        |event| {
+            if event.change.inventory & 1 == 0 {
+                station_changed(event);
+            } else {
+                viewer_changed(event);
+            }
+        },
+        station_trade,
+        |event| {
+            if event.inventory & 1 == 0 {
+                station_valid(event)
+            } else {
+                viewer_valid(event)
+            }
+        },
+        |context, slot, stack| {
+            if context.len() == 12 {
+                station_accepts(context, slot, stack)
+            } else {
+                viewer_accepts(context, slot, stack)
+            }
+        },
+        |context, stack| {
+            if context.len() == 12 {
+                station_route(context, stack)
+            } else {
+                viewer_route(context, stack)
+            }
+        },
     )?;
-    VIEWER_MENU
+    STATION_MENU
         .set(kind)
         .map_err(|_| RegistrationError::DuplicateId)
 }
@@ -1111,6 +1140,402 @@ fn viewer_changed(mut event: ManagedChange<'_>) {
         return;
     };
     let _ = event.commit_block_entity(context.position, &snapshot, &replacement);
+}
+
+const STATION_SLOTS: usize = 18;
+const TRADE: u64 = 0;
+const PREVIOUS_OFFER: u64 = 1;
+const NEXT_OFFER: u64 = 2;
+const STATION_CONTROLS: [Control; 3] = [
+    Control {
+        slot: 8,
+        tag: PREVIOUS_OFFER,
+    },
+    Control {
+        slot: 9,
+        tag: TRADE,
+    },
+    Control {
+        slot: 10,
+        tag: NEXT_OFFER,
+    },
+];
+
+fn station_position(bytes: &[u8]) -> Option<Pos> {
+    let [x0, x1, x2, x3, y0, y1, y2, y3, z0, z1, z2, z3] = *bytes else {
+        return None;
+    };
+    Some(Pos {
+        x: i32::from_le_bytes([x0, x1, x2, x3]),
+        y: i32::from_le_bytes([y0, y1, y2, y3]),
+        z: i32::from_le_bytes([z0, z1, z2, z3]),
+    })
+}
+
+fn station_context(pos: Pos) -> [u8; 12] {
+    let mut bytes = [0; 12];
+    for (part, value) in bytes
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip([pos.x, pos.y, pos.z])
+    {
+        part.copy_from_slice(&value.to_le_bytes());
+    }
+    bytes
+}
+
+#[test]
+fn station_control_position_round_trips() {
+    for pos in [
+        Pos {
+            x: -29_999_999,
+            y: -64,
+            z: 29_999_999,
+        },
+        Pos {
+            x: 123,
+            y: 320,
+            z: -456,
+        },
+    ] {
+        assert_eq!(station_position(&station_context(pos)), Some(pos));
+    }
+    assert_eq!(station_position(&[]), None);
+}
+
+fn station_snapshot(
+    world: World<'_>,
+    position: Pos,
+    incarnation: u64,
+) -> Option<(content::EntitySnapshot, Machine)> {
+    let snapshot = world.entity_snapshot(position)?;
+    let kind = from_state(snapshot.state)?;
+    if snapshot.incarnation != incarnation || kind == Kind::InventoryViewer {
+        return None;
+    }
+    let machine = Machine::read(kind, &snapshot.nbt)?;
+    Some((snapshot, machine))
+}
+
+fn station_valid(event: Validity<'_>) -> bool {
+    let Some(position) = station_position(event.context) else {
+        return false;
+    };
+    let player = event.player.position();
+    let distance = (player.x - f64::from(position.x) - 0.5).powi(2)
+        + (player.y - f64::from(position.y) - 0.5).powi(2)
+        + (player.z - f64::from(position.z) - 0.5).powi(2);
+    distance <= 64.0 && station_snapshot(event.world, position, event.inventory / 2).is_some()
+}
+
+fn station_accepts(_: &[u8], slot: u8, stack: &[u8]) -> bool {
+    // The commit validates against the live station kind as well as its exact slot images.
+    slot < 4 && stack_count(stack).is_some_and(|count| count > 0)
+}
+
+fn station_route(context: &[u8], stack: &[u8]) -> u64 {
+    if station_accepts(context, 0, stack) {
+        0x0f
+    } else {
+        0
+    }
+}
+
+fn station_input(kind: Kind, stack: &[u8]) -> bool {
+    let Some(id) = stack_id(stack) else {
+        return false;
+    };
+    match kind {
+        Kind::Breeder => food_value(stack) > 0,
+        Kind::Incubator => id == capsule::ITEM && capsule::decode_item(stack).is_ok(),
+        Kind::Converter => {
+            (id == capsule::ITEM && capsule::decode_item(stack).is_ok())
+                || id == "minecraft:golden_apple"
+                || is_weakness(stack)
+        }
+        Kind::Trader => id != capsule::ITEM && id != "minecraft:clock",
+        _ => false,
+    }
+}
+
+fn station_slots(machine: &Machine) -> Vec<Option<Vec<u8>>> {
+    let mut stacks: Vec<_> = machine
+        .input
+        .iter()
+        .chain(&machine.output)
+        .cloned()
+        .collect();
+    if machine.kind == Kind::Trader {
+        stacks.extend([
+            station_button("minecraft:arrow", "Previous offer"),
+            station_button("minecraft:emerald", "Trade selected offer"),
+            station_button("minecraft:arrow", "Next offer"),
+        ]);
+    }
+    stacks.resize(STATION_SLOTS, None);
+    stacks
+}
+
+fn station_button(id: &str, label: &str) -> Option<Vec<u8>> {
+    let item = Compound::from([
+        ("id".to_owned(), Value::String(id.to_owned())),
+        ("count".to_owned(), Value::Int(1)),
+        (
+            "components".to_owned(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_name".to_owned(),
+                Value::String(label.to_owned()),
+            )])),
+        ),
+    ]);
+    fastnbt::to_bytes(&item).ok()
+}
+
+fn station_changed(mut event: ManagedChange<'_>) {
+    let Some(position) = station_position(event.context) else {
+        return;
+    };
+    let Some((snapshot, mut machine)) =
+        station_snapshot(event.change.world, position, event.change.inventory / 2)
+    else {
+        return;
+    };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    let current = station_slots(&machine);
+    let next: Vec<_> = event.change.slots().collect();
+    if next.len() != STATION_SLOTS
+        || before.len() != STATION_SLOTS
+        || event.change.overflow().len() != 0
+        || !before
+            .zip(&current)
+            .all(|(a, b)| same_viewer_stack(a, b.as_deref()))
+        || !next[8..]
+            .iter()
+            .zip(&current[8..])
+            .all(|(a, b)| same_viewer_stack(*a, b.as_deref()))
+    {
+        return;
+    }
+    for (index, replacement) in next[..4].iter().enumerate() {
+        if !same_viewer_stack(*replacement, current[index].as_deref())
+            && let Some(stack) = replacement
+            && (!station_input(machine.kind, stack)
+                || (stack_id(stack).as_deref() == Some(capsule::ITEM)
+                    && (stack_count(stack) != Some(1)
+                        || capsule::decode_item(stack)
+                            .ok()
+                            .and_then(|mob| capsule::validate_mob(&mob).ok())
+                            .is_none_or(|uuid| machine.contains_villager_uuid(uuid)))))
+        {
+            return;
+        }
+    }
+    machine.input = std::array::from_fn(|slot| next[slot].map(<[u8]>::to_vec));
+    machine.output = std::array::from_fn(|slot| next[slot + 4].map(<[u8]>::to_vec));
+    if let Some(replacement) = machine.write(position) {
+        event.commit_block_entity(position, &snapshot, &replacement);
+    }
+}
+
+fn station_access(kind: Kind) -> [Access; STATION_SLOTS] {
+    let input = matches!(
+        kind,
+        Kind::Trader | Kind::Breeder | Kind::Incubator | Kind::Converter
+    );
+    std::array::from_fn(|slot| Access {
+        take: (slot < 4 && input) || (4..8).contains(&slot),
+        insert: slot < 4 && input,
+    })
+}
+
+fn save_station_projection(
+    world: World<'_>,
+    position: Pos,
+    snapshot: &content::EntitySnapshot,
+    machine: &Machine,
+    replacement: &[u8],
+) -> bool {
+    let (Some(runtime), Some(&kind), Some(inventory)) = (
+        RUNTIME.get(),
+        STATION_MENU.get(),
+        snapshot.incarnation.checked_mul(2),
+    ) else {
+        return world.compare_entity(position, snapshot, replacement);
+    };
+    runtime.menus.mutate(
+        world,
+        kind,
+        inventory,
+        &station_access(machine.kind),
+        &station_slots(machine),
+        || world.compare_entity(position, snapshot, replacement),
+    )
+}
+
+fn trader_status(machine: &Machine) -> String {
+    let count = machine.offer_count();
+    if count == 0 {
+        "No available offers".to_owned()
+    } else {
+        format!("Offer {} of {count}", machine.selected % count + 1)
+    }
+}
+
+fn station_trade(event: Action<'_>) {
+    let (Some(runtime), Some(&menu_kind)) = (RUNTIME.get(), STATION_MENU.get()) else {
+        return;
+    };
+    let Some((view, bytes)) = runtime
+        .screens
+        .context(&event.player, menu_kind, event.inventory)
+    else {
+        return;
+    };
+    let Some(position) = station_position(&bytes) else {
+        return;
+    };
+    let Some((snapshot, mut machine)) =
+        station_snapshot(event.world, position, event.inventory / 2)
+    else {
+        return;
+    };
+    let count = machine.offer_count();
+    if machine.kind != Kind::Trader || count == 0 {
+        return;
+    }
+    let _ = event.player.with_entity_context(|world, player| {
+        let player_uuid = runtime.mobs.and_then(|mobs| mobs.uuid(player));
+        let hero = runtime
+            .effects
+            .effect_instance(player, "minecraft:hero_of_the_village")
+            .map(|effect| effect.amplifier);
+        match event.tag {
+            TRADE if machine.output.iter().all(Option::is_none) => {
+                if machine
+                    .trade_once(player_uuid, hero, world, position)
+                    .is_err()
+                {
+                    if let Some(offer) = machine.villagers[0].as_deref().and_then(|villager| {
+                        crate::trading::offer_feedback(
+                            villager,
+                            machine.selected,
+                            true,
+                            player_uuid,
+                            hero,
+                        )
+                    }) {
+                        runtime.screens.update(
+                            &event.player,
+                            view,
+                            ScreenState {
+                                text: &offer,
+                                ..ScreenState::default()
+                            },
+                        );
+                    }
+                    return;
+                }
+            }
+            TRADE => return,
+            PREVIOUS_OFFER => machine.selected = (machine.selected % count + count - 1) % count,
+            NEXT_OFFER => machine.selected = (machine.selected % count + 1) % count,
+            _ => return,
+        }
+        if let Some(replacement) = machine.write(position)
+            && save_station_projection(world, position, &snapshot, &machine, &replacement)
+        {
+            runtime.screens.update(
+                &event.player,
+                view,
+                ScreenState {
+                    text: &trader_status(&machine),
+                    ..ScreenState::default()
+                },
+            );
+        }
+    });
+}
+
+fn open_station(
+    player: &moddedmc_api::Player<'_>,
+    world: World<'_>,
+    position: Pos,
+    incarnation: u64,
+    machine: &Machine,
+) -> bool {
+    let (Some(runtime), Some(&menu_kind), Some(inventory)) = (
+        RUNTIME.get(),
+        STATION_MENU.get(),
+        incarnation.checked_mul(2),
+    ) else {
+        return false;
+    };
+    if !runtime.screens.available(player) {
+        return false;
+    }
+    let access = station_access(machine.kind);
+    let input = access[0].insert;
+    let trade = machine.kind == Kind::Trader;
+    let title = match machine.kind {
+        Kind::Trader => "Trader",
+        Kind::Breeder => "Breeder",
+        Kind::Incubator => "Incubator",
+        Kind::Converter => "Converter",
+        Kind::Farmer => "Farmer",
+        Kind::IronFarm => "Iron Farm",
+        Kind::InventoryViewer => return false,
+    };
+    if !runtime.menus.open(
+        player,
+        menu_kind,
+        inventory,
+        title,
+        ManagedSlots {
+            world,
+            access: &access,
+            controls: if trade { &STATION_CONTROLS } else { &[] },
+            context: &station_context(position),
+        },
+        || Some(station_slots(machine)),
+    ) {
+        return false;
+    }
+    let slots: Vec<_> = (0..STATION_SLOTS)
+        .filter_map(|index| {
+            let (role, x) = match index {
+                0..4 if input => (Role::Input, 14 + index as u16 * 18),
+                4..8 => (Role::Result, 90 + (index - 4) as u16 * 18),
+                8..=10 if trade => (Role::Control, 62 + (index - 8) as u16 * 18),
+                _ => return None,
+            };
+            Some(Slot {
+                index: index as u8,
+                role,
+                x,
+                y: if index >= 8 { 49 } else { 27 },
+            })
+        })
+        .collect();
+    let state = trade.then(|| trader_status(machine));
+    runtime.screens.show(
+        player,
+        menu_kind,
+        inventory,
+        Layout {
+            width: 176,
+            height: 164,
+            inventory: [8, 81, 139],
+            slots: &slots,
+        },
+        ScreenState {
+            text: state.as_deref().unwrap_or_default(),
+            ..ScreenState::default()
+        },
+    );
+    true
 }
 
 fn scramble(mut value: u64) -> u64 {
@@ -2157,6 +2582,7 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let previous_progress = machine.progress;
         let previous_crop = machine.crop_age;
         let previous_output = machine.output.iter().flatten().count();
+        let previous_slots = (machine.input.clone(), machine.output.clone());
         let occupied = machine.villagers.iter().any(Option::is_some);
         if occupied {
             let ambient = if kind == Kind::Converter {
@@ -2205,7 +2631,13 @@ pub fn on_tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             })
         }) || initialized)
             && let Some(saved) = machine.write(pos)
-            && world.compare_entity(pos, &snapshot, &saved)
+            && if kind != Kind::InventoryViewer
+                && (machine.input != previous_slots.0 || machine.output != previous_slots.1)
+            {
+                save_station_projection(world, pos, &snapshot, &machine, &saved)
+            } else {
+                world.compare_entity(pos, &snapshot, &saved)
+            }
         {
             if kind == Kind::Farmer && previous_crop != machine.crop_age {
                 crate::publish_station(world, pos, snapshot.state);
@@ -2486,6 +2918,19 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         return BlockUseResult::Success;
     }
+    if !ctx.sneaking
+        && !needs_owner
+        && let Some(player) = ctx.player.and_then(|entity| entity.as_player())
+        && open_station(
+            &player,
+            ctx.world,
+            ctx.position,
+            snapshot.incarnation,
+            &machine,
+        )
+    {
+        return BlockUseResult::Success;
+    }
     // Stock Java clients have no Easy Villagers GUI. An empty-hand click
     // performs one selected manual trade if all four output slots are empty;
     // the next empty-hand click collects its result. The full merchant price
@@ -2591,7 +3036,7 @@ fn open_viewer(
         RUNTIME.get(),
         machine.villagers[0].as_deref(),
         ctx.player.and_then(|entity| entity.as_player()),
-        VIEWER_MENU.get(),
+        STATION_MENU.get(),
     ) else {
         return BlockUseResult::Fail;
     };
@@ -2604,7 +3049,7 @@ fn open_viewer(
         generation: machine.viewer_generation,
         farmer: farmer_profession(villager),
     };
-    let view = scramble(context.incarnation ^ scramble(context.generation));
+    let view = scramble(context.incarnation ^ scramble(context.generation)) | 1;
     let access = std::array::from_fn::<_, 18, _>(|slot| Access {
         take: slot < 12,
         insert: slot < 12,
@@ -2624,6 +3069,36 @@ fn open_viewer(
         &limits,
         || Some(contents),
     ) {
+        let roles = [Role::Feet, Role::Legs, Role::Chest, Role::Head];
+        let slots = std::array::from_fn::<_, 12, _>(|index| Slot {
+            index: index as u8,
+            role: if index < 8 {
+                Role::Storage
+            } else {
+                roles[index - 8]
+            },
+            x: 52 + (if index < 8 { index % 4 } else { 11 - index }) as u16 * 18,
+            y: [27, 45, 69][index / 4],
+        });
+        runtime.screens.show(
+            &player,
+            menu_kind,
+            view,
+            Layout {
+                width: 176,
+                height: 182,
+                inventory: [8, 101, 159],
+                slots: &slots,
+            },
+            ScreenState {
+                text: if context.farmer {
+                    "Farmer inventory"
+                } else {
+                    ""
+                },
+                ..ScreenState::default()
+            },
+        );
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
@@ -2902,45 +3377,14 @@ pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
     Some(result)
 }
 
-pub fn replaced(world: World<'_>, event: &ContentEvent) {
-    let Some(kind) = from_state(event.previous) else {
-        return;
-    };
-    if event.previous == event.state || event.reason == content::MOVED_STATE_CHANGED {
-        return;
-    }
-    let Some(runtime) = RUNTIME.get() else {
-        return;
-    };
-    // Replaced callbacks run after the block state changes but before the
-    // previous block entity is discarded. Snapshot CAS cannot see it here.
-    let Some(bytes) = world.block_entity(event.position) else {
-        return;
-    };
-    let Some(machine) = Machine::read(kind, &bytes) else {
-        return;
-    };
-    let Some(stacks) = runtime.stacks else {
-        return;
-    };
-    let pos = event.position;
-    for stack in machine.drops() {
-        if stacks
-            .spawn(
-                world,
-                [
-                    f64::from(pos.x) + 0.5,
-                    f64::from(pos.y) + 0.75,
-                    f64::from(pos.z) + 0.5,
-                ],
-                [0.0, 0.15, 0.0],
-                &stack,
-            )
-            .is_none()
-        {
-            moddedmc_api::error("easy_villagers: failed to drop utility station contents");
-        }
-    }
+pub(crate) fn station_loot(
+    stacks: moddedmc_api::stacks::ItemStacks,
+    drop: &content::NativeBlockDrop<'_>,
+) -> Option<Vec<Vec<u8>>> {
+    let kind = from_state(drop.state)?;
+    let machine = Machine::read(kind, drop.block_entity?)?;
+    let portable = kind != Kind::InventoryViewer && machine.base.contains_key(RECORD);
+    crate::portable_station_drop(stacks, drop, portable, || machine.drops())
 }
 
 #[cfg(test)]

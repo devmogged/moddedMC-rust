@@ -9,7 +9,11 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Pollen::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Pollen {
     pollen_owner: [u8; 16],
     motion: [f64; 3],
@@ -23,7 +27,7 @@ pub(super) fn spawn(world: World<'_>, owner: [u8; 16], at: [f64; 3], motion: [f6
         motion,
         left_owner: false,
     })
-    .is_ok_and(|data| super::gust::spawn_actor(world, at, 0.35, &data))
+    .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:pollen_ball", at, &data))
 }
 
 fn aim(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {

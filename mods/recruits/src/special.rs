@@ -698,7 +698,22 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
                 && !arrived
                 && let Some(landing) = landing_near(world, destination)
             {
-                mob.set_position(landing);
+                let mounted = mob.vehicle().and_then(|id| {
+                    entities.with_entity(world, id, |vehicle| {
+                        let kind = vehicle.type_id();
+                        if !matches!(
+                            kind.strip_prefix("minecraft:").unwrap_or(kind),
+                            "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse"
+                        ) {
+                            return false;
+                        }
+                        vehicle.teleport_with_passengers(landing, 0, |_| {});
+                        true
+                    })
+                });
+                if mounted != Some(true) {
+                    mob.set_position(landing);
+                }
             }
             if (returning && seconds <= 295) || (!returning && seconds <= 290) {
                 let _ = ai.walk_to(mob, destination, 1.1);

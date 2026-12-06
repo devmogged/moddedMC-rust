@@ -133,6 +133,7 @@ struct Session {
     landing_lock_until: u64,
     airborne_ticks: u32,
     landing_blend_until: u64,
+    roll_landing: bool,
     idle: bool,
     roll: Roll,
 }
@@ -150,9 +151,9 @@ impl Session {
 }
 
 #[derive(Default)]
-struct Roll {
-    accumulated: f64,
-    smoothed: f64,
+pub(crate) struct Roll {
+    pub(crate) accumulated: f64,
+    pub(crate) smoothed: f64,
 }
 
 /// Flight momentum retained on entering water.
@@ -208,40 +209,67 @@ impl WaterFlight {
 }
 
 impl Roll {
-    fn tick(&mut self, kind: &str, input: &Input, landing: bool, enabled: bool) {
-        if input.grounded || (input.wet && kind != "saintsdragons:raevyx") {
+    // DragonBarrelRollHelper.tick: the actual landing flag takes precedence
+    // over the separate altitude-based rider landing blend.
+    pub(crate) fn advance(
+        &mut self,
+        upright: bool,
+        landing: bool,
+        delta: f64,
+        ease: bool,
+        blend_altitude: Option<f64>,
+    ) {
+        if upright {
             *self = Self::default();
             return;
         }
-        if !enabled && kind == "saintsdragons:raevyx" {
-            *self = Self::default();
-            return;
-        }
-        let active = enabled && input.raw_forward > 0.1 && input.raw_strafe.abs() > 0.1;
-        if active {
-            let speed = if kind == "saintsdragons:ignivorus" {
-                0.235
-            } else {
-                0.275
-            };
-            self.accumulated += input.raw_strafe * speed;
-        } else if input.raw_strafe.abs() <= 0.05 {
+        self.accumulated += delta;
+        if landing {
+            self.accumulated = 0.0;
+        } else if delta == 0.0 && ease {
             let wrap = |v: f64| {
                 (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
             };
             self.accumulated = wrap(self.accumulated);
             self.smoothed = wrap(self.smoothed);
-            let blend = if landing && input.terrain_altitude.is_finite() {
-                1.0 - (input.terrain_altitude / 8.0).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            self.accumulated *= 0.88 + (0.30 - 0.88) * blend;
-            if self.accumulated.abs() < 0.005 {
-                self.accumulated = 0.0;
+            if self.accumulated.abs() > 0.001 {
+                let blend = blend_altitude
+                    .filter(|v| v.is_finite())
+                    .map_or(0.0, |v| 1.0 - (v / 8.0).clamp(0.0, 1.0));
+                self.accumulated *= 0.88 + (0.30 - 0.88) * blend;
+                if self.accumulated.abs() < 0.005 {
+                    self.accumulated = 0.0;
+                }
             }
         }
         self.smoothed += (self.accumulated - self.smoothed) * 0.04;
+    }
+
+    fn tick(
+        &mut self,
+        kind: &str,
+        input: &Input,
+        flying: bool,
+        landing: bool,
+        blend: bool,
+        enabled: bool,
+    ) {
+        let raevyx = kind == "saintsdragons:raevyx";
+        let ignivorus = kind == "saintsdragons:ignivorus";
+        let allowed = enabled && (flying || (!raevyx && !ignivorus)) && (raevyx || !input.wet);
+        let active = allowed && input.raw_forward > 0.1 && input.raw_strafe.abs() > 0.1;
+        let speed = if ignivorus { 0.235 } else { 0.275 };
+        self.advance(
+            input.grounded || (!raevyx && input.wet) || (raevyx && !allowed),
+            landing,
+            if active {
+                input.raw_strafe * speed
+            } else {
+                0.0
+            },
+            flying && input.raw_strafe.abs() <= 0.05,
+            blend.then_some(input.terrain_altitude),
+        );
     }
 }
 
@@ -257,7 +285,7 @@ pub(crate) fn forget(id: i32) {
     }
 }
 
-pub(crate) fn hold_locked(id: i32, rider: i32, now: u64, grounded: bool, wet: bool) {
+pub(crate) fn hold_locked(kind: &str, id: i32, rider: i32, now: u64, grounded: bool, wet: bool) {
     let mut lock = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     let session = lock
         .get_or_insert_with(HashMap::new)
@@ -272,7 +300,18 @@ pub(crate) fn hold_locked(id: i32, rider: i32, now: u64, grounded: bool, wet: bo
             .saturating_sub((now - session.tick) as u8);
         session.tick = now;
         session.diving = false;
-        session.roll = Roll::default();
+        // Only Raevyx substitutes canBarrelRoll for the helper's ridden flag.
+        // Ignivorus and Cindervane keep easing the visible roll toward its target.
+        session.roll.advance(
+            grounded || wet || kind == "saintsdragons:raevyx",
+            session.roll_landing,
+            0.0,
+            false,
+            None,
+        );
+        if grounded || wet {
+            session.roll_landing = false;
+        }
     }
 }
 
@@ -420,6 +459,7 @@ pub(crate) fn motion(
     session.diving = false;
     if input.grounded {
         session.roll = Roll::default();
+        session.roll_landing = false;
     }
     let (duration, cooldown, initial, boost, minimum, requires_up) = match kind {
         "saintsdragons:raevyx" => (29, 5, 0.55, p.ascend, f64::NEG_INFINITY, false),
@@ -457,6 +497,10 @@ pub(crate) fn motion(
     let raevyx = kind == "saintsdragons:raevyx";
     // All three controllers share RideableFlyingDragon's water-flight handoff.
     if input.wet {
+        session.roll_landing = false;
+        if !raevyx {
+            session.roll = Roll::default();
+        }
         if kind != crate::CINDERVANE {
             session.landing_blend_until = 0;
             session.airborne_ticks = 0;
@@ -478,6 +522,8 @@ pub(crate) fn motion(
                     session.roll.tick(
                         kind,
                         &input,
+                        session.airborne,
+                        false,
                         false,
                         crate::config::gameplay("barrelRollEnabled"),
                     );
@@ -543,6 +589,14 @@ pub(crate) fn motion(
             session.fall_recovery_until = 0;
             current[1] = current[1].max(initial);
         } else {
+            session.roll.tick(
+                kind,
+                &input,
+                false,
+                false,
+                false,
+                crate::config::gameplay("barrelRollEnabled"),
+            );
             return None;
         }
     }
@@ -558,11 +612,23 @@ pub(crate) fn motion(
     {
         session.landing_blend_until = now + if kind == crate::CINDERVANE { 3 } else { 5 };
     }
+    // IgnivorusRiderController sets the actual landing flag when descending
+    // within four blocks, and clears it on touchdown (not on key release).
+    if kind == "saintsdragons:ignivorus"
+        && !input.grounded
+        && now >= session.takeoff_until
+        && input.near_terrain
+        && input.down
+    {
+        session.roll_landing = true;
+    }
     session.idle =
         input.forward.abs() <= 0.01 && input.strafe.abs() <= 0.01 && !input.up && !input.down;
     session.roll.tick(
         kind,
         &input,
+        session.airborne,
+        session.roll_landing,
         now < session.landing_blend_until,
         crate::config::gameplay("barrelRollEnabled"),
     );
@@ -1085,15 +1151,37 @@ mod tests {
             key_pitch: false,
             flight_speed: None,
         };
-        r.tick("saintsdragons:ignivorus", &input, false, true);
+        r.tick("saintsdragons:ignivorus", &input, true, false, false, true);
         assert!((r.accumulated - 0.235).abs() < 1e-9);
         assert!((r.smoothed - 0.0094).abs() < 1e-9);
         input.raw_strafe = 0.0;
-        r.tick("saintsdragons:ignivorus", &input, true, true);
+        r.tick("saintsdragons:ignivorus", &input, true, false, true, true);
         assert!((r.accumulated - 0.0705).abs() < 1e-9);
+        let previous = r.smoothed;
+        r.tick("saintsdragons:ignivorus", &input, true, true, true, true);
+        assert_eq!(r.accumulated, 0.0);
+        assert!((r.smoothed - previous * 0.96).abs() < 1e-9);
         input.grounded = true;
-        r.tick("saintsdragons:ignivorus", &input, false, true);
+        r.tick("saintsdragons:ignivorus", &input, true, false, false, true);
         assert_eq!(r.smoothed, 0.0);
+    }
+
+    #[test]
+    fn roll_preserves_source_subthreshold_and_lock_behavior() {
+        let mut r = Roll {
+            accumulated: 0.0008,
+            smoothed: 0.5,
+        };
+        r.advance(false, false, 0.0, true, None);
+        assert!((r.accumulated - 0.0008).abs() < 1e-9);
+        r.accumulated = 0.005;
+        r.advance(false, false, 0.0, true, None);
+        assert_eq!(r.accumulated, 0.0);
+        r.accumulated = 1.0;
+        let previous = r.smoothed;
+        r.advance(false, false, 0.0, false, None);
+        assert_eq!(r.accumulated, 1.0);
+        assert!((r.smoothed - (previous + (1.0 - previous) * 0.04)).abs() < 1e-9);
     }
     #[test]
     fn raevyx_breaches_only_at_surface_with_clearance() {
@@ -1200,8 +1288,8 @@ mod tests {
                 ..Session::default()
             },
         );
-        hold_locked(id, 1, 11, false, false);
-        hold_locked(id, 1, 12, false, false);
+        hold_locked("saintsdragons:raevyx", id, 1, 11, false, false);
+        hold_locked("saintsdragons:raevyx", id, 1, 12, false, false);
         assert_eq!(dive_hold(id, 12), 57);
         assert_eq!(dive_hold(id, 14), 0);
         assert_eq!(roll(id, 12), 0.0);
@@ -1595,13 +1683,13 @@ mod tests {
         };
         assert!(motion(kind, id, 1, 1, [0.0; 3], input(true, false)).is_none());
         for now in 2..=4 {
-            hold_locked(id, 1, now, false, false);
+            hold_locked(kind, id, 1, now, false, false);
         }
         assert!(motion(kind, id, 1, 5, [0.0, -0.2, 0.0], input(false, false)).is_none());
         assert!(!airborne(id, 5));
         assert!(motion(kind, id, 1, 6, [0.0; 3], input(true, true)).is_some());
         for now in 7..=9 {
-            hold_locked(id, 1, now, false, false);
+            hold_locked(kind, id, 1, now, false, false);
         }
         assert!(motion(kind, id, 1, 10, [0.0; 3], input(false, false)).is_some());
         assert!(airborne(id, 10));
@@ -1612,12 +1700,12 @@ mod tests {
     #[test]
     fn locked_session_infers_initial_medium_before_controls_resume() {
         let id = -1968;
-        hold_locked(id, 1, 1, true, false);
-        hold_locked(id, 1, 2, false, false);
+        hold_locked("saintsdragons:raevyx", id, 1, 1, true, false);
+        hold_locked("saintsdragons:raevyx", id, 1, 2, false, false);
         assert!(!airborne(id, 2));
-        hold_locked(id, 2, 3, false, false);
+        hold_locked("saintsdragons:raevyx", id, 2, 3, false, false);
         assert!(airborne(id, 3));
-        hold_locked(id, 3, 4, false, true);
+        hold_locked("saintsdragons:raevyx", id, 3, 4, false, true);
         assert!(!airborne(id, 4));
         forget(id);
     }

@@ -1,0 +1,127 @@
+package dev.moddedmc.companion;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
+    private static final Identifier[] ARMOR = {
+        Identifier.withDefaultNamespace("container/slot/helmet"),
+        Identifier.withDefaultNamespace("container/slot/chestplate"),
+        Identifier.withDefaultNamespace("container/slot/leggings"),
+        Identifier.withDefaultNamespace("container/slot/boots"),
+    };
+    private final NativeScreens.Layout layout;
+    private final long token;
+    private final long controls;
+    private final int[] roles;
+    private NativeScreens.State state;
+    private int sequence;
+
+    NativeInventoryScreen(ChestMenu menu, Inventory inventory, Component title, NativeScreens.Message open) {
+        super(menu, inventory, title, open.layout().width(), open.layout().height());
+        layout = open.layout();
+        state = open.state();
+        token = open.token();
+        controls = layout.controls();
+
+        int count = menu.getRowCount() * 9;
+        roles = new int[count];
+        var positions = new NativeScreens.Position[count];
+        for (var position : layout.slots()) positions[position.index()] = position;
+        for (int i = 0; i < menu.slots.size(); i++) {
+            var old = menu.slots.get(i);
+            var position = i < count ? positions[i] : null;
+            boolean hidden = i < count && position == null;
+            int role = position == null ? 0 : position.role();
+            if (i < count) roles[i] = role;
+            int x = -1000, y = -1000;
+            if (position != null) {
+                x = position.x();
+                y = position.y();
+            } else if (!hidden) {
+                int playerSlot = i - count;
+                x = layout.inventory()[0] + playerSlot % 9 * 18;
+                y = playerSlot < 27 ? layout.inventory()[1] + playerSlot / 9 * 18 : layout.inventory()[2];
+            }
+            var slot = new Slot(old.container, old.getContainerSlot(), x, y) {
+                @Override public boolean isActive() { return !hidden; }
+                @Override public boolean mayPlace(ItemStack stack) {
+                    return !hidden && role != NativeScreens.RESULT && !readOnly(role) && old.mayPlace(stack);
+                }
+                @Override public boolean mayPickup(Player player) {
+                    return !hidden && !readOnly(role) && old.mayPickup(player);
+                }
+                @Override public Identifier getNoItemIcon() {
+                    return role >= NativeScreens.HEAD && role <= NativeScreens.FEET
+                            ? ARMOR[role - NativeScreens.HEAD] : old.getNoItemIcon();
+                }
+            };
+            slot.index = old.index;
+            menu.slots.set(i, slot);
+        }
+    }
+
+    private static boolean readOnly(int role) {
+        return role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL || role == NativeScreens.DISPLAY;
+    }
+
+    void update(NativeScreens.Message update) {
+        if (update.token() == token && update.state().valid(controls)) state = update.state();
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+        super.extractBackground(graphics, mx, my, delta);
+        graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0xff373737);
+        graphics.fill(leftPos + 1, topPos + 1, leftPos + imageWidth - 1, topPos + imageHeight - 1, 0xffc6c6c6);
+        for (var slot : menu.slots) {
+            if (!slot.isActive()) continue;
+            int role = slot.index < roles.length ? roles[slot.index] : 0;
+            int color = switch (role) {
+                case NativeScreens.CONTROL, NativeScreens.CURSOR_CONTROL ->
+                        (state.disabled() & (1L << slot.index)) == 0 ? 0xffadbbcb : 0xff737373;
+                case NativeScreens.RESULT -> 0xffd5c9a9;
+                default -> 0xff8b8b8b;
+            };
+            int x = leftPos + slot.x, y = topPos + slot.y;
+            graphics.fill(x - 1, y - 1, x + 17, y + 17, 0xff525252);
+            graphics.fill(x, y, x + 17, y + 17, color);
+        }
+        if (state.progress() >= 0) {
+            int x = leftPos + imageWidth - 58;
+            graphics.fill(x, topPos + 7, x + 50, topPos + 13, 0xff525252);
+            graphics.fill(x + 1, topPos + 8, x + 1 + 48 * state.progress() / 100, topPos + 12, 0xff77a257);
+        }
+    }
+
+    @Override protected void extractLabels(GuiGraphicsExtractor graphics, int mx, int my) {
+        int width = imageWidth - (state.progress() < 0 ? 16 : 68);
+        graphics.text(font, font.plainSubstrByWidth(title.getString(), width), 8, 6, 0xff404040, false);
+        if (!state.text().isEmpty()) {
+            graphics.text(font, font.plainSubstrByWidth(state.text(), imageWidth - 16), 8, 17, 0xff404040, false);
+        }
+    }
+
+    @Override protected void slotClicked(Slot slot, int index, int button, ContainerInput action) {
+        if (index >= 0 && index < roles.length) {
+            int role = roles[index];
+            if (role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL) {
+                if (action == ContainerInput.PICKUP && button == 0
+                        && (state.disabled() & (1L << index)) == 0
+                        && (role == NativeScreens.CURSOR_CONTROL || menu.getCarried().isEmpty())) {
+                    NativeScreens.click(token, ++sequence, index);
+                }
+                return;
+            }
+            if (role == NativeScreens.RESULT && action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE) return;
+        }
+        super.slotClicked(slot, index, button, action);
+    }
+}

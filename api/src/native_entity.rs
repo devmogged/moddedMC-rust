@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use crate::{
-    InterfaceUnavailable, Player, RegistrationError, Registry, abi,
+    InterfacePrefix, InterfaceUnavailable, Player, RegistrationError, Registry, abi,
     content::{self, World},
     entities::{self, EntitiesExtension, Entity},
     guard, require_interface,
@@ -68,7 +68,11 @@ impl JournaledData {
 }
 
 #[derive(Clone, Copy)]
-pub struct Leashes(&'static abi::ActorLeashesV1);
+pub struct Leashes(InterfacePrefix<abi::ActorLeashesV1>);
+
+pub type OnLeashShear = fn(saved: &[u8], holder_uuid: [u8; 16], knot: Option<abi::Pos>) -> bool;
+
+static SHEAR_CALLBACK: OnceLock<OnLeashShear> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub struct Controls(&'static abi::ActorControlsV1);
@@ -102,6 +106,15 @@ pub enum LeashHolder {
 }
 
 impl LeashHolder {
+    fn from_raw(raw: i32) -> Option<Self> {
+        match raw {
+            abi::LEASH_NONE => Some(Self::Unbound),
+            abi::LEASH_EXPIRED => Some(Self::Expired),
+            id if id > 0 => Some(Self::Entity(id)),
+            _ => None,
+        }
+    }
+
     fn raw(self) -> i32 {
         match self {
             Self::Unbound => abi::LEASH_NONE,
@@ -114,35 +127,186 @@ impl LeashHolder {
 
 pub fn require_leashes() -> Result<Leashes, InterfaceUnavailable> {
     // SAFETY: this is the registered actor leash table.
-    unsafe { require_interface(abi::ACTOR_LEASHES, 1) }.map(Leashes)
+    unsafe {
+        InterfacePrefix::require(
+            abi::ACTOR_LEASHES,
+            1,
+            std::mem::offset_of!(abi::ActorLeashesV1, fence_actors),
+        )
+    }
+    .map(Leashes)
 }
 
 impl Leashes {
+    pub fn require_fence_actions(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ActorLeashesV1,
+                attach_fence_exact
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:actor_leashes.fence_actions",
+                version: 1,
+            })
+    }
+
+    pub fn require_shear(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ActorLeashesV1, on_shear))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:actor_leashes.on_shear",
+                version: 1,
+            })
+    }
+
+    /// Register after the actor kind. True clears its saved record as the native
+    /// link is cut. Return false to leave both intact. This callback must not
+    /// block or call the host.
+    pub fn on_shear(
+        self,
+        registry: &mut Registry<'_>,
+        key: &str,
+        callback: OnLeashShear,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ActorLeashesV1, on_shear))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        SHEAR_CALLBACK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table reaches this slot and the key and registry are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).on_shear).read())(
+                registry.reg,
+                abi::Str::from(key),
+                dispatch_leash_shear,
+            )
+        })
+    }
+
     /// Live native connection, independent of the mod's saved rope target.
     pub fn holder(self, actor: Entity<'_>) -> Option<LeashHolder> {
         // SAFETY: the actor is borrowed for this call.
-        match unsafe { (self.0.holder)(actor.raw()) } {
-            abi::LEASH_NONE => Some(LeashHolder::Unbound),
-            abi::LEASH_EXPIRED => Some(LeashHolder::Expired),
-            id if id > 0 => Some(LeashHolder::Entity(id)),
-            _ => None,
-        }
+        LeashHolder::from_raw(unsafe { ((&raw const (*self.0.ptr).holder).read())(actor.raw()) })
     }
 
     pub fn attach(self, actor: Entity<'_>, expected: LeashHolder, holder: i32) -> bool {
         // SAFETY: the actor is borrowed for this call.
-        unsafe { (self.0.attach)(actor.raw(), expected.raw(), holder) }
+        unsafe { ((&raw const (*self.0.ptr).attach).read())(actor.raw(), expected.raw(), holder) }
     }
 
     pub fn attach_fence(self, actor: Entity<'_>, expected: LeashHolder, pos: abi::Pos) -> bool {
         // SAFETY: the actor is borrowed for this call.
-        unsafe { (self.0.attach_fence)(actor.raw(), expected.raw(), pos) }
+        unsafe {
+            ((&raw const (*self.0.ptr).attach_fence).read())(actor.raw(), expected.raw(), pos)
+        }
+    }
+
+    /// Attach at the active post, requiring the supplied knot if present.
+    /// Optional entity data is published with the live transfer. Returns the canonical knot ID.
+    pub fn attach_fence_exact(
+        self,
+        actor: Entity<'_>,
+        expected: LeashHolder,
+        pos: abi::Pos,
+        knot: Option<i32>,
+        saved: Option<(&str, &[u8])>,
+    ) -> Option<i32> {
+        let table = self.0.upto(std::mem::offset_of!(
+            abi::ActorLeashesV1,
+            attach_fence_exact
+        ))?;
+        if knot.is_some_and(|id| id <= 0) {
+            return None;
+        }
+        let (key, data) = saved.map_or((abi::Str::EMPTY, abi::Str::EMPTY), |(key, data)| {
+            (abi::Str::new(key.as_bytes()), abi::Str::new(data))
+        });
+        // SAFETY: the table reaches this slot and all handles and bytes are borrowed.
+        let id = unsafe {
+            ((&raw const (*table).attach_fence_exact).read())(
+                actor.raw(),
+                expected.raw(),
+                pos,
+                knot.unwrap_or(abi::LEASH_NONE),
+                key,
+                data,
+            )
+        };
+        (id > 0).then_some(id)
     }
 
     pub fn detach(self, actor: Entity<'_>, expected: LeashHolder, drop_lead: bool) -> bool {
         // SAFETY: the actor is borrowed for this call.
-        unsafe { (self.0.detach)(actor.raw(), expected.raw(), drop_lead) }
+        unsafe {
+            ((&raw const (*self.0.ptr).detach).read())(actor.raw(), expected.raw(), drop_lead)
+        }
     }
+
+    /// Snapshot the exact fence knot and nearby actors held by it or the player.
+    pub fn fence_actors(
+        self,
+        player: Entity<'_>,
+        pos: abi::Pos,
+        reach: f64,
+    ) -> Option<(Option<i32>, Vec<i32>)> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ActorLeashesV1, fence_actors))?;
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, id: u64, _: abi::Str) {
+            // SAFETY: the caller owns the Vec and borrows it for this call.
+            unsafe { (&mut *ctx.cast::<Vec<i32>>()).push(id as i32) };
+        }
+        let mut actors = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut actors).cast(),
+            put: collect,
+        };
+        // SAFETY: the table reaches this slot and the player and sink are borrowed.
+        let knot =
+            unsafe { ((&raw const (*table).fence_actors).read())(player.raw(), pos, reach, sink) };
+        (knot >= 0).then_some(((knot > 0).then_some(knot), actors))
+    }
+
+    /// True claims the click for native transfer. False leaves the world untouched.
+    /// During a pre-use ray callback for this player and post, this replaces the
+    /// native fence leash fallback while leaving other item use available.
+    pub fn bind_fence_mobs(self, player: Entity<'_>, pos: abi::Pos, knot: Option<i32>) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(abi::ActorLeashesV1, bind_fence_mobs))
+        else {
+            return false;
+        };
+        // SAFETY: the table reaches this slot and the player is borrowed.
+        unsafe {
+            ((&raw const (*table).bind_fence_mobs).read())(
+                player.raw(),
+                pos,
+                knot.unwrap_or(abi::LEASH_NONE),
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn dispatch_leash_shear(
+    saved: abi::Str,
+    holder_uuid: *const [u8; 16],
+    knot: *const abi::Pos,
+) -> bool {
+    guard("actor leash shear", false, || {
+        // SAFETY: the host borrows the UUID, optional knot and NBT through the callback.
+        let (Some(callback), Some(uuid)) = (SHEAR_CALLBACK.get(), unsafe { holder_uuid.as_ref() })
+        else {
+            return false;
+        };
+        // SAFETY: the remaining callback arguments share the UUID's lifetime.
+        let (saved, knot) = unsafe { (saved.bytes(), knot.as_ref().copied()) };
+        callback(saved, *uuid, knot)
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -150,6 +314,41 @@ pub struct ActorKind(u64);
 
 #[derive(Clone, Copy)]
 pub struct StagedActorSpawn(&'static abi::StagedActorSpawnV1);
+
+#[derive(Clone, Copy)]
+pub struct StagedActorDebit(&'static abi::StagedActorSpawnV1Debit);
+
+pub fn require_staged_actor_debit() -> Result<StagedActorDebit, InterfaceUnavailable> {
+    // SAFETY: require the complete appended debit table.
+    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorDebit)
+}
+
+impl StagedActorDebit {
+    /// Spend one item from the actual hand and durably publish the actor.
+    /// The host preserves the stack in creative mode.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut crate::interaction::Stack<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+    ) -> bool {
+        let Some(expected) = stack.read() else {
+            return false;
+        };
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the handles, request and expected stack image are borrowed for this call.
+        unsafe {
+            (self.0.debit_spawn)(
+                &raw const spawn,
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(&expected),
+            )
+        }
+    }
+}
 
 pub fn require_staged_actor_spawn() -> Result<StagedActorSpawn, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:staged_actor_spawn v1.
@@ -400,6 +599,8 @@ static HORIZONTAL_VISUAL: OnceLock<&'static abi::NativeEntitiesV1HorizontalVisua
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
+static PERSISTENT_DISMOUNT: OnceLock<&'static abi::NativeEntitiesV1PersistentDismount> =
+    OnceLock::new();
 static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
 static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceLock::new();
@@ -454,6 +655,57 @@ pub struct PayloadEdit<'a> {
 
 #[derive(Clone, Copy)]
 pub struct ActorPublication(&'static abi::ActorTransactionV3);
+
+#[derive(Clone, Copy)]
+pub struct ActorPlayerTransaction(&'static abi::ActorTransactionV3Player);
+
+pub fn require_actor_player_transaction() -> Result<ActorPlayerTransaction, InterfaceUnavailable> {
+    // SAFETY: this requires the complete appended v3 table.
+    unsafe { require_interface(abi::ACTOR_TRANSACTION, 3) }.map(ActorPlayerTransaction)
+}
+
+impl ActorPlayerTransaction {
+    /// Replace the exact actor payload and exact physical player slots in one
+    /// durable decision. Call outside staged hand or managed menu callbacks.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        player: Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        payload: PayloadEdit<'_>,
+    ) -> bool {
+        if !(1..=41).contains(&slots.len()) {
+            return false;
+        }
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        let slots: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        // SAFETY: the world, actors, slot images and payload are borrowed through the call.
+        unsafe {
+            (self.0.compare_player)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                player.raw(),
+                slots.as_ptr(),
+                slots.len(),
+                &raw const payload,
+            )
+        }
+    }
+}
 
 pub fn require_actor_publication() -> Result<ActorPublication, InterfaceUnavailable> {
     // SAFETY: this is the published v3 actor transaction table.
@@ -833,6 +1085,37 @@ impl Actors {
         self.require_seats()
     }
 
+    /// Require durable dismount from a native actor's fixed seat.
+    pub fn require_persistent_dismount(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: require_interface checks the complete appended table size.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = PERSISTENT_DISMOUNT.set(table);
+        Ok(())
+    }
+
+    /// Release one persistent living passenger during the serial world tick.
+    /// The actor payload must still match, and both entity chunks must be active.
+    pub fn dismount_persistent(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        passenger_id: i32,
+        expected_payload: &[u8],
+    ) -> bool {
+        let Some(table) = PERSISTENT_DISMOUNT.get() else {
+            return false;
+        };
+        // SAFETY: both handles and the payload are borrowed through the call.
+        unsafe {
+            (table.dismount_persistent)(
+                world.raw(),
+                actor.raw(),
+                passenger_id,
+                abi::Str::new(expected_payload),
+            )
+        }
+    }
+
     /// Read the exact click in either an actor event or held-item use callback.
     pub fn clicked_hit(self, actor: Entity<'_>) -> Option<[f64; 3]> {
         let table = SEATS.get()?;
@@ -1112,4 +1395,31 @@ fn dispatch_damage_event(
         actor_tick,
         region,
     })
+}
+
+#[cfg(test)]
+mod leash_prefix_tests {
+    use super::*;
+
+    #[test]
+    fn exact_fence_attachment_requires_the_appended_slot() {
+        let offset = std::mem::offset_of!(abi::ActorLeashesV1, attach_fence_exact);
+        assert_eq!(
+            std::mem::offset_of!(abi::ActorLeashesV1, fence_actors),
+            5 * size_of::<usize>()
+        );
+        assert_eq!(offset, 7 * size_of::<usize>());
+        let leashes = |size| {
+            Leashes(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        assert!(leashes(offset).require_fence_actions().is_err());
+        assert!(
+            leashes(size_of::<abi::ActorLeashesV1>())
+                .require_fence_actions()
+                .is_ok()
+        );
+    }
 }

@@ -3,7 +3,7 @@ use std::{
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
-use fastnbt::{ByteArray, Value};
+use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, World, WorldExtension},
@@ -14,7 +14,7 @@ use moddedmc_api::{
 };
 
 use super::{Difficulty, Goal, GunAction, GunMob, Movement, Tick, Vec3, aim_at};
-use crate::{LOADED, ReloadState, ballistics, gun, projectiles, reload, reload_cue, reload_state};
+use crate::{ReloadState, ballistics, gun, projectiles, reload, reload_cue, reload_state};
 
 const KINDS: &[(&str, GunMob)] = &[
     ("minecraft:pillager", GunMob::Pillager),
@@ -54,7 +54,6 @@ impl Reloading {
 
 struct Active {
     goal: Goal,
-    seed: u64,
     reload: Option<Reloading>,
 }
 
@@ -204,39 +203,6 @@ fn rifle_state(saved: &Value) -> Option<ReloadState> {
     }
 }
 
-fn with_loaded(mut saved: Value, loaded: bool) -> Option<Vec<u8>> {
-    let Value::Compound(stack) = &mut saved else {
-        return None;
-    };
-    let Value::Compound(components) = stack
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    let Value::Compound(data) = components
-        .entry("minecraft:custom_data".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()))
-    else {
-        return None;
-    };
-    if loaded {
-        data.insert(
-            "moddedmc:data".into(),
-            Value::ByteArray(ByteArray::new(vec![LOADED.cast_signed()])),
-        );
-    } else {
-        data.remove("moddedmc:data");
-        if data.is_empty() {
-            components.remove("minecraft:custom_data");
-        }
-        if components.is_empty() {
-            stack.remove("components");
-        }
-    }
-    fastnbt::to_bytes(&saved).ok()
-}
-
 fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(host) = HOST.get() else { return false };
     let id = mob.id();
@@ -289,7 +255,6 @@ fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     id,
                     Active {
                         goal: Goal::new(species),
-                        seed: (id as u64).rotate_left(32) ^ tick_count(),
                         reload: None,
                     },
                 );
@@ -348,7 +313,7 @@ fn advance_reload(
                 "minecraft:quick_charge",
             ));
             if elapsed >= timing.total_ticks() {
-                if let Some(loaded) = with_loaded(gun.saved.clone(), true)
+                if let Some(loaded) = reload::with_loaded(gun.saved.clone(), true)
                     && host
                         .equipment
                         .set_living_equipment(mob, gun.slot, Some(&loaded), false)
@@ -359,7 +324,7 @@ fn advance_reload(
                     active.reload = None;
                     active.goal.on_ready(
                         world.difficulty() == Some(content::Difficulty::Hard),
-                        (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
+                        |bound| mob.combat_random_int(bound).unwrap_or_default(),
                     );
                 }
             } else if let Some(cue) =
@@ -407,19 +372,19 @@ fn tick(
         .reload
         .as_ref()
         .is_some_and(|reload| reload.matches(hand, &gun));
-    let decision = active.goal.tick(Tick {
-        distance: distance as f32,
-        visible: host.ai.can_see(mob, target),
-        loaded: gun.loaded,
-        ready: gun.loaded && !using_gun,
-        using_item,
-        using_gun,
-        hard: world.difficulty() == Some(content::Difficulty::Hard),
-        path_delay: 20 + (21.0 * ballistics::random_unit(&mut active.seed)) as u16,
-        ready_delay_roll: (20.0 * ballistics::random_unit(&mut active.seed)) as u8,
-        turn_roll: ballistics::random_unit(&mut active.seed) as f32,
-        reverse_roll: ballistics::random_unit(&mut active.seed) as f32,
-    });
+    let decision = active.goal.tick(
+        Tick {
+            distance: distance as f32,
+            visible: host.ai.can_see(mob, target),
+            loaded: gun.loaded,
+            ready: gun.loaded && !using_gun,
+            using_item,
+            using_gun,
+            hard: world.difficulty() == Some(content::Difficulty::Hard),
+        },
+        |bound| mob.combat_random_int(bound).unwrap_or_default(),
+        || mob.combat_random_float().unwrap_or_default(),
+    );
     if decision.release_use {
         let _ = host.equipment.stop_living_use(mob);
         active.reload = None;
@@ -464,7 +429,12 @@ fn tick(
                 gun.profile,
             )
             .and_then(|aim| {
-                ballistics::uniform_spread(aim, f64::from(uniform_spread), &mut active.seed)
+                ballistics::uniform_spread(
+                    aim,
+                    uniform_spread,
+                    mob.combat_random_float()?,
+                    mob.combat_random_float()?,
+                )
             }) else {
                 return;
             };
@@ -474,11 +444,12 @@ fn tick(
                 profile: gun.profile,
                 power: reload::enchantment_level(&gun.saved, "minecraft:power"),
                 flame: reload::enchantment_level(&gun.saved, "minecraft:flame") > 0,
+                main_hand: gun.slot == Slot::MainHand,
             };
-            if let Some(unloaded) = with_loaded(gun.saved, false) {
+            if let Some(unloaded) = reload::with_loaded(gun.saved, false) {
                 // GunItem.mobUse clears the loaded flag but does not damage
                 // the gun or swing the mob's arm.
-                let _ = projectiles::fire_with(world, mob, shot, || {
+                let _ = projectiles::fire_mob(world, mob, shot, || {
                     host.equipment
                         .set_living_equipment(mob, gun.slot, Some(&unloaded), false)
                 });
@@ -524,14 +495,14 @@ mod tests {
                 )])),
             ),
         ]));
-        let loaded = with_loaded(original.clone(), true)
+        let loaded = reload::with_loaded(original.clone(), true)
             .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
         assert_eq!(
             loaded.as_ref().and_then(rifle_state),
             Some(ReloadState::Loaded)
         );
         let unloaded = loaded
-            .and_then(|stack| with_loaded(stack, false))
+            .and_then(|stack| reload::with_loaded(stack, false))
             .and_then(|stack| fastnbt::from_bytes::<Value>(&stack).ok());
         assert_eq!(unloaded, Some(original));
     }

@@ -47,9 +47,29 @@ of running and saved tasks. All checks passed on the shared native server
 then all 4225 chunks completed. The marker was verified after force-loading
 its chunk, and both cancellation paths remained cancelled after restart.
 
-The current port exposes square and circle shapes and one task per dimension.
-It does not yet implement Chunky's full pattern/rate-limit configuration,
-region status cache, alternate spiral/row patterns or graphical progress UI.
+Use `/chunky pattern <pattern>` to select `ring` (the default), `loop`,
+`spiral`, `concentric`, `strip`, `region`, or `world`. Region traversal
+follows the release's Hilbert order for full regions and column order for
+clipped regions. The `world` pattern scans the selected dimension's saved
+regions and visits full chunks plus partial chunks enclosed by generated
+terrain. It skips partial chunks connected to the ungenerated exterior and
+exports its selection to a CSV in `config/port-chunky/data/`. Vanilla
+dimensions use names such as `overworld.csv`. Datapack dimension IDs are
+hex-encoded so names remain distinct and safe as filenames.
+
+`/chunky pattern csv <name>` reads `config/port-chunky/data/<name>.csv`, falling
+back to `config/port-chunky/<name>.csv`. Use one chunk X,Z pair per line.
+Valid rows retain their file order and duplicates. The selection's shape
+still applies. CSV and world tasks freeze their input in the task directory,
+so a restart resumes at the same position even if the original CSV or world
+has changed.
+
+`/chunky limit <chunks-per-second>` updates the selection and the task in the
+current dimension, including saved tasks. Zero disables throttling. The worker
+paces requests and budgets both in-flight work and recent completions on a
+rolling 30-second window. The per-task region cache identifies full chunks
+before acquiring tickets and lets partial chunks continue to full generation.
+
 The current lifecycle API exposes a shutdown hook but no matching server-start
-hook, so task admission is re-armed by a process restart; an in-process
+hook, so task admission is re-armed by a process restart. An in-process
 integrated-server restart needs a host lifecycle extension.

@@ -34,6 +34,7 @@ const STRATEGIC_FIRE: u64 = 8;
 const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
+const NOBLE_REST: u64 = 12;
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -328,6 +329,17 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
             },
         )?;
     }
+    if Class::from_id(kind) == Some(Class::Noble) {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind,
+                key: NOBLE_REST,
+                priority: 4,
+                controls: goal_control::MOVE | goal_control::LOOK,
+            },
+        )?;
+    }
     for (key, priority, controls) in [
         (GUARD_TARGET, 1, goal_control::TARGET),
         (FIGHT, 2, goal_control::MOVE | goal_control::LOOK),
@@ -354,6 +366,7 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
 }
 
 pub fn clear(id: i32) {
+    crate::noble::clear_bed(id);
     cancel_dismount(id);
     clear_cavalry_charge(id);
     clear_ranged_charge(id);
@@ -2070,8 +2083,8 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     // for an attempted melee attack, even when damage fails.
                     if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
                         let previous_level = next.level;
-                        let kill_level = victim.is_some_and(|id| next.reward_kill(id));
-                        let swing_level = next.reward_melee_attempt();
+                        let kill_level = victim.is_some_and(|id| next.reward_kill(id, Some(world)));
+                        let swing_level = next.reward_melee_attempt(Some(world));
                         let broken = crate::units::wear_main_hand(&mut next)
                             .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
@@ -2454,6 +2467,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             result
         }
         FIGHT => fight(phase, world, mob, &state),
+        NOBLE_REST => crate::noble::rest(phase, world, mob, &state),
         UPKEEP => crate::upkeep::goal(phase, world, mob, &state),
         MOUNT => mount(phase, world, mob, &state),
         STRATEGIC_FIRE => strategic_fire(phase, world, mob, &state),

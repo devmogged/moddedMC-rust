@@ -119,6 +119,7 @@ impl Mod for Recruits {
             mobs.require_extension(MobsExtension::PetsSeats)?;
         }
         mobs.require_extension(MobsExtension::BedSleep)?;
+        mobs.require_extension(MobsExtension::SpawnContext)?;
         let entities = entities::require()?;
         if config::arrow_cleaning() {
             entities.require_extension(EntitiesExtension::GroundedArrowCleanup)?;
@@ -154,6 +155,7 @@ impl Mod for Recruits {
         content.require_extension(WorldExtension::MobWorldQueries)?;
         content.require_extension(WorldExtension::Raycast)?;
         content.require_extension(WorldExtension::Surface)?;
+        content.require_extension(WorldExtension::Random)?;
         content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::Survival)?;
         let ai = mob_ai::require()?;
@@ -174,6 +176,8 @@ impl Mod for Recruits {
         unit_counts::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
+        ranged::initialize()?;
+        moddedmc_api::world_points::require()?;
         factions::initialize()?;
         groups::initialize()?;
         routes::initialize()?;
@@ -558,6 +562,10 @@ impl Mod for Recruits {
             &branches,
         )?;
         Ok(())
+    }
+
+    fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        routes::map_click(&player, action);
     }
 
     fn command(&self, tag: u64, command: moddedmc_api::Command<'_>) -> i32 {
