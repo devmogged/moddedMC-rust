@@ -2409,15 +2409,7 @@ fn staged_projectile_edit(
     replacement: Str,
     creative: bool,
 ) -> Option<Edit> {
-    if replacement.len != 0 {
-        return staged_spawn_edit(slot, expected, replacement, creative, false);
-    }
-    let expected = crate::stacks::read_exact_stack(expected)?;
-    (!creative && !expected.is_empty() && expected.item_count == 1).then_some(Edit {
-        slot,
-        expected,
-        replacement: ItemStack::EMPTY.clone(),
-    })
+    staged_spawn_edit(slot, expected, replacement, creative, replacement.len == 0)
 }
 
 #[cfg(test)]

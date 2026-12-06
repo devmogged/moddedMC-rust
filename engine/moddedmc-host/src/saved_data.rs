@@ -7608,6 +7608,19 @@ mod tests {
 
         let mut held = ItemStack::new(1, &Item::DIAMOND_SWORD);
         held.set_data_component(pumpkin_data::data_component_impl::DamageImpl { damage: 1560 });
+        let mut still_usable = held.clone();
+        still_usable
+            .set_data_component(pumpkin_data::data_component_impl::DamageImpl { damage: 1559 });
+        let player = Uuid::new_v4();
+        let (_, nbt) = fixture_journal(player, "fixture:projectile_launch", b"");
+        let mut image = Image::from_nbt(player, &nbt).unwrap();
+        image.selected = 0;
+        image.slots[0] = still_usable.clone();
+        let premature = Nbt::from(still_usable.to_nbt().unwrap()).write_canonical();
+        assert!(
+            fixture_staged_projectile_launch(image, Str::new(&[]), Str::new(&premature), &[])
+                .is_none()
+        );
         let expected = Nbt::from(held.to_nbt().unwrap()).write_canonical();
         for (boundary, committed) in [
             ("host_before_transfer_commit", false),
