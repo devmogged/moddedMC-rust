@@ -1,4 +1,10 @@
 {
   "replace": false,
-  "values": ["alexscaves:underweed"]
+  "values": [
+    "alexscaves:underweed",
+    "alexscaves:pewen_pines",
+    "alexscaves:fiddlehead",
+    "alexscaves:tree_star",
+    "alexscaves:curly_fern"
+  ]
 }

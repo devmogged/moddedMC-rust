@@ -8,15 +8,25 @@ use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::World,
     services::{
-        create_arm::{self, ArmDeposits, Deposit},
+        create_arm::{self, ArmDeposits, ArmTransfers, Deposit},
         create_heat::{self, BoilerHeatSources},
         farmersdelight_board::{self, Boards},
+        farmersdelight_cookware::{self, Cookware},
         farmersdelight_heat::{self, Heat},
     },
 };
 
 const BOARD: &str = "farmersdelight:cutting_board";
-static HOST: OnceLock<(ArmDeposits, Boards)> = OnceLock::new();
+const POT: &str = "farmersdelight:cooking_pot";
+const SKILLET: &str = "farmersdelight:skillet";
+const STOVE: &str = "farmersdelight:stove";
+struct Host {
+    arm: ArmDeposits,
+    transfers: ArmTransfers,
+    boards: Boards,
+    cookware: Cookware,
+}
+static HOST: OnceLock<Host> = OnceLock::new();
 static HEAT: OnceLock<(BoilerHeatSources, Heat)> = OnceLock::new();
 
 struct CentralKitchen;
@@ -24,7 +34,12 @@ struct CentralKitchen;
 impl Mod for CentralKitchen {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         cutting_conversions::start()?;
-        let _ = HOST.set((create_arm::require()?, farmersdelight_board::require()?));
+        let _ = HOST.set(Host {
+            arm: create_arm::require()?,
+            transfers: create_arm::require_transfers()?,
+            boards: farmersdelight_board::require()?,
+            cookware: farmersdelight_cookware::require()?,
+        });
         let _ = HEAT.set((
             create_heat::require_boiler_heat()?,
             farmersdelight_heat::require()?,
@@ -37,14 +52,43 @@ impl Mod for CentralKitchen {
         if !heat.register_source(burner_heat) {
             return Err(RegistrationError::InvalidDefinition);
         }
-        let (arm, _) = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
         for facing in ["north", "east", "south", "west"] {
+            for lit in [false, true] {
+                if !host
+                    .arm
+                    .declare_state(&format!("{STOVE}[facing={facing},lit={lit}]"), deposit)
+                {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
+            }
             for waterlogged in [false, true] {
-                if !arm.declare_state(
+                if !host.arm.declare_state(
                     &format!("{BOARD}[facing={facing},waterlogged={waterlogged}]"),
                     deposit,
                 ) {
                     return Err(RegistrationError::InvalidDefinition);
+                }
+                for tray in [false, true] {
+                    if !host.arm.declare_state(
+                        &format!(
+                            "{SKILLET}[facing={facing},support={tray},waterlogged={waterlogged}]"
+                        ),
+                        deposit,
+                    ) {
+                        return Err(RegistrationError::InvalidDefinition);
+                    }
+                }
+                for support in ["none", "tray", "handle"] {
+                    if !host.transfers.declare_state(
+                        &format!(
+                            "{POT}[facing={facing},support={support},waterlogged={waterlogged}]"
+                        ),
+                        deposit,
+                        extract,
+                    ) {
+                        return Err(RegistrationError::InvalidDefinition);
+                    }
                 }
             }
         }
@@ -53,18 +97,36 @@ impl Mod for CentralKitchen {
 }
 
 fn deposit(world: World<'_>, position: Pos, stack: &[u8], simulate: bool) -> Option<Deposit> {
-    let (_, boards) = HOST.get()?;
-    let consumed = boards.offer(world, position, stack, simulate);
+    let host = HOST.get()?;
+    let board = host.boards.offer(world, position, stack, simulate);
+    let consumed = if board != 0 {
+        board
+    } else {
+        host.cookware.insert(world, position, stack, simulate)
+    };
     (consumed != 0).then_some(Deposit {
         consumed,
         replacement: None,
     })
 }
 
+fn extract(
+    world: World<'_>,
+    position: Pos,
+    count: u32,
+    expected: Option<&[u8]>,
+) -> Option<Vec<u8>> {
+    HOST.get()?
+        .cookware
+        .extract(world, position, count, expected)
+}
+
 extern "C" fn burner_heat(state: u32) -> i8 {
     HEAT.get()
         .and_then(|(create, _)| create.heat_for_state(state))
-        .map_or(-1, |heat| i8::from(heat >= 0))
+        .map_or(-1, |heat| {
+            heat.saturating_add(1).clamp(0, i32::from(i8::MAX)) as i8
+        })
 }
 
 moddedmc_api::export_mod!(CentralKitchen);

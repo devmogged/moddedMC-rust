@@ -173,12 +173,22 @@ fn sugar_rush_chance(path: &str) -> Option<f32> {
         return Some(0.01);
     }
     match path {
+        "vanilla_ice_cream" | "chocolate_ice_cream" | "sweetberry_ice_cream" => Some(0.03),
         "block_of_frosting"
         | "block_of_vanilla_frosting"
         | "block_of_chocolate_frosting"
         | "sweet_puff" => Some(0.02),
-        "block_of_polished_chocolate"
+        "block_of_chocolate"
+        | "block_of_frosted_chocolate"
+        | "block_of_polished_chocolate"
         | "block_of_chiseled_chocolate"
+        | "candy_cane_block"
+        | "chiseled_candy_cane_block"
+        | "stripped_candy_cane_block"
+        | "frostmint"
+        | "sugar_glass"
+        | "small_peppermint"
+        | "large_peppermint"
         | "cookie_block"
         | "wafer_cookie_block"
         | "wafer_cookie_stairs"

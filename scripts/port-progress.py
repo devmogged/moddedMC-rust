@@ -61,6 +61,35 @@ JARS = Path("cache/port-jars")
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
+    # AMBlockRegistry has the two live leafcutter blocks, but none of the old pirate blocks.
+    # Cachalot and giant squid use Forge PartEntity children, and the two item labels are tooltips.
+    "alexsmobs": {
+        ("block", name) for name in (
+            "end_pirate_anchor", "end_pirate_anchor_winch", "end_pirate_door",
+            "end_pirate_flag", "end_pirate_ship_wheel", "end_pirate_trapdoor",
+            "phantom_sail", "spectre_sail",
+            "purpur_planks", "purpur_planks_slab", "purpur_planks_stairs", "purpur_planks_wall",
+        )
+    } | {
+        ("entity", "cachalot_part"), ("entity", "giant_squid_part"),
+        ("item", "insulated_with_fur"), ("item", "stink_empty_inventory"),
+    },
+    # This is the formatted display name of corpse, not a separate entity type.
+    "corpse": {("entity", "corpse_of")},
+    # VillagerItem chooses this display name when its stored villager is a baby.
+    "easy_villagers": {("item", "baby_villager")},
+    # This legacy translation has no ModItems entry.
+    "farmersdelight": {("item", "earthworm")},
+    # The actual registered item is musket_upgrade_smithing_template.
+    "musketmod": {("item", "musket_upgrade")},
+    # Fabric's ShipRegistry does not register either unused hull in 2.0.2.
+    "smallships": {
+        ("entity", "rowboat"), ("entity", "war_galley"),
+    } | {
+        ("item", f"{wood}_{hull}")
+        for wood in ("acacia", "bamboo", "birch", "cherry", "dark_oak", "jungle", "mangrove", "oak", "spruce")
+        for hull in ("rowboat", "war_galley")
+    },
     # Waystones registers bound_scroll. The other key is a legacy translation.
     "waystones": {("item", "warp_scroll_bound")},
     # SsnRegistry has no controller. The book recipe produces patchouli:guide_book.
@@ -96,6 +125,11 @@ def jar_for(slug, version):
 
 def original(jar, ns):
     """The original's content as {(kind, name)}: blocks, items and mobs, else its recipe files."""
+    if ns == "legendary_monsters":
+        # ModBlocks, ModItems and ModEntities in 2.2.4 define the registry.
+        # en_us also contains tooltip aliases and omits unlocalized effects.
+        catalog = Path("mods/legendary-monsters/catalog/registries-2.2.4.json")
+        return {(kind, name) for kind, names in json.loads(catalog.read_text(encoding="utf-8")).items() for name in names}
     z = zipfile.ZipFile(jar)
     keys = set()
     for n in z.namelist():
@@ -120,6 +154,16 @@ def port_has(crate):
     recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
     tokens = set(re.findall(r"[a-z0-9_]+", src))
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
+
+    generated_blocks = set()
+    if crate == "railways":
+        # palettes::register crosses these tuples and leaves the default color unprefixed.
+        palette = (root / "src/palettes.rs").read_text(encoding="utf-8")
+        colors = palette.split("const COLORS:", 1)[1].split("];", 1)[0]
+        styles = palette.split("const STYLES:", 1)[1].split("];", 1)[0]
+        for color, label in re.findall(r'\(\s*"([a-z0-9_]+)",\s*"([^"]*)"', colors):
+            for style in re.findall(r'\(\s*"([a-z0-9_]+)"', styles):
+                generated_blocks.add(f"{color}_{style}" if label else style)
     # "smallships:{wood}_{kind}": fixed parts must match and every placeholder must be a word the port
     # uses. A format with no letters of its own ("{}_{}") only combines catalog entries.
     pats = set()
@@ -142,7 +186,8 @@ def port_has(crate):
     def has(kind, name):
         if kind == "recipe":
             return name in recipes
-        return name in tokens or any(fits(name, p, tokens if own else ids) for p, own in pats)
+        return ((kind == "block" and name in generated_blocks) or name in tokens
+                or any(fits(name, p, tokens if own else ids) for p, own in pats))
 
     return has
 

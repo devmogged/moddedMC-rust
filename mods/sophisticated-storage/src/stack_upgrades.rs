@@ -409,6 +409,7 @@ pub(crate) fn apply(
     };
     Some(if success() == Some(true) {
         crate::hopper_upgrades::changed(event.world, event.position);
+        crate::magnets::changed(event.world, event.position);
         event.world.update_comparator_output(event.position);
         if storage.is_limited() {
             crate::limited_visual::changed(event.world, event.position);

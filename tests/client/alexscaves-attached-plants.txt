@@ -1,0 +1,26 @@
+# Display Tree Stars and Thornwood Branches on different support faces.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -2 150 1 minecraft:oak_leaves[persistent=true]
+cmd setblock -2 151 1 alexscaves:tree_star[facing=up]
+cmd setblock 1 150 2 minecraft:stone
+cmd setblock 1 150 1 alexscaves:thornwood_branch[facing=north]
+cmd setblock 2 150 1 alexscaves:thornwood_branch[facing=east]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":12}
+client wait_chunks
+client assert_model {"pos":[-2,151,1],"expected":"alexscaves:block/tree_star"}
+client assert_model {"pos":[1,150,1],"expected":"alexscaves:block/thornwood_branch"}
+client assert_model {"pos":[2,150,1],"expected":"alexscaves:block/thornwood_branch"}
+client screenshot {"name":"tree-star-and-thornwood-branches","hide_hud":true}
+client assert_no_render_errors
+stop

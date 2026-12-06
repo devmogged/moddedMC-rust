@@ -1,0 +1,34 @@
+# Resolve the new block and item models together on the Java 26.3 client.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 4 151 8 railways:buffer_wide
+cmd setblock 6 151 8 railways:headstock[facing=south,style=link]
+cmd setblock 8 151 8 railways:doubleaxle_bogey[axis=x]
+cmd setblock 10 151 8 railways:copycat_headstock[facing=south,style=knuckle]
+cmd setblock 12 151 8 railways:vermilion_hazard_stripes_chevron_on_white[facing=south]
+cmd setblock 5 151 6 railways:conductor_vent[conductor_visible=true]
+cmd setblock 7 151 6 railways:conductor_whistle
+cmd setblock 9 151 6 railways:casing_collision
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,13.5],"yaw":180,"pitch":18}
+client-step 25 wait_ticks {"ticks":20}
+client screenshot {"name":"railway-hardware","hide_hud":true}
+client assert_model {"pos":[4,151,8],"expected":"railways:block/hardware/buffer_wide"}
+client assert_item_displays {"pos":[6,151,8],"model":"railways:moddedmc/display/headstock/37","count":1}
+client assert_model {"pos":[8,151,8],"expected":"railways:block/hardware/doubleaxle_bogey"}
+client assert_model {"pos":[10,151,8],"expected":"railways:block/hardware/copycat_headstock_knuckle"}
+client assert_model {"pos":[5,151,6],"expected":"railways:block/hardware/conductor_vent_visible"}
+client assert_model {"pos":[7,151,6],"expected":"railways:block/hardware/conductor_whistle"}
+client assert_item_displays {"pos":[12,151,8],"model":"railways:moddedmc/display/vermilion_hazard_stripes_chevron_on_white/1","count":1}
+cmd item replace entity @a hotbar.0 with railways:chartreuse_paint_pitcher
+client-step 10 wait_ticks {"ticks":5}
+client assert_item_context {"slot":"hand","item":"railways:chartreuse_paint_pitcher","context":"gui","expected":"railways:chartreuse_paint_pitcher","different":"railways:paint_brush"}
+client assert_no_render_errors
+stop

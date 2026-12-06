@@ -12,9 +12,9 @@ use crate::{
     filters, hopper_menu, hopper_upgrades,
     inventory::{Compound, decode_stack},
     limited::Direction,
-    open_view,
+    magnets, open_view,
     pages::{Page, control_stack},
-    stack_upgrades,
+    stack_upgrades, voiding,
 };
 
 const MENU_FLAG: u64 = 1 << 63;
@@ -34,15 +34,36 @@ const DURABILITY: usize = 44;
 const TAG_MODE: usize = 16;
 const NEXT_TAG_PAGE: usize = 17;
 const GUI: usize = 45;
-const PAGE_STRIDE: u64 = 1024;
+const PAGE_STRIDE: u64 = 2048;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Kind {
+    Filter,
+    Compacting,
+    Hopper,
+    Void,
+    Magnet,
+}
+
+impl Kind {
+    fn decode(kind: u8) -> Option<Self> {
+        match kind {
+            0 => Some(Self::Filter),
+            1 => Some(Self::Compacting),
+            2 => Some(Self::Hopper),
+            3 => Some(Self::Void),
+            4 => Some(Self::Magnet),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Editor {
     view: View,
     upgrade: u8,
     tag_page: u8,
-    compacting: bool,
-    hopper: bool,
+    kind: Kind,
 }
 
 impl Editor {
@@ -51,7 +72,7 @@ impl Editor {
         context[..View::CONTEXT_LEN].copy_from_slice(&self.view.encode());
         context[View::CONTEXT_LEN] = self.upgrade;
         context[View::CONTEXT_LEN + 1] = self.tag_page;
-        context[View::CONTEXT_LEN + 2] = self.kind();
+        context[View::CONTEXT_LEN + 2] = self.kind as u8;
         context
     }
 
@@ -64,24 +85,24 @@ impl Editor {
             view: View::decode(view)?,
             upgrade,
             tag_page,
-            compacting: kind == 1,
-            hopper: kind == 2,
+            kind: Kind::decode(kind)?,
         })
     }
 
-    fn kind(self) -> u8 {
-        u8::from(self.compacting) | (u8::from(self.hopper) << 1)
-    }
-
     fn slots(self) -> usize {
-        SLOTS + if self.compacting { 9 } else { 0 }
+        SLOTS
+            + if matches!(self.kind, Kind::Compacting | Kind::Void | Kind::Magnet) {
+                9
+            } else {
+                0
+            }
     }
 
     fn inventory(self) -> u64 {
         MENU_FLAG
             | (self.view.menu_id() * PAGE_STRIDE
                 + (u64::from(self.tag_page) << 4)
-                + (u64::from(self.kind()) << 8)
+                + ((self.kind as u64) << 8)
                 + u64::from(self.upgrade))
     }
 
@@ -94,7 +115,7 @@ impl Editor {
             | (u64::from(self.upgrade) << 32)
             | (u64::from(self.tag_page) << 40)
             | ((slot as u64) << 48)
-            | (u64::from(self.kind()) << 56)
+            | ((self.kind as u64) << 56)
     }
 }
 
@@ -128,8 +149,7 @@ pub(crate) fn open_from_storage(
             view: container.view(page),
             upgrade: index as u8,
             tag_page: 0,
-            compacting: is_compacting(upgrades[index].as_ref()),
-            hopper: hopper(upgrades[index].as_ref()).is_some(),
+            kind: kind(upgrades[index].as_ref()),
         };
         Some(open(world, player, editor, &upgrades))
     };
@@ -154,11 +174,14 @@ fn direction(world: World<'_>, position: Pos) -> Option<Direction> {
     Direction::read(state[0])
 }
 
-fn is_compacting(stack: Option<&Compound>) -> bool {
-    stack
-        .and_then(filters::item_id)
-        .and_then(compacting::label)
-        .is_some()
+fn kind(stack: Option<&Compound>) -> Kind {
+    match stack.and_then(filters::item_id) {
+        Some(id) if compacting::label(id).is_some() => Kind::Compacting,
+        Some(id) if hopper_upgrades::kind(id).is_some() => Kind::Hopper,
+        Some(id) if voiding::label(id).is_some() => Kind::Void,
+        Some(id) if magnets::label(id).is_some() => Kind::Magnet,
+        _ => Kind::Filter,
+    }
 }
 
 fn load(
@@ -177,7 +200,7 @@ fn load(
     let upgrades =
         stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref();
-    if is_compacting(upgrade) != editor.compacting || hopper(upgrade).is_some() != editor.hopper {
+    if kind(upgrade) != editor.kind {
         return None;
     }
     capacity(upgrade)?;
@@ -200,7 +223,11 @@ fn open(
     let count = capacity(upgrade).unwrap_or(0);
     let title = upgrade
         .and_then(filters::item_id)
-        .and_then(compacting::label)
+        .and_then(|id| {
+            compacting::label(id)
+                .or_else(|| voiding::label(id))
+                .or_else(|| magnets::label(id))
+        })
         .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
         .unwrap_or(if count > 9 {
             "Advanced Filter Upgrade"
@@ -251,7 +278,20 @@ fn render(
     let count = capacity(Some(upgrade))?;
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
-    let settings = filters::settings(upgrade).unwrap_or(&defaults);
+    let mut settings = filters::settings(upgrade).cloned().unwrap_or(defaults);
+    let void_storage = if editor.kind == Kind::Void {
+        let storage = Container::load(world, editor.view.position)?.storage;
+        settings.entry("is_allow_list".into()).or_insert_with(|| {
+            Value::Byte(i8::from(filters::flag(
+                voiding::defaults(storage),
+                "is_allow_list",
+            )))
+        });
+        Some(storage)
+    } else {
+        None
+    };
+    let settings = &settings;
     let samples = filters::compound(settings, "filter_items");
 
     for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
@@ -291,7 +331,7 @@ fn render(
         ("minecraft:red_dye", "Block List")
     };
     button(MODE, mode_item, mode_text)?;
-    if editor.compacting {
+    if editor.kind == Kind::Compacting {
         button(
             DIRECTION,
             "minecraft:iron_block",
@@ -308,6 +348,35 @@ fn render(
                 "Compact During Inventory Clicks"
             } else {
                 "Compact During Automation"
+            },
+        )?;
+    } else if let Some(storage) = void_storage {
+        button(
+            DIRECTION,
+            "minecraft:lava_bucket",
+            match filters::string(settings, voiding::MODE, voiding::default_mode(storage)) {
+                "slot_overflow" => "Void Slot Overflow",
+                "storage_overflow" => "Void Storage Overflow",
+                _ => "Void Matching Items",
+            },
+        )?;
+        button(
+            GUI,
+            "minecraft:chest",
+            if filters::flag(settings, voiding::WORK_IN_GUI) {
+                "Void During Inventory Clicks"
+            } else {
+                "Void During Automation"
+            },
+        )?;
+    } else if editor.kind == Kind::Magnet {
+        button(
+            GUI,
+            "minecraft:hopper",
+            if settings.get(magnets::PICKUP_ITEMS) == Some(&Value::Byte(0)) {
+                "Item Pickup Disabled"
+            } else {
+                "Item Pickup Enabled"
             },
         )?;
     } else {
@@ -445,8 +514,7 @@ pub(crate) fn action(
         view,
         upgrade: (tag >> 32) as u8,
         tag_page: (tag >> 40) as u8,
-        compacting: tag >> 56 == 1,
-        hopper: tag >> 56 == 2,
+        kind: Kind::decode((tag >> 56) as u8)?,
     };
     let slot = usize::from((tag >> 48) as u8);
     if editor.inventory() != inventory || !editor.view.reachable(player) {
@@ -474,12 +542,11 @@ pub(crate) fn action(
                 .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
             editor.upgrade = next as u8;
             editor.tag_page = 0;
-            editor.compacting = is_compacting(upgrades[next].as_ref());
-            editor.hopper = hopper(upgrades[next].as_ref()).is_some();
+            editor.kind = kind(upgrades[next].as_ref());
             open(world, player, editor, &upgrades);
             return Some(());
         }
-        NEXT_TAG_PAGE if !editor.hopper => {
+        NEXT_TAG_PAGE if editor.kind != Kind::Hopper => {
             let settings = filters::settings(upgrades[usize::from(editor.upgrade)].as_ref()?)?;
             let pages = candidate_tags(settings).len().div_ceil(TAGS_PER_PAGE);
             if pages > 1 {
@@ -503,7 +570,15 @@ pub(crate) fn action(
             &cursor,
         )?;
     } else {
-        change(settings, slot, count, &cursor, editor)?;
+        if editor.kind == Kind::Void {
+            settings.entry("is_allow_list".into()).or_insert_with(|| {
+                Value::Byte(i8::from(filters::flag(
+                    voiding::defaults(container.storage),
+                    "is_allow_list",
+                )))
+            });
+        }
+        change(settings, slot, count, &cursor, editor, container.storage)?;
     }
     let projection = render(world, editor, &upgrades)?;
     stack_upgrades::write_slots(loaded.entity_data_mut(), upgrades);
@@ -522,6 +597,9 @@ pub(crate) fn action(
     if hopper.is_some() {
         hopper_upgrades::changed(world, container.position);
     }
+    if editor.kind == Kind::Magnet {
+        magnets::changed(world, container.position);
+    }
     Some(())
 }
 
@@ -531,6 +609,7 @@ fn change(
     count: usize,
     cursor: &[u8],
     editor: Editor,
+    storage: &crate::blocks::Storage,
 ) -> Option<()> {
     let value = |data: bool| Value::Byte(i8::from(data));
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
@@ -550,30 +629,50 @@ fn change(
             return Some(());
         }
         MODE => {
+            let content_filter = matches!(editor.kind, Kind::Filter | Kind::Magnet);
             let storage = filters::flag(settings, "filter_by_storage");
             let allow = filters::flag(settings, "is_allow_list");
             settings.insert(
                 "filter_by_storage".into(),
-                value(!editor.compacting && !allow && !storage),
+                value(content_filter && !allow && !storage),
             );
             settings.insert(
                 "is_allow_list".into(),
-                value(if editor.compacting { !allow } else { storage }),
+                value(if content_filter { storage } else { !allow }),
             );
             return Some(());
         }
-        DIRECTION if editor.compacting => (
+        DIRECTION if editor.kind == Kind::Compacting => (
             compacting::COMPACT_NON_UNCRAFTABLE,
             value(!filters::flag(
                 settings,
                 compacting::COMPACT_NON_UNCRAFTABLE,
             )),
         ),
-        GUI if editor.compacting => (
+        GUI if editor.kind == Kind::Compacting => (
             compacting::WORK_IN_GUI,
             value(!filters::flag(settings, compacting::WORK_IN_GUI)),
         ),
-        DIRECTION => (
+        DIRECTION if editor.kind == Kind::Void => (
+            voiding::MODE,
+            Value::String(
+                match filters::string(settings, voiding::MODE, voiding::default_mode(storage)) {
+                    "always" => "slot_overflow",
+                    "slot_overflow" => "storage_overflow",
+                    _ => "always",
+                }
+                .into(),
+            ),
+        ),
+        GUI if editor.kind == Kind::Void => (
+            voiding::WORK_IN_GUI,
+            value(!filters::flag(settings, voiding::WORK_IN_GUI)),
+        ),
+        GUI if editor.kind == Kind::Magnet => (
+            magnets::PICKUP_ITEMS,
+            value(settings.get(magnets::PICKUP_ITEMS) == Some(&Value::Byte(0))),
+        ),
+        DIRECTION if editor.kind == Kind::Filter => (
             "direction",
             Value::String(
                 match mode {

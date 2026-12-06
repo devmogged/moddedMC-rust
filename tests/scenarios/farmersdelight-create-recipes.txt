@@ -1,0 +1,73 @@
+# The released optional Create recipes use the stock mixer and millstone.
+mods target\mods\farmersdelight.mmc target\mods\create.mmc
+start
+expect-all registered content block create:mechanical_mixer \( && registered content block create:millstone && registered content item farmersdelight:cabbage_leaf
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1029.5 100 1026.5 90 15
+wait 3
+cmd fill 1024 99 1024 1032 99 1032 minecraft:stone
+await 10 Successfully filled 81 block
+cmd fill 1024 100 1024 1032 106 1032 minecraft:air
+cmd setblock 1027 100 1026 create:basin
+cmd setblock 1027 102 1026 create:mechanical_mixer
+cmd setblock 1026 101 1026 create:creative_motor[facing=up]
+cmd setblock 1026 102 1026 create:cogwheel[axis=y,waterlogged=false]
+cmd kinetics 1026 101 1026 16
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"farmersdelight:cabbage",count:1},PickupDelay:32767s}
+await-cmd 12 farmersdelight:cabbage && data get block 1027 100 1026 InputItems.Items[0].id
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 farmersdelight:cabbage && data get block 1027 100 1026 InputItems.Items[0].id
+cmd kinetics 1026 101 1026 64
+await-cmd 18 farmersdelight:cabbage_leaf && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 5 has the following block data: 2$ && data get block 1027 100 1026 OutputItems.Items[0].count
+bot use 1027 100 1026
+await-cmd 8 Found 2 matching item && clear tester farmersdelight:cabbage_leaf 0
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"farmersdelight:tomato",count:2},PickupDelay:32767s}
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"minecraft:bowl",count:1},PickupDelay:32767s}
+await-cmd 18 farmersdelight:tomato_sauce && data get block 1027 100 1026 OutputItems.Items[0].id
+bot hotbar 6
+bot use 1027 100 1026
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:tomato_sauce 0
+cmd setblock 1030 100 1027 create:millstone
+cmd setblock 1030 99 1027 create:creative_motor[facing=up]
+cmd kinetics 1030 99 1027 128
+cmd summon minecraft:item 1030.5 102 1027.5 {Item:{id:"farmersdelight:rice_panicle",count:1},PickupDelay:32767s}
+wait 4
+bot hotbar 7
+bot look -65 25
+bot use 1030 100 1027
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:rice 0
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:straw 0
+cmd data merge block 1027 100 1026 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:milk",amount:500}}},{}]}
+await-cmd 6 has the following block data: 500$ && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid.amount
+cmd summon minecraft:item 1027.5 101.6 1026.5 {Item:{id:"create:wheat_flour",count:3},PickupDelay:32767s}
+await-cmd 18 farmersdelight:pie_crust && data get block 1027 100 1026 OutputItems.Items[0].id
+await-cmd 6 has the following block data: 250$ && data get block 1027 100 1026 InputTanks[0].TankContent.Fluid.amount
+bot hotbar 5
+bot use 1027 100 1026
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:pie_crust 0
+cmd setblock 1029 100 1028 create:depot
+cmd setblock 1029 102 1028 create:spout
+cmd data merge block 1029 102 1028 {Tanks:[{TankContent:{Fluid:{id:"create:chocolate",amount:750}}}]}
+await-cmd 6 has the following block data: 750$ && data get block 1029 102 1028 Tanks[0].TankContent.Fluid.amount
+cmd clear tester farmersdelight:pie_crust
+cmd item replace entity tester weapon.mainhand with farmersdelight:pie_crust
+await 6 Replaced a slot on tester with \[Pie Crust\]
+bot use 1029 100 1028
+await-cmd 12 farmersdelight:chocolate_pie && data get block 1029 100 1028 HeldItem.Item.id
+await-cmd 6 has the following block data: 250$ && data get block 1029 102 1028 Tanks[0].TankContent.Fluid.amount
+bot use 1029 100 1028
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:chocolate_pie 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

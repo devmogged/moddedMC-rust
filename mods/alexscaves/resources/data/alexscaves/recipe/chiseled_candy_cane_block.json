@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "P",
+    "P"
+  ],
+  "key": {
+    "P": "alexscaves:large_peppermint"
+  },
+  "result": {
+    "id": "alexscaves:chiseled_candy_cane_block"
+  }
+}
