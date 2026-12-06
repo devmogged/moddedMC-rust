@@ -304,11 +304,8 @@ unsafe extern "C" fn dispatch_leash_shear(
             return false;
         };
         // SAFETY: the remaining callback arguments share the UUID's lifetime.
-        callback(
-            unsafe { saved.bytes() },
-            *uuid,
-            unsafe { knot.as_ref() }.copied(),
-        )
+        let (saved, knot) = unsafe { (saved.bytes(), knot.as_ref().copied()) };
+        callback(saved, *uuid, knot)
     })
 }
 

@@ -1276,8 +1276,8 @@ attachments leave the saved rope record alone. Successful attachments
 publish the record and live link before ordinary chunk snapshots resume.
 The focused two-bot, cooldown, drop count and cross-chunk restart checks await
 the integrated preview. Native shears clear the matching saved rope record
-before unlinking and dropping the lead. The shearing restart fixture checks
-that the cut rope stays detached.
+before unlinking and dropping the lead. The shearing fixture checks that the
+rope stays detached when the old post is clicked and exactly one lead drops.
 
 ### Partial hull contact
 
