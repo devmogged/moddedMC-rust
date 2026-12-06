@@ -31,7 +31,7 @@ client look_at {"pos":[0.5,149.45,0.05]}
 client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/title","equals":"Chest (1/2)"}
 client screenshot {"name":"storage-double-chest-inventory"}
 client close_screen
 client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
