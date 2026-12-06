@@ -111,3 +111,12 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
 6. Run concurrent cart and table views and injected failure cases for
    placement, launch, table output, rider dismount, cart destruction and bolt
    recovery on the same package.
+
+
+Strict SDK and Siege Weapons Clippy and 253 unit tests passed before the
+final blast FFI cleanup. The integrated host type check passed at that
+stage. Strict host Clippy then identified the UUID argument representation,
+an automation hook lint and stale test fixtures. The branch fixes each
+finding. The final Cargo rerun could not acquire a feature build slot.
+The asset importer tests, scenario runner self-test, formatting, and ABI
+index checks passed. The new server scenarios remain unrun on this branch.
