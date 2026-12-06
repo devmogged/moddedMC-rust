@@ -1,3 +1,4 @@
+mod attached_plants;
 mod bone;
 mod catalog;
 mod discovery;
@@ -8,8 +9,11 @@ mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
 mod neodymium;
+mod ores;
 mod paintings;
 mod plants;
+mod primordial_materials;
+mod primordial_plants;
 mod spire;
 mod static_materials;
 mod sweets;
@@ -47,6 +51,8 @@ impl Mod for AlexsCaves {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         content.require_block_entityless()?;
+        content.require_axe_stripping()?;
+        content.require_potted_plant()?;
         content.require_block_material()?;
         content.require_neighbor_shape()?;
         content.require_can_survive()?;
@@ -58,6 +64,7 @@ impl Mod for AlexsCaves {
         discovery::require(content)?;
         sweets::require()?;
         items::require_defaults()?;
+        moddedmc_api::tags::require()?;
         items::require()?.require_crafting_remainder()?;
         items::require_block_defaults()?;
         content.require_extension(WorldExtension::FaceSturdy)?;
@@ -71,6 +78,7 @@ impl Mod for AlexsCaves {
         let physics = block_physics::require()?;
         physics.require_state_predicates()?;
         physics.require_falling()?;
+        physics.require_mining_experience()?;
         let _ = PHYSICS.set(physics);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
@@ -86,12 +94,16 @@ impl Mod for AlexsCaves {
         let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
+        ores::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         paintings::register(content, physics, registry)?;
+        attached_plants::register(content, physics, registry)?;
         bone::register(content, physics, registry)?;
         plants::register(content, physics, registry)?;
+        primordial_plants::register(content, physics, registry)?;
         discs::register(registry)?;
         static_materials::register(items, registry)?;
+        primordial_materials::register(registry)?;
         sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
@@ -145,6 +157,7 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 
 fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
     magnetic_light::select(&placement)
+        .or_else(|| attached_plants::select(&placement))
         .or_else(|| bone::select(&placement))
         .or_else(|| neodymium::place(placement))
 }
@@ -155,7 +168,9 @@ fn cannot_replace(_: content::placement::Context<'_>) -> bool {
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     magnetic_light::survive(world, pos, state)
+        .or_else(|| primordial_plants::survives(world, pos, state))
         .or_else(|| plants::survives(world, pos, state))
+        .or_else(|| attached_plants::survives(world, pos, state))
         .unwrap_or_else(|| spire::can_survive(world, pos, state))
 }
 
@@ -165,6 +180,8 @@ fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
         .or_else(|| magnetic_light::update(&update))
         .or_else(|| spire::update_shape(&update))
         .or_else(|| plants::update_shape(&update))
+        .or_else(|| primordial_plants::update_shape(&update))
+        .or_else(|| attached_plants::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
 }
 
