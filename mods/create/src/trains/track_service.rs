@@ -301,6 +301,7 @@ unsafe extern "C" fn events(
         unsafe {
             let events = std::slice::from_raw_parts(events, count);
             services::with_borrowed_world(world, |world| {
+                super::buffer::observe(world, content, events);
                 crate::with_world(world, |kinetics| {
                     kinetics.rail_updates.observe(world, content, events);
                 });

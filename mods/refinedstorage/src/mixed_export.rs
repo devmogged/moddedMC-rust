@@ -1,7 +1,7 @@
 //! Export digital and physical network stock in extraction priority order.
 //! Every digital debit and physical destination slot settle in one host journal.
 use crate::{
-    Runtime, Stack, regulator,
+    Runtime, Stack, mixed_fluid, regulator,
     storage_policy::{Access, Target},
     transfer::{self, Endpoint, External, Live, Port, Slots, Upgrade},
 };
@@ -248,7 +248,8 @@ pub fn export(
     seed: u64,
     mut missing: impl FnMut(&Stack, u64),
 ) -> bool {
-    if !io.size(target).is_some_and(|size| size > 0 && size <= 256) {
+    let accepts_items = io.size(target).is_some_and(|size| size > 0 && size <= 256);
+    if !accepts_items && port.allowlist && port.fluid_filters.iter().all(Option::is_none) {
         return false;
     }
     let mut sources: Vec<_> = external
@@ -265,16 +266,28 @@ pub fn export(
     };
     let quota = port.rate();
     if !port.allowlist {
-        return route.transfer(port, None, quota).moved > 0;
+        return accepts_items && route.transfer(port, None, quota).moved > 0
+            || mixed_fluid::export(api, route.io.world, target, digital, port, None);
     }
-    let tasks: Vec<_> = port.filters.iter().flatten().collect();
+    let tasks: Vec<_> = port
+        .filters
+        .iter()
+        .zip(&port.fluid_filters)
+        .filter(|(item, fluid)| item.is_some() || fluid.is_some())
+        .collect();
     let autocraft = port
         .upgrades
         .iter()
         .any(|item| item.id == Upgrade::Autocrafting.id());
     let mut index = port.index;
     let success = port.scheduling.execute(&mut index, tasks.len(), seed, |i| {
-        let filter = tasks[i];
+        let (item, fluid) = tasks[i];
+        if let Some(fluid) = fluid {
+            return mixed_fluid::export(api, route.io.world, target, digital, port, Some(fluid));
+        }
+        let Some(filter) = item.as_ref().filter(|_| accepts_items) else {
+            return false;
+        };
         let desired = regulator::desired(&port.upgrades, filter);
         let needed = if desired > 0 {
             let Some(current) = transfer::exact_amount(route.io, target, filter) else {

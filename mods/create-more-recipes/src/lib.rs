@@ -157,12 +157,10 @@ impl Mod for CreateMoreRecipes {
                 x: 0,
                 y: 0,
                 orientation: [0.0, 0.0, 0.0, 1.0],
-                // shortcut: stock-client collision uses a simple 14/16-high box;
-                // replace with AllShapes.HEATER_BLOCK_SPECIAL_COLLISION_SHAPE
-                // when the host can represent the context-dependent shape.
+                // AllShapes.HEATER_BLOCK_SHAPE for selection and entity collision.
                 shape: &[ShapeBox {
-                    min: [0, 0, 0],
-                    max: [16, 14, 16],
+                    min: [1, 0, 1],
+                    max: [15, 14, 15],
                 }],
             })
             .collect();

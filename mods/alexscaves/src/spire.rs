@@ -169,11 +169,19 @@ fn shape_at_end(tip: u32, support: u32, down: bool) -> usize {
             next => next - 1,
         };
     }
-    let is_tesla_bulb = crate::CONTENT
-        .get()
-        .and_then(|content| content.describe_state(tip))
-        .is_some_and(|state| state.split('[').next() == Some("alexscaves:tesla_bulb"));
-    if is_tesla_bulb { 2 } else { 3 }
+    if crate::tesla_bulb::handles_state(tip) {
+        2
+    } else {
+        3
+    }
+}
+
+pub(crate) fn state(down: bool, waterlogged: bool, shape: usize) -> Option<u32> {
+    encode(SpireState {
+        down,
+        waterlogged,
+        shape,
+    })
 }
 
 pub(crate) fn handles_state(state: u32) -> bool {
@@ -206,7 +214,7 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, id: u32) -> bool {
     has_support(world, support_pos, support[0], state.down)
 }
 
-fn has_support(world: World<'_>, pos: Pos, state: u32, down: bool) -> bool {
+pub(crate) fn has_support(world: World<'_>, pos: Pos, state: u32, down: bool) -> bool {
     // GalenaSpireBlock checks the top face when hanging and the bottom face when standing.
     decode(state).is_some_and(|other| other.down == down) || world.face_sturdy(pos, u8::from(down))
 }

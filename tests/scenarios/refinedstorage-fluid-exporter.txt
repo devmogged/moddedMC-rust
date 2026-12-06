@@ -1,0 +1,56 @@
+# Export a filtered fluid through a cauldron and a sided tank across restart.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+expect moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+cmd setblock 1025 100 1026 refinedstorage:exporter[facing=south]
+cmd setblock 1026 100 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 100 1027 minecraft:cauldron
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1024 north
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 100 1024 north
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}]
+cmd item replace entity tester hotbar.0 with minecraft:lava_bucket
+bot use 1025 100 1024 north
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+cmd tp tester 1023.5 100 1026.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+bot use 1025 100 1026 west
+wait 0.5
+bot inventory-click 48 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 0 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.5
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1027 minecraft:water_cauldron[level=3] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1027 minecraft:water_cauldron[level=3] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+cmd setblock 1025 100 1027 sophisticatedstorage:tank[facing=west]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1027 {tankFluid:{id:"minecraft:water",amount:1000}} if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+await-cmd 10 ^Found no elements matching refinedstorage_storage_block.fluids\[\{id:"minecraft:water"\}\]$ && data get block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
