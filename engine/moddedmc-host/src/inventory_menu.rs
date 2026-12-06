@@ -715,7 +715,7 @@ fn legacy_inventory(id: InventoryId) -> Option<Arc<MenuInventory>> {
 }
 
 /// Capture the validated registered menu before entering the player save fence.
-pub(crate) fn withdrawal_view(
+pub fn withdrawal_view(
     player: &Player,
     (kind, inventory): (u64, u64),
 ) -> Option<Arc<Mutex<dyn ScreenHandler>>> {

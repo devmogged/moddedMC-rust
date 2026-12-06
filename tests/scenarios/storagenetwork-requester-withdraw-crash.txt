@@ -62,4 +62,3 @@ await 10 following entity data: 47
 reject (?i)panicked|failed.*recovery|\[bot\] error:
 bot quit
 stop
-

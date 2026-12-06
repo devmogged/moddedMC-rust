@@ -31,7 +31,7 @@ pub static NATIVE_CONTAINER_WITHDRAW: abi::NativeContainerWithdrawV1 =
         withdraw,
     };
 
-pub(crate) struct NativeWithdrawal {
+pub struct NativeWithdrawal {
     pub debit: abi::NativeContainerDebit,
     pub expected: ItemStack,
 }
@@ -81,7 +81,7 @@ unsafe extern "C" fn withdraw(
 
 /// The caller owns the player and entity fences. Keep the source locked and
 /// publish its trial only after the combined native/player decision retires.
-pub(crate) fn settle_withdrawal(
+pub fn settle_withdrawal(
     world: &World,
     server: &pumpkin_core::server::Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
@@ -105,7 +105,7 @@ pub(crate) fn settle_withdrawal(
     let cell = &cells[index];
     let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
     let target = Target::Block {
-        dimension: dimension.to_owned(),
+        dimension,
         pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
     };
     let mut commit = Some(commit);

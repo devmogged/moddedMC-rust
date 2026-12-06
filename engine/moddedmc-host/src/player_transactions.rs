@@ -2957,7 +2957,7 @@ unsafe extern "C" fn give_block_or_drop(
 }
 
 /// Journal one exact native slot debit with the current menu's player credit.
-pub(crate) fn withdraw_native(
+pub fn withdraw_native(
     world: &World,
     player: &Player,
     menu: (u64, u64),
@@ -5172,7 +5172,7 @@ mod tests {
         assert!(full.is_some_and(|stack| same(&stack, &named.copy_with_count(64))));
         assert!(native_cursor_credit(&named.copy_with_count(61), &named).is_none());
         assert!(native_cursor_credit(&ItemStack::new(2, &Item::DIAMOND), &named).is_none());
-        let empty = native_cursor_credit(&ItemStack::EMPTY, &named);
+        let empty = native_cursor_credit(ItemStack::EMPTY, &named);
         assert!(empty.is_some_and(|stack| same(&stack, &named)));
     }
 

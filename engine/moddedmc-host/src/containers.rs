@@ -56,7 +56,7 @@ pub use ground_insert::GROUND_INSERT;
 pub use ground_insert::debit;
 pub use mixed::MIXED_ITEM_TRANSFER;
 pub use mixed::NATIVE_CONTAINER_WITHDRAW;
-pub(crate) use mixed::{NativeWithdrawal, settle_withdrawal};
+pub use mixed::{NativeWithdrawal, settle_withdrawal};
 
 /// The container behind `NeoForge`'s `Capabilities.ItemHandler.BLOCK` and the side it was asked for.
 struct Handler {
