@@ -12,7 +12,11 @@
               "conditions": [
                 {
                   "condition": "minecraft:match_tool",
-                  "predicate": {"enchantments": [{"enchantment": "minecraft:silk_touch", "levels": {"min": 1}}]}
+                  "predicate": {
+                    "predicates": {
+                      "minecraft:enchantments": [{"levels": {"min": 1}, "enchantments": "minecraft:silk_touch"}]
+                    }
+                  }
                 }
               ],
               "name": "alexscaves:peering_coprolith"

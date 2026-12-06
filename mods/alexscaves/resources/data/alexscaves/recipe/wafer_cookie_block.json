@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["CC", "CC"],
+  "key": {"C": "alexscaves:cookie_block"},
+  "result": {"id": "alexscaves:wafer_cookie_block", "count": 4}
+}

@@ -5,7 +5,9 @@ mod heart;
 mod magnet;
 mod magnetic_nodes;
 mod neodymium;
+mod plants;
 mod spire;
+mod static_materials;
 mod worldgen;
 
 use std::sync::OnceLock;
@@ -43,11 +45,14 @@ impl Mod for AlexsCaves {
         content.require_block_material()?;
         content.require_neighbor_shape()?;
         content.require_can_survive()?;
+        content.require_state_shapes()?;
+        content.require_glass_render()?;
         content::placement::require()?;
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
         items::require_defaults()?;
+        items::require()?.require_crafting_remainder()?;
         items::require_block_defaults()?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::DescribeState)?;
@@ -74,6 +79,9 @@ impl Mod for AlexsCaves {
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
+        plants::register(content, physics, registry)?;
+        static_materials::register(items, registry)?;
+        content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
         magnet::register(content, physics, light, registry)?;
@@ -120,10 +128,15 @@ fn place(placement: Placement<'_>) -> Option<u32> {
     }
 }
 
+fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
+    plants::survives(world, pos, state).unwrap_or_else(|| spire::can_survive(world, pos, state))
+}
+
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     heart::update_shape(&update);
     neodymium::update(&update)
         .or_else(|| spire::update_shape(&update))
+        .or_else(|| plants::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
 }
 

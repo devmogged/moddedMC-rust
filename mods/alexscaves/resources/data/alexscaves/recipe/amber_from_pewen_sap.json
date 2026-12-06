@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["NNN", "NNN", "NNN"],
+  "key": {"N": "alexscaves:pewen_sap"},
+  "result": {"id": "alexscaves:amber", "count": 1}
+}

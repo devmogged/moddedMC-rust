@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["DD", "DD"],
+  "key": {"D": "alexscaves:dark_tatters"},
+  "result": {"id": "minecraft:black_wool", "count": 1}
+}
