@@ -9,5 +9,6 @@
   "block.farmersdelight.cutting_board.invalid_item": "This doesn't seem cuttable...",
   "block.farmersdelight.cutting_board.invalid_tool": "Maybe with a different tool...",
   "block.farmersdelight.cutting_board.remaining_items": "%s remaining...",
-  "effect.farmersdelight.comfort": "Comfort"
+  "effect.farmersdelight.comfort": "Comfort",
+  "enchantment.farmersdelight.backstabbing": "Backstabbing"
 }

@@ -1,0 +1,25 @@
+# A grounded backstab plays the released critical hit sound.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:flint_knife
+cmd enchant TestClient farmersdelight:backstabbing 3
+cmd summon minecraft:cow 0.5 100 -0.5 {NoAI:1b,Rotation:[0f,0f],Health:10f,Tags:["fd_client_rear"]}
+client look_at {"pos":[0.5,101.1,-0.5]}
+client-step 24 wait_ticks {"ticks":20}
+client-step 8 attack {"ticks":1}
+cmd data get entity @e[tag=fd_client_rear,limit=1] Health
+expect has the following entity data: 5\.5f$
+client assert_sound {"id":"minecraft:entity.player.attack.crit","since_tick":0}
+client screenshot {"name":"backstabbing-knife"}
+client assert_no_render_errors
+stop
