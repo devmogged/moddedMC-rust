@@ -1,0 +1,36 @@
+# A player-thrown Mysterious Worm summons exactly one Void Worm below Y -60 in the End.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd tp tester 1025.5 -50 1025.5
+cmd forceload add 1024 1024
+await 15 marked for force loading|already marked
+cmd summon minecraft:item 1025.5 -61 1025.5 {Tags:["wrong_dimension"],NoGravity:1b,PickupDelay:32767s,Item:{id:"alexsmobs:mysterious_worm",count:1}}
+await-cmd 10 ^Test passed && execute if entity @e[tag=wrong_dimension] unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}}]
+
+cmd execute in minecraft:the_end run tp tester 1025.5 8 1025.5 -90 0
+cmd execute in minecraft:the_end run forceload add 1024 1024
+await 15 marked for force loading|already marked
+cmd execute in minecraft:the_end run setblock 1025 7 1025 minecraft:stone
+cmd execute in minecraft:the_end run tp tester 1025.5 8 1025.5 -90 0
+cmd execute in minecraft:the_end run summon minecraft:item 1025.5 -60 1025.5 {Tags:["at_threshold"],NoGravity:1b,PickupDelay:32767s,Item:{id:"alexsmobs:mysterious_worm",count:1}}
+cmd execute in minecraft:the_end run summon minecraft:item 1026.5 -61 1025.5 {Tags:["unsubscribed"],NoGravity:1b,PickupDelay:32767s,Item:{id:"minecraft:paper",count:1}}
+await-cmd 10 ^Test passed && execute in minecraft:the_end if entity @e[tag=at_threshold] if entity @e[tag=unsubscribed] unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}}]
+wait 0.5
+await-cmd 10 ^Test passed && execute in minecraft:the_end if entity @e[tag=at_threshold] if entity @e[tag=unsubscribed] unless entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}}]
+
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with alexsmobs:mysterious_worm
+bot hotbar 0
+await-cmd 10 following entity data: "alexsmobs:mysterious_worm" && data get entity tester Inventory[{Slot:0b}].id
+bot drop-item
+await-cmd 15 ^Test passed && execute in minecraft:the_end if entity @e[nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}}] if entity @a[name=tester,advancements={alexsmobs:alexsmobs/void_worm_summon=true}]
+cmd execute in minecraft:the_end run tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}},limit=1] add summoned_worm
+await-cmd 10 ^Test passed && execute in minecraft:the_end if entity @e[tag=summoned_worm] unless entity @e[tag=!summoned_worm,nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}}] unless entity @e[type=minecraft:item,tag=!at_threshold,nbt={Item:{id:"alexsmobs:mysterious_worm"}}}]
+await-cmd 10 The value of attribute .* is 160 && execute in minecraft:the_end run attribute @e[tag=summoned_worm,limit=1] minecraft:max_health get
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -7,10 +7,13 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, MobsExtension},
+    stacks::{self, GroundItemTick},
 };
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:void_worm";
+pub(super) const SUMMON_BELOW_Y: f64 = -60.;
+const SUMMON_TRIGGER: &str = "alexsmobs:void_worm_summon";
 pub const ATTACK: u64 = 63101;
 pub const IDLE: u64 = 63102;
 pub const TARGET: u64 = 63103;
@@ -921,6 +924,51 @@ fn credit(world: World<'_>, causing: i32, trigger: &str) {
     }
 }
 
+pub(super) fn summon_from_item(drop: GroundItemTick<'_>) {
+    let world = drop.world;
+    let Some(max_health) = world
+        .dimension_id()
+        .and_then(super::config::void_worm_summon_health)
+    else {
+        return;
+    };
+    let [x, _, z] = drop.position;
+    let (Ok(m), Ok(es), Ok(health)) =
+        (mobs::require(), entities::require(), mobs::require_health())
+    else {
+        return;
+    };
+    let state = State {
+        chain: super::worm_parts::Chain::summoned(),
+        ..State::default()
+    };
+    let Ok(state) = serde_json::to_vec(&state) else {
+        return;
+    };
+    let Some(id) = m.spawn(world, KIND, [x, 0., z]) else {
+        return;
+    };
+    let summoned = es.with_entity(world, id, |head| {
+        let initialized = m.set_state(head, &state)
+            && head.set_pitch(-90.)
+            && health.set_attribute(head, "minecraft:max_health", max_health)
+            && head
+                .attribute_value("minecraft:max_health")
+                .is_some_and(|max| health.set(head, max as f32));
+        if initialized && drop.item.discard() {
+            true
+        } else {
+            head.discard();
+            false
+        }
+    });
+    if summoned == Some(true)
+        && let Some(id) = drop.thrower.and_then(|uuid| m.by_uuid(world, &uuid))
+    {
+        credit(world, id, SUMMON_TRIGGER);
+    }
+}
+
 pub(super) fn split(
     world: World<'_>,
     head_uuid: [u8; 16],
@@ -974,6 +1022,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::GlobalLookup)?;
     moddedmc_api::content::require()?
         .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
+    moddedmc_api::content::require()?
+        .require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    stacks::require_ground_entities()?.require_item_tick()?;
     effects::require()?.require_encounter_display()?;
     mobs::require_health()?.require_death_animation()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
@@ -995,7 +1046,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for id in [
         "alexsmobs:void_worm_kill",
         "alexsmobs:void_worm_split",
-        "alexsmobs:void_worm_summon",
+        SUMMON_TRIGGER,
     ] {
         m.register_criterion_trigger(reg, id)?;
     }
