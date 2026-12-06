@@ -17,7 +17,7 @@ await 30 Successfully filled|No blocks were filled
 await-cmd 15 ^Test passed$ && execute if block 1024 299 1024 minecraft:stone if block 1034 299 1034 minecraft:stone if block 1029 299 1029 minecraft:stone if block 1029 299 1031 minecraft:stone
 cmd fill 1024 300 1024 1034 306 1034 minecraft:air
 await 30 Successfully filled|No blocks were filled
-await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 minecraft:air unless entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
+await-cmd 15 ^Test passed$ && execute if block 1029 300 1029 minecraft:air unless entity @e[type=siegeweapons:catapult,x=1029.5,y=300,z=1029.5,distance=..0.5]
 cmd tp tester 1029.5 300 1031.5 180 40
 await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1031\.5
 cmd gamemode survival tester
@@ -30,13 +30,13 @@ await-cmd 15 Found 2 matching items && clear tester siegeweapons:catapult_item 0
 bot use 1029 299 1029 up
 await 15 Siege vehicle placed
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5]
-cmd tag @e[type=minecraft:interaction,x=1029.5,y=300,z=1029.5,distance=..0.5] add siege_catapult_probe
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_catapult_probe]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,x=1029.5,y=300,z=1029.5,distance=..0.5]
+cmd tag @e[type=siegeweapons:catapult,x=1029.5,y=300,z=1029.5,distance=..0.5] add siege_catapult_probe
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,tag=siege_catapult_probe]
 bot expect entity minecraft:interaction near 1029.5 300 1029.5 within 0.5 count 1
 await 15 \[bot\] expect entity ok
-cmd damage @e[type=minecraft:interaction,tag=siege_catapult_probe,limit=1] 599 minecraft:generic
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_catapult_probe]
+cmd damage @e[type=siegeweapons:catapult,tag=siege_catapult_probe,limit=1] 599 minecraft:generic
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,tag=siege_catapult_probe]
 bot quit
 stop
 start
@@ -45,7 +45,7 @@ botstart tester
 await 15 \[bot\] joined as tester
 cmd tp tester 1029.5 300 1031.5
 await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1031\.5
-await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,tag=siege_catapult_probe,x=1029.5,y=300,z=1029.5,distance=..0.5]
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,tag=siege_catapult_probe,x=1029.5,y=300,z=1029.5,distance=..0.5]
 bot expect entity minecraft:interaction near 1029.5 300 1029.5 within 0.5 count 1
 await 15 \[bot\] expect entity ok
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:catapult_item 0
@@ -60,7 +60,7 @@ wait 2.2
 await-cmd 5 following entity data: \[B; 1B\] && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 bot look 180 0
 bot use-item main
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=siege_catapult_probe]
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=siegeweapons:catapult,tag=siege_catapult_probe]
 # Air-use must find a fluid surface even when the solid floor is out of reach.
 cmd setblock 1032 301 1032 minecraft:water
 await 15 Changed the block|Successfully set block
@@ -72,7 +72,7 @@ bot look 0 0
 bot use-item main
 await 15 Siege vehicle placed
 await-cmd 15 Found 0 matching items|No items were found && clear tester siegeweapons:ballista_item 0
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1032.5,y=302,z=1032.5,distance=..5]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista,x=1032.5,y=302,z=1032.5,distance=..5]
 # Floor ignition: a supported snow-tagged full block changes to fire, but a
 # supported, replaceable non-snow obstruction must keep its original state.
 cmd gamemode creative tester
@@ -108,7 +108,7 @@ cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 1
 await 15 Replaced a slot on tester with \[Catapult\]
 bot use 1045 299 1029 up
 await 15 Siege vehicle placed
-await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1045.5,y=300,z=1029.5,distance=..0.5]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:catapult,x=1045.5,y=300,z=1029.5,distance=..0.5]
 cmd item replace entity tester weapon.mainhand with siegeweapons:fire_pot_item 1
 await 15 Replaced a slot on tester with \[Fire Pot\]
 bot use-entity interaction 1045.5 300 1029.5 main

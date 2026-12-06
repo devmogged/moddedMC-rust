@@ -80,6 +80,63 @@ fn emit_factory_payload(payload: Option<Vec<u8>>, sink: abi::Sink) -> bool {
     true
 }
 
+unsafe extern "C" fn summon_payload<F: ProjectileFactory>(
+    kind: abi::Str,
+    summon: *const abi::ProjectileSummon,
+    sink: abi::Sink,
+) -> bool {
+    crate::guard("projectile summon factory", false, || {
+        // SAFETY: the host borrows all inputs for the callback.
+        let (kind, summon) = unsafe { (kind.str(), &*summon) };
+        emit_factory_payload(F::summon_payload(kind, Summon(summon)), sink)
+    })
+}
+
+unsafe extern "C" fn default_payload<F: ProjectileFactory>(
+    kind: abi::Str,
+    position: abi::Vec3,
+    sink: abi::Sink,
+) -> bool {
+    crate::guard("projectile factory", false, || {
+        // SAFETY: the host borrows the ID and sink for the call.
+        emit_factory_payload(F::default_payload(unsafe { kind.str() }, position.0), sink)
+    })
+}
+
+#[derive(Clone, Copy)]
+pub struct NamedActors(&'static abi::NamedProjectilesV3);
+
+pub fn require_named_actors() -> Result<NamedActors, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: this is the published version-three table.
+    unsafe { require_interface(abi::NAMED_PROJECTILES, 3) }.map(NamedActors)
+}
+
+impl NamedActors {
+    pub fn register_physical<F: ProjectileFactory>(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        width: f32,
+        height: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registry and kind are borrowed through registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.register_physical)(registry.reg, s(kind), width, height, default_payload::<F>)
+        })?;
+        // SAFETY: registry and kind are borrowed through registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.base.on_summon)(registry.reg, s(kind), summon_payload::<F>)
+        })
+    }
+
+    /// Attach a registered identity to a transactionally placed or legacy actor.
+    pub fn assign(self, actor: Entity<'_>, kind: &str) -> bool {
+        // SAFETY: actor and kind are borrowed for this call.
+        unsafe { (self.0.assign)(actor.raw(), s(kind)) }
+    }
+}
+
 impl NamedProjectileCommands {
     /// Choose an optional pack model variant and identify its vanilla fallback display.
     /// The companion hides the display only while it has the replacement model.
@@ -101,17 +158,6 @@ impl NamedProjectileCommands {
         width: f32,
         height: f32,
     ) -> Result<(), RegistrationError> {
-        unsafe extern "C" fn summon_payload<F: ProjectileFactory>(
-            kind: abi::Str,
-            summon: *const abi::ProjectileSummon,
-            sink: abi::Sink,
-        ) -> bool {
-            crate::guard("projectile summon factory", false, || {
-                // SAFETY: the host borrows all inputs for the callback.
-                let (kind, summon) = unsafe { (kind.str(), &*summon) };
-                emit_factory_payload(F::summon_payload(kind, Summon(summon)), sink)
-            })
-        }
         NamedProjectiles(&self.0.base).register::<F>(registry, kind, width, height)?;
         // SAFETY: registry and kind are borrowed for registration.
         RegistrationError::from_code(unsafe {
@@ -222,16 +268,6 @@ impl NamedProjectiles {
         width: f32,
         height: f32,
     ) -> Result<(), RegistrationError> {
-        unsafe extern "C" fn default_payload<F: ProjectileFactory>(
-            kind: abi::Str,
-            position: abi::Vec3,
-            sink: abi::Sink,
-        ) -> bool {
-            crate::guard("projectile factory", false, || {
-                // SAFETY: the host borrows the ID and sink for the call.
-                emit_factory_payload(F::default_payload(unsafe { kind.str() }, position.0), sink)
-            })
-        }
         // SAFETY: registry and kind are borrowed for registration.
         RegistrationError::from_code(unsafe {
             (self.0.register)(registry.reg, s(kind), width, height, default_payload::<F>)

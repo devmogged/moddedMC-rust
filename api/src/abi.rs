@@ -4253,7 +4253,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, play_block_break_sound),
         projectile_prefix + 20 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 21 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, queue_mob_explosion),
+        projectile_prefix + 21 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 22 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);
@@ -6068,6 +6072,14 @@ pub struct NamedProjectilesV2 {
     pub base: NamedProjectilesV1,
     pub on_summon: unsafe extern "C" fn(Reg, Str, ProjectileSummonFn) -> i32,
     pub set_presentation: unsafe extern "C" fn(EntityRef, Str, i32) -> bool,
+}
+
+/// Named logical types for physical actors and actors published through transactions.
+#[repr(C)]
+pub struct NamedProjectilesV3 {
+    pub base: NamedProjectilesV2,
+    pub register_physical: unsafe extern "C" fn(Reg, Str, f32, f32, ProjectileFactoryFn) -> i32,
+    pub assign: unsafe extern "C" fn(EntityRef, Str) -> bool,
 }
 
 /// The saved stack is borrowed for the callback; return the exact count consumed.
