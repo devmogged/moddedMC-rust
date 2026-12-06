@@ -35,7 +35,9 @@ use moddedmc_api::{
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn, Transactions},
-    projectile_world::{self, NamedProjectiles, ProjectileFactory},
+    projectile_world::{
+        self, NamedProjectileCommands, NamedProjectiles, ProjectileFactory, Summon,
+    },
     saved_data::{self, Key, SavedData},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
@@ -77,6 +79,7 @@ struct Apis {
     entities: Entities,
     actors: Actors,
     projectiles: NamedProjectiles,
+    projectile_commands: NamedProjectileCommands,
     actor_controls: native_entity::Controls,
     actor_transactions: Transactions,
     displays: BlockDisplays,
@@ -130,6 +133,23 @@ struct SiegeProjectileFactory;
 impl ProjectileFactory for SiegeProjectileFactory {
     fn default_payload(kind: &str, position: [f64; 3]) -> Option<Vec<u8>> {
         factory_payload(kind, position, config::get())
+    }
+
+    fn summon_payload(kind: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        let ammo = Ammunition::ALL
+            .into_iter()
+            .find(|ammo| ammo.projectile_id() == kind)?;
+        let mut projectile = Projectile::new_ownerless(ammo, summon.position(), config::get())?;
+        projectile.velocity = summon.motion();
+        projectile.owner = summon.uuid("Owner").unwrap_or_default();
+        projectile.left_owner = summon.number("LeftOwner").is_some_and(|n| n != 0.);
+        if ammo == Ammunition::BallistaBolt {
+            projectile.set_summoned_arrow_damage(summon.number("damage"));
+        }
+        if !projectile.validate() {
+            return None;
+        }
+        encode_actor(&ActorData::Projectile(projectile))
     }
 }
 
@@ -230,6 +250,7 @@ impl Mod for SiegeWeapons {
             entities,
             actors,
             projectiles: projectile_world::require_named()?,
+            projectile_commands: projectile_world::require_named_commands()?,
             actor_controls: native_entity::require_controls()?,
             actor_transactions: native_entity::require_transactions()?,
             displays,
@@ -250,12 +271,13 @@ impl Mod for SiegeWeapons {
         apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         for ammo in Ammunition::ALL {
-            apis.projectiles.register::<SiegeProjectileFactory>(
-                registry,
-                ammo.projectile_id(),
-                ammo.projectile_size(),
-                ammo.projectile_size(),
-            )?;
+            apis.projectile_commands
+                .register::<SiegeProjectileFactory>(
+                    registry,
+                    ammo.projectile_id(),
+                    ammo.projectile_size(),
+                    ammo.projectile_size(),
+                )?;
         }
         apis.actors
             .on_damage(registry, vehicle_interactions::damage_vehicle)?;
@@ -754,11 +776,11 @@ fn on_actor(event: Event<'_>) -> bool {
                         {
                             let _ = event.actor.set_data(&data);
                         }
-                        draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                        draw_projectile(runtime, event.world, event.actor, &projectile);
                         return true;
                     }
                     if tick_projectile(runtime, event.world, event.actor, &mut projectile) {
-                        draw_projectile(runtime, event.world, event.actor.uuid, &projectile);
+                        draw_projectile(runtime, event.world, event.actor, &projectile);
                     }
                     true
                 }
@@ -1438,7 +1460,13 @@ fn draw_machine(
     );
 }
 
-fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectile: &Projectile) {
+fn draw_projectile(
+    runtime: Runtime,
+    world: World<'_>,
+    actor: native_entity::Actor<'_>,
+    projectile: &Projectile,
+) {
+    let uuid = actor.uuid;
     let fallback = runtime.apis.content.state("minecraft:stone");
     let Some(fallback) = fallback else { return };
     let state = ammunition_state(runtime, projectile.ammunition, fallback);
@@ -1465,6 +1493,21 @@ fn draw_projectile(runtime: Runtime, world: World<'_>, uuid: [u8; 16], projectil
             scale,
         }],
     );
+    let display = VISUALS.get().and_then(|visuals| {
+        let visuals = visuals
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        visuals
+            .get(&uuid)?
+            .ids
+            .first()
+            .copied()
+            .filter(|&id| id > 0)
+    });
+    runtime
+        .apis
+        .projectile_commands
+        .set_presentation(actor.entity, "", display);
 }
 
 fn draw_cart(runtime: Runtime, world: World<'_>, uuid: [u8; 16], position: [f64; 3], cart: &Cart) {

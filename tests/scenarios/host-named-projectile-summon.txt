@@ -1,0 +1,19 @@
+# Command NBT initializes the mod projectile, and its logical ID survives restart.
+mods target\mods\siege-weapons.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed$ && execute if loaded 1024 300 1024
+cmd fill 1025 299 1025 1030 299 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1027 300 1025 1027 302 1030 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd summon siegeweapons:ballista_projectile 1025.5 301 1027.5 {Tags:["named_probe"],Motion:[1d,0d,0d],damage:3.5d}
+await 10 Summoned new siegeweapons:ballista_projectile
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,tag=named_probe,x=1027,y=301,z=1027.5,distance=..1]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=!siegeweapons:ballista_projectile,tag=named_probe]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=named_probe]
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:ballista_projectile,tag=named_probe,x=1027,y=301,z=1027.5,distance=..1]
+
