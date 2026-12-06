@@ -1,0 +1,33 @@
+# Only the brusher should receive a server packet for the brush stroke.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5 0 30
+wait 2
+cmd fill 1023 105 1023 1028 109 1029 minecraft:air
+cmd fill 1023 104 1023 1028 104 1029 minecraft:stone
+cmd setblock 1025 105 1026 lootr:suspicious_gravel[dusted=0]
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+cmd gamemode survival alice
+cmd item replace entity alice weapon.mainhand with minecraft:brush
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp bob 1027.5 105 1024.5
+wait 1
+bot particles-clear
+botselect alice
+bot particles-clear
+bot use 1025 105 1026 north main
+wait 1
+bot release-item
+bot expect particle minecraft:block near 1025.5 105.75 1026 within 0.75 count 0
+await 5 \[bot\] expect particle ok minecraft:block
+botselect bob
+bot expect particle minecraft:block near 1025.5 105.75 1026 within 0.75 count 0 packets 0
+await 5 \[bot\] expect particle ok minecraft:block .* packets 0 \(0 packets\)
+bot quit
+botselect alice
+bot quit
+stop

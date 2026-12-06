@@ -1,0 +1,72 @@
+# Native shears at the live knot cut the ship's saved mooring and refund one lead.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1016 if loaded 1035 298 1035
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await 30 Successfully filled 400 block
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+# The launch step must sit below the cog's stern at the waterline.
+cmd setblock 1025 299 1020 minecraft:stone_slab[type=bottom,waterlogged=true]
+await 15 Changed the block at 1025, 299, 1020
+cmd tp captain 1025.5 299.5 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*299\.5.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd item replace entity captain hotbar.0 with smallships:oak_cog
+await 15 Replaced a slot on captain with \[oak cog\]
+bot hotbar 0
+bot look 0 16.5
+bot use-item main
+await 15 \[bot\] sound: entity\.boat\.paddle_water
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+cmd item replace entity captain hotbar.0 with minecraft:lead
+await 15 Replaced a slot on captain with
+bot use-entity interaction 1025.5 299.99 1024.3 main
+await-cmd 15 No items were found on player captain && clear captain minecraft:lead 0
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd setblock 1028 302 1020 minecraft:oak_fence
+await 15 Changed the block at 1028, 302, 1020
+bot use 1028 302 1020 west main
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:leash_knot,x=1028.5,y=302.375,z=1020.5,distance=..0.5]
+await-cmd 15 following entity data: && data get entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1024.3,distance=..2,limit=1] data."smallships:leash".fence
+cmd item replace entity captain hotbar.0 with minecraft:shears
+await 15 Replaced a slot on captain with
+bot interact leash_knot 1028.5 302.375 1020.5 main
+await 15 \[bot\] sound: item\.shears\.snip
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1028 302 1020 minecraft:oak_fence unless entity @e[type=minecraft:leash_knot,x=1028.5,y=302.375,z=1020.5,distance=..0.5]
+await-cmd 5 Found no elements matching && data get entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1024.3,distance=..2,limit=1] data."smallships:leash".fence
+
+# The old post is an idle cast-off target after the delay, with no second drop.
+cmd item replace entity captain hotbar.0 with minecraft:air
+await 15 Replaced a slot on captain with
+bot use 1028 302 1020 west main
+wait 1
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:leash_knot,x=1028.5,y=302.375,z=1020.5,distance=..0.5]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lead"}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lead",count:1}}]
+await-cmd 5 No items were found on player captain && clear captain minecraft:lead 0
+bot quit
+reject (?i)\[bot\] error:
+stop

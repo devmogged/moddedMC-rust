@@ -206,6 +206,7 @@ impl Mod for SaintsDragons {
         entities.require_extension(EntitiesExtension::EntityEvents)?;
         entities.require_extension(EntitiesExtension::Senses)?;
         entities.require_extension(EntitiesExtension::PerceptionState)?;
+        entities.require_extension(EntitiesExtension::CrouchingPose)?;
         entities.require_extension(EntitiesExtension::WaterContact)?;
         entities.require_extension(EntitiesExtension::MobGeometry)?;
         entities.require_extension(EntitiesExtension::GlobalLookup)?;
@@ -232,7 +233,7 @@ impl Mod for SaintsDragons {
             let _ = STRUCTURE_MOBS.set(mobs::require_structure_mobs()?);
         }
         let health = mobs::require_health()?;
-        mobs::require_loot()?.require_select_default()?;
+        mobs::require_loot()?.require_append_death()?;
         health.require_attributes()?;
         health.require_death_animation()?;
         let _ = MOB_HEALTH.set(health);

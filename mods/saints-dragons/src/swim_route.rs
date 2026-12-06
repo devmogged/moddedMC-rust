@@ -339,6 +339,74 @@ pub(crate) fn sleep_depth(world: World<'_>, mob: Entity<'_>, v: EntityView, targ
     true
 }
 
+fn live_swim_speed(distance: f64, speed: f64, arrival: f64) -> Option<f64> {
+    (distance > arrival)
+        .then(|| speed * ((distance - arrival) / (arrival * 2.5).max(2.0)).clamp(0.25, 1.0))
+}
+
+/// Ivy's owner and air goals steer at the current target without waiting for a route.
+pub(crate) fn ivy_swim_live(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    target: Point,
+    speed: f64,
+    turn: f64,
+    arrival: f64,
+) {
+    let mut course = take(mob);
+    let distance = length_squared(offset(target, v.position)).sqrt();
+    if let Some(speed) = live_swim_speed(distance, speed, arrival) {
+        steer(world, mob, v, &mut course, target, speed, turn);
+    } else {
+        let motion = v.motion.map(|component| component * 0.82);
+        course.velocity = Some(motion);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    }
+    put(mob, course);
+}
+
+#[test]
+fn ivy_live_swimming_eases_near_the_target_and_slows_on_arrival() {
+    assert_eq!(live_swim_speed(0.75, 0.22, 0.75), None);
+    assert_eq!(live_swim_speed(0.8, 0.22, 0.75), Some(0.055));
+    assert_eq!(live_swim_speed(2.75, 0.22, 0.75), Some(0.22));
+    assert_eq!(live_swim_speed(1.75, 0.26, 1.75), None);
+    assert_eq!(live_swim_speed(3.9375, 0.26, 1.75), Some(0.13));
+}
+
+/// Ivy's combat pursuit and boarding use checked swim routes.
+pub(crate) fn ivy_swim(
+    world: World<'_>,
+    mob: Entity<'_>,
+    v: EntityView,
+    target: Point,
+    speed: f64,
+    turn: f64,
+    arrival: f64,
+) {
+    let mut course = take(mob);
+    if length_squared(offset(target, v.position)) <= arrival * arrival {
+        if let Some(ai) = MOB_AI.get() {
+            ai.stop(mob);
+        }
+        let motion = v.motion.map(|component| component * 0.5);
+        course.velocity = Some(motion);
+        mob.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+    } else {
+        swim(world, mob, v, &mut course, target, speed, turn);
+    }
+    put(mob, course);
+}
+
 fn shore_exit(
     world: World<'_>,
     mob: Entity<'_>,

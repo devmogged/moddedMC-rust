@@ -1,0 +1,65 @@
+# Real Java 26.3 client: immediate_respawn across login, death and world travel.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 106 8 minecraft:air
+cmd execute in minecraft:the_nether run fill -4 99 -4 4 99 4 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill -4 100 -4 4 104 4 minecraft:air
+cmd setworldspawn 0 100 -3
+cmd gamerule minecraft:immediate_respawn true
+client join
+client wait_resource_pack {"required":false}
+client-step 100 wait_chunks
+
+# The login packet must allow the first death to respawn without input.
+cmd kill TestClient
+expect Killed TestClient$
+client-step 80 wait_ticks {"ticks":60}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+
+# A change from another dimension still reaches the Overworld client.
+cmd execute in minecraft:the_nether run gamerule minecraft:immediate_respawn false
+cmd kill TestClient
+expect Killed TestClient$
+client-step 80 wait_ticks {"ticks":60}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.DeathScreen"}
+cmd data get entity TestClient Health
+expect following entity data: 0(?:\.0)?f$
+client screen_key {"key":"tab"}
+client-step 40 screen_key {"key":"enter"}
+client-step 40 wait_ticks {"ticks":30}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+
+# A live change in the other direction restores automatic respawn on this connection.
+cmd gamerule minecraft:immediate_respawn true
+cmd kill TestClient
+expect Killed TestClient$
+client-step 80 wait_ticks {"ticks":60}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+
+# The rule also applies after changing dimensions and respawning back in the Overworld.
+cmd execute in minecraft:the_nether run tp TestClient 0.5 100 0.5
+client-step 100 wait_chunks
+client wait_position {"pos":[0.5,100,0.5],"tolerance":0.2}
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd kill TestClient
+expect Killed TestClient$
+client-step 80 wait_ticks {"ticks":60}
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+stop

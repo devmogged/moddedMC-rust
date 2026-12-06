@@ -44,21 +44,6 @@ const GUNS: &[(&str, &str, u16, u16, bool)] = &[
     ("pistol", "Flintlock Pistol", 200, 12, false),
 ];
 
-// Musket Mod 1.5.4's enchantable tags add these items to both admission
-// predicates. Empty tags add nothing; vanilla admission remains independent.
-const ENCHANTMENT_SUPPORT: &[(&str, &str)] = &[
-    (
-        "minecraft:bane_of_arthropods",
-        "musketmod:musket_with_bayonet",
-    ),
-    ("minecraft:sharpness", "musketmod:musket_with_bayonet"),
-    ("minecraft:smite", "musketmod:musket_with_bayonet"),
-    ("minecraft:flame", "musketmod:blunderbuss"),
-    ("minecraft:knockback", "musketmod:musket"),
-    ("minecraft:knockback", "musketmod:musket_with_scope"),
-    ("minecraft:quick_charge", "musketmod:pistol"),
-];
-
 const CARTRIDGE: &str = "musketmod:cartridge";
 const LOADED: u8 = 1;
 // Upstream defaults to three 0.5-second stages.
@@ -118,7 +103,7 @@ impl Mod for MusketMod {
         let _ = ITEMS.set(items::require()?);
         let _ = DEFAULTS.set(items::require_defaults()?);
         let enchantments = enchantments::require()?;
-        enchantments.require_admission()?;
+        enchantments.require_tag_rules()?;
         let _ = ENCHANTMENTS.set(enchantments);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::ItemUseControl)?;
@@ -169,8 +154,14 @@ impl Mod for MusketMod {
         let enchantments = *ENCHANTMENTS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
-        for &(enchantment, item) in ENCHANTMENT_SUPPORT {
-            enchantments.add_enchantment_support(registry, enchantment, item, true)?;
+        for &(path, ..) in GUNS {
+            enchantments.add_enchantment_tag_rule(
+                registry,
+                &format!("musketmod:{path}"),
+                "minecraft",
+                "musketmod:enchantable/",
+                true,
+            )?;
         }
         items.add_item(
             registry,
@@ -481,32 +472,17 @@ mod tests {
     }
 
     #[test]
-    fn registered_enchantment_support_matches_source_tags() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    fn source_enchantment_tag_members_are_registered_guns() {
+        let source_tags = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("resources/data/musketmod/tags/item/enchantable");
-        let mut expected = Vec::new();
-        for entry in std::fs::read_dir(root).unwrap() {
-            let path = entry.unwrap().path();
-            let name = path.file_stem().unwrap().to_str().unwrap();
+        for entry in std::fs::read_dir(source_tags).unwrap() {
             let tag: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+                serde_json::from_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap())
+                    .unwrap();
             for item in tag["values"].as_array().unwrap() {
-                expected.push((
-                    format!("minecraft:{name}"),
-                    item.as_str().unwrap().to_owned(),
-                ));
+                assert!(gun(item.as_str().unwrap()).is_some());
             }
         }
-        let mut actual: Vec<_> = ENCHANTMENT_SUPPORT
-            .iter()
-            .map(|&(enchantment, item)| {
-                assert!(gun(item).is_some());
-                (enchantment.to_owned(), item.to_owned())
-            })
-            .collect();
-        expected.sort();
-        actual.sort();
-        assert_eq!(actual, expected);
     }
 
     #[test]

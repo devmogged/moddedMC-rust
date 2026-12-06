@@ -134,7 +134,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    // shortcut: summoning requires an item-entity tick hook before void removal.
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
@@ -145,6 +144,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults([("minecraft:rarity".into(), Value::String("rare".into()))])?,
     )?;
+    moddedmc_api::stacks::require_ground_entities()
+        .map_err(missing)?
+        .on_tick_below(reg, WORM, -60, super::void_worm::summon_from_drop)?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {

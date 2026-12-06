@@ -165,6 +165,7 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     navigation_score,
     navigation_reaches,
     add_vanilla_avoid,
+    start_target_goal,
 };
 
 pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
@@ -265,13 +266,14 @@ use pumpkin_core::entity::ai::{
         follow_parent::FollowParentGoal, leap_at_target::LeapAtTargetGoal,
         look_around::RandomLookAroundGoal, look_at_entity::LookAtEntityGoal,
         melee_attack::MeleeAttackGoal, move_towards_restriction::MoveTowardsRestrictionGoal,
-        random_swimming::RandomSwimmingGoal, ranged_crossbow_attack::RangedCrossbowAttackGoal,
-        revenge::RevengeGoal, swim::SwimGoal, wander_around::WanderAroundGoal,
-        zombie_attack::ZombieAttackGoal,
+        open_door::OpenDoorGoal, random_swimming::RandomSwimmingGoal,
+        ranged_crossbow_attack::RangedCrossbowAttackGoal, revenge::RevengeGoal, swim::SwimGoal,
+        wander_around::WanderAroundGoal, zombie_attack::ZombieAttackGoal,
     },
     target_match::TargetMatch,
 };
 
+#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn add_native_goal(
     raw: EntityRef,
     kind: u32,
@@ -296,6 +298,7 @@ unsafe extern "C" fn add_native_goal(
         }
         native_goal::SWIM => me.add_goal(priority, SwimGoal::default()),
         native_goal::LOOK_AROUND => me.add_goal(priority, RandomLookAroundGoal::default()),
+        native_goal::OPEN_DOOR => me.add_goal(priority, OpenDoorGoal::new(true)),
         native_goal::LOOK_AT_ENTITY => {
             if !speed.is_finite() || speed <= 0.0 || speed > f64::from(f32::MAX) {
                 return false;
@@ -414,6 +417,9 @@ unsafe extern "C" fn remove_native_goal(raw: EntityRef, kind: u32, priority: i32
         native_goal::LOOK_AROUND => me
             .goals_selector
             .remove_native_goal::<RandomLookAroundGoal>(mob, priority),
+        native_goal::OPEN_DOOR => me
+            .goals_selector
+            .remove_native_goal::<OpenDoorGoal>(mob, priority),
         native_goal::LOOK_AT_ENTITY => me
             .goals_selector
             .remove_native_goal::<LookAtEntityGoal>(mob, priority),
@@ -774,7 +780,9 @@ impl NavigationGoal {
                 (
                     native_goal::ESCAPE_DANGER
                     | native_goal::WANDER
-                    | native_goal::WATER_AVOIDING_WANDER,
+                    | native_goal::WATER_AVOIDING_WANDER
+                    | native_goal::MOVE_TOWARDS_RESTRICTION
+                    | native_goal::OPEN_DOOR,
                     None,
                 ) => true,
                 _ => false,
@@ -800,6 +808,15 @@ impl NavigationGoal {
                     self.priority,
                     Box::new(WanderAroundGoal::water_avoiding(self.speed)),
                 );
+            }
+            native_goal::MOVE_TOWARDS_RESTRICTION => {
+                selector.add_goal(
+                    self.priority,
+                    Box::new(MoveTowardsRestrictionGoal::new(self.speed)),
+                );
+            }
+            native_goal::OPEN_DOOR => {
+                selector.add_goal(self.priority, Box::new(OpenDoorGoal::new(true)));
             }
             native_goal::RANDOM_SWIMMING => {
                 let Some(interval) = self.interval else {
@@ -1799,6 +1816,10 @@ thread_local! {
 
 struct RestoreDeathSource(Option<DeathContext>);
 
+pub fn in_death_callback(victim: i32) -> bool {
+    DEATH_SOURCE.with_borrow(|context| context.as_ref().is_some_and(|c| c.victim == victim))
+}
+
 impl Drop for RestoreDeathSource {
     fn drop(&mut self) {
         DEATH_SOURCE.replace(self.0.take());
@@ -2281,6 +2302,8 @@ mod vanilla_tempt_tests {
             native_goal::ESCAPE_DANGER,
             native_goal::WANDER,
             native_goal::WATER_AVOIDING_WANDER,
+            native_goal::MOVE_TOWARDS_RESTRICTION,
+            native_goal::OPEN_DOOR,
         ] {
             let navigation = NavigationGoal {
                 kind,
@@ -2600,6 +2623,15 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {
+    // SAFETY: the mob is borrowed for the callback.
+    unsafe { mob(raw) }.is_some_and(|mob| {
+        mob.get_mob_entity()
+            .target_selector
+            .try_start_target(mob, key)
+    })
 }
 
 unsafe extern "C" fn set_target(raw_world: WorldRef, raw: EntityRef, target: i32) -> bool {
