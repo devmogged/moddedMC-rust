@@ -17,7 +17,7 @@ cmd setblock 2 151 0 minecraft:slime_block
 cmd setblock 3 151 0 railways:smokestack_diesel[facing=north,enabled=true]
 client join
 client wait_resource_pack
-client camera {"pos":[0.5,151,-4.5],"yaw":0,"pitch":20}
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":8}
 client wait_chunks
 client assert_item_displays {"pos":[-3,149,1],"model":"railways:moddedmc/parts/radiator/fan","count":1}
 client assert_item_displays {"pos":[3,151,0],"model":"railways:moddedmc/parts/radiator/fan","count":1}
