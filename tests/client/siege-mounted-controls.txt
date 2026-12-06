@@ -2,6 +2,7 @@
 seed 20261206
 area -8 145 -8 8 157 8
 gamerules deterministic
+properties save-player-data=true
 start
 cmd time set noon
 cmd fill -8 149 -8 8 156 8 minecraft:air
@@ -26,11 +27,36 @@ client look_at {"pos":[0.5,150.8,0.5]}
 client-step 12 use {"ticks":1}
 cmd execute as @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..3] on passengers if entity @s[name=TestClient] run data get storage moddedmc:siege_client/mounted
 expect ^Storage moddedmc:siege_client/mounted has the following contents:
+client look_at {"yaw":180,"pitch":34}
 client use {"phase":"hold"}
 client assert_particle {"id":"minecraft:dust","since_tick":0}
 client scroll {"amount":3}
 client-step 10 wait_ticks {"ticks":10}
 client screenshot {"name":"siege-catapult-mounted-aim"}
+client use {"phase":"release"}
+
+cmd ride TestClient dismount
+expect TestClient stopped riding
+client-step 12 wait_ticks {"ticks":12}
+client camera {"pos":[6.5,149,3.5],"yaw":180,"pitch":35}
+cmd item replace entity TestClient hotbar.0 with siegeweapons:ballista_item
+client-step 12 wait_ticks {"ticks":12}
+client look_at {"pos":[6.5,149,0.5]}
+client-step 20 use {"ticks":5}
+cmd clear TestClient siegeweapons:ballista_item 0
+expect No items were found
+client look_at {"pos":[6.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+cmd execute as @e[type=minecraft:interaction,x=6.5,y=149,z=0.5,distance=..3] on passengers if entity @s[name=TestClient] run data get storage moddedmc:siege_client/ballista
+expect ^Storage moddedmc:siege_client/ballista has the following contents:
+cmd item replace entity TestClient hotbar.0 with siegeweapons:ballista_projectile_item
+client-step 12 wait_ticks {"ticks":12}
+client-step 16 use {"ticks":2}
+cmd clear TestClient siegeweapons:ballista_projectile_item 0
+expect No items were found
+client use {"phase":"hold"}
+client assert_particle {"id":"minecraft:dust"}
+client screenshot {"name":"siege-ballista-sight"}
 client use {"phase":"release"}
 client assert_no_render_errors
 stop

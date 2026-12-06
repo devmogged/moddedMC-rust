@@ -538,7 +538,8 @@ public final class PlayerActions {
         if (special == null) return;
         int color = ((255 * Math.min(remaining, 40) / 40) << 24) | 0xFFFFFF;
         int x = Math.max(6, graphics.guiWidth() / 2 - 90);
-        int y = graphics.guiHeight() * 4 / 5;
+        int height = graphics.guiHeight();
+        int y = Math.min(height * 4 / 5, height - 83);
         graphics.text(client.font, special, x, y, color, true);
         graphics.text(client.font, Component.translatable("moddedmc.mount.draw_or_fire", fire), x, y - 11, color, true);
         graphics.text(client.font, Component.translatable("moddedmc.mount.aim", aim), x, y - 22, color, true);
