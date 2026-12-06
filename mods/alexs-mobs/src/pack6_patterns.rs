@@ -8,6 +8,11 @@ use moddedmc_api::{
 
 const PATTERNS: &[(&str, &str, &str)] = &[
     (
+        "alexsmobs:banner_pattern_bear",
+        "Bear Banner Pattern",
+        "#alexsmobs:pattern_for_bear",
+    ),
+    (
         "alexsmobs:banner_pattern_australia_0",
         "Banner Pattern (Star Cross)",
         "#alexsmobs:pattern_for_australia_0",
@@ -71,6 +76,15 @@ mod tests {
     #[test]
     fn pattern_items_match_release_data() {
         let cases = [
+            (
+                "alexsmobs:bear_fur",
+                "alexsmobs:bear",
+                include_str!("../resources/data/alexsmobs/recipe/banner_pattern_bear.json"),
+                include_str!(
+                    "../resources/data/alexsmobs/tags/banner_pattern/pattern_for_bear.json"
+                ),
+                include_str!("../resources/data/alexsmobs/banner_pattern/bear.json"),
+            ),
             (
                 "alexsmobs:kangaroo_hide",
                 "alexsmobs:australia_0",
