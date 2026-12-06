@@ -244,5 +244,9 @@
   "advancements.alexsmobs.stomp_leafcutter_anthill.title": "Ant-Agonizer",
   "advancements.alexsmobs.stomp_leafcutter_anthill.desc": "Stomp on a Leafcutter Anthill - beware the angry denizens within!",
   "advancements.alexsmobs.gongylidia.title": "Like a Truffle, with more Ant",
-  "advancements.alexsmobs.gongylidia.desc": "Harvest Gongylidia from a Leafcutter Ant Chamber underground. Place Shroomlight near the chamber to make sure you don't upset the locals"
+  "advancements.alexsmobs.gongylidia.desc": "Harvest Gongylidia from a Leafcutter Ant Chamber underground. Place Shroomlight near the chamber to make sure you don't upset the locals",
+  "advancements.alexsmobs.laviathan_spyglass.title": "Loch-Nether Monster!",
+  "advancements.alexsmobs.laviathan_spyglass.desc": "Observe a Laviathan through the lens of a Spyglass.",
+  "advancements.alexsmobs.bison_spyglass.title": "Perfect View in the Plains",
+  "advancements.alexsmobs.bison_spyglass.desc": "Observe a Bison through the lens of a Spyglass."
 }
