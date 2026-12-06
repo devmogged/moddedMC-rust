@@ -1,0 +1,36 @@
+# In Survival, feed an ownerless tamed horse and a tamed wolf with the released foods.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd summon minecraft:horse 0.5 100 0.5 {Tame:1b,NoAI:1b,Health:8f,Tags:["fd_horse"]}
+cmd summon minecraft:wolf 3.5 100 0.5 {Owner:[I;1711893172,-1234175405,-1871870499,1545431262],Sitting:1b,NoAI:1b,Health:4f,Tags:["fd_wolf"]}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":10}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:horse_feed
+client look_at {"pos":[0.5,101.2,0.5]}
+client-step 5 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.horse.eat","since_tick":0}
+client assert_particle {"id":"farmersdelight:star","since_tick":0}
+client screenshot {"name":"horse-feed-buff"}
+cmd execute if entity @e[tag=fd_horse,nbt={active_effects:[{id:"minecraft:speed"},{id:"minecraft:jump_boost"}]}]
+expect Test passed
+client camera {"pos":[3.5,100,-2.5],"yaw":0,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:dog_food
+client look_at {"pos":[3.5,100.55,0.5]}
+client-step 5 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.generic.eat","since_tick":0}
+client assert_particle {"id":"farmersdelight:star","since_tick":0}
+client screenshot {"name":"dog-food-bowl-and-buff"}
+cmd clear TestClient minecraft:bowl 0
+expect Found 1 matching item
+cmd execute if entity @e[tag=fd_wolf,nbt={active_effects:[{id:"minecraft:speed"},{id:"minecraft:strength"},{id:"minecraft:resistance"}]}]
+expect Test passed
+client assert_no_render_errors
+stop

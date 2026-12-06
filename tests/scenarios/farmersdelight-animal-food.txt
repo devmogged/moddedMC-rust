@@ -1,0 +1,56 @@
+# Feeding heals and buffs tamed animals, rejecting otherwise eligible wild animals.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content item farmersdelight:horse_feed
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 105 1026.5
+wait 2
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+await 10 Successfully filled 49 block
+cmd fill 1024 105 1024 1030 108 1030 minecraft:air
+cmd summon minecraft:horse 1025.5 105 1025.5 {Tags:["fd_wild_horse"],NoAI:1b,Health:8f}
+cmd summon minecraft:horse 1027.5 105 1025.5 {Tags:["fd_tame_horse"],Tame:1b,NoAI:1b,Health:8f}
+cmd attribute @e[tag=fd_tame_horse,limit=1] minecraft:max_health base set 24
+cmd data merge entity @e[tag=fd_tame_horse,limit=1] {Health:8f}
+cmd summon minecraft:wolf 1025.5 105 1027.5 {Tags:["fd_wild_wolf"],NoAI:1b,Health:4f}
+cmd summon minecraft:wolf 1027.5 105 1027.5 {Tags:["fd_tame_wolf"],Owner:[I;1711893172,-1234175405,-1871870499,1545431262],Sitting:1b,NoAI:1b,Health:4f}
+cmd attribute @e[tag=fd_tame_wolf,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=fd_tame_wolf,limit=1] {Health:4f}
+cmd item replace entity tester weapon.mainhand with farmersdelight:horse_feed 2
+await 6 Replaced a slot on tester with \[Horse Feed\]
+bot use-entity minecraft:horse 1025.5 105 1025.5 main
+await-cmd 5 Found 2 matching item && clear tester farmersdelight:horse_feed 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=fd_wild_horse,nbt={Health:8f}]
+cmd ride tester dismount
+cmd tp tester 1026.5 105 1026.5
+wait 0.5
+bot use-entity minecraft:horse 1027.5 105 1025.5 main
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:horse_feed 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=fd_tame_horse,nbt={Health:24f,active_effects:[{id:"minecraft:speed",amplifier:1b},{id:"minecraft:jump_boost"}]}]
+cmd item replace entity tester weapon.mainhand with farmersdelight:dog_food 2
+await 6 Replaced a slot on tester with \[Dog Food\]
+bot use-entity minecraft:wolf 1025.5 105 1027.5 main
+await-cmd 5 Found 2 matching item && clear tester farmersdelight:dog_food 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=fd_wild_wolf,nbt={Health:4f}]
+bot use-entity minecraft:wolf 1027.5 105 1027.5 main
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:dog_food 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:bowl 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=fd_tame_wolf,nbt={Health:40f,active_effects:[{id:"minecraft:speed"},{id:"minecraft:strength"},{id:"minecraft:resistance"}]}]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 10 ^Test passed && execute if entity @e[tag=fd_tame_horse,nbt={Health:24f,active_effects:[{id:"minecraft:speed",amplifier:1b},{id:"minecraft:jump_boost"}]}]
+await-cmd 10 ^Test passed && execute if entity @e[tag=fd_tame_wolf,nbt={Health:40f,active_effects:[{id:"minecraft:speed"},{id:"minecraft:strength"},{id:"minecraft:resistance"}]}]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:dog_food 0
+await-cmd 5 Found 1 matching item && clear tester minecraft:bowl 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

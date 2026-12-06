@@ -1,6 +1,7 @@
 //! Farmer's Delight 1.3.4 crops, food, ingredients and storage crates.
 //! Source: ModBlocks and ModItems in vectorwing/FarmersDelight branch 1.21.
 
+mod animal_food;
 mod baking;
 mod board;
 mod cabinet;
@@ -267,6 +268,7 @@ impl Mod for FarmersDelight {
         cabinet::start()?;
         chest_loot::start()?;
         comfort::start()?;
+        animal_food::start()?;
         pot::start()?;
         skillet::start()?;
         soil::start(content)?;
@@ -361,6 +363,7 @@ impl Mod for FarmersDelight {
         )?;
         cooking::register_foods(defaults, registry)?;
         prepared_foods::register(defaults, registry)?;
+        animal_food::register(defaults, registry)?;
         for (name, display_name, physical) in STORAGE_BLOCKS {
             let id = format!("farmersdelight:{name}");
             let model = format!("farmersdelight:block/{name}");
