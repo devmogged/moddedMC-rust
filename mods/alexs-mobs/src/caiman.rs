@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{self, UseMob, UseResult},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{self, Mob, Mobs, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 use serde::{Deserialize, Serialize};
@@ -751,9 +751,10 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     UseResult::Consume
 }
-fn egg_props(id: &str) -> Option<(u32, u32)> {
+fn egg_props(id: &str, egg_block: &str) -> Option<(u32, u32)> {
     let props = id
-        .strip_prefix("alexsmobs:caiman_egg[")?
+        .strip_prefix(egg_block)?
+        .strip_prefix('[')?
         .strip_suffix(']')?;
     let read = |key| {
         props.split(',').find_map(|p| {
@@ -770,7 +771,14 @@ fn can_grow(ticks: i64, roll: u64) -> bool {
     let angle = (2. * f + (1. - (f * std::f64::consts::PI).cos()) / 2.) / 3.;
     (angle > 0.65 && angle < 0.8) || roll == 0
 }
-pub fn hatch(w: World<'_>, p: Pos, state: u32) {
+pub(super) fn hatch_reptile(
+    w: World<'_>,
+    p: Pos,
+    state: u32,
+    egg_block: &str,
+    kind: &str,
+    initialize: impl Fn(Mobs, Entity<'_>, Option<[u8; 16]>),
+) {
     let (Ok(c), Ok(m), Ok(es)) = (content::require(), mobs::require(), entities::require()) else {
         return;
     };
@@ -784,11 +792,15 @@ pub fn hatch(w: World<'_>, p: Pos, state: u32) {
     }) {
         return;
     }
-    let Some((eggs, hatch)) = c.describe_state(state).as_deref().and_then(egg_props) else {
+    let Some((eggs, hatch)) = c
+        .describe_state(state)
+        .as_deref()
+        .and_then(|id| egg_props(id, egg_block))
+    else {
         return;
     };
     let next = if hatch < 2 {
-        format!("{EGG}[eggs={eggs},hatch={}]", hatch + 1)
+        format!("{egg_block}[eggs={eggs},hatch={}]", hatch + 1)
     } else {
         "minecraft:air".into()
     };
@@ -816,7 +828,7 @@ pub fn hatch(w: World<'_>, p: Pos, state: u32) {
     for j in 0..eggs {
         if let Some(id) = m.spawn(
             w,
-            KIND,
+            kind,
             [
                 f64::from(p.x) + 0.3 + f64::from(j) * 0.2,
                 f64::from(p.y),
@@ -826,15 +838,21 @@ pub fn hatch(w: World<'_>, p: Pos, state: u32) {
             es.with_entity(w, id, |e| {
                 m.set_age(e, -24000);
                 m.make_persistent(e);
-                State {
-                    owner,
-                    sitting: owner.is_some(),
-                    ..Default::default()
-                }
-                .save(e);
+                initialize(m, e, owner);
             });
         }
     }
+}
+
+pub fn hatch(w: World<'_>, p: Pos, state: u32) {
+    hatch_reptile(w, p, state, EGG, KIND, |_, mob, owner| {
+        State {
+            owner,
+            sitting: owner.is_some(),
+            ..Default::default()
+        }
+        .save(mob);
+    });
 }
 pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
     block(
@@ -1028,10 +1046,10 @@ mod tests {
         let v = pull([0.; 3], [0.; 3], 0., [1., 1., 1.]);
         assert!((v[0] - 0.6).abs() < 1e-6 && (v[2] - 0.95).abs() < 1e-6);
         assert_eq!(
-            egg_props("alexsmobs:caiman_egg[eggs=3,hatch=2]"),
+            egg_props("alexsmobs:caiman_egg[eggs=3,hatch=2]", EGG),
             Some((3, 2))
         );
-        assert_eq!(egg_props("alexsmobs:caiman_egg[eggs=5,hatch=2]"), None);
+        assert_eq!(egg_props("alexsmobs:caiman_egg[eggs=5,hatch=2]", EGG), None);
         assert!(can_grow(0, 0));
         assert!(!can_grow(6000, 1));
     }

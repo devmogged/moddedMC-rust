@@ -20,10 +20,12 @@ struct State {
     lunge: u8,
     roll: u8,
     held_ticks: u16,
+    desert: bool,
+    owner: Option<[u8; 16]>,
 }
 impl State {
     fn decode(b: &[u8]) -> Self {
-        if b.len() != 15 {
+        if !matches!(b.len(), 15 | 32) {
             return Self {
                 swim: -1000,
                 ..Self::default()
@@ -38,13 +40,18 @@ impl State {
             lunge: b[11],
             roll: b[12],
             held_ticks: u16::from_le_bytes(b[13..15].try_into().unwrap()),
+            desert: b.get(15) == Some(&1),
+            owner: b
+                .get(16..32)
+                .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
+                .filter(|uuid| *uuid != [0; 16]),
         }
     }
     fn read(mobs: Mobs, mob: Entity<'_>) -> Self {
         Self::decode(&mobs.state(mob).unwrap_or_default())
     }
-    fn encode(self) -> [u8; 15] {
-        let mut b = [0; 15];
+    fn encode(self) -> [u8; 32] {
+        let mut b = [0; 32];
         b[..4].copy_from_slice(&self.bask.to_le_bytes());
         b[4..8].copy_from_slice(&self.swim.to_le_bytes());
         b[8] = self.sitting.into();
@@ -52,7 +59,9 @@ impl State {
         b[10] = self.courtship;
         b[11] = self.lunge;
         b[12] = self.roll;
-        b[13..].copy_from_slice(&self.held_ticks.to_le_bytes());
+        b[13..15].copy_from_slice(&self.held_ticks.to_le_bytes());
+        b[15] = self.desert.into();
+        b[16..].copy_from_slice(&self.owner.unwrap_or_default());
         b
     }
     fn save(self, mobs: Mobs, mob: Entity<'_>) {
@@ -67,7 +76,7 @@ impl State {
         } else {
             self.swim.saturating_sub(1)
         };
-        if !wet && grounded {
+        if !wet && grounded && self.owner.is_none() {
             if !self.sitting && self.bask == 0 && !target && idle {
                 self.sitting = true;
                 self.bask = 1000 + random(750) as i32;
@@ -81,6 +90,30 @@ impl State {
             }
         }
     }
+}
+
+pub(super) fn hatch(world: World<'_>, pos: Pos, state: u32) {
+    super::caiman::hatch_reptile(
+        world,
+        pos,
+        state,
+        super::pack2::EGG,
+        CROCODILE,
+        |mobs, mob, owner| {
+            State {
+                owner,
+                sitting: owner.is_some(),
+                desert: owner.is_some()
+                    && world.in_biome(pos, "#alexsmobs:spawns_desert_crocodiles") == Some(true),
+                swim: -1000,
+                ..State::default()
+            }
+            .save(mobs, mob);
+            if owner.is_some() {
+                mobs.tame_effect(world, mob, true);
+            }
+        },
+    );
 }
 
 fn death_roll_damage(animation_tick: u32) -> bool {
@@ -232,19 +265,17 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     ) else {
         return UseResult::Pass;
     };
-    let Some(item) = click
+    let item = click
         .stack
         .read()
-        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(&b).ok())
-        .and_then(|mut b| match b.remove("id") {
-            Some(fastnbt::Value::String(id)) => Some(id),
-            _ => None,
-        })
-    else {
+        .and_then(|b| super::pack2_items::item(&b))
+        .unwrap_or_default();
+    let mut state = State::read(mobs, mob);
+    if item == "minecraft:name_tag" {
         return UseResult::Pass;
-    };
+    }
     if tags.contains("item", "alexsmobs:crocodile_breedables", &item) {
-        if State::read(mobs, mob).egg {
+        if state.egg {
             return UseResult::Fail;
         }
         return if mobs.feed_breeding(mob, player, &mut click.stack) {
@@ -252,6 +283,11 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         } else {
             UseResult::Fail
         };
+    }
+    if state.owner.is_some() && state.owner == mobs.uuid(player) {
+        state.sitting = !state.sitting;
+        state.save(mobs, mob);
+        return UseResult::Success;
     }
     if mobs.is_breeding_food(mob, &item) || item == "minecraft:bone" {
         UseResult::Fail
@@ -274,47 +310,40 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let at = pos(view.position);
     let adult = mobs.age(mob).is_some_and(|a| a >= 0);
     let difficulty = world.difficulty();
-    let mut target = ai.target(mob).filter(|&id| {
-        adult
-            && api
-                .with_entity(world, id, |e| {
-                    valid(mobs, mob, e)
-                        && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
-                })
-                .unwrap_or(false)
-    });
-    if mobs.is_in_love(mob) == Some(true) || s.egg {
+    let owner = s.owner.or_else(|| mobs.pet_owner(mob));
+    let eligible = |entity: Entity<'_>| {
+        (owner.is_none() || mobs.uuid(entity) != owner)
+            && valid(mobs, mob, entity)
+            && difficulty_allows_target(difficulty, entity.type_id() == "minecraft:player")
+    };
+    let mut target = ai
+        .target(mob)
+        .filter(|&id| adult && api.with_entity(world, id, eligible).unwrap_or(false));
+    if mobs.is_in_love(mob) == Some(true) || s.egg || (s.sitting && owner.is_some()) {
         target = None;
     } else if adult && target.is_none() {
         target = ai
             .last_hurt_by(mob)
             .filter(|&(_, t)| mob.age().is_some_and(|age| age.saturating_sub(t) < 100))
             .map(|(id, _)| id)
-            .filter(|&id| {
-                api.with_entity(world, id, |e| {
-                    valid(mobs, mob, e)
-                        && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
-                })
-                .unwrap_or(false)
-            });
+            .filter(|&id| api.with_entity(world, id, eligible).unwrap_or(false));
         if target.is_none()
             && difficulty_allows_target(difficulty, true)
             && random(80) == 0
-            && mobs.pet_owner(mob).is_none()
+            && owner.is_none()
         {
             target = nearest(world, mob, 15., |e| {
-                e.type_id() == "minecraft:player" && valid(mobs, mob, e)
+                e.type_id() == "minecraft:player" && eligible(e)
             })
             .map(|p| p.0);
         }
         if target.is_none()
             && random(180) == 0
-            && mobs.pet_owner(mob).is_none()
+            && owner.is_none()
             && let Ok(tags) = tags::require()
         {
             target = nearest(world, mob, 15., |e| {
-                valid(mobs, mob, e)
-                    && difficulty_allows_target(difficulty, e.type_id() == "minecraft:player")
+                eligible(e)
                     && tags.contains(
                         "entity_type",
                         "alexsmobs:crocodile_targets",
@@ -488,7 +517,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         } else {
             ""
         };
-        presentation.set(world, mob, pose, "");
+        presentation.set(world, mob, pose, if s.desert { "desert" } else { "" });
     }
     s.save(mobs, mob);
 }
@@ -536,5 +565,22 @@ mod tests {
         assert!(decoded.egg);
         assert_eq!(decoded.roll, 12);
         assert_eq!(decoded.swim, -800);
+    }
+
+    #[test]
+    fn hatch_owner_and_biome_variant_survive_reload() {
+        let state = State {
+            sitting: true,
+            desert: true,
+            owner: Some([4; 16]),
+            ..State::default()
+        };
+        let saved = state.encode();
+        let restored = State::decode(&saved);
+        assert!(restored.sitting && restored.desert);
+        assert_eq!(restored.owner, Some([4; 16]));
+        let legacy = State::decode(&saved[..15]);
+        assert!(legacy.sitting && !legacy.desert);
+        assert_eq!(legacy.owner, None);
     }
 }

@@ -151,6 +151,7 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             super::platypus::EGG,
             super::terrapin::EGG,
             super::caiman::EGG,
+            super::pack2::EGG,
             super::pack6m_blocks::MUCUS,
             super::skunk_spray::SPRAY,
             RESIDUE,
@@ -219,6 +220,10 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     }
     if is_block(c, state, super::caiman::EGG) {
         super::caiman::hatch(world, pos, state);
+        return;
+    }
+    if is_block(c, state, super::pack2::EGG) {
+        super::crocodile::hatch(world, pos, state);
         return;
     }
     if is_block(c, state, super::terrapin::EGG) {

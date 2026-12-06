@@ -1383,6 +1383,7 @@ impl Mod for AlexsMobs {
             pack6a::SUNBIRD,
             pack6a::SHARK,
             alligator_snapping_turtle::KIND,
+            pack5::SERPENT,
         ] {
             physics.configure(reg, kind, travel_override)?;
         }
@@ -1636,6 +1637,7 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
         Some(pack6a::SHARK) => pack6a_combat::shark_travel(mob, input),
         Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
+        Some(pack5::SERPENT) => bone_serpent::travel(mob),
         _ => false,
     }
 }

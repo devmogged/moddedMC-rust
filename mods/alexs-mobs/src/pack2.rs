@@ -17,7 +17,7 @@ pub const OCTOPUS: &str = "alexsmobs:mimic_octopus";
 pub const BEAR: &str = "alexsmobs:grizzly_bear";
 pub const RACCOON: &str = "alexsmobs:raccoon";
 pub const CROW: &str = "alexsmobs:crow";
-const EGG: &str = "alexsmobs:crocodile_egg";
+pub(super) const EGG: &str = "alexsmobs:crocodile_egg";
 const BUCKET: &str = "alexsmobs:mimic_octopus_bucket";
 const DUST: &str = "alexsmobs:bear_dust";
 
@@ -584,8 +584,7 @@ fn register_egg(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             shape: &[],
         })
         .collect();
-    // The physical template supplies the egg shape; hatching into an actual baby
-    // is deferred until native age-aware spawning can be used.
+    // The physical template supplies the single-egg and clutch shapes.
     content.add_block(
         reg,
         &Block {

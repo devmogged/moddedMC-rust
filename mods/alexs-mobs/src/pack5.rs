@@ -1906,7 +1906,6 @@ pub(super) fn lifecycle_travel(
         super::tasmanian_devil::KIND => super::tasmanian_devil::travel(mob),
         super::maned_wolf::KIND => super::maned_wolf::travel(mob),
         super::worm_parts::VOID | super::worm_parts::BONE => Some([0.; 3]),
-        SERPENT => super::bone_serpent::travel(world, mob),
         ANACONDA
             if mobs
                 .state(mob)
@@ -2311,13 +2310,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         lifecycle.configure(reg, kind, 0, Some(lifecycle_tick), Some(lifecycle_travel))?;
     }
-    lifecycle.configure(
-        reg,
-        SERPENT,
-        0,
-        Some(lifecycle_tick),
-        Some(lifecycle_travel),
-    )?;
+    lifecycle.configure(reg, SERPENT, 0, Some(lifecycle_tick), None)?;
     let interactions = interaction::require().map_err(missing)?;
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;
