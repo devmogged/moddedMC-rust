@@ -10672,6 +10672,12 @@ unsafe extern "C" fn fluid_id(raw: WorldRef, pos: Pos, out: Sink) -> bool {
         } else {
             "minecraft:flowing_lava"
         }
+    } else if let Some(family) = content::fluid_family(fluid.id) {
+        if state.is_source {
+            family.source.name
+        } else {
+            family.flowing.name
+        }
     } else {
         "minecraft:empty"
     };
