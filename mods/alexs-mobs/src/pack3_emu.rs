@@ -151,6 +151,15 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
     ) {
         return false;
     }
+    if let Some(owner) = hit.projectile.projectile_owner()
+        && let Ok(entities) = entities::require()
+    {
+        entities.with_entity(hit.world, owner, |shooter| {
+            if shooter.type_id() == "minecraft:player" {
+                mobs.fire_criterion_trigger(shooter, DODGE, "{}");
+            }
+        });
+    }
     mob.set_data(SCRATCH, &[]);
     let step = [vector[0] * 0.25, 0.1, vector[2] * 0.25];
     if mobs.movement_collided(mob) == Some(false) {
@@ -224,9 +233,9 @@ fn hatch_animal_egg(hit: ProjectileImpact<'_>, kind: &str) {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    mobs::require()
-        .map_err(missing)?
-        .on_projectile_impact(reg, projectile_impact)?;
+    let mobs = mobs::require().map_err(missing)?;
+    mobs.register_criterion_trigger(reg, DODGE)?;
+    mobs.on_projectile_impact(reg, projectile_impact)?;
     mob_ai::require().map_err(missing)?.add_goal(
         reg,
         &Goal {
@@ -494,6 +503,17 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dodge_advancement_uses_the_registered_trigger_and_release_parent() {
+        let advancement: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/data/alexsmobs/advancement/alexsmobs/emu_dodge.json"
+        ))
+        .unwrap();
+        assert_eq!(advancement["criteria"]["ex"]["trigger"], DODGE);
+        assert_eq!(advancement["parent"], "alexsmobs:alexsmobs/emu");
+        assert_eq!(advancement["requirements"], serde_json::json!([["ex"]]));
+    }
+
     #[test]
     fn emu_egg_hatch_distribution() {
         // EntityEmuEgg.java:55–69
