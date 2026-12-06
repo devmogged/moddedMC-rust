@@ -1,0 +1,49 @@
+# The released decorated pots use their own models and native flower-pot clicks.
+seed 12345
+area -4 145 -10 10 159 10
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -10 10 157 10 minecraft:air
+cmd fill -4 149 -10 10 149 10 minecraft:smooth_stone
+cmd setblock 1 150 0 quark:potted_chorus
+cmd setblock 2 150 0 quark:potted_short_grass
+cmd setblock 3 150 0 minecraft:flower_pot
+cmd setblock 4 150 0 quark:potted_sea_pickle
+cmd setblock 5 150 0 quark:potted_cave_vines
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-2.5],"yaw":0,"pitch":11}
+client wait_chunks
+tick 5
+cmd item replace entity TestClient hotbar.0 with minecraft:wheat_seeds
+client look_at {"pos":[3.5,150.2,0.25]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 150 0 quark:potted_wheat
+expect ^Test passed$
+client assert_model {"pos":[1,150,0],"expected":"quark:block/potted_chorus"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/potted_short_grass"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/potted_wheat"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/potted_sea_pickle"}
+client assert_model {"pos":[5,150,0],"expected":"quark:block/potted_cave_vines"}
+client screenshot {"name":"survival-potted-plants","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-2.5],"yaw":0,"pitch":11}
+client wait_chunks
+tick 5
+client assert_model {"pos":[3,150,0],"expected":"quark:block/potted_wheat"}
+client screenshot {"name":"potted-wheat-after-restart","hide_hud":true}
+client look_at {"pos":[3.5,150.2,0.25]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 150 0 minecraft:flower_pot
+expect ^Test passed$
+cmd clear TestClient minecraft:wheat_seeds 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

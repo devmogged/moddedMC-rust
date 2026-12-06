@@ -1,0 +1,54 @@
+# Exercise both log families through survival placement, native axe stripping, and crafting.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:stripped_thornwood_wood
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1031
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1025 105 1027 minecraft:stone
+
+botstart forester
+await 30 \[bot\] joined as forester
+bot physics manual
+cmd tp forester 1024.5 105 1024.5
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival forester
+cmd item replace entity forester hotbar.0 with alexscaves:pewen_log 2
+cmd item replace entity forester hotbar.1 with alexscaves:thornwood_wood
+cmd item replace entity forester hotbar.2 with minecraft:iron_axe
+
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:pewen_log[axis=y] if block 1024 105 1026 #minecraft:logs
+bot hotbar 1
+bot use 1025 105 1027 north
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:thornwood_wood[axis=z] if block 1025 105 1026 #minecraft:logs
+bot hotbar 2
+wait 0.5
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:stripped_pewen_log[axis=y]
+bot use 1025 105 1026 north
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:stripped_thornwood_wood[axis=z]
+await-cmd 10 following entity data: 2$ && data get entity forester Inventory[{Slot:2b}].components."minecraft:damage"
+bot use 1025 105 1026 north
+await-cmd 10 following entity data: 2$ && data get entity forester Inventory[{Slot:2b}].components."minecraft:damage"
+
+bot hotbar 0
+bot use 1024 105 1023 south
+wait 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 10 Found 4 matching item && clear forester alexscaves:pewen_planks 0
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:stripped_pewen_log[axis=y] if block 1025 105 1026 alexscaves:stripped_thornwood_wood[axis=z]
+reject (?i)panicked|\[bot\] error:|failed to load loot table
+stop

@@ -135,18 +135,31 @@ pub fn valid(validity: Validity<'_>) -> bool {
 }
 
 pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
-    matrix_slot(usize::from(slot))
-        && Stack::parse(bytes).is_some()
-        && session_id(context).is_some_and(|id| {
-            SESSIONS.lock().ok().is_some_and(|sessions| {
-                sessions
-                    .get(&id)
-                    .is_some_and(|session| session.matrix.is_some())
+    session_id(context).is_some_and(|id| {
+        SESSIONS.lock().ok().is_some_and(|sessions| {
+            sessions.get(&id).is_some_and(|session| {
+                if session.manager.is_some() {
+                    crate::manager::accepts(slot, bytes)
+                } else {
+                    session.matrix.is_some()
+                        && matrix_slot(usize::from(slot))
+                        && Stack::parse(bytes).is_some()
+                }
             })
         })
+    })
 }
 
 pub fn route(context: &[u8], bytes: &[u8]) -> u64 {
+    if session_id(context).is_some_and(|id| {
+        SESSIONS.lock().ok().is_some_and(|sessions| {
+            sessions
+                .get(&id)
+                .is_some_and(|session| session.manager.is_some())
+        })
+    }) {
+        return crate::manager::route(bytes);
+    }
     if accepts(context, FIRST as u8, bytes) {
         ((1u64 << matrix::SLOTS) - 1) << FIRST
     } else {
@@ -169,6 +182,10 @@ pub fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     if event.change.inventory != id || event.change.overflow().len() != 0 {
+        return;
+    }
+    if let Some(page) = &session.manager {
+        crate::manager::changed(event, id, api, &session, page);
         return;
     }
     let Some(shown) = session.matrix.as_ref() else {

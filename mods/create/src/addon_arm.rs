@@ -1,4 +1,4 @@
-//! Registered add-on deposit points. State selectors are resolved once;
+//! Registered add-on points. State selectors are resolved once;
 //! the stable block name is saved with each arm point.
 use std::{
     collections::{HashMap, hash_map::Entry},
@@ -15,16 +15,36 @@ use moddedmc_api::{
 
 use crate::belt_inventory::count;
 
-static TABLE: Table = Table {
-    size: size_of::<Table>(),
-    declare_state,
+static TABLE: TransferTable = TransferTable {
+    base: Table {
+        size: size_of::<TransferTable>(),
+        declare_state,
+    },
+    declare_transfer,
 };
-static DECLARED: Mutex<Option<HashMap<String, Callback>>> = Mutex::new(None);
+static DECLARED: Mutex<Option<HashMap<String, Actions>>> = Mutex::new(None);
 static STATES: OnceLock<HashMap<u32, Option<Point>>> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+struct Actions {
+    deposit: Callback,
+    take: Option<TakeCallback>,
+}
+
+impl Actions {
+    fn same(self, other: Self) -> bool {
+        std::ptr::fn_addr_eq(self.deposit, other.deposit)
+            && match (self.take, other.take) {
+                (Some(a), Some(b)) => std::ptr::fn_addr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
 
 struct Point {
     name: String,
-    callback: Callback,
+    actions: Actions,
 }
 
 pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -34,6 +54,36 @@ pub(crate) fn publish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 unsafe extern "C" fn declare_state(selector: abi::Str, callback: Callback) -> bool {
+    // SAFETY: forwarded from the borrowed selector supplied by the registrar.
+    unsafe {
+        declare(
+            selector,
+            Actions {
+                deposit: callback,
+                take: None,
+            },
+        )
+    }
+}
+
+unsafe extern "C" fn declare_transfer(
+    selector: abi::Str,
+    deposit: Callback,
+    take: TakeCallback,
+) -> bool {
+    // SAFETY: forwarded from the borrowed selector supplied by the registrar.
+    unsafe {
+        declare(
+            selector,
+            Actions {
+                deposit,
+                take: Some(take),
+            },
+        )
+    }
+}
+
+unsafe fn declare(selector: abi::Str, actions: Actions) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         if selector.len > 1024 {
             return false;
@@ -52,10 +102,10 @@ unsafe extern "C" fn declare_state(selector: abi::Str, callback: Callback) -> bo
             .entry(selector.into())
         {
             Entry::Vacant(entry) => {
-                entry.insert(callback);
+                entry.insert(actions);
                 true
             }
-            Entry::Occupied(entry) => std::ptr::fn_addr_eq(*entry.get(), callback),
+            Entry::Occupied(entry) => entry.get().same(actions),
         }
     }))
     .unwrap_or(false)
@@ -68,25 +118,26 @@ pub(crate) fn block_name(selector: &str) -> Option<&str> {
 }
 
 fn resolve(
-    declarations: &HashMap<String, Callback>,
+    declarations: &HashMap<String, Actions>,
     mut state: impl FnMut(&str) -> Option<u32>,
 ) -> HashMap<u32, Option<Point>> {
     let mut resolved = HashMap::new();
-    for (selector, &callback) in declarations {
+    for (selector, &actions) in declarations {
         if let (Some(id), Some(name)) = (state(selector), block_name(selector)) {
             resolved
                 .entry(id)
                 .and_modify(|old: &mut Option<Point>| {
-                    if !old.as_ref().is_some_and(|point| {
-                        point.name == name && std::ptr::fn_addr_eq(point.callback, callback)
-                    }) {
+                    if !old
+                        .as_ref()
+                        .is_some_and(|point| point.name == name && point.actions.same(actions))
+                    {
                         *old = None;
                     }
                 })
                 .or_insert_with(|| {
                     Some(Point {
                         name: name.into(),
-                        callback,
+                        actions,
                     })
                 });
         }
@@ -109,6 +160,10 @@ fn at(state: u32) -> Option<&'static Point> {
 
 pub(crate) fn name(state: u32) -> Option<&'static str> {
     at(state).map(|point| point.name.as_str())
+}
+
+pub(crate) fn can_take(state: u32, name: &str) -> bool {
+    at(state).is_some_and(|point| point.name == name && point.actions.take.is_some())
 }
 
 #[derive(Default)]
@@ -172,8 +227,41 @@ pub(crate) fn insert(
     };
     // SAFETY: callback implements the registered v1 contract; world and sink
     // are borrowed for this call only.
-    let consumed = unsafe { invoke(point.callback, world, pos, &bytes, simulate, sink) };
+    let consumed = unsafe { invoke(point.actions.deposit, world, pos, &bytes, simulate, sink) };
     outcome(item, consumed, replacement)
+}
+
+pub(crate) fn extract(
+    world: World<'_>,
+    pos: Pos,
+    name: &str,
+    amount: i32,
+    simulate: bool,
+    expected: Option<&Value>,
+) -> Option<Value> {
+    let point = at(crate::belt_tunnel::read(world, pos))?;
+    let take = point.actions.take?;
+    if point.name != name || amount <= 0 {
+        return None;
+    }
+    let expected = if simulate {
+        Vec::new()
+    } else {
+        fastnbt::to_bytes(expected?).ok()?
+    };
+    let mut output = Replacement::default();
+    let sink = abi::Sink {
+        ctx: (&raw mut output).cast(),
+        put: receive,
+    };
+    // SAFETY: the registered take callback borrows the live world and expected stack.
+    let ok = unsafe { invoke_take(take, world, pos, amount as u32, &expected, sink) };
+    if !ok || output.invalid {
+        return None;
+    }
+    let value = fastnbt::from_bytes::<Value>(&output.bytes?).ok()?;
+    (crate::processing_recipes::item_id(&value).is_some() && (1..=amount).contains(&count(&value)))
+        .then_some(value)
 }
 
 #[cfg(test)]
@@ -192,10 +280,14 @@ mod tests {
 
     #[test]
     fn identity_survives_state_transitions_and_conflicts_fail_closed() {
+        let actions = Actions {
+            deposit: handler,
+            take: None,
+        };
         let declarations = HashMap::from([
-            ("addon:cooler[heat=idle]".into(), handler as Callback),
-            ("addon:cooler[heat=active]".into(), handler as Callback),
-            ("addon:other[heat=idle]".into(), handler as Callback),
+            ("addon:cooler[heat=idle]".into(), actions),
+            ("addon:cooler[heat=active]".into(), actions),
+            ("addon:other[heat=idle]".into(), actions),
         ]);
         let states = resolve(&declarations, |s| match s {
             "addon:cooler[heat=idle]" => Some(1),

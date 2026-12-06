@@ -1,4 +1,9 @@
 {
   "replace": false,
-  "values": ["alexscaves:stripped_thornwood_log", "alexscaves:stripped_thornwood_wood"]
+  "values": [
+    "alexscaves:stripped_thornwood_log",
+    "alexscaves:stripped_thornwood_wood",
+    "alexscaves:thornwood_log",
+    "alexscaves:thornwood_wood"
+  ]
 }

@@ -11,7 +11,7 @@ use moddedmc_api::{
 use crate::{
     compacting,
     inventory::{Compound, Inventory, decode_stack},
-    stack_upgrades,
+    magnets, stack_upgrades, voiding,
 };
 
 pub(crate) const FILTER: &str = "sophisticatedstorage:filter_upgrade";
@@ -87,8 +87,8 @@ pub(crate) fn advanced_recipe(recipe: &Finish<'_>) -> Option<Finished> {
 
 pub(crate) fn slot_count(id: &str) -> Option<usize> {
     match id {
-        FILTER | compacting::BASIC => Some(9),
-        ADVANCED_FILTER | compacting::ADVANCED => Some(16),
+        FILTER | compacting::BASIC | voiding::BASIC | magnets::BASIC => Some(9),
+        ADVANCED_FILTER | compacting::ADVANCED | voiding::ADVANCED | magnets::ADVANCED => Some(16),
         _ => None,
     }
 }

@@ -1,0 +1,85 @@
+# Edit a connected Autocrafter's pattern slots through the Manager and keep them after restart.
+mods target\mods\refinedstorage.mmc
+start
+await 20 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1026 100 1025 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1025 100 1026 refinedstorage:autocrafter[facing=south]
+cmd setblock 1024 100 1025 refinedstorage:autocrafter_manager[active=false,direction=east]
+await-cmd 10 ^Test passed$ && execute if block 1024 100 1025 refinedstorage:autocrafter_manager[active=true,direction=east]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.1 with minecraft:oak_log
+bot hotbar 0
+bot use 1026 100 1025 north
+wait 1
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 36 left
+wait 0.5
+bot inventory-click 82 left
+wait 0.5
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot use 1026 100 1025 north
+await 10 Pattern encoded with actual recipe identity and output
+bot hotbar 2
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 81 left
+wait 0.5
+bot inventory-click 3 left
+wait 1
+bot expect slot 3 minecraft:paper 1
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1026 {refinedstorage_autocrafting:{patternSlots:[B;3b]}}
+bot inventory-close
+await-cmd 5 ^Found no elements matching Inventory && data get entity tester Inventory[{id:"refinedstorage:pattern"}]
+bot use 1025 100 1026 north
+wait 1
+bot expect slot 0 minecraft:oak_planks 4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:red_dye
+bot hotbar 0
+bot input sneak
+bot use 1024 100 1025 north
+await-cmd 5 ^Test passed$ && execute if block 1024 100 1025 refinedstorage:red_autocrafter_manager[active=true,direction=east]
+bot input none
+bot hotbar 2
+bot use 1024 100 1025 north
+wait 1
+bot inventory-click 52 left
+await-cmd 10 ^Test passed$ && execute if block 1024 100 1025 refinedstorage:red_autocrafter_manager[active=false,direction=east]
+await-cmd 5 following block data: 1$ && data get block 1024 100 1025 rm
+bot inventory-close
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1024 100 1025
+await-cmd 5 ^Test passed$ && execute if block 1024 100 1025 refinedstorage:red_autocrafter_manager[active=false,direction=east]
+cmd setblock 1024 99 1025 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if block 1024 100 1025 refinedstorage:red_autocrafter_manager[active=true,direction=east]
+botstart tester
+await 15 \[bot\] joined as tester
+bot hotbar 2
+bot use 1024 100 1025 north
+wait 1
+bot expect slot 3 minecraft:paper 1
+bot inventory-click 3 shift-left
+wait 1
+bot expect slot 3 minecraft:air 0
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{id:"refinedstorage:pattern"}]
+reject \[bot\] error:|panicked
+bot quit
+stop

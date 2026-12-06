@@ -5,7 +5,10 @@ use moddedmc_api::{
     abi::{NEIGHBOR_CHANGED, ShapeBox},
     content::{Block, Content, ContentEvent, Placement, State, World, WorldExtension},
     effects::{self, Effects, ParticleOption},
-    interaction::{self, BlockUseResult, PlayerFood, UseBlock},
+    entities::{self, EntitiesExtension},
+    fluid_world::{self, FluidWorld},
+    interaction::{self, BlockUseResult, PlayerFood, UseBlock, UseOnBlock, UseResult},
+    items::Item,
     mobs::{self, Mobs},
     stacks::{self, ItemInspection, ItemStacks},
     tags::{self, Tags},
@@ -16,16 +19,26 @@ use crate::{
     pot::Stack,
 };
 
-pub(super) const IDS: [&str; 3] = [
+pub(super) const IDS: [&str; 4] = [
     "farmersdelight:apple_pie",
     "farmersdelight:sweet_berry_cheesecake",
     "farmersdelight:chocolate_pie",
+    "farmersdelight:pumpkin_pie",
 ];
-const NAMES: [&str; 3] = ["Apple Pie", "Sweet Berry Cheesecake", "Chocolate Pie"];
-const SLICES: [&str; 3] = [
+const PUMPKIN: usize = IDS.len() - 1;
+const VANILLA_PUMPKIN_PIE: &str = "minecraft:pumpkin_pie";
+const DEBUG_PUMPKIN_PIE: &str = "farmersdelight:debug_pumpkin_pie";
+const NAMES: [&str; IDS.len()] = [
+    "Apple Pie",
+    "Sweet Berry Cheesecake",
+    "Chocolate Pie",
+    "Pumpkin Pie",
+];
+const SLICES: [&str; IDS.len()] = [
     "farmersdelight:apple_pie_slice",
     "farmersdelight:sweet_berry_cheesecake_slice",
     "farmersdelight:chocolate_pie_slice",
+    "farmersdelight:pumpkin_pie_slice",
 ];
 pub(super) const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
 const STEPS: [[f64; 2]; 4] = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
@@ -63,6 +76,7 @@ struct Host {
     food: PlayerFood,
     mobs: Mobs,
     tags: Tags,
+    fluids: FluidWorld,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 type Variants = [[[Option<u32>; BITES]; 4]; IDS.len()];
@@ -74,8 +88,12 @@ struct States {
 static STATES: OnceLock<States> = OnceLock::new();
 
 pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_block_itemless()?;
     content.require_extension(WorldExtension::CompareTransition)?;
     content.require_extension(WorldExtension::FaceSturdy)?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::MayBuild)?;
+    entities.require_extension(EntitiesExtension::CollisionBox)?;
     let effects = effects::require()?;
     effects.require_particle_options()?;
     effects.require_effect_flags()?;
@@ -86,6 +104,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         food: interaction::require_player_food()?,
         mobs: mobs::require()?,
         tags: tags::require()?,
+        fluids: fluid_world::require()?,
     });
     Ok(())
 }
@@ -143,8 +162,13 @@ pub(super) fn rotate(mut shape: ShapeBox, facing: usize) -> ShapeBox {
 }
 
 pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    for (id, name) in IDS.into_iter().zip(NAMES) {
+    for (kind, (id, name)) in IDS.into_iter().zip(NAMES).enumerate() {
         let path = id.trim_start_matches("farmersdelight:");
+        let item_model = if kind == PUMPKIN {
+            "minecraft:item/pumpkin_pie".into()
+        } else {
+            format!("farmersdelight:item/{path}")
+        };
         let models: [String; BITES] = std::array::from_fn(|bites| {
             if bites == 0 {
                 format!("farmersdelight:block/{path}")
@@ -189,13 +213,27 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 id,
                 display_name: name,
                 entity: "",
-                item_model: &format!("farmersdelight:item/{path}"),
+                item_model: &item_model,
                 states: &states,
             },
             Some(crate::place_block),
         )?;
+        if kind == PUMPKIN {
+            content.set_block_itemless(reg, id, Some(VANILLA_PUMPKIN_PIE))?;
+        }
     }
-    Ok(())
+    crate::ITEMS
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?
+        .add_item(
+            reg,
+            &Item {
+                id: DEBUG_PUMPKIN_PIE,
+                display_name: "Pumpkin Pie",
+                carrier: VANILLA_PUMPKIN_PIE,
+                model: "farmersdelight:item/debug_pumpkin_pie",
+            },
+        )
 }
 
 pub(super) fn direction(yaw: f32) -> usize {
@@ -216,6 +254,70 @@ pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool
 pub(super) fn comparator(state: u32) -> Option<u8> {
     let (_, _, bites) = variant(state)?;
     Some((BITES - bites) as u8)
+}
+
+pub(super) fn place_pumpkin_pie(args: &mut UseOnBlock<'_>) -> Option<UseResult> {
+    if !matches!(
+        args.item,
+        "pumpkin_pie" | VANILLA_PUMPKIN_PIE | DEBUG_PUMPKIN_PIE
+    ) {
+        return None;
+    }
+    let host = HOST.get()?;
+    let player = args.player?;
+    if !player.may_build() {
+        return Some(UseResult::Pass);
+    }
+    let world = args.world;
+    let face_offsets = [
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ];
+    let [dx, dy, dz] = *face_offsets.get(usize::from(args.face))?;
+    let mut pos = args.position;
+    let mut cell = host.fluids.inspect(world, pos)?;
+    if !cell.replaceable {
+        pos = offset(pos, dx, dy, dz);
+        cell = host.fluids.inspect(world, pos)?;
+    }
+    let facing = (direction(player.view()?.yaw) + 2) % 4;
+    let next = states()?.variants[PUMPKIN][facing][0]?;
+    let [x, y, z] = [pos.x, pos.y, pos.z].map(f64::from);
+    let base = [x, y, z];
+    let shape = SHAPES[0][0];
+    let absolute =
+        |bounds: [i16; 3]| std::array::from_fn(|axis| base[axis] + f64::from(bounds[axis]) / 16.0);
+    let center = [x + 0.5, y + 0.5, z + 0.5];
+    if !cell.replaceable
+        || can_survive(world, pos, next) != Some(true)
+        || player.collision_box_clear(center, absolute(shape.min), absolute(shape.max))
+            != Some(true)
+    {
+        return Some(UseResult::Pass);
+    }
+    if !world.compare_transition(
+        update(pos, next),
+        cell.state,
+        Some(("minecraft:block_place", center, Some(player.id()))),
+    ) {
+        return Some(UseResult::Fail);
+    }
+    if !args.creative {
+        args.stack.shrink(1);
+    }
+    host.effects.play_sound(
+        world,
+        center,
+        "minecraft:block.wool.place",
+        effects::SOUND_BLOCKS,
+        1.0,
+        0.8,
+    );
+    Some(UseResult::Success)
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {

@@ -1,0 +1,27 @@
+# Released flywheel model and rotation on a horizontal shaft.
+seed 20261206
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock 0 150 1 create:creative_motor[facing=north]
+cmd setblock 0 150 0 create:flywheel[axis=z]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 30 wait_ticks {"ticks":30}
+client-step 32 assert_render_state_changes {"pos":[0,150,0],"property":"rotation","ticks":25}
+client screenshot {"name":"create-flywheel","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with create:flywheel
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Flywheel"}
+client screenshot {"name":"create-flywheel-inventory"}
+client close_screen
+client assert_no_render_errors
+stop

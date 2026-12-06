@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -14,6 +16,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -42,15 +46,34 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.storage.TagValueInput;
 
 /** Client-only models for public block entity snapshots. */
-final class BlockEntityPresentation {
+public final class BlockEntityPresentation {
     private static final int MAX_PACKET = 8192;
     private static final Map<BlockPos, View> DISPLAYS = new HashMap<>();
+    private static final Map<BlockPos, SignStyle> SIGNS = new ConcurrentHashMap<>();
     private static ClientLevel level;
     private static int nextId = -1;
 
     record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
-    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge, List<Resident> residents) {}
+    record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge, List<Resident> residents, SignStyle sign) {}
     private record View(State state, List<Entity> displays) {}
+
+    public record SignStyle(Identifier sprite, Identifier editor, float textBrightness) {}
+
+    public static SignStyle sign(BlockPos pos) {
+        return SIGNS.get(pos);
+    }
+
+    public static BakedQuad canvasQuad(BakedQuad quad, SignStyle style) {
+        var source = quad.materialInfo().sprite();
+        var id = source.contents().name();
+        // The geometry and UV orientation come from the stock spruce sign model.
+        if (!id.getNamespace().equals("minecraft")
+                || !(id.getPath().equals("block/spruce_sign") || id.getPath().equals("block/spruce_hanging_sign"))) {
+            return quad;
+        }
+        var target = Minecraft.getInstance().getAtlasManager().get(new SpriteId(source.atlasLocation(), style.sprite()));
+        return target.contents().name().equals(style.sprite()) ? ConnectedTextures.retile(quad, target, 0, 1) : quad;
+    }
 
     static void register() {
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
@@ -60,6 +83,12 @@ final class BlockEntityPresentation {
             var state = decode(packet.bytes());
             if (state == null) return;
             var pos = state.pos();
+            var sign = state.sign();
+            boolean loaded = level.hasChunk(state.pos().getX() >> 4, state.pos().getZ() >> 4);
+            var before = sign == null || !loaded ? SIGNS.remove(state.pos()) : SIGNS.put(state.pos(), sign);
+            if (loaded && !Objects.equals(before, sign)) {
+                level.setSectionDirtyWithNeighbors(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4);
+            }
             var previous = DISPLAYS.get(pos);
             if (previous != null) {
                 if (previous.state().equals(state)) return;
@@ -91,6 +120,7 @@ final class BlockEntityPresentation {
         });
         ClientChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> {
             if (world != level) return;
+            SIGNS.keySet().removeIf(pos -> pos.getX() >> 4 == chunk.getPos().x() && pos.getZ() >> 4 == chunk.getPos().z());
             DISPLAYS.entrySet().removeIf(entry -> {
                 var pos = entry.getKey();
                 if (pos.getX() >> 4 != chunk.getPos().x() || pos.getZ() >> 4 != chunk.getPos().z()) return false;
@@ -112,6 +142,7 @@ final class BlockEntityPresentation {
     private static void clear() {
         DISPLAYS.values().forEach(view -> view.displays().forEach(Entity::discard));
         DISPLAYS.clear();
+        SIGNS.clear();
         level = null;
         nextId = -1;
     }
@@ -225,7 +256,7 @@ final class BlockEntityPresentation {
             var kind = identifier(data.get("kind"));
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
-            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of());
+            if (snapshot.isJsonNull()) return new State(pos, kind, null, null, List.of(), null);
             var fields = snapshot.getAsJsonObject();
             var model = fields.get("item_model");
             var ageField = fields.get("crop_age");
@@ -245,8 +276,20 @@ final class BlockEntityPresentation {
                             bool(resident.get("baby")), bool(resident.get("zombified"))));
                 }
             }
+            var rawSign = fields.get("sign");
+            SignStyle sign = null;
+            if (rawSign != null && rawSign.isJsonObject()) {
+                var style = rawSign.getAsJsonObject();
+                var sprite = identifier(style.get("sprite"));
+                var editor = identifier(style.get("editor"));
+                float brightness = style.get("text_brightness").getAsFloat();
+                if (sprite != null && editor != null && Float.isFinite(brightness)
+                        && brightness >= 0.0f && brightness <= 1.0f) {
+                    sign = new SignStyle(sprite, editor, brightness);
+                }
+            }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
-                    age, List.copyOf(residents));
+                    age, List.copyOf(residents), sign);
         } catch (RuntimeException ignored) {
             return null;
         }

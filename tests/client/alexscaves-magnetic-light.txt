@@ -1,0 +1,25 @@
+# Load the original fixture model on floor, wall and ceiling orientations.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd time set midnight
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock 1 150 1 minecraft:stone
+cmd setblock 0 151 1 minecraft:stone
+cmd setblock -2 150 1 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 2 150 1 alexscaves:magnetic_light[facing=east,waterlogged=false]
+cmd setblock 0 150 1 alexscaves:magnetic_light[facing=down,waterlogged=false]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":15}
+client wait_chunks
+client assert_model {"pos":[-2,150,1],"expected":"alexscaves:block/magnetic_light"}
+client assert_model {"pos":[2,150,1],"expected":"alexscaves:block/magnetic_light"}
+client assert_model {"pos":[0,150,1],"expected":"alexscaves:block/magnetic_light"}
+client screenshot {"name":"magnetic-light","hide_hud":true}
+client assert_no_render_errors
+stop

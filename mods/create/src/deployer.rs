@@ -478,9 +478,32 @@ pub fn process(
                 1.0,
             );
         }
-    } else if !recipe.keep_held_item() {
-        deployer.consume_held();
-        be.dirty = true;
+    } else {
+        use processing_recipes::DeployerTool;
+        match recipe.tool() {
+            DeployerTool::Keep => (),
+            DeployerTool::Consume => {
+                deployer.consume_held();
+                be.dirty = true;
+            }
+            DeployerTool::Wear => {
+                let Some(damaged) = fastnbt::to_bytes(held)
+                    .ok()
+                    .and_then(|bytes| STACKS.get()?.damage(&bytes, 1))
+                else {
+                    return Pass;
+                };
+                deployer.held_item = if damaged.is_empty() {
+                    None
+                } else {
+                    let Ok(remainder) = fastnbt::from_bytes(&damaged) else {
+                        return Pass;
+                    };
+                    Some(remainder)
+                };
+                be.dirty = true;
+            }
+        }
     }
     let outputs = recipe.finish();
     Convert {

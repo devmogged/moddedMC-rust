@@ -20,7 +20,12 @@ pub struct Definition {
 }
 
 impl Definition {
-    const fn new(id: &'static str, label: &'static str, role: Role, model: &'static str) -> Self {
+    pub(crate) const fn new(
+        id: &'static str,
+        label: &'static str,
+        role: Role,
+        model: &'static str,
+    ) -> Self {
         Self {
             id,
             label,
@@ -32,7 +37,11 @@ impl Definition {
     }
 
     pub(crate) fn base(self) -> &'static str {
-        self.base.unwrap_or(self.id)
+        if self.role == Role::AutocrafterManager {
+            crate::release_catalog::MANAGER
+        } else {
+            self.base.unwrap_or(self.id)
+        }
     }
 }
 
@@ -289,6 +298,17 @@ pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Opt
     if def.role == Role::Controller {
         return controller_state(content, def.id, crate::energy::DisplayState::Off);
     }
+    if def.role == Role::AutocrafterManager {
+        let direction = match face {
+            0 => "down_north",
+            1 => "up_north",
+            _ => *FACING.get(face as usize)?,
+        };
+        return content.state(&format!(
+            "{}[active={powered},direction={direction}]",
+            def.id
+        ));
+    }
     let (properties, _, _) = variants(def)
         .into_iter()
         .find(|(_, at, on)| *at == face && *on == powered)?;
@@ -316,6 +336,9 @@ fn placed(ctx: Placement<'_>) -> Option<u32> {
     let Some((def, _)) = kind(runtime.content, ctx.state) else {
         return crate::release_catalog::placed(runtime.content, &ctx);
     };
+    if def.role == Role::AutocrafterManager {
+        return crate::release_catalog::placed(runtime.content, &ctx);
+    }
     let face = crate::network::placement_face(def.role, ctx.face, ctx.yaw, ctx.pitch)?;
     state(runtime.content, &def, face, false)
 }
@@ -436,6 +459,10 @@ fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
                         Some((state, Mapping { def, face, powered }))
                     })
             })
+            .chain(
+                crate::release_catalog::manager_states(content)
+                    .map(|(state, def, face, powered)| (state, Mapping { def, face, powered })),
+            )
             .collect()
     });
     mappings.get(&state)
@@ -449,11 +476,13 @@ pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
 /// The exact registered block ID must still match, not merely its role.
 pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
     before == after
-        || kind(content, before)
-            .zip(kind(content, after))
-            .is_some_and(|((a, _), (b, _))| {
-                a.id == b.id && matches!(a.role, Role::Controller | Role::NetworkTransmitter)
-            })
+        || kind(content, before).zip(kind(content, after)).is_some_and(
+            |((a, a_face), (b, b_face))| {
+                a.id == b.id
+                    && (matches!(a.role, Role::Controller | Role::NetworkTransmitter)
+                        || a.role == Role::AutocrafterManager && a_face == b_face)
+            },
+        )
 }
 
 /// Whether `state` is a powered Detector.

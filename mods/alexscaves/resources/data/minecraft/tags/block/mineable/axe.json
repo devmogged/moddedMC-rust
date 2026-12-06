@@ -15,6 +15,12 @@
     "alexscaves:wafer_cookie_block",
     "alexscaves:wafer_cookie_stairs",
     "alexscaves:wafer_cookie_slab",
-    "alexscaves:wafer_cookie_wall"
+    "alexscaves:wafer_cookie_wall",
+    "alexscaves:pewen_log",
+    "alexscaves:pewen_wood",
+    "alexscaves:thornwood_log",
+    "alexscaves:thornwood_wood",
+    "alexscaves:thornwood_branch",
+    "alexscaves:cycad"
   ]
 }

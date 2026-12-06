@@ -18,6 +18,7 @@ pub enum Role {
     CraftingGrid,
     PatternGrid,
     Autocrafter,
+    AutocrafterManager,
     External,
     Importer,
     Exporter,
@@ -54,7 +55,8 @@ impl Node {
             | Role::Storage
             | Role::NetworkReceiver
             | Role::NetworkTransmitter
-            | Role::DiskInterface => true,
+            | Role::DiskInterface
+            | Role::AutocrafterManager => true,
             Role::Wireless => side == self.face,
             Role::Detector => side != (self.face ^ 1),
             Role::SecurityManager => side != 1,

@@ -1,0 +1,204 @@
+# Place rotatable logs and bark, strip them, and verify state and drops after restart.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 150 128 136 154 138 minecraft:air
+cmd fill 128 149 128 136 149 138 minecraft:stone
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+# ancient
+cmd setblock 131 150 129 minecraft:stone
+cmd setblock 134 150 128 minecraft:stone
+cmd tp tester 132.5 150 130.5 180 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:ancient_log 3
+wait 0.5
+bot place 130 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 129 quark:ancient_log[axis=y] if block 130 150 129 #minecraft:logs_that_burn
+bot place 131 150 129 east
+await-cmd 5 ^Test passed$ && execute if block 132 150 129 quark:ancient_log[axis=x]
+bot place 134 150 128 south
+await-cmd 5 ^Test passed$ && execute if block 134 150 129 quark:ancient_log[axis=z]
+cmd item replace entity tester hotbar.0 with quark:ancient_wood
+wait 0.5
+bot place 133 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 129 quark:ancient_wood[axis=y]
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe[minecraft:damage=248]
+wait 0.5
+bot use 132 150 129 south
+await-cmd 5 ^Test passed$ && execute if block 132 150 129 quark:stripped_ancient_log[axis=x] if block 132 150 129 #c:stripped_logs
+bot use 133 150 129 south
+await-cmd 5 ^Test passed$ && execute if block 133 150 129 quark:stripped_ancient_wood[axis=y] if block 133 150 129 #c:stripped_woods
+await-cmd 5 ^No items were found && clear tester minecraft:iron_axe 0
+# azalea
+cmd setblock 131 150 132 minecraft:stone
+cmd setblock 134 150 131 minecraft:stone
+cmd tp tester 132.5 150 133.5 180 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:azalea_log 3
+wait 0.5
+bot place 130 149 132 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 132 quark:azalea_log[axis=y] if block 130 150 132 #minecraft:logs_that_burn
+bot place 131 150 132 east
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:azalea_log[axis=x]
+bot place 134 150 131 south
+await-cmd 5 ^Test passed$ && execute if block 134 150 132 quark:azalea_log[axis=z]
+cmd item replace entity tester hotbar.0 with quark:azalea_wood
+wait 0.5
+bot place 133 149 132 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 132 quark:azalea_wood[axis=y]
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe[minecraft:damage=248]
+wait 0.5
+bot use 132 150 132 south
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:stripped_azalea_log[axis=x] if block 132 150 132 #c:stripped_logs
+bot use 133 150 132 south
+await-cmd 5 ^Test passed$ && execute if block 133 150 132 quark:stripped_azalea_wood[axis=y] if block 133 150 132 #c:stripped_woods
+await-cmd 5 ^No items were found && clear tester minecraft:iron_axe 0
+# blossom
+cmd setblock 131 150 135 minecraft:stone
+cmd setblock 134 150 134 minecraft:stone
+cmd tp tester 132.5 150 136.5 180 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:blossom_log 3
+wait 0.5
+bot place 130 149 135 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 135 quark:blossom_log[axis=y] if block 130 150 135 #minecraft:logs_that_burn
+bot place 131 150 135 east
+await-cmd 5 ^Test passed$ && execute if block 132 150 135 quark:blossom_log[axis=x]
+bot place 134 150 134 south
+await-cmd 5 ^Test passed$ && execute if block 134 150 135 quark:blossom_log[axis=z]
+cmd item replace entity tester hotbar.0 with quark:blossom_wood
+wait 0.5
+bot place 133 149 135 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 135 quark:blossom_wood[axis=y]
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe[minecraft:damage=248]
+wait 0.5
+bot use 132 150 135 south
+await-cmd 5 ^Test passed$ && execute if block 132 150 135 quark:stripped_blossom_log[axis=x] if block 132 150 135 #c:stripped_logs
+bot use 133 150 135 south
+await-cmd 5 ^Test passed$ && execute if block 133 150 135 quark:stripped_blossom_wood[axis=y] if block 133 150 135 #c:stripped_woods
+await-cmd 5 ^No items were found && clear tester minecraft:iron_axe 0
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 130 150 129 quark:ancient_log[axis=y] if block 132 150 129 quark:stripped_ancient_log[axis=x] if block 133 150 129 quark:stripped_ancient_wood[axis=y] if block 134 150 129 quark:ancient_log[axis=z]
+await-cmd 30 ^Test passed$ && execute if block 130 150 132 quark:azalea_log[axis=y] if block 132 150 132 quark:stripped_azalea_log[axis=x] if block 133 150 132 quark:stripped_azalea_wood[axis=y] if block 134 150 132 quark:azalea_log[axis=z]
+await-cmd 30 ^Test passed$ && execute if block 130 150 135 quark:blossom_log[axis=y] if block 132 150 135 quark:stripped_blossom_log[axis=x] if block 133 150 135 quark:stripped_blossom_wood[axis=y] if block 134 150 135 quark:blossom_log[axis=z]
+botstart tester
+await 10 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+cmd tp tester 132.5 150 130.5 180 0
+wait 1
+bot dig start 132 150 129 south
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 132 150 129 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=129.5,distance=..1.5,nbt={Item:{id:"quark:stripped_ancient_log",count:1}}]
+cmd tp tester 132.5 150 133.5 180 0
+wait 1
+bot dig start 132 150 132 south
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..1.5,nbt={Item:{id:"quark:stripped_azalea_log",count:1}}]
+cmd tp tester 132.5 150 136.5 180 0
+wait 1
+bot dig start 132 150 135 south
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 132 150 135 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=135.5,distance=..1.5,nbt={Item:{id:"quark:stripped_blossom_log",count:1}}]
+# Craft planks and bark through the survival table.
+cmd setblock 132 150 136 minecraft:crafting_table
+cmd tp tester 132.5 150 137.5 180 0
+wait 1
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:ancient_log 5
+wait 0.5
+bot use 132 150 136 south
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester quark:ancient_planks 0
+await-cmd 5 Found 3 matching item && clear tester quark:ancient_wood 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:azalea_log 5
+wait 0.5
+bot use 132 150 136 south
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester quark:azalea_planks 0
+await-cmd 5 Found 3 matching item && clear tester quark:azalea_wood 0
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:blossom_log 5
+wait 0.5
+bot use 132 150 136 south
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-click 37 left
+wait 0.2
+bot inventory-click 1 right
+wait 0.2
+bot inventory-click 2 right
+wait 0.2
+bot inventory-click 4 right
+wait 0.2
+bot inventory-click 5 right
+wait 0.2
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 4 matching item && clear tester quark:blossom_planks 0
+await-cmd 5 Found 3 matching item && clear tester quark:blossom_wood 0
+bot quit
+stop
