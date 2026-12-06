@@ -350,7 +350,7 @@ impl Mod for SiegeWeapons {
                 id: SIEGE_TABLE,
                 display_name: "Siege Table",
                 entity: SIEGE_TABLE,
-                item_model: "minecraft:item/barrel",
+                item_model: "minecraft:block/barrel",
                 states: &states,
             },
             None,
@@ -382,13 +382,13 @@ impl Mod for SiegeWeapons {
                 COBBLE_SHOT,
                 "Cobblestone Shot",
                 "minecraft:cobblestone",
-                "minecraft:item/cobblestone",
+                "minecraft:block/cobblestone",
             ),
             (
                 COBBLE_CLUSTER,
                 "Cobble Cluster",
                 "minecraft:cobblestone",
-                "minecraft:item/cobblestone",
+                "minecraft:block/cobblestone",
             ),
             (
                 FIRE_POT,
@@ -400,7 +400,7 @@ impl Mod for SiegeWeapons {
                 EXPLOSION_POT,
                 "Explosive Pot",
                 "minecraft:iron_horse_armor",
-                "minecraft:item/tnt",
+                "minecraft:block/tnt",
             ),
             (
                 BALLISTA_BOLT,

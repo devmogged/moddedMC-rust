@@ -1,0 +1,34 @@
+# Capture the controlling rider's chase camera, remapped control hints and trajectory.
+seed 20261206
+area -8 145 -8 8 157 8
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,3.5],"yaw":180,"pitch":35}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with siegeweapons:catapult_item
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":12}
+client look_at {"pos":[0.5,149,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 20 use {"ticks":5}
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if entity @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..1]
+expect ^Test passed\. Count: 1$
+client bind_key {"mapping":"key.use","key":"key.keyboard.g"}
+client look_at {"pos":[0.5,149.7,0.5]}
+client-step 12 use {"ticks":1}
+cmd execute as @e[type=minecraft:interaction,x=0.5,y=149,z=0.5,distance=..1] on passengers if entity @s[name=TestClient] run data get storage moddedmc:siege_client/mounted
+expect ^Storage moddedmc:siege_client/mounted has the following contents:
+client use {"phase":"hold"}
+client assert_particle {"id":"minecraft:dust","since_tick":0}
+client scroll {"amount":3}
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"siege-catapult-mounted-aim"}
+client use {"phase":"release"}
+client assert_no_render_errors
+stop

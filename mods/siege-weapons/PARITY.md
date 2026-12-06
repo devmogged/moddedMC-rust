@@ -1,9 +1,8 @@
 # Siege Weapons 0.2.5 release inventory (#202)
 
-Reference: pinned Forge 1.20.1 release, Modrinth wtETPu9o, verified artifact
-hash in PORT-STATUS.md. No original assets or decompiled implementation are
-redistributed. "Native" below means implemented and unit-tested, not a
-claim of live client acceptance. The coordinator owns package and scenario runs.
+The reference is the pinned Forge 1.20.1 release on Modrinth (`wtETPu9o`).
+[PORT-STATUS.md](PORT-STATUS.md) records the verified artifact hash and license.
+The package uses independently authored code and resources.
 
 ## Registered content
 
@@ -16,8 +15,8 @@ All identifiers below are in the siegeweapons namespace.
 | fire_pot_item, explosion_pot_item | Registered with one-item carriers; separate vanilla display models. |
 | cobble_cluster_item, ballista_projectile_item | Registered, 64-stack carriers; ammunition and pickup logic present. |
 | catapult, ballista | Persistent native actors, movement, draw/trigger/load/fire, aiming, repair and health. Native attacks, projectile and explosion damage, names, non-player drivers and dismount are wired. Physical carriers now receive the native environmental tick and block contacts. Chassis wheels turn with travel and the catapult arm follows the draw state. The release's native registry identity remains open. |
-| transport_cart, small_horse_cart | Persistent native actors, release movement, horse attachment and 54-slot managed horse-cart storage. The transport cart has zero slots in the release. Root horse-cart destruction journals the actor, archive removal and all stored drops together. Native block hoppers exchange one item with the horse cart through the same exact archive as open views. Hopper runtime acceptance remains open. |
-| catapult_projectile, catapult_cluster_projectile, catapult_fire_pot_projectile, catapult_explosion_pot_projectile | Native projectile variants with swept contact, drag, gravity, dispersion, decay, water and fire logic. Native MOB explosions use the pre-movement center, current power and ammunition fire flag and include physical actors. Zero-power cobble and pot blasts still emit the native explosion event. Blast powers through 1453 use the native blast, with powers above 64 processed in bounded batches. Exact collision dimensions and live acceptance remain open. |
+| transport_cart, small_horse_cart | Persistent native actors, release movement, horse attachment and 54-slot managed horse-cart storage. The transport cart has zero slots in the release. Root horse-cart destruction journals the actor, archive removal and all stored drops together. Native block hoppers exchange one item with the horse cart through the same exact archive as open views. The block hopper transfer and restart scenario passed. |
+| catapult_projectile, catapult_cluster_projectile, catapult_fire_pot_projectile, catapult_explosion_pot_projectile | Native projectile variants with swept contact, drag, gravity, dispersion, decay, water and fire logic. Native MOB explosions use the pre-movement center, current power and ammunition fire flag and include physical actors. Zero-power cobble and pot blasts still emit the native explosion event. Blast powers through 1453 use the native blast, with powers above 64 processed in bounded batches. The loaded-world damage checks passed at powers 66 and 1453. Exact collision dimensions remain open. |
 | ballista_projectile | Native bolt with impact-speed damage, critical bonus, pierce, rejected-hit bounce, embedding/dislodging, scoreboard admission, Punch I and journaled no-overflow recovery. The host applies native block and entity impact effects, including hit-position attribution, burning arrows and non-piercing embedded-arrow counts. Exact collision context and live acceptance remain open. |
 
 The source has no registered cart items, cobble-shot item or repair kit; the four
@@ -61,7 +60,7 @@ operator/coordinator responsibilities. See PORT-STATUS.md.
 
 The projectile water test uses actual fluid height and the release body size;
 catapult rounds resolve a single entity or terrain contact per loaded tick.
-These changes still need coordinator gameplay verification.
+Acceptance is listed per mechanic.
 
 | Mechanic | Concrete residual work |
 | --- | --- |
@@ -71,7 +70,7 @@ These changes still need coordinator gameplay verification.
 | Vehicle push, gravity/fall/fire, attacks and death, collision, seat/dismount positions, NPC aiming/driver input, horse positioning/AI, inventory automation | Native damage and projectile admission, blast exposure, stable driver/horse seats, yaw-relative offsets, NPC input, collision movement, gravity and nearby living-entity push are implemented. Registry-key-based cactus, freezing, hot-floor and thorns immunity and the twenty-tick in-fire/on-fire cadence are applied before actor mutation; other accepted damage is unscaled. Lethal cart damage takes precedence over creative crouch discard; root cart removal and archive disposition use the subsequent tick's durable decision. Repairs are exact-target interactions with wood-hit/place sounds after commit; the registered repair-kit bridge remains a direct-use alternative. Native equine class admission, AI suspension while hitched, gait and release on dismount are wired. Physical actors receive native environmental ticks, and damaged chassis emit smoke below half health. Native block hopper transfers use the same durable archive as player views. Physical carriers also apply the active invulnerability bypass, fire and fall damage tags through native damage admission. Runtime verification remains open. |
 | Cross-save item conservation (held stack, machine, projectile, cart archive, player/cursor, destruction/drop) | Journaled embedded-bolt recovery and near-stopped bolt drops, cart contents drops, managed cart inventory changes, table debit and machine output are wired. Machine launches use actor transaction v3 to consume a loaded round, replace its index record and publish the entire projectile batch together. NPC-mounted launches preserve the exact serialized passenger tree in that same decision. Horse-cart destruction checkpoints serialized passenger dismounts, then uses archive-discard v2 for the root actor, archive and outputs. Held-stack placement and above-table item output use the transfer journal. Crash-injection and concurrent acceptance remain open. |
 | Source models, animation, HUD/menus, mouse-wheel range, smoke/wheel effects, exact sound files/timing, localization and original identity | The companion binds held use to gunner trajectory preview, held-bolt loading, a sight camera with concealed hands and a two-point step per catapult wheel detent. Mount hints show the player's current bindings and fade after ten seconds. Stock display assemblies have moving wheels, draw animations and low-health smoke. The companion shows separate cargo and crafting layouts with independently drawn artwork. Release models, exact audio, native registry identity and live client acceptance remain open. |
-| Gameplay verification | siege-runtime: coordinator builds and runs the two revised automated scenarios and the full scenario inventory in scenarios/siegeweapons.md, including new config and audio cases. |
+| Gameplay verification | The second-round focused checks cover hopper transfer and restart, damage at power 66, and mounted companion controls. The broader inventory in `scenarios/siegeweapons.md` includes config, cross-mod damage, crash recovery and audio cases. |
 
 Unit checks cover the state machines, projectiles, collision helpers, carts,
 inventory archive, config bounds/profile persistence, sound event coverage and
@@ -80,7 +79,7 @@ recipe registrations. Host-dependent acceptance rows remain explicitly open.
 ## Round 2 acceptance checklist
 
 1. Feed a component-bearing item into the horse cart with a block hopper while the inventory is open. Restart, pull it with a hopper beneath the cart and verify the same components and total count. See `tests/scenarios/siege-horse-cart-hopper.txt`.
-2. Set cobblestone blast power to 65 and then 1453. Verify terrain and entity effects beyond the old cap and confirm the world continues ticking under the largest blast. A projectile waiting for queue space saves its request. An accepted host job is loaded-world work and can be interrupted by restart.
+2. Run `tests/scenarios/siege-large-blast.txt` with power 66 to check the damage radius beyond the old cap. The damage check also passed at power 1453. Terrain destruction at large radii still needs a dedicated check. A projectile waiting for queue space saves its request. An accepted host job is loaded-world work and can be interrupted by restart.
 3. Exercise invulnerability bypass, tagged fire and fall damage, native target-block contacts, friendly-fire bounce and the Enderman rejection path. Then run the existing cross-mod damage and portal scenarios.
-4. In the companion, check the mount hints with remapped keys. Hold use for the trajectory, scroll several detents while aiming the catapult, and aim the ballista through its sight with hands hidden. Try a bolt in the main hand during redraw and check that a valid load consumes one bolt. Check the cart and named workshop layouts, wheel motion, sound and particles.
+4. Run `tests/client/siege-mounted-controls.txt` to capture the catapult's chase camera, remapped mount hints and aim preview. Aim the ballista through its sight with hands hidden. Try a bolt in the main hand during redraw and check that a valid load consumes one bolt. Check the cart and named workshop layouts, wheel motion, sound and particles.
 5. Run the existing concurrent-view, forced-crash, placement and dismount scenarios on the same pack artifact. Exact release assets, complete HUD effects, contextual item-outline selection, native registry identity and arbitrary summon NBT still differ.

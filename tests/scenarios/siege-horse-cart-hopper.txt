@@ -20,14 +20,16 @@ await 15 Replaced a slot on tester with \[Small Horse Cart\]
 bot hotbar 0
 bot use 1028 300 1028 up
 await 15 Siege vehicle placed
-cmd setblock 1027 301 1028 minecraft:hopper[facing=east]
+# Aim into the cart's edge without placing the hopper under its inventory.
+cmd setblock 1026 301 1028 minecraft:hopper[facing=east]
 await 15 Changed the block
 bot input sneak
 bot use-entity interaction 1028.5 301 1028.5 main
 bot expect slot 0 minecraft:air 0
 await 15 \[bot\] expect inventory ok slot 0 air 0
-cmd item replace block 1027 301 1028 container.0 with minecraft:diamond[minecraft:custom_data={HopperProof:59}] 1
+cmd item replace block 1026 301 1028 container.0 with minecraft:diamond[minecraft:custom_data={HopperProof:59}] 1
 await 15 Replaced a slot
+await-cmd 15 following block data: \[\]$ && data get block 1026 301 1028 Items
 bot expect slot 0 minecraft:diamond 1
 await 15 \[bot\] expect inventory ok slot 0 diamond 1
 bot inventory-close
@@ -44,6 +46,8 @@ await-cmd 25 following block data: 59$ && data get block 1028 300 1028 Items[0].
 await-cmd 15 following block data: 1$ && data get block 1028 300 1028 Items[0].count
 botstart tester
 await 15 \[bot\] joined as tester
+cmd tp tester 1028.5 301 1031.5 180 35
+await 15 \[bot\] teleported to .*1028\.5.*301\.0.*1031\.5
 bot input sneak
 bot use-entity interaction 1028.5 301 1028.5 main
 bot expect slot 0 minecraft:air 0
