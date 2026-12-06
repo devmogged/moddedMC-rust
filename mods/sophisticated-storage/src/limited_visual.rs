@@ -5,21 +5,28 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    block_displays::BlockDisplay,
+    block_displays::{self, BlockDisplay, BlockDisplays},
     content::{self, ContentEvent, World},
     stacks::{self, ItemDisplay, TextDisplay, TextDisplayHandle},
 };
 
 use crate::{
+    API,
     blocks::storage,
-    inventory::Inventory,
+    inventory::{Inventory, stack_limit},
     limited::{Direction, slot_color},
-    packing,
+    packing, stack_upgrades,
 };
 
 struct Face {
     state: u32,
     slots: [Option<Slot>; 4],
+    fills: [Option<Fill>; 4],
+}
+
+struct Fill {
+    handle: i32,
+    ratio: f32,
 }
 
 struct Slot {
@@ -82,6 +89,11 @@ impl Face {
         for slot in self.slots.into_iter().flatten() {
             slot.remove(world);
         }
+        if let Ok(displays) = block_displays::require() {
+            for fill in self.fills.into_iter().flatten() {
+                displays.remove(world, fill.handle);
+            }
+        }
     }
 }
 
@@ -107,12 +119,12 @@ fn refresh(world: World<'_>, position: Pos) {
         let inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
         Some((
             snapshot.state,
-            storage.slots,
+            storage,
             Direction::read(snapshot.state)?,
             inventory,
         ))
     };
-    let Some((state, capacity, direction, inventory)) = after() else {
+    let Some((state, storage, direction, inventory)) = after() else {
         if let Some(face) = before {
             face.remove(world);
         }
@@ -127,12 +139,40 @@ fn refresh(world: World<'_>, position: Pos) {
             Face {
                 state,
                 slots: [const { None }; 4],
+                fills: [const { None }; 4],
             }
         }
     };
+    let capacity = storage.slots;
+    let show_fill = crate::locking::shows_fill_levels(inventory.entity_data());
+    let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let block_displays = block_displays::require().ok();
     for (slot, previous) in face.slots.iter_mut().enumerate() {
-        *previous = match inventory
-            .preview(slot)
+        let actual = inventory.preview(slot);
+        if let Some(displays) = block_displays {
+            let ratio = if show_fill {
+                actual.as_ref().and_then(|(count, template)| {
+                    let api = API.get()?;
+                    let native = api.stacks.info(template)?.max_count;
+                    let limit = stack_limit(base_limit, template, native);
+                    (limit != 0).then_some((*count as f32 / limit as f32).min(1.0))
+                })
+            } else {
+                None
+            };
+            let fill = &mut face.fills[slot];
+            *fill = render_fill(
+                displays,
+                world,
+                direction,
+                position,
+                capacity,
+                slot,
+                ratio,
+                fill.take(),
+            );
+        }
+        *previous = match actual
             .or_else(|| crate::locking::remembered_visual(inventory.entity_data(), slot))
         {
             Some((count, template)) => render_slot(
@@ -155,11 +195,69 @@ fn refresh(world: World<'_>, position: Pos) {
             }
         };
     }
-    if face.slots.iter().any(Option::is_some)
+    if (face.slots.iter().any(Option::is_some) || face.fills.iter().any(Option::is_some))
         && let Ok(mut faces) = FACES.lock()
     {
         faces.insert((world.id(), position), face);
     }
+}
+
+#[allow(clippy::too_many_arguments)] // The fill bar shares the drawer plane and has its own display handle.
+fn render_fill(
+    displays: BlockDisplays,
+    world: World<'_>,
+    direction: Direction,
+    block: Pos,
+    slots: usize,
+    slot: usize,
+    ratio: Option<f32>,
+    previous: Option<Fill>,
+) -> Option<Fill> {
+    let Some(ratio) = ratio.filter(|ratio| *ratio > 0.0) else {
+        if let Some(previous) = previous {
+            displays.remove(world, previous.handle);
+        }
+        return None;
+    };
+    if previous
+        .as_ref()
+        .is_some_and(|before| before.ratio.to_bits() == ratio.to_bits())
+    {
+        return previous;
+    }
+    let (x, y) = match (slots, slot) {
+        (2 | 3, 0) | (4, 1) => (1, 9),
+        (4, 0) => (14, 9),
+        (4, 2) | (3, 1) => (14, 1),
+        _ => (1, 1),
+    };
+    let width = 3.0 / 80.0;
+    let height = if slots == 1 { 68.0 } else { 28.0 } / 80.0;
+    let (position, rotation) = direction.display(
+        block,
+        (f64::from(x) + 0.2) / 16.0 - 0.5 + f64::from(width),
+        (f64::from(y) + 0.2) / 16.0 - 0.5,
+        0.51,
+    );
+    let display = BlockDisplay {
+        position,
+        translation: [0.0; 3],
+        rotation,
+        scale: [width, height * ratio, 0.008],
+        transform_interpolation: 0,
+        position_interpolation: 0,
+        brightness: -1,
+    };
+    if let Some(previous) = previous {
+        if displays.update(world, previous.handle, &display) {
+            return Some(Fill { ratio, ..previous });
+        }
+        displays.remove(world, previous.handle);
+    }
+    let state = API.get()?.content.state("minecraft:lime_concrete")?;
+    displays
+        .spawn(world, state, &display)
+        .map(|handle| Fill { handle, ratio })
 }
 
 #[allow(clippy::too_many_arguments)] // Each face slot has independent handles and a fixed position.

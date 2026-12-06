@@ -12,7 +12,7 @@ use crate::{
     double_chests::Container,
     inventory::{Compound, Inventory, stack_limit},
     pages::Page,
-    shulkers,
+    shulkers, storage_io,
 };
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -27,25 +27,40 @@ pub(crate) fn register(
     blocks: &[&str],
 ) -> Result<(), RegistrationError> {
     let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let mut routed_blocks = blocks.to_vec();
-    routed_blocks.push(controller::ID);
-    input.register(registry, &routed_blocks, receive)?;
+    let input_blocks = blocks
+        .iter()
+        .copied()
+        .chain([controller::ID])
+        .chain(storage_io::INPUTS)
+        .collect::<Vec<_>>();
+    let output_blocks = blocks
+        .iter()
+        .copied()
+        .chain([controller::ID])
+        .chain(storage_io::OUTPUTS)
+        .collect::<Vec<_>>();
+    input.register(registry, &input_blocks, receive)?;
     input.register_outputs(
         registry,
         STORAGE
             .iter()
             .map(|storage| (storage.id, storage.slots as u32))
-            .chain([(controller::ID, 1)]),
+            .chain([(controller::ID, 1)])
+            .chain(storage_io::OUTPUTS.map(|port| (port, 1))),
         extract,
     )?;
-    input.register_output_candidates(registry, &routed_blocks, candidates)?;
-    let chests: Vec<_> = STORAGE
+    input.register_output_candidates(registry, &output_blocks, candidates)?;
+    let output_views: Vec<_> = STORAGE
         .iter()
-        .filter(|storage| storage.family == Family::Chest)
         .map(|storage| storage.id)
         .chain([controller::ID])
+        .chain(storage_io::OUTPUTS)
         .collect();
-    input.register_output_view(registry, &chests, output_page, output_limit)
+    input.register_output_view(registry, &output_views, output_page, output_limit)
+}
+
+fn is_routed(state: u32) -> bool {
+    controller::is_controller(state) || storage_io::is_port(state)
 }
 
 fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
@@ -54,7 +69,7 @@ fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
-    if controller::is_controller(offer.state) {
+    if is_routed(offer.state) {
         return controller_insert(offer);
     }
     let accept = || {
@@ -79,7 +94,7 @@ fn receive(offer: Offer<'_>) -> u32 {
 
 fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     let slot = usize::try_from(take.slot).ok()?;
-    let (container, slot) = if controller::is_controller(take.state) {
+    let (container, slot) = if is_routed(take.state) {
         controller_slot(take.world, take.position, take.state, slot)?
     } else {
         (container(take.world, take.position, take.state)?, slot)
@@ -93,7 +108,7 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
-    if controller::is_controller(query.state) {
+    if is_routed(query.state) {
         let mut base = 0;
         for container in controller_containers(query.world, query.position, query.state) {
             if let Some(inventory) = container.inventory() {
@@ -124,7 +139,7 @@ fn output_page(
     max: u32,
     emit: &mut dyn FnMut(u32, &[u8]),
 ) -> Option<u32> {
-    if controller::is_controller(query.state) {
+    if is_routed(query.state) {
         return controller_page(query, start, max, emit);
     }
     let container = container(query.world, query.position, query.state)?;
@@ -146,7 +161,7 @@ fn output_page(
 
 fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
     let slot = slot as usize;
-    let resolved = if controller::is_controller(query.state) {
+    let resolved = if is_routed(query.state) {
         controller_slot(query.world, query.position, query.state, slot)
     } else {
         container(query.world, query.position, query.state).map(|container| (container, slot))
@@ -169,10 +184,10 @@ fn controller_containers(
     pos: Pos,
     state: u32,
 ) -> impl Iterator<Item = Container> {
-    let positions = world
-        .entity_snapshot(pos)
-        .filter(|root| root.state == state)
-        .map_or_else(Vec::new, |root| controller::network(world, pos, &root.nbt));
+    let positions = storage_io::root(world, pos, state)
+        .map_or_else(Vec::new, |(controller_pos, root)| {
+            controller::network(world, controller_pos, &root.nbt)
+        });
     positions
         .into_iter()
         .filter_map(move |position| Container::load(world, position))
@@ -294,12 +309,12 @@ pub(crate) fn persist_inventory(
     commit: impl FnOnce(Inventory) -> bool,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
-    let page = Page::containing(container.slots(), slot)?;
-    let view = container.view(page.index);
+    let page = Page::containing(container.slots(), container.storage.menu_upgrades(), slot)?;
+    let view = container.view(page);
     let stacks = view.menu_stacks(page, &inventory)?;
     let access = view.access(page);
     let persist = || commit(inventory);
-    let ok = if container.storage.is_limited() {
+    let ok = if view.upgrade_slots != 0 {
         api.menus.mutate_wide(
             world,
             menu,
@@ -332,23 +347,15 @@ pub(crate) fn persist_with(
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let storage = storage(snapshot.state)?;
-    let page = Page::containing(storage.slots, slot)?;
+    let page = Page::containing(storage.slots, storage.menu_upgrades(), slot)?;
     let view = View {
         position: pos,
         incarnation: snapshot.incarnation,
         partner: 0,
         page: page.index,
         reject_shulkers: storage.family == Family::Shulker,
-        limited_slots: if storage.is_limited() {
-            storage.slots as u8
-        } else {
-            0
-        },
-        upgrade_slots: if storage.is_limited() {
-            storage.upgrade_slots as u8
-        } else {
-            0
-        },
+        upgrade_start: page.item_count() as u8,
+        upgrade_slots: storage.menu_upgrades() as u8,
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;
@@ -356,7 +363,7 @@ pub(crate) fn persist_with(
     // Refresh the live menu under the same lock used for player clicks.
     let persist = || commit(&saved);
     let access = view.access(page);
-    let ok = if storage.is_limited() {
+    let ok = if view.upgrade_slots != 0 {
         api.menus.mutate_wide(
             world,
             menu,

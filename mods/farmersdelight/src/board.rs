@@ -212,7 +212,6 @@ pub(super) fn register(
         },
         Some(crate::place_block),
     )?;
-    content.on_can_survive(registry, can_survive)?;
     content.allow_sneak_use(registry, ID)
 }
 
@@ -245,7 +244,7 @@ pub(super) fn place(ctx: Placement<'_>) -> Option<u32> {
     Some(states()?[facing][usize::from(water)])
 }
 
-fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
+pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     if facing(state).is_none() {
         return true;
     }

@@ -21,8 +21,8 @@ cmd item replace entity TestClient hotbar.0 with minecraft:diamond 7
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Barrel"}
-client assert_result {"pointer":"/slots/54/count","equals":7}
-client-step 6 slot_click {"slot":54,"button":0}
+client assert_result {"pointer":"/slots/63/count","equals":7}
+client-step 6 slot_click {"slot":63,"button":0}
 client-step 6 slot_click {"slot":0,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}

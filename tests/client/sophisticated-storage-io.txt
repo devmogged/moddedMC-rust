@@ -1,0 +1,24 @@
+# Observe each I/O block model in the real 26.3 client.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock -1 149 0 sophisticatedstorage:storage_input[opaque=true]
+cmd setblock 0 149 0 sophisticatedstorage:storage_io[opaque=true]
+cmd setblock 1 149 0 sophisticatedstorage:storage_output[opaque=true]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.7],"yaw":0,"pitch":12}
+client-step 32 wait_ticks {"ticks":24}
+client assert_model {"pos":[-1,149,0],"expected":"sophisticatedstorage:block/storage_input"}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/storage_io"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/storage_output"}
+client screenshot {"name":"storage-io-blocks"}
+client assert_no_render_errors
+stop

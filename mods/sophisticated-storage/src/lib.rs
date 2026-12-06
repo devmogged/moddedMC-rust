@@ -13,6 +13,7 @@ mod packing;
 mod pages;
 mod shulkers;
 mod stack_upgrades;
+mod storage_io;
 mod storage_tool;
 mod tape_visual;
 mod tiers;
@@ -101,6 +102,7 @@ impl Mod for SophisticatedStorage {
         let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(api.content, registry)?;
         controller::register(api.content, registry)?;
+        storage_io::register(api.content, registry)?;
         links::register(api.content, api.interaction, registry)?;
         storage_tool::register(registry)?;
         shulkers::register(api.content, api.interaction, registry)?;
@@ -163,7 +165,7 @@ struct View {
     page: u8,
     reject_shulkers: bool,
     base_limit: u32,
-    limited_slots: u8,
+    upgrade_start: u8,
     upgrade_slots: u8,
 }
 
@@ -178,7 +180,7 @@ impl View {
         context[21] = u8::from(self.reject_shulkers);
         context[22..26].copy_from_slice(&self.base_limit.to_le_bytes());
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
-        context[34] = self.limited_slots;
+        context[34] = self.upgrade_start;
         context[35] = self.upgrade_slots;
         context
     }
@@ -195,7 +197,7 @@ impl View {
             reject_shulkers: *context.get(21)? != 0,
             base_limit: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
-            limited_slots: *context.get(34)?,
+            upgrade_start: *context.get(34)?,
             upgrade_slots: *context.get(35)?,
         })
     }
@@ -211,7 +213,7 @@ impl View {
     }
 
     fn upgrade_range(self) -> std::ops::Range<usize> {
-        let start = usize::from(self.limited_slots);
+        let start = usize::from(self.upgrade_start);
         start..start + usize::from(self.upgrade_slots)
     }
 
@@ -280,7 +282,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     {
         return result;
     }
-    if storage.is_limited() && (!event.main_hand || event.sneaking && event.with_item) {
+    if storage.is_limited() && !event.main_hand || event.sneaking && event.with_item {
         return BlockUseResult::Pass;
     }
     if storage.family == Family::Shulker
@@ -305,23 +307,27 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = event.player.and_then(|player| player.as_player()) else {
         return BlockUseResult::Fail;
     };
-    let view = container.view(0);
-    if snapshot.state == event.state && open_view(event.world, &player, view, &container) {
+    let Some(page) = container.page(0) else {
+        return BlockUseResult::Fail;
+    };
+    if snapshot.state == event.state && open_view(event.world, &player, page, &container) {
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     }
 }
 
-fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Container) -> bool {
+fn open_view(
+    world: World<'_>,
+    player: &Player<'_>,
+    page: pages::Page,
+    container: &Container,
+) -> bool {
     let storage = container.storage;
-    let (Some(api), Some(&menu), Some(page)) = (
-        API.get(),
-        MENU.get(),
-        pages::Page::new(container.slots(), view.page),
-    ) else {
+    let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return false;
     };
+    let view = container.view(page);
     let controls = page.controls(view.position);
     if !view.reachable(player) {
         return false;
@@ -336,7 +342,7 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
-    if storage.is_limited() {
+    if view.upgrade_slots != 0 {
         api.menus.open_conversion(
             player,
             menu,
@@ -368,8 +374,9 @@ fn valid_menu(event: Validity<'_>) -> bool {
     };
     view.reachable(&event.player)
         && Container::load(event.world, view.position).is_some_and(|container| {
-            container.view(view.page) == view
-                && pages::Page::new(container.slots(), view.page).is_some()
+            container
+                .page(view.page)
+                .is_some_and(|page| container.view(page) == view)
         })
 }
 
@@ -381,8 +388,10 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     let Some(container) = Container::load(world, view.position) else {
         return;
     };
-    let current = container.view(view.page);
-    if current != view {
+    let Some(page) = container.page(view.page) else {
+        return;
+    };
+    if container.view(page) != view {
         return;
     }
     let Some(mut inventory) = container.inventory() else {
@@ -390,9 +399,6 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     };
     {
         let Some(mut before) = event.change.before_slots() else {
-            return;
-        };
-        let Some(page) = pages::Page::new(container.slots(), view.page) else {
             return;
         };
         if !inventory.matches_page(page.range(), before.by_ref().take(page.item_count()))
@@ -411,7 +417,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
                 event
                     .change
                     .slots()
-                    .skip(usize::from(view.limited_slots))
+                    .skip(usize::from(view.upgrade_start))
                     .take(usize::from(view.upgrade_slots)),
             )
             .is_none()
@@ -441,20 +447,12 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
                     storage.slots,
                 )
             };
-        if storage.is_limited() {
-            let mut fill = 0.0;
-            let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
-            for (count, template) in inventory.batches() {
-                let info = api.stacks.info(&template)?;
-                let limit = stack_limit(base_limit, &template, info.max_count);
-                fill += f64::from(count as f32 / limit as f32);
-            }
-            return Some(inventory::signal(fill, storage.slots));
-        }
         let mut fill = 0.0;
-        for stack in inventory.stacks()?.iter().flatten() {
-            let info = api.stacks.info(stack)?;
-            fill += f64::from(info.count as f32 / info.max_count as f32);
+        let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
+        for (count, template) in inventory.batches() {
+            let info = api.stacks.info(&template)?;
+            let limit = stack_limit(base_limit, &template, info.max_count);
+            fill += f64::from(count as f32 / limit as f32);
         }
         Some(inventory::signal(fill, slots))
     };
@@ -462,7 +460,7 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
 }
 
 fn drop_contents(world: World<'_>, event: &ContentEvent) {
-    let (Some(api), Some(before)) = (API.get(), storage(event.previous)) else {
+    let Some(before) = storage(event.previous) else {
         return;
     };
     if event.reason == content::MOVED_STATE_CHANGED
@@ -488,27 +486,12 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
-    if before.is_limited() {
-        let base_limit = stack_upgrades::base_limit(before, inventory.entity_data());
-        drop_limited(world, origin, &inventory, base_limit);
-        stack_upgrades::drop_installed(world, origin, before, &inventory);
-        return;
-    }
-    let Some(stacks) = inventory.stacks() else {
-        return;
-    };
-    for stack in stacks.iter().flatten() {
-        if api
-            .stacks
-            .spawn(world, origin, [0.0, 0.15, 0.0], stack)
-            .is_none()
-        {
-            moddedmc_api::error("sophisticated-storage: failed to drop stored items");
-        }
-    }
+    let base_limit = stack_upgrades::base_limit(before, inventory.entity_data());
+    drop_batches(world, origin, &inventory, base_limit);
+    stack_upgrades::drop_installed(world, origin, before, &inventory);
 }
 
-fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_limit: u32) {
+fn drop_batches(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_limit: u32) {
     let Some(api) = API.get() else {
         return;
     };
@@ -517,7 +500,7 @@ fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, base_
             continue;
         };
         if count > stack_limit(base_limit, &template, info.max_count) || info.max_count == 0 {
-            moddedmc_api::error("sophisticated-storage: invalid limited barrel item count");
+            moddedmc_api::error("sophisticated-storage: invalid stored item count");
             continue;
         }
         let Ok(mut stack) = fastnbt::from_bytes::<inventory::Compound>(&template) else {

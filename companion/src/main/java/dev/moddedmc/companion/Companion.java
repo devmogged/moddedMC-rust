@@ -85,6 +85,7 @@ public final class Companion implements ClientModInitializer {
         DragonDebug.register();
         PlayerAfterimages.register();
         PrivateMeshes.register();
+        PlacementPresentations.register();
         BlockTooltips.register();
         NativeMapCanvas.register();
         dev.moddedmc.companion.rig.DragonCamera.register();

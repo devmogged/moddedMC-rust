@@ -52,6 +52,7 @@ pub mod mobs;
 pub mod multi_entity_cas;
 pub mod native_entity;
 pub mod native_screen;
+pub mod placement_presentation;
 pub mod player_actions;
 pub mod player_damage;
 pub mod player_death;
