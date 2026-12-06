@@ -6,6 +6,60 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 pub use abi::{FurnaceHeat, NO_FACE};
 
 #[derive(Clone, Copy)]
+pub struct NativeContainerWithdraw(&'static abi::NativeContainerWithdrawV1);
+
+pub fn require_native_container_withdraw() -> Result<NativeContainerWithdraw, InterfaceUnavailable>
+{
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 1) }
+        .map(NativeContainerWithdraw)
+}
+
+pub struct NativeSlotDebit<'a> {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub count: u8,
+    pub expected: &'a [u8],
+}
+
+impl NativeContainerWithdraw {
+    /// Commit a sided source debit with cursor credit or player inventory and overflow.
+    /// Pass the complete clicked cursor image, including empty bytes for an empty cursor.
+    pub fn withdraw(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        menu: (crate::inventory_menu::MenuKind, u64),
+        debit: NativeSlotDebit<'_>,
+        expected_cursor: &[u8],
+        into_inventory: bool,
+    ) -> bool {
+        let debit = abi::NativeContainerDebit {
+            position: debit.position,
+            state: debit.state,
+            slot: debit.slot,
+            face: debit.face,
+            count: debit.count,
+            expected: abi::Str::new(debit.expected),
+        };
+        // SAFETY: the world, player, debit and stack bytes are borrowed for the call.
+        unsafe {
+            (self.0.withdraw)(
+                world.raw(),
+                player.raw,
+                menu.0.0,
+                menu.1,
+                &raw const debit,
+                abi::Str::new(expected_cursor),
+                into_inventory,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MixedItemTransfer(&'static abi::MixedItemTransferV1);
 
 pub fn require_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
