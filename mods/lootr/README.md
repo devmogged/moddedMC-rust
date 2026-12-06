@@ -211,8 +211,8 @@ release's inverted whitelist check. Matching uses loaded structure start
 bounds expanded by eight blocks, the desert-pyramid basement bounds, and
 optionally expanded piece bounds (`perform_piecewise_check=true` by
 default). An unavailable structure query defers restricted conversion and
-does not start a tag-based timer. Tag decay requires guarded replacement
-(`replace_when_decayed=true`); drop-producing decay remains unsupported.
+does not start a tag-based timer. Tag decay uses guarded replacement when configured and durable block removal
+with ordinary drops by default.
 The released refresh and decay start, ongoing, and completion messages use
 the native action bar, with red/blue bold styles by default. The server-wide
 `disable_message_styles`, `disable_notifications` and
@@ -242,16 +242,13 @@ replace_when_decayed=true
 decay_perform_while_ticking=true
 ```
 
-`/lootr decay` (permission level 2) can also start a timer when guarded
-replacement is enabled. Both open and tick paths use the exact saved
-entity snapshot and new vanilla destination NBT; an exposed copper
-chest becomes a waxed exposed copper chain as in the source. Default
-drop-producing decay is still unsupported: enabled decay filters without
-`replace_when_decayed=true` are rejected. A due identity without the
-replacement policy denies new claims without touching the block.
-This path compiled and successfully performed both guarded swaps in the
-first runtime scenario; the full corrected regression remains pending.
-It does not claim cross-file crash-atomicity.
+`/lootr decay` (permission level 2) starts a persisted deadline. Both open
+and tick expiry use the exact block-entity snapshot. By default the block
+drops are rolled and journaled with removal, leaving water when waterlogged.
+With replacement enabled, the container changes to its corresponding vanilla
+state. Exposed copper becomes a waxed exposed copper chain as in the release.
+The old private archive stays bound to the retired identity and its stacks
+are excluded from ordinary block drops.
 
 ## Persistence scaling
 
@@ -543,11 +540,10 @@ container bindings, allocation high-water marks and other owners' claims.
 Affected live menu epochs are retired after the shard commit, allowing the
 host to return held cursor items. Each changed shard is committed separately;
 a fenced or failed shard reports partial completion rather than global success.
-`/lootr clear <profile>` resolves an online player's individual UUID, or
-accepts an explicit compact or hyphenated owner UUID (including an offline
-owner) when the command source has a world. Unlike the team-resolved selector
-command, an explicit UUID identifies exactly the stored owner. Offline
-profile-name lookup remains a host parity gap.
+`/lootr clear <profile>` resolves a name through live players and the server's
+profile cache. It also accepts an explicit compact or hyphenated UUID when
+the command source has a world. An explicit UUID identifies the stored owner
+directly.
 
 The full root gate at `e97d14c2` printed `check: passed`, including legacy
 migration and partial-commit retry unit regressions. The gated debug package
@@ -679,8 +675,8 @@ its own data definition. Runtime verification remains pending.
 
 `/lootr openers x y z` lists actual saved claim UUIDs, independently of
 the visual marker. The host's command ABI supports absolute integer
-coordinates, rather than Java's relative Vec3 argument or offline profile
-name resolution. `/lootr open_as <online-name>` and
+coordinates. `/lootr open_as <player-name>` resolves live and cached names.
+It and
 `/lootr open_as_uuid <uuid>` open an existing inventory in the container
 at or immediately below the operator. They do not create claims or award
 progression. The managed operator view binds the acting player, target
@@ -708,10 +704,9 @@ The command places the player-facing variant in loaded air at the player's
 feet and assigns a fresh identity and seed with a guarded entity edit. It
 does not replace occupied cells. If the metadata edit fails, it reports
 failure and can leave an empty block rather than overwriting a concurrent
-change. Table existence is resolved at first open, as with explicit NBT;
-the host does not expose the table registry or suggestions for random
-selection. The no-argument form asks for an explicit table. Console creation
-and relative command-source position are not supported by the command ABI.
+change. Explicit IDs are checked against the active loot registry. The
+no-argument form samples the release's archaeology, chest, fishing and pot
+table prefixes. Console creation and relative command-source position remain open.
 
 ### Remaining host boundaries (release 1.25.42.124)
 
@@ -739,7 +734,8 @@ and relative command-source position are not supported by the command ABI.
   a claim. Progress is tracked by player and block incarnation and begins
   to decay after 40 idle ticks. Loot is published through a guarded archive
   transaction. Each stroke sends block dust at the brush hit to the brushing
-  player only. Particle direction assumes the default right main arm.
+  player only. The sweep uses the player's configured main arm and active hand.
+  Loot emerges at the face where that owner began their current brush sequence.
   Unsupported blocks fall by default. The landing keeps their identity and
   relocates the private archive bindings and claims in the same journal decision
   as the landed block. A failed landing drops no item. Set
@@ -752,7 +748,7 @@ and relative command-source position are not supported by the command ABI.
   Native creation commands, refresh/decay of moving entities and client
   verification remain outstanding.
 - Fake-player break overrides, source client-local settings and visual
-  markers, and offline profile-name resolution remain host gaps. The port uses
+  markers remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
 - The host provides native named statistics, advancement-completion
   callbacks and advancement loot rewards. Live companion statistics

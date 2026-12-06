@@ -46,6 +46,31 @@ fn table_id(value: &str) -> Option<String> {
     Some(format!("{namespace}:{path}"))
 }
 
+fn creation_table(
+    runtime: Runtime,
+    world: World<'_>,
+    commands: commands::Commands,
+    command: &Command<'_>,
+    explicit: bool,
+) -> Option<String> {
+    use rand::seq::IteratorRandom;
+    let tables = runtime.api.loot.table_ids(world)?;
+    if explicit {
+        let table = table_id(&commands.string(command, "table")?)?;
+        return tables.contains(&table).then_some(table);
+    }
+    tables
+        .into_iter()
+        .filter(|id| {
+            id.split_once(':').is_some_and(|(_, path)| {
+                ["archaeology/", "chests/", "gameplay/fishing", "pots/"]
+                    .iter()
+                    .any(|prefix| path.starts_with(prefix))
+            })
+        })
+        .choose(&mut rand::rng())
+}
+
 pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     let (Some(runtime), Ok(commands), Some(player)) = (
         RUNTIME.get().copied(),
@@ -58,21 +83,19 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     let Some(variant) = variants::VARIANTS.get((offset / 2) as usize).copied() else {
         return 0;
     };
-    if offset.is_multiple_of(2) {
-        commands.failure(
-            command,
-            "Supply an explicit loot table; random table discovery is unavailable.",
-        );
-        return 0;
-    }
-    let Some(table) = commands
-        .string(command, "table")
-        .and_then(|value| table_id(&value))
-    else {
-        commands.failure(command, "Invalid loot table identifier.");
+    let Some(world) = runtime.api.content.command_world(command) else {
         return 0;
     };
-    let Some(world) = runtime.api.content.command_world(command) else {
+    let explicit = !offset.is_multiple_of(2);
+    let Some(table) = creation_table(runtime, world, commands, command, explicit) else {
+        commands.failure(
+            command,
+            if explicit {
+                "Unknown loot table."
+            } else {
+                "No eligible loot tables."
+            },
+        );
         return 0;
     };
     let point = player.position();
@@ -318,11 +341,8 @@ pub(super) fn command(tag: u64, command: &Command<'_>) -> i32 {
         commands.online_player(command, &name, |_, entity, _| {
             owner = runtime.api.mobs.uuid(entity);
         });
-        let Some(owner) = owner else {
-            commands.failure(
-                command,
-                "Online player profile not found; use open_as_uuid for offline owners.",
-            );
+        let Some(owner) = owner.or_else(|| commands.cached_player_uuid(command, &name)) else {
+            commands.failure(command, "Player profile not found in the server cache.");
             return 0;
         };
         owner

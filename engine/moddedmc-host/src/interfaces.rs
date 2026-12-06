@@ -93,6 +93,7 @@ static COMMANDS: abi::CommandsV1 = abi::CommandsV1 {
     float,
     add_tree,
     uuid,
+    cached_player_uuid,
 };
 static LIFECYCLE: abi::LifecycleV1 = abi::LifecycleV1 {
     size: size_of::<abi::LifecycleV1>(),
@@ -1504,6 +1505,35 @@ unsafe extern "C" fn online_player(
         visit_entity(player.as_ref(), ctx, visit);
         true
     })
+}
+
+unsafe extern "C" fn cached_player_uuid(
+    source: *const c_void,
+    name: Str,
+    out: *mut [u8; 16],
+) -> bool {
+    // SAFETY: the command context, name and output slot are borrowed for this call.
+    let (Some(context), name, Some(out)) = (unsafe {
+        (
+            source.cast::<CommandContext<'_>>().as_ref(),
+            name.str(),
+            out.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    let server = context.source.server();
+    let Some(profile) = server
+        .data
+        .user_cache
+        .write()
+        .ok()
+        .and_then(|mut cache| cache.get_by_name(name))
+    else {
+        return false;
+    };
+    *out = *profile.uuid.as_bytes();
+    true
 }
 
 unsafe extern "C" fn failure(source: *const c_void, message: Str) {

@@ -94,6 +94,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_recipe_dropped,
     start_held_block_use,
     held_block_use_ticks,
+    block_use_hand_side,
 };
 
 fn timed_use_matches(
@@ -1964,6 +1965,21 @@ unsafe extern "C" fn held_block_use_ticks(stack: abi::StackRef) -> u32 {
         .get()
         .filter(|used| ptr::eq(used.stack.cast(), stack))
         .map_or(0, |used| used.held_block_ticks)
+}
+
+unsafe extern "C" fn block_use_hand_side(stack: abi::StackRef) -> i32 {
+    let Some(used) = HAND_USE.get().filter(|used| {
+        ptr::eq(used.stack.cast(), stack)
+            && used
+                .transaction
+                .is_some_and(|tx| matches!(tx.target, HandTarget::Block(..)))
+    }) else {
+        return -1;
+    };
+    // SAFETY: the thread-local guard is installed only during a live player hand callback.
+    let player = unsafe { &*used.player };
+    let main_is_right = player.config.load().main_hand == Hand::Right;
+    i32::from(main_is_right == (used.hand == Hand::Right))
 }
 
 unsafe extern "C" fn start_held_block_use(raw: abi::EntityRef, stack: abi::StackRef) -> bool {

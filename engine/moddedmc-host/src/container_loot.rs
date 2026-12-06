@@ -22,7 +22,27 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     roll_entity,
     register_tables,
     register_weighted_entry,
+    table_ids,
 };
+
+unsafe extern "C" fn table_ids(raw: WorldRef, out: Sink) -> bool {
+    // SAFETY: the world is borrowed for this call.
+    let Some(server) =
+        (unsafe { crate::content::world(raw) }).and_then(|world| world.server.upgrade())
+    else {
+        return false;
+    };
+    for (index, id) in server
+        .datapack_manager
+        .get_loot_table_names()
+        .iter()
+        .enumerate()
+    {
+        // SAFETY: the ID bytes are live through the synchronous sink call.
+        unsafe { (out.put)(out.ctx, index as u64, Str::from(id.as_str())) };
+    }
+    true
+}
 
 pub type WeightedEntry = (String, u32, pumpkin_core::world::loot::DynamicLootEntry);
 

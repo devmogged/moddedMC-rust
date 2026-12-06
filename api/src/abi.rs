@@ -633,6 +633,9 @@ pub struct CommandsV1 {
     ) -> i32,
     /// Read a parsed UUID in network byte order.
     pub uuid: unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
+    /// Resolve a name in the live server profile cache without a network lookup.
+    pub cached_player_uuid:
+        unsafe extern "C" fn(source: *const c_void, name: Str, out: *mut [u8; 16]) -> bool,
 }
 
 pub type StopCallback = unsafe extern "C" fn();
@@ -804,7 +807,8 @@ mod layout {
         assert_eq!(offset_of!(CommandsV1, float), 72);
         assert_eq!(offset_of!(CommandsV1, add_tree), 80);
         assert_eq!(offset_of!(CommandsV1, uuid), 88);
-        assert_eq!(size_of::<CommandsV1>(), 96);
+        assert_eq!(offset_of!(CommandsV1, cached_player_uuid), 96);
+        assert_eq!(size_of::<CommandsV1>(), 104);
 
         assert_eq!(offset_of!(LifecycleV1, size), 0);
         assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
@@ -1100,7 +1104,8 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
         assert_eq!(offset_of!(InteractionV1, start_held_block_use), 400);
         assert_eq!(offset_of!(InteractionV1, held_block_use_ticks), 408);
-        assert_eq!(size_of::<InteractionV1>(), 416);
+        assert_eq!(offset_of!(InteractionV1, block_use_hand_side), 416);
+        assert_eq!(size_of::<InteractionV1>(), 424);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3102,6 +3107,8 @@ pub struct InteractionV1 {
     pub start_held_block_use: unsafe extern "C" fn(EntityRef, StackRef) -> bool,
     /// Elapsed, one-based ticks during the repeated callback, zero on direct interaction.
     pub held_block_use_ticks: unsafe extern "C" fn(StackRef) -> u32,
+    /// The physical side of an active block-use hand: -1 unavailable, 0 left, 1 right.
+    pub block_use_hand_side: unsafe extern "C" fn(StackRef) -> i32,
 }
 
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
@@ -8006,6 +8013,8 @@ pub struct ContainerLootV1 {
     pub register_tables: unsafe extern "C" fn(Reg, LootAppendTablesFn) -> i32,
     /// Add a weighted entry to an existing pool, using its zero-based index.
     pub register_weighted_entry: unsafe extern "C" fn(Reg, LootWeightedEntry) -> i32,
+    /// Copy the active loot table IDs in lexicographic order.
+    pub table_ids: unsafe extern "C" fn(WorldRef, Sink) -> bool,
 }
 
 pub type LootAppendTablesFn = unsafe extern "C" fn(Str, Sink);

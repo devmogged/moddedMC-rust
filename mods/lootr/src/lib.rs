@@ -40,6 +40,7 @@ struct Interfaces {
     conversion: Conversion,
     private_containers: moddedmc_api::private_container::PrivateContainers,
     archive_drops: moddedmc_api::block_output::ArchiveDrops,
+    block_outputs: moddedmc_api::block_output::BlockOutputs,
     content: Content,
     effects: Effects,
     physics: moddedmc_api::block_physics::BlockPhysics,
@@ -101,6 +102,7 @@ impl Mod for Lootr {
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::BlockEntities)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::FluidId)?;
         content.require_extension(WorldExtension::ChestObstruction)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
@@ -137,10 +139,15 @@ impl Mod for Lootr {
         // Require the joint archive/player/cursor checkpoint, including the
         // authoritative pre-click image. No archive-only fallback is safe.
         inventory_menu::require_durable_checkpoint()?;
+        let block_outputs = moddedmc_api::block_output::require()?;
+        block_outputs.require_break_drops()?;
+        let loot = container_loot::require()?;
+        loot.require_explicit_rolls()?;
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
             private_containers: moddedmc_api::private_container::require()?,
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
+            block_outputs,
             content,
             effects,
             physics,
@@ -151,7 +158,7 @@ impl Mod for Lootr {
             entities,
             mobs,
             saved: saved_data::require()?,
-            loot: container_loot::require()?,
+            loot,
             stacks: stacks::require()?,
             tags: tags::require()?,
             status: moddedmc_api::lifecycle::require()?.require_components()?,
@@ -405,16 +412,6 @@ impl Mod for Lootr {
             command.reply("Container decay is in progress.");
             return 0;
         }
-        if tag == 4
-            && !POLICY
-                .get()
-                .is_some_and(|policy| policy.replace_when_decayed)
-        {
-            command.reply(
-                "Drop-producing decay is unavailable; enable guarded replacement in lifecycle.txt.",
-            );
-            return 0;
-        }
         if let Some((chest, _)) = chest_data(world, pos) {
             if tag == 1 {
                 command.reply(&format!("The ID of this inventory is: {}", chest.id));
@@ -478,19 +475,27 @@ fn clear_profile(command: &moddedmc_api::Command<'_>) -> i32 {
         ));
     }
     let mut success = false;
-    // The host can resolve live profiles only; never guess an offline UUID.
     let found = commands.online_player(command, &profile, |world, entity, name| {
         if let Some(owner) = runtime.api.mobs.uuid(entity) {
             success = clear_owner(runtime, world, owner, name, command, commands);
         }
     });
-    if !found {
+    if found {
+        return i32::from(success);
+    }
+    let (Some(owner), Some(world)) = (
+        commands.cached_player_uuid(command, &profile),
+        runtime.api.content.command_world(command),
+    ) else {
         commands.failure(
             command,
-            &format!("Invalid player name: {profile}, online profile not found. Supply the owner's UUID for offline players."),
+            &format!("Invalid player name: {profile}, profile not found in the cache."),
         );
-    }
-    i32::from(found && success)
+        return 0;
+    };
+    i32::from(clear_owner(
+        runtime, world, owner, &profile, command, commands,
+    ))
 }
 
 fn clear_owner(
@@ -531,19 +536,13 @@ fn clear_owner(
 }
 
 fn refresh_config(value: std::io::Result<String>) -> Result<lifecycle::Config, RegistrationError> {
-    let config = match value {
-        Ok(value) => {
-            lifecycle::Config::parse(&value).ok_or(RegistrationError::InvalidDefinition)?
+    match value {
+        Ok(value) => lifecycle::Config::parse(&value).ok_or(RegistrationError::InvalidDefinition),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(lifecycle::Config::default())
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => lifecycle::Config::default(),
-        Err(_) => return Err(RegistrationError::InvalidDefinition),
-    };
-    // Only the no-drop guarded replacement operation is available.
-    // Never silently substitute replacement for default drop-producing decay.
-    if config.decay.enabled() && !config.replace_when_decayed {
-        return Err(RegistrationError::InvalidDefinition);
+        Err(_) => Err(RegistrationError::InvalidDefinition),
     }
-    Ok(config)
 }
 
 /// The configuration is read once during registration; a missing file uses
@@ -660,8 +659,7 @@ impl Drop for DecayReservation<'_> {
     }
 }
 
-/// No drop-producing fallback. The persistent old binding, timer and claims
-/// are retained so a pre-swap world restored after a crash remains due.
+/// Keep the old identity's history so a restored pre-swap world remains due.
 fn execute_decay(
     runtime: Runtime,
     world: World<'_>,
@@ -669,14 +667,75 @@ fn execute_decay(
     snapshot: &EntitySnapshot,
     mut reservation: DecayReservation<'_>,
 ) -> bool {
-    let Some((destination, replacement)) =
-        variants::decay_replacement(runtime.api.content, snapshot.state, pos)
-    else {
+    let Some(config) = POLICY.get() else {
         return false;
     };
-    reservation.committed =
-        world.compare_replace_entity(pos, snapshot, destination, replacement.as_deref());
+    reservation.committed = if config.replace_when_decayed {
+        let Some((destination, replacement)) =
+            variants::decay_replacement(runtime.api.content, snapshot.state, pos)
+        else {
+            return false;
+        };
+        world.compare_replace_entity(pos, snapshot, destination, replacement.as_deref())
+    } else {
+        decay_with_drops(runtime, world, pos, snapshot).is_some()
+    };
     reservation.committed
+}
+
+fn decay_with_drops(
+    runtime: Runtime,
+    world: World<'_>,
+    pos: moddedmc_api::Pos,
+    snapshot: &EntitySnapshot,
+) -> Option<()> {
+    use moddedmc_api::block_output::CellEdit;
+    let variant = variants::kind(runtime.api.content, snapshot.state)?;
+    let waterlogged = world.fluid_id(pos).as_deref() == Some("minecraft:water");
+    let replacement_state = runtime.api.content.state(if waterlogged {
+        "minecraft:water"
+    } else {
+        "minecraft:air"
+    })?;
+    let mut drops = runtime
+        .api
+        .loot
+        .roll_block(world, pos, snapshot.state, &[], rand::random())?;
+    // The release transfers only the custom name to its corresponding vanilla container.
+    let data: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    if let Some(name) = &data.name {
+        for drop in &mut drops {
+            let mut fields: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(drop).ok()?;
+            if matches!(fields.get("id"), Some(fastnbt::Value::String(id)) if id == variant.physical || id == variant.vanilla)
+            {
+                let components = fields
+                    .entry("components".into())
+                    .or_insert_with(|| fastnbt::Value::Compound(HashMap::new()));
+                let fastnbt::Value::Compound(components) = components else {
+                    return None;
+                };
+                components.insert("minecraft:custom_name".into(), name.clone());
+                *drop = fastnbt::to_bytes(&fields).ok()?;
+            }
+        }
+    }
+    let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    runtime
+        .api
+        .block_outputs
+        .break_drops(
+            world,
+            CellEdit {
+                position: pos,
+                state: snapshot.state,
+                incarnation: snapshot.incarnation,
+                expected: Some(&snapshot.nbt),
+                replacement_state,
+                replacement: None,
+            },
+            &drops,
+        )
+        .then_some(())
 }
 
 fn next_refresh(archive: &state::Archive, id: &str, config: &lifecycle::Config) -> Option<i64> {
@@ -694,12 +753,7 @@ fn next_refresh(archive: &state::Archive, id: &str, config: &lifecycle::Config) 
         .perform_while_ticking
         .then_some(schedule.decay_at)
         .flatten();
-    if config.replace_when_decayed {
-        return refresh.into_iter().chain(decay).min();
-    }
-    // Without guarded replacement enabled, do not refresh an already-due
-    // decay identity. The open path denies it instead.
-    refresh.filter(|at| decay.is_none_or(|decay| decay > *at))
+    refresh.into_iter().chain(decay).min()
 }
 
 fn next_probe(
@@ -716,9 +770,7 @@ fn next_probe(
     // Only the opt-in start-while-ticking policy needs occasional probes
     // of already-opened, currently unscheduled containers.
     if ((config.refresh.start_while_ticking && (config.refresh.enabled() || tagged.refresh))
-        || (config.replace_when_decayed
-            && config.decay.start_while_ticking
-            && (config.decay.enabled() || tagged.decay)))
+        || (config.decay.start_while_ticking && (config.decay.enabled() || tagged.decay)))
         && archive.has_claims(id)
         && archive
             .schedule(id)
@@ -750,14 +802,13 @@ fn structure_policies(
             structures::REFRESH,
             config.perform_piecewise_check,
         ),
-        decay: config.replace_when_decayed
-            && structures::matches(
-                tags,
-                world,
-                pos,
-                structures::DECAY,
-                config.perform_piecewise_check,
-            ),
+        decay: structures::matches(
+            tags,
+            world,
+            pos,
+            structures::DECAY,
+            config.perform_piecewise_check,
+        ),
     }
 }
 
@@ -792,9 +843,6 @@ fn begin_manual_timer(
         .cloned()
         .unwrap_or_default();
     let ticks = if decay {
-        if !config.replace_when_decayed {
-            return None;
-        }
         schedule.decay_at = Some(now.checked_add(config.decay.ticks)?);
         config.decay.ticks
     } else {
@@ -949,8 +997,7 @@ fn probe_loaded(
         && !(config.refresh.start_while_ticking
             && (config.refresh.matches(chest.table.as_deref(), dimension)
                 || structure_matches.refresh))
-        && !(config.replace_when_decayed
-            && config.decay.start_while_ticking
+        && !(config.decay.start_while_ticking
             && (config.decay.matches(chest.table.as_deref(), dimension) || structure_matches.decay))
     {
         let _ = with_queue(dimension, |q| q.set_menu_expiry(position, None));
@@ -969,9 +1016,6 @@ fn probe_loaded(
         structure_matches,
     )?;
     if action == lifecycle::Action::Decay {
-        if !config.replace_when_decayed {
-            return None;
-        }
         return Some(LoadedProbe::Decay(snapshot));
     }
     if action == lifecycle::Action::Refresh
@@ -1564,9 +1608,6 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let mut statuses =
             notifications::transition(&before_schedule, &after_schedule, action, now);
         if action == lifecycle::Action::Decay {
-            if !policy.replace_when_decayed {
-                return failed("container decay due; guarded destruction unavailable");
-            }
             let Some(snapshot) = world.entity_snapshot(pos) else {
                 return failed("decay snapshot unavailable");
             };
@@ -2155,12 +2196,9 @@ mod tests {
         let config = refresh_config(Ok("refresh_all=true\nrefresh_value=100".into())).unwrap();
         assert!(config.refresh.all);
         assert_eq!(config.refresh.ticks, 100);
-        for invalid in [
-            "decay_all=true",
-            "decay_dimensions=minecraft:overworld",
-            "refresh_value=-1",
-            "unknown=true",
-        ] {
+        let destruct = refresh_config(Ok("decay_all=true".into())).unwrap();
+        assert!(destruct.decay.all && !destruct.replace_when_decayed);
+        for invalid in ["refresh_value=-1", "unknown=true"] {
             assert!(refresh_config(Ok(invalid.into())).is_err());
         }
         let guarded =
@@ -2201,7 +2239,7 @@ mod tests {
                 decay_at: Some(19)
             }
         ));
-        assert_eq!(next_refresh(&archive, id, &config), None);
+        assert_eq!(next_refresh(&archive, id, &config), Some(19));
         config.replace_when_decayed = true;
         assert_eq!(next_refresh(&archive, id, &config), Some(19));
         config.refresh.perform_while_ticking = false;

@@ -182,6 +182,25 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
 }
 
 impl ContainerLoot {
+    /// Snapshot of the current datapack loot table IDs.
+    pub fn table_ids(self, world: World<'_>) -> Option<Vec<String>> {
+        unsafe extern "C" fn id(ctx: *mut c_void, _: u64, value: abi::Str) {
+            // SAFETY: the synchronous sink receives another borrowed UTF-8 ID.
+            let ids = unsafe { &mut *ctx.cast::<Vec<String>>() };
+            ids.push(unsafe { value.str() }.to_owned());
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ContainerLootV1, table_ids))?;
+        let mut ids = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut ids).cast(),
+            put: id,
+        };
+        // SAFETY: checked field, live world and synchronous sink context.
+        unsafe { ((&raw const (*api).table_ids).read())(world.raw(), sink) }.then_some(ids)
+    }
+
     pub fn require_weighted_entries(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(

@@ -1362,6 +1362,20 @@ impl UseBlock<'_> {
         (ticks != 0).then_some(ticks)
     }
 
+    /// Whether the physical hand used to interact is the right hand.
+    pub fn right_hand(&self) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            block_use_hand_side
+        ))?;
+        // SAFETY: the appended field is size checked and the stack is callback scoped.
+        match unsafe { ((&raw const (*api).block_use_hand_side).read())(self.stack.raw) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Begin the item's native held-use animation and repeat this block's use callback
     /// while the same hand remains active and the player still targets the block.
     pub fn start_held_block_use(&self) -> bool {

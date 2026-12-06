@@ -5,9 +5,10 @@ use moddedmc_api::{
     Pos, block_output::ArchiveEdit, interaction::BlockAttackStart, mobs::ProjectileImpact,
 };
 
+#[derive(Clone, Copy)]
 pub(super) enum ClaimSource {
     Interaction,
-    Brush(u64),
+    Brush { incarnation: u64, face: u8 },
     Projectile(u64),
 }
 
@@ -15,7 +16,10 @@ impl ClaimSource {
     fn accepts(self, in_reach: bool, incarnation: u64) -> bool {
         match self {
             Self::Interaction => in_reach,
-            Self::Brush(expected) => in_reach && expected == incarnation,
+            Self::Brush {
+                incarnation: expected,
+                ..
+            } => in_reach && expected == incarnation,
             Self::Projectile(expected) => expected == incarnation,
         }
     }
@@ -194,11 +198,7 @@ pub(super) fn claim(
     data.mark_visual(&chest.id, owner, true);
     let replacement = shard.encode()?;
     let refs = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    let origin = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 1.625,
-        f64::from(pos.z) + 0.5,
-    ];
+    let origin = drop_origin(pos, source);
     // A newly initialized shard may exist only in the save cache. Commit its
     // unchanged preimage before the guarded archive/output decision.
     if runtime
@@ -230,6 +230,26 @@ pub(super) fn claim(
         progression::opened(runtime, world, entity, kind);
     }
     Some(first)
+}
+
+fn drop_origin(pos: Pos, source: ClaimSource) -> [f64; 3] {
+    let mut origin = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 1.625,
+        f64::from(pos.z) + 0.5,
+    ];
+    if let ClaimSource::Brush { face, .. } = source {
+        origin[1] -= 1.0;
+        match face {
+            0 => origin[1] -= 1.0,
+            2 => origin[2] -= 1.0,
+            3 => origin[2] += 1.0,
+            4 => origin[0] -= 1.0,
+            5 => origin[0] += 1.0,
+            _ => origin[1] += 1.0,
+        }
+    }
+    origin
 }
 
 fn decoration_stack(value: Option<&Value>) -> Option<Vec<u8>> {
@@ -295,7 +315,13 @@ mod tests {
     #[test]
     fn only_an_attributed_impact_can_claim_outside_interaction_range() {
         assert!(!ClaimSource::Interaction.accepts(false, 7));
-        assert!(!ClaimSource::Brush(7).accepts(false, 7));
+        assert!(
+            !ClaimSource::Brush {
+                incarnation: 7,
+                face: 2
+            }
+            .accepts(false, 7)
+        );
         assert!(ClaimSource::Projectile(7).accepts(false, 7));
         assert!(!ClaimSource::Projectile(7).accepts(true, 8));
     }

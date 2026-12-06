@@ -297,6 +297,19 @@ impl Commands {
         }
     }
 
+    /// Resolve a previously seen name, including a player currently offline.
+    pub fn cached_player_uuid(self, command: &Command<'_>, name: &str) -> Option<[u8; 16]> {
+        let api = self
+            .0
+            .upto(offset_of!(abi::CommandsV1, cached_player_uuid))?;
+        let mut uuid = [0; 16];
+        // SAFETY: checked field, borrowed name and live command context and output.
+        unsafe {
+            ((&raw const (*api).cached_player_uuid).read())(command.source, s(name), &raw mut uuid)
+        }
+        .then_some(uuid)
+    }
+
     pub fn failure(self, command: &Command<'_>, message: &str) {
         if let Some(api) = self.0.upto(offset_of!(abi::CommandsV1, failure)) {
             // SAFETY: checked field and live source.
