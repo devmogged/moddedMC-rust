@@ -13,7 +13,10 @@ await-cmd 15 ^Test passed$ && execute if block 1028 301 1029 minecraft:copper_bu
 cmd summon siegeweapons:ballista_projectile 1027.5 301.5 1026.5 {Motion:[0.0d,0.0d,3.0d]}
 await-cmd 15 ^Test passed$ && execute if block 1028 301 1029 minecraft:copper_bulb[lit=true]
 
-cmd fill 1033 300 1033 1036 304 1033 minecraft:obsidian outline
+cmd fill 1033 300 1033 1036 300 1033 minecraft:obsidian
+cmd fill 1033 304 1033 1036 304 1033 minecraft:obsidian
+cmd fill 1033 301 1033 1033 303 1033 minecraft:obsidian
+cmd fill 1036 301 1033 1036 303 1033 minecraft:obsidian
 await-cmd 15 ^Test passed$ && execute if block 1034 301 1033 minecraft:air
 cmd summon siegeweapons:catapult_fire_pot_projectile 1033.5 301.5 1030.5 {Motion:[0.0d,0.0d,3.0d]}
 await-cmd 25 ^Test passed$ && execute if block 1034 301 1033 minecraft:nether_portal[axis=x]
