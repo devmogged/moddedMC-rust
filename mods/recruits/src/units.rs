@@ -255,6 +255,16 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             } else {
                 None
             };
+            let deferred = crate::groups::ArmyOrder::new(
+                order,
+                aggression,
+                advance,
+                move_target,
+                requested,
+                center,
+                [owner_view.yaw, owner_view.pitch],
+            );
+            let mut nearby = Vec::new();
             let (body_min, body_max) = owner_entity
                 .body()
                 .map_or((center, center), |body| (body.min, body.max));
@@ -274,18 +284,26 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
             for id in entities.entities_matching(world, min, max, -1, 0) {
                 let result = entities
                     .with_entity(world, id, |mob| {
+                        crate::groups::reconcile(world, mob);
                         if mob.flags() & ENTITY_ALIVE == 0 {
                             return None;
                         }
                         let mut recruit = read_state(mob)?;
                         if requested == "assign" {
                             let group = group.as_ref()?;
-                            return group
-                                .assign(&mut recruit, owner)
-                                .then(|| (recruit.class.profile().id, write_state(mob, &recruit)));
+                            return group.assign(&mut recruit, owner).then(|| {
+                                let changed = write_state(mob, &recruit);
+                                if changed {
+                                    crate::groups::observe(world, mob, &recruit);
+                                }
+                                (recruit.class.profile().id, changed)
+                            });
                         }
                         if !matches_army_selection(&recruit, owner, group.as_ref()) {
                             return None;
+                        }
+                        if let Some(uuid) = mobs.uuid(mob) {
+                            nearby.push(uuid);
                         }
                         let class = recruit.class.profile().id;
                         if requested != "status" && crate::special::delivering(&recruit) {
@@ -306,83 +324,14 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                         }
                         if requested == "ungroup" {
                             clear_banner_group(&mut recruit);
-                            return Some((class, write_state(mob, &recruit)));
-                        }
-                        if requested != "status" && recruit.army_leader.is_some() {
-                            return Some((class, false));
-                        }
-                        if matches!(requested, "shields-up" | "shields-down") {
-                            recruit.force_shield = requested == "shields-up";
-                            return Some((class, write_state(mob, &recruit)));
-                        }
-                        if requested == "face" {
-                            let Some(view) = mob.view() else {
-                                return Some((class, false));
-                            };
-                            if !owner_view.yaw.is_finite() {
-                                return Some((class, false));
-                            }
-                            set_hold_post(&mut recruit, view.position);
                             let changed = write_state(mob, &recruit);
                             if changed {
-                                ai::request_face(world, mob, &recruit, owner_view.yaw);
+                                crate::groups::observe(world, mob, &recruit);
                             }
                             return Some((class, changed));
                         }
-                        if let Some(distance) = advance {
-                            let content = moddedmc_api::content::require().ok()?;
-                            let air_states = [
-                                content.state("minecraft:air")?,
-                                content.state("minecraft:cave_air")?,
-                                content.state("minecraft:void_air")?,
-                            ];
-                            let Some(anchor) = advance_post(
-                                mob.view()?.position,
-                                owner_view.yaw,
-                                owner_view.pitch,
-                                distance / 10. * advance_distance(world, mob, &recruit),
-                                |pos| {
-                                    let mut state = [0];
-                                    world.read(&[pos], &mut state) && air_states.contains(&state[0])
-                                },
-                                |pos| {
-                                    world
-                                        .collision_shape(pos)
-                                        .is_some_and(|shape| shape.is_empty())
-                                },
-                                |x, z| {
-                                    world.surface_height(
-                                        x,
-                                        z,
-                                        moddedmc_api::abi::heightmap::WORLD_SURFACE,
-                                    )
-                                },
-                            ) else {
-                                return Some((class, false));
-                            };
-                            set_hold_post(&mut recruit, anchor);
-                        }
-                        if let Some(order) = order {
-                            apply_movement(&mut recruit, order, mob.view()?.position, center);
-                        }
-                        let clear_target =
-                            aggression.is_some_and(|aggression| recruit.set_aggression(aggression));
-                        if let Some(target) = move_target {
-                            recruit.move_to(target);
-                        }
-                        let changed = (order.is_some()
-                            || aggression.is_some()
-                            || advance.is_some()
-                            || move_target.is_some())
-                            && write_state(mob, &recruit);
-                        if changed
-                            && (clear_target
-                                || order.is_some()
-                                || advance.is_some()
-                                || move_target.is_some())
-                        {
-                            clear_movement_target(world, mob);
-                        }
+                        let changed =
+                            deferred.is_some_and(|order| order.apply(world, mob, &mut recruit));
                         Some((class, changed))
                     })
                     .flatten();
@@ -394,15 +343,21 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                     *classes.entry(class).or_default() += 1;
                 }
             }
+            let queued = match (group, deferred) {
+                (Some(group), Some(order)) => {
+                    crate::groups::queue_order(world, owner, &group, order, &nearby)?
+                }
+                _ => 0,
+            };
             let counts = classes
                 .into_iter()
                 .map(|(class, count)| format!("{}: {count}", class.trim_start_matches("recruits:")))
                 .collect::<Vec<_>>()
                 .join(", ");
-            Some((owned, updated, counts))
+            Some((owned, updated, counts, queued))
         })
         .flatten();
-    let Some((owned, updated, counts)) = result else {
+    let Some((owned, updated, counts, queued)) = result else {
         command.reply("Cannot resolve your player UUID or current dimension");
         return 0;
     };
@@ -414,6 +369,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
         command.reply(&format!(
             "Order {requested}: updated {updated}/{owned} of your loaded recruits within {ARMY_COMMAND_RANGE} blocks"
         ));
+    }
+    if queued != 0 {
+        command.reply(&format!("Queued for {queued} additional group members"));
     }
     1
 }
@@ -1085,7 +1043,7 @@ fn read_state_image(mob: Entity<'_>) -> Option<(Vec<u8>, Recruit)> {
     (class == state.class).then_some((encoded, state))
 }
 
-fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
+pub(crate) fn write_state(mob: Entity<'_>, state: &Recruit) -> bool {
     MOBS.get()
         .is_some_and(|mobs| mobs.set_state(mob, &state.encode()))
 }
@@ -1762,7 +1720,7 @@ pub(crate) fn banner_color(id: &str) -> Option<u8> {
 // CommandEvents.java:103-129 skips an already active movement state.
 // A move uses state 0 (137-141), so repeating Wander preserves its destination.
 // AbstractRecruitEntity.java:1005-1012 converts state 4 to 3, so hold-here can refresh.
-fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
+pub(crate) fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f64; 3]) {
     if let Some(upkeep) = &mut recruit.upkeep {
         upkeep.finish_visit();
     }
@@ -1784,7 +1742,7 @@ fn apply_movement(recruit: &mut Recruit, order: Order, unit: [f64; 3], owner: [f
 // CommandEvents.java:246-250, FormationUtils.java:114-116 and
 // AbstractRecruitEntity.java:999-1003:
 // assigning a new hold post also cancels the previous move destination.
-fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
+pub(crate) fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
     if let Some(upkeep) = &mut recruit.upkeep {
         upkeep.finish_visit();
     }
@@ -1800,7 +1758,7 @@ fn set_hold_post(recruit: &mut Recruit, anchor: [f64; 3]) {
 
 // CommandEvents.java:147-175,201-205; FormationUtils.java:681-694.
 // Unmounted units advance relative to their own position and the owner's look.
-fn advance_post(
+pub(crate) fn advance_post(
     unit: [f64; 3],
     yaw: f32,
     pitch: f32,
@@ -1847,7 +1805,7 @@ fn offset_along_look(unit: [f64; 3], yaw: f32, pitch: f32, distance: f64) -> [f6
     ]
 }
 
-fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> f64 {
+pub(crate) fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> f64 {
     if crate::captain::mounted(world, mob, state) {
         25.
     } else if crate::siege::mounted(world, mob, state) {
@@ -1858,7 +1816,7 @@ fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> f64 {
 }
 
 // CommandEvents.java:183-190: army movement orders clear the current target.
-fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
+pub(crate) fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
         let _ = ai.set_target(world, mob, None);
     }
@@ -2330,6 +2288,7 @@ fn death_inventory(state: &Recruit) -> Vec<(i32, Vec<u8>)> {
 /// recruit dies. The former villager is not restored alive after NPC death.
 pub fn died(world: World<'_>, mob: Entity<'_>) {
     crate::unit_counts::forget(world, mob);
+    crate::groups::forget(world, mob);
     crate::factions::remove_recruit_holder(world, mob);
     crate::chunk_loading::release(mob);
     if mob.vehicle().is_some() {

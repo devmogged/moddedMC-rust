@@ -2639,6 +2639,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if tick_count().is_multiple_of(20) {
         let _ = crate::units::sync_equipment_attributes(mob, &state);
         if key == GUARD_TARGET && phase == goal_phase::TICK {
+            if crate::groups::needs_reconcile(world, mob, &state) {
+                crate::maintenance::enqueue_groups(world, mob, &state);
+            }
             crate::shield::sync_main_hand(mob, &state);
             if state.owner.is_some() {
                 sync_level_attributes(mob, &state);

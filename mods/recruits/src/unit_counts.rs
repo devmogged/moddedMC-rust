@@ -44,7 +44,7 @@ struct Ledger {
     faction_adjustments: BTreeMap<String, i64>,
 }
 
-fn id(uuid: Uuid) -> String {
+pub(crate) fn id(uuid: Uuid) -> String {
     use std::fmt::Write;
     let mut result = String::with_capacity(32);
     for byte in uuid {

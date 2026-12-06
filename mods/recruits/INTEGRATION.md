@@ -355,8 +355,11 @@ The focused bed and arrow scenarios passed on the server built from
    and charged crossbow visuals remain open.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Hires, recruit transfers and
-   dismissals commit ownership with the ledger. Bulk orders and group
-   splitting still select loaded members.
+   dismissals commit ownership with the ledger. Saved group membership supports
+   split and merge while a member is unloaded. Group movement, aggression,
+   shield and ungroup orders can be queued for recorded members in the same
+   dimension. Formation, targeted mount/protect and group dismissal still
+   require loaded entities.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -854,12 +857,14 @@ error outputs to prime rather than assuming absent gates are code failures.
   Group creation, rename, list, individual assignment and bulk assignment
   are exposed by chat commands; existing banner groups still work.
   Group orders, static formations and horn/bell shortcuts resolve old IDs.
-  Merging updates nearby members immediately and selects unloaded members
-  through the saved redirect once they load. Splitting divides sorted
-  loaded members within 100 blocks; unloaded split membership needs a
-  full persistent member roster. Group icons and editing screens remain
-  client-only. Regression tests cover stable identity, ownership, redirects
-  and alternating splits.
+  Splitting alternates members in stable UUID order across the saved roster.
+  The chosen UUIDs and final group survive unload, repeated splits, mergers,
+  and server restart. The entity applies the change after loading, using the
+  same journal decision to consume its pending orders. The ownership epoch
+  prevents an old command from applying after transfer or rehire. Older
+  worlds backfill membership when each recruit next loads. Group icons and
+  editing screens still require a client UI. Regression coverage checks
+  identity, ownership and redirect serialization.
 
 ## Territory claims (Recruits 1.15.2)
 
