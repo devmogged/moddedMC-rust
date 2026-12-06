@@ -1,4 +1,4 @@
-"""Draws docs/progress.svg: how much of each original mod the Rust port has.
+"""Measures how much of each original mod the Rust port has, for the README chart and the progress site.
 
 For each port it downloads the original release from Modrinth (cached in cache/port-jars/), lists the
 blocks, items and mobs the original adds (from its en_us lang file), and counts how many of them the
@@ -6,14 +6,19 @@ crate in mods/ registers. Add-ons that only add recipes are counted by recipe fi
 (done / in progress / not started) comes from docs/BACKLOG.md.
 
 This measures content, not behaviour: a port can register every block and still lack mechanics.
-Run from the repo root: python scripts/port-progress.py [out.svg]   (default target/progress.svg)
-CI (.github/workflows/progress.yml) redraws it on every push to main and publishes it to the
-progress-chart branch, which the README shows.
+Run from the repo root:
+  python scripts/port-progress.py [out.svg] [--js site/coverage.js]   (default target/progress.svg)
+  python scripts/port-progress.py --private   refreshes docs/private-coverage.json from the private
+                                              branches (needs the `private` remote); CI reads that file.
+The Pages workflow runs it hourly for the progress site.
 """
+import datetime
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
 import zipfile
 from html import escape
 from pathlib import Path
@@ -58,6 +63,10 @@ PORTS = [
     ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),
 ]
 JARS = Path("cache/port-jars")
+# Ports whose code is private (asset licenses); measured from these branches by --private.
+PRIVATE = {"Waystones": ("waystones", "private/sol/wcc-waystones-private"),
+           "L_Ender's Cataclysm": ("cataclysm", "private/ws/cataclysm-private")}
+PRIVATE_FILE = Path("docs/private-coverage.json")
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
@@ -146,9 +155,9 @@ def original(jar, ns):
     return keys - NON_REGISTRY_TRANSLATIONS.get(ns, set())
 
 
-def port_has(crate):
+def port_has(crate, mods=Path("mods")):
     """Whether the crate's Rust source names an id, directly or through an id format string."""
-    root = Path("mods", crate)
+    root = mods / crate
     sources = [p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs")]
     src = "\n".join(sources)
     recipes = {re.sub(r"^.*/recipes?/|\.json$", "", p.as_posix()) for p in root.glob("resources/data/*/recipe*/**/*.json")}
@@ -200,20 +209,74 @@ def statuses():
     return rows
 
 
+def coverage(keys, has):
+    """Counts per kind and the ids the port is still missing."""
+    kinds, missing = {}, []
+    for kind, name in sorted(keys):
+        k = kinds.setdefault(kind, [0, 0])
+        k[1] += 1
+        if has(kind, name):
+            k[0] += 1
+        else:
+            missing.append([kind, name])
+    return {"done": sum(k[0] for k in kinds.values()), "total": len(keys), "kinds": kinds, "missing": missing}
+
+
+def measure_private():
+    """Measures the private ports from their branches and writes PRIVATE_FILE."""
+    by_name = {p[0]: p for p in PORTS}
+    result = {}
+    for name, (crate, branch) in PRIVATE.items():
+        _, slug, version, ns, _ = by_name[name]
+        commit = subprocess.run(["git", "rev-parse", "--short=10", branch], capture_output=True, text=True, check=True).stdout.strip()
+        archive = subprocess.run(["git", "archive", branch, f"mods/{crate}"], capture_output=True, check=True).stdout
+        with TemporaryDirectory() as directory:
+            with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+                tar.extractall(directory, filter="data")
+            measured = coverage(original(jar_for(slug, version), ns), port_has(crate, Path(directory, "mods")))
+        result[name] = {"branch": branch, "commit": commit, "measured": datetime.date.today().isoformat(), **measured}
+    PRIVATE_FILE.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+    for name, c in result.items():
+        print(f"{name:30} {c['done']}/{c['total']} from {c['branch']} {c['commit']}")
+
+
+def scenario_counts():
+    """Bot and client scenario files per port, matched by crate or mod id in the file name (longest match wins)."""
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    aliases = {}
+    for name, _, _, ns, crate in PORTS:
+        for a in {ns, crate or "", (crate or "").removeprefix("create-"), ns.removeprefix("create_")} - {""}:
+            if len(norm(a)) >= 4:
+                aliases.setdefault(norm(a), set()).add(name)
+    counts = {}
+    for kind, root in (("bot", Path("tests/scenarios")), ("client", Path("tests/client"))):
+        for path in root.rglob("*.txt") if root.exists() else []:
+            stem = norm(path.relative_to(root).as_posix().removesuffix(".txt"))
+            hits = [a for a in aliases if a in stem]
+            if hits:
+                best = max(map(len, hits))
+                for a in hits:
+                    if len(a) == best:
+                        for name in aliases[a]:
+                            counts.setdefault(name, {"bot": 0, "client": 0})[kind] += 1
+    return counts
+
+
 def measure():
     status = statuses()
+    private = json.loads(PRIVATE_FILE.read_text(encoding="utf-8")) if PRIVATE_FILE.exists() else {}
+    scenarios = scenario_counts()
     out = []
     for name, slug, version, ns, crate in PORTS:
         st = status[name]
         assert st in ("done", "doing", "todo"), (name, st)
-        if not slug:
-            out.append((name, st, None, None, ""))
-            continue
-        keys = original(jar_for(slug, version), ns)
-        has = port_has(crate) if crate else (lambda *_: False)
-        done = sum(1 for k in keys if has(*k))
-        unit = " recipes" if keys and all(k[0] == "recipe" for k in keys) else ""
-        out.append((name, st, done, len(keys), unit))
+        port = {"name": name, "state": st, "slug": slug, "version": version, "crate": crate,
+                "scenarios": scenarios.get(name, {"bot": 0, "client": 0})}
+        if name in private:
+            port |= {"private": True, **private[name]}
+        elif slug:
+            port |= coverage(original(jar_for(slug, version), ns), port_has(crate) if crate else (lambda *_: False))
+        out.append(port)
     missing = {p.name for p in Path("mods").iterdir() if p.is_dir()} - {p[4] for p in PORTS} - {"counter", "wayshrine"}
     assert not missing, f"add these crates to PORTS: {missing}"
     return out
@@ -224,18 +287,19 @@ ROW, NAME_W, BAR_W, W = 26, 230, 440, 980
 
 
 def pct(p):
-    return p[2] / p[3] if p[3] else float(p[1] == "done")  # nothing to count: full bar only when done
+    return p["done"] / p["total"] if p.get("total") else float(p["state"] == "done")  # nothing to count: full bar only when done
 
 
 def svg(ports):
-    ports = sorted(ports, key=lambda p: (-pct(p), p[0]))
+    ports = sorted(ports, key=lambda p: (-pct(p), p["name"]))
     h = 40 + ROW * len(ports) + 40
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">',
            "<style>text{fill:#1f2328}.dim{fill:#59636e}.track{fill:#eaeef2}"
            "@media (prefers-color-scheme: dark){text{fill:#e6edf3}.dim{fill:#9198a1}.track{fill:#262c36}}</style>",
            f'<text x="0" y="20" font-size="15" font-weight="600">Blocks, items and mobs of the original mod that the port has</text>']
     for i, p in enumerate(ports):
-        name, st, done, total, unit = p
+        name, st, done, total = p["name"], p["state"], p.get("done"), p.get("total")
+        unit = " recipes" if set(p.get("kinds", {})) == {"recipe"} else ""
         y = 40 + i * ROW
         f = pct(p)
         label = {"done": "done", "doing": "in progress", "todo": "not started"}[st]
@@ -258,9 +322,20 @@ def svg(ports):
 
 
 if __name__ == "__main__":
+    args = sys.argv[1:]
+    if "--private" in args:
+        measure_private()
+        sys.exit()
+    js = None
+    if "--js" in args:
+        i = args.index("--js")
+        js = Path(args[i + 1])
+        del args[i:i + 2]
     ports = measure()
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "target/progress.svg")
+    out = Path(args[0] if args else "target/progress.svg")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(svg(ports), encoding="utf-8")
+    if js:
+        js.write_text(f"window.COVERAGE = {json.dumps({'generated': datetime.datetime.now(datetime.UTC).isoformat(timespec='seconds'), 'ports': ports}, separators=(',', ':'))};\n", encoding="utf-8")
     for p in sorted(ports, key=lambda p: -pct(p)):
-        print(f"{p[0]:30} {p[1]:6} {p[2]}/{p[3]}")
+        print(f"{p['name']:30} {p['state']:6} {p.get('done')}/{p.get('total')}")
