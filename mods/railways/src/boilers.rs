@@ -2,13 +2,17 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_physics::{BlockPhysics, StatePredicates},
-    content::{self, Block, BlockMaterial, BlockUpdate, CollisionBox, Content, Placement, State},
+    content::{
+        self, Block, BlockMaterial, BlockUpdate, CollisionBox, Content, ContentEvent, Placement,
+        State, World,
+    },
     effects::{self, SOUND_BLOCKS},
     interaction::{BlockUseResult, UseBlock},
 };
 use serde::Deserialize;
 use std::{
     cell::Cell,
+    collections::HashSet,
     hash::{BuildHasher, RandomState},
 };
 
@@ -68,15 +72,71 @@ thread_local! {
     static ASSISTED: Cell<Option<(Pos, Axis, bool)>> = const { Cell::new(None) };
 }
 
-fn properties(axis: Axis, raised: bool, style: &str) -> String {
-    format!("axis={},raised={raised},style={style}", axis.key())
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Connection {
+    #[default]
+    None,
+    Negative,
+    Positive,
+    Both,
+}
+
+impl Connection {
+    const JOINS: [Self; 4] = [Self::None, Self::Negative, Self::Positive, Self::Both];
+
+    const fn model_suffix(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Negative => "_join_negative",
+            Self::Positive => "_join_positive",
+            Self::Both => "_join_both",
+        }
+    }
+
+    const fn property(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Negative => ",connected=negative",
+            Self::Positive => ",connected=positive",
+            Self::Both => ",connected=both",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Boiler<'a> {
+    id: &'a str,
+    axis: Axis,
+    raised: bool,
+    style: &'a str,
+    connection: Connection,
+}
+
+impl Boiler<'_> {
+    fn properties(self) -> String {
+        format!(
+            "axis={},raised={},style={}{}",
+            self.axis.key(),
+            self.raised,
+            self.style,
+            self.connection.property()
+        )
+    }
+
+    fn state(self, content: Content) -> Option<u32> {
+        content.state(&format!("{}[{}]", self.id, self.properties()))
+    }
+
+    fn matches(self, other: Self) -> bool {
+        (self.id, self.axis, self.raised) == (other.id, other.axis, other.raised)
+    }
 }
 
 pub(super) fn boiler_id(id: &str) -> bool {
     id.starts_with("railways:") && id.ends_with("locometal_boiler")
 }
 
-fn describe(state: &str) -> Option<(&str, Axis, bool, &str)> {
+fn describe(state: &str) -> Option<Boiler<'_>> {
     let (id, properties) = state.strip_suffix(']')?.split_once('[')?;
     if !boiler_id(id) {
         return None;
@@ -84,6 +144,7 @@ fn describe(state: &str) -> Option<(&str, Axis, bool, &str)> {
     let mut axis = None;
     let mut raised = None;
     let mut style = None;
+    let mut connection = Connection::None;
     for property in properties.split(',') {
         match property.split_once('=')? {
             ("axis", "x") => axis = Some(Axis::X),
@@ -91,10 +152,19 @@ fn describe(state: &str) -> Option<(&str, Axis, bool, &str)> {
             ("raised", "true") => raised = Some(true),
             ("raised", "false") => raised = Some(false),
             ("style", value) => style = Some(value),
+            ("connected", "negative") => connection = Connection::Negative,
+            ("connected", "positive") => connection = Connection::Positive,
+            ("connected", "both") => connection = Connection::Both,
             _ => return None,
         }
     }
-    Some((id, axis?, raised?, style?))
+    Some(Boiler {
+        id,
+        axis: axis?,
+        raised: raised?,
+        style: style?,
+        connection,
+    })
 }
 
 fn shape(axis: Axis, raised: bool) -> [CollisionBox; 10] {
@@ -132,16 +202,26 @@ pub(super) fn register(
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(" ");
-            let mut variants = Vec::with_capacity(12);
-            for axis in [Axis::X, Axis::Z] {
-                for raised in [false, true] {
-                    for kind in STYLES {
+            let mut variants = Vec::with_capacity(48);
+            for connection in Connection::JOINS {
+                for axis in [Axis::X, Axis::Z] {
+                    for raised in [false, true] {
                         let suffix = if raised { "_raised" } else { "" };
-                        let model = format!(
-                            "railways:block/palettes/{color}/{style}_{kind}_{}{suffix}",
-                            axis.key()
-                        );
-                        variants.push((properties(axis, raised, kind), model, shape(axis, raised)));
+                        for kind in STYLES {
+                            let model = format!(
+                                "railways:block/palettes/{color}/{style}_{kind}_{}{suffix}{}",
+                                axis.key(),
+                                connection.model_suffix()
+                            );
+                            let boiler = Boiler {
+                                id: &id,
+                                axis,
+                                raised,
+                                style: kind,
+                                connection,
+                            };
+                            variants.push((boiler.properties(), model, shape(axis, raised)));
+                        }
                     }
                 }
             }
@@ -232,7 +312,14 @@ pub(super) fn place(context: &Placement<'_>, content: Content, id: &str) -> Opti
         };
         (axis, context.sneak)
     };
-    content.state(&format!("{id}[{}]", properties(axis, raised, "flat")))
+    Boiler {
+        id,
+        axis,
+        raised,
+        style: "flat",
+        connection: Connection::None,
+    }
+    .state(content)
 }
 
 #[derive(Deserialize)]
@@ -243,21 +330,18 @@ struct Held {
 fn wrench(
     context: &UseBlock<'_>,
     content: Content,
-    id: &str,
-    mut axis: Axis,
-    raised: bool,
-    style: &str,
+    mut boiler: Boiler<'_>,
 ) -> Option<BlockUseResult> {
-    let mut style = style;
-    if axis.directions().contains(&context.face) {
-        let index = STYLES.iter().position(|entry| *entry == style)?;
-        style = STYLES[(index + 1) % STYLES.len()];
+    if boiler.axis.directions().contains(&context.face) {
+        let index = STYLES.iter().position(|entry| *entry == boiler.style)?;
+        boiler.style = STYLES[(index + 1) % STYLES.len()];
     } else if context.face < 2 {
-        axis = axis.perpendicular();
+        boiler.axis = boiler.axis.perpendicular();
+        boiler.connection = Connection::None;
     } else {
         return Some(BlockUseResult::Success);
     }
-    let state = content.state(&format!("{id}[{}]", properties(axis, raised, style)))?;
+    let state = boiler.state(content)?;
     if context.world.write_with_neighbor_shapes(&[BlockUpdate {
         position: context.position,
         state,
@@ -291,14 +375,15 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }
     let content = content::require().ok()?;
     let clicked = content.describe_state(context.state)?;
-    let (id, axis, raised, style) = describe(&clicked)?;
+    let boiler = describe(&clicked)?;
     let held = fastnbt::from_bytes::<Held>(&context.stack.read()?).ok()?;
     if held.id == "create:wrench" {
-        return wrench(context, content, id, axis, raised, style);
+        return wrench(context, content, boiler);
     }
     if !boiler_id(&held.id) {
         return None;
     }
+    let Boiler { axis, raised, .. } = boiler;
     let mut directions = axis.directions();
     let axis_hit = context.hit[if axis == Axis::X { 0 } else { 2 }];
     if axis_hit > 0.5 {
@@ -316,7 +401,7 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                 .describe_state(state[0])
                 .as_deref()
                 .and_then(describe)
-                .is_some_and(|(_, neighbor_axis, ..)| neighbor_axis == axis)
+                .is_some_and(|neighbor| neighbor.axis == axis)
             {
                 previous = target;
                 continue;
@@ -337,4 +422,76 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         }
     }
     None
+}
+
+pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let Ok(content) = content::require() else {
+        return;
+    };
+    let mut changed = HashSet::new();
+    for event in events {
+        if matches!(event.reason, content::UNLOADED | content::NEIGHBOR_CHANGED) {
+            continue;
+        }
+        let before = content.describe_state(event.previous);
+        let after = content.describe_state(event.state);
+        let before = before.as_deref().and_then(describe);
+        let after = after.as_deref().and_then(describe);
+        if event.reason != content::LOADED && before.zip(after).is_some_and(|(a, b)| a.matches(b)) {
+            continue;
+        }
+        for boiler in before.into_iter().chain(after) {
+            changed.insert(event.position);
+            changed.extend(
+                boiler
+                    .axis
+                    .directions()
+                    .into_iter()
+                    .filter_map(|face| boiler.axis.step(event.position, face)),
+            );
+        }
+    }
+    for pos in changed {
+        update_connection(world, content, pos);
+    }
+}
+
+fn update_connection(world: World<'_>, content: Content, position: Pos) {
+    let state_at = |position| {
+        let mut state = [content::UNLOADED_STATE];
+        world.read(&[position], &mut state).then_some(state[0])
+    };
+    let Some(state) = state_at(position).and_then(|state| content.describe_state(state)) else {
+        return;
+    };
+    let Some(mut boiler) = describe(&state) else {
+        return;
+    };
+    let [negative, positive] = boiler.axis.directions().map(|face| {
+        boiler
+            .axis
+            .step(position, face)
+            .and_then(state_at)
+            .and_then(|state| content.describe_state(state))
+            .as_deref()
+            .and_then(describe)
+            .is_some_and(|other| boiler.matches(other))
+    });
+    let connection = match (negative, positive) {
+        (false, false) => Connection::None,
+        (true, false) => Connection::Negative,
+        (false, true) => Connection::Positive,
+        (true, true) => Connection::Both,
+    };
+    if connection == boiler.connection {
+        return;
+    }
+    boiler.connection = connection;
+    if let Some(state) = boiler.state(content) {
+        world.write(&[BlockUpdate {
+            position,
+            state,
+            flags: content::UPDATE_CLIENTS,
+        }]);
+    }
 }

@@ -187,6 +187,7 @@ fn set_track_properties(
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    boilers::tick(world, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
         doors.events(world, time, events);
     }
