@@ -1,0 +1,29 @@
+# Launch with config/quark/more-potted-plants.json set to {"enabled":false}.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 130 149 128 134 153 132 minecraft:air
+cmd fill 130 149 128 134 149 132 minecraft:stone
+cmd setblock 132 150 130 quark:potted_wheat
+await 5 Unknown block type 'quark:potted_wheat'
+cmd setblock 132 150 130 minecraft:flower_pot
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:wheat_seeds
+await 5 Replaced a slot on tester with .*Wheat Seeds
+bot use 132 150 130 north
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 minecraft:flower_pot
+await-cmd 5 Found 1 matching item && clear tester minecraft:wheat_seeds 0
+cmd item replace entity tester hotbar.0 with minecraft:poppy
+await 5 Replaced a slot on tester with .*Poppy
+bot use 132 150 130 north
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 minecraft:potted_poppy
+await-cmd 5 ^No items were found && clear tester minecraft:poppy 0
+bot quit
+stop

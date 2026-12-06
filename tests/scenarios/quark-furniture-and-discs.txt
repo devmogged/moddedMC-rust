@@ -1,0 +1,66 @@
+# Exercise one survival setup for the hollow logs, stools and ambience discs.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 150 128 136 154 138 minecraft:air
+cmd fill 128 149 128 136 149 138 minecraft:stone
+cmd setblock 131 150 131 minecraft:stone
+cmd setblock 132 150 134 minecraft:jukebox
+cmd setblock 132 150 135 minecraft:comparator[facing=north]
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5 0 0
+wait 1
+cmd recipe give tester quark:building/crafting/hollowlogs/hollow_oak_log
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/stools/red_stool
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:hollow_oak_log
+await 5 Replaced a slot on tester with .*Hollow Oak Log
+bot place 131 150 131 east
+await-cmd 8 ^Test passed$ && execute if block 132 150 131 quark:hollow_oak_log[axis=x,waterlogged=false]
+cmd item replace entity tester hotbar.0 with quark:hollow_crimson_stem
+await 5 Replaced a slot on tester with .*Hollow Crimson Stem
+bot place 130 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 130 150 131 quark:hollow_crimson_stem[axis=y,waterlogged=false]
+cmd item replace entity tester hotbar.0 with quark:red_stool
+await 5 Replaced a slot on tester with .*Red Stool
+bot place 134 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 134 150 131 quark:red_stool[big=false,sat_in=false,waterlogged=false]
+cmd tp tester 132.5 150 132.5 0 0
+cmd item replace entity tester hotbar.0 with quark:music_disc_drips
+await 5 Replaced a slot on tester with .*Ambience Disc
+bot use 132 150 134 north
+await-cmd 8 block data: "quark:music_disc_drips" && data get block 132 150 134 RecordItem.id
+await-cmd 8 block data: 15 && data get block 132 150 135 OutputSignal
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 131 quark:hollow_oak_log[axis=x,waterlogged=false] if block 130 150 131 quark:hollow_crimson_stem[axis=y,waterlogged=false] if block 134 150 131 quark:red_stool[big=false,sat_in=false,waterlogged=false]
+await-cmd 8 block data: "quark:music_disc_drips" && data get block 132 150 134 RecordItem.id
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 132.5 150 128.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+wait 1
+bot dig start 132 150 131 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed$ && execute unless block 132 150 131 quark:hollow_oak_log
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=131.5,distance=..1.5,nbt={Item:{id:"quark:hollow_oak_log",count:1}}]
+bot dig start 134 150 131 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed$ && execute unless block 134 150 131 quark:red_stool
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=134.5,y=150.5,z=131.5,distance=..1.5,nbt={Item:{id:"quark:red_stool",count:1}}]
+cmd tp tester 132.5 150 132.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 1
+bot use 132 150 134 north
+await-cmd 8 ^Test passed$ && execute if block 132 150 134 minecraft:jukebox[has_record=false]
+bot quit
+stop

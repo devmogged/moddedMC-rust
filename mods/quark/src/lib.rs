@@ -7,6 +7,7 @@
 use std::sync::OnceLock;
 
 mod abacus;
+mod ambient_discs;
 mod auto_walk;
 mod back_key;
 mod bamboo_mats;
@@ -17,13 +18,17 @@ mod corundum;
 mod crab_items;
 mod double_doors;
 mod endermosh;
+mod fence_gates;
 mod framed_glass;
+mod furniture;
 mod glass_shards;
 mod gold_bars;
 mod ladders;
 mod leaf_carpets;
 mod map_washing;
 mod paper_decor;
+mod potted_plants;
+mod rainbow_lamps;
 mod renewable_spore_blossoms;
 mod simple_harvest;
 mod stone_palette;
@@ -31,6 +36,7 @@ mod thatch_landing;
 mod utility_items;
 mod vertical_planks;
 mod vertical_slabs;
+mod wood_logs;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -383,6 +389,10 @@ impl Mod for Quark {
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
         corundum::require(content)?;
+        furniture::require(content)?;
+        rainbow_lamps::require(content, physics)?;
+        potted_plants::require(content)?;
+        wood_logs::require(content)?;
         Ok(())
     }
 
@@ -426,9 +436,14 @@ impl Mod for Quark {
             vertical_planks::register(content, registry)?;
         }
         stone_palette::register(content, physics, registry)?;
+        wood_logs::register(content, physics, registry)?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
         corundum::register(content, physics, registry)?;
+        furniture::register(content, physics, registry)?;
+        fence_gates::register(content, physics, registry)?;
+        rainbow_lamps::register(content, physics, registry)?;
+        potted_plants::register(content, registry)?;
         crab_items::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
         vertical_slabs::register(content, registry)?;
@@ -449,6 +464,7 @@ impl Mod for Quark {
         )?;
         renewable_spore_blossoms::register(registry)?;
         endermosh::register(registry)?;
+        ambient_discs::register(registry)?;
         abacus::register(registry)?;
         back_key::register(registry)?;
         auto_walk::register(registry)?;
@@ -683,7 +699,11 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         return content.state(&format!("quark:mud_brick_lattice[waterlogged={wet}]"));
     }
     let axis = axis_for_face(placement.face)?;
-    for id in PILLAR_IDS.into_iter().chain(stone_palette::PILLAR_IDS) {
+    for id in PILLAR_IDS
+        .into_iter()
+        .chain(stone_palette::PILLAR_IDS)
+        .chain(wood_logs::ids())
+    {
         let default_state = format!("{id}[axis=y]");
         if content.state(&default_state) == Some(placement.state) {
             let selected_state = format!("{id}[axis={axis}]");
