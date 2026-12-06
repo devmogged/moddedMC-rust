@@ -7,6 +7,7 @@ use moddedmc_api::{
     block_light::{self, BlockLight},
     block_physics::{self, BlockPhysics},
     content::{self, Content},
+    interaction::{self, InteractionExtension},
     items::{self, Items},
 };
 
@@ -22,6 +23,7 @@ impl Mod for AlexsCaves {
         let content = content::require()?;
         content.require_block_material()?;
         content.require_neighbor_shape()?;
+        interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(block_physics::require()?);
         let _ = LIGHT.set(block_light::require()?);
@@ -35,7 +37,15 @@ impl Mod for AlexsCaves {
         let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
-        galena::register_strata(content, physics, light, items, registry)
+        galena::register_strata(content, physics, light, items, registry)?;
+        galena::register_activator(content, physics, registry)?;
+        interaction::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_redstone(
+                registry,
+                galena::activator_signal,
+                galena::activator_connects,
+            )
     }
 }
 
