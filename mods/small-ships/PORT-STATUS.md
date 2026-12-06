@@ -108,7 +108,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Payment, reservation and actor completion use the existing v2
   actor/player/block transaction, whose host implementation checkpoints the
   participants and commits one durable decision before live publication.
-  Exact dockyard crash/restart testing remains pending.
+  The cannon-install crash fixture covers the pre-decision, committed
+  replay and retirement boundaries, and checks that the final yard shows
+  one fitted cannon with exactly one input spent. Execution remains pending.
   Cargo requires the durable managed-menu checkpoint. The exact page image,
   player inventory and cursor are settled by the host's actor transfer
   journal. An unchanged passenger tree is now preserved during both live apply
