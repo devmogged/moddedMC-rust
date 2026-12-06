@@ -13,6 +13,7 @@ use pumpkin_core::{
             ItemBlockingHit, LivingEntity, install_equipment_drop_policy,
             install_item_blocking_hook,
         },
+        mob::conversion::install_equipment_conversion_hook,
         mob::equipment::{RegionalDifficulty, install_spawn_equipment_hook},
         mob::spawn::{EntitySpawnReason, install_mob_spawn_hook},
         player::Player,
@@ -68,6 +69,8 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     damage_active_shield,
     on_equipment_drop,
     regional_difficulty,
+    on_equipment_conversion,
+    inherit_max_health,
 };
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
@@ -281,6 +284,7 @@ pub enum Hook {
     BlockingItem(abi::BlockingHitFn),
     BlockingMob(abi::BlockingHitFn),
     EquipmentDrop(abi::EquipmentDropFn),
+    EquipmentConversion(abi::EquipmentConversionFn),
 }
 
 #[derive(Default)]
@@ -295,6 +299,7 @@ struct Hooks {
     blocking_item: HashMap<String, abi::BlockingHitFn>,
     blocking_mob: HashMap<String, abi::BlockingHitFn>,
     equipment_drop: HashMap<String, abi::EquipmentDropFn>,
+    equipment_conversion: HashMap<String, abi::EquipmentConversionFn>,
 }
 
 static HOOKS: Mutex<Option<Hooks>> = Mutex::new(None);
@@ -318,6 +323,7 @@ unsafe fn stage(reg: Reg, item: Str, hook: Hook) -> i32 {
                     | (Hook::BlockingDuration(_), Hook::BlockingDuration(_))
                     | (Hook::BlockingItem(_), Hook::BlockingItem(_))
                     | (Hook::EquipmentDrop(_), Hook::EquipmentDrop(_))
+                    | (Hook::EquipmentConversion(_), Hook::EquipmentConversion(_))
             )
     });
     if duplicate {
@@ -340,6 +346,86 @@ unsafe extern "C" fn on_weapon_hit(reg: Reg, item: Str, callback: abi::WeaponHit
 unsafe extern "C" fn on_equipment_drop(reg: Reg, item: Str, callback: abi::EquipmentDropFn) -> i32 {
     // SAFETY: forwarded from the registering caller.
     unsafe { stage(reg, item, Hook::EquipmentDrop(callback)) }
+}
+
+unsafe extern "C" fn on_equipment_conversion(
+    reg: Reg,
+    item: Str,
+    callback: abi::EquipmentConversionFn,
+) -> i32 {
+    // SAFETY: registration and item ID are borrowed for this call.
+    unsafe { stage(reg, item, Hook::EquipmentConversion(callback)) }
+}
+
+unsafe extern "C" fn inherit_max_health(
+    source: abi::EntityRef,
+    target: abi::EntityRef,
+    id: Str,
+) -> bool {
+    use pumpkin_data::attributes::Attributes;
+
+    if id.len == 0 || id.len > 256 || id.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the two entity handles and id are borrowed synchronously.
+    let (Some(source), Some(target), id) = (unsafe {
+        (
+            crate::content::entity(source),
+            crate::content::entity(target),
+            id.str(),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(source), Some(target)) = (
+        source.get_mob().and_then(EntityBase::get_living_entity),
+        target.get_mob().and_then(EntityBase::get_living_entity),
+    ) else {
+        return false;
+    };
+    let attribute = &Attributes::MAX_HEALTH;
+    let modifier = {
+        let attributes = source
+            .attributes
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        attributes.get(&attribute.id).and_then(|instance| {
+            if !instance.permanent_modifiers.iter().any(|name| name == id) {
+                return None;
+            }
+            instance
+                .modifiers
+                .iter()
+                .find(|modifier| modifier.id == id)
+                .cloned()
+        })
+    };
+    let Some(modifier) = modifier else {
+        return false;
+    };
+    if target
+        .attributes
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&attribute.id)
+        .is_none_or(|instance| instance.modifiers.iter().any(|modifier| modifier.id == id))
+    {
+        return false;
+    }
+    let ratio = (source.health.load() / source.get_max_health()).clamp(0.0, 1.0);
+    if !ratio.is_finite()
+        || !target.set_named_attribute_modifier(
+            attribute,
+            id,
+            modifier.amount,
+            modifier.operation,
+            true,
+        )
+    {
+        return false;
+    }
+    target.set_health(target.get_max_health() * ratio);
+    true
 }
 
 unsafe extern "C" fn regional_difficulty(raw_world: abi::WorldRef, raw: abi::EntityRef) -> f32 {
@@ -649,6 +735,14 @@ pub fn register(staged: Vec<(String, Hook)>) {
                 }
                 hooks.vanilla_spawn.entry(item).or_default().push(callback);
             }
+            Hook::EquipmentConversion(callback) => {
+                if hooks.equipment_conversion.is_empty()
+                    && !install_equipment_conversion_hook(equipment_conversion)
+                {
+                    tracing::error!("moddedmc: equipment conversion hook already installed");
+                }
+                hooks.equipment_conversion.insert(item, callback);
+            }
             Hook::EquipmentDrop(callback) => {
                 if hooks.equipment_drop.is_empty()
                     && !install_equipment_drop_policy(equipment_drop_chance)
@@ -657,6 +751,39 @@ pub fn register(staged: Vec<(String, Hook)>) {
                 }
                 hooks.equipment_drop.insert(item, callback);
             }
+        }
+    }
+}
+
+fn equipment_conversion(world: &World, source: &dyn EntityBase, target: &dyn EntityBase) {
+    let Some(living) = target.get_living_entity() else {
+        return;
+    };
+    let callbacks = {
+        let hooks = lock(&HOOKS);
+        let Some(hooks) = hooks.as_ref() else { return };
+        lock(&living.entity_equipment)
+            .equipment
+            .values()
+            .filter_map(|stack| {
+                let callback = hooks
+                    .equipment_conversion
+                    .get(stack.item.registry_key)
+                    .copied()?;
+                let nbt = stack.to_nbt()?;
+                Some((callback, Nbt::from(nbt).write_canonical()))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (callback, stack) in callbacks {
+        // SAFETY: the conversion lends both entities and a complete saved stack for this call.
+        unsafe {
+            callback(
+                ptr::from_ref(world).cast(),
+                ptr::from_ref(&source).cast(),
+                ptr::from_ref(&target).cast(),
+                Str::new(&stack),
+            );
         }
     }
 }

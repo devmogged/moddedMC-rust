@@ -116,9 +116,30 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         equipment.on_vanilla_spawn(registry, kind, spawn)?;
     }
     for (name, ..) in TIERS {
-        equipment.on_equipment_drop(registry, &format!("{NS}{name}"), equipment_drop)?;
+        let id = format!("{NS}{name}");
+        equipment.on_equipment_drop(registry, &id, equipment_drop)?;
+        equipment.on_equipment_conversion(registry, &id, converted)?;
     }
     Ok(())
+}
+
+fn converted(world: World<'_>, source: Entity<'_>, target: Entity<'_>, stack: &[u8]) {
+    if tank::field(stack, SPAWNED) != Some(Some(Value::Byte(1))) {
+        return;
+    }
+    if let Ok(equipment) = equipment::require() {
+        equipment.inherit_max_health(source, target, HEALTH_MODIFIER);
+    }
+    let previous = PLAYING
+        .try_lock()
+        .ok()
+        .and_then(|mut playing| playing.remove(&(world.id(), source.id())));
+    if let (Some(host), Some(track)) = (HOST.get(), previous)
+        && host.mobs.uuid(source) == Some(track.uuid)
+    {
+        host.effects
+            .stop_entity_audio(world, source.id(), &track.sound);
+    }
 }
 
 fn equipment_drop(raw: &[u8], player_kill: bool, looting: u32) -> Option<f32> {
@@ -193,7 +214,9 @@ fn spawn_backpack(
     if config.chance <= 0.0
         || matches!(
             reason,
-            vanilla_spawn_reason::LOAD | vanilla_spawn_reason::DIMENSION_TRAVEL
+            vanilla_spawn_reason::LOAD
+                | vanilla_spawn_reason::DIMENSION_TRAVEL
+                | vanilla_spawn_reason::CONVERSION
         )
         || (reason == vanilla_spawn_reason::EVENT
             && matches!(

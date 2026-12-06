@@ -8622,7 +8622,13 @@ pub struct EquipmentV1 {
     pub on_equipment_drop: unsafe extern "C" fn(Reg, Str, EquipmentDropFn) -> i32,
     /// Effective regional difficulty at the mob during a spawn callback.
     pub regional_difficulty: unsafe extern "C" fn(WorldRef, EntityRef) -> f32,
+    /// Observe a one-to-one mob conversion that retained this owned item.
+    pub on_equipment_conversion: unsafe extern "C" fn(Reg, Str, EquipmentConversionFn) -> i32,
+    /// Copy one named permanent maximum-health modifier and the source health ratio.
+    pub inherit_max_health: unsafe extern "C" fn(EntityRef, EntityRef, Str) -> bool,
 }
+
+pub type EquipmentConversionFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str);
 
 pub type EquipmentDropFn = unsafe extern "C" fn(Str, bool, u32) -> f32;
 
@@ -8729,7 +8735,9 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
         assert_eq!(offset_of!(EquipmentV1, on_equipment_drop), 224);
         assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
-        assert_eq!(size_of::<EquipmentV1>(), 240);
+        assert_eq!(offset_of!(EquipmentV1, on_equipment_conversion), 240);
+        assert_eq!(offset_of!(EquipmentV1, inherit_max_health), 248);
+        assert_eq!(size_of::<EquipmentV1>(), 256);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);
         assert_eq!(size_of::<LivingUseDetails>(), 16);
