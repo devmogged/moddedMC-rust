@@ -4923,7 +4923,7 @@ pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
 #[repr(C)]
 pub struct MultiEntityCasV1 {
     pub size: usize,
-    /// Durably compare and replace 1–8 distinct loaded content block entities
+    /// Durably compare and replace 1â€“8 distinct loaded content block entities
     /// in one world. False means no decision committed. State and incarnation
     /// are preserved; expected and replacement are complete saved entity NBT.
     pub compare: unsafe extern "C" fn(
@@ -4938,7 +4938,7 @@ pub const MIXED_ITEM_TRANSFER: &str = "moddedmc:mixed_item_transfer";
 #[repr(C)]
 pub struct MixedItemTransferV1 {
     pub size: usize,
-    /// Commit an exact native logical slot transfer and 1–8 registered content
+    /// Commit an exact native logical slot transfer and 1â€“8 registered content
     /// entity edits in one world. Empty expected bytes mean an empty slot.
     /// The nonempty moved stack specifies the exact accepted count/components;
     /// partial acceptance is never silently substituted. False means rejected.
@@ -5463,6 +5463,7 @@ pub struct BlockFireV1 {
 
 pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
 
+/// A controlled carrier with a caller-assigned UUID and initial flight data.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ControlledProjectileSpawn {
@@ -5472,6 +5473,7 @@ pub struct ControlledProjectileSpawn {
     pub velocity: Vec3,
 }
 
+/// Durable staged-hand launch of controlled native projectiles.
 #[repr(C)]
 pub struct JournaledProjectileLaunchV1 {
     pub size: usize,
@@ -5493,6 +5495,7 @@ pub const MAX_PROJECTILE_STATE: usize = 4096;
 pub const MAX_PROJECTILE_BATCH: usize = 255;
 pub type ProjectileResumeFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 
+/// A controlled carrier with initial flight data and mod-owned save bytes.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct StatefulProjectileSpawn {
@@ -5502,6 +5505,7 @@ pub struct StatefulProjectileSpawn {
     pub state: Str,
 }
 
+/// Controlled projectile state, resume callbacks and durable hand launches.
 #[repr(C)]
 pub struct ProjectileStateV1 {
     pub size: usize,
@@ -8758,7 +8762,7 @@ pub const BLOCK_ENTITY_PRESENTATION: &str = "moddedmc:block_entity_presentation"
 pub struct BlockEntityPresentationV1 {
     pub size: usize,
     /// Publish a public visual JSON object (up to 4096 bytes) for a live mod block entity.
-    /// The mod chooses its maximum viewing distance in blocks (1–128). Empty bytes clear it.
+    /// The mod chooses its maximum viewing distance in blocks (1â€“128). Empty bytes clear it.
     pub publish: unsafe extern "C" fn(WorldRef, Pos, u16, Str) -> bool,
 }
 
