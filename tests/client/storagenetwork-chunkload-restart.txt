@@ -1,0 +1,87 @@
+# Real client installs and removes a chunkload upgrade. Server checks prove
+# the distant network ticks and the ticket returns before a player rejoins.
+seed 47
+area 0 145 0 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+properties view-distance=4
+properties simulation-distance=4
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 155 7 minecraft:air
+cmd forceload add 1600 1600
+tick 100
+cmd fill 1600 149 1600 1609 149 1609 minecraft:stone
+cmd fill 1600 150 1600 1609 155 1609 minecraft:air
+cmd setblock 1604 150 1604 storagenetwork:master
+cmd setblock 1605 150 1604 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1606 150 1604 minecraft:barrel
+cmd setblock 1604 150 1605 storagenetwork:import_kabel[south=inventory]
+cmd setblock 1604 150 1606 minecraft:barrel
+client join
+client wait_resource_pack
+client camera {"pos":[1602.5,150,1605.5],"yaw":-90,"pitch":20}
+client-step 60 wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with storagenetwork:chunkload_upgrade
+client hotbar_select {"slot":0}
+client look_at {"pos":[1604.5,150.5,1605.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1604,150,1605]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient storagenetwork:chunkload_upgrade 0
+expect No items were found
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":18}
+client assert_result {"pointer":"/slots/18/tooltip/0","equals":"Chunkload Upgrade"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client screenshot {"name":"chunkloading-upgrade-installed"}
+client close_screen
+client camera {"pos":[3.5,150,3.5],"yaw":0,"pitch":0}
+client-step 60 wait_chunks
+cmd forceload remove 1600 1600
+client-step 240 wait_ticks {"ticks":240,"timeout_ms":40000}
+cmd execute if loaded 1604 150 1605
+expect ^Test passed$
+cmd item replace block 1604 150 1606 container.0 with minecraft:diamond 8
+tick 100
+cmd data get block 1606 150 1604 Items[0].count
+expect following block data: 8\b
+client disconnect
+restart
+tick 200
+cmd execute if loaded 1604 150 1605
+expect ^Test passed$
+cmd item replace block 1604 150 1606 container.0 with minecraft:diamond 4
+tick 100
+cmd data get block 1606 150 1604 Items[0].count
+expect following block data: 12\b
+client reconnect
+client wait_resource_pack
+client camera {"pos":[1602.5,150,1605.5],"yaw":-90,"pitch":20}
+client-step 60 wait_chunks
+client look_at {"pos":[1604.5,150.5,1605.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1604,150,1605]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"tooltip_slot":18}
+client assert_result {"pointer":"/slots/18/tooltip/0","equals":"Chunkload Upgrade"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client screenshot {"name":"chunkloading-upgrade-restarted"}
+client-step 10 slot_click {"slot":18,"button":0,"mode":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:air"}
+client screenshot {"name":"chunkloading-upgrade-removed"}
+client close_screen
+client camera {"pos":[3.5,150,3.5],"yaw":0,"pitch":0}
+client-step 60 wait_chunks
+client-step 240 wait_ticks {"ticks":240,"timeout_ms":40000}
+cmd execute unless loaded 1604 150 1605
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

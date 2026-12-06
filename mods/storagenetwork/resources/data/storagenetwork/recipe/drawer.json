@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ipi",
+    "kck",
+    "ipi"
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "c": "minecraft:chest",
+    "p": "minecraft:glass_pane",
+    "i": "#c:ingots/copper"
+  },
+  "result": {
+    "id": "storagenetwork:drawer"
+  }
+}

@@ -1,0 +1,44 @@
+# Java 26.3 copper chests use the same double-container contract as vanilla chests.
+# Separate link cables on the left and right copper halves must enumerate once.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1025 100 1025 storagenetwork:request
+cmd setblock 1026 100 1025 storagenetwork:master
+cmd setblock 1027 100 1025 storagenetwork:storage_kabel[south=inventory]
+cmd setblock 1028 100 1025 storagenetwork:storage_kabel[south=inventory]
+cmd setblock 1027 100 1026 minecraft:copper_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1028 100 1026 minecraft:copper_chest[facing=north,type=right,waterlogged=false]
+cmd item replace block 1027 100 1026 container.0 with minecraft:iron_ingot 12
+cmd item replace block 1028 100 1026 container.0 with minecraft:gold_ingot 4
+wait 2
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:gold_ingot 4
+bot expect slot 1 minecraft:iron_ingot 12
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+bot quit
+stop
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+bot use 1025 100 1025
+wait 1
+bot expect slot 0 minecraft:gold_ingot 4
+bot expect slot 1 minecraft:iron_ingot 12
+bot expect slot 2 minecraft:air 0
+bot inventory-close
+reject (?i)panicked|failed to return undelivered items|\[bot\] error:
+bot quit
+stop

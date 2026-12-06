@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " k ",
+    "kpk",
+    " k "
+  ],
+  "key": {
+    "k": "storagenetwork:kabel",
+    "p": "#c:chests/wooden"
+  },
+  "result": {
+    "id": "storagenetwork:storage_kabel",
+    "count": 4
+  }
+}
