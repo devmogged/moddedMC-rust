@@ -31,6 +31,148 @@ pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTran
     compare: compare::<true>,
 };
 
+pub static NATIVE_CONTAINER_WITHDRAW: abi::NativeContainerWithdrawV1 =
+    abi::NativeContainerWithdrawV1 {
+        size: size_of::<abi::NativeContainerWithdrawV1>(),
+        withdraw,
+    };
+
+pub struct NativeWithdrawal {
+    pub debit: abi::NativeContainerDebit,
+    pub expected: ItemStack,
+}
+
+unsafe extern "C" fn withdraw(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    debit: *const abi::NativeContainerDebit,
+    cursor: Str,
+    into_inventory: bool,
+) -> bool {
+    // SAFETY: the caller borrows the world, player and source descriptor for this call.
+    let (Some(world), Some(player), Some(debit)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { debit.as_ref() },
+    ) else {
+        return false;
+    };
+    let (Some(expected), Some(cursor)) = (
+        read_exact_stack(debit.expected),
+        if cursor.len == 0 {
+            Some(ItemStack::EMPTY.clone())
+        } else {
+            read_exact_stack(cursor)
+        },
+    ) else {
+        return false;
+    };
+    if expected.is_empty() || !(1..=expected.item_count).contains(&debit.count) {
+        return false;
+    }
+    crate::player_transactions::withdraw_native(
+        world,
+        player,
+        (kind, inventory),
+        &NativeWithdrawal {
+            debit: *debit,
+            expected,
+        },
+        &cursor,
+        into_inventory,
+    )
+}
+
+/// The caller owns the player and entity fences. Keep the source locked and
+/// publish its trial only after the combined native/player decision retires.
+pub fn settle_withdrawal(
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    withdrawal: &NativeWithdrawal,
+    other: &mut impl super::Storage,
+    commit: impl FnOnce(Edit, &mut dyn super::Storage) -> bool,
+) -> bool {
+    let debit = &withdrawal.debit;
+    let Some((cells, index, handler, physical)) = resolve(
+        world,
+        block_pos(debit.position),
+        debit.state,
+        debit.face,
+        debit.slot,
+        false,
+    ) else {
+        return false;
+    };
+    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
+        return false;
+    };
+    let cell = &cells[index];
+    let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
+    let target = Target::Block {
+        dimension,
+        pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
+    };
+    let mut commit = Some(commit);
+    let result = world.with_block_checkpoints(gate, &positions, |checkpoints| {
+        if !cells.iter().all(|cell| cell.still_live(world)) {
+            return false;
+        }
+        let checkpoint = &checkpoints[index];
+        let mut before = NbtCompound::new();
+        cell.entity.write_internal(&mut before);
+        handler
+            .container
+            .try_update_inventory(&mut |current, trial| {
+                let Some(after) = archive_insert::extract_trial(
+                    &handler,
+                    physical,
+                    &withdrawal.expected,
+                    debit.count,
+                    &before,
+                    current,
+                    trial,
+                ) else {
+                    return false;
+                };
+                let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
+                    return false;
+                };
+                records.insert(cell.position, before.clone());
+                drop(records);
+                if wait(server, checkpoint.flush()).is_err() {
+                    return false;
+                }
+                let edit = Edit {
+                    target: target.clone(),
+                    before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
+                    after: Some(Nbt::from(after).write_canonical().to_vec()),
+                };
+                let mut storage = NativeStorage {
+                    server,
+                    checkpoint,
+                    chunk: &cell.chunk,
+                    position: cell.position,
+                    target: target.clone(),
+                    other: &mut *other,
+                };
+                commit
+                    .take()
+                    .is_some_and(|commit| commit(edit, &mut storage))
+            })
+    });
+    let applied = result.is_some_and(|(applied, changes)| {
+        debug_assert!(changes.is_empty());
+        applied
+    });
+    if applied {
+        handler.container.mark_dirty();
+    }
+    applied
+}
+
 fn extract_trial(
     handler: &Handler,
     slot: usize,

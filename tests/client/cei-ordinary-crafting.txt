@@ -1,4 +1,4 @@
-# Real 26.3 client: all five unconditional Fabric 2.5.4 crafting recipes.
+# Real 26.3 client: Fabric 2.5.4 crafting recipes and the 1.4.1 Experience Rotor.
 seed 20261126
 area -6 145 -6 6 158 6
 gamerules deterministic
@@ -230,6 +230,40 @@ client close_screen
 cmd clear TestClient create_enchantment_industry:super_experience_nugget 0
 expect Found 9 matching item
 cmd clear TestClient create_enchantment_industry:super_experience_block 0
+expect No items were found
+# experience rotor
+cmd clear TestClient
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.9,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 5 use
+cmd item replace entity TestClient hotbar.0 with create:zinc_ingot 1
+cmd item replace entity TestClient hotbar.1 with create:zinc_ingot 1
+cmd item replace entity TestClient hotbar.2 with create:experience_nugget 1
+cmd item replace entity TestClient hotbar.3 with create:zinc_ingot 1
+cmd item replace entity TestClient hotbar.4 with create:zinc_ingot 1
+client-step 10 wait_ticks {"ticks":10}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":38,"button":0}
+client-step 5 slot_click {"slot":4,"button":0}
+client-step 5 slot_click {"slot":39,"button":0}
+client-step 5 slot_click {"slot":5,"button":0}
+client-step 5 slot_click {"slot":40,"button":0}
+client-step 5 slot_click {"slot":6,"button":0}
+client-step 5 slot_click {"slot":41,"button":0}
+client-step 5 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Experience Rotor"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"cei-crafting-experience-rotor","hide_hud":false}
+client-step 5 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient create_enchantment_industry:experience_rotor 0
+expect Found 1 matching item
+cmd clear TestClient create:zinc_ingot 0
+expect No items were found
+cmd clear TestClient create:experience_nugget 0
 expect No items were found
 client assert_no_render_errors
 stop

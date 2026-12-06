@@ -33,10 +33,15 @@ static CONTENT: OnceLock<Content> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static MOBS: OnceLock<Mobs> = OnceLock::new();
 
-const FOIL_ITEMS: [(&str, &str); 3] = [
-    ("experience_cake", "Cake o' Enchanting"),
-    ("experience_cake_slice", "Cake Slice o' Enchanting"),
-    ("super_experience_nugget", "Nugget of Super Experience"),
+const FOIL_ITEMS: [(&str, &str, &str); 4] = [
+    ("experience_cake", "Cake o' Enchanting", "rare"),
+    ("experience_cake_slice", "Cake Slice o' Enchanting", "rare"),
+    (
+        "super_experience_nugget",
+        "Nugget of Super Experience",
+        "rare",
+    ),
+    ("experience_rotor", "Experience Rotor", "common"),
 ];
 
 const TEMPLATES: [(&str, &str); 2] = [
@@ -61,16 +66,14 @@ fn template_defaults() -> Result<Vec<u8>, RegistrationError> {
     .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
-// Both released FoilItem entries are ordinary, non-food items with rare rarity
-// and unconditional glint (FoilItem.isFoil returns true).
-fn foil_defaults() -> Result<Vec<u8>, RegistrationError> {
+fn foil_defaults(rarity: &str) -> Result<Vec<u8>, RegistrationError> {
     fastnbt::to_bytes(&Value::Compound(HashMap::from([
         ("id".into(), Value::String("minecraft:paper".into())),
         ("count".into(), Value::Int(1)),
         (
             "components".into(),
             Value::Compound(HashMap::from([
-                ("minecraft:rarity".into(), Value::String("rare".into())),
+                ("minecraft:rarity".into(), Value::String(rarity.into())),
                 (
                     "minecraft:enchantment_glint_override".into(),
                     Value::Byte(1),
@@ -138,8 +141,7 @@ impl Mod for EnchantmentIndustry {
             )?;
         }
         let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
-        let nbt = foil_defaults()?;
-        for (name, display_name) in FOIL_ITEMS {
+        for (name, display_name, rarity) in FOIL_ITEMS {
             defaults.add_item(
                 registry,
                 &Item {
@@ -148,7 +150,7 @@ impl Mod for EnchantmentIndustry {
                     carrier: "minecraft:paper",
                     model: &format!("create_enchantment_industry:item/{name}"),
                 },
-                &nbt,
+                &foil_defaults(rarity)?,
             )?;
         }
         let nbt = template_defaults()?;
@@ -247,8 +249,9 @@ mod tests {
     }
 
     #[test]
-    fn foil_items_have_rare_glint_and_no_food_components() {
-        let Value::Compound(stack) = fastnbt::from_bytes(&foil_defaults().unwrap()).unwrap() else {
+    fn foil_items_have_glint_and_no_food_components() {
+        let Value::Compound(stack) = fastnbt::from_bytes(&foil_defaults("rare").unwrap()).unwrap()
+        else {
             panic!("expected saved stack");
         };
         let Value::Compound(components) = &stack["components"] else {

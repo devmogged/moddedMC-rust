@@ -1,0 +1,47 @@
+# Rope fence connections, hand and redstone gate use, and wet state across restart.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:rope_fence_gate
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 300 1025.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 299 1027 minecraft:stone
+cmd setblock 1024 300 1027 farmersdelight:rope_fence
+cmd setblock 1026 300 1027 farmersdelight:rope_fence
+cmd item replace entity tester hotbar.0 with farmersdelight:rope_fence_gate
+await 8 Replaced a slot on tester with \[Rope Fence Gate\]
+bot use 1025 299 1027 up
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[facing=south,in_wall=false,open=false,powered=false]
+await-cmd 6 Test passed && execute if block 1024 300 1027 farmersdelight:rope_fence[east=true]
+await-cmd 6 Test passed && execute if block 1026 300 1027 farmersdelight:rope_fence[west=true]
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[open=true,powered=false]
+bot use 1025 300 1027 north
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[open=false,powered=false]
+cmd setblock 1027 300 1027 minecraft:water
+cmd item replace entity tester hotbar.0 with farmersdelight:rope_fence
+await 8 Replaced a slot on tester with \[Rope Fence\]
+bot use 1027 299 1027 up
+await-cmd 6 Test passed && execute if block 1027 300 1027 farmersdelight:rope_fence[waterlogged=true,west=true]
+cmd setblock 1025 300 1026 minecraft:redstone_block
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[open=true,powered=true]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 8 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[open=true,powered=true]
+await-cmd 6 Test passed && execute if block 1027 300 1027 farmersdelight:rope_fence[waterlogged=true,west=true]
+cmd setblock 1025 300 1026 minecraft:air
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[open=false,powered=false]
+cmd setblock 1024 300 1027 minecraft:cobblestone_wall
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[in_wall=false]
+cmd setblock 1026 300 1027 minecraft:cobblestone_wall
+await-cmd 6 Test passed && execute if block 1025 300 1027 farmersdelight:rope_fence_gate[in_wall=true]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
