@@ -1,0 +1,88 @@
+# Craft a Benchcart in Survival and inspect the released items after a restart.
+seed 20261126
+area -5 146 -5 5 157 5
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+cmd setblock -2 149 0 railways:track_monorail[shape=zo]
+cmd setblock 2 149 0 railways:track_phantom[shape=zo]
+cmd setblock -3 149 2 railways:track_switch_andesite[facing=north,locked=false]
+cmd setblock 0 149 2 railways:track_coupler[mode=both,powered=false]
+cmd setblock 3 149 2 railways:track_switch_brass[facing=north,locked=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:minecart
+cmd item replace entity TestClient hotbar.1 with minecraft:crafting_table
+cmd item replace entity TestClient hotbar.2 with railways:jukeboxcart
+cmd item replace entity TestClient hotbar.3 with railways:remote_lens
+cmd item replace entity TestClient hotbar.4 with railways:paint_brush
+cmd item replace entity TestClient hotbar.5 with railways:empty_paint_pitcher
+cmd item replace entity TestClient hotbar.6 with railways:blue_paint_pitcher
+cmd item replace entity TestClient hotbar.7 with railways:chartreuse_paint_pitcher
+cmd item replace entity TestClient hotbar.8 with railways:scorchia_paint_pitcher
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client assert_model {"pos":[-2,149,0],"expected":"railways:block/monorail/monorail/static_blocks/z_ortho"}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 8 slot_click {"slot":37,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client-step 8 slot_click {"slot":38,"button":0}
+client-step 8 slot_click {"slot":2,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Minecart with Workbench"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0}
+client-step 8 slot_click {"slot":37,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect entity data: "railways:benchcart"
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client assert_model {"pos":[-2,149,0],"expected":"railways:block/monorail/monorail/static_blocks/z_ortho"}
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect entity data: "railways:benchcart"
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"railways-release-items"}
+client close_screen
+client hotbar_select {"slot":6}
+client look_at {"yaw":0,"pitch":-60}
+client-step 30 use {"ticks":20}
+cmd data get entity TestClient Inventory[{Slot:6b}].id
+expect entity data: "railways:blue_paint_pitcher"
+client-step 55 use {"ticks":44}
+cmd data get entity TestClient Inventory[{Slot:6b}].id
+expect entity data: "railways:empty_paint_pitcher"
+cmd data get entity TestClient active_effects[{id:"minecraft:poison"}].duration
+expect entity data:
+cmd setblock -2 149 -1 minecraft:rail[shape=north_south]
+cmd setblock 2 149 -1 minecraft:rail[shape=north_south]
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":22}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-1.5,149.08,-0.5]}
+client-step 8 use {"ticks":1}
+cmd data get entity @e[type=minecraft:minecart,x=-2,y=149,z=-1,distance=..1,limit=1] DisplayState.Name
+expect entity data: "minecraft:crafting_table"
+client hotbar_select {"slot":2}
+client look_at {"pos":[2.5,149.08,-0.5]}
+client-step 8 use {"ticks":1}
+cmd data get entity @e[type=minecraft:minecart,x=2,y=149,z=-1,distance=..1,limit=1] DisplayState.Name
+expect entity data: "minecraft:jukebox"
+cmd summon minecraft:iron_golem 0.5 149 -0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2224],data:{moddedmc:{mob:"railways:conductor"}}}
+client look_at {"pos":[0.5,149.8,0.0]}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-0000000008b0","expected":{"renderer":"railways:conductor","custom":true,"texture":"railways:textures/entity/conductor.png","visible":true}}
+client screenshot {"name":"railways-release-entities","hide_hud":true}
+client assert_no_render_errors
+stop

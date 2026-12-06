@@ -1,0 +1,35 @@
+# Keep the released item identities and tool components through a cold start.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect-all registered content item railways:benchcart && registered content item railways:jukeboxcart && registered content item railways:remote_lens && registered content item railways:paint_brush && registered content item railways:empty_paint_pitcher && registered content item railways:blue_paint_pitcher && registered content item railways:chartreuse_paint_pitcher && registered content item railways:scorchia_paint_pitcher
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd recipe give tester railways:benchcart
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:jukeboxcart
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/remote_lens
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/paint_brush
+await 8 Unlocked 1 recipe
+cmd recipe give tester railways:crafting/empty_paint_pitcher
+await 8 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with railways:paint_brush[minecraft:damage=5]
+cmd item replace entity tester hotbar.1 with railways:chartreuse_paint_pitcher
+cmd item replace entity tester hotbar.2 with railways:empty_paint_pitcher 5
+await-cmd 8 entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 Found 1 matching item && clear tester railways:chartreuse_paint_pitcher 0
+await-cmd 8 Found 5 matching item && clear tester railways:empty_paint_pitcher 0
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 Found 1 matching item && clear tester railways:chartreuse_paint_pitcher 0
+await-cmd 8 Found 5 matching item && clear tester railways:empty_paint_pitcher 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
