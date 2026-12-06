@@ -120,13 +120,15 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-131 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+133 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
+| [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1) | v1 | `register`, `transfer` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
+| [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
@@ -869,7 +871,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `emit_game_event(world, event, position, source)` | Append at offset 256; table size 264. Dispatch a vanilla game event through native listeners and plugin cancellation, with a loaded source entity ID in the same world or -1 for no source. False for unknown event, nonfinite position, invalid world or missing source. True means dispatch was requested, not that a listener accepted it. SDK: `Effects::require_game_events()`, `Effects::emit_game_event`, or `World::emit_game_event(event_id, pos, source)` using the same ABI field (no new table entries). The SDK position is `[f64; 3]` and source is `Option<i32>`. |
 | | `mob_sounds(reg, kind, ambient, hurt, death, step)` | Append at offset 264; table size 272. During registration, replace the four native sounds of a mob staged by the same mod with namespaced vanilla or resource-pack sound keys. An empty key suppresses that sound; omitting registration leaves carrier behavior unchanged. Native timing and the entity's silent flag still apply, including after reload. SDK: `Effects::require_mob_sounds()`, `mob_sounds`. |
 | | `play_player_sound(player, position, sound, source, volume, pitch)` | Append at offset 272; table size 280. Queue a native positional sound packet only for the borrowed player, including resource-pack sound IDs. Reject invalid category, nonfinite position/volume/pitch or a nonplayer. SDK: `Effects::require_player_sound()` and `play_player_sound`. |
-| | `mob_explosion(world, position, power, fire, source)` / `teams_allow_damage(world, owner, target)` | Append at offsets 280/288; table size 296. Run a native mob explosion using resistance, exposure, knockback, mob-griefing and drop-decay rules. Power must be finite and in (0,64]; center must be loaded; source is a loaded entity ID or -1. True means requested, subject to native cancellation. Team admission uses authoritative native scoreboard names and friendly-fire options; missing entities fail closed. SDK: `Effects::require_mob_explosion()`. |
+| | `mob_explosion(world, position, power, fire, source)` / `teams_allow_damage(world, owner, target)` | Append at offsets 280/288; table size 296. Run a native mob explosion using resistance, exposure, knockback, mob-griefing and drop-decay rules. Power must be finite and in [0,1453]; center must be loaded; source is a loaded entity ID or -1. Zero power emits the native event. Powers above 64 join a bounded per-world queue for ray tracing, entity effects, block changes and fire. A full queue rejects the request for retry. True means accepted, subject to native cancellation. The queued blast is loaded-world work and does not survive server restart. Team admission uses authoritative native scoreboard names and friendly-fire options; missing entities fail closed. SDK: `Effects::require_mob_explosion()`. |
 | | `projectile_left_owner(world, owner, min, max)` / `projectile_can_hit(world, owner, target, left_owner)` | Append at offsets 296/304; size 312. The first checks a caller-expanded swept AABB against the native owner's vehicle and passenger tree; persist a true result. The second checks native projectile target eligibility and same-vehicle exclusion until clearance. Missing target fails closed; absent owner is allowed. SDK: `Effects::require_projectile_owner()`. |
 | | `ignite_at(world, position, volume)` | Appended at offset 312. Light a dry fixture, place native fire in valid air, or replace dry replaceable floor vegetation above a solid top. Loaded-state compare-and-set, native ignite cancellation, sound and block game event; volume 0..4. SDK: `Effects::require_ignition()`. |
 | | `absorb_experience_orb(orb, expected_value)` | Appended at offset 320; table size 328 on 64-bit hosts. Claim and discard a live orb of the exact positive value returned by `experience_orb_value`. Only one collector can succeed. Require `Effects::require_orb_absorption()`. |
@@ -2035,6 +2037,38 @@ the normal drop path remains available. No interface layout changes are needed.
 
 `tests/scenarios/abi-player-death.txt` exercises accepted and declined
 claims, a failed write, keepInventory and saved data after a restart.
+
+## Actor projectile contacts (`moddedmc:actor_projectile_contact` v1)
+
+Use `projectile_world::require_actor_contact` for mod-controlled native
+projectile actors. Report a loaded block contact with its exact world
+point, optional same-world owner and arrow classification. The host
+runs the block's native projectile behavior and emits the land event.
+Report an entity contact with the borrowed shooter, target, hit point,
+damage and piercing flag. The host dispatches native damage attribution,
+arrow fire and embedded arrows on eligible targets. Its result distinguishes
+accepted damage, a rejected hit that should bounce, and a rejection that
+leaves the arrow in flight. The loaded-cell sweep reports the first native
+collider or the first unknown cell, treating positions outside build
+height as air. Mods retain missile motion and pierce limits.
+
+## Actor hopper automation (`moddedmc:actor_hopper` v1)
+
+After registering a persistent actor kind, use
+`containers::require_actor_hopper` and `ActorHopper::register` to offer
+opaque actor inventories to native block hoppers. The callback receives
+the hopper position and direction when no native or custom block
+container supplies that transfer. Return `None` for actors without an
+inventory and `Some(false)` for a live inventory that cannot move an item.
+
+`ActorHopper::transfer` compares the exact actor payload and applies one
+native slot delta alongside an opaque saved archive replacement in the
+transfer journal. Push compares the entire native source stack and
+removes one item. Pull accepts one exact item and a native destination
+slot. The actor must still be alive and overlap the hopper's search cell.
+The borrowed transfer token belongs to the current callback and can
+settle only one move. Use `Managed::mutate` to publish changed slots to
+open views under their shared guard after the transfer succeeds.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

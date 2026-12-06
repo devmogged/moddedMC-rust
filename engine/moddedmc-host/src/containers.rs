@@ -41,6 +41,7 @@ use crate::{
     stacks::read_stack,
 };
 
+pub mod actor_hopper;
 mod archive_insert;
 mod ground_insert;
 pub mod mixed;

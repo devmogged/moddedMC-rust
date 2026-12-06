@@ -27,6 +27,7 @@ abstract class DragonDebugScrollMixin {
     @Inject(method="onScroll", at=@At("HEAD"), cancellable=true)
     private void moddedmc$debugScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
         if (DragonDebug.scroll(vertical) || MountedView.scroll(vertical)
-                || MountedCamera.scroll(vertical) || PlayerActions.scrollHeldItem(vertical)) ci.cancel();
+                || MountedCamera.scroll(vertical) || PlayerActions.scrollMounted(vertical)
+                || PlayerActions.scrollHeldItem(vertical)) ci.cancel();
     }
 }

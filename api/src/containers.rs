@@ -6,6 +6,93 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 pub use abi::{FurnaceHeat, NO_FACE};
 
 #[derive(Clone, Copy)]
+pub struct ActorHopper(&'static abi::ActorHopperV1);
+
+pub struct ActorHopperEvent<'a> {
+    pub world: World<'a>,
+    pub actor: crate::entities::Entity<'a>,
+    pub hopper: Pos,
+    pub push: bool,
+    transaction: &'a abi::ActorHopperEvent,
+}
+
+pub type ActorHopperAction = fn(ActorHopperEvent<'_>) -> Option<bool>;
+static ACTOR_HOPPER_ACTION: std::sync::OnceLock<ActorHopperAction> = std::sync::OnceLock::new();
+
+pub fn require_actor_hopper() -> Result<ActorHopper, InterfaceUnavailable> {
+    crate::entities::require()?;
+    // SAFETY: this is the published actor hopper v1 table.
+    unsafe { crate::require_interface(abi::ACTOR_HOPPER, 1) }.map(ActorHopper)
+}
+
+impl ActorHopper {
+    pub fn register(
+        self,
+        reg: &mut crate::Registry<'_>,
+        action: ActorHopperAction,
+    ) -> Result<(), crate::RegistrationError> {
+        if !std::ptr::fn_addr_eq(*ACTOR_HOPPER_ACTION.get_or_init(|| action), action) {
+            return Err(crate::RegistrationError::InvalidDefinition);
+        }
+        // SAFETY: the registry handle is borrowed for this call.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, actor_hopper_action)
+        })
+    }
+
+    /// Commit an exact native hopper change alongside the archive change.
+    pub fn transfer(
+        self,
+        event: &ActorHopperEvent<'_>,
+        slot: u32,
+        stack: &[u8],
+        payload: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let raw = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected: archive.expected.map_or(abi::Str::EMPTY, abi::Str::new),
+            expected_present: archive.expected.is_some(),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: the context is valid only in the hook and all inputs are borrowed.
+        unsafe {
+            (self.0.transfer)(
+                event.transaction.transaction,
+                slot,
+                abi::Str::new(stack),
+                abi::Str::new(payload),
+                &raw,
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn actor_hopper_action(raw: *const abi::ActorHopperEvent) -> u8 {
+    crate::guard("actor hopper", 1, || {
+        // SAFETY: the host borrows the event and handles through this callback.
+        let Some(event) = (unsafe { raw.as_ref() }) else {
+            return 0;
+        };
+        let (Some(action), Some(world), Some(actor)) = (
+            ACTOR_HOPPER_ACTION.get(),
+            World::borrowed(event.world),
+            crate::entities::Entity::borrowed(event.actor),
+        ) else {
+            return 0;
+        };
+        action(ActorHopperEvent {
+            world,
+            actor,
+            hopper: event.hopper,
+            push: event.push,
+            transaction: event,
+        })
+        .map_or(0, |moved| if moved { 2 } else { 1 })
+    })
+}
+
+#[derive(Clone, Copy)]
 pub struct NativeContainerWithdraw(&'static abi::NativeContainerWithdrawV1);
 
 pub fn require_native_container_withdraw() -> Result<NativeContainerWithdraw, InterfaceUnavailable>

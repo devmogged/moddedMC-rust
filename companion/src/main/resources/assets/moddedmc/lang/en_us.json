@@ -1,0 +1,6 @@
+{
+  "moddedmc.mount.adjust_range": "%s + mouse wheel to set range",
+  "moddedmc.mount.load_bolt": "%s with a bolt in hand to load",
+  "moddedmc.mount.draw_or_fire": "%s to draw or fire",
+  "moddedmc.mount.aim": "Hold %s to aim"
+}

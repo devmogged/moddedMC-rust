@@ -5468,6 +5468,31 @@ pub struct MixedItemTransferV1 {
     ) -> bool,
 }
 
+pub const ACTOR_HOPPER: &str = "moddedmc:actor_hopper";
+
+#[repr(C)]
+pub struct ActorHopperEvent {
+    pub world: WorldRef,
+    pub actor: EntityRef,
+    pub hopper: Pos,
+    pub push: bool,
+    pub transaction: *const c_void,
+}
+
+/// Return 0 for a non-container actor, 1 for no movement, and 2 for success.
+pub type ActorHopperFn = unsafe extern "C" fn(*const ActorHopperEvent) -> u8;
+
+#[repr(C)]
+pub struct ActorHopperV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, ActorHopperFn) -> i32,
+    /// Move one item. For push, supply the exact native stack and its slot.
+    /// For pull, supply the single offered item and the native destination slot. The archive
+    /// comparison and the live actor payload guard belong to the same call.
+    pub transfer:
+        unsafe extern "C" fn(*const c_void, u32, Str, Str, *const OutputArchiveEdit) -> bool,
+}
+
 pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
 
 /// An exact debit from a loaded native container's logical slot.
@@ -6136,6 +6161,24 @@ pub struct DispenseMobsV1 {
 }
 
 pub const PROJECTILE_WORLD: &str = "moddedmc:projectile_world";
+pub const ACTOR_PROJECTILE_CONTACT: &str = "moddedmc:actor_projectile_contact";
+
+#[repr(C)]
+pub struct ActorProjectileSweep {
+    pub block: Pos,
+    pub fraction: f64,
+    pub loaded: bool,
+}
+
+#[repr(C)]
+pub struct ActorProjectileContactV1 {
+    pub size: usize,
+    pub block: unsafe extern "C" fn(EntityRef, i32, bool, Pos, Vec3) -> bool,
+    /// -1 invalid, 0 damage rejected, 1 damage accepted, 2 rejected without arrow deflection.
+    pub entity: unsafe extern "C" fn(EntityRef, EntityRef, EntityRef, Vec3, f32, bool, bool) -> i32,
+    pub sweep: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut ActorProjectileSweep) -> bool,
+}
+
 pub const NAMED_PROJECTILES: &str = "moddedmc:named_projectiles";
 
 /// Default payload for a fresh, ownerless projectile of the registered type.

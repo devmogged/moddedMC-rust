@@ -1844,7 +1844,7 @@ unsafe extern "C" fn mob_explosion(
     source: i32,
 ) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
-    if power != 0.0 && !valid_explosion_power(power) {
+    if !(0.0..=1453.0).contains(&power) {
         return false;
     }
     // SAFETY: the world is borrowed for this call.
@@ -1865,6 +1865,9 @@ unsafe extern "C" fn mob_explosion(
         };
         Some(entity)
     };
+    if power > 64.0 {
+        return world.queue_mob_explosion(position, power, fire, source.as_ref());
+    }
     let blast = Explosion::new(
         power,
         position,

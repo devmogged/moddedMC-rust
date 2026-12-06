@@ -137,6 +137,19 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMen
     action_quick_move,
 };
 
+fn menu_title(title: &str) -> TextComponent {
+    const SCREEN: &str = "moddedmc:screen/";
+    if let Some((layout, label)) = title
+        .strip_prefix(SCREEN)
+        .and_then(|value| value.split_once('|'))
+        && crate::content_pack::valid_model(layout)
+        && !label.is_empty()
+    {
+        return TextComponent::text(label.to_owned()).insertion(format!("{SCREEN}{layout}"));
+    }
+    TextComponent::text(title.to_owned())
+}
+
 fn is_gamemaster(player: &dyn InventoryPlayer) -> bool {
     player
         .as_any()
@@ -568,7 +581,7 @@ fn open_menu(
     }
     let title = title.unwrap_or_else(|| {
         // SAFETY: the fallback title bytes are borrowed through this call.
-        TextComponent::text(unsafe { request.title.str() }.to_owned())
+        menu_title(unsafe { request.title.str() })
     });
     carry_cursor(player);
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);

@@ -52,6 +52,7 @@ struct Kind {
     id: u64,
     owner: &'static str,
     callback: abi::NativeEntityCallback,
+    hopper: Option<abi::ActorHopperFn>,
     use_item: Option<abi::UseMobFn>,
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
@@ -65,6 +66,7 @@ pub struct Registration {
     damage: Option<DamageCallback>,
     item_spawn: Option<ItemSpawn>,
     named_projectiles: Vec<(String, NamedProjectile)>,
+    hopper: Option<abi::ActorHopperFn>,
     pub(super) shear: Option<Arc<crate::actor_leashes::ShearCommit>>,
 }
 
@@ -409,6 +411,7 @@ unsafe extern "C" fn stage(reg: Reg, callback: abi::NativeEntityCallback, out: *
         damage: None,
         item_spawn: None,
         named_projectiles: Vec::new(),
+        hopper: None,
         shear: None,
     });
     // SAFETY: the registration borrows the output for this call.
@@ -424,6 +427,7 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         damage,
         item_spawn,
         named_projectiles,
+        hopper,
         shear,
     }) = binding
     {
@@ -433,12 +437,18 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
                 id,
                 owner,
                 callback,
+                hopper,
                 use_item,
                 damage,
                 item_spawn,
                 shear,
             },
         );
+        if hopper.is_some() {
+            let _ = pumpkin_core::block::entities::hopper::install_actor_transfer(
+                crate::containers::actor_hopper::move_item,
+            );
+        }
         if item_spawn.is_some() {
             let _ = pumpkin_core::world::install_item_spawn_replacement(replace_item_spawn);
         }
@@ -858,8 +868,54 @@ const unsafe fn register_damage(reg: Reg, callback: DamageCallback) -> i32 {
     code::OK
 }
 
+pub fn projectile_carrier(entity: &dyn EntityBase) -> Option<&InteractionEntity> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if !carrier.entity.no_physics.load(Ordering::Relaxed)
+        || !carrier.entity.is_alive()
+        || !matches!(
+            carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY),
+            Some(NbtTag::String(_))
+        )
+    {
+        return None;
+    }
+    Some(carrier)
+}
+
 pub fn damageable(entity: &dyn EntityBase) -> bool {
     entity.cast_any().is::<InteractionEntity>() && entity.can_be_hit_by_projectile()
+}
+
+pub unsafe extern "C" fn stage_hopper(reg: Reg, callback: abi::ActorHopperFn) -> i32 {
+    // SAFETY: the registry is borrowed for the registration callback.
+    let Some(registration) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
+    if registration.hopper.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    registration.hopper = Some(callback);
+    code::OK
+}
+
+pub fn hopper_callback(entity: &dyn EntityBase) -> Option<abi::ActorHopperFn> {
+    let carrier = entity.cast_any().downcast_ref::<InteractionEntity>()?;
+    if !carrier.entity.is_alive() {
+        return None;
+    }
+    let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
+        return None;
+    };
+    lock(&KINDS).get(owner.as_ref())?.hopper
+}
+
+pub fn payload_matches(entity: &Entity, expected: &[u8]) -> bool {
+    let Some(NbtTag::ByteArray(data)) = entity.get_custom_data(DATA_NAMESPACE, DATA_KEY) else {
+        return false;
+    };
+    data.iter()
+        .map(|byte| byte.cast_unsigned())
+        .eq(expected.iter().copied())
 }
 
 pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {

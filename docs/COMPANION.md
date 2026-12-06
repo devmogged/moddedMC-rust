@@ -772,3 +772,16 @@ villager appearances. Each entry has namespaced `type` and `profession` IDs
 and boolean `baby` and `zombified` fields. The companion positions
 non-interactive vanilla villager models above the block and discards them
 with the rest of the projection on chunk unload, dimension change or clear.
+Managed stock menus may publish a pack screen with a plain title through
+`inventory_menu::layout_title`. A missing layout falls back to the stock
+screen. A layout without a hidden state slot uses `stateSlot: -1`.
+
+A server can advertise scoped actions with the `moddedmc:mount_control`
+binding. An item display identifies the mount by entity ID and UUID and
+routes the controlling passenger's use key and optional scroll actions.
+The companion stops routing when the rider dismounts, changes worlds or
+opens another screen. The server validates the controlling seat for
+every action. Scroll detents use the same action rate limit as key presses.
+The chase and sight camera modes show a fading control guide with the
+player's actual key names. The sight mode hides first-person hands while
+aiming.

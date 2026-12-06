@@ -9,7 +9,7 @@ use crate::physics::{Ammunition, WeaponKind};
 
 pub const MAX_STAT: f32 = 1453.0;
 pub const MAX_RADIUS: u16 = 1453;
-pub const MAX_BLAST_POWER: f32 = 64.0;
+pub const MAX_BLAST_POWER: f32 = MAX_STAT;
 
 static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
 
@@ -236,21 +236,21 @@ mod tests {
 
     #[test]
     fn release_keys_defaults_and_bounds() {
-        let config: Config = serde_json::from_str(r#"{"catapultHealth":1453,"catapultCobbleClusterDamage":0,"catapultCobbleDamage":100,"catapultCobbleDestruction":64,"firePotRange":0,"explosionPotDestruction":7,"ballistaHealth":350,"ballistaProjectileDamage":30}"#).unwrap();
+        let config: Config = serde_json::from_str(r#"{"catapultHealth":1453,"catapultCobbleClusterDamage":0,"catapultCobbleDamage":100,"catapultCobbleDestruction":1453,"firePotRange":0,"explosionPotDestruction":7,"ballistaHealth":350,"ballistaProjectileDamage":30}"#).unwrap();
         assert!(config.valid());
         assert_eq!(config.health(WeaponKind::Catapult), 1453.0);
         assert_eq!(config.health(WeaponKind::Ballista), 350.0);
         assert_eq!(config.damage(Ammunition::Cluster), 0.0);
         assert_eq!(config.damage(Ammunition::Cobble), 100.0);
         assert_eq!(config.damage(Ammunition::BallistaBolt), 30.0);
-        assert_eq!(config.blast(Ammunition::Cobble), 64.0);
+        assert_eq!(config.blast(Ammunition::Cobble), 1453.0);
         assert_eq!(config.blast(Ammunition::ExplosivePot), 3.5);
         assert_eq!(config.fire_radius(Ammunition::FirePot), 0);
         for invalid in [
             r#"{"catapultHealth":-1}"#,
             r#"{"ballistaProjectileDamage":1454}"#,
             r#"{"firePotRange":1454}"#,
-            r#"{"explosionPotDestruction":64.1}"#,
+            r#"{"explosionPotDestruction":1453.1}"#,
         ] {
             assert!(!serde_json::from_str::<Config>(invalid).unwrap().valid());
         }

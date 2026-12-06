@@ -38,7 +38,7 @@ cmd item replace entity tester weapon.mainhand with siegeweapons:ballista_projec
 await 15 Replaced a slot on tester with \[Ballista Bolt\]
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_projectile_item 0
 bot use-item main
-await 15 Ammunition loaded\.
+await 15 \[bot\] sound: siegeweapons:ballista_loaded
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
 cmd fill 1029 300 1032 1029 302 1032 minecraft:stone
 await 15 Successfully filled|No blocks were filled
@@ -64,6 +64,10 @@ await 15 \[bot\] expect entity ok
 bot input jump
 await 30 Siege weapon ready for ammunition\.
 bot input none
+cmd ride tester dismount
+await 15 tester stopped riding
+bot expect riding none
+await 15 \[bot\] expect riding ok none
 bot quit
 stop
 start
@@ -76,8 +80,8 @@ await-cmd 60 ^Test passed\. Count: 1$ && execute if entity @e[type=siegeweapons:
 bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 1
 await 15 \[bot\] expect entity ok
 await-cmd 15 No items were found && clear tester siegeweapons:ballista_projectile_item 0
-cmd tp tester 1029.5 300 1031.5
-await 15 \[bot\] teleported to .*1029\.5.*300\.0.*1031\.5
+cmd tp tester 1029.5 301.2 1031.5
+await 15 \[bot\] teleported to .*1029\.5.*301\.2.*1031\.5
 await-cmd 15 Found 1 matching item && clear tester siegeweapons:ballista_projectile_item 0
 await-cmd 15 ^Test passed$ && execute unless entity @e[type=siegeweapons:ballista_projectile,tag=siege_embedded_bolt]
 bot expect entity minecraft:interaction near 1029.5 301.3 1031.95 within 0.5 count 0
