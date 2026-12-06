@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "E": {"item": "create:experience_nugget"},
+    "Z": {"tag": "c:ingots/zinc"}
+  },
+  "pattern": [" Z ", "ZEZ", " Z "],
+  "result": {"id": "create_enchantment_industry:experience_rotor", "count": 1}
+}
