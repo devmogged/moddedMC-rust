@@ -73,7 +73,7 @@ impl Inventory {
         &mut self,
         range: Range<usize>,
         slots: impl ExactSizeIterator<Item = Option<&'a [u8]>>,
-    ) -> Option<Vec<u8>> {
+    ) -> Option<()> {
         let page = self.slots.get_mut(range)?;
         if slots.len() != page.len() {
             return None;
@@ -84,7 +84,28 @@ impl Inventory {
                 None => None,
             };
         }
+        Some(())
+    }
+
+    pub(crate) fn append(&mut self, other: Self) {
+        self.slots.extend(other.slots);
+    }
+
+    pub(crate) fn grow(&mut self, capacity: usize) {
+        self.slots.resize_with(capacity, || None);
+    }
+
+    pub(crate) fn encode_at(&mut self, id: &str, position: moddedmc_api::Pos) -> Option<Vec<u8>> {
+        self.entity
+            .insert("id".into(), Value::String(id.to_owned()));
+        self.entity.insert("x".into(), Value::Int(position.x));
+        self.entity.insert("y".into(), Value::Int(position.y));
+        self.entity.insert("z".into(), Value::Int(position.z));
         self.encode()
+    }
+
+    pub(crate) fn take_tail(&mut self, other: &mut Self, start: usize) {
+        self.slots = other.slots.split_off(start);
     }
 
     pub(crate) fn encode(&mut self) -> Option<Vec<u8>> {
@@ -318,12 +339,13 @@ mod tests {
         let stack_bytes = fastnbt::to_bytes(&stack).expect("serialize exact stack");
         let bytes = fastnbt::to_bytes(&original).expect("serialize empty barrel");
         let mut empty = Inventory::read(&bytes, 27).expect("read empty barrel");
-        let updated = empty
+        empty
             .replace_page(
                 0..27,
                 (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())),
             )
             .expect("write barrel");
+        let updated = empty.encode().expect("save barrel");
         let restored = Inventory::read(&updated, 27).expect("read updated barrel");
 
         assert!(restored.matches_page(
@@ -332,5 +354,46 @@ mod tests {
         ));
         assert!(!restored.matches_page(0..27, (0..27).map(|_| None)));
         assert!(Inventory::read(&updated, 26).is_none());
+    }
+
+    #[test]
+    fn split_double_chest_keeps_both_high_slots_and_block_entity_metadata() {
+        let cell = |x| {
+            fastnbt::to_bytes(&Compound::from([("x".into(), Value::Int(x))]))
+                .expect("save a block entity at its own position")
+        };
+        let mut right = Inventory::read(&cell(12), 132).expect("read right chest");
+        let mut left = Inventory::read(&cell(11), 132).expect("read left chest");
+        let diamonds = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(13)),
+        ]))
+        .expect("write diamonds");
+        let gold = fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:gold_ingot".into())),
+            ("count".into(), Value::Int(7)),
+        ]))
+        .expect("write gold");
+        right.append(Inventory::read(&cell(11), 132).expect("read left slots"));
+        right
+            .replace_page(131..132, std::iter::once(Some(diamonds.as_slice())))
+            .expect("write to right half");
+        right
+            .replace_page(263..264, std::iter::once(Some(gold.as_slice())))
+            .expect("write to left half");
+        left.take_tail(&mut right, 132);
+
+        let restored = |inventory: &mut Inventory| {
+            let data = inventory
+                .encode()
+                .expect("save one half with byte-indexed slots");
+            Inventory::read(&data, 132).expect("restore one half")
+        };
+        let right = restored(&mut right);
+        let left = restored(&mut left);
+        assert_eq!(right.entity_data().get("x"), Some(&Value::Int(12)));
+        assert_eq!(left.entity_data().get("x"), Some(&Value::Int(11)));
+        assert!(right.matches_page(131..132, std::iter::once(Some(diamonds.as_slice()))));
+        assert!(left.matches_page(131..132, std::iter::once(Some(gold.as_slice()))));
     }
 }
