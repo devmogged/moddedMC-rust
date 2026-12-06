@@ -184,7 +184,11 @@ pub static TARGET_VETO: abi::MobTargetVetoV1 = abi::MobTargetVetoV1 {
     register_active_filter: stage_active_filter,
 };
 
-unsafe extern "C" fn stage_active_filter(reg: Reg, kind: Str, callback: abi::TargetVetoCallback) -> i32 {
+unsafe extern "C" fn stage_active_filter(
+    reg: Reg,
+    kind: Str,
+    callback: abi::TargetVetoCallback,
+) -> i32 {
     // SAFETY: registration and kind are borrowed for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -401,7 +405,9 @@ unsafe extern "C" fn add_native_goal(
             if logical_target.is_some() || callback.is_some() {
                 goal = goal.filtering(move |mob, candidate, reason| {
                     logical_target.is_none_or(|kind| mobs::registered_kind(candidate) == Some(kind))
-                        && callback.is_none_or(|callback| filter_target([callback], mob, candidate, reason))
+                        && callback.is_none_or(|callback| {
+                            filter_target([callback], mob, candidate, reason)
+                        })
                 });
             }
             me.target_selector.add_goal(priority, goal);
@@ -1136,12 +1142,7 @@ pub unsafe extern "C" fn on_damage_accepted(
     let ai = unsafe {
         let id = kind.str();
         if matches!(id, PLAYER_KIND | "*") {
-            Some(
-                native::staging(reg)
-                    .mob_ai
-                    .entry(id.into())
-                    .or_default(),
-            )
+            Some(native::staging(reg).mob_ai.entry(id.into()).or_default())
         } else {
             staged(reg, kind)
         }
@@ -2041,7 +2042,8 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
             }
             if let (Some(callbacks), Some(living)) = (HURT_COOLDOWN.get(), base.get_living_entity())
             {
-                            let id = Str::new(event.damage_type.message_id.as_bytes());
+                let callbacks = crate::lock(callbacks).clone();
+                let id = Str::new(event.damage_type.message_id.as_bytes());
                 // SAFETY: the world, entity and static damage message ID are live for the call.
                 if callbacks.iter().any(|callback| unsafe {
                     callback(
@@ -2147,7 +2149,10 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
         Box::pin(async move {
             let watch_players = !crate::lock(&PLAYER_DAMAGE_ACCEPTED).is_empty();
             let all = crate::lock(&ANY_DAMAGE_ACCEPTED).clone();
-            if all.is_empty() && !watch_players && types().values().all(|ai| ai.damage_accepted.is_none()) {
+            if all.is_empty()
+                && !watch_players
+                && types().values().all(|ai| ai.damage_accepted.is_none())
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.hit.entity_id) else {
