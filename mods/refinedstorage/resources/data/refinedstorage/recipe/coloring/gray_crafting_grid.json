@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:crafting_grids",
+    "#c:dyes/gray"
+  ],
+  "result": {
+    "id": "refinedstorage:gray_crafting_grid",
+    "count": 1
+  }
+}

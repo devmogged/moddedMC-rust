@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:cyan_dye"
+    "#c:dyes/cyan"
   ],
   "result": {
     "id": "refinedstorage:cyan_autocrafter_manager",

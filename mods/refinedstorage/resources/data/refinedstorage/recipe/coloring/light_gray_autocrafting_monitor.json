@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:autocrafting_monitors",
+    "#c:dyes/light_gray"
+  ],
+  "result": {
+    "id": "refinedstorage:light_gray_autocrafting_monitor",
+    "count": 1
+  }
+}

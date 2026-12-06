@@ -1,0 +1,63 @@
+# Release cutting recipes drive the saw and wear the deployer's knife.
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2864.5 301 2863.5
+await-cmd 20 Test passed && execute if loaded 2858 300 2859 if loaded 2868 308 2868
+cmd fill 2858 301 2859 2868 308 2868 minecraft:air
+cmd fill 2858 300 2859 2868 300 2868 minecraft:stone
+
+cmd setblock 2864 301 2862 create:creative_motor[facing=east]
+cmd setblock 2865 301 2862 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2865 301 2861 create:depot
+await-cmd 10 ^create:mechanical_saw.*Speed= && kinetics 2865 301 2862
+cmd kinetics 2864 301 2862 128
+await-cmd 10 ^create:mechanical_saw.*Speed=128 && kinetics 2865 301 2862
+cmd summon minecraft:item 2865.5 302.25 2862.5 {Item:{id:"minecraft:beef",count:2},PickupDelay:32767s}
+await-cmd 15 block data: "farmersdelight:minced_beef"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 5 ^2865, 301, 2861 has the following block data: 2$ && data get block 2865 301 2861 HeldItem.Item.count
+cmd tp tester 2865.5 301 2860.5
+await 10 \[bot\] teleported
+bot use 2865 301 2861 up
+await-cmd 8 Found 2 matching item && clear tester farmersdelight:minced_beef 0
+await-cmd 12 ^2865, 301, 2861 has the following block data: 2$ && data get block 2865 301 2861 HeldItem.Item.count
+cmd tp tester 2864.5 301 2863.5
+await 10 \[bot\] teleported
+
+cmd setblock 2864 301 2865 create:depot
+cmd setblock 2864 303 2865 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2863 303 2865 create:creative_motor[facing=east]
+await-cmd 10 ^create:deployer.*Speed= && kinetics 2864 303 2865
+cmd kinetics 2863 303 2865 128
+cmd item replace entity tester weapon.mainhand with minecraft:beef
+await 10 Replaced a slot on tester
+bot use 2864 301 2865 up
+await-cmd 8 block data: "minecraft:beef"$ && data get block 2864 301 2865 HeldItem.Item.id
+cmd item replace entity tester weapon.mainhand with farmersdelight:flint_knife[minecraft:custom_data={Marker:74}]
+await 10 Replaced a slot on tester
+bot use 2864 303 2865 down
+await-cmd 15 block data: "farmersdelight:minced_beef"$ && data get block 2864 301 2865 HeldItem.Item.id
+await-cmd 5 ^2864, 301, 2865 has the following block data: 2$ && data get block 2864 301 2865 HeldItem.Item.count
+await-cmd 5 block data: 1$ && data get block 2864 303 2865 Deployer.HeldItem.components."minecraft:damage"
+await-cmd 5 block data: 74$ && data get block 2864 303 2865 Deployer.HeldItem.components."minecraft:custom_data".Marker
+bot quit
+stop
+
+start
+expect loaded create-central-kitchen
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 block data: "farmersdelight:minced_beef"$ && data get block 2865 301 2861 HeldItem.Item.id
+await-cmd 5 ^2865, 301, 2861 has the following block data: 2$ && data get block 2865 301 2861 HeldItem.Item.count
+await-cmd 5 ^2864, 301, 2865 has the following block data: 2$ && data get block 2864 301 2865 HeldItem.Item.count
+await-cmd 5 block data: "farmersdelight:flint_knife"$ && data get block 2864 303 2865 Deployer.HeldItem.id
+await-cmd 5 block data: 1$ && data get block 2864 303 2865 Deployer.HeldItem.components."minecraft:damage"
+await-cmd 5 block data: 74$ && data get block 2864 303 2865 Deployer.HeldItem.components."minecraft:custom_data".Marker
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

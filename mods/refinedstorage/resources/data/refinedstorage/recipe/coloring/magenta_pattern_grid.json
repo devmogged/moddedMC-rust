@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:pattern_grids",
+    "#c:dyes/magenta"
+  ],
+  "result": {
+    "id": "refinedstorage:magenta_pattern_grid",
+    "count": 1
+  }
+}

@@ -16,7 +16,7 @@ use super::{
     network::FluidHandler,
     pipe_connection::FluidStack,
     tank::TankInventory,
-    tank_runtime::{ID, from_tag},
+    tank_runtime::{from_tag, is_tank_id},
 };
 
 struct Body<'a> {
@@ -134,7 +134,7 @@ impl<'a> DockedFluids<'a> {
             .filter_map(|(index, block)| {
                 let entry = blocks.palette.get(block.palette_index())?;
                 let tag = block.nbt.as_ref()?;
-                (entry.name == ID && !tag.contains_key("Controller"))
+                (is_tank_id(&entry.name) && !tag.contains_key("Controller"))
                     .then(|| Some((index, from_tag(tag)?)))?
             })
             .collect::<Vec<_>>();
@@ -254,13 +254,13 @@ mod tests {
                     x: x as i32,
                     ..origin
                 },
-                PaletteEntry::parse(ID),
+                PaletteEntry::parse(super::super::tank_runtime::ID),
                 &mut palette,
             );
             block.nbt = Some(match fluid {
                 None => HashMap::new(),
                 Some(fluid) => {
-                    let mut tank = super::super::tank_runtime::new_tank().unwrap();
+                    let mut tank = super::super::tank_runtime::new_tank(false).unwrap();
                     assert_eq!(tank.fill(fluid, false), 200);
                     tank.write_controller_nbt()
                 }

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:exporters",
+    "#c:dyes/cyan"
+  ],
+  "result": {
+    "id": "refinedstorage:cyan_exporter",
+    "count": 1
+  }
+}
