@@ -533,9 +533,11 @@ fn tick_with_settings(
             Some(Value::Byte(1)) => 1,
             _ => return Idle,
         };
-        if active.get("StrikeLightning") != Some(&Value::Byte(0)) {
-            return Idle;
-        }
+        let strike = match active.get("StrikeLightning") {
+            Some(Value::Byte(0)) => false,
+            Some(Value::Byte(1)) => true,
+            _ => return Idle,
+        };
         let Some(cost) = int(&active, "Cost")
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n > 0)
@@ -563,15 +565,11 @@ fn tick_with_settings(
             }
             data.insert(HELD.into(), Value::Compound(output));
             cancel(data);
-            return Completed;
+            return if strike { Strike } else { Completed };
         }
         return Changed;
     }
     let special = heat == 3;
-    // Exposed lightning and custom dimensions need #883; do not invent a strike.
-    if special && !blocked {
-        return Idle;
-    }
     let Some((cost, output)) = result(data, &input, special, special && blocked, settings, rng)
     else {
         return Idle;
@@ -584,7 +582,7 @@ fn tick_with_settings(
             map.iter().any(|(id, v)| matches!(v, Value::Int(n) if registry::get(&entries, id).is_some_and(|entry| *n > entry.metadata.max_level)))
         })
     });
-    data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":0i8,"Transcendent":i8::from(transcendent)}));
+    data.insert(ACTIVE.into(), fastnbt::nbt!({"Input":Value::Compound(input),"Result":Value::Compound(output),"Cost":cost as i32,"Special":i8::from(special),"StrikeLightning":i8::from(special && !blocked),"Transcendent":i8::from(transcendent)}));
     data.insert(TIME.into(), Value::Int(200));
     Changed
 }

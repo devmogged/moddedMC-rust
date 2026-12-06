@@ -1,0 +1,51 @@
+# Stop at the durable drop publication boundary, before the spawned lightning can destroy the output.
+# Use the same processing.json fixture and exact lit burner as cei-machine-lightning-failure.txt.
+# A recovery must publish exactly the original, unpaid input, not the proposed enchanted result.
+mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
+start-crash host_before_drop_entity_persist
+cmd difficulty peaceful
+cmd weather clear
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3005.5 305 3005.5
+await-cmd 30 Test passed && execute if loaded 2998 299 2998 if loaded 3010 305 3010
+cmd fill 2998 300 2998 3010 319 3010 minecraft:air
+cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
+cmd setblock 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=smouldering,facing=west]
+cmd data merge block 3001 300 3001 {Seed:7L,EnchantingLevel:60,Tanks:[{TankContent:{}},{TankContent:{Fluid:{id:"create_enchantment_industry:experience",amount:2200}}}]}
+await-cmd 5 Test passed && execute if block 3001 300 3001 create_enchantment_industry:blaze_enchanter[blaze=seething,facing=west]
+cmd tp tester 2999.5 300 3001.5 -90 0
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:custom_data={Marker:111}]
+bot hotbar 0
+wait 0.5
+bot use 3001 300 3001 up main 0.5 0.875 0.5
+await-cmd 5 block data: 1b$ && data get block 3001 300 3001 ActiveEnchanting.StrikeLightning
+cmd tp tester 3008.5 300 3008.5
+await-crash 90
+expect injected process termination at host_before_drop_entity_persist
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 3008.5 300 3008.5
+await-cmd 30 Test passed && execute if loaded 3001 300 3001
+await-cmd 5 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 30 Test passed && execute if loaded 3001 300 3001
+await-cmd 5 Test passed && execute if block 3001 300 3001 create:lit_blaze_burner[flame_type=regular]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{Marker:111}}}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,x=3001,y=300,z=3001,distance=..4,nbt={Item:{components:{"minecraft:enchantments":{"minecraft:efficiency":6}}}}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|registration failed|CEI committed special processing
+bot quit
+stop
