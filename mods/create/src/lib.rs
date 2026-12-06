@@ -286,6 +286,7 @@ impl Mod for Create {
         decor::require()?;
         food::require()?;
         release_armor::require()?;
+        release_catalog::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
