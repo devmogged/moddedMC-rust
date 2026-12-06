@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:autocrafting_monitors",
+    "#c:dyes/cyan"
+  ],
+  "result": {
+    "id": "refinedstorage:cyan_autocrafting_monitor",
+    "count": 1
+  }
+}

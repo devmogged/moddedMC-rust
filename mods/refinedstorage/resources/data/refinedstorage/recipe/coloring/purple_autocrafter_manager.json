@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:purple_dye"
+    "#c:dyes/purple"
   ],
   "result": {
     "id": "refinedstorage:purple_autocrafter_manager",

@@ -23,6 +23,7 @@ use pumpkin_core::{
         blocks::{
             candles::CandleBlock,
             falling::FallingBlock,
+            flower_pots::FlowerPotBlock,
             iron_bars::IronBarsBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
             slabs::SlabBlock,
@@ -115,6 +116,9 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     on_tick_with_external_nbt,
     on_clone_item,
     set_block_entityless,
+    set_potted_plant,
+    set_state_map_color,
+    set_axe_stripped,
     on_content_block_loot,
     on_active_entity_tick_end,
 };
@@ -1876,10 +1880,13 @@ pub struct Registration {
     default_entity: bool,
     item_model: String,
     item_alias: Option<String>,
+    potted_plant: bool,
+    stripped_to: Option<String>,
     item_components: Option<DefaultComponents>,
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
+    mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
@@ -1932,6 +1939,7 @@ struct ArrowRegistration {
 }
 
 pub struct RegisteredState {
+    map_color: Option<u8>,
     pub properties: BTreeMap<String, String>,
     comparator_output: Option<u8>,
     luminance: Option<u8>,
@@ -2429,6 +2437,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             return code::INVALID_DEFINITION;
         }
         registered.push(RegisteredState {
+            map_color: None,
             properties,
             comparator_output: None,
             luminance: None,
@@ -2467,12 +2476,15 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         default_entity: entity.is_empty(),
         item_model: item_model.into(),
         item_alias: None,
+        potted_plant: false,
+        stripped_to: None,
         item_components: None,
         states: registered,
         material: None,
         placement: def.on_place,
         native_placement: None,
         falling: false,
+        mining_experience: None,
         random_tick: None,
         active_entity_tick_end: None,
         comparator_output: None,
@@ -2851,6 +2863,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_sound_profile,
     set_falling,
     on_step,
+    set_mining_experience,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -2879,6 +2892,37 @@ unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
         return code::DUPLICATE_ID;
     }
     block.falling = true;
+    code::OK
+}
+
+unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16) -> i32 {
+    use pumpkin_util::math::{
+        experience::Experience,
+        int_provider::{IntProvider, NormalIntProvider, UniformIntProvider},
+    };
+
+    if min > max || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the host owns staging and the identifier is borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.mining_experience.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    let min = i32::from(min);
+    let max = i32::from(max);
+    let experience = if min == max {
+        IntProvider::Constant(min)
+    } else {
+        IntProvider::Object(NormalIntProvider::Uniform(UniformIntProvider {
+            min_inclusive: min,
+            max_inclusive: max,
+        }))
+    };
+    block.mining_experience = Some(Experience { experience });
     code::OK
 }
 
@@ -3352,11 +3396,26 @@ unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
 }
 
 unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
-    if RUNTIME.get().is_some() {
+    // SAFETY: the host owns staging and the IDs are borrowed during registration.
+    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
+    set_block_item_alias(&mut staging.content, id, alias, false)
+}
+
+unsafe extern "C" fn set_potted_plant(reg: Reg, id: Str, plant: Str) -> i32 {
+    // SAFETY: the host owns staging and the IDs are borrowed during registration.
+    let (staging, id, plant) = unsafe { (native::staging(reg), id.str(), plant.str()) };
+    set_block_item_alias(&mut staging.content, id, plant, true)
+}
+
+fn set_block_item_alias(
+    blocks: &mut [Registration],
+    id: &str,
+    alias: &str,
+    flower_pot: bool,
+) -> i32 {
+    if RUNTIME.get().is_some() || flower_pot && alias.is_empty() {
         return code::INVALID_DEFINITION;
     }
-    // SAFETY: the host owns staging and both ids are borrowed for this call.
-    let (staging, id, alias) = unsafe { (native::staging(reg), id.str(), alias.str()) };
     if !alias.is_empty()
         && (alias == id
             || !(crate::valid_id(alias)
@@ -3364,7 +3423,7 @@ unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
     {
         return code::INVALID_DEFINITION;
     }
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = blocks.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_alias.is_some() {
@@ -3373,7 +3432,65 @@ unsafe extern "C" fn set_block_itemless(reg: Reg, id: Str, alias: Str) -> i32 {
     if block.item_components.is_some() {
         return code::INVALID_DEFINITION;
     }
+    if flower_pot {
+        if !matches!(block.states.as_slice(), [state] if state.physical.id.to_block() == &Block::POTTED_POPPY)
+            || !block.default_entity
+        {
+            return code::INVALID_DEFINITION;
+        }
+        block.potted_plant = true;
+        block.entity.clear();
+    }
     block.item_alias = Some(alias.into());
+    code::OK
+}
+
+unsafe extern "C" fn set_state_map_color(reg: Reg, id: Str, color: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and the strings are borrowed during registration.
+    let (staging, id, color) = unsafe { (native::staging(reg), id.str(), color.str()) };
+    let (Some((name, properties)), Some(color)) = (selector(id), MapColor::from_name(color)) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(state) = staging
+        .content
+        .iter_mut()
+        .find(|block| block.id == name)
+        .and_then(|block| {
+            block
+                .states
+                .iter_mut()
+                .find(|state| state.properties == properties)
+        })
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.map_color.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.map_color = Some(color.id);
+    code::OK
+}
+
+unsafe extern "C" fn set_axe_stripped(reg: Reg, source: Str, stripped: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: staging and the strings are borrowed during registration.
+    let (staging, source, stripped) =
+        unsafe { (native::staging(reg), source.str(), stripped.str()) };
+    if source == stripped || !crate::valid_id(stripped) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == source) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.stripped_to.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.stripped_to = Some(stripped.into());
     code::OK
 }
 
@@ -5280,6 +5397,7 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             item_components: block.item_components.take().unwrap_or_default(),
             material: block.material.take(),
             fire: block.fire,
+            experience: block.mining_experience.take(),
             states,
         });
     }
@@ -5334,13 +5452,26 @@ fn open_registry(
         },
     )?;
     for (_, block) in blocks.iter() {
+        if block.potted_plant {
+            let plant = block
+                .item_alias
+                .as_deref()
+                .ok_or_else(|| io::Error::other("missing flower pot plant item"))?;
+            registry.add_flower_pot(&block.id, plant)?;
+        }
         if let Some(profile) = &block.sound_profile {
             registry.set_sound_profile(&block.id, profile.clone())?;
         }
         let registered = registry
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
+        if let Some(stripped) = &block.stripped_to {
+            registry.add_axe_stripping(&block.id, stripped)?;
+        }
         for (state, definition) in registered.states.iter().zip(&block.states) {
+            if let Some(color) = definition.map_color {
+                registry.set_state_map_color(state.id, color)?;
+            }
             if let Some(outline) = &definition.outline_shape {
                 registry.set_outline_shape(state.id, outline.clone())?;
             }
@@ -6095,7 +6226,11 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
-        match runtime_block(state.id.to_block().id) {
+        let id = state.id.to_block().id;
+        if content::flower_pot_plant(id).is_some() {
+            return FlowerPotBlock.is_pathfindable(state, computation);
+        }
+        match runtime_block(id) {
             Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
             Some(block) if block.wall => WallBlock.is_pathfindable(state, computation),
             Some(block) if block.pane => IronBarsBlock.is_pathfindable(state, computation),
@@ -6687,6 +6822,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn use_with_item(&self, args: UseWithItemArgs<'_>) -> BlockActionResult {
+        if content::flower_pot_plant(args.block.id).is_some() {
+            return FlowerPotBlock.use_with_item(args);
+        }
         if args.block.has_tag(&tag::Block::MINECRAFT_CANDLES) {
             if args.item_stack.is_empty()
                 && args
@@ -6736,6 +6874,9 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn normal_use(&self, args: NormalUseArgs<'_>) -> BlockActionResult {
+        if content::flower_pot_plant(args.block.id).is_some() {
+            return FlowerPotBlock.normal_use(args);
+        }
         if runtime_block(args.block.id).is_some_and(|block| block.sliding_door) {
             return content_doors::normal_use(&args);
         }
@@ -10112,6 +10253,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             item_alias: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
@@ -10315,6 +10457,7 @@ mod tests {
             item_components: vec![],
             material: None,
             fire: None,
+            experience: None,
             states: vec![StateDefinition {
                 properties: std::collections::BTreeMap::default(),
                 physical: Block::STONE.default_state,
@@ -11335,11 +11478,14 @@ mod tests {
             default_entity: false,
             item_model: String::new(),
             item_alias: None,
+            potted_plant: false,
+            stripped_to: None,
             item_components: None,
             states: template
                 .states
                 .iter()
                 .map(|physical| super::RegisteredState {
+                    map_color: None,
                     properties: if template == &Block::GLASS_PANE {
                         OakFenceLikeProperties::from_state_id(physical.id)
                             .to_props()
@@ -11381,6 +11527,7 @@ mod tests {
                 .collect(),
             material: None,
             falling: false,
+            mining_experience: None,
             placement: None,
             item_input: None,
             hopper_transfer: None,
@@ -11694,6 +11841,7 @@ mod tests {
 
     fn overflow_cube_registration(index: usize) -> (usize, super::Registration) {
         let state = super::RegisteredState {
+            map_color: None,
             properties: std::collections::BTreeMap::new(),
             comparator_output: None,
             luminance: None,
@@ -11735,10 +11883,13 @@ mod tests {
             default_entity: false,
             item_model: String::new(),
             item_alias: None,
+            potted_plant: false,
+            stripped_to: None,
             item_components: None,
             states: vec![state],
             material: None,
             falling: false,
+            mining_experience: None,
             placement: None,
             native_placement: None,
             item_input: None,

@@ -598,7 +598,7 @@ fn ghost_action(
             inventory: id.2,
             context: Str::new(&context),
             kind: match click.kind {
-                GhostClickKind::Pickup => abi::MENU_GHOST_PICKUP,
+                GhostClickKind::Pickup | GhostClickKind::SelectOne => abi::MENU_GHOST_PICKUP,
                 GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
                 GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
             },
@@ -610,7 +610,11 @@ fn ghost_action(
                 .player_slot
                 .and_then(|slot| i32::try_from(slot).ok())
                 .unwrap_or(-1),
-            button: click.button,
+            button: if click.kind == GhostClickKind::SelectOne {
+                abi::MENU_CATALOGUE_SINGLE
+            } else {
+                click.button
+            },
             drag_slots: click.drag_slots,
             stack: bytes[0].as_deref().map_or(Str::EMPTY, Str::new),
             cursor: bytes[1].as_deref().map_or(Str::EMPTY, Str::new),

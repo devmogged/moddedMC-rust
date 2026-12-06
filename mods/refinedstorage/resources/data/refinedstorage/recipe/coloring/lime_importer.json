@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:importers",
+    "#c:dyes/lime"
+  ],
+  "result": {
+    "id": "refinedstorage:lime_importer",
+    "count": 1
+  }
+}
