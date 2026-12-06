@@ -1,0 +1,35 @@
+# Inspect vertical and horizontal Locometal seams and the open ends after detaching.
+seed 20261126
+area 1 147 1 16 158 16
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 5 151 7 railways:red_locometal_pillar[axis=y]
+cmd setblock 5 152 7 railways:red_locometal_pillar[axis=y]
+cmd setblock 5 153 7 railways:red_locometal_pillar[axis=y]
+cmd setblock 8 152 7 railways:blue_copper_wrapped_locometal_smokebox[facing=east]
+cmd setblock 9 152 7 railways:blue_copper_wrapped_locometal_smokebox[facing=east]
+cmd setblock 10 152 7 railways:blue_copper_wrapped_locometal_smokebox[facing=east]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[7.5,151,13.5],"yaw":180,"pitch":2}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[5,151,7],"model":"railways:moddedmc/display/red_locometal_pillar/6","count":1}
+client assert_item_displays {"pos":[5,152,7],"model":"railways:moddedmc/display/red_locometal_pillar/3","count":1}
+client assert_item_displays {"pos":[5,153,7],"model":"railways:moddedmc/display/red_locometal_pillar/9","count":1}
+client assert_item_displays {"pos":[8,152,7],"model":"railways:moddedmc/display/blue_copper_wrapped_locometal_smokebox/17","count":1}
+client assert_item_displays {"pos":[9,152,7],"model":"railways:moddedmc/display/blue_copper_wrapped_locometal_smokebox/11","count":1}
+client assert_item_displays {"pos":[10,152,7],"model":"railways:moddedmc/display/blue_copper_wrapped_locometal_smokebox/23","count":1}
+client screenshot {"name":"locometal-columns-joined","hide_hud":true}
+cmd setblock 5 152 7 minecraft:air
+cmd setblock 9 152 7 minecraft:air
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[5,151,7],"model":"railways:moddedmc/display/red_locometal_pillar/6","count":0}
+client assert_item_displays {"pos":[8,152,7],"model":"railways:moddedmc/display/blue_copper_wrapped_locometal_smokebox/17","count":0}
+client screenshot {"name":"locometal-columns-separated","hide_hud":true}
+client assert_no_render_errors
+stop

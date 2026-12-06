@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GGG",
+    "GRG",
+    "IEI"
+  ],
+  "key": {
+    "E": "minecraft:redstone",
+    "R": "alexscaves:radon_bottle",
+    "G": "#forge:glass/colorless",
+    "I": "#forge:ingots/iron"
+  },
+  "result": {
+    "count": 1,
+    "id": "alexscaves:siren_light"
+  }
+}

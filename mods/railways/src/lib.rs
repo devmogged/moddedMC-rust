@@ -29,6 +29,7 @@ mod release_items;
 mod special_tracks;
 mod track_hardware;
 mod trapdoors;
+mod vertical_connections;
 
 static TRACKS: OnceLock<Tracks> = OnceLock::new();
 
@@ -193,6 +194,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     if let Some(flywheels) = flywheels::SERVICE.get() {
         flywheels.events(world, time, events);
     }
+    vertical_connections::tick(world, events);
     if let Some(tracks) = TRACKS.get() {
         tracks.events(world, time, events);
     }
