@@ -21,4 +21,3 @@ await-cmd 15 ^Test passed$ && execute if block 1034 301 1033 minecraft:air
 cmd summon siegeweapons:catapult_fire_pot_projectile 1033.5 301.5 1030.5 {Motion:[0.0d,0.0d,3.0d]}
 await-cmd 25 ^Test passed$ && execute if block 1034 301 1033 minecraft:nether_portal[axis=x]
 stop
-
