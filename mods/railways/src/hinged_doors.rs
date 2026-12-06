@@ -105,7 +105,7 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     let Some((id, properties)) = state.strip_suffix(']').and_then(|s| s.split_once('[')) else {
         return BlockUseResult::Pass;
     };
-    if !id.starts_with("railways:") || !id.ends_with("hinged_locometal_door") {
+    if !id.starts_with("railways:") || !id.ends_with("_locometal_door") {
         return BlockUseResult::Pass;
     }
     if !context
