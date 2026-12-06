@@ -433,7 +433,7 @@ impl Crucible {
         if !stack.is_empty() && !same_item(stack, offered) {
             return 0;
         }
-        let previous = count(stack);
+        let previous = count(stack).max(0);
         let accepted = (limit - previous).clamp(0, amount);
         if accepted > 0 {
             if stack.is_empty() {
@@ -714,7 +714,7 @@ fn set_count(stack: &mut Stack, count: i32) {
 }
 
 fn decrement(stack: &mut Stack) {
-    set_count(stack, count(stack) - 1);
+    set_count(stack, count(stack).saturating_sub(1));
 }
 
 fn same_item(left: &Stack, right: &Stack) -> bool {
