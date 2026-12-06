@@ -5801,6 +5801,16 @@ pub struct MobsV1 {
     pub spawn_falling_block: unsafe extern "C" fn(WorldRef, Vec3, u32) -> i32,
     /// Whether the live mob implements shearing and is currently ready for it.
     pub ready_for_shearing: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Sweep a leased projectile with explicit target-box inflation (0 through 1).
+    /// Includes native pickable entities and damageable mod actors. No impact effects.
+    pub step_controlled_projectile_with_margin: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f64,
+        *const c_void,
+        ProjectileFilter,
+        *mut ControlledProjectileContact,
+    ) -> i32,
 }
 
 #[repr(C)]
@@ -6373,8 +6383,12 @@ mod mobs_layout {
             offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_controlled_projectile_with_margin),
             offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, step_controlled_projectile_with_margin) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

@@ -799,9 +799,15 @@ pub unsafe extern "C" fn step_controlled_projectile_hit(
     else {
         return -1;
     };
-    let Some((hit, _, position)) =
-        controlled_projectile_trace(projectile, velocity, context, filter, false, false)
-    else {
+    let Some((hit, _, position)) = controlled_projectile_trace(
+        projectile,
+        velocity,
+        context,
+        filter,
+        ControlledTargets::Living,
+        0.3,
+        false,
+    ) else {
         return -1;
     };
     // SAFETY: output checked above and borrowed for the call.
@@ -832,12 +838,19 @@ type ControlledTrace = (
     Vector3<f64>,
 );
 
+enum ControlledTargets {
+    Living,
+    Physical,
+    Pickable,
+}
+
 fn controlled_projectile_trace(
     projectile: &dyn EntityBase,
     velocity: Vector3<f64>,
     context: *const c_void,
     filter: abi::ProjectileFilter,
-    include_actors: bool,
+    targets: ControlledTargets,
+    margin: f64,
     block_impact: bool,
 ) -> Option<ControlledTrace> {
     use pumpkin_core::entity::projectile::{
@@ -856,13 +869,19 @@ fn controlled_projectile_trace(
     let (hit, region) = trace_projectile_with_region(
         projectile,
         |candidate| {
-            (candidate.get_living_entity().is_some_and(LivingEntity::is_alive)
-                || (include_actors && crate::native_entity::damageable(candidate)))
-                // SAFETY: context and candidate are borrowed by the synchronous mod filter.
-                && unsafe { filter(context, (&raw const candidate).cast()) }
+            let eligible = if matches!(targets, ControlledTargets::Pickable) {
+                candidate.can_be_hit_by_projectile()
+            } else {
+                candidate
+                    .get_living_entity()
+                    .is_some_and(LivingEntity::is_alive)
+            } || (!matches!(targets, ControlledTargets::Living)
+                && crate::native_entity::damageable(candidate));
+            // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+            eligible && unsafe { filter(context, (&raw const candidate).cast()) }
         },
         ClipBlock::Collider,
-        0.3,
+        margin,
         false,
     );
     let position = hit
@@ -885,6 +904,54 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     block_impact: bool,
     out: *mut abi::ControlledProjectileContact,
 ) -> i32 {
+    // SAFETY: the filter, projectile and output are borrowed for this call.
+    unsafe {
+        step_controlled_projectile_with_options(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            None,
+            block_impact,
+        )
+    }
+}
+
+pub unsafe extern "C" fn step_controlled_projectile_with_margin(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    margin: f64,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+) -> i32 {
+    if !(0.0..=1.0).contains(&margin) {
+        return -1;
+    }
+    // SAFETY: the filter, projectile and output are borrowed for this call.
+    unsafe {
+        step_controlled_projectile_with_options(
+            raw,
+            velocity,
+            context,
+            filter,
+            out,
+            Some(margin),
+            false,
+        )
+    }
+}
+
+unsafe fn step_controlled_projectile_with_options(
+    raw: abi::EntityRef,
+    velocity: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    out: *mut abi::ControlledProjectileContact,
+    margin: Option<f64>,
+    block_impact: bool,
+) -> i32 {
     use pumpkin_core::entity::projectile::ProjectileHit;
     // SAFETY: projectile and output are borrowed for this call.
     let (Some(projectile), Some(velocity), Some(out)) =
@@ -894,9 +961,20 @@ pub unsafe extern "C" fn step_controlled_projectile_contact(
     else {
         return -1;
     };
-    let Some((hit, region, position)) =
-        controlled_projectile_trace(projectile, velocity, context, filter, true, block_impact)
-    else {
+    let targets = if margin.is_some() {
+        ControlledTargets::Pickable
+    } else {
+        ControlledTargets::Physical
+    };
+    let Some((hit, region, position)) = controlled_projectile_trace(
+        projectile,
+        velocity,
+        context,
+        filter,
+        targets,
+        margin.unwrap_or(0.3),
+        block_impact,
+    ) else {
         return -1;
     };
     *out = abi::ControlledProjectileContact {

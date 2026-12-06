@@ -8,7 +8,7 @@ use std::{
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{ENTITY_LIVING, ENTITY_NO_PHYSICS},
+    abi::ENTITY_NO_PHYSICS,
     content::{self, Content, ContentEvent, World, WorldExtension},
     effects::{self, Effects, SOUND_NEUTRAL},
     entities::{self, ENTITY_ALIVE, ENTITY_PLAYER, Entities, EntitiesExtension, Entity},
@@ -112,7 +112,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     for extension in [
         MobsExtension::Taming,
         MobsExtension::ControlledProjectiles,
-        MobsExtension::ControlledProjectileContact,
+        MobsExtension::ControlledProjectileMargin,
     ] {
         mobs.require_extension(extension)?;
     }
@@ -587,7 +587,7 @@ fn step(
     }
     let Some(contact) =
         host.mobs
-            .step_controlled_projectile_contact(carrier, movement.0, false, |entity| {
+            .step_controlled_projectile_with_margin(carrier, movement.0, 0.0, |entity| {
                 bullet_target(host, world, b.owner, b.left_owner, entity)
             })
     else {
@@ -778,15 +778,6 @@ fn previous_entity_hit(
                     max: Vec3(body.max),
                 };
                 let view = entity.view()?;
-                // The controlled contact ABI covers living entities and native
-                // actor hit regions, but not ordinary vehicles and other pickable
-                // nonliving entities. Test their current uninflated box as well.
-                if view.kind & (ENTITY_LIVING | ENTITY_PLAYER) == 0
-                    && entity.type_id() != "minecraft:interaction"
-                    && let Some(fraction) = bounds.clip(segment)
-                {
-                    return Some((fraction, bounds));
-                }
                 bounds.previous_hit(
                     segment,
                     Vec3(view.position),
