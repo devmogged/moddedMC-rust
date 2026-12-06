@@ -806,7 +806,8 @@ table prefixes.
    successful claim on an integrated pack.
 6. **Locks and names.** Extend native lock checks to the remaining item
    subpredicates. Native item, count, exact component, custom-data subset and
-   durability checks are available. Deferred conversion preserves locks on chests, barrels and
+   durability and ordinary or stored enchantment checks are available.
+   Deferred conversion preserves locks on chests, barrels and
    shulkers, and menus accept native styled or translated custom titles.
 7. **Break options.** Verify the fake-player override with a server-owned
    simulated player and the two private inventory drop options in gameplay.

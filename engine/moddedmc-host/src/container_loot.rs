@@ -106,30 +106,82 @@ fn integer_matches(actual: i32, expected: &pumpkin_nbt::tag::NbtTag) -> bool {
 
 fn lock_subpredicate(name: &str, requirement: &pumpkin_nbt::tag::NbtTag, held: &ItemStack) -> bool {
     use pumpkin_core::world::loot::matches_nbt_compound;
-    use pumpkin_data::data_component_impl::{CustomDataImpl, DamageImpl};
+    use pumpkin_data::data_component_impl::{
+        CustomDataImpl, DamageImpl, EnchantmentsImpl, StoredEnchantmentsImpl,
+    };
     if held.is_empty() {
         return false;
     }
-    let Some(requirement) = requirement.extract_compound() else {
-        return false;
-    };
     match name.strip_prefix("minecraft:").unwrap_or(name) {
-        "custom_data" => held
-            .get_data_component::<CustomDataImpl>()
-            .is_some_and(|actual| matches_nbt_compound(requirement, &actual.data)),
-        "damage" => held.get_max_damage().is_some_and(|maximum| {
-            let damage = held
-                .get_data_component::<DamageImpl>()
-                .map_or(0, |value| value.damage);
+        "enchantments" => held
+            .get_data_component::<EnchantmentsImpl>()
+            .is_some_and(|actual| lock_enchantments(requirement, &actual.enchantment)),
+        "stored_enchantments" => held
+            .get_data_component::<StoredEnchantmentsImpl>()
+            .is_some_and(|actual| lock_enchantments(requirement, &actual.enchantment)),
+        "custom_data" => requirement.extract_compound().is_some_and(|requirement| {
+            held.get_data_component::<CustomDataImpl>()
+                .is_some_and(|actual| matches_nbt_compound(requirement, &actual.data))
+        }),
+        "damage" => held
+            .get_max_damage()
+            .zip(requirement.extract_compound())
+            .is_some_and(|(maximum, requirement)| {
+                let damage = held
+                    .get_data_component::<DamageImpl>()
+                    .map_or(0, |value| value.damage);
+                requirement
+                    .child_tags
+                    .iter()
+                    .all(|(key, value)| match key.as_ref() {
+                        "damage" => integer_matches(damage, value),
+                        "durability" => integer_matches(maximum.saturating_sub(damage), value),
+                        _ => false,
+                    })
+            }),
+        _ => false,
+    }
+}
+
+fn lock_enchantments(
+    requirement: &pumpkin_nbt::tag::NbtTag,
+    entries: &[(&pumpkin_data::enchantment::Enchantment, i32)],
+) -> bool {
+    use pumpkin_data::tag::Taggable;
+    use pumpkin_nbt::tag::NbtTag;
+    let matches = |requirement: &NbtTag| {
+        let Some(requirement) = requirement.extract_compound() else {
+            return false;
+        };
+        entries.iter().any(|(enchantment, level)| {
+            let resource_matches = |name: &str| {
+                name.strip_prefix('#').map_or_else(
+                    || {
+                        enchantment.registry_key()
+                            == name.strip_prefix("minecraft:").unwrap_or(name)
+                    },
+                    |tag| enchantment.is_tagged_with(tag) == Some(true),
+                )
+            };
             requirement
                 .child_tags
                 .iter()
                 .all(|(key, value)| match key.as_ref() {
-                    "damage" => integer_matches(damage, value),
-                    "durability" => integer_matches(maximum.saturating_sub(damage), value),
+                    "levels" => integer_matches(*level, value),
+                    "enchantments" => match value {
+                        NbtTag::String(name) => resource_matches(name),
+                        NbtTag::List(names) => names
+                            .iter()
+                            .any(|name| name.extract_string().is_some_and(resource_matches)),
+                        _ => false,
+                    },
                     _ => false,
                 })
-        }),
+        })
+    };
+    match requirement {
+        NbtTag::List(requirements) => requirements.iter().all(matches),
+        NbtTag::Compound(_) => matches(requirement),
         _ => false,
     }
 }
