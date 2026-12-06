@@ -1,0 +1,90 @@
+# Craft a Stack Upgrade, install it, and fill a drawer above its original limit.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+cmd setblock 2 149 0 sophisticatedstorage:limited_barrel_4[facing=north,vertical_facing=no]
+cmd data merge block 2 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:500}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks 5
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 4
+cmd item replace entity TestClient hotbar.2 with minecraft:oak_log 8
+client look_at {"pos":[0.5,149.5,0.01]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 9 slot_click {"slot":37,"button":0}
+client-step 9 slot_click {"slot":1,"button":1}
+client-step 9 slot_click {"slot":3,"button":1}
+client-step 9 slot_click {"slot":5,"button":1}
+client-step 9 slot_click {"slot":7,"button":1}
+client-step 9 slot_click {"slot":9,"button":1}
+client-step 9 slot_click {"slot":38,"button":0}
+client-step 9 slot_click {"slot":2,"button":1}
+client-step 9 slot_click {"slot":4,"button":1}
+client-step 9 slot_click {"slot":6,"button":1}
+client-step 9 slot_click {"slot":8,"button":1}
+client-step 9 slot_click {"slot":0,"button":0}
+client-step 9 slot_click {"slot":37,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:upgrade_base",count:1}]
+expect Test passed
+client-step 9 slot_click {"slot":37,"button":0}
+client-step 9 slot_click {"slot":5,"button":0}
+client-step 9 slot_click {"slot":39,"button":0}
+client-step 9 slot_click {"slot":1,"button":1}
+client-step 9 slot_click {"slot":2,"button":1}
+client-step 9 slot_click {"slot":3,"button":1}
+client-step 9 slot_click {"slot":4,"button":1}
+client-step 9 slot_click {"slot":6,"button":1}
+client-step 9 slot_click {"slot":7,"button":1}
+client-step 9 slot_click {"slot":8,"button":1}
+client-step 9 slot_click {"slot":9,"button":1}
+client-step 9 slot_click {"slot":0,"button":0}
+client-step 9 slot_click {"slot":37,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]
+expect Test passed
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":26}
+client look_at {"pos":[2.25,149.70,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 2 149 0 {UpgradeItems:[{id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 64
+client-step 12 use {"ticks":1}
+cmd execute if data block 2 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:564}]}
+expect Test passed
+client-step 12 wait_ticks {"ticks":8}
+client screenshot {"name":"storage-upgraded-limited-barrel"}
+client camera {"pos":[4.5,149,0.5],"yaw":90,"pitch":32}
+client look_at {"pos":[2.99,149.5,0.5]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel IV"}
+client-step 12 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+cmd execute if data block 2 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:564}],UpgradeItems:[{id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+expect Test passed
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data block 2 149 0 {Items:[]}
+expect Test passed
+client-step 12 slot_click {"slot":4,"button":0,"mode":"quick_move"}
+cmd execute if data block 2 149 0 {UpgradeItems:[]}
+expect Test passed
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]
+expect Test passed
+client assert_no_render_errors
+stop

@@ -10,6 +10,7 @@ mod names;
 mod packing;
 mod pages;
 mod shulkers;
+mod stack_upgrades;
 mod tape_visual;
 mod tiers;
 mod wood;
@@ -99,6 +100,7 @@ impl Mod for SophisticatedStorage {
         shulkers::register(api.content, api.interaction, registry)?;
         packing::register(registry)?;
         tiers::register(registry)?;
+        stack_upgrades::register(registry)?;
         api.interaction.on_block_item_placed(registry, |event| {
             names::placed(event);
             wood::placed(event);
@@ -145,7 +147,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct View {
     position: Pos,
     incarnation: u64,
@@ -153,11 +155,13 @@ struct View {
     page: u8,
     reject_shulkers: bool,
     multiplier: u32,
+    limited_slots: u8,
+    upgrade_slots: u8,
 }
 
 impl View {
-    fn encode(self) -> [u8; 34] {
-        let mut context = [0; 34];
+    fn encode(self) -> [u8; 36] {
+        let mut context = [0; 36];
         context[..4].copy_from_slice(&self.position.x.to_le_bytes());
         context[4..8].copy_from_slice(&self.position.y.to_le_bytes());
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
@@ -166,6 +170,8 @@ impl View {
         context[21] = u8::from(self.reject_shulkers);
         context[22..26].copy_from_slice(&self.multiplier.to_le_bytes());
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
+        context[34] = self.limited_slots;
+        context[35] = self.upgrade_slots;
         context
     }
 
@@ -181,6 +187,8 @@ impl View {
             reject_shulkers: *context.get(21)? != 0,
             multiplier: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
+            limited_slots: *context.get(34)?,
+            upgrade_slots: *context.get(35)?,
         })
     }
 
@@ -192,6 +200,34 @@ impl View {
             } else {
                 pages::PAIR_PAGE_OFFSET
             }
+    }
+
+    fn upgrade_range(self) -> std::ops::Range<usize> {
+        let start = usize::from(self.limited_slots);
+        start..start + usize::from(self.upgrade_slots)
+    }
+
+    fn access(self, page: pages::Page) -> Vec<Access> {
+        let mut access = page.access();
+        access[self.upgrade_range()].fill(STORAGE_ACCESS);
+        access
+    }
+
+    fn menu_stacks(self, page: pages::Page, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
+        let mut stacks = page.stacks(inventory)?;
+        if self.upgrade_slots != 0 {
+            stack_upgrades::menu_stacks(
+                inventory.entity_data(),
+                stacks.get_mut(self.upgrade_range())?,
+            )?;
+        }
+        Some(stacks)
+    }
+
+    fn limits(self, page: pages::Page) -> Vec<u32> {
+        let mut limits = page.limits(self.multiplier);
+        limits[self.upgrade_range()].fill(1);
+        limits
     }
 
     fn reachable(self, player: &Player<'_>) -> bool {
@@ -226,6 +262,9 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         return result;
     }
     if let Some(result) = tiers::apply(event, storage, &snapshot) {
+        return result;
+    }
+    if let Some(result) = stack_upgrades::apply(event, storage, &snapshot) {
         return result;
     }
     if storage.is_limited()
@@ -281,14 +320,14 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
     }
     let slots = ManagedSlots {
         world,
-        access: &page.access(),
+        access: &view.access(page),
         controls: &controls,
         context: &view.encode(),
     };
     let name = names::menu_name(&container.snapshot.nbt);
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
-    let load = || page.stacks(&container.inventory()?);
+    let load = || view.menu_stacks(page, &container.inventory()?);
     if storage.is_limited() {
         api.menus.open_capacity(
             player,
@@ -296,10 +335,15 @@ fn open_view(world: World<'_>, player: &Player<'_>, view: View, container: &Cont
             view.menu_id(),
             &title,
             slots,
-            &page.limits(storage.multiplier),
-            |context, _, stack, native| {
-                View::decode(context)
-                    .map_or(native, |view| stack_limit(view.multiplier, stack, native))
+            &view.limits(page),
+            |context, slot, stack, native| {
+                View::decode(context).map_or(native, |view| {
+                    if view.upgrade_range().contains(&usize::from(slot)) {
+                        1
+                    } else {
+                        stack_limit(view.multiplier, stack, native)
+                    }
+                })
             },
             load,
         )
@@ -315,9 +359,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
     };
     view.reachable(&event.player)
         && Container::load(event.world, view.position).is_some_and(|container| {
-            let current = container.view(view.page);
-            current.incarnation == view.incarnation
-                && current.partner == view.partner
+            container.view(view.page) == view
                 && pages::Page::new(container.slots(), view.page).is_some()
         })
 }
@@ -331,25 +373,42 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     let current = container.view(view.page);
-    if current.incarnation != view.incarnation || current.partner != view.partner {
+    if current != view {
         return;
     }
     let Some(mut inventory) = container.inventory() else {
         return;
     };
-    let Some(before) = event.change.before_slots() else {
-        return;
-    };
-    let Some(page) = pages::Page::new(container.slots(), view.page) else {
-        return;
-    };
-    if !inventory.matches_page(page.range(), before.take(page.item_count()))
-        || event.change.slots().len() != page.menu_slots()
-        || inventory
-            .replace_page(page.range(), event.change.slots().take(page.item_count()))
-            .is_none()
     {
-        return;
+        let Some(mut before) = event.change.before_slots() else {
+            return;
+        };
+        let Some(page) = pages::Page::new(container.slots(), view.page) else {
+            return;
+        };
+        if !inventory.matches_page(page.range(), before.by_ref().take(page.item_count()))
+            || event.change.slots().len() != page.menu_slots()
+            || inventory
+                .replace_page(page.range(), event.change.slots().take(page.item_count()))
+                .is_none()
+        {
+            return;
+        }
+        if view.upgrade_slots != 0
+            && stack_upgrades::change_menu(
+                container.storage,
+                &mut inventory,
+                before.take(usize::from(view.upgrade_slots)),
+                event
+                    .change
+                    .slots()
+                    .skip(usize::from(view.limited_slots))
+                    .take(usize::from(view.upgrade_slots)),
+            )
+            .is_none()
+        {
+            return;
+        }
     }
     if event.commit_external(|| container.commit(world, inventory)) {
         container.update_comparators(world);
@@ -375,9 +434,10 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             };
         if storage.is_limited() {
             let mut fill = 0.0;
+            let multiplier = stack_upgrades::multiplier(storage, inventory.entity_data());
             for (count, template) in inventory.batches() {
                 let info = api.stacks.info(&template)?;
-                let limit = storage.multiplier * info.max_count;
+                let limit = stack_limit(multiplier, &template, info.max_count);
                 fill += f64::from(count as f32 / limit as f32);
             }
             return Some(inventory::signal(fill, storage.slots));
@@ -420,7 +480,9 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.z) + 0.5,
     ];
     if before.is_limited() {
-        drop_limited(world, origin, &inventory, before.multiplier);
+        let multiplier = stack_upgrades::multiplier(before, inventory.entity_data());
+        drop_limited(world, origin, &inventory, multiplier);
+        stack_upgrades::drop_installed(world, origin, before, &inventory);
         return;
     }
     let Some(stacks) = inventory.stacks() else {

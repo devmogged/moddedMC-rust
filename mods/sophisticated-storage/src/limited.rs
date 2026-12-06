@@ -51,7 +51,7 @@ pub(crate) fn require(
 #[derive(Clone, Copy)]
 pub(crate) struct Direction {
     horizontal: u8,
-    front: u8,
+    pub(crate) front: u8,
 }
 
 impl Direction {
@@ -166,7 +166,8 @@ fn deposit_front(
     let mut inventory = inventory;
     let hand = event.stack.read()?;
     let info = API.get()?.stacks.info(&hand)?;
-    let limit = stack_limit(storage.multiplier, &hand, info.max_count);
+    let multiplier = crate::stack_upgrades::multiplier(storage, inventory.entity_data());
+    let limit = stack_limit(multiplier, &hand, info.max_count);
     let remaining = inventory.insert_slot(slot, &hand, limit, false)?;
     let next = remainder(&hand, remaining)?;
     automation::persist_with(
@@ -273,6 +274,7 @@ fn deposit_inventory(
     let api = API.get()?;
     let transactions = player_transactions::require().ok()?;
     let mut changes = Vec::new();
+    let multiplier = crate::stack_upgrades::multiplier(storage, inventory.entity_data());
     for player_slot in 0..36 {
         let Some(stack) = player.player_inventory_stack(player_slot) else {
             continue;
@@ -280,7 +282,7 @@ fn deposit_inventory(
         let Some(info) = api.stacks.info(&stack) else {
             continue;
         };
-        let limit = stack_limit(storage.multiplier, &stack, info.max_count);
+        let limit = stack_limit(multiplier, &stack, info.max_count);
         if let Some(remaining) = inventory.insert_slot(slot, &stack, limit, true) {
             changes.push((player_slot, remainder(&stack, remaining)?, stack));
         }
@@ -317,7 +319,7 @@ fn deposit_inventory(
     )
 }
 
-fn remainder(stack: &[u8], amount: i32) -> Option<Vec<u8>> {
+pub(crate) fn remainder(stack: &[u8], amount: i32) -> Option<Vec<u8>> {
     if amount == 0 {
         return Some(Vec::new());
     }

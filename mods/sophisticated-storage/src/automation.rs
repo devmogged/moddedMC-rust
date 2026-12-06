@@ -69,7 +69,8 @@ fn receive(offer: Offer<'_>) -> u32 {
         }
         let container = container(offer.world, offer.position, offer.state)?;
         let mut inventory = container.inventory()?;
-        let limit = stack_limit(storage.multiplier, offer.stack, info.max_count);
+        let multiplier = crate::stack_upgrades::multiplier(storage, inventory.entity_data());
+        let limit = stack_limit(multiplier, offer.stack, info.max_count);
         let slot = inventory.insert(offer.stack, limit)?;
         Some(offer.simulate || persist(offer.world, &container, inventory, slot)?)
     };
@@ -254,7 +255,9 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             {
                 continue;
             }
-            let limit = stack_limit(container.storage.multiplier, offer.stack, info.max_count);
+            let multiplier =
+                crate::stack_upgrades::multiplier(container.storage, inventory.entity_data());
+            let limit = stack_limit(multiplier, offer.stack, info.max_count);
             let Some(slot) = inventory.insert(offer.stack, limit) else {
                 continue;
             };
@@ -293,8 +296,8 @@ pub(crate) fn persist_inventory(
     let (api, &menu) = (API.get()?, MENU.get()?);
     let page = Page::containing(container.slots(), slot)?;
     let view = container.view(page.index);
-    let stacks = page.stacks(&inventory)?;
-    let access = page.access();
+    let stacks = view.menu_stacks(page, &inventory)?;
+    let access = view.access(page);
     let persist = || commit(inventory);
     let ok = if container.storage.is_limited() {
         api.menus.mutate_wide(
@@ -303,7 +306,7 @@ pub(crate) fn persist_inventory(
             view.menu_id(),
             &access,
             &stacks,
-            &page.limits(container.storage.multiplier),
+            &view.limits(page),
             persist,
         )
     } else {
@@ -336,13 +339,23 @@ pub(crate) fn persist_with(
         partner: 0,
         page: page.index,
         reject_shulkers: storage.family == Family::Shulker,
-        multiplier: storage.multiplier,
+        limited_slots: if storage.is_limited() {
+            storage.slots as u8
+        } else {
+            0
+        },
+        upgrade_slots: if storage.is_limited() {
+            storage.upgrade_slots as u8
+        } else {
+            0
+        },
+        multiplier: crate::stack_upgrades::multiplier(storage, inventory.entity_data()),
     };
-    let stacks = page.stacks(&inventory)?;
+    let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
     let persist = || commit(&saved);
-    let access = page.access();
+    let access = view.access(page);
     let ok = if storage.is_limited() {
         api.menus.mutate_wide(
             world,
@@ -350,7 +363,7 @@ pub(crate) fn persist_with(
             view.menu_id(),
             &access,
             &stacks,
-            &page.limits(storage.multiplier),
+            &view.limits(page),
             persist,
         )
     } else {
