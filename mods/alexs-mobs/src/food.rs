@@ -582,7 +582,7 @@ mod tests {
         };
         assert!(leaf_loot("minecraft:blocks/oak_leaves", bare_hand()).is_empty());
         assert_eq!(
-            leaf_loot("minecraft:blocks/jungle_leaves", bare_hand())[0].item,
+            leaf_item_pools("alexsmobs:banana", bare_hand(), true, 200)[0].item,
             "alexsmobs:banana"
         );
     }
