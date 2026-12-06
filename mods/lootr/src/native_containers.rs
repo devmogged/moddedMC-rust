@@ -144,8 +144,11 @@ pub(super) fn valid_change(
 
 fn protected_entity(tags: Tags, entity: Entity<'_>) -> bool {
     let kind = entity.type_id();
-    tags.contains("entity_type", "lootr:prevent_break", kind)
-        && !tags.contains("entity_type", "lootr:enable_break", kind)
+    if tags.contains("entity_type", "lootr:enable_break", kind) {
+        return false;
+    }
+    tags.values("entity_type", "lootr:prevent_break")
+        .is_none_or(|protected| protected.iter().any(|id| id == kind))
 }
 
 pub(super) fn event(event: Event<'_>) -> bool {
