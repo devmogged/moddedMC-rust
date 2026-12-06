@@ -4900,6 +4900,35 @@ pub struct MixedItemTransferV1 {
     ) -> bool,
 }
 
+pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NativeContainerDebit {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub count: u8,
+    pub expected: Str,
+}
+
+#[repr(C)]
+pub struct NativeContainerWithdrawV1 {
+    pub size: usize,
+    /// Debit one complete exact native slot preimage and deliver its items
+    /// to the exact open menu's cursor or the player's inventory with overflow.
+    pub withdraw: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        debit: *const NativeContainerDebit,
+        expected_cursor: Str,
+        into_inventory: bool,
+    ) -> bool,
+}
+
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
 #[repr(C)]

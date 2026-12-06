@@ -679,6 +679,30 @@ fn legacy_inventory(id: InventoryId) -> Option<Arc<MenuInventory>> {
         .map(|inventory| Arc::clone(&inventory.slots))
 }
 
+/// Capture the validated registered menu before entering the player save fence.
+pub(crate) fn withdrawal_view(
+    player: &Player,
+    (kind, inventory): (u64, u64),
+) -> Option<Arc<Mutex<dyn ScreenHandler>>> {
+    if IN_CALLBACK.get() {
+        return None;
+    }
+    let id = (player.world().uuid, kind, inventory);
+    let legacy = legacy_inventory(id);
+    let screen = player.current_screen_handler.try_lock().ok()?.clone();
+    {
+        let handler = screen.try_lock().ok()?;
+        let menu = handler.as_any().downcast_ref::<NativeMenu>()?;
+        if !menu.can_use(player)
+            || !(legacy.is_some_and(|inventory| menu.is_view_of(&inventory))
+                || menu.is_ghost_view((id.1, id.2)))
+        {
+            return None;
+        }
+    }
+    Some(screen)
+}
+
 /// Read only the cursor of the exact registered inventory currently on screen.
 fn cursor_for_view(
     handler: &dyn ScreenHandler,

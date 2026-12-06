@@ -37,7 +37,7 @@ pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 pub struct Cursor(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 #[derive(Clone, Copy)]
-pub struct MenuKind(u64);
+pub struct MenuKind(pub(crate) u64);
 
 #[derive(Clone, Copy)]
 pub struct Access {
