@@ -4747,6 +4747,19 @@ pub struct VillagerReputationV1 {
     pub reputation: unsafe extern "C" fn(EntityRef, EntityRef, *mut i32) -> bool,
 }
 
+pub const MERCHANT_OFFERS: &str = "moddedmc:merchant_offers";
+
+/// Receive exact base cost and result stack NBT for one offer. True admits a use.
+pub type MerchantOfferAccept = unsafe extern "C" fn(*mut c_void, Str, Str) -> bool;
+
+#[repr(C)]
+pub struct MerchantOffersV1 {
+    pub size: usize,
+    pub count: unsafe extern "C" fn(EntityRef) -> usize,
+    pub accept_use:
+        unsafe extern "C" fn(EntityRef, usize, *mut c_void, MerchantOfferAccept) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(VillagerReputationV1, reputation) == size_of::<usize>());
     assert!(size_of::<VillagerReputationV1>() == 2 * size_of::<usize>());

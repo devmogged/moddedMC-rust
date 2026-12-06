@@ -7,9 +7,155 @@ use super::{
 use moddedmc_api::{
     Pos, containers,
     content::{self, World},
-    entities::Entity,
+    entities::{self, Entity},
     mob_ai, mobs, stacks,
 };
+
+const MERCHANT_RAID: &str = "alexsmobs:raccoon_merchant_raid";
+
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct MerchantRaid {
+    target: Option<[u8; 16]>,
+    next_search: i64,
+    next_theft: i64,
+    flee_until: i64,
+}
+
+fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[u8]) -> bool {
+    let (Ok(mobs), Ok(ai), Ok(entities), Ok(offers), Some(now), Some(view)) = (
+        mobs::require(),
+        mob_ai::require(),
+        entities::require(),
+        mobs::require_merchant_offers(),
+        world.game_time(),
+        mob.view(),
+    ) else {
+        return false;
+    };
+    let mut raid = mob
+        .data(MERCHANT_RAID)
+        .and_then(|bytes| serde_json::from_slice::<MerchantRaid>(&bytes).ok())
+        .unwrap_or_default();
+    if now < raid.flee_until {
+        if !ai.navigating(mob)
+            && let Some(destination) = ai.sample_land_pos(mob, 16, 7, None)
+        {
+            ai.walk_to(mob, destination, 1.3);
+        }
+        return true;
+    }
+    if !state.stack.is_empty() || now < raid.next_theft {
+        return false;
+    }
+    let golem_nearby = || {
+        items::nearest(world, mob, 20., |golem| {
+            golem.type_id() == "minecraft:iron_golem" && golem.is_attackable() == Some(true)
+        })
+        .is_some()
+    };
+    if raid.target.is_none() {
+        if now < raid.next_search {
+            return false;
+        }
+        raid.next_search = now.saturating_add(150);
+        if !golem_nearby() {
+            raid.target = items::nearest(world, mob, 20., |merchant| {
+                matches!(
+                    merchant.type_id(),
+                    "minecraft:villager" | "minecraft:wandering_trader"
+                ) && merchant.is_attackable() == Some(true)
+                    && mobs.health(merchant).is_some_and(|(health, _)| health > 2.)
+                    && offers.count(merchant) > 0
+            })
+            .and_then(|(id, _)| {
+                entities
+                    .with_entity(world, id, |merchant| mobs.uuid(merchant))
+                    .flatten()
+            });
+        }
+    }
+    let active = if let Some(id) = raid
+        .target
+        .as_ref()
+        .and_then(|uuid| mobs.by_uuid(world, uuid))
+    {
+        let checking_golems = now % 30 == 0 && random(2) == 0;
+        !(checking_golems && golem_nearby())
+            && entities
+                .with_entity(world, id, |merchant| {
+                    let Some(destination) = merchant.view().map(|view| view.position) else {
+                        return false;
+                    };
+                    if merchant.is_attackable() != Some(true)
+                        || mobs.health(merchant).is_none_or(|(health, _)| health <= 2.)
+                    {
+                        return false;
+                    }
+                    ai.look_at(mob, destination);
+                    if items::distance(view.position, destination) >= 1.7 {
+                        ai.walk_to(mob, destination, 1.);
+                        return true;
+                    }
+                    let count = offers.count(merchant);
+                    if count == 0 {
+                        return false;
+                    }
+                    let index = if count == 1 {
+                        0
+                    } else {
+                        random((count - 1) as u64) as usize
+                    };
+                    if offers.accept_use(merchant, index, |cost, result| {
+                        let selected =
+                            if items::item(result).as_deref() == Some("minecraft:emerald") {
+                                cost
+                            } else {
+                                result
+                            };
+                        let Some(mut stack) = fastnbt::from_bytes::<super::MobNbt>(selected).ok()
+                        else {
+                            return false;
+                        };
+                        stack.insert("count".into(), fastnbt::Value::Int(1));
+                        let Ok(stack) = fastnbt::to_bytes(&stack) else {
+                            return false;
+                        };
+                        if mobs.state(mob).as_deref().unwrap_or_default() != before {
+                            return false;
+                        }
+                        let mut held = state.clone();
+                        held.stack = stack;
+                        held.thrower = None;
+                        held.ticks = 0;
+                        held.timer = 120 + random(60) as i32;
+                        held.perch = None;
+                        if !held
+                            .encode()
+                            .is_some_and(|bytes| mobs.set_state(mob, &bytes))
+                        {
+                            return false;
+                        }
+                        *state = held;
+                        true
+                    }) {
+                        raid.flee_until = now.saturating_add(60 + random(60) as i64);
+                        raid.next_theft = now.saturating_add(24000 + random(48000) as i64);
+                        ai.stop(mob);
+                    }
+                    false
+                })
+                .unwrap_or(false)
+    } else {
+        false
+    };
+    if !active && raid.target.take().is_some() {
+        raid.next_search = now.saturating_add(200 + random(200) as i64);
+    }
+    if let Ok(bytes) = serde_json::to_vec(&raid) {
+        mob.set_data(MERCHANT_RAID, &bytes);
+    }
+    active || now < raid.flee_until
+}
 fn food_with(
     stack: &[u8],
     edible: impl FnOnce(&[u8]) -> bool,
@@ -164,6 +310,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         Held::decode(&before)
     };
+    if !s.stack.is_empty() && merchant_raid(world, mob, &mut s, &before) {
+        return;
+    }
     let at = pos(view.position);
     s.rest = (s.rest - 1).max(0);
     if !s.stack.is_empty() {
@@ -320,7 +469,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 ai.walk_to(mob, p, 0.65);
             }
-        } else if !items::follow(world, mob, s.owner, 10.) && random(120) == 0 {
+        } else if merchant_raid(world, mob, &mut s, &before)
+            || items::follow(world, mob, s.owner, 10.)
+        {
+        } else if random(120) == 0 {
             ai.walk_to(
                 mob,
                 [

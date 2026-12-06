@@ -22,6 +22,55 @@ pub const MAX_STATE: usize = 64 * 1024;
 #[derive(Clone, Copy)]
 pub struct VillagerReputation(&'static abi::VillagerReputationV1);
 
+#[derive(Clone, Copy)]
+pub struct MerchantOffers(&'static abi::MerchantOffersV1);
+
+pub fn require_merchant_offers() -> Result<MerchantOffers, InterfaceUnavailable> {
+    // SAFETY: this is the published complete merchant offers table.
+    unsafe { crate::require_interface(abi::MERCHANT_OFFERS, 1) }.map(MerchantOffers)
+}
+
+impl MerchantOffers {
+    /// Count the live native offers, generating a merchant's initial offers if needed.
+    pub fn count(self, merchant: Entity<'_>) -> usize {
+        // SAFETY: the borrowed merchant remains live during the call.
+        unsafe { (self.0.count)(merchant.raw()) }
+    }
+
+    /// Commit one use only if `accept` admits the exact current base cost and result.
+    /// `accept` may update the consumer's state and must not reenter merchant operations.
+    pub fn accept_use<F: FnOnce(&[u8], &[u8]) -> bool>(
+        self,
+        merchant: Entity<'_>,
+        index: usize,
+        accept: F,
+    ) -> bool {
+        unsafe extern "C" fn visit<F: FnOnce(&[u8], &[u8]) -> bool>(
+            ctx: *mut std::ffi::c_void,
+            cost: abi::Str,
+            result: abi::Str,
+        ) -> bool {
+            crate::guard("merchant offer use", false, || {
+                // SAFETY: the callback and both stack snapshots live through this visit.
+                let callback = unsafe { &mut *ctx.cast::<Option<F>>() };
+                callback
+                    .take()
+                    .is_some_and(|accept| unsafe { accept(cost.bytes(), result.bytes()) })
+            })
+        }
+        let mut callback = Some(accept);
+        // SAFETY: the merchant and callback remain live for the synchronous call.
+        unsafe {
+            (self.0.accept_use)(
+                merchant.raw(),
+                index,
+                (&raw mut callback).cast(),
+                visit::<F>,
+            )
+        }
+    }
+}
+
 pub fn require_villager_reputation() -> Result<VillagerReputation, InterfaceUnavailable> {
     // SAFETY: this is the published complete v1 table.
     unsafe { crate::require_interface(abi::VILLAGER_REPUTATION, 1) }.map(VillagerReputation)

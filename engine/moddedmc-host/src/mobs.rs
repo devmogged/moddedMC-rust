@@ -765,6 +765,74 @@ pub static VILLAGER_REPUTATION: abi::VillagerReputationV1 = abi::VillagerReputat
     reputation: villager_reputation,
 };
 
+pub static MERCHANT_OFFERS: abi::MerchantOffersV1 = abi::MerchantOffersV1 {
+    size: size_of::<abi::MerchantOffersV1>(),
+    count: merchant_offer_count,
+    accept_use: accept_merchant_offer_use,
+};
+
+fn merchant_offers(
+    base: &dyn EntityBase,
+) -> Option<&Mutex<Vec<pumpkin_protocol::java::client::play::MerchantOffer>>> {
+    use pumpkin_core::entity::passive::{
+        villager::VillagerEntity, wandering_trader::WanderingTraderEntity,
+    };
+    let entity = base.get_mob()?.cast_any();
+    if let Some(villager) = entity.downcast_ref::<VillagerEntity>() {
+        villager.ensure_merchant_offers();
+        Some(&villager.offers)
+    } else if let Some(trader) = entity.downcast_ref::<WanderingTraderEntity>() {
+        if crate::lock(&trader.offers).is_empty() {
+            trader.generate_trades();
+        }
+        Some(&trader.offers)
+    } else {
+        None
+    }
+}
+
+unsafe extern "C" fn merchant_offer_count(raw: EntityRef) -> usize {
+    // SAFETY: the merchant is borrowed for this call.
+    unsafe { entity(raw) }
+        .and_then(merchant_offers)
+        .map_or(0, |offers| crate::lock(offers).len())
+}
+
+unsafe extern "C" fn accept_merchant_offer_use(
+    raw: EntityRef,
+    index: usize,
+    ctx: *mut std::ffi::c_void,
+    accept: abi::MerchantOfferAccept,
+) -> bool {
+    // SAFETY: the merchant and receiver are borrowed for this call.
+    let Some(offers) = (unsafe { entity(raw) }).and_then(merchant_offers) else {
+        return false;
+    };
+    let mut offers = crate::lock(offers);
+    let Some(offer) = offers.get_mut(index) else {
+        return false;
+    };
+    let (Some(cost), Some(result), Some(next)) = (
+        offer.base_cost_a.0.to_nbt(),
+        offer.output.0.to_nbt(),
+        offer.uses.checked_add(1),
+    ) else {
+        return false;
+    };
+    let cost = Nbt::from(cost).write_canonical();
+    let result = Nbt::from(result).write_canonical();
+    if cost.len() > abi::MAX_STACK_BYTES || result.len() > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: the encoded stacks and receiver context are live for this synchronous callback.
+    if unsafe { accept(ctx, Str::new(&cost), Str::new(&result)) } {
+        offer.uses = next;
+        true
+    } else {
+        false
+    }
+}
+
 unsafe extern "C" fn villager_reputation(raw: EntityRef, player: EntityRef, out: *mut i32) -> bool {
     use pumpkin_core::entity::passive::villager::VillagerEntity;
     // SAFETY: both entity references are borrowed for the call.
