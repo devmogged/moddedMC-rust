@@ -273,11 +273,11 @@ mod tests {
         let equipment = &raider.get_mob_entity().living_entity.entity_equipment;
         let helmet = ItemStack::new(1, &Item::IRON_HELMET);
         let weapon = ItemStack::new(1, &Item::CROSSBOW);
-        {
+        drop({
             let mut equipment_guard = equipment.lock().unwrap_or_else(PoisonError::into_inner);
             equipment_guard.put(&EquipmentSlot::HEAD, helmet.clone());
-            equipment_guard.put(&EquipmentSlot::MAIN_HAND, weapon.clone());
-        }
+            equipment_guard.put(&EquipmentSlot::MAIN_HAND, weapon.clone())
+        });
         assert!(!raider.is_patrol_leader());
         assert!(configure_state(target, true, true));
         assert!(!configure_state(center, false, false));
