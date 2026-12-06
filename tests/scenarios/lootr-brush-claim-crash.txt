@@ -35,6 +35,7 @@ await 10 moddedmc: loaded lootr
 botstart alice
 await 10 \[bot\] joined as alice
 await-cmd 25 following entity data: 1$ && data get entity alice equipment.offhand.components."minecraft:damage"
+await-cmd 10 ^Test passed$ && execute if entity @a[name=alice,advancements={lootr:all_gravel={brushed_sand=true}}]
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
 cmd kill @e[type=minecraft:item,x=1025.5,y=300,z=1026.5,distance=..3]
 bot use 1025 300 1026 north off

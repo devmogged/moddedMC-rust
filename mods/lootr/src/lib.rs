@@ -58,14 +58,18 @@ struct Interfaces {
     stacks: ItemStacks,
     tags: Tags,
     status: moddedmc_api::lifecycle::Lifecycle,
+    reward_give: moddedmc_api::player_transactions::DurableOverflowGive,
 }
 #[derive(Clone, Copy)]
 struct Runtime {
     api: Interfaces,
     legacy: Key,
     manifest: Key,
-    keys: [Key; shards::COUNT],
+    keys: &'static [Key; shards::COUNT],
+    previous_keys: [Key; shards::PREVIOUS_COUNT],
+    previous_manifest: Key,
     score_keys: [Key; progression::SCORE_SHARDS],
+    initial_save: bool,
     menu: MenuKind,
     admin_menu: MenuKind,
     randomise_seed: bool,
@@ -170,6 +174,7 @@ impl Mod for Lootr {
             stacks: stacks::require()?,
             tags: tags::require()?,
             status: moddedmc_api::lifecycle::require()?.require_components()?,
+            reward_give: moddedmc_api::player_transactions::require_durable_overflow_give()?,
         });
         Ok(())
     }
@@ -197,16 +202,27 @@ impl Mod for Lootr {
                 .map_err(|_| RegistrationError::InvalidDefinition)?;
         }
         let legacy = api.saved.register(registry, "inventories")?;
-        let manifest = api.saved.register(registry, "inventories/v2/manifest")?;
-        let mut keys = [legacy; shards::COUNT];
-        for (i, key) in keys.iter_mut().enumerate() {
+        let previous_manifest = api.saved.register(registry, "inventories/v2/manifest")?;
+        let manifest = api.saved.register(registry, "inventories/v3/manifest")?;
+        let mut previous_keys = [legacy; shards::PREVIOUS_COUNT];
+        for (i, key) in previous_keys.iter_mut().enumerate() {
             *key = api
                 .saved
                 .register(registry, &format!("inventories/v2/{i:02x}"))?;
         }
+        let mut keys = [legacy; shards::COUNT];
+        for (i, key) in keys.iter_mut().enumerate() {
+            let prefix = shards::section_prefix(i);
+            *key = api
+                .saved
+                .register(registry, &format!("inventories/v3/{prefix:02x}"))?;
+        }
+        static KEYS: OnceLock<[Key; shards::COUNT]> = OnceLock::new();
+        let keys = KEYS.get_or_init(|| keys);
         let menu = api.menus.register(registry, changed, valid)?;
         let admin_menu = admin::register(api.admin_menus, registry)?;
         progression::register(api.mobs, registry)?;
+        api.status.on_player_join(registry, progression::joined)?;
         let score_keys = progression::register_scores(api.saved, registry)?;
         variants::register(
             api.content,
@@ -354,6 +370,21 @@ impl Mod for Lootr {
         }
         api.private_containers
             .register(registry, native_containers::event)?;
+        api.private_containers.end_ship_elytra(
+            registry,
+            (!policy.disable_conversion
+                && !policy.convert_elytras_to_item_frames
+                && policy.convert_elytras_to_chests)
+                .then_some("lootr:chests/elytra"),
+        )?;
+        let reduce_files = [
+            "ATERNOS_SERVER_ID",
+            "EXAROTON_SERVER_ID",
+            "LOOTR_REDUCE_DATA_FILE_QUANTITY",
+        ]
+        .into_iter()
+        .any(|name| std::env::var_os(name).is_some());
+        let initial_save = policy.save_mode.initial_save(reduce_files);
         POLICY
             .set(policy)
             .map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -362,7 +393,10 @@ impl Mod for Lootr {
             legacy,
             manifest,
             keys,
+            previous_keys,
+            previous_manifest,
             score_keys,
+            initial_save,
             menu,
             admin_menu,
             randomise_seed,
@@ -617,6 +651,27 @@ impl shards::Store for ShardStore<'_> {
     fn write(&mut self, index: usize, bytes: &[u8]) -> bool {
         self.runtime
             .keys
+            .get(index)
+            .is_some_and(|key| self.runtime.api.saved.write(&self.world, *key, bytes))
+    }
+
+    fn previous_manifest(&self) -> Option<Vec<u8>> {
+        self.runtime
+            .api
+            .saved
+            .read(&self.world, self.runtime.previous_manifest)
+    }
+
+    fn read_previous(&self, index: usize) -> Option<Vec<u8>> {
+        self.runtime
+            .api
+            .saved
+            .read(&self.world, *self.runtime.previous_keys.get(index)?)
+    }
+
+    fn retire_previous(&mut self, index: usize, bytes: &[u8]) -> bool {
+        self.runtime
+            .previous_keys
             .get(index)
             .is_some_and(|key| self.runtime.api.saved.write(&self.world, *key, bytes))
     }
@@ -989,19 +1044,38 @@ fn probe_loaded(
 ) -> Option<LoadedProbe> {
     let [x, y, z] = position;
     let pos = moddedmc_api::Pos { x, y, z };
-    // Do not assign IDs, initialize shards, or roll loot merely by loading a block.
     let snapshot = world.entity_snapshot(pos)?;
-    if variants::kind(runtime.api.content, snapshot.state)?.single_slot() {
-        return None;
-    }
+    let kind = variants::kind(runtime.api.content, snapshot.state)?;
     let chest: ChestData = fastnbt::from_bytes(&snapshot.nbt).ok()?;
     let index = shards::shard_for(&chest.id)?;
-    let mut shard = archive(runtime, world, index)?;
     let site = state::Site {
         dimension: dimension.into(),
         position,
     };
-    if !shard.archive.site_available(&chest.id, &site) || !shard.archive.has_claims(&chest.id) {
+    let mut shard = if runtime.initial_save && chest.protected() {
+        let mut store = ShardStore { runtime, world };
+        let mut shard = shards::load_or_init(&mut store, index)?;
+        if !shard.archive.has_binding(&chest.id) {
+            if !shard.archive.bind_site(&chest.id, &site) {
+                return None;
+            }
+            if !chest_matches(world, &site, &chest.id, Some(snapshot.incarnation))
+                || !runtime
+                    .api
+                    .saved
+                    .write(&world, runtime.keys[index], &shard.encode()?)
+            {
+                return now.checked_add(20).map(LoadedProbe::Deadline);
+            }
+        }
+        shard
+    } else {
+        archive(runtime, world, index)?
+    };
+    if kind.single_slot()
+        || !shard.archive.site_available(&chest.id, &site)
+        || !shard.archive.has_claims(&chest.id)
+    {
         return None;
     }
     let previous = shard.archive.schedule(&chest.id).cloned();
@@ -1670,7 +1744,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     if !kind.barrel() && !kind.shulker() && world.chest_blocked(pos) != Some(false) {
         return BlockUseResult::Success;
     }
-    let (index, id, inventory, incarnation, validity_context, title, first_open, statuses, tracked) = {
+    let (index, id, inventory, incarnation, validity_context, title, award, statuses, tracked) = {
         let Ok(guard) = LOCK.lock() else {
             return failed("archive lock poisoned");
         };
@@ -1829,11 +1903,37 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         let Some(inventory) = shards::menu_id(index, id) else {
             return failed("menu id invalid");
         };
+        let award = if first_open {
+            let Some(award) = progression::book(
+                runtime,
+                world,
+                entity,
+                progression::container_trigger(kind),
+                &mut shard,
+            ) else {
+                return failed("could not record progression");
+            };
+            Some(award)
+        } else {
+            None
+        };
         let Some(bytes) = shard.encode() else {
             return failed("shard encoding failed");
         };
-        if bytes != before_open && !runtime.api.saved.write(&world, runtime.keys[index], &bytes) {
+        let saved = if award.is_some() {
+            runtime
+                .api
+                .saved
+                .commit(&world, runtime.keys[index], &bytes)
+                == Some(true)
+        } else {
+            bytes == before_open || runtime.api.saved.write(&world, runtime.keys[index], &bytes)
+        };
+        if !saved {
             return failed("shard save failed");
+        }
+        if let Some(award) = award {
+            award.committed();
         }
         let _ = with_queue(dimension, |q| {
             q.set_menu_expiry(site.position, expires_at);
@@ -1846,7 +1946,7 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
             incarnation,
             validity_context,
             title,
-            first_open,
+            award,
             statuses,
             tracked,
         )
@@ -1876,6 +1976,9 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
         tracked.then_some((pos, incarnation)),
         load,
     );
+    if let Some(award) = award {
+        award.project(runtime, entity);
+    }
     if opened {
         if kind.shulker() {
             runtime.api.mobs.award_stat(
@@ -1884,9 +1987,6 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
                 "minecraft:open_shulker_box",
                 1,
             );
-        }
-        if first_open {
-            progression::opened(runtime, world, entity, kind);
         }
         trace("menu opened");
         BlockUseResult::Success

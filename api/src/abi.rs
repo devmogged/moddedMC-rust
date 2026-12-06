@@ -9429,6 +9429,10 @@ pub const PRIVATE_PROPOSE: u32 = 0;
 pub const PRIVATE_USE: u32 = 1;
 pub const PRIVATE_DAMAGE: u32 = 2;
 pub const PRIVATE_VIEW: u32 = 3;
+pub const PRIVATE_TICK: u32 = 4;
+pub const PRIVATE_BREAK: u32 = 5;
+pub const PRIVATE_END_SHIP: u32 = 6;
+pub const PRIVATE_SELF_SUPPORT: u32 = 7;
 
 #[repr(C)]
 pub struct PrivateContainerEvent {
@@ -9478,6 +9482,32 @@ pub struct PrivateContainersV1Spawn {
     pub spawn_cart: unsafe extern "C" fn(WorldRef, Pos, f32, Str, Str, i64) -> bool,
 }
 
+/// Optional settlement for native cart inventory and the exact saved entity.
+#[repr(C)]
+pub struct PrivateContainersV1Lifecycle {
+    pub base: PrivateContainersV1Spawn,
+    /// Mode 0 keeps the private cart; 1 removes it; 2 leaves an empty vanilla cart.
+    /// Mode 3 removes it and emits the ordinary vehicle item if entity drops are enabled.
+    pub settle_cart: unsafe extern "C" fn(
+        EntityRef,
+        Str,
+        Str,
+        u32,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+/// Optional structure-marker handling for native private container providers.
+#[repr(C)]
+pub struct PrivateContainersV1Markers {
+    pub base: PrivateContainersV1Lifecycle,
+    /// A present provider can give the generated End-ship marker a vanilla
+    /// deferred chest table. An empty table marks the frame for admission.
+    pub end_ship_elytra: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 mod private_container_layout {
     use super::*;
@@ -9485,6 +9515,15 @@ mod private_container_layout {
     fn native_container_table_layout() {
         assert_eq!(size_of::<PrivateContainersV1>(), 32);
         assert_eq!(size_of::<PrivateContainersV1Spawn>(), 40);
+        assert_eq!(
+            std::mem::offset_of!(PrivateContainersV1Lifecycle, settle_cart),
+            40
+        );
+        assert_eq!(
+            std::mem::offset_of!(PrivateContainersV1Markers, end_ship_elytra),
+            48
+        );
+        assert_eq!(size_of::<PrivateContainersV1Markers>(), 56);
         assert_eq!(
             std::mem::offset_of!(PrivateContainersV1Spawn, spawn_cart),
             32
@@ -9526,6 +9565,15 @@ pub struct ContainerConversionV1 {
     /// Queue loaded ticking chunks in a square radius, or the whole world for radius -1.
     /// Returns the number queued, or -1 for an invalid request.
     pub queue_loaded: unsafe extern "C" fn(WorldRef, Pos, i32) -> i32,
+    /// Explicit conversion of populated containers with no outstanding inventory handles.
+    /// Null bounds select loaded chunks in the dimension; otherwise pass two ordered corners.
+    /// Returns the number replaced, or -1 for an invalid request.
+    pub convert_populated:
+        unsafe extern "C" fn(WorldRef, Str, *const [Pos; 2], ContainerConversionFn) -> i32,
+    /// Queue one generated-world conversion job. The callback is static and
+    /// may be consulted asynchronously until the server stops.
+    pub queue_populated:
+        unsafe extern "C" fn(WorldRef, Str, *const [Pos; 2], ContainerConversionFn) -> bool,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -9536,7 +9584,9 @@ mod container_conversion_layout {
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
         assert_eq!(offset_of!(ContainerConversionV1, queue_loaded), 32);
-        assert_eq!(size_of::<ContainerConversionV1>(), 40);
+        assert_eq!(offset_of!(ContainerConversionV1, convert_populated), 40);
+        assert_eq!(offset_of!(ContainerConversionV1, queue_populated), 48);
+        assert_eq!(size_of::<ContainerConversionV1>(), 56);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
         assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
         assert_eq!(

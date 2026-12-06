@@ -247,6 +247,17 @@ pub(super) fn claim(
         record.replace_if_matches(std::iter::once(loot.as_deref()), std::iter::once(None))?;
     }
     data.mark_visual(&chest.id, owner, completed);
+    let award = if credit {
+        Some(progression::book(
+            runtime,
+            world,
+            entity,
+            progression::container_trigger(kind),
+            &mut shard,
+        )?)
+    } else {
+        None
+    };
     let replacement = shard.encode()?;
     let refs = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
     let origin = drop_origin(pos, source);
@@ -292,9 +303,10 @@ pub(super) fn claim(
     if !committed {
         return None;
     }
-    drop(guard);
-    if credit {
-        progression::opened(runtime, world, entity, kind);
+    if let Some(award) = award {
+        award.committed();
+        drop(guard);
+        award.project(runtime, entity);
     }
     Some(if brush_start { has_loot } else { credit })
 }

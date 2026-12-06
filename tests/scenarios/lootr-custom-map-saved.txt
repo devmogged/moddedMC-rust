@@ -1,0 +1,27 @@
+# Map conversion visits a generated chunk that is dormant at submission.
+mods target/mods/lootr.mmc
+start
+await 10 moddedmc: loaded lootr
+botstart alice
+await 10 \[bot\] joined as alice
+cmd tp alice 4096.5 300 4094.5
+await-cmd 30 ^Test passed$ && execute if loaded 4096 300 4096
+cmd setblock 4096 299 4096 minecraft:stone
+cmd setblock 4096 300 4096 minecraft:barrel[facing=north]
+cmd item replace block 4096 300 4096 container.5 with minecraft:emerald 3
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await 10 moddedmc: loaded lootr
+await-cmd 10 ^Test passed$ && execute unless loaded 4096 300 4096
+await-cmd 5 Queued populated Lootr container conversion && lootr custom-map minecraft:overworld
+await 90 finished populated container conversion
+cmd forceload add 4096 4096
+await-cmd 30 ^Test passed$ && execute if block 4096 300 4096 lootr:barrel[facing=north]
+cmd data get block 4096 300 4096 LootrCustomInventory
+await 10 minecraft:emerald
+cmd forceload remove 4096 4096
+stop

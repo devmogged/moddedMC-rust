@@ -3052,10 +3052,10 @@ pub fn death_drop_transfer(
     })
 }
 
-struct DeathDropStorage<'a, S> {
-    id: Uuid,
-    source: S,
-    outputs: crate::block_output::OutputAbsence<'a>,
+pub(crate) struct DeathDropStorage<'a, S> {
+    pub id: Uuid,
+    pub source: S,
+    pub outputs: crate::block_output::OutputAbsence<'a>,
 }
 
 impl<S: crate::menu_checkpoint::transfer::Storage> crate::menu_checkpoint::transfer::Storage

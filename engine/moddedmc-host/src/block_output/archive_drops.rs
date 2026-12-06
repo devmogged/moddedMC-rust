@@ -3,17 +3,26 @@ use super::{OutputAbsence, archive_edit, optional_entity};
 use crate::{
     content,
     menu_checkpoint::{
-        DropPlan,
-        transfer::{Edit, Target, Transfer, block::wait},
+        DropPlan, dimension_key,
+        transfer::{
+            Edit, Target, Transfer,
+            block::wait,
+            entity::{self as image, LiveEntityStorage},
+        },
     },
     player_transactions::publication,
     saved_data::{self, TransferOutcome},
 };
 use moddedmc_api::abi::{self, Str, WorldRef};
-use pumpkin_core::entity::{EntityBase, decoration::item_frame::ItemFrameEntity};
+use pumpkin_core::entity::{
+    EntityBase, decoration::item_frame::ItemFrameEntity, vehicle::minecart::AbstractMinecart,
+};
 use pumpkin_core::world::{BlockCellSnapshot, World};
 use pumpkin_data::BlockStateId;
+use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item, item_stack::ItemStack};
+use pumpkin_nbt::Nbt;
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
 pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
@@ -133,13 +142,36 @@ fn source(raw: &abi::OutputCellGuard) -> Option<(BlockPos, BlockCellSnapshot)> {
     ))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CartSettlement {
+    Keep,
+    Remove,
+    Replace,
+    Destroy,
+}
+
+enum NativeSource<'a> {
+    Frame(&'a ItemFrameEntity, &'a str, &'a [u8]),
+    Cart(&'a AbstractMinecart, &'a str, &'a [u8], CartSettlement),
+}
+
+impl NativeSource<'_> {
+    fn entity(&self) -> &dyn EntityBase {
+        match self {
+            Self::Frame(frame, ..) => *frame,
+            Self::Cart(cart, ..) => *cart,
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)]
 fn commit(
     world: &World,
     origin: Vector3<f64>,
     stacks: &[Str],
     archive: Edit,
     guard: Option<(BlockPos, BlockCellSnapshot)>,
-    frame: Option<(&ItemFrameEntity, &str, &[u8])>,
+    native: Option<NativeSource<'_>>,
 ) -> Option<()> {
     if saved_data::external_checkpoint().is_some()
         || [origin.x, origin.y, origin.z]
@@ -150,17 +182,26 @@ fn commit(
     }
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let _mutation = if let Some((frame, _, _)) = frame {
-        Some(frame.get_entity().try_checkpoint_mutation()?)
+    let mutation = if let Some(native) = &native {
+        Some(native.entity().get_entity().try_checkpoint_mutation()?)
     } else {
         None
     };
-    let origin = if let Some((frame, owner, expected)) = frame {
-        let base = frame.get_entity();
+    let mut edit = None;
+    let origin = if let Some(native) = &native {
+        let base = native.entity().get_entity();
+        let matches = match native {
+            NativeSource::Frame(frame, owner, expected) => {
+                crate::private_container::matches_frame_source(frame, owner, expected)
+            }
+            NativeSource::Cart(cart, owner, expected, _) => {
+                crate::private_container::matches_cart_source(cart, owner, expected)
+            }
+        };
         if base.is_removed()
             || base.get_vehicle().is_some()
             || !std::ptr::eq(world, base.world.load().as_ref())
-            || !crate::private_container::matches_frame_source(frame, owner, expected)
+            || !matches
         {
             return None;
         }
@@ -186,8 +227,47 @@ fn commit(
         }
         wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
         let record = world.checkpointed_entity_record(&gate, pos, id)?;
-        if !frame.private_source_matches_record(&record) {
-            return None;
+        match native {
+            NativeSource::Frame(frame, ..) => {
+                frame.private_source_matches_record(&record).then_some(())?;
+            }
+            NativeSource::Cart(cart, _, _, mode) => {
+                cart.private_source_matches_record(&record).then_some(())?;
+                if *mode != CartSettlement::Keep {
+                    if record
+                        .get_list("Passengers")
+                        .is_some_and(|passengers| !passengers.is_empty())
+                    {
+                        return None;
+                    }
+                    let dimension = dimension_key(world)?;
+                    let before = image::encode(&dimension, id, &record)?;
+                    let after = if *mode == CartSettlement::Replace {
+                        Some(image::encode(
+                            &dimension,
+                            id,
+                            &cart.empty_replacement_record(&record)?,
+                        )?)
+                    } else {
+                        None
+                    };
+                    edit = Some((
+                        Edit {
+                            target: Target::Entity(id),
+                            before: Some(before),
+                            after,
+                        },
+                        LiveEntityStorage {
+                            server: &server,
+                            world,
+                            gate: &gate,
+                            pos,
+                            id,
+                            dimension,
+                        },
+                    ));
+                }
+            }
         }
         base.pos.load()
     } else {
@@ -199,10 +279,58 @@ fn commit(
     {
         return None;
     }
+    let cart_drop = if let Some(NativeSource::Cart(cart, _, _, CartSettlement::Destroy)) = &native
+        && world.level_info.load().game_rules.entity_drops
+    {
+        let mut stack = ItemStack::new(1, &Item::CHEST_MINECART);
+        if let Some(name) = cart.get_entity().custom_name.load().as_ref() {
+            stack.set_data_component(CustomNameImpl { name: name.clone() });
+        }
+        Some(Nbt::from(stack.to_nbt()?).write_canonical())
+    } else {
+        None
+    };
+    let mut stacks = stacks.to_vec();
+    if let Some(drop) = &cart_drop {
+        stacks.push(Str::new(drop));
+    }
     let plans =
-        super::ground_drop_plans_with(world, origin, stacks, crate::stacks::read_exact_stack)?;
+        super::ground_drop_plans_with(world, origin, &stacks, crate::stacks::read_exact_stack)?;
     let ids = plans.iter().map(DropPlan::id).collect::<Option<Vec<_>>>()?;
-    let transfer = transfer(archive, &plans)?;
+    let mut transfer = transfer(archive, &plans)?;
+    if let Some((edit, source)) = edit {
+        transfer.edits.push(edit);
+        let mut storage = crate::entities::DeathDropStorage {
+            id: source.id,
+            source,
+            outputs: OutputAbsence {
+                server: &server,
+                world,
+                ids: &ids,
+            },
+        };
+        match saved_data::commit_persisted_archive_transfer(
+            &saved_data::world_save_path(world),
+            &transfer,
+            &mut storage,
+        ) {
+            TransferOutcome::Rejected(_) => return None,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("private cart settlement requires recovery")
+            }
+            TransferOutcome::Applied => {}
+        }
+        if let Some(NativeSource::Cart(cart, _, _, mode)) = native {
+            if mode == CartSettlement::Replace {
+                cart.publish_empty_replacement();
+            } else {
+                cart.get_entity().removed.store(true, Ordering::Release);
+                drop(mutation);
+                cart.get_entity().remove();
+            }
+        }
+        return Some(());
+    }
     let decide = || {
         let mut storage = OutputAbsence {
             server: &server,
@@ -286,7 +414,27 @@ pub fn commit_frame(
         stacks,
         archive,
         None,
-        Some((frame, owner, expected)),
+        Some(NativeSource::Frame(frame, owner, expected)),
+    )
+    .is_some()
+}
+
+pub fn commit_cart(
+    cart: &AbstractMinecart,
+    owner: &str,
+    expected: &[u8],
+    mode: CartSettlement,
+    stacks: &[Str],
+    archive: Edit,
+) -> bool {
+    let world = cart.get_entity().world.load_full();
+    commit(
+        &world,
+        cart.get_entity().pos.load(),
+        stacks,
+        archive,
+        None,
+        Some(NativeSource::Cart(cart, owner, expected, mode)),
     )
     .is_some()
 }

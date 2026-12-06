@@ -225,7 +225,7 @@ pub struct Staging<'a> {
     inventory_menu: inventory_menu::Registration,
     native_actor: Option<native_entity::Registration>,
     native_minecarts: Vec<native_minecarts::Registration>,
-    private_container: Option<abi::PrivateContainerCallback>,
+    private_container: Option<private_container::Registration>,
     services: Vec<services::Registration>,
     player_actions: Vec<player_actions::Registration>,
     equipment: Vec<(String, equipment::Hook)>,

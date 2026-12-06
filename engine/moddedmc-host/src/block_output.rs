@@ -25,6 +25,7 @@ pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;
 pub use archive_drops::TABLE_V3 as ARCHIVE_DROPS_V3;
 pub use archive_drops::commit_frame as archive_frame_claim;
 pub use archive_drops::transfer as archive_drop_batch_transfer;
+pub use archive_drops::{CartSettlement, commit_cart as archive_cart_settlement};
 
 pub static TABLE: abi::BlockOutputV1PlayerBreak = abi::BlockOutputV1PlayerBreak {
     base: abi::BlockOutputV1ItemAt {

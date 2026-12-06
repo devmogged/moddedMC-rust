@@ -12,6 +12,10 @@ const FORCE_RADIUS: u64 = 13;
 const FORCE_ALL: u64 = 14;
 const CREATE_CART: u64 = 15;
 const CREATE_CART_EXPLICIT: u64 = 16;
+const CUSTOM_CHEST: u64 = 17;
+const CUSTOM_AREA: u64 = 18;
+const CUSTOM_MAP: u64 = 19;
+const AREA_COORDS: [&str; 6] = ["x1", "y1", "z1", "x2", "y2", "z2"];
 
 pub(super) fn add_conversion_nodes(nodes: &mut Vec<Node<'static>>) {
     for (name, tag) in [("force_chunk", FORCE_CHUNK), ("force_all", FORCE_ALL)] {
@@ -38,10 +42,48 @@ pub(super) fn add_conversion_nodes(nodes: &mut Vec<Node<'static>>) {
         },
         tag: Some(FORCE_RADIUS),
     });
+    for (name, tag, count) in [
+        ("custom-chest", CUSTOM_CHEST, 3),
+        ("custom-area-old", CUSTOM_AREA, 6),
+    ] {
+        let mut parent = nodes.len() as u32;
+        nodes.push(Node {
+            parent: None,
+            name,
+            argument: Argument::Literal,
+            tag: None,
+        });
+        for (index, name) in AREA_COORDS[..count].iter().enumerate() {
+            let next = nodes.len() as u32;
+            nodes.push(Node {
+                parent: Some(parent),
+                name,
+                argument: Argument::Integer {
+                    min: i32::MIN,
+                    max: i32::MAX,
+                },
+                tag: (index + 1 == count).then_some(tag),
+            });
+            parent = next;
+        }
+    }
+    let parent = nodes.len() as u32;
+    nodes.push(Node {
+        parent: None,
+        name: "custom-map",
+        argument: Argument::Literal,
+        tag: None,
+    });
+    nodes.push(Node {
+        parent: Some(parent),
+        name: "dimension",
+        argument: Argument::Identifier,
+        tag: Some(CUSTOM_MAP),
+    });
 }
 
 pub(super) fn is_conversion_tag(tag: u64) -> bool {
-    (FORCE_CHUNK..=FORCE_ALL).contains(&tag)
+    (FORCE_CHUNK..=FORCE_ALL).contains(&tag) || (CUSTOM_CHEST..=CUSTOM_MAP).contains(&tag)
 }
 
 fn source_block(point: [f64; 3]) -> Option<Pos> {
@@ -59,6 +101,9 @@ pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
     let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
         return 0;
     };
+    if (CUSTOM_CHEST..=CUSTOM_MAP).contains(&tag) {
+        return custom_conversion(runtime, commands, tag, command);
+    }
     let Some(world) = runtime.api.content.command_world(command) else {
         return 0;
     };
@@ -93,6 +138,117 @@ pub(super) fn force_conversion(tag: u64, command: &Command<'_>) -> i32 {
         "Queued {count} loaded chunks for Lootr conversion."
     ));
     1
+}
+
+fn custom_conversion(
+    runtime: Runtime,
+    commands: commands::Commands,
+    tag: u64,
+    command: &Command<'_>,
+) -> i32 {
+    let conversion = runtime.api.conversion;
+    let queue =
+        |world, bounds| conversion.queue_populated(world, "lootr", bounds, reference_conversion);
+    let queued = if tag == CUSTOM_MAP {
+        commands
+            .string(command, "dimension")
+            .and_then(|dimension| {
+                let dimension = table_id(&dimension)?;
+                content::loaded_worlds::require()
+                    .ok()?
+                    .with_world(&dimension, |world| queue(world, None))
+            })
+            .unwrap_or(false)
+    } else {
+        let Some(world) = runtime.api.content.command_world(command) else {
+            return 0;
+        };
+        let coord = |i: usize| commands.integer(command, AREA_COORDS[i]);
+        let (Some(x), Some(y), Some(z)) = (coord(0), coord(1), coord(2)) else {
+            return 0;
+        };
+        let first = Pos { x, y, z };
+        if tag == CUSTOM_CHEST {
+            return match conversion.convert_populated(
+                world,
+                "lootr",
+                Some([first; 2]),
+                reference_conversion,
+            ) {
+                Some(1) => {
+                    command.reply("Converted 1 populated Lootr containers.");
+                    1
+                }
+                _ => {
+                    commands.failure(
+                        command,
+                        "No eligible populated containers could be converted.",
+                    );
+                    0
+                }
+            };
+        }
+        let (Some(x2), Some(y2), Some(z2)) = (coord(3), coord(4), coord(5)) else {
+            return 0;
+        };
+        queue(
+            world,
+            Some([
+                Pos {
+                    x: x.min(x2),
+                    y: y.min(y2),
+                    z: z.min(z2),
+                },
+                Pos {
+                    x: x.max(x2),
+                    y: y.max(y2),
+                    z: z.max(z2),
+                },
+            ]),
+        )
+    };
+    if queued {
+        command.reply("Queued populated Lootr container conversion.");
+        1
+    } else {
+        commands.failure(
+            command,
+            "Could not queue populated Lootr container conversion.",
+        );
+        0
+    }
+}
+
+fn reference_conversion(candidate: Candidate<'_>) -> Decision {
+    let Some(api) = API.get() else {
+        return Decision::Pass;
+    };
+    let Some(state) = variants::converted(api.content, api.tags, candidate.state) else {
+        return Decision::Pass;
+    };
+    let Some(nbt) = reference_data(candidate.nbt, &format!("{:032x}", rand::random::<u128>()))
+    else {
+        return Decision::Pass;
+    };
+    Decision::Convert { state, nbt }
+}
+
+fn reference_data(source: &[u8], id: &str) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let mut data: HashMap<String, Value> = fastnbt::from_bytes(source).ok()?;
+    let Value::List(items) = data.remove("Items")? else {
+        return None;
+    };
+    if items.is_empty() || data.contains_key("LootTable") || data.contains_key("LootrId") {
+        return None;
+    }
+    data.insert("LootrId".into(), Value::String(id.into()));
+    data.insert("LootrIsCustomInventory".into(), Value::Byte(1));
+    data.insert("LootrCustomInventory".into(), Value::List(items));
+    let nbt = fastnbt::to_bytes(&data).ok()?;
+    let chest: ChestData = fastnbt::from_bytes(&nbt).ok()?;
+    chest.reference_slots()?;
+    Some(nbt)
 }
 
 pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {

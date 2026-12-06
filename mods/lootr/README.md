@@ -258,8 +258,9 @@ are excluded from ordinary block drops.
 
 ## Persistence scaling
 
-The frozen v1 package uses one save-global key. The v2 Rust source now
-implements 64 container-ID-prefix shards, a durable initialization manifest,
+The frozen v1 package uses one save-global key. The v2 package split it into
+64 container-ID-prefix shards. The current package splits those into 256
+UUID sections and uses a durable initialization manifest,
 lazy legacy migration, and one-shard menu transactions. The shard is encoded
 in the non-reused menu ID; site bindings survive inventory resets. Migration
 preserves previously claimed empty inventories and allocation high-water
@@ -680,10 +681,10 @@ sound, non-occluding geometry and light emission 15. The collision boxes
 round the source's half-sixteenth bounds outward to the SDK's whole-unit
 shape representation. A newly authored gold model uses vanilla textures;
 the original art is not shipped. Both block-drop and reward loot tables
-are included. Native advancement completion resolves the reward loot table
-and inserts its stacks into the player's inventory (dropping overflow).
-The released 100th-claim advancement therefore grants the trophy through
-its own data definition. Runtime verification remains pending.
+are included. The hundredth-claim advancement uses the released reward
+table. Its completion callback records a pending trophy and atomically
+commits its delivery receipt and inventory or overflow item. A pending
+receipt is retried on login. Runtime verification remains pending.
 
 ### Administrative opener and owner views
 
@@ -730,8 +731,8 @@ table prefixes.
   propose untouched brushable sources, and Lootr registers sand and gravel
   destinations. `/lootr force_chunk`, `/lootr force_radius <chunks>` and
   `/lootr force_all` requeue loaded ticking chunks through the same conversion
-  policy and inventory fence. Custom-area conversion of populated native
-  inventories still needs a guarded snapshot and replacement.
+  policy and inventory fence. Populated single chests, barrels and shulkers
+  can be explicitly converted with their slots and item components intact.
 - Decorated pots now register a private single-slot claim on player attack
   and use, with one guarded archive decision for the loot and four
   decoration drops (including an empty loot roll). Repeat opens do not
@@ -766,14 +767,24 @@ table prefixes.
   released entity type tag and the item blacklist, which excludes maps.
   Eligible frames with the scoreboard tag `lootr:lootr_can_convert_item_frame`
   also convert on admission.
-  A moving cart saves its first refresh deadline and renews its claims when
-  next opened after that deadline. Tick-managed settings also expire already
-  open views. Background scheduling, cart decay and special end-ship
-  conversions remain open.
+  Moving carts persist refresh and decay deadlines against the game clock.
+  The native tick processes enabled background timers, and opening also
+  checks for expiry. Cart removal, replacement with an empty vanilla cart
+  and private break drops use the recovery journal.
+  End-ship Elytra markers have their own conversion policy. By default they
+  admit private frames independently of `convert_structure_item_frames`.
+  Set `convert_elytras_to_item_frames=false` and
+  `convert_elytras_to_chests=true` to generate the Elytra chest instead.
+  `item_frames_self_support=true` keeps reserved frames attached when
+  their backing block is removed.
 - `enable_fake_player_break=true` lets native server-owned simulated players
   bypass Lootr's break setting. Source client-local settings and visual
-  markers remain open. The port uses
-  fixed saved-data shards rather than the release's configurable save mode.
+  markers remain open. `save_mode` accepts `always`, `smart` and
+  `when_opened`. It controls initial bindings for converted blocks. The
+  `smart` default recognizes the release's hosted-server environment flags.
+  Claims use 256 save-global sections keyed by the first byte of the
+  container identity. Existing single-key and 64-shard saves are upgraded
+  as their sections are used.
 - The host provides native named statistics, advancement-completion
   callbacks and advancement loot rewards. Live companion statistics
   verification remains pending.
@@ -788,25 +799,29 @@ table prefixes.
 2. **Brushable loot.** Verify brush wear and loot together across a forced
    restart. The client still needs the owner's dust stage
    and the revealed item presentation.
-3. **Populated container conversion.** Implement `custom-chest`,
-   `custom-area-old` and `custom-map`. Converting an exposed native
-   inventory needs authority over the complete source slots and outstanding
-   vanilla inventory views before committing the replacement.
-4. **Moving cart lifecycle.** Extend moving cart refresh to background
-   scheduling. Add decay and replacement with an empty vanilla cart when
-   configured, and settle private break-to-drop options for moving carts.
-5. **Frame conversion and support.** Implement the end-ship elytra settings
-   and the self-support setting. Verify per-viewer
-   tracking and invisibility after successful claims.
+3. **Populated container conversion.** `custom-chest x y z`,
+   `custom-area-old x1 y1 z1 x2 y2 z2` and `custom-map <dimension>`
+   convert eligible sources. Area and map commands queue a job that scans
+   generated chunks, including unloaded ones. Close any vanilla screen and
+   rerun if it still holds the inventory. Integrated verification is open.
+4. **Moving cart lifecycle.** Run the background refresh, decay and
+   private break settlement scenarios on an integrated pack.
+5. **Frame conversion and support.** Verify generated End ships in frame
+   and chest modes, support loss, and per-viewer item visibility after a
+   successful claim on an integrated pack.
 6. **Locks and names.** Extend native lock checks to the remaining item
    subpredicates. Native item, count, exact component, custom-data subset and
-   durability checks are available. Deferred conversion preserves locks on chests, barrels and
+   durability and ordinary or stored enchantment checks are available.
+   Deferred conversion preserves locks on chests, barrels and
    shulkers, and menus accept native styled or translated custom titles.
 7. **Break options.** Verify the fake-player override with a server-owned
    simulated player and the two private inventory drop options in gameplay.
-8. **Team screens and saving.** Run the simultaneous team-viewer scenario.
-   Port release save modes and section-local storage. Verify the frozen v1
-   migration against a live server and cover claim/progression crash boundaries.
+8. **Team screens and saving.** Run the simultaneous team-viewer scenario
+   and frozen v1 migration. First claims now persist absolute score targets
+   and trigger kinds in their inventory decision, then replay missed
+   progression on login. Verify the forced-restart progression boundary.
+   The 64-shard upgrade is covered by a storage test. Live migration and
+   forced-restart trophy delivery still need an integrated run.
 9. **Client presentation.** Verify open and closed markers, unopened
    particles, per-player notifications, the named statistic screen, pot
    decoration and wobble, shulker animation and pushing, and both arms for

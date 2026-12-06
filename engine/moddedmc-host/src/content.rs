@@ -6520,7 +6520,156 @@ pub static CONTAINER_CONVERSION: abi::ContainerConversionV1 = abi::ContainerConv
     extended_families: conversion_extended_families,
     register_ignoring_world_border: register_conversion_ignoring_world_border,
     queue_loaded: queue_loaded_conversion,
+    convert_populated,
+    queue_populated,
 };
+
+unsafe extern "C" fn convert_populated(
+    raw: WorldRef,
+    owner: Str,
+    bounds: *const [Pos; 2],
+    callback: abi::ContainerConversionFn,
+) -> i32 {
+    // SAFETY: the caller borrows the world, owner string and optional corners.
+    let (Some(world), Some(runtime)) = (unsafe { world(raw) }, RUNTIME.get()) else {
+        return -1;
+    };
+    if !(1..=128).contains(&owner.len) {
+        return -1;
+    }
+    let owner = unsafe { owner.str() };
+    if !runtime.conversion.contains_key(owner) {
+        return -1;
+    }
+    let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
+    let positions = if let Some((lo, hi)) = bounds
+        && lo == hi
+    {
+        vec![lo]
+    } else {
+        container_conversion::loaded_positions(world, bounds)
+    };
+    let count = positions
+        .into_iter()
+        .filter(|pos| populated_at(world, owner, *pos, callback))
+        .count();
+    i32::try_from(count).unwrap_or(i32::MAX)
+}
+
+fn populated_at(
+    world: &World,
+    owner: &str,
+    pos: BlockPos,
+    callback: abi::ContainerConversionFn,
+) -> bool {
+    container_conversion::populated(world, pos, |state, source| {
+        let bytes = Nbt::from(source.clone()).write_canonical();
+        if bytes.len() > abi::MAX_BLOCK_ENTITY_BYTES {
+            return None;
+        }
+        let candidate = abi::ConversionCandidate {
+            world: ptr::from_ref(world).cast(),
+            position: abi_pos(pos),
+            state: state.as_u32(),
+            nbt: Str::new(&bytes),
+        };
+        let mut output: Result<Option<(BlockStateId, NbtCompound)>, ()> = Ok(None);
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut output).cast(),
+            put: collect_container_conversion,
+        };
+        // SAFETY: the descriptors borrow the source and output for this call.
+        if unsafe { callback(&raw const candidate, sink) } != abi::CONVERSION_REPLACE {
+            return None;
+        }
+        output.ok().flatten().filter(|(state, _)| {
+            runtime_block(state.to_block().id).is_some_and(|block| block.owner == owner)
+        })
+    })
+}
+
+unsafe extern "C" fn queue_populated(
+    raw: WorldRef,
+    owner: Str,
+    bounds: *const [Pos; 2],
+    callback: abi::ContainerConversionFn,
+) -> bool {
+    // SAFETY: world and descriptors are borrowed only for submission.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let (Some(server), Some(runtime)) = (world.server.upgrade(), RUNTIME.get()) else {
+        return false;
+    };
+    if !(1..=128).contains(&owner.len) || owner.ptr.is_null() || server.stop_token.is_cancelled() {
+        return false;
+    }
+    // SAFETY: both descriptors are checked or nullable and copied for the job.
+    let owner = unsafe { owner.str() };
+    if !runtime.conversion.contains_key(owner) {
+        return false;
+    }
+    let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
+    static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let Ok(permit) = JOB.try_acquire() else {
+        return false;
+    };
+    let owner = owner.to_owned();
+    let stop = server.stop_token.clone();
+    server.spawn_task(async move {
+        let _permit = permit;
+        let mut converted = 0usize;
+        for pos in container_conversion::loaded_positions(&world, bounds) {
+            if stop.is_cancelled() { return; }
+            converted += usize::from(populated_at(&world, &owner, pos, callback));
+            tokio::task::yield_now().await;
+        }
+        let chunks = match world.level.saved_chunk_positions().await {
+            Ok(chunks) => chunks,
+            Err(error) => {
+                tracing::warn!(%owner, converted, %error, "could not finish populated container conversion");
+                return;
+            }
+        };
+        for chunk in chunks {
+            if stop.is_cancelled() { return; }
+            if bounds.is_some_and(|(lo, hi)| {
+                let (lo, hi) = (lo.chunk_position(), hi.chunk_position());
+                !(lo.x..=hi.x).contains(&chunk.x) || !(lo.y..=hi.y).contains(&chunk.y)
+            }) {
+                continue;
+            }
+            let positions = match world.level.read_chunk_snapshot(chunk, |data, _| {
+                container_conversion::saved_populated_positions(data, bounds)
+            }).await {
+                Ok(Some(positions)) if !positions.is_empty() => positions,
+                Ok(_) => continue,
+                Err(error) => {
+                    tracing::warn!(%owner, ?chunk, %error, "skipping unavailable container conversion chunk");
+                    continue;
+                }
+            };
+            let _ticket = world.chunk_load_ticket(chunk, false);
+            let ready = async {
+                while !world.level.read_chunk_sync(&chunk, |chunk| !chunk.has_pending_post_processing()).unwrap_or(false) {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            };
+            tokio::select! {
+                () = stop.cancelled() => return,
+                result = tokio::time::timeout(std::time::Duration::from_secs(4), ready) => {
+                    if result.is_err() { continue; }
+                }
+            }
+            for pos in positions {
+                converted += usize::from(populated_at(&world, &owner, pos, callback));
+            }
+            tokio::task::yield_now().await;
+        }
+        tracing::info!(%owner, dimension = %world.dimension.minecraft_name, converted, "finished populated container conversion");
+    });
+    true
+}
 
 unsafe extern "C" fn queue_loaded_conversion(raw: WorldRef, pos: Pos, radius: i32) -> i32 {
     // SAFETY: the world is borrowed for the call.
