@@ -1697,7 +1697,7 @@ unsafe extern "C" fn command_origin(
 unsafe extern "C" fn cached_player_name(
     source: *const c_void,
     uuid: *const [u8; 16],
-    sink: Sink,
+    sink: abi::Sink,
 ) -> bool {
     // SAFETY: command context, UUID and sink are borrowed for this call.
     let (Some(context), Some(uuid)) =

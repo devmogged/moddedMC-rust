@@ -32,7 +32,7 @@ unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool {
         return false;
     }
     // SAFETY: the entity and NBT bytes are supplied for this call.
-    let (Some(player), mut bytes) = (unsafe {
+    let (Some(player), bytes) = (unsafe {
         (
             crate::content::entity(raw).and_then(EntityBase::get_player),
             locks.bytes(),
@@ -40,10 +40,11 @@ unsafe extern "C" fn unlocks(raw: abi::EntityRef, locks: Str) -> bool {
     }) else {
         return false;
     };
-    let Ok(locks) = Nbt::read(&mut NbtReadHelperJava::new(&mut bytes)) else {
+    let mut cursor = std::io::Cursor::new(bytes);
+    let Ok(locks) = Nbt::read(&mut NbtReadHelperJava::new(&mut cursor)) else {
         return false;
     };
-    if !bytes.is_empty() {
+    if cursor.position() != bytes.len() as u64 {
         return false;
     }
     let held = player.inventory().held_item();
