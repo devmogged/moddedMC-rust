@@ -1,0 +1,35 @@
+# Main and side inputs, retained toggle output, and lamp cluster selection across restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -8 -8 15 15
+await-cmd 30 ^Test passed && execute if loaded -5 150 -3 if loaded 7 150 6
+cmd fill -5 149 -3 7 149 6 minecraft:stone
+cmd fill -5 150 -3 7 153 6 minecraft:air
+cmd setblock 0 150 0 create:powered_latch[facing=east,powered=false,powered_side=false,powering=false]
+cmd setblock 0 150 3 create:powered_toggle_latch[facing=east,powered=false,powering=false]
+cmd setblock 1 150 0 minecraft:redstone_block
+cmd setblock 1 150 3 minecraft:redstone_block
+await-cmd 5 ^Test passed && execute if block 0 150 0 create:powered_latch[facing=east,powered=true,powered_side=false,powering=true] if block 0 150 3 create:powered_toggle_latch[facing=east,powered=true,powering=true]
+cmd setblock 1 150 0 minecraft:air
+cmd setblock 1 150 3 minecraft:air
+await-cmd 5 ^Test passed && execute if block 0 150 0 create:powered_latch[facing=east,powered=false,powered_side=false,powering=true] if block 0 150 3 create:powered_toggle_latch[facing=east,powered=false,powering=true]
+cmd setblock 0 150 1 minecraft:redstone_block
+await-cmd 5 ^Test passed && execute if block 0 150 0 create:powered_latch[facing=east,powered=false,powered_side=true,powering=false]
+cmd setblock 0 150 1 minecraft:air
+cmd setblock 3 150 0 create:rose_quartz_lamp[activate=false,powered=false,powering=false]
+cmd setblock 4 150 0 create:rose_quartz_lamp[activate=false,powered=false,powering=false]
+cmd setblock 3 150 1 minecraft:redstone_block
+await-cmd 5 ^Test passed && execute if block 3 150 0 create:rose_quartz_lamp[activate=false,powered=true,powering=true] if block 4 150 0 create:rose_quartz_lamp[activate=false,powered=false,powering=false]
+cmd setblock 3 150 1 minecraft:air
+cmd setblock 4 150 1 minecraft:redstone_block
+await-cmd 5 ^Test passed && execute if block 3 150 0 create:rose_quartz_lamp[activate=false,powered=false,powering=false] if block 4 150 0 create:rose_quartz_lamp[activate=false,powered=true,powering=true]
+cmd setblock 4 150 1 minecraft:air
+await-cmd 5 ^Test passed && execute if block 4 150 0 create:rose_quartz_lamp[activate=false,powered=false,powering=true]
+stop
+start
+await-cmd 15 ^Test passed && execute if block 0 150 0 create:powered_latch[facing=east,powered=false,powered_side=false,powering=false] if block 0 150 3 create:powered_toggle_latch[facing=east,powered=false,powering=true] if block 4 150 0 create:rose_quartz_lamp[activate=false,powered=false,powering=true]
+cmd setblock 1 150 3 minecraft:redstone_block
+await-cmd 5 ^Test passed && execute if block 0 150 3 create:powered_toggle_latch[facing=east,powered=true,powering=false]
+reject (?i)panicked|trapped|failed to register
+stop

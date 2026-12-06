@@ -216,16 +216,17 @@ fn deposit(
     let tx = multi_entity_cas::require_player().ok()?;
     for existing_only in [true, false] {
         for &position in network {
-            while let Some((container, mut inventory, target, replacement)) =
+            while let Some((container, mut inventory, target, replacement, stored)) =
                 plan(world, position, stacks, item, &stack, existing_only)
             {
-                let compacted = crate::compacting::on_insert(
-                    world,
-                    container.storage,
-                    &mut inventory,
-                    &stack,
-                    false,
-                );
+                let compacted = stored
+                    && crate::compacting::on_insert(
+                        world,
+                        container.storage,
+                        &mut inventory,
+                        &stack,
+                        false,
+                    );
                 let edit = SlotEdit {
                     slot,
                     expected: &stack,
@@ -270,7 +271,7 @@ fn plan(
     item: &str,
     stack: &[u8],
     existing_only: bool,
-) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>)> {
+) -> Option<(Container, crate::inventory::Inventory, usize, Vec<u8>, bool)> {
     let container = Container::load(world, position)?;
     if !shulkers::accepts(container.storage, stack) {
         return None;
@@ -282,10 +283,16 @@ fn plan(
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let limit = stack_limit(base_limit, stack, info.max_count);
-    let (target, remaining) = (0..container.slots()).find_map(|target| {
-        inventory
-            .insert_slot(target, stack, limit, existing_only)
-            .map(|remaining| (target, remaining))
+    let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
+        crate::voiding::insert_slot(
+            &mut inventory,
+            container.storage,
+            target,
+            stack,
+            limit,
+            existing_only,
+        )
+        .map(|(remaining, stored)| (target, remaining, stored))
     })?;
     let replacement = if remaining == 0 {
         Vec::new()
@@ -294,5 +301,5 @@ fn plan(
         remainder.insert("count".into(), Value::Int(remaining));
         fastnbt::to_bytes(&remainder).ok()?
     };
-    Some((container, inventory, target, replacement))
+    Some((container, inventory, target, replacement, stored))
 }

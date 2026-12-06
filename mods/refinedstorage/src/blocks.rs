@@ -7,7 +7,7 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, Content, Placement, State},
     items::BlockItemDefaults,
 };
-use std::sync::OnceLock;
+use std::{collections::HashMap, sync::OnceLock};
 
 #[derive(Clone, Copy)]
 pub struct Definition {
@@ -15,194 +15,239 @@ pub struct Definition {
     pub label: &'static str,
     pub role: Role,
     pub model: &'static str,
+    base: Option<&'static str>,
+    channel: Option<&'static str>,
+}
+
+impl Definition {
+    pub(crate) const fn new(
+        id: &'static str,
+        label: &'static str,
+        role: Role,
+        model: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            label,
+            role,
+            model,
+            base: None,
+            channel: None,
+        }
+    }
+
+    pub(crate) fn base(self) -> &'static str {
+        if self.role == Role::AutocrafterManager {
+            crate::release_catalog::MANAGER
+        } else {
+            self.base.unwrap_or(self.id)
+        }
+    }
+}
+
+pub(crate) fn definitions() -> impl Iterator<Item = Definition> {
+    BLOCKS
+        .iter()
+        .copied()
+        .chain(crate::colors::variants().filter_map(|variant| {
+            let source = BLOCKS.iter().find(|def| def.id == variant.base)?;
+            Some(Definition {
+                id: variant.id,
+                label: variant.name,
+                model: variant.model,
+                base: Some(variant.base),
+                channel: variant.connection_color(),
+                ..*source
+            })
+        }))
 }
 pub const BLOCKS: &[Definition] = &[
-    Definition {
-        id: "refinedstorage:controller",
-        label: "Controller",
-        role: Role::Controller,
-        model: "minecraft:block/diamond_block",
-    },
-    Definition {
-        id: "refinedstorage:creative_controller",
-        label: "Creative Controller",
-        role: Role::Controller,
-        model: "minecraft:block/netherite_block",
-    },
-    Definition {
-        id: "refinedstorage:cable",
-        label: "Cable",
-        role: Role::Cable,
-        model: "minecraft:block/iron_block",
-    },
-    Definition {
-        id: "refinedstorage:disk_drive",
-        label: "Disk Drive",
-        role: Role::Drive,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:disk_interface",
-        label: "Disk Interface",
-        role: Role::DiskInterface,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:1k_storage_block",
-        label: "1k Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:4k_storage_block",
-        label: "4k Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:16k_storage_block",
-        label: "16k Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:64k_storage_block",
-        label: "64k Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:creative_storage_block",
-        label: "Creative Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:64b_fluid_storage_block",
-        label: "64B Fluid Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:256b_fluid_storage_block",
-        label: "256B Fluid Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:1024b_fluid_storage_block",
-        label: "1024B Fluid Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:4096b_fluid_storage_block",
-        label: "4096B Fluid Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:creative_fluid_storage_block",
-        label: "Creative Fluid Storage Block",
-        role: Role::Storage,
-        model: "minecraft:block/barrel",
-    },
-    Definition {
-        id: "refinedstorage:grid",
-        label: "Grid",
-        role: Role::Grid,
-        model: "minecraft:block/lectern",
-    },
-    Definition {
-        id: "refinedstorage:crafting_grid",
-        label: "Crafting Grid",
-        role: Role::CraftingGrid,
-        model: "minecraft:block/crafting_table",
-    },
-    Definition {
-        id: "refinedstorage:pattern_grid",
-        label: "Pattern Grid",
-        role: Role::PatternGrid,
-        model: "minecraft:block/crafting_table",
-    },
-    Definition {
-        id: "refinedstorage:autocrafter",
-        label: "Autocrafter",
-        role: Role::Autocrafter,
-        model: "minecraft:block/dispenser",
-    },
-    Definition {
-        id: "refinedstorage:external_storage",
-        label: "External Storage",
-        role: Role::External,
-        model: "minecraft:block/hopper",
-    },
-    Definition {
-        id: "refinedstorage:importer",
-        label: "Importer",
-        role: Role::Importer,
-        model: "minecraft:block/hopper",
-    },
-    Definition {
-        id: "refinedstorage:exporter",
-        label: "Exporter",
-        role: Role::Exporter,
-        model: "minecraft:block/dropper",
-    },
-    Definition {
-        id: "refinedstorage:wireless_transmitter",
-        label: "Wireless Transmitter",
-        role: Role::Wireless,
-        model: "minecraft:block/amethyst_block",
-    },
-    Definition {
-        id: "refinedstorage:autocrafting_monitor",
-        label: "Autocrafting Monitor",
-        role: Role::Monitor,
-        model: "minecraft:block/observer",
-    },
-    Definition {
-        id: "refinedstorage:storage_monitor",
-        label: "Storage Monitor",
-        role: Role::StorageMonitor,
-        model: "minecraft:block/observer",
-    },
-    Definition {
-        id: "refinedstorage:constructor",
-        label: "Constructor",
-        role: Role::Constructor,
-        model: "minecraft:block/dropper",
-    },
-    Definition {
-        id: "refinedstorage:destructor",
-        label: "Destructor",
-        role: Role::Destructor,
-        model: "minecraft:block/dispenser",
-    },
-    Definition {
-        id: "refinedstorage:detector",
-        label: "Detector",
-        role: Role::Detector,
-        model: "minecraft:block/target",
-    },
-    Definition {
-        id: crate::security_manager::ID,
-        label: "Security Manager",
-        role: Role::SecurityManager,
-        model: "minecraft:block/iron_block",
-    },
-    Definition {
-        id: crate::bridge::RECEIVER,
-        label: "Network Receiver",
-        role: Role::NetworkReceiver,
-        model: "minecraft:block/emerald_block",
-    },
-    Definition {
-        id: crate::bridge::TRANSMITTER,
-        label: "Network Transmitter",
-        role: Role::NetworkTransmitter,
-        model: "minecraft:block/lapis_block",
-    },
+    Definition::new(
+        "refinedstorage:controller",
+        "Controller",
+        Role::Controller,
+        "minecraft:block/diamond_block",
+    ),
+    Definition::new(
+        "refinedstorage:creative_controller",
+        "Creative Controller",
+        Role::Controller,
+        "minecraft:block/netherite_block",
+    ),
+    Definition::new(
+        "refinedstorage:cable",
+        "Cable",
+        Role::Cable,
+        "minecraft:block/iron_block",
+    ),
+    Definition::new(
+        "refinedstorage:disk_drive",
+        "Disk Drive",
+        Role::Drive,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:disk_interface",
+        "Disk Interface",
+        Role::DiskInterface,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:1k_storage_block",
+        "1k Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:4k_storage_block",
+        "4k Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:16k_storage_block",
+        "16k Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:64k_storage_block",
+        "64k Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:creative_storage_block",
+        "Creative Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:64b_fluid_storage_block",
+        "64B Fluid Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:256b_fluid_storage_block",
+        "256B Fluid Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:1024b_fluid_storage_block",
+        "1024B Fluid Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:4096b_fluid_storage_block",
+        "4096B Fluid Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:creative_fluid_storage_block",
+        "Creative Fluid Storage Block",
+        Role::Storage,
+        "minecraft:block/barrel",
+    ),
+    Definition::new(
+        "refinedstorage:grid",
+        "Grid",
+        Role::Grid,
+        "minecraft:block/lectern",
+    ),
+    Definition::new(
+        "refinedstorage:crafting_grid",
+        "Crafting Grid",
+        Role::CraftingGrid,
+        "minecraft:block/crafting_table",
+    ),
+    Definition::new(
+        "refinedstorage:pattern_grid",
+        "Pattern Grid",
+        Role::PatternGrid,
+        "minecraft:block/crafting_table",
+    ),
+    Definition::new(
+        "refinedstorage:autocrafter",
+        "Autocrafter",
+        Role::Autocrafter,
+        "minecraft:block/dispenser",
+    ),
+    Definition::new(
+        "refinedstorage:external_storage",
+        "External Storage",
+        Role::External,
+        "minecraft:block/hopper",
+    ),
+    Definition::new(
+        "refinedstorage:importer",
+        "Importer",
+        Role::Importer,
+        "minecraft:block/hopper",
+    ),
+    Definition::new(
+        "refinedstorage:exporter",
+        "Exporter",
+        Role::Exporter,
+        "minecraft:block/dropper",
+    ),
+    Definition::new(
+        "refinedstorage:wireless_transmitter",
+        "Wireless Transmitter",
+        Role::Wireless,
+        "minecraft:block/amethyst_block",
+    ),
+    Definition::new(
+        "refinedstorage:autocrafting_monitor",
+        "Autocrafting Monitor",
+        Role::Monitor,
+        "minecraft:block/observer",
+    ),
+    Definition::new(
+        "refinedstorage:storage_monitor",
+        "Storage Monitor",
+        Role::StorageMonitor,
+        "minecraft:block/observer",
+    ),
+    Definition::new(
+        "refinedstorage:constructor",
+        "Constructor",
+        Role::Constructor,
+        "minecraft:block/dropper",
+    ),
+    Definition::new(
+        "refinedstorage:destructor",
+        "Destructor",
+        Role::Destructor,
+        "minecraft:block/dispenser",
+    ),
+    Definition::new(
+        "refinedstorage:detector",
+        "Detector",
+        Role::Detector,
+        "minecraft:block/target",
+    ),
+    Definition::new(
+        crate::security_manager::ID,
+        "Security Manager",
+        Role::SecurityManager,
+        "minecraft:block/iron_block",
+    ),
+    Definition::new(
+        crate::bridge::RECEIVER,
+        "Network Receiver",
+        Role::NetworkReceiver,
+        "minecraft:block/emerald_block",
+    ),
+    Definition::new(
+        crate::bridge::TRANSMITTER,
+        "Network Transmitter",
+        Role::NetworkTransmitter,
+        "minecraft:block/lapis_block",
+    ),
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
@@ -253,6 +298,17 @@ pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Opt
     if def.role == Role::Controller {
         return controller_state(content, def.id, crate::energy::DisplayState::Off);
     }
+    if def.role == Role::AutocrafterManager {
+        let direction = match face {
+            0 => "down_north",
+            1 => "up_north",
+            _ => *FACING.get(face as usize)?,
+        };
+        return content.state(&format!(
+            "{}[active={powered},direction={direction}]",
+            def.id
+        ));
+    }
     let (properties, _, _) = variants(def)
         .into_iter()
         .find(|(_, at, on)| *at == face && *on == powered)?;
@@ -280,6 +336,9 @@ fn placed(ctx: Placement<'_>) -> Option<u32> {
     let Some((def, _)) = kind(runtime.content, ctx.state) else {
         return crate::release_catalog::placed(runtime.content, &ctx);
     };
+    if def.role == Role::AutocrafterManager {
+        return crate::release_catalog::placed(runtime.content, &ctx);
+    }
     let face = crate::network::placement_face(def.role, ctx.face, ctx.yaw, ctx.pitch)?;
     state(runtime.content, &def, face, false)
 }
@@ -289,8 +348,8 @@ pub fn register(
     item_defaults: BlockItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    for def in BLOCKS {
-        let variants = variants(def);
+    for def in definitions() {
+        let variants = variants(&def);
         // A target is a client-side signal source, so dust connects to a Detector.
         let physical: Vec<_> = variants
             .iter()
@@ -311,7 +370,9 @@ pub fn register(
             .map(|((properties, _, _), physical)| State {
                 properties,
                 physical,
-                model: if def.role == Role::NetworkTransmitter {
+                model: if def.base.is_some() {
+                    def.model
+                } else if def.role == Role::NetworkTransmitter {
                     match properties.as_str() {
                         "state=active" => "minecraft:block/emerald_block",
                         "state=error" => "minecraft:block/redstone_block",
@@ -328,6 +389,7 @@ pub fn register(
                     def.model
                 },
                 rotating_model: "",
+                // Share one carrier per color across the device's logical facings.
                 x: 0,
                 y: 0,
                 orientation: [0.0, 0.0, 0.0, 1.0],
@@ -343,11 +405,18 @@ pub fn register(
                 // The vanilla barrel item definition points to the block model;
                 // there is no baked `minecraft:item/barrel` model in Java 26.3.
                 // Keep the existing placeholder until released item artwork is ported.
-                item_model: "minecraft:block/barrel",
+                item_model: if def.base.is_some() {
+                    def.model
+                } else {
+                    "minecraft:block/barrel"
+                },
                 states: &states,
             },
             Some(placed),
         )?;
+        if crate::colors::has_palette(def.base()) {
+            content.allow_sneak_use(registry, def.id)?;
+        }
         content.set_block_material(
             registry,
             def.id,
@@ -373,32 +442,30 @@ pub fn register(
 
 #[derive(Clone, Copy)]
 struct Mapping {
-    state: u32,
     def: Definition,
     face: u8,
     powered: bool,
 }
-static STATES: OnceLock<Vec<Mapping>> = OnceLock::new();
+static STATES: OnceLock<HashMap<u32, Mapping>> = OnceLock::new();
 
 fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
     let mappings = STATES.get_or_init(|| {
-        BLOCKS
-            .iter()
+        definitions()
             .flat_map(|def| {
-                variants(def)
+                variants(&def)
                     .into_iter()
                     .filter_map(move |(properties, face, powered)| {
-                        Some(Mapping {
-                            state: content.state(&format!("{}[{properties}]", def.id))?,
-                            def: *def,
-                            face,
-                            powered,
-                        })
+                        let state = content.state(&format!("{}[{properties}]", def.id))?;
+                        Some((state, Mapping { def, face, powered }))
                     })
             })
+            .chain(
+                crate::release_catalog::manager_states(content)
+                    .map(|(state, def, face, powered)| (state, Mapping { def, face, powered })),
+            )
             .collect()
     });
-    mappings.iter().find(|mapping| mapping.state == state)
+    mappings.get(&state)
 }
 
 pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
@@ -409,11 +476,13 @@ pub fn kind(content: Content, state: u32) -> Option<(Definition, u8)> {
 /// The exact registered block ID must still match, not merely its role.
 pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
     before == after
-        || kind(content, before)
-            .zip(kind(content, after))
-            .is_some_and(|((a, _), (b, _))| {
-                a.id == b.id && matches!(a.role, Role::Controller | Role::NetworkTransmitter)
-            })
+        || kind(content, before).zip(kind(content, after)).is_some_and(
+            |((a, a_face), (b, b_face))| {
+                a.id == b.id
+                    && (matches!(a.role, Role::Controller | Role::NetworkTransmitter)
+                        || a.role == Role::AutocrafterManager && a_face == b_face)
+            },
+        )
 }
 
 /// Whether `state` is a powered Detector.
@@ -425,6 +494,7 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
     kind(content, state).map(|(def, face)| Node {
         role: def.role,
         face,
+        channel: def.channel,
     })
 }
 

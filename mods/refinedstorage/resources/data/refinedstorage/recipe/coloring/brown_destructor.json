@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:destructors",
+    "#c:dyes/brown"
+  ],
+  "result": {
+    "id": "refinedstorage:brown_destructor",
+    "count": 1
+  }
+}

@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:lime_dye"
+    "#c:dyes/lime"
   ],
   "result": {
     "id": "refinedstorage:lime_autocrafter_manager",

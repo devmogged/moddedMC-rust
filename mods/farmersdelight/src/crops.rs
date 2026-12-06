@@ -217,7 +217,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         .ok_or(RegistrationError::InvalidDefinition)?;
     interaction.on_use_on_block(registry, plant)?;
     interaction.on_use_block(registry, harvest)?;
-    interaction.on_vanilla_use_on_block(registry, bonemeal)
+    interaction.on_vanilla_use_on_block(registry, |args| {
+        crate::pies::place_pumpkin_pie(args).unwrap_or_else(|| bonemeal(args))
+    })
 }
 
 pub(super) fn at(world: World<'_>, position: Pos) -> Option<u32> {
@@ -279,6 +281,9 @@ fn supports(world: World<'_>, pos: Pos, kind: usize, ids: &States) -> bool {
 }
 
 fn plant(args: &mut UseOnBlock<'_>) -> UseResult {
+    if let Some(result) = crate::pies::place_pumpkin_pie(args) {
+        return result;
+    }
     if let Some(result) = crate::skillet::use_on_block(args) {
         return result;
     }
@@ -501,6 +506,9 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = crate::pies::use_block(args) {
         return result;
     }
+    if let Some(result) = crate::rope_fence::use_block(args) {
+        return result;
+    }
     if let Some(result) = crate::cabinet::use_block(args) {
         return result;
     }
@@ -573,6 +581,9 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 
 fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::cabinet::tick(world, tick, events);
+    crate::canvas_signs::tick(world, events);
+    crate::cabinet::basket::tick(world, events);
+    crate::rope_fence::tick(world, events);
     crate::soil::tick(world, events);
     crate::pies::tick(world, events);
     crate::tatami::tick(world, events);
@@ -581,6 +592,7 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::pot::tick(world, events);
     crate::skillet::tick(world, events);
     crate::stove::tick(world, events);
+    crate::safety_net::tick(world, events);
     let Some(ids) = states() else { return };
     for event in events {
         if event.reason == moddedmc_api::abi::STATE_CHANGED {

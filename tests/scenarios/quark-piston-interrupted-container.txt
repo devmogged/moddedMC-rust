@@ -1,0 +1,20 @@
+# Destroy an in-flight carrier and inspect one dropped copy of its exact contents.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 131 151 130
+cmd fill 128 149 128 135 155 135 minecraft:air
+cmd setblock 130 150 130 minecraft:sticky_piston[facing=east]
+cmd setblock 131 150 130 minecraft:chest[facing=north,type=single]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]}
+cmd tick freeze
+wait 0.4
+cmd setblock 129 150 130 minecraft:redstone_block
+cmd tick step 1
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 minecraft:moving_piston
+cmd setblock 132 150 130 minecraft:stone destroy
+cmd tick step 4
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 minecraft:stone
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=130.5,distance=..4,nbt={Item:{id:"minecraft:iron_ingot",count:7}}]
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=130.5,distance=..4,nbt={Item:{id:"minecraft:chest",count:1}}]
+stop

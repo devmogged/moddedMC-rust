@@ -19,8 +19,8 @@ use super::{
     runtime::is_tank,
     tank::{MAX_WIDTH, TankInventory},
     tank_runtime::{
-        CAPACITY_PER_BLOCK, MAX_HEIGHT, controller, controller_from_tag, from_tag, load, new_tank,
-        parts, read_tag, update_groups,
+        CAPACITY_PER_BLOCK, CREATIVE_ID, MAX_HEIGHT, controller, controller_from_tag, from_tag,
+        load, new_tank, parts, read_tag, update_groups,
     },
 };
 use crate::{FACES, offset};
@@ -155,7 +155,13 @@ impl Connectivity {
                 .iter()
                 .map(|(p, tank)| SplitRecord {
                     origin: [p.x, p.y, p.z],
-                    tank: tank.as_ref().map(TankInventory::write_controller_nbt),
+                    tank: tank.as_ref().map(|tank| {
+                        let mut data = tank.write_controller_nbt();
+                        if tank.is_creative() {
+                            data.insert("id".into(), Value::String(CREATIVE_ID.into()));
+                        }
+                        data
+                    }),
                 })
                 .collect();
             self.dirty = !fastnbt::to_bytes(&SplitFile { records })
@@ -189,9 +195,11 @@ pub(super) fn singles(
     positions
         .into_iter()
         .map(|pos| {
-            let mut tank = new_tank()?;
+            let mut tank = new_tank(source.is_creative())?;
             tank.set_window(source.window());
-            if let Some(fluid) = source.drain_any(CAPACITY_PER_BLOCK, false) {
+            if source.is_creative() {
+                tank.set_contained_fluid(source.fluid().cloned());
+            } else if let Some(fluid) = source.drain_any(CAPACITY_PER_BLOCK, false) {
                 tank.fill(&fluid, false);
             }
             Some((pos, tank))
@@ -267,7 +275,7 @@ impl<'a> Search<'a> {
             .as_ref()
     }
 
-    fn shape(&mut self, origin: Pos, width: u8) -> Shape {
+    fn shape(&mut self, origin: Pos, width: u8, creative: bool) -> Shape {
         let size = i32::from(width);
         let mut shape = Shape {
             width,
@@ -286,7 +294,8 @@ impl<'a> Search<'a> {
                     return shape;
                 };
                 let other_width = i32::from(tank.width());
-                if owner.x < origin.x
+                if tank.is_creative() != creative
+                    || owner.x < origin.x
                     || owner.z < origin.z
                     || owner.x + other_width > origin.x + size
                     || owner.z + other_width > origin.z + size
@@ -320,8 +329,9 @@ impl<'a> Search<'a> {
         let tank = self.tank(origin)?;
         let width = tank.width();
         let current = usize::from(width).pow(2) * usize::from(tank.height());
+        let creative = tank.is_creative();
         (1..=MAX_WIDTH)
-            .map(|width| self.shape(origin, width))
+            .map(|width| self.shape(origin, width, creative))
             .max_by_key(Shape::volume)
             .filter(|shape| {
                 shape.volume() > current || (shape.volume() == current && shape.width > width)
@@ -371,7 +381,8 @@ fn form(world: World<'_>, splits: &Splits, seeds: Vec<Pos>) {
 
 fn merge_groups(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos, TankInventory)>> {
     let selected: HashSet<_> = parts(origin, shape.width, shape.height).collect();
-    let mut joined = new_tank()?;
+    let creative = load(world, origin)?.is_creative();
+    let mut joined = new_tank(creative)?;
     joined.resize(shape.width, shape.height).ok()?;
     joined.set_window(false);
     let mut groups = Vec::new();
@@ -393,7 +404,11 @@ fn merge_groups(world: World<'_>, origin: Pos, shape: &Shape) -> Option<Vec<(Pos
         } else {
             tank.amount().saturating_sub(capacity_left)
         };
-        if let Some(fluid) = tank.drain_any(transfer, false)
+        if creative {
+            if joined.fluid().is_none() {
+                joined.set_contained_fluid(tank.fluid().cloned());
+            }
+        } else if let Some(fluid) = tank.drain_any(transfer, false)
             && joined.fill(&fluid, false) != fluid.amount
         {
             return None;

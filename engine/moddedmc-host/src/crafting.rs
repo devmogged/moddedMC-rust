@@ -1244,6 +1244,12 @@ unsafe extern "C" fn smithing_ingredient(raw: WorldRef, role: u8, input: Str) ->
     matches_smithing_role(role, input, server.recipe_manager.as_ref())
 }
 
+unsafe extern "C" fn smithing_menu_ingredient(role: u8, input: Str) -> bool {
+    crate::native::SERVER
+        .get()
+        .is_some_and(|server| matches_smithing_role(role, input, server.recipe_manager.as_ref()))
+}
+
 const fn cooking_kind(kind: u8) -> Option<pumpkin_data::recipes::CookingRecipeKind> {
     use pumpkin_data::recipes::CookingRecipeKind::{Blasting, Smelting, Smoking};
     Some(match kind {
@@ -1431,6 +1437,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     match_selected_placement,
     discover_recipe,
     finish_packaged_recipe,
+    smithing_menu_ingredient,
 };
 
 type Finishers = HashMap<String, abi::CraftingFinishFn>;

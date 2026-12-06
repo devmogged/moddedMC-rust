@@ -11,7 +11,7 @@ use crate::{
 
 pub use crate::abi::{
     InventoryMenuControl as Control, InventoryMenuTarget as Target,
-    MENU_ANY_SLOT as ANY_PLAYER_SLOT,
+    MENU_ANY_SLOT as ANY_PLAYER_SLOT, MENU_CATALOGUE_SINGLE as CATALOGUE_SINGLE,
 };
 
 #[derive(Clone, Copy)]
@@ -27,6 +27,12 @@ pub struct Validated(&'static abi::InventoryMenuV1Validity);
 pub struct Ghost(&'static abi::InventoryMenuV1Ghost);
 
 #[derive(Clone, Copy)]
+pub struct Openers(&'static abi::InventoryMenuV1Openers);
+
+#[derive(Clone, Copy)]
+pub struct Catalogue(&'static abi::InventoryMenuV1Catalogue);
+
+#[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 /// The cursor stack of a player's open menu view, for controls that take a held item.
@@ -34,7 +40,7 @@ pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 pub struct Cursor(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
 #[derive(Clone, Copy)]
-pub struct MenuKind(u64);
+pub struct MenuKind(pub(crate) u64);
 
 #[derive(Clone, Copy)]
 pub struct Access {
@@ -296,6 +302,18 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
 pub fn require_ghost() -> Result<Ghost, InterfaceUnavailable> {
     // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Ghost)
+}
+
+/// Require stock menu opener tracking for a live block entity.
+pub fn require_openers() -> Result<Openers, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: the size-checked table includes the opener tracking suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Openers)
+}
+
+pub fn require_catalogue() -> Result<Catalogue, InterfaceUnavailable> {
+    // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Catalogue)
 }
 
 pub fn require_managed() -> Result<Managed, InterfaceUnavailable> {
@@ -1122,6 +1140,56 @@ impl Validated {
     }
 }
 
+impl Openers {
+    /// Count viewers of the current loaded block-entity incarnation.
+    pub fn count(self, world: World<'_>, pos: crate::Pos) -> u32 {
+        // SAFETY: the world is borrowed through this call.
+        unsafe { (self.0.opener_count)(world.raw(), pos) }
+    }
+
+    /// Open a validated view counted against the given block-entity incarnation.
+    /// The same view validity callback registered through Validated is used.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ValiditySlots<'_>,
+        anchor: (crate::Pos, u64),
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if anchor.1 == 0 || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT {
+            return false;
+        }
+        open_menu(
+            player,
+            kind,
+            inventory,
+            title,
+            slots.access,
+            load,
+            |request| {
+                // SAFETY: the host borrows the request and copies its context before return.
+                unsafe {
+                    (self.0.open_tracked)(
+                        request,
+                        slots.world.raw(),
+                        abi::Str::new(slots.context),
+                        dispatch_validity,
+                        anchor.0,
+                        anchor.1,
+                    )
+                }
+            },
+        )
+    }
+}
+
 impl Ghost {
     /// Bind the read-only validity and deferred click handlers for this mod.
     /// The menu kind can be registered through the existing Menus API.
@@ -1166,6 +1234,58 @@ impl Ghost {
             // SAFETY: the host copies the context and borrows the request until open returns.
             unsafe {
                 (self.0.open_ghost)(
+                    request,
+                    slots.world.raw(),
+                    abi::Str::new(slots.context),
+                    dispatch_ghost_validity,
+                    slots.samples,
+                    dispatch_ghost_click,
+                )
+            }
+        })
+    }
+}
+
+impl Catalogue {
+    /// Bind the read-only validity and deferred click handlers for this mod.
+    pub fn bind(self, validity: OnValidity, click: OnGhostClick) -> Result<(), RegistrationError> {
+        Ghost(&self.0.base.base).bind(validity, click)
+    }
+
+    /// Display read-only samples with left, right, shift and single-item actions.
+    pub fn open<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: GhostSlots<'_>,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if ON_GHOST.get().is_none()
+            || !(1..=6).contains(&slots.rows)
+            || slots.context.len() > abi::MAX_MENU_VALIDITY_CONTEXT
+        {
+            return false;
+        }
+        let count = usize::from(slots.rows) * 9;
+        if slots.samples == 0 || slots.samples >> count != 0 {
+            return false;
+        }
+        let access = vec![
+            Access {
+                take: false,
+                insert: false
+            };
+            count
+        ];
+        open_menu(player, kind, inventory, title, &access, load, |request| {
+            // SAFETY: the host copies the context and borrows the request until open returns.
+            unsafe {
+                (self.0.open_catalogue)(
                     request,
                     slots.world.raw(),
                     abi::Str::new(slots.context),

@@ -83,6 +83,13 @@ abstract class CarrierShapeMixin {
         if (shape != null) result.setReturnValue(Block.isShapeFullBlock(shape));
     }
 
+    @Inject(method = "hasLargeCollisionShape", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$largeCollision(CallbackInfoReturnable<Boolean> result) {
+        if (Companion.carrierMayHaveLargeCollision((BlockState)(Object)this)) {
+            result.setReturnValue(true);
+        }
+    }
+
     @Inject(method = "propagatesSkylightDown", at = @At("HEAD"), cancellable = true)
     private void moddedmc$skylight(CallbackInfoReturnable<Boolean> result) {
         if (moddedmc$transparent()) result.setReturnValue(true);

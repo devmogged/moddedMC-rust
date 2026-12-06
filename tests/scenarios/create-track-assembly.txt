@@ -1,0 +1,40 @@
+# The released two-nugget track assembly, with a restart between the two deployments.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2600.5 101 2598.5 90 -75
+await-cmd 20 ^Test passed && execute if loaded 2595 100 2595 if loaded 2606 106 2607
+cmd fill 2595 99 2595 2606 99 2607 minecraft:stone
+cmd fill 2595 100 2595 2606 106 2607 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2600 100 2600 create:depot
+cmd setblock 2599 102 2600 create:creative_motor[facing=east]
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+await-cmd 12 create:deployer.*Speed=16\b && kinetics 2600 102 2600
+cmd kinetics 2599 102 2600 128
+cmd setblock 2600 103 2600 create:chute
+cmd setblock 2600 104 2600 minecraft:chest
+cmd item replace block 2600 104 2600 container.0 with minecraft:iron_nugget
+await-cmd 10 block data: "minecraft:iron_nugget" && data get block 2600 102 2600 Deployer.HeldItem.id
+cmd summon minecraft:item 2600.5 101.5 2600.5 {Item:{id:"minecraft:smooth_stone_slab",count:1},PickupDelay:32767s}
+await-cmd 15 block data: "create:incomplete_track" && data get block 2600 100 2600 HeldItem.Item.id
+cmd save-all flush
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 2600.5 101 2598.5 90 -75
+await-cmd 15 block data: "create:incomplete_track" && data get block 2600 100 2600 HeldItem.Item.id
+cmd item replace block 2600 104 2600 container.0 with create:zinc_nugget
+await-cmd 15 block data: 2$ && data get block 2600 100 2600 HeldItem.Item.components."minecraft:custom_data"."create:sequenced_assembly".step
+cmd setblock 2600 102 2600 create:mechanical_press[facing=east]
+await-cmd 15 block data: "create:track" && data get block 2600 100 2600 HeldItem.Item.id
+bot look 0 45
+wait 0.5
+bot use 2600 100 2600 up
+await-cmd 5 Found 1 matching item && clear tester create:track 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

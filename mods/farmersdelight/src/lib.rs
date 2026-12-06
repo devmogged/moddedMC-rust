@@ -1,12 +1,15 @@
 //! Farmer's Delight 1.3.4 crops, food, ingredients and storage crates.
 //! Source: ModBlocks and ModItems in vectorwing/FarmersDelight branch 1.21.
 
+mod animal_food;
 mod baking;
 mod board;
 mod cabinet;
+mod canvas_signs;
 mod chest_loot;
 mod comfort;
 mod cooking;
+mod cookware;
 mod crops;
 pub mod cutting;
 mod decor;
@@ -17,6 +20,8 @@ mod knives;
 mod pies;
 mod pot;
 mod prepared_foods;
+mod rope_fence;
+mod safety_net;
 mod skillet;
 mod soil;
 mod stove;
@@ -36,6 +41,12 @@ use moddedmc_api::{
     items::{self, Item, ItemDefaults, Items},
 };
 
+const HORIZONTAL_FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+
+fn horizontal_index(yaw: f32) -> usize {
+    ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
+}
+
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ITEMS: OnceLock<Items> = OnceLock::new();
 static ITEM_DEFAULTS: OnceLock<ItemDefaults> = OnceLock::new();
@@ -44,16 +55,19 @@ fn place_block(context: Placement<'_>) -> Option<u32> {
     let name = CONTENT.get()?.describe_state(context.state)?;
     match name.split('[').next()? {
         board::ID => board::place(context),
+        safety_net::ID => safety_net::place(context),
         pot::ID => pot::place(context),
         skillet::ID => skillet::place(context),
         stove::ID => stove::place(context),
         crops::ropes::ID => crops::ropes::place(context),
+        rope_fence::FENCE | rope_fence::GATE => rope_fence::place(context),
         decor::RICE => decor::place_rice(context),
         decor::STRAW => decor::place_straw(context),
         id if pies::IDS.contains(&id) => pies::place(context),
         id if feasts::IDS.contains(&id) => feasts::place(context),
         wild::RICE => wild::place_rice(context),
         id if cabinet::IDS.contains(&id) => cabinet::place(context),
+        id if cabinet::basket::IDS.contains(&id) => cabinet::basket::place(context),
         id if tatami::IDS.contains(&id) => tatami::place(context),
         _ => soil::place(context),
     }
@@ -272,12 +286,17 @@ impl Mod for FarmersDelight {
         let _ = ITEMS.set(items);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
         crops::start(content)?;
+        rope_fence::start(content)?;
+        safety_net::start()?;
         board::start(content)?;
         cabinet::start()?;
+        canvas_signs::start(content)?;
+        cabinet::basket::start(content)?;
         chest_loot::start()?;
         comfort::start()?;
         feasts::start()?;
         pies::start(content)?;
+        animal_food::start()?;
         pot::start()?;
         skillet::start()?;
         soil::start(content)?;
@@ -373,6 +392,7 @@ impl Mod for FarmersDelight {
         )?;
         cooking::register_foods(defaults, registry)?;
         prepared_foods::register(defaults, registry)?;
+        animal_food::register(defaults, registry)?;
         for (name, display_name, physical) in STORAGE_BLOCKS {
             let id = format!("farmersdelight:{name}");
             let model = format!("farmersdelight:block/{name}");
@@ -403,12 +423,16 @@ impl Mod for FarmersDelight {
         baking::register(registry)?;
         board::register(*content, registry)?;
         board::publish(registry)?;
+        cookware::publish(registry)?;
         cabinet::register(*content, registry)?;
+        canvas_signs::register(registry)?;
+        cabinet::basket::register(*content, registry)?;
         chest_loot::register(registry)?;
         comfort::register(registry)?;
         feasts::register(*content, registry)?;
         pies::register(*content, registry)?;
         pot::register(*content, registry)?;
+        pot::publish_heat(registry)?;
         skillet::register(*content, registry)?;
         soil::register(*content, registry)?;
         wild::register(*content, registry)?;
@@ -420,6 +444,7 @@ impl Mod for FarmersDelight {
         let mut inputs: Vec<_> = [board::ID, pot::ID]
             .into_iter()
             .chain(cabinet::IDS)
+            .chain(cabinet::basket::IDS)
             .collect();
         automation.register(registry, &inputs, receive)?;
         inputs.push(soil::COMPOST);
@@ -428,11 +453,14 @@ impl Mod for FarmersDelight {
         content.on_comparator_output(registry, &inputs, comparator)?;
         let outputs = [(board::ID, 1), (pot::ID, 9)]
             .into_iter()
-            .chain(cabinet::IDS.map(|id| (id, 27)));
+            .chain(cabinet::IDS.map(|id| (id, 27)))
+            .chain(cabinet::basket::IDS.map(|id| (id, 27)));
         automation.register_outputs(registry, outputs, extract)?;
         crops::register(*content, registry)?;
+        rope_fence::register(*content, registry)?;
         decor::register(*content, registry)?;
         tatami::register(*content, registry)?;
+        safety_net::register(*content, registry)?;
         trades::register(registry)
     }
 }

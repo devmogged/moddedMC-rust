@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:white_dye"
+    "#c:dyes/white"
   ],
   "result": {
     "id": "refinedstorage:white_autocrafter_manager",

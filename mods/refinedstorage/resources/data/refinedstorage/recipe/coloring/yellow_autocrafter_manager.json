@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     "#refinedstorage:autocrafter_managers",
-    "minecraft:yellow_dye"
+    "#c:dyes/yellow"
   ],
   "result": {
     "id": "refinedstorage:yellow_autocrafter_manager",

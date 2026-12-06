@@ -333,7 +333,17 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     disable_structure_set,
     read_stack,
     disable_pack_item,
+    disable_pack_resource,
+    packaged_mod_present,
 };
+
+unsafe extern "C" fn packaged_mod_present(id: Str) -> bool {
+    // SAFETY: the SDK borrows the mod ID for this synchronous query.
+    let id = unsafe { id.str() };
+    crate::native::PACKAGED_MODS
+        .get()
+        .is_some_and(|mods| mods.contains(id))
+}
 
 unsafe extern "C" fn disable_structure_set(reg: abi::Reg, id: Str) -> i32 {
     // SAFETY: the caller borrows the identifier for this registration call.
@@ -367,15 +377,42 @@ unsafe extern "C" fn disable_pack_item(reg: abi::Reg, id: Str) -> i32 {
     abi::code::OK
 }
 
-static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, BTreeSet<String>>> =
+unsafe extern "C" fn disable_pack_resource(reg: abi::Reg, id: Str) -> i32 {
+    // SAFETY: the identifier and staging handle are borrowed for registration.
+    let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
+    let Some((namespace, path)) = id.split_once(':') else {
+        return abi::code::INVALID_DEFINITION;
+    };
+    if !valid_namespace(namespace) || !valid_path(path) || !path.contains('/') {
+        return abi::code::INVALID_DEFINITION;
+    }
+    staging
+        .disabled_pack_resources
+        .push(format!("data/{namespace}/{path}"));
+    abi::code::OK
+}
+
+#[derive(Clone)]
+struct PackFilters {
+    items: BTreeSet<String>,
+    resources: BTreeSet<String>,
+}
+
+static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, PackFilters>> =
     std::sync::Mutex::new(BTreeMap::new());
 
-pub fn commit_pack_item_filter(mod_id: &'static str, ids: Vec<String>) {
-    if !ids.is_empty() {
+pub fn commit_pack_filters(mod_id: &'static str, items: Vec<String>, resources: Vec<String>) {
+    if !items.is_empty() || !resources.is_empty() {
         PACK_FILTERS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(mod_id, ids.into_iter().collect());
+            .insert(
+                mod_id,
+                PackFilters {
+                    items: items.into_iter().collect(),
+                    resources: resources.into_iter().collect(),
+                },
+            );
     }
 }
 
@@ -385,10 +422,11 @@ pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(mod_id)
         .cloned();
-    let Some(ids) = ids else {
+    let Some(filters) = ids else {
         return Ok(source.to_owned());
     };
-    crate::pack_item_filter::materialize(source, &ids).map_err(|error| error.to_string())
+    crate::pack_item_filter::materialize(source, &filters.items, &filters.resources)
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

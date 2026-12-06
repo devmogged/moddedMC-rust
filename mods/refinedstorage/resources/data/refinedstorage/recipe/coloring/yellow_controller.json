@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "#refinedstorage:controllers",
+    "#c:dyes/yellow"
+  ],
+  "result": {
+    "id": "refinedstorage:yellow_controller",
+    "count": 1
+  }
+}
