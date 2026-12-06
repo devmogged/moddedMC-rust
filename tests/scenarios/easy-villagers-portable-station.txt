@@ -53,6 +53,9 @@ bot use 1025 100 1025 up
 await-cmd 15 following entity data: \[I; 123, 456, 789, 1072\]$ && data get entity @e[type=minecraft:villager,tag=portable_resident,limit=1] UUID
 await-cmd 10 following entity data: 32$ && data get entity @e[type=minecraft:villager,tag=portable_resident,limit=1] Xp
 await-cmd 10 No items were found on player alice && clear alice easy_villagers:villager 0
+# A command replacement that skips loot leaves no second station or workstation.
+cmd setblock 1025 101 1024 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"easy_villagers:trader"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lectern"}}]
 bot quit
 reject (?i)panic|panicked|\[bot\] error:
 stop
