@@ -52,7 +52,7 @@ impl Mod for Railways {
         content.require_random_tick()?;
         moddedmc_api::block_displays::require()?;
         moddedmc_api::player_transactions::require()?;
-        moddedmc_api::player_transactions::require_durable_block_overflow_give()?;
+        moddedmc_api::block_output::require_positioned()?;
         content.require_sneak_use()?;
         for ext in [
             content::WorldExtension::DescribeState,
@@ -74,7 +74,8 @@ impl Mod for Railways {
         interaction.require_extension(interaction::InteractionExtension::PlayerWillDestroy)?;
         moddedmc_api::entities::require()?
             .require_extension(moddedmc_api::entities::EntitiesExtension::CollisionBox)?;
-        moddedmc_api::stacks::require()?;
+        moddedmc_api::stacks::require()?
+            .require_extension(moddedmc_api::stacks::StacksExtension::Match)?;
         moddedmc_api::effects::require()?.require_particle_options()?;
         items::require()?;
         items::require_defaults()?;

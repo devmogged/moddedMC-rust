@@ -8,10 +8,13 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     block_displays::{self, BlockDisplay},
+    block_output,
     content::{self, Content, ContentEvent, World},
     effects::{self, ParticleOption},
+    entities::Entity,
     interaction::{BlockUseResult, UseBlock},
-    player_transactions::{self, BlockEntityEdit},
+    player_transactions::{self, BlockEntityEdit, SlotEdit},
+    stacks,
 };
 
 pub(super) const ID: &str = "railways:copycat_headstock";
@@ -45,7 +48,8 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let Value::String(item) = held.get("id")? else {
         return None;
     };
-    if item == "create:wrench" && !context.sneaking && context.face < 2 {
+    let wrench = item == "create:wrench";
+    if wrench && !context.sneaking && context.face < 2 {
         return rotate(context, content);
     }
     let saved = world.entity_snapshot(position)?;
@@ -60,7 +64,7 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         let (color, _) = super::caps::COLORS[color];
         particle = content.state(&format!("minecraft:{color}_wool"));
         world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
-    } else if item == "create:wrench" {
+    } else if wrench {
         data.remove(MATERIAL)?;
         let consumed = data.remove(CONSUMED);
         let replacement = fastnbt::to_bytes(&data).ok()?;
@@ -68,18 +72,17 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         if let Some(Value::Compound(stack)) = consumed
             && !context.creative
         {
-            player_transactions::require_durable_block_overflow_give()
-                .ok()?
-                .give_block(
-                    world,
-                    player,
-                    &fastnbt::to_bytes(&stack).ok()?,
-                    BlockEntityEdit {
-                        position,
-                        expected: &saved,
-                        replacement: &replacement,
-                    },
-                )
+            refund(
+                world,
+                player,
+                stack,
+                BlockEntityEdit {
+                    position,
+                    expected: &saved,
+                    replacement: &replacement,
+                },
+            )
+            .unwrap_or(false)
         } else {
             world.compare_entity(position, &saved, &replacement)
         }
@@ -141,9 +144,73 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     }
     Some(if success {
         BlockUseResult::Success
+    } else if wrench {
+        BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     })
+}
+
+fn refund(
+    world: World<'_>,
+    player: Entity<'_>,
+    mut stack: Compound,
+    block: BlockEntityEdit<'_>,
+) -> Option<bool> {
+    let raw = fastnbt::to_bytes(&stack).ok()?;
+    let stacks = stacks::require().ok()?;
+    let item = stack.remove("id")?;
+    let count = stacks.info(&raw)?.count;
+    let mut empty = None;
+    let transactions = player_transactions::require().ok()?;
+    for slot in 0..36 {
+        let Some(current) = player.player_inventory_stack(slot) else {
+            empty.get_or_insert(slot);
+            continue;
+        };
+        let Ok(mut next) = fastnbt::from_bytes::<Compound>(&current) else {
+            continue;
+        };
+        let Some(info) = stacks.info(&current) else {
+            continue;
+        };
+        let total = info.count + count;
+        if total <= info.max_count
+            && next.get("id") == Some(&item)
+            && stacks.matches_components(&raw, &current, true, true) == Some(true)
+        {
+            next.insert("count".into(), Value::Int(total as i32));
+            return Some(transactions.compare(
+                world,
+                player,
+                &[SlotEdit {
+                    slot,
+                    expected: &current,
+                    replacement: &fastnbt::to_bytes(&next).ok()?,
+                }],
+                Some(block),
+            ));
+        }
+    }
+    if let Some(slot) = empty {
+        return Some(transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &[],
+                replacement: &raw,
+            }],
+            Some(block),
+        ));
+    }
+    let mut position = player.view()?.position;
+    position[1] += 0.5;
+    Some(
+        block_output::require_positioned()
+            .ok()?
+            .item(world, block, &raw, position, [0.0; 3]),
+    )
 }
 
 fn center(pos: Pos) -> [f64; 3] {

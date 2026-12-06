@@ -7,10 +7,9 @@ wait 3
 expect \[bot\] joined as tester
 cmd op tester
 cmd difficulty peaceful
-cmd forceload add 2434 2445 2459 2455
 cmd gamemode creative tester
 cmd tp tester 2451.5 102 2447.5 90 35
-wait 6
+await-cmd 25 ^Test passed$ && execute if loaded 2436 100 2449 if loaded 2456 100 2449
 cmd fill 2434 100 2445 2459 108 2455 minecraft:air
 cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
 cmd item replace entity tester weapon.mainhand with create:track 32
@@ -65,7 +64,7 @@ bot input none
 await-cmd 10 ^Test passed$ && execute if block 2450 101 2449 railways:doubleaxle_bogey[axis=x]
 cmd setblock 2451 101 2447 railways:doubleaxle_bogey[axis=x]
 cmd item replace entity tester weapon.mainhand with create:wrench
-await 8 Replaced a slot on tester
+await 8 Replaced a slot on tester with \[Wrench\]
 bot input sneak
 wait 0.5
 bot use 2451 101 2447 up

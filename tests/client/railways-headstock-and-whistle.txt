@@ -15,7 +15,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks
 client hotbar_select {"slot":0}
 client camera {"pos":[5.5,151,11.5],"yaw":180,"pitch":18}
 client wait_chunks
-client look_at {"pos":[5.5,151.6,8.95]}
+client look_at {"pos":[5.5,151.3,8.8]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
 client-step 10 use {"ticks":1}
 cmd execute if data block 5 151 8 {Material:{Name:"minecraft:oak_planks"}}
