@@ -5,6 +5,7 @@ mod discs;
 mod galena;
 mod heart;
 mod magnet;
+mod magnetic_light;
 mod magnetic_nodes;
 mod neodymium;
 mod paintings;
@@ -62,6 +63,8 @@ impl Mod for AlexsCaves {
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
+        content.require_extension(WorldExtension::SupportFaces)?;
+        moddedmc_api::tags::require()?;
         let _ = FLUIDS.set(fluid_world::require()?);
 
         let _ = CONTENT.set(content);
@@ -96,6 +99,7 @@ impl Mod for AlexsCaves {
         magnet::register(content, physics, light, registry)?;
         heart::register(content, physics, registry)?;
         neodymium::register(content, physics, light, registry)?;
+        magnetic_light::register(content, physics, light, registry)?;
         spire::register(content, physics, registry)?;
         discovery::register(items, registry)?;
         content.on_tick(registry, tick)?;
@@ -140,7 +144,9 @@ fn place(placement: Placement<'_>) -> Option<u32> {
 }
 
 fn native_place(placement: content::placement::Context<'_>) -> Option<u32> {
-    bone::select(&placement).or_else(|| neodymium::place(placement))
+    magnetic_light::select(&placement)
+        .or_else(|| bone::select(&placement))
+        .or_else(|| neodymium::place(placement))
 }
 
 fn cannot_replace(_: content::placement::Context<'_>) -> bool {
@@ -148,12 +154,15 @@ fn cannot_replace(_: content::placement::Context<'_>) -> bool {
 }
 
 fn can_survive(world: World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
-    plants::survives(world, pos, state).unwrap_or_else(|| spire::can_survive(world, pos, state))
+    magnetic_light::survive(world, pos, state)
+        .or_else(|| plants::survives(world, pos, state))
+        .unwrap_or_else(|| spire::can_survive(world, pos, state))
 }
 
 fn update_shape(update: NeighborShape<'_>) -> Option<u32> {
     heart::update_shape(&update);
     neodymium::update(&update)
+        .or_else(|| magnetic_light::update(&update))
         .or_else(|| spire::update_shape(&update))
         .or_else(|| plants::update_shape(&update))
         .or_else(|| galena::update_pillar(update))
