@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 mod abacus;
 mod ambient_discs;
 mod auto_walk;
+mod automation_catalogue;
 mod back_key;
 mod bamboo_mats;
 mod bookshelves;
@@ -475,6 +476,7 @@ impl Mod for Quark {
         cut_vine::register(content, physics, registry)?;
         redstone_randomizer::register(content, physics, registry)?;
         chute::register(content, physics, registry)?;
+        automation_catalogue::register(content, physics, registry)?;
         world_vegetation::register(content, physics, registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
