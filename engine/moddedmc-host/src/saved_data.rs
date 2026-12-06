@@ -1778,7 +1778,7 @@ mod tests {
     fn large_archive_cart_discard_recovers_without_losing_other_rows() -> std::io::Result<()> {
         let limit = moddedmc_api::abi::MAX_SAVED_DATA_BYTES;
         let mut rows = NbtCompound::new();
-        for index in 0..32_i8 {
+        for index in 0..32i8 {
             rows.put(
                 &format!("unrelated_{index:02}"),
                 NbtTag::ByteArray(vec![index; limit / 32 - 64].into()),

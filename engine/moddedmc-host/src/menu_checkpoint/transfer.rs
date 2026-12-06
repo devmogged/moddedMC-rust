@@ -28,10 +28,10 @@ const MAX_SOURCE_PARTICIPANTS: usize = 16;
 const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_BLOCK_BREAK_DROPS;
 const VERSION: i32 = 1;
 // One archive may contribute two full SavedData images, in addition to the original record budget.
-pub(crate) const MAX_TRANSFER_BYTES: usize = 3 * MAX_SAVED_DATA_BYTES;
+pub const MAX_TRANSFER_BYTES: usize = 3 * MAX_SAVED_DATA_BYTES;
 
 // The generic NBT tag reader caps byte arrays well below the SavedData limit.
-pub(crate) fn read_bounded_byte_array<'a>(
+pub fn read_bounded_byte_array<'a>(
     reader: &mut impl NbtReadHelper<'a>,
     limit: usize,
 ) -> Result<Vec<u8>, Error> {
