@@ -11,6 +11,8 @@ use pumpkin_data::{
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::vector3::Vector3;
 
+pub mod result_transform;
+
 pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     size: size_of::<abi::ContainerLootV1>(),
     generate,
@@ -23,6 +25,7 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     register_tables,
     register_weighted_entry,
     table_exists,
+    register_result_transform: result_transform::register,
 };
 
 fn valid_loot_key(key: &str) -> bool {
