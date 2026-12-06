@@ -12,9 +12,9 @@
    inventory withdrawals and managed Viewer checkpoints. Extend durability to
    capsule release and dispenser/hopper transfers. Validate unloaded UUID
    conflicts and repeated crash recovery.
-3. **Trader interaction.** Use the native merchant screen with exact offer
-   access and settlement, live and station offer reroll, and data-driven
-   workstation lookup.
+3. **Trader interaction.** Both traders resolve eligible workstation blocks
+   and professions through the native POI registry. The merchant screen and
+   its exact offer settlement and reroll controls remain open.
 4. **Other machine interaction.** Expose source input/output roles, selection,
    progress and resident actions in the station screens.
 5. **Companion controls and presentation.** The rebindable V pickup action

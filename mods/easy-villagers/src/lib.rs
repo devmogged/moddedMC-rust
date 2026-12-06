@@ -107,6 +107,7 @@ impl Mod for EasyVillagers {
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::Taming)?;
         mobs.require_extension(MobsExtension::VillagerSavedMerchant)?;
+        mobs.require_extension(MobsExtension::WorkstationProfession)?;
         let input = item_input::require()?;
         input.require_output()?;
         let menus = inventory_menu::require_managed()?;

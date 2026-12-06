@@ -5960,6 +5960,8 @@ pub struct MobsV1 {
     pub on_spawn_context: unsafe extern "C" fn(Reg, Str, VanillaSpawnFn) -> i32,
     /// Spawn and initialize a mob for an explicit fresh-spawn reason.
     pub spawn_with_reason: unsafe extern "C" fn(WorldRef, Str, Vec3, u32) -> i32,
+    /// Emit the profession (or minecraft:none) attached to a registered POI state.
+    pub workstation_profession: unsafe extern "C" fn(u32, Sink) -> bool,
 }
 
 pub mod tame_family {
@@ -6552,8 +6554,12 @@ mod mobs_layout {
             offset_of!(MobsV1, on_spawn_context) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, workstation_profession),
             offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, workstation_profession) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

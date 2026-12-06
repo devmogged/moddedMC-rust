@@ -32,7 +32,20 @@ pub struct Station {
 
 /// Vanilla workstation matching the villager profession, as in the source's
 /// TraderTileentityBase#getWorkstationProfession check.
-pub(crate) fn workstation_profession(id: &str) -> Option<&'static str> {
+pub(crate) fn workstation_profession(id: &str) -> Option<String> {
+    if let Some(runtime) = RUNTIME.get() {
+        let state = runtime.loot.item_block_state(id)?;
+        return runtime.mobs?.workstation_profession(state);
+    }
+    #[cfg(not(test))]
+    return None;
+
+    #[cfg(test)]
+    fixture_workstation_profession(id).map(str::to_owned)
+}
+
+#[cfg(test)]
+fn fixture_workstation_profession(id: &str) -> Option<&'static str> {
     match id {
         "minecraft:blast_furnace" => Some("minecraft:armorer"),
         "minecraft:smoker" => Some("minecraft:butcher"),
@@ -244,7 +257,9 @@ impl Station {
         self.workstation
             .as_deref()
             .and_then(workstation_profession)
-            .is_some_and(|profession| self.machine.profession().as_deref() == Some(profession))
+            .is_some_and(|profession| {
+                self.machine.profession().as_deref() == Some(profession.as_str())
+            })
     }
 
     /// The source's common trader tick advances babies even when there are no

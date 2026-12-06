@@ -684,10 +684,10 @@ pub(crate) fn assign_workstation(villager: &mut Vec<u8>, id: &str) -> bool {
     if data.get("profession") == Some(&Value::String("minecraft:nitwit".into())) {
         return false;
     }
-    if data.get("profession") == Some(&Value::String(profession.into())) {
+    if matches!(data.get("profession"), Some(Value::String(current)) if *current == profession) {
         return false;
     }
-    data.insert("profession".into(), Value::String(profession.into()));
+    data.insert("profession".into(), Value::String(profession));
     // A novice changing jobs must not keep offers from its old profession.
     fields.remove("Offers");
     let Ok(saved) = fastnbt::to_bytes(&fields) else {
@@ -2002,7 +2002,8 @@ impl Machine {
         let Some(Value::String(profession)) = data.get("profession") else {
             return;
         };
-        if crate::station::workstation_profession(workstation) != Some(profession.as_str())
+        if crate::station::workstation_profession(workstation).as_deref()
+            != Some(profession.as_str())
             || now <= self.progress
         {
             return;

@@ -139,6 +139,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     tame_status,
     on_spawn_context,
     spawn_with_reason,
+    workstation_profession,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -678,6 +679,19 @@ unsafe extern "C" fn villager_workstation(raw: EntityRef, block: Str) -> bool {
         return false;
     };
     villager.set_merchant_workstation(block.default_state.id.as_u16())
+}
+
+unsafe extern "C" fn workstation_profession(state: u32, out: Sink) -> bool {
+    use pumpkin_data::{poi_type::PoiType, villager::VillagerProfession};
+    let Some(poi) = u16::try_from(state).ok().and_then(PoiType::from_state_id) else {
+        return false;
+    };
+    let profession =
+        VillagerProfession::from_held_job_site(poi).unwrap_or(VillagerProfession::None);
+    let name = format!("minecraft:{}", profession.to_name());
+    // SAFETY: the caller borrows its sink, and the profession name lives through this call.
+    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    true
 }
 
 unsafe extern "C" fn villager_ensure_offers(raw: EntityRef) -> bool {

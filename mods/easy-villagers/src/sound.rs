@@ -124,8 +124,8 @@ pub(crate) fn inventory(world: World<'_>) {
 }
 
 pub(crate) fn work(world: World<'_>, pos: Pos, workstation: &str) {
-    if let Some(profession) = crate::station::workstation_profession(workstation)
-        .and_then(|id| id.strip_prefix("minecraft:"))
+    if let Some(id) = crate::station::workstation_profession(workstation)
+        && let Some(profession) = id.strip_prefix("minecraft:").filter(|name| *name != "none")
     {
         play(
             world,
@@ -144,7 +144,8 @@ pub(crate) fn trader_install(
     match workstation {
         None => play(world, pos, CELEBRATE),
         Some(id)
-            if crate::station::workstation_profession(id) == profession && profession.is_some() =>
+            if crate::station::workstation_profession(id).as_deref() == profession
+                && profession.is_some() =>
         {
             work(world, pos, id)
         }

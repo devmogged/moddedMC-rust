@@ -853,6 +853,7 @@ pub enum MobsExtension {
     StableSeats,
     TameStatus,
     SpawnContext,
+    WorkstationProfession,
 }
 
 /// Vanilla base class whose tame flag should be read.
@@ -1639,6 +1640,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, tame_status),
                 "moddedmc:mobs.tame_status",
             ),
+            MobsExtension::WorkstationProfession => (
+                std::mem::offset_of!(abi::MobsV1, workstation_profession),
+                "moddedmc:mobs.workstation_profession",
+            ),
             MobsExtension::SpawnContext => (
                 std::mem::offset_of!(abi::MobsV1, spawn_with_reason),
                 "moddedmc:mobs.spawn_context",
@@ -1754,6 +1759,24 @@ impl Mobs {
         }
         // SAFETY: the extension is present and the entity is borrowed for the call.
         unsafe { ((&raw const (*self.0.ptr).villager_advance_career).read())(mob.raw()) }
+    }
+
+    /// Resolve a state through the point-of-interest registry.
+    ///
+    /// Returns `None` when the state has no POI, or `minecraft:none` when the
+    /// POI has no matching profession.
+    pub fn workstation_profession(self, state: u32) -> Option<String> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, workstation_profession))?;
+        let mut bytes = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut bytes).cast(),
+            put: crate::content::bytes,
+        };
+        // SAFETY: the appended function and synchronous sink are valid.
+        unsafe { ((&raw const (*api).workstation_profession).read())(state, sink) }.then_some(())?;
+        String::from_utf8(bytes).ok()
     }
 
     /// Reroll the current merchant screen's offers if it has zero XP and no active offer.
