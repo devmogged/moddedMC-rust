@@ -1,0 +1,32 @@
+# Use the recruitment block and open the faction screen through the real client.
+seed 12345
+area -3 145 -3 5 155 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -3 149 -3 5 149 6 minecraft:smooth_stone
+cmd fill -3 150 -3 5 154 6 minecraft:air
+cmd setblock 0 150 0 recruits:recruit_block
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[0.5,150.6,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruitment"}
+client screenshot {"name":"recruits-worksite-dialog"}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/recruits-faction screen"}
+client-step 20 screen_key {"key":"enter"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Recruits factions"}
+client screenshot {"name":"recruits-factions-dialog"}
+client close_screen
+client assert_no_render_errors
+stop

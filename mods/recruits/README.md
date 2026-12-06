@@ -288,14 +288,15 @@ Named groups are also supported: `/recruits groups create <name>`,
 `groups assign <name> <recruit>` (one nearby owned recruit).
 Use the name in existing `/recruits group <name> <order>` commands, including
 formation orders. `groups split <name> <new-name>` moves alternating
-nearby loaded members to a new group; `groups merge <source> <destination>`
+recorded members to a new group, including members in unloaded chunks; `groups merge <source> <destination>`
 retains the destination and redirects old group IDs, including unloaded
 members. Banner names remain reserved for their original shortcuts.
-Use `/recruits group red disband` to dismiss the nearby owned members of that
+Use `/recruits group red disband` to dismiss the owned members of that
 group. Standalone recruits become available for rehiring; worksite conscripts
 restore their original villagers, as with individual dismissal.
 Use `disband-keep-team` instead to retain the current Recruits faction
-on released units. Both group commands affect nearby loaded units only.
+on released units. The saved roster queues orders for recorded members
+in the same dimension and checks their ownership again when they load.
 Use `/recruits transfer <recruit> <recipient>` to transfer one owned recruit
 within 64 blocks to another online player in the same dimension. The recruit
 leaves its old group and follows the recipient, retaining its experience,

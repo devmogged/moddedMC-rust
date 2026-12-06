@@ -1286,9 +1286,56 @@ pub static ARROW_RECOVERY: abi::ArrowRecoveryV1Typed = abi::ArrowRecoveryV1Typed
         size: std::mem::size_of::<abi::ArrowRecoveryV1Typed>(),
         step_recoverable_arrow,
     },
-    spawn_typed_arrow,
-    apply_arrow_effects,
+    modify_arrow_damage,
 };
+
+unsafe extern "C" fn modify_arrow_damage(
+    raw: abi::EntityRef,
+    victim: abi::EntityRef,
+    base: f64,
+) -> f64 {
+    use pumpkin_core::{
+        enchantment::helper::EnchantmentHelper, entity::projectile::arrow::ArrowEntity,
+    };
+    use pumpkin_data::enchantment::Enchantment;
+    // SAFETY: the controlled arrow and victim are borrowed for this call.
+    let (Some(arrow), Some(victim)) = (unsafe { entity(raw) }, unsafe { entity(victim) }) else {
+        return f64::NAN;
+    };
+    let Some(arrow) = arrow.cast_any().downcast_ref::<ArrowEntity>() else {
+        return f64::NAN;
+    };
+    if !base.is_finite()
+        || arrow
+            .entity
+            .controlled_projectile_lease
+            .load(Ordering::Relaxed)
+            <= 0
+        || !Arc::ptr_eq(
+            &arrow.entity.world.load(),
+            &victim.get_entity().world.load(),
+        )
+    {
+        return f64::NAN;
+    }
+    let weapon = arrow
+        .weapon
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(weapon) = weapon.as_ref() else {
+        return base;
+    };
+    let mut damage = EnchantmentHelper::modify_damage_against(
+        weapon,
+        base,
+        Some(victim.get_entity().entity_type),
+    );
+    let power = weapon.get_enchantment_level(&Enchantment::POWER);
+    if power > 0 {
+        Enchantment::POWER.modify_damage(power, &mut damage);
+    }
+    damage
+}
 
 unsafe extern "C" fn spawn_typed_arrow(
     raw: WorldRef,

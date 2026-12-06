@@ -66,9 +66,10 @@ cost is 64 and its initial equipment follows the shieldman table.
   while decoding the older subtype 1. Owner sneak-click atomically swaps the
   held stack with the idle messenger main hand. Recipient interaction delivers
   the item or retains it on host refusal; treaty acceptance validates both
-  original leaders and applies the faction treaty. The custom GUI and its
-  extended five-minute open-screen timer, forced chunk loading and cross-dimension
-  travel remain unsupported.
+  original leaders and applies the faction treaty. The response screen and
+  its extended five-minute timer remain open. With chunk loading enabled,
+  messengers keep their current chunk active. The Java teleport selects a
+  landing in the messenger's current world, and the port keeps that behavior.
 
 - `src/noble.rs`: four trade specialization tables and tier unlocks from
   `RecruitsHireTradesRegistry.java:36–74`. RC version 10 preserves the noble's
@@ -140,7 +141,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   CrossbowWeapon.java:159. Native `/recruits` commands
   offer loaded-96-block army status, follow/hold/hold-here/return/wander/protect/work,
   aggression choices, forward/backward and optional `<color>` group order, each entity checked
-  against the invoking player's server UUID. No global unloaded army claim.
+  against the invoking player's server UUID. Group orders also use the
+  saved roster for previously observed recruits.
   `/recruits group <color> ungroup` clears the selected nearby owned units'
   group UUID and banner color without changing ownership or orders
   (MessageApplyNoGroup.java:41–48). The port retains its loaded 96-block
@@ -148,13 +150,13 @@ cost is 64 and its initial equipment follows the shieldman table.
   `/recruits group <color> assign` assigns all nearby owned units to the
   destination banner group, regardless of previous membership, preserving
   their orders (MessageAssignNearbyRecruitsInGroup.java:39–43,50–60).
-  `/recruits group <color> disband` dismisses only the selected nearby owned
-  members through the existing individual dismissal path
+  `/recruits group <color> disband` dismisses the selected owned members
+  through the individual dismissal path
   (MessageDisbandGroup.java:44–55; AbstractRecruitEntity.java:2046–2047).
   The `disband-keep-team` variant preserves the current faction through
   the same retained-faction state as payroll dismissal. Dead units are
-  excluded before applying group orders. Persistent disband contexts
-  for unloaded members remain unsupported.
+  excluded before applying group orders. Unloaded members consume the
+  dismissal request when their chunk returns and their ownership still matches.
   Entering Raid through an army aggression command or direct interaction
   switches to Wander and cancels active movement, preserving the saved hold
   post (`AbstractRecruitEntity.java:948–961,977–984`; `CommandEvents.java:319–345`).
@@ -323,8 +325,9 @@ The focused bed and arrow scenarios passed on the server built from
    payment, recruit publication and population. Natural noble conversion uses
    the same root replacement. Run the forced-crash scenario before accepting
    runtime durability.
-2. Extend ballistic combat with native item-use animation, native charged-crossbow
-   state, and full vanilla enchantment and tipped/spectral arrow effects.
+2. The crossbow charge goal updates a native main-hand mirror during loading,
+   aiming and firing. Controlled arrows use the exact firing stack for
+   native enchantment damage at the time of impact.
    BowmanEntity.java:185-190 and CrossbowWeapon.java:154-157 allow pickup
    only when ammunition is consumed. Recruits now hand a swept terrain hit
    to the native in-ground lifecycle with the exact consumed ammunition.
@@ -337,7 +340,8 @@ The focused bed and arrow scenarios passed on the server built from
    Bows recover exactly one consumed arrow, including its components.
    The typed controlled spawn retains the ammunition and weapon stacks and
    runs native post-hit effects after recruit-friendly-fire admission.
-   Exact vanilla weapon damage modifiers and charge momentum remain open.
+   Equipped melee uses native target-sensitive enchantment damage, post-hit
+   effects, and armor reduction from Breach. Charge momentum remains open.
    A mounted engineer can reload owned siege
    weapons and repair them using supplies from the committed reserve.
 3. Player incoming damage and recruit combat enforce saved treaties and team
@@ -346,17 +350,35 @@ The focused bed and arrow scenarios passed on the server built from
    Faction archives and native scoreboard writes still use separate saves.
 4. The existing villager trade registration supplies the six profession
    worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
-   equipment menu edits six gear slots and nine reserve slots. The custom
-   recruitment, orders and faction screens remain open.
+   equipment menu edits six gear slots and nine reserve slots. The vanilla
+   recruitment dialog shows the worksite and direct-hire requirements.
+   Nobles open an offer dialog with current prices and stock. Choosing an
+   offer rechecks stock, the embargo and the viewer's range before starting
+   the same journaled held-payment flow as the command. The faction dialog
+   (/recruits-faction screen) supports browsing, membership requests and
+   approvals, roster removal, leadership transfer, confirmed departure or
+   disbanding, diplomacy and treaty responses. Text entry, advanced settings
+   and group orders still use commands.
 5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
    The six equipped slots persist in mob state and the owner can edit them
    through a journaled stock inventory menu. Direct held-item exchanges,
-   reserve supplies and prepaid wages use the same journal. Armor rendering,
-   and charged crossbow visuals remain open.
+   reserve supplies and prepaid wages use the same journal. The guarded
+   equipment sync sends all four armor slots and shows a charged projectile on
+   the main-hand mirror while the crossbow aims. Only the persisted recruit
+   inventory supplies drops and ammunition. The companion adds a native
+   humanoid armor layer to registered recruit carriers. Armor fit and bow
+   and crossbow presentation still need an in-game check.
 6. The save-global UUID ledger enforces the configured player and faction
    population caps across unloaded chunks. Hires, recruit transfers and
-   dismissals commit ownership with the ledger. Bulk orders and group
-   splitting still select loaded members.
+   dismissals commit ownership with the ledger. Saved group membership supports
+   split and merge while a member is unloaded. Group movement, aggression,
+   shield, ungroup, dismissal, entity protection, dismount and strategic-fire
+   and remount orders can be queued for recorded members in the same dimension.
+   Named and banner group formations assign slots across the loaded and saved
+   roster. The hold center uses loaded recruits when present, then the saved
+   formation center or the commander's position. Static posts still require
+   loaded terrain. Remount resolves the recruit's remembered UUID through
+   the normal mount goal, with its eligibility, proximity and retry checks.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
@@ -370,9 +392,11 @@ The focused bed and arrow scenarios passed on the server built from
   order. Default bows, crossbows and empty hands grant
   no weapon bonus, including after a weapon breaks. The source delegates to
   native melee (AbstractRecruitEntity.java:1420–1430; RecruitEntity.java:49).
-  Other equipment slots, enchantments, native knockback and the random
-  spawn attack modifier (AbstractRecruitEntity.java:332) remain approximations
-  or unsupported; the host does not expose native equipped-stack combat.
+  Native melee supplies equipped-stack enchantment modifiers and post-hit
+  effects and knockback. Newly spawned recruits roll the four source
+  attribute bonuses independently. The attack bonus is applied in the same
+  operation as the weapon's other base multipliers. Version 27 persists these
+  rolls and older records keep their existing attributes.
 
 - Melee attempts grant one XP even when damage is refused. Confirmed melee
   and controlled-arrow kills grant five XP and one morale point, with source
@@ -519,7 +543,8 @@ The focused bed and arrow scenarios passed on the server built from
   resistance bands (AbstractRecruitEntity.java:840–843,1534–1560), without
   replacing effects already present. Explicit melee damage still uses the
   port's morale multiplier; native effect application is not exact damage
-  calculation parity. Inventory eating remains a separate gap.
+  calculation parity. Recruits consume saved food when their health and
+  hunger meet the eating thresholds.
 - Payment follows the source's configurable loaded-time interval, configured
   currency and wage amount, independently of periodic hunger/morale updates
   (AbstractRecruitEntity.java:222–228,2305–2355). The stock interaction
@@ -648,7 +673,11 @@ The focused bed and arrow scenarios passed on the server built from
   and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`).
   Captain sailing from follow, move, hold and protect orders uses the native Small Ships
   helm when that provider is loaded. The source's water routes and autonomous
-  naval attacks remain open.
+  Mounted captains steer the closer broadside toward their eligible visible
+  target and request fire from Small Ships. The ship's existing charge
+  transaction checks its helm and debits ammunition from the hold. Captain
+  resupply from its own reserves, autonomous repair and army-level target
+  selection still need work.
   The admin owner-teleport dismounts a recruit from its mount before relocation.
   If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or
@@ -712,9 +741,8 @@ The focused bed and arrow scenarios passed on the server built from
   The same recruit record publishes both the exact replacement and reserve withdrawal.
   Saved spares are included in death and conscript-dismissal drops. This
   approximates source inventory selection; automatic upgrades based on
-  native stack attributes, arbitrary spare inventory contents and native
-  equipment synchronization remain unavailable. The forced-crash scenario
-  checks that an equipped item with a damage component returns intact after
+  native stack attributes and arbitrary spare inventory contents remain open.
+  The forced-crash scenario checks that an equipped item with a damage component returns intact after
   reloading and that a pre-commit crash preserves both stacks.
 - Reproduction of the generic save barrier issue: on the integration base
   `14e55057`, `recruits-recruit-crash-checkpoint.txt` confirmed recruitment,
@@ -749,16 +777,17 @@ The focused bed and arrow scenarios passed on the server built from
 - Bowmen and nomads now wait a full 20 ticks before their first shot and
   after each distance-dependent cooldown (`RecruitRangedBowAttackGoal.java:98–105,140–156`,
   `NomadAttackAI.java:126–137`). The draw is transient and cancelled on
-  goal stop, target changes, melee fallback or lost ammunition. Native bow
-  draw animation still requires synchronized hand-stack/item-use support;
-  crossbows now wait through a 40-tick reload and separate aim/shoot stages
+  goal stop, target changes, melee fallback or lost ammunition. Native
+  hand-stack and item-use synchronization drives the bow draw. Crossbows
+  wait through a 40-tick reload and separate aim/shoot stages
   before the first and subsequent shots (CrossbowWeapon.java:44–46;
   RecruitRangedCrossbowAttackGoal.java:102–105,173–231). The visibility counter
   accumulates during reload, so continuous sight permits shooting on the tick
   after aiming. Losing ammunition, switching targets, leaving ranged combat
   or stopping the goal cancels transient charge. The source load-completion
-  sound plays when the charge becomes loaded. Native charged item state and
-  loading animation remain unsupported. Strategic fire uses the stock
+  sound plays when the charge becomes loaded, and the native hand mirror
+  carries its charged component until firing or cancellation. Strategic fire
+  uses the stock
   `strategic-fire` and `strategic-fire-off` commands, the source's distance
   bands and high-arc launch calculation, a 20-tick draw and distance-dependent
   cooldown (RecruitStrategicFire.java:33–139; BowmanEntity.java:208–244).
@@ -814,10 +843,6 @@ The focused bed and arrow scenarios passed on the server built from
   flags, source attribution, and instant effects. The sweeping recruit arrow
   retains its lease until the hit is decided or terrain recovery embeds it.
 
-Keep the module's Rust source and fixtures independent from unrelated
-workers; do not edit shared host code from this scope. Report exact Cargo
-error outputs to prime rather than assuming absent gates are code failures.
-
 ## Authored routes (Recruits 1.15.2)
 
 - `RecruitsRoute.java` stores named routes, ordered coordinates and optional
@@ -847,8 +872,12 @@ error outputs to prime rather than assuming absent gates are code failures.
   it waits for health recovery rather than immediately cycling back into
   combat. Commander-directed resupply uses the persistent army roster described
   below; enemy-army strength assessment remains incomplete.
-  Unloaded surfaces pause navigation. Captain sailing along authored
-  waypoints, companion army control and the original map rendering remain open.
+  Mounted captains can follow the same authored route, turn at loaded
+  water waypoints, and use the source's squared arrival thresholds.
+  A bounded surface search routes the hull around land and rejects unloaded
+  water. The captain looks for visible enemies within 100 blocks of the helm
+  and prioritizes the nearest occupied hostile Small Ships hull over land
+  targets. Companion army control and original map rendering remain open.
 
 ## Named groups (Recruits 1.15.2)
 
@@ -858,12 +887,14 @@ error outputs to prime rather than assuming absent gates are code failures.
   Group creation, rename, list, individual assignment and bulk assignment
   are exposed by chat commands; existing banner groups still work.
   Group orders, static formations and horn/bell shortcuts resolve old IDs.
-  Merging updates nearby members immediately and selects unloaded members
-  through the saved redirect once they load. Splitting divides sorted
-  loaded members within 100 blocks; unloaded split membership needs a
-  full persistent member roster. Group icons and editing screens remain
-  client-only. Regression tests cover stable identity, ownership, redirects
-  and alternating splits.
+  Splitting alternates members in stable UUID order across the saved roster.
+  The chosen UUIDs and final group survive unload, repeated splits, mergers,
+  and server restart. The entity applies the change after loading, using the
+  same journal decision to consume its pending orders. The ownership epoch
+  prevents an old command from applying after transfer or rehire. Older
+  worlds backfill membership when each recruit next loads. Group icons and
+  editing screens still require a client UI. Regression coverage checks
+  identity, ownership and redirect serialization.
 
 ## Territory claims (Recruits 1.15.2)
 
@@ -901,11 +932,12 @@ error outputs to prime rather than assuming absent gates are code failures.
   the source anti-steal threshold rule. On conquest the winning leader gains
   the territory and health resets; below threshold the siege aborts. Admin
   claims do not start sieges. Missing chunks do not load for scanning, so
-  entirely unloaded territories pause; the owner-online gate sees only
-  Overworld players. Main attacker and health survive normal world saves.
-  Defender ratios, notifications/overlays, external addon siege events,
-  native villager scoreboard takeover and hide/meet brain transitions
-  remain gaps.
+  entirely unloaded territories pause. The owner-online gate checks all
+  dimensions. The siege action bar shows attacker and defender counts and
+  their ratio. Detection assigns vanilla villagers and unowned nobles to
+  the territory's faction. The main attacker and health survive normal
+  saves. External addon siege events, map overlays and villager hide/meet
+  brain transitions remain open.
 - Regression tests cover claim geometry and costs, archive serialization and
   corrupt-data rejection, multi-stack currency debit and action permissions.
   CI must validate compilation and execution; the live restart and protection
@@ -934,3 +966,31 @@ claimed here.
 ### Patrol route map
 
 Run `/recruits route map <name>` for an owned route. The companion plots its ordered X/Z path and lists full waypoint coordinates and waits. Add your location, remove the last point, click a waypoint to copy a three-point segment, paste a segment to append it, or enter a player name to copy the route to someone in the same world. The server accepts changes against the opened route revision and rejects ownership changes. Terrain rendering, full map editing and the army command GUI remain open.
+
+
+## This branch's gameplay checks
+
+1. Use the unloaded-group scenario to split two saved members while both
+   chunks are unloaded. Queue a formation for the original group and a
+   dismissal for the new group, restart, and
+   check that the original group still has one member and no reserve member
+   is owned.
+2. Run `tests/client/recruits-native-screens.txt` with the Recruits package in
+   the subject mods directory. It checks the worksite and faction dialog
+   titles and captures the actual screens. Open an unhired recruit with an
+   empty hand. Check the price and
+   required nearby villager. Open a noble's offer dialog, select an in-stock
+   class and buy it with the indicated currency. With a second account,
+   request faction membership and approve it from the leader's faction screen.
+3. Equip, replace and remove all four armor pieces. With the companion
+   installed, check each slot through chunk reload and restart. Watch a
+   crossbowman load, aim, shoot and cancel as the target is lost. Check that the
+   held projectile graphic disappears and no extra ammunition is consumed.
+4. Mount a captain on a staffed Small Ships helm with cannon ammunition in
+   the hold. Assign an authored route around an island. Bring a hostile ship
+   into range. Check that the captain turns a broadside, that the hold loses
+   one round per charged cannon, and that no shot starts when the captain is
+   dismounted or the target becomes allied.
+5. Compare plain and enchanted weapon hits against ordinary and tagged
+   targets. Change the archer's equipment after launch and verify that the
+   impact still uses the original weapon.

@@ -36,6 +36,7 @@ mod unit_counts;
 pub mod units;
 mod upkeep;
 mod villages;
+mod water_route;
 
 use std::sync::OnceLock;
 
@@ -318,6 +319,7 @@ impl Mod for Recruits {
         interaction.on_pre_use_living(reg, factions::villager_embargo)?;
         content.on_tick(reg, |world, time, events| {
             siege::tick_supplies(world);
+            captain::tick_fire(world);
             maintenance::tick(world);
             chunk_loading::sweep(moddedmc_api::tick_count());
             if config::arrow_cleaning()
@@ -569,6 +571,11 @@ impl Mod for Recruits {
     }
 
     fn menu_click(&self, player: moddedmc_api::Player<'_>, action: &str) {
+        if action.starts_with("recruits:offer/") {
+            noble::menu_click(player, action);
+        } else {
+            factions::menu_click(&player, action);
+        }
         routes::map_click(&player, action);
     }
 

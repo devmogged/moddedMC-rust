@@ -571,12 +571,22 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                         }
                         let victim = entities
                             .with_entity(world, target, |enemy| {
+                                let base = if shot.native_effects {
+                                    ARROW_DAMAGE
+                                        .get()
+                                        .and_then(|damage| {
+                                            damage.modify(arrow, enemy, shot.base_damage)
+                                        })
+                                        .unwrap_or(shot.base_damage)
+                                } else {
+                                    shot.base_damage
+                                };
                                 let accepted = mobs.hurt_from(
                                     enemy,
                                     arrow,
                                     shooter,
                                     "minecraft:arrow",
-                                    impact_damage(shot.base_damage, shot.velocity) * multiplier,
+                                    impact_damage(base, shot.velocity) * multiplier,
                                 ) == Some(true);
                                 if accepted {
                                     if let Some(projectiles) = ammo::PROJECTILES.get() {
