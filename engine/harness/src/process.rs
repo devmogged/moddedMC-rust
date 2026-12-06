@@ -16,6 +16,7 @@ use crate::{
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
+const PACK_BOOT_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL: Duration = Duration::from_millis(25);
 const STORAGE: &str = "moddedmc_harness:sync";
 
@@ -247,6 +248,7 @@ fn hide_window(command: &mut Command) {
 }
 
 pub struct Server {
+    boot_timeout: Duration,
     process: Process,
     vanilla: bool,
     legacy_commands: bool,
@@ -340,7 +342,12 @@ impl Server {
             };
         drop(socket);
         drop(pack_socket);
-        Self::boot(program, dir, port, requested_port.is_some())
+        let boot_timeout = if subject_mods.is_some() {
+            PACK_BOOT_TIMEOUT
+        } else {
+            BOOT_TIMEOUT
+        };
+        Self::boot(program, dir, port, requested_port.is_some(), boot_timeout)
     }
 
     pub fn restart_client(mut self, program: &ServerProgram, index: usize) -> Result<Self, String> {
@@ -348,13 +355,14 @@ impl Server {
         self.finish_stop()?;
         let dir = self.dir.clone();
         let port = self.port;
+        let boot_timeout = self.boot_timeout;
         drop(self);
         fs::rename(
             dir.join("console.log"),
             dir.join(format!("console-{index}.log")),
         )
         .map_err(|error| error.to_string())?;
-        Self::boot(program, dir, port, true)
+        Self::boot(program, dir, port, true, boot_timeout)
     }
 
     fn boot(
@@ -362,6 +370,7 @@ impl Server {
         dir: PathBuf,
         port: u16,
         isolated_client: bool,
+        boot_timeout: Duration,
     ) -> Result<Self, String> {
         let advertised_java = match program {
             ServerProgram::Vanilla(_) => Some("26.3"),
@@ -384,6 +393,7 @@ impl Server {
         }
         let process = Process::spawn(command, &dir, "console")?;
         let mut server = Self {
+            boot_timeout,
             process,
             vanilla: advertised_java.is_some(),
             legacy_console: advertised_java.is_some_and(|version| version.starts_with("1.")),
@@ -396,7 +406,7 @@ impl Server {
             expect_cursor: 0,
         };
         let vanilla = server.vanilla;
-        server.history = server.process.until("server ready", BOOT_TIMEOUT, |line| {
+        server.history = server.process.until("server ready", boot_timeout, |line| {
             if vanilla {
                 line.contains("Done (") && line.contains("For help")
             } else {
