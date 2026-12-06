@@ -6,10 +6,11 @@ use crate::{
 };
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
+    abi::BlockingResolution,
     content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
     entities::{EntitiesExtension, Entity},
-    equipment,
+    equipment::{self, BlockingHit},
     interaction::{self, InteractionExtension, UseItem, UseResult},
     mobs::{self, MobsExtension},
     player_transactions::SlotEdit,
@@ -29,7 +30,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
-    equipment::require()?.require_blocking_hurt()?;
+    equipment::require()?.require_blocking_hit()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
     equipment::require()?.require_player_stack_cooldown()?;
@@ -312,7 +313,7 @@ pub fn register_weapon(
     }
     if weapon.can_block {
         let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        equipment.on_blocking_hurt(reg, id, blocking_hurt)?;
+        equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
         equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
@@ -325,7 +326,7 @@ pub fn register_shield(
     tier: Tier,
 ) -> Result<(), RegistrationError> {
     let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    equipment.on_blocking_hurt(reg, id, blocking_hurt)?;
+    equipment.on_blocking_hit(reg, id, false, blocking_hit)?;
     equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
@@ -376,45 +377,48 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
     (extra, (wear_factor * damage) as i32)
 }
 
-fn blocking_hurt(
-    world: World<'_>,
-    item: &str,
-    target: Entity<'_>,
-    attacker: Option<Entity<'_>>,
-    direct: bool,
-    source: &str,
-    damage: f32,
-) -> i32 {
-    if additional_source(source) || damage <= 0.0 {
-        return 0;
+fn blocking_hit(hit: &BlockingHit<'_>) -> BlockingResolution {
+    let mut resolution = BlockingResolution {
+        blocked: hit.blocked,
+        wear: hit.wear,
+    };
+    if additional_source(hit.damage_type) {
+        return resolution;
     }
     let config = crate::config::general();
-    let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(item) {
+    let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(hit.item) {
         let limit = if config.disable_shield_overflow {
             f32::INFINITY
         } else {
             shield.max_block_damage(tier)
         };
         (limit, true)
-    } else if let Some((weapon, _)) = weapon_profile(item) {
-        let explosion = matches!(source, "minecraft:explosion" | "minecraft:player_explosion");
+    } else if let Some((weapon, _)) = weapon_profile(hit.item) {
+        let direct = hit.attacker.map(Entity::id) == hit.direct.map(Entity::id);
+        let explosion = matches!(
+            hit.damage_type,
+            "minecraft:explosion" | "minecraft:player_explosion"
+        );
         (
             weapon.block_limit,
             !explosion
                 && direct
                 && (config.disable_randomized_parrying
-                    || world
-                        .random_int(18)
-                        .is_some_and(|roll| parry_succeeds(weapon.weight, direct, roll as u8))),
+                    || parry_succeeds(weapon.weight, direct, rand::random_range(0..18))),
         )
     } else {
-        return 0;
+        return resolution;
     };
-    let (extra, wear) = blocking_reaction(damage, limit, parried, piercing_wear_factor(attacker));
-    if extra > 0.0 {
-        target.hurt("magistuarmory:additional", extra);
-    }
-    wear
+    let (extra, wear) = blocking_reaction(
+        hit.incoming,
+        limit,
+        parried,
+        piercing_wear_factor(hit.attacker),
+    );
+    // shortcut: residual damage keeps the incoming source, pending a native secondary-hit result.
+    resolution.blocked = (resolution.blocked - extra).max(0.0);
+    resolution.wear = resolution.wear.saturating_add(wear);
+    resolution
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {
