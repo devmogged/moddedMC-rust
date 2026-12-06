@@ -35,6 +35,7 @@ mod equipment;
 mod farseer;
 mod fart;
 mod feeder;
+mod fish_bucket;
 mod flutter;
 mod flying_fish;
 mod food;

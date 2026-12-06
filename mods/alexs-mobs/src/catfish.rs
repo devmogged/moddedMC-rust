@@ -233,7 +233,13 @@ fn init(world: World<'_>, e: Entity<'_>, s: &mut State, egg: bool) {
     apply_size(e, s);
     s.save(e);
 }
+fn refresh_dimensions(e: Entity<'_>, size: usize) {
+    let [width, height] = dimensions(size).map(|value| value as f32);
+    e.set_mob_dimensions([width, height, height * 0.85]);
+}
+
 fn apply_size(e: Entity<'_>, s: &State) {
+    refresh_dimensions(e, s.size);
     if let Ok(h) = mobs::require_health() {
         h.set_attribute(e, "minecraft:max_health", f64::from(health(s.size)));
         h.set(
@@ -315,10 +321,11 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     if !s.initialized {
         init(world, e, &mut s, false);
     }
-    if e.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
+    if e.age() == Some(1) {
+        refresh_dimensions(e, s.size);
+        if let Ok(g) = mob_ai::require_goal_control() {
+            g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
+        }
     }
     s.timers();
     if s.occupied() {
@@ -356,7 +363,6 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
         }
     }
     if let Ok(p) = mobs::require_presentation() {
-        // shortcut: presentation conveys size; the registered carrier collision box is static.
         p.set(
             world,
             e,

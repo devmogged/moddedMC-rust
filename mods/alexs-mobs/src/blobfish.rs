@@ -40,21 +40,26 @@ impl Default for State {
     }
 }
 
+const BUCKET_STATE: &str = "alexsmobs:blobfish";
+
+fn bucket_released(mob: Entity<'_>) {
+    if let Some(state) = super::fish_bucket::load::<State>(mob, BUCKET_STATE) {
+        State {
+            scale: state.scale,
+            slimed: state.slimed,
+            ..State::default()
+        }
+        .save(mob);
+    }
+}
+
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        super::fish_bucket::load(mob, BUCKET_STATE).unwrap_or_default()
     }
 
     fn save(&self, mob: Entity<'_>) -> bool {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &bytes)
-        } else {
-            false
-        }
+        super::fish_bucket::save(mob, BUCKET_STATE, self)
     }
 
     // EntityBlobfish.java:79–89. The roll is drawn only at air exhaustion.
@@ -371,7 +376,7 @@ fn food_defaults() -> super::MobNbt {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     effects::require()?.require_mob_sounds()?;
@@ -462,11 +467,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             model: "minecraft:item/cod_bucket",
         },
     )?;
-    // Shortcut: native fish buckets retain normal bucket data but cannot
-    // carry arbitrary mod state, including the source's scale and Slimed.
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, KIND)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, KIND)?;
+    buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
     items::require_defaults().map_err(missing)?.add_item(
         reg,
         &Item {
