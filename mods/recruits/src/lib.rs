@@ -173,6 +173,7 @@ impl Mod for Recruits {
         unit_counts::initialize()?;
         shield::initialize()?;
         ammo::initialize()?;
+        moddedmc_api::world_points::require()?;
         factions::initialize()?;
         groups::initialize()?;
         routes::initialize()?;

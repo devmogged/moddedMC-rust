@@ -82,14 +82,18 @@ cost is 64 and its initial equipment follows the shieldman table.
   an owner-scoped group. Both hire paths follow the owner and grant companions
   four recruit XP levels. Recruit XP levels grant nobles 20 trader progress;
   offer selection and purchase check the noble's team embargo. Nobles without
-  a combat target sleep in nearby free beds at night using native bed occupancy.
+  a combat target sleep in free beds at night using native bed occupancy.
   A successful sleep rolls 1–3 uses per offer, capped by capacity, and starts
   a 60-second sleep cooldown. Regular restocks also start the sleep cooldown.
   Sleeping leaves the separate ten-minute countdown running. Both countdowns
   persist, and older records infer their initial sleep cooldown from the
   time left before the next regular restock.
-  Long-range bed navigation is not implemented. Starting stock and
-  capacity growth use deterministic values within the source's 2–4 range.
+  A night-time MOVE/LOOK goal queries loaded bed POIs in the source's
+  50 by 13 by 50 search box and paths to the farthest reachable free bed.
+  Unavailable, occupied or blocked destinations are skipped. Native bed
+  occupancy remains authoritative, and the noble walks into native sleep
+  range before restocking. Combat interrupts rest. Starting stock and
+  capacity growth use deterministic values within the source's 2-4 range.
 
 - Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
   create a tamed, saddled horse/camel once, save its UUID, and transfer

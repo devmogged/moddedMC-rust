@@ -1,7 +1,7 @@
 //! Noble hire trades from RecruitsHireTradesRegistry.java and VillagerNobleEntity.java.
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
 use moddedmc_api::{
@@ -11,11 +11,12 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{UseMob, UseResult},
-    tick_count,
+    mob_ai::goal_phase,
+    tick_count, world_points,
 };
 
 use crate::{
-    ENTITIES, MOB_AI, MOBS, ai,
+    CONTENT, ENTITIES, MOB_AI, MOBS, ai,
     model::{CLASSES, Class, Recruit},
     units,
 };
@@ -409,49 +410,178 @@ fn initialize(mob: Entity<'_>, state: &mut Recruit) -> bool {
     true
 }
 
-fn try_sleep(world: World<'_>, mob: Entity<'_>) -> Option<bool> {
-    let mobs = MOBS.get()?;
-    let time = world.day_time()?;
-    if time.fixed_time
-        || !(13000..23000).contains(&time.ticks.rem_euclid(24000))
-        || MOB_AI.get()?.target(mob).is_some()
-        || mobs.mob_sleeping(mob)?
-    {
-        return Some(false);
-    }
-    let [x, y, z] = mob.view()?.position.map(|v| v.floor() as i32);
-    for dy in -1..=1 {
-        for dx in -2..=2 {
-            for dz in -2..=2 {
-                if mobs.start_bed_sleep(
-                    mob,
-                    Pos {
-                        x: x + dx,
-                        y: y + dy,
-                        z: z + dz,
-                    },
-                ) {
-                    return Some(true);
-                }
-            }
-        }
-    }
-    Some(false)
+// RestGoal.java searches a half-open 50 by 13 by 50 box around the support block.
+fn bed_in_range(origin: Pos, bed: Pos) -> bool {
+    (-25..25).contains(&(bed.x - origin.x))
+        && (-3..10).contains(&(bed.y - origin.y))
+        && (-25..25).contains(&(bed.z - origin.z))
 }
 
-pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
-    if !initialize(mob, &mut state) {
-        return;
-    }
-    if let Some(trader) = state.noble.as_mut() {
-        trader.advance();
-        if try_sleep(world, mob) == Some(true) {
-            trader.sleep_restock(|| {
-                1 + world.random_int(3).unwrap_or((tick_count() % 3) as i32) as u32
-            });
+fn bed_center(bed: Pos) -> [f64; 3] {
+    [
+        f64::from(bed.x) + 0.5,
+        f64::from(bed.y),
+        f64::from(bed.z) + 0.5,
+    ]
+}
+
+fn free_bed(world: World<'_>, bed: Pos) -> bool {
+    static STATES: OnceLock<Vec<u32>> = OnceLock::new();
+    let Some(content) = CONTENT.get() else {
+        return false;
+    };
+    let states = STATES.get_or_init(|| {
+        let colors = [
+            "white",
+            "orange",
+            "magenta",
+            "light_blue",
+            "yellow",
+            "lime",
+            "pink",
+            "gray",
+            "light_gray",
+            "cyan",
+            "purple",
+            "blue",
+            "brown",
+            "green",
+            "red",
+            "black",
+        ];
+        let mut states: Vec<_> = colors
+            .into_iter()
+            .flat_map(|color| ["north", "south", "west", "east"].map(|facing| (color, facing)))
+            .filter_map(|(color, facing)| {
+                content.state(&format!(
+                    "minecraft:{color}_bed[facing={facing},occupied=false,part=head]"
+                ))
+            })
+            .collect();
+        states.sort_unstable();
+        states
+    });
+    let mut state = [moddedmc_api::abi::UNLOADED_STATE];
+    world.read(&[bed], &mut state) && states.binary_search(&state[0]).is_ok()
+}
+
+static BEDS: LazyLock<Mutex<HashMap<i32, Pos>>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn clear_bed(id: i32) {
+    BEDS.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&id);
+}
+
+pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
+    let (Some(mobs), Some(ai)) = (MOBS.get(), MOB_AI.get()) else {
+        return false;
+    };
+    let id = mob.id();
+    match phase {
+        goal_phase::STOP => {
+            clear_bed(id);
+            ai.stop(mob);
+            if mobs.mob_sleeping(mob) == Some(true) {
+                let _ = mobs.stop_bed_sleep(mob);
+            }
+            false
         }
+        goal_phase::CAN_START | goal_phase::CONTINUE => {
+            (phase == goal_phase::CONTINUE
+                || tick_count().wrapping_add(id as u64).is_multiple_of(20))
+                && state.owner.is_none()
+                && ai.target(mob).is_none()
+                && world.day_time().is_some_and(|time| {
+                    !time.fixed_time && (13000..23000).contains(&time.ticks.rem_euclid(24000))
+                })
+        }
+        goal_phase::TICK => {
+            if !tick_count().wrapping_add(id as u64).is_multiple_of(20)
+                || mobs.mob_sleeping(mob) != Some(false)
+            {
+                return false;
+            }
+            let Some(view) = mob.view() else {
+                return false;
+            };
+            let here = view.position;
+            let previous = BEDS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&id)
+                .copied();
+            if let Some(bed) = previous
+                && free_bed(world, bed)
+            {
+                if mobs.start_bed_sleep(mob, bed) {
+                    clear_bed(id);
+                    restock_after_sleep(world, mob, state.clone());
+                    return false;
+                }
+                if ai.navigating(mob) {
+                    return false;
+                }
+            }
+            clear_bed(id);
+            ai.stop(mob);
+            let [x, y, z] = here.map(|v| v.floor() as i32);
+            let origin = Pos { x, y: y - 1, z };
+            let Some(mut candidates) = world_points::require()
+                .ok()
+                .and_then(|points| points.points(world, "minecraft:home", origin, 37))
+            else {
+                return false;
+            };
+            candidates.retain(|&bed| Some(bed) != previous && bed_in_range(origin, bed));
+            // The Java goal pops the farthest bed from its sorted stack first.
+            candidates.sort_unstable_by(|&a, &b| {
+                ai::distance_squared(here, bed_center(b))
+                    .total_cmp(&ai::distance_squared(here, bed_center(a)))
+            });
+            for bed in candidates {
+                if !free_bed(world, bed) {
+                    continue;
+                }
+                if mobs.start_bed_sleep(mob, bed) {
+                    restock_after_sleep(world, mob, state.clone());
+                    break;
+                }
+                let target = bed_center(bed);
+                if ai::distance_squared(here, target) >= 2.25
+                    && ai.navigation_reaches(mob, target, 1.5) == Some(true)
+                    && ai.walk_to(mob, target, 1.0)
+                {
+                    let _ = ai.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
+                    BEDS.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(id, bed);
+                    break;
+                }
+            }
+            false
+        }
+        _ => false,
     }
-    if let Some(mobs) = MOBS.get() {
+}
+
+fn restock_after_sleep(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
+    if initialize(mob, &mut state)
+        && let Some(trader) = state.noble.as_mut()
+        && let Some(mobs) = MOBS.get()
+    {
+        trader
+            .sleep_restock(|| 1 + world.random_int(3).unwrap_or((tick_count() % 3) as i32) as u32);
+        let _ = mobs.set_state(mob, &state.encode());
+    }
+}
+
+pub(crate) fn tick(mob: Entity<'_>, mut state: Recruit) {
+    if initialize(mob, &mut state)
+        && let Some(trader) = state.noble.as_mut()
+        && let Some(mobs) = MOBS.get()
+    {
+        trader.advance();
         let _ = mobs.set_state(mob, &state.encode());
     }
 }
@@ -722,6 +852,25 @@ mod tests {
         let trader = noble.noble.as_ref().unwrap();
         assert_eq!(trader.level, 2);
         assert_eq!(trader.progress, 0);
+    }
+
+    #[test]
+    fn bed_search_box_matches_source_boundaries() {
+        let origin = Pos {
+            x: 20,
+            y: 60,
+            z: -20,
+        };
+        let at = |dx, dy, dz| Pos {
+            x: origin.x + dx,
+            y: origin.y + dy,
+            z: origin.z + dz,
+        };
+        assert!(bed_in_range(origin, at(-25, -3, 24)));
+        assert!(bed_in_range(origin, at(24, 9, -25)));
+        assert!(!bed_in_range(origin, at(25, 0, 0)));
+        assert!(!bed_in_range(origin, at(0, 10, 0)));
+        assert!(!bed_in_range(origin, at(0, 0, -26)));
     }
 
     #[test]
