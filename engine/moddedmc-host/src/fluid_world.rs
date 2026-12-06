@@ -587,7 +587,7 @@ unsafe extern "C" fn clip(
 }
 
 /// The caller has already validated the segment and observed the loaded state.
-pub(crate) fn clip_source(
+pub fn clip_source(
     world: &pumpkin_core::world::World,
     pos: &BlockPos,
     state: BlockStateId,
@@ -628,7 +628,7 @@ fn contact_cells(bounds: abi::CollisionBox) -> Option<([i32; 3], [i32; 3])> {
     let count: i64 = start
         .into_iter()
         .zip(end)
-        .try_fold(1_i64, |total, (start, end)| {
+        .try_fold(1i64, |total, (start, end)| {
             total.checked_mul(i64::from(end - start))
         })?;
     (count <= 4096).then_some((start, end))
@@ -1059,7 +1059,7 @@ mod handler_tests {
             .ok_or_else(|| std::io::Error::other("expected surface hit"))?;
             assert!((hit.0[1] - (64.0 + f64::from(heights.height))).abs() < EPSILON);
         }
-        let world_ref = std::ptr::from_ref(&world).cast();
+        let world_ref = std::ptr::from_ref(world.as_ref()).cast();
         let mut hit = abi::OutlineHit::default();
         for (x, expected) in [(8.5, true), (9.5, false)] {
             // SAFETY: the world and output live for the call.
@@ -1074,14 +1074,14 @@ mod handler_tests {
             assert_eq!(hit.hit, expected);
             if expected {
                 assert_eq!(hit.face, BlockDirection::Up.to_index());
-                assert!((hit.location.0[1] - (64.0 + f64::from(8.0_f32 / 9.0))).abs() < EPSILON);
+                assert!((hit.location.0[1] - (64.0 + f64::from(8.0f32 / 9.0))).abs() < EPSILON);
             }
         }
         let mut bounds = abi::CollisionBox {
             min: [12.25, 64.25, 8.5],
             max: [12.75, 64.75, 9.0],
         };
-        let expected = (f64::from(4.0_f32 / 9.0) - 0.25) * 0.25;
+        let expected = (f64::from(4.0f32 / 9.0) - 0.25) * 0.25;
         assert_eq!(fluid_volume(&world, &Fluid::WATER, bounds), Some(expected));
         assert_eq!(fluid_volume(&world, &Fluid::LAVA, bounds), Some(0.0));
         bounds.min[1] = 64.5;

@@ -2622,7 +2622,7 @@ pub fn fixture_give_overflow_transfer(
 }
 
 #[test]
-fn hand_exchange_verifies_stack_and_obeys_creative_and_overflow() {
+fn hand_exchange_verifies_stack_and_obeys_creative_and_overflow() -> Result<(), &'static str> {
     use pumpkin_data::item::Item;
 
     let bottles = ItemStack::new(2, &Item::GLASS_BOTTLE);
@@ -2636,12 +2636,14 @@ fn hand_exchange_verifies_stack_and_obeys_creative_and_overflow() {
     };
     image.slots[5] = bottles.clone();
     assert!(plan_hand_exchange(&image, 4, &bottles, &output, false).is_none());
-    let (edits, remaining) = plan_hand_exchange(&image, 5, &bottles, &output, false).unwrap();
+    let (edits, remaining) = plan_hand_exchange(&image, 5, &bottles, &output, false)
+        .ok_or("expected a survival exchange plan")?;
     assert_eq!(remaining, 1);
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0].replacement.item_count, 1);
     image.slots[6] = ItemStack::EMPTY.clone();
-    let (edits, remaining) = plan_hand_exchange(&image, 5, &bottles, &output, true).unwrap();
+    let (edits, remaining) = plan_hand_exchange(&image, 5, &bottles, &output, true)
+        .ok_or("expected a creative exchange plan")?;
     assert_eq!(remaining, 0);
     assert!(
         edits
@@ -2653,6 +2655,7 @@ fn hand_exchange_verifies_stack_and_obeys_creative_and_overflow() {
             .iter()
             .any(|edit| edit.slot == 6 && same(&edit.replacement, &output))
     );
+    Ok(())
 }
 
 #[test]
