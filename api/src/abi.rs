@@ -7833,6 +7833,23 @@ pub struct WorldgenProceduralStructuresV1 {
     pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
 }
 
+#[repr(C)]
+pub struct WorldgenProceduralStructuresV1BiomeSections {
+    pub base: WorldgenProceduralStructuresV1,
+    /// Fill chunk biome sections intersecting this inclusive absolute block Y range.
+    pub fill_biome_sections: unsafe extern "C" fn(*mut c_void, i32, i32, Str) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV1BiomeSections, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            WorldgenProceduralStructuresV1BiomeSections,
+            fill_biome_sections
+        ) == std::mem::size_of::<WorldgenProceduralStructuresV1>()
+    );
+};
+
 /// State-only substitutions during natural generation of a named structure.
 pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";
 

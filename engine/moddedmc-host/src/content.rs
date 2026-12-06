@@ -5263,7 +5263,6 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             });
         }
         definitions.push(BlockDefinition {
-            experience: None,
             name: block.id.clone(),
             display_name: block.name.clone(),
             entity: (!block.entity.is_empty()).then(|| block.entity.clone()),
@@ -9694,7 +9693,6 @@ mod tests {
         }
 
         let definition = BlockDefinition {
-            experience: None,
             name: "test:live_output".into(),
             display_name: "Live output".into(),
             entity: None,
@@ -9898,7 +9896,6 @@ mod tests {
 
         let root = std::env::temp_dir().join(format!("mmc-cart-output-{}", uuid::Uuid::new_v4()));
         let definition = BlockDefinition {
-            experience: None,
             name: "test:sided_output".into(),
             display_name: "Sided output".into(),
             entity: None,
