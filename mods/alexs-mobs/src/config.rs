@@ -46,6 +46,8 @@ struct Settings {
     restrict_underminer_spawns: bool,
     murmur_spawn_height: i32,
     blobfish_spawn_height: i32,
+    restrict_pupfish_spawns: bool,
+    pupfish_chunk_spawn_distance: i32,
     skreechers_summon_warden: bool,
     bunfungus_transformation: bool,
     warped_mosco_transformation: bool,
@@ -55,6 +57,7 @@ struct Settings {
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
     mungus_biome_transformation_type: u8,
+    mungus_biome_matches: Vec<String>,
     fish_oil_meme: bool,
     lava_bottle_enabled: bool,
     #[serde(deserialize_with = "worm_damage_modifier")]
@@ -130,6 +133,8 @@ impl Default for Settings {
             restrict_underminer_spawns: true,
             murmur_spawn_height: -30,
             blobfish_spawn_height: 25,
+            restrict_pupfish_spawns: true,
+            pupfish_chunk_spawn_distance: 2000,
             skreechers_summon_warden: true,
             bunfungus_transformation: true,
             warped_mosco_transformation: true,
@@ -137,6 +142,14 @@ impl Default for Settings {
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
+            mungus_biome_matches: [
+                "minecraft:red_mushroom|minecraft:mushroom_fields|minecraft:mycelium",
+                "minecraft:brown_mushroom|minecraft:mushroom_fields|minecraft:mycelium",
+                "minecraft:crimson_fungus|minecraft:crimson_forest|minecraft:crimson_nylium",
+                "minecraft:warped_fungus|minecraft:warped_forest|minecraft:warped_nylium",
+            ]
+            .map(str::to_owned)
+            .into(),
             fish_oil_meme: true,
             lava_bottle_enabled: true,
             void_worm_damage_modifier: 1.,
@@ -173,6 +186,17 @@ pub fn falconry_teleports_back() -> bool {
 
 pub fn crows_steal_crops() -> bool {
     with_settings(|settings| settings.crows_steal_crops)
+}
+
+pub fn pupfish_colony() -> (bool, i32) {
+    with_settings(|settings| {
+        (
+            settings.restrict_pupfish_spawns,
+            settings
+                .pupfish_chunk_spawn_distance
+                .clamp(2, 1_000_000_000),
+        )
+    })
 }
 
 pub fn toucan_sapling(item: &str) -> Option<String> {
@@ -478,6 +502,17 @@ pub fn emu_pants_dodge_chance() -> f64 {
 
 pub fn mungus_biome_transformation_type() -> u8 {
     with_settings(|s| s.mungus_biome_transformation_type.min(2))
+}
+
+pub fn mungus_terrain(mushroom: &str) -> Option<(String, String)> {
+    with_settings(|settings| {
+        settings.mungus_biome_matches.iter().rev().find_map(|line| {
+            let (item, target) = line.split_once('|')?;
+            let (biome, ground) = target.split_once('|')?;
+            (item == mushroom && !biome.is_empty() && !ground.is_empty())
+                .then(|| (biome.to_owned(), ground.to_owned()))
+        })
+    })
 }
 
 pub fn mimicream_allowed(item: &str) -> bool {

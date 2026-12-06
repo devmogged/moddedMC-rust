@@ -296,6 +296,8 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     raining_at,
     clip_colliders,
     harvest_beehive,
+    noise_column_top,
+    generation_seed,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1959,6 +1961,48 @@ unsafe extern "C" fn raining_at(raw: WorldRef, pos: Pos) -> i32 {
         return -1;
     }
     i32::from(world.is_raining_at(&position))
+}
+
+unsafe extern "C" fn noise_column_top(
+    raw: WorldRef,
+    x: i32,
+    z: i32,
+    block: Str,
+    output: *mut i32,
+) -> bool {
+    if !(-30_000_000..=30_000_000).contains(&x)
+        || !(-30_000_000..=30_000_000).contains(&z)
+        || block.len == 0
+        || block.len > 256
+        || block.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the world, key and output are borrowed for this synchronous call.
+    let (Some(world), Some(output), name) =
+        (unsafe { world(raw) }, unsafe { output.as_mut() }, unsafe {
+            block.str()
+        })
+    else {
+        return false;
+    };
+    let Some(block) = name.strip_prefix("minecraft:").and_then(Block::from_name) else {
+        return false;
+    };
+    let Some(height) = world.level.world_gen().noise_column_top(x, z, block) else {
+        return false;
+    };
+    *output = height;
+    true
+}
+
+unsafe extern "C" fn generation_seed(raw: WorldRef, output: *mut u64) -> bool {
+    // SAFETY: the world and output are borrowed for this synchronous call.
+    let (Some(world), Some(output)) = (unsafe { world(raw) }, unsafe { output.as_mut() }) else {
+        return false;
+    };
+    *output = world.level.world_gen().seed();
+    true
 }
 
 unsafe extern "C" fn harvest_beehive(

@@ -97,6 +97,7 @@ mod pack6n_items;
 mod pack6n_table;
 mod platypus;
 mod potoo;
+mod pupfish_colony;
 mod raccoon;
 mod rain_frog;
 mod rainbow_glass;

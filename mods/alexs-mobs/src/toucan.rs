@@ -288,6 +288,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             if let Ok(fx) = effects::require() {
                 fx.emit_game_event(world, "minecraft:eat", v.position, Some(mob.id()));
             }
+            if let (Ok(crafting), Ok(stacks)) =
+                (moddedmc_api::crafting::require(), stacks::require())
+                && let Some(remainder) = crafting.remainder(&s.held)
+            {
+                stacks.spawn(world, v.position, [0.; 3], &remainder);
+            }
             s.eat(
                 sapling,
                 items::tagged(GOLD, &id),

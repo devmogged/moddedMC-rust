@@ -54,7 +54,6 @@ fn previous_crop_age(desc: &str) -> Option<String> {
             | "minecraft:potatoes"
             | "minecraft:beetroots"
             | "minecraft:torchflower_crop"
-            | "minecraft:pitcher_crop"
     ) {
         return None;
     }

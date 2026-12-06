@@ -2459,6 +2459,10 @@ pub struct BlockWorldV1 {
     pub clip_colliders: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Reset a matching loaded native hive and release its bees. Returns harvested honey or -1.
     pub harvest_beehive: unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, f64, i32, i32) -> i32,
+    /// First Y above the highest matching block in a noise column, without loading terrain.
+    pub noise_column_top: unsafe extern "C" fn(WorldRef, i32, i32, Str, *mut i32) -> bool,
+    /// Current world's native generation seed.
+    pub generation_seed: unsafe extern "C" fn(WorldRef, *mut u64) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2596,7 +2600,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, harvest_beehive) + size_of::<usize>()
+            offset_of!(BlockWorldV1, generation_seed) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2647,6 +2651,8 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, raining_at), 768);
         assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 776);
         assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 784);
+        assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 792);
+        assert_eq!(offset_of!(BlockWorldV1, generation_seed), 800);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

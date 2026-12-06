@@ -58,15 +58,18 @@ pub(super) fn find_tagged(
     let mut eligible = HashMap::new();
     for radius in 0..=32 {
         let positions = ring(origin, radius, height_offsets);
-        let mut states = vec![UNLOADED_STATE; positions.len()];
-        if !world.read(&positions, &mut states) {
-            continue;
-        }
-        for (pos, state) in positions.into_iter().zip(states) {
-            if *eligible.entry(state).or_insert_with(|| {
-                block_name(content, state).is_some_and(|name| tags.contains("block", tag, &name))
-            }) {
-                return Some(pos);
+        for batch in positions.chunks(moddedmc_api::abi::MAX_WORLD_BATCH) {
+            let mut states = vec![UNLOADED_STATE; batch.len()];
+            if !world.read(batch, &mut states) {
+                continue;
+            }
+            for (&pos, state) in batch.iter().zip(states) {
+                if *eligible.entry(state).or_insert_with(|| {
+                    block_name(content, state)
+                        .is_some_and(|name| tags.contains("block", tag, &name))
+                }) {
+                    return Some(pos);
+                }
             }
         }
     }
