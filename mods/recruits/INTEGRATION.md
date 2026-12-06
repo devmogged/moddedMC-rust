@@ -356,8 +356,9 @@ The focused bed and arrow scenarios passed on the server built from
    offer rechecks stock, the embargo and the viewer's range before starting
    the same journaled held-payment flow as the command. The faction dialog
    (/recruits-faction screen) supports browsing, membership requests and
-   approvals, diplomacy and treaty responses. Text entry, detailed
-   administration and group orders still use commands.
+   approvals, roster removal, leadership transfer, confirmed departure or
+   disbanding, diplomacy and treaty responses. Text entry, advanced settings
+   and group orders still use commands.
 5. Main-hand gear and native bow/crossbow draw poses follow the recruit AI.
    The six equipped slots persist in mob state and the owner can edit them
    through a journaled stock inventory menu. Direct held-item exchanges,

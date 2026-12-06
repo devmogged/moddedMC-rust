@@ -245,15 +245,28 @@ impl Factions {
 
     fn manage(&mut self, leader: PlayerId, name: &str, promote: bool) -> Result<(), &'static str> {
         let id = self.leader_team(leader)?;
-        let team = self.teams.get_mut(&id).ok_or("Unknown faction")?;
-        let member = team
+        let member = self.teams[&id]
             .members
             .iter()
             .find(|member| member.name.eq_ignore_ascii_case(name))
             .ok_or("Player is not a faction member")?
             .uuid;
+        self.manage_by_id(leader, member, promote)
+    }
+
+    fn manage_by_id(
+        &mut self,
+        leader: PlayerId,
+        member: PlayerId,
+        promote: bool,
+    ) -> Result<(), &'static str> {
         if member == leader {
             return Err("Cannot manage yourself; use leave");
+        }
+        let id = self.leader_team(leader)?;
+        let team = self.teams.get_mut(&id).ok_or("Unknown faction")?;
+        if !team.members.iter().any(|entry| entry.uuid == member) {
+            return Err("Player is not a faction member");
         }
         if promote {
             team.leader = member;
@@ -964,6 +977,7 @@ pub(crate) fn command(tag: u64, cmd: Command<'_>, commands: Commands) -> i32 {
             value: value.as_deref(),
             number,
             target,
+            ..ActionArgs::default()
         },
     );
     match result {
@@ -984,6 +998,9 @@ struct ActionArgs<'a> {
     value: Option<&'a str>,
     number: Option<i32>,
     target: Option<Member>,
+    expected_faction: Option<&'a str>,
+    member_id: Option<PlayerId>,
+    leaving_as_leader: Option<bool>,
 }
 
 fn execute_action(
@@ -994,6 +1011,9 @@ fn execute_action(
         value,
         number,
         target,
+        expected_faction,
+        member_id,
+        leaving_as_leader,
     }: ActionArgs<'_>,
 ) -> Result<String, &'static str> {
     let mobs = crate::MOBS.get().ok_or("Faction storage unavailable")?;
@@ -1007,6 +1027,11 @@ fn execute_action(
             let now = now_seconds();
             state.treaties.retain(|_, expiry| *expiry > now);
             let uuid = mobs.uuid(entity).ok_or("Could not resolve player UUID")?;
+            if let Some(expected) = expected_faction
+                && state.team_of(uuid) != Some(expected)
+            {
+                return Err("Your faction has changed");
+            }
             let member = Member {
                 uuid,
                 name: player.name().to_owned(),
@@ -1051,6 +1076,11 @@ fn execute_action(
                     state.invite(uuid, target, rules.max_players)?
                 }
                 3 => {
+                    if let Some(expected) = leaving_as_leader
+                        && state.leader_team(uuid).is_ok() != expected
+                    {
+                        return Err("Your leadership status has changed");
+                    }
                     state.leave(uuid)?;
                     "Left faction"
                 }
@@ -1058,11 +1088,11 @@ fn execute_action(
                     if !rules.manage {
                         return Err("Faction management is disabled");
                     }
-                    state.manage(
-                        uuid,
-                        arg.ok_or("Missing member name")?,
-                        tag == BASE + 5,
-                    )?;
+                    if let Some(member) = member_id {
+                        state.manage_by_id(uuid, member, tag == BASE + 5)?;
+                    } else {
+                        state.manage(uuid, arg.ok_or("Missing member name")?, tag == BASE + 5)?;
+                    }
                     "Faction membership updated"
                 }
                 6 => {
@@ -1248,11 +1278,22 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
                             .collect::<Vec<_>>()
                             .join(", ");
                         body.push_str(&format!("\n{names}"));
+                        buttons.push(button(
+                            "Leave faction",
+                            format_args!("leave-confirm/{argument}"),
+                        ));
                         if team.leader == uuid && crate::config::faction_rules().manage {
+                            buttons.push(button(
+                                "Manage members",
+                                format_args!("members/{argument}/0"),
+                            ));
                             for member in team.requests.iter().take(8) {
                                 buttons.push(button(
                                     format!("Approve {}", member.name),
-                                    format_args!("approve/{}", crate::unit_counts::id(member.uuid)),
+                                    format_args!(
+                                        "approve/{argument}/{}",
+                                        crate::unit_counts::id(member.uuid)
+                                    ),
                                 ));
                             }
                         }
@@ -1296,6 +1337,82 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
                     }
                     (team.display_name.clone(), body, buttons)
                 }
+                "leave-confirm" => {
+                    let id = faction_id(argument)?;
+                    let team = factions
+                        .teams
+                        .get(&id)
+                        .filter(|_| own == Some(id.as_str()))?;
+                    let (label, body, action) = if team.leader == uuid {
+                        (
+                            "Disband faction",
+                            "Leaving as leader disbands the faction.",
+                            "disband",
+                        )
+                    } else {
+                        ("Leave faction", "Leave this faction?", "leave")
+                    };
+                    (
+                        team.display_name.clone(),
+                        body.into(),
+                        vec![
+                            button(label, format_args!("{action}/{argument}")),
+                            button("Back", format_args!("team/{argument}")),
+                        ],
+                    )
+                }
+                "members" | "member" => {
+                    let (path, selection) = argument.split_once('/')?;
+                    let id = faction_id(path)?;
+                    let team = factions.teams.get(&id).filter(|team| team.leader == uuid)?;
+                    if !crate::config::faction_rules().manage {
+                        return None;
+                    }
+                    if view == "member" {
+                        let target = crate::unit_counts::parse_id(selection)?;
+                        let member = team
+                            .members
+                            .iter()
+                            .find(|member| member.uuid == target && target != uuid)?;
+                        (
+                            member.name.clone(),
+                            "Manage faction membership".into(),
+                            vec![
+                                button("Remove member", format_args!("kick/{argument}")),
+                                button("Transfer leadership", format_args!("promote/{argument}")),
+                                button("Back", format_args!("members/{path}/0")),
+                            ],
+                        )
+                    } else {
+                        const PAGE_SIZE: usize = 8;
+                        let page: usize = selection.parse().ok()?;
+                        let start = page.checked_mul(PAGE_SIZE)?;
+                        let mut buttons = vec![button("Back", format_args!("team/{path}"))];
+                        let mut members = team
+                            .members
+                            .iter()
+                            .filter(|member| member.uuid != uuid)
+                            .skip(start);
+                        for member in members.by_ref().take(PAGE_SIZE) {
+                            let target = crate::unit_counts::id(member.uuid);
+                            buttons
+                                .push(button(&member.name, format_args!("member/{path}/{target}")));
+                        }
+                        if page > 0 {
+                            buttons.push(button(
+                                "Previous page",
+                                format_args!("members/{path}/{}", page - 1),
+                            ));
+                        }
+                        if members.next().is_some() {
+                            buttons.push(button(
+                                "Next page",
+                                format_args!("members/{path}/{}", page + 1),
+                            ));
+                        }
+                        ("Faction members".into(), team.display_name.clone(), buttons)
+                    }
+                }
                 _ => return None,
             };
             player.show_menu(&Menu {
@@ -1318,15 +1435,51 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
     };
     let id = match action {
         "join" | "accept" | "reject" => faction_id(argument),
-        "relation" => argument
+        "relation" | "approve" => argument
             .rsplit_once('/')
             .and_then(|(faction, _)| faction_id(faction)),
         _ => None,
     };
     let (tag, args) = match action {
-        "page" | "team" => {
+        "page" | "team" | "leave-confirm" | "members" | "member" => {
             if !show_screen(player, &format!("{action}/{argument}")) {
                 player.send_message("Faction screen is unavailable.");
+            }
+            return;
+        }
+        "leave" | "disband" | "kick" | "promote" => {
+            let leaving = matches!(action, "leave" | "disband");
+            let (path, member_id, tag) = if leaving {
+                (argument, None, BASE + 3)
+            } else {
+                let Some((path, id)) = argument.split_once('/') else {
+                    return;
+                };
+                let Some(member_id) = crate::unit_counts::parse_id(id) else {
+                    return;
+                };
+                (
+                    path,
+                    Some(member_id),
+                    if action == "kick" { BASE + 4 } else { BASE + 5 },
+                )
+            };
+            let Some(id) = faction_id(path) else { return };
+            match execute_action(
+                player,
+                tag,
+                ActionArgs {
+                    expected_faction: Some(&id),
+                    member_id,
+                    leaving_as_leader: leaving.then_some(action == "disband"),
+                    ..ActionArgs::default()
+                },
+            ) {
+                Ok(message) => {
+                    player.send_message(&message);
+                    let _ = show_screen(player, "page/0");
+                }
+                Err(error) => player.send_message(error),
             }
             return;
         }
@@ -1365,7 +1518,13 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
             )
         }
         "approve" => {
-            let Some(requested) = crate::unit_counts::parse_id(argument) else {
+            let Some(requested) = argument
+                .rsplit_once('/')
+                .and_then(|(_, member)| crate::unit_counts::parse_id(member))
+            else {
+                return;
+            };
+            let Some(faction_id) = id.as_deref() else {
                 return;
             };
             let target = player
@@ -1373,7 +1532,7 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
                     let uuid = crate::MOBS.get()?.uuid(sender)?;
                     let factions = load(world)?;
                     let team = factions.teams.get(factions.team_of(uuid)?)?;
-                    if team.leader != uuid {
+                    if team.leader != uuid || team.id != faction_id {
                         return None;
                     }
                     team.requests
@@ -1388,6 +1547,7 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
                 BASE + 22,
                 ActionArgs {
                     target: Some(target),
+                    expected_faction: Some(faction_id),
                     ..ActionArgs::default()
                 },
             )
