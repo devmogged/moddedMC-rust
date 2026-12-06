@@ -1,0 +1,48 @@
+# Place and open a pair from each half, then split it by mining the left half.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false,wood=spruce]
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,149.45,0.05]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client screenshot {"name":"storage-double-chest-inventory"}
+client close_screen
+client camera {"pos":[1.0,149,-3.0],"yaw":0,"pitch":22}
+client-step 16 wait_ticks {"ticks":12}
+client screenshot {"name":"storage-double-chest"}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,149.45,0.05]}
+cmd item replace entity TestClient hotbar.8 with minecraft:iron_axe
+client-step 70 attack {"ticks":65}
+cmd execute if block 0 149 0 minecraft:air if block 1 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false,wood=spruce]
+expect Test passed
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest"}
+client assert_no_render_errors
+stop
