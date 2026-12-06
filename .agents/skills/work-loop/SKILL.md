@@ -40,13 +40,12 @@ judging a subjective visual comparison that the real-client harness cannot decid
 
 ## While working
 
-- Keep one worktree and one target dir for all your jobs. Start each new job's branch from fresh
-  `origin/main` inside that worktree (`git fetch`, then `git switch -c <branch> origin/main` once
-  the previous branch is pushed and the tree is clean). Make a new worktree only when you have
-  none, or when the issue is assigned with a specific one. A new worktree or target rebuilds the
-  whole engine (20 to 35 GB written to the owner's SSD); switching branches in place rebuilds only
-  what changed.
-  Never edit `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
+- Keep one worktree and one target dir. Start each job's branch from fresh `origin/main` in it; a
+  new worktree, clone or target rebuilds the whole engine (20 to 35 GB). Never edit
+  `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
+- Builds: one profile per worktree (`--profile pack`; each extra profile recompiles the engine).
+  Iterate with `cargo check`; run every affected scenario on one build before rebuilding. Bump
+  `engine/pumpkin` only when main needs it, to the newest `moddedmc`.
 - Port from the exact release source (the "Latest" column of docs/BUJA.md). Read the Java class
   and every override it inherits before implementing a behavior, and match it. When a scenario
   and the source disagree, the scenario is wrong.
