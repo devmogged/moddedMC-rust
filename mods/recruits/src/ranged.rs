@@ -588,7 +588,7 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                             .flatten();
                         if let Some(victim) = victim {
                             let previous_level = state.level;
-                            let level_reward = state.reward_kill(victim);
+                            let level_reward = state.reward_kill(victim, Some(world));
                             if mobs.set_state(shooter, &state.encode()) {
                                 crate::ai::apply_morale_effects(shooter, &state);
                                 if level_reward {

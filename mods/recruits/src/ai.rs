@@ -2084,8 +2084,8 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
                     // for an attempted melee attack, even when damage fails.
                     if let (Some(mobs), Some(mut next)) = (MOBS.get(), self::state(mob)) {
                         let previous_level = next.level;
-                        let kill_level = victim.is_some_and(|id| next.reward_kill(id));
-                        let swing_level = next.reward_melee_attempt();
+                        let kill_level = victim.is_some_and(|id| next.reward_kill(id, Some(world)));
+                        let swing_level = next.reward_melee_attempt(Some(world));
                         let broken = crate::units::wear_main_hand(&mut next)
                             .is_some_and(|(_, broken)| broken);
                         if mobs.set_state(mob, &next.encode()) {
@@ -2457,7 +2457,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 && state.owner.is_none()
                 && let Some(current) = self::state(mob)
             {
-                crate::noble::tick(mob, current);
+                crate::noble::tick(world, mob, current);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)

@@ -3,6 +3,8 @@
 //! All fixed numeric fields are bounded on load, fail-closed on corruption,
 //! and immune to duplicated order packets and client-generated NBT payloads.
 
+use moddedmc_api::content::World;
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub enum Class {
     Recruit,
@@ -778,7 +780,7 @@ impl Recruit {
 
     /// AbstractRecruitEntity.java:1806-1845. Only targets permitted by the
     /// current combat policy reach this path.
-    pub fn reward_kill(&mut self, victim: &str) -> bool {
+    pub fn reward_kill(&mut self, victim: &str, world: Option<World<'_>>) -> bool {
         self.kills = self.kills.saturating_add(1);
         let (xp, morale): (u32, u8) = match victim.strip_prefix("minecraft:").unwrap_or(victim) {
             "player" => (50, 10),
@@ -794,14 +796,14 @@ impl Recruit {
         if matches!(victim, "minecraft:iron_golem" | "iron_golem") && self.morale == 100 {
             self.adjust_morale(-4);
         }
-        self.gain_xp(xp, crate::config::xp_threshold())
+        self.gain_xp(xp, crate::config::xp_threshold(), world)
     }
 
     /// AbstractRecruitEntity.java:1421-1430 grants XP, costs 0.1 hunger and
     /// adds 0.25 morale even on a failed swing.
-    pub fn reward_melee_attempt(&mut self) -> bool {
+    pub fn reward_melee_attempt(&mut self, world: Option<World<'_>>) -> bool {
         self.adjust_hunger(-6);
-        let leveled = self.gain_xp(1, crate::config::xp_threshold());
+        let leveled = self.gain_xp(1, crate::config::xp_threshold(), world);
         self.adjust_morale(1);
         leveled
     }
@@ -817,11 +819,22 @@ impl Recruit {
 
     /// AbstractRecruitEntity.java:891-903,1626-1640: reset XP (including
     /// overflow), cap the level, and reward every completed XP threshold.
-    pub(crate) fn gain_xp(&mut self, amount: u32, threshold: u32) -> bool {
-        self.gain_xp_with_cap(amount, threshold, crate::config::max_xp_level())
+    pub(crate) fn gain_xp(
+        &mut self,
+        amount: u32,
+        threshold: u32,
+        world: Option<World<'_>>,
+    ) -> bool {
+        self.gain_xp_with_cap(amount, threshold, crate::config::max_xp_level(), world)
     }
 
-    fn gain_xp_with_cap(&mut self, amount: u32, threshold: u32, max_level: u16) -> bool {
+    fn gain_xp_with_cap(
+        &mut self,
+        amount: u32,
+        threshold: u32,
+        max_level: u16,
+        world: Option<World<'_>>,
+    ) -> bool {
         self.xp = self.xp.saturating_add(amount);
         if self.xp < threshold {
             return false;
@@ -831,7 +844,7 @@ impl Recruit {
         self.recalculate_cost();
         self.adjust_morale(20);
         if let Some(trader) = self.noble.as_mut() {
-            trader.add_progress(20);
+            trader.add_progress(20, || crate::noble::stock_roll(world));
         }
         true
     }
@@ -2009,7 +2022,7 @@ mod tests {
     fn xp_levels_up_without_overflow_or_exceeding_the_source_cap() {
         let mut unit = Recruit::new(Class::Captain, [0., 65., 0.]);
         for _ in 0..80_000 {
-            unit.reward_kill("minecraft:zombie");
+            unit.reward_kill("minecraft:zombie", None);
         }
         assert_eq!(unit.level, 20);
         assert_eq!(unit.xp, 0);
@@ -2020,18 +2033,18 @@ mod tests {
     #[test]
     fn custom_xp_threshold_preserves_progress_across_reload_and_resets_on_level_up() {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(!unit.gain_xp(499, 500));
+        assert!(!unit.gain_xp(499, 500, None));
         unit = Recruit::decode(&unit.encode()).unwrap();
         assert_eq!((unit.xp, unit.level), (499, 1));
-        assert!(unit.gain_xp(5, 500));
+        assert!(unit.gain_xp(5, 500, None));
         assert_eq!((unit.xp, unit.level), (0, 2));
 
-        assert!(!unit.gain_xp(49, 50));
-        assert!(unit.gain_xp(1, 50));
+        assert!(!unit.gain_xp(49, 50, None));
+        assert!(unit.gain_xp(1, 50, None));
         assert_eq!((unit.xp, unit.level), (0, 3));
-        assert!(!unit.gain_xp(14_529, 14_530));
+        assert!(!unit.gain_xp(14_529, 14_530, None));
         unit = Recruit::decode(&unit.encode()).unwrap();
-        assert!(unit.gain_xp(1, 250));
+        assert!(unit.gain_xp(1, 250, None));
         assert_eq!((unit.xp, unit.level), (0, 4));
         unit.xp = 14_531;
         assert!(Recruit::decode(&unit.encode()).is_none());
@@ -2041,12 +2054,12 @@ mod tests {
     fn configurable_level_cap_allows_higher_levels_and_preserves_saved_progress() {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.level = 20;
-        assert!(unit.gain_xp_with_cap(250, 250, 21));
+        assert!(unit.gain_xp_with_cap(250, 250, 21, None));
         assert_eq!((unit.level, unit.xp), (21, 0));
         unit = Recruit::decode(&unit.encode()).unwrap();
-        assert!(unit.gain_xp_with_cap(250, 250, 21));
+        assert!(unit.gain_xp_with_cap(250, 250, 21, None));
         assert_eq!((unit.level, unit.xp), (21, 0));
-        assert!(unit.gain_xp_with_cap(250, 250, 10));
+        assert!(unit.gain_xp_with_cap(250, 250, 10, None));
         assert_eq!((unit.level, unit.xp), (10, 0));
         unit.level = crate::config::MAX_XP_LEVEL;
         assert!(Recruit::decode(&unit.encode()).is_some());
@@ -2059,20 +2072,20 @@ mod tests {
         // AbstractRecruitEntity.java:1425-1428,1630-1639,1809-1845.
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.morale = 30;
-        assert!(!unit.reward_kill("minecraft:zombie"));
+        assert!(!unit.reward_kill("minecraft:zombie", None));
         assert_eq!((unit.xp, unit.morale, unit.kills), (5, 31, 1));
-        assert!(!unit.reward_kill("minecraft:pillager"));
+        assert!(!unit.reward_kill("minecraft:pillager", None));
         assert_eq!((unit.xp, unit.morale), (15, 34));
-        assert!(!unit.reward_kill("minecraft:wither"));
+        assert!(!unit.reward_kill("minecraft:wither", None));
         assert_eq!((unit.xp, unit.morale), (119, 44));
-        assert!(unit.reward_kill("minecraft:ender_dragon"));
+        assert!(unit.reward_kill("minecraft:ender_dragon", None));
         assert_eq!((unit.xp, unit.level, unit.morale), (0, 2, 99));
         unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         assert_eq!((unit.xp, unit.level, unit.morale), (0, 3, 100));
         unit.level = 20;
         unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         assert_eq!((unit.xp, unit.level), (0, 20));
     }
 
@@ -2084,7 +2097,7 @@ mod tests {
             unit.morale = morale;
             unit.morale_quarters = quarters;
             unit.xp = 0;
-            unit.reward_kill("minecraft:iron_golem");
+            unit.reward_kill("minecraft:iron_golem", None);
             assert_eq!((unit.morale, unit.morale_quarters), expected);
             assert_eq!(unit.xp, 54);
         }
@@ -2094,7 +2107,7 @@ mod tests {
     fn permitted_player_kills_grant_the_source_bonus() {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.morale = 30;
-        assert!(!unit.reward_kill("minecraft:player"));
+        assert!(!unit.reward_kill("minecraft:player", None));
         assert_eq!((unit.xp, unit.morale, unit.kills), (50, 40, 1));
     }
 
@@ -2162,9 +2175,9 @@ mod tests {
         unit.equipment[1] = stack("minecraft:shield");
         unit.equipment[2] = stack("minecraft:diamond_boots");
         unit.xp = 248;
-        assert!(!unit.reward_melee_attempt());
+        assert!(!unit.reward_melee_attempt(None));
         assert_eq!(unit.cost, 4);
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         // Previous cost 4 + shield 10 + weapon 4 + armor 6 + level 4.
         assert_eq!(unit.cost, 28);
         let mut unit = Recruit::decode(&unit.encode()).unwrap();
@@ -2172,7 +2185,7 @@ mod tests {
         unit.equipment[2] = None;
         unit.level = 20;
         unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         assert_eq!(unit.cost, 72);
     }
 
@@ -2180,7 +2193,7 @@ mod tests {
     fn earned_hire_cost_can_exceed_the_configured_starting_price_limit() {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.cost = 1450;
-        assert!(unit.gain_xp_with_cap(250, 250, 20));
+        assert!(unit.gain_xp_with_cap(250, 250, 20, None));
         assert_eq!(unit.cost, 1458);
         let mut unit = Recruit::decode(&unit.encode()).unwrap();
         assert_eq!(unit.cost, 1458);
@@ -2196,7 +2209,7 @@ mod tests {
         assert_eq!(unit.level_bonuses(), (0., 0., 0., 0.));
         unit.level = 10;
         unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         assert_eq!(unit.level, 11);
         let (health, damage, knockback, speed) = unit.level_bonuses();
         assert_eq!(health, 20.);
@@ -2204,12 +2217,12 @@ mod tests {
         assert!((knockback - 0.012).abs() < 0.00001);
         assert!((speed - 0.025).abs() < 0.00001);
         unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         let next = Recruit::decode(&unit.encode()).unwrap().level_bonuses();
         assert_eq!(next, (22., damage, knockback, speed));
         unit.level = 20;
         unit.xp = 249;
-        assert!(unit.reward_melee_attempt());
+        assert!(unit.reward_melee_attempt(None));
         assert_eq!(unit.level_bonuses(), (38., damage, knockback, speed));
     }
 
@@ -2233,22 +2246,22 @@ mod tests {
         let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
         unit.morale = 35;
         for _ in 0..3 {
-            assert!(!unit.reward_melee_attempt());
+            assert!(!unit.reward_melee_attempt(None));
         }
         assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 42));
         assert_eq!((unit.morale, unit.morale_quarters), (35, 3));
         let encoded = unit.encode();
         unit = Recruit::decode(&encoded).unwrap();
-        unit.reward_melee_attempt();
+        unit.reward_melee_attempt(None);
         assert_eq!((unit.morale, unit.morale_quarters), (36, 0));
         for _ in 0..6 {
-            unit.reward_melee_attempt();
+            unit.reward_melee_attempt(None);
         }
         assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 0));
         unit.hunger = 0;
         unit.morale = 100;
         unit.morale_quarters = 0;
-        unit.reward_melee_attempt();
+        unit.reward_melee_attempt(None);
         assert_eq!((unit.hunger, unit.hunger_sixtieths), (0, 0));
         assert_eq!((unit.morale, unit.morale_quarters), (100, 0));
 

@@ -31,6 +31,10 @@ const ADMIN_LEVEL: u64 = 1283;
 const TYPES: [&str; 4] = ["infantry", "infantry2", "ranged", "ranged2"];
 const TRADE_CLASSES: usize = CLASSES.len();
 
+pub(crate) fn stock_roll(world: Option<World<'_>>) -> u32 {
+    2 + world.and_then(|world| world.random_int(3)).unwrap_or(1) as u32
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Trader {
     kind: u8,
@@ -86,7 +90,7 @@ impl Trader {
         }
     }
 
-    fn new(kind: u8) -> Self {
+    fn new(kind: u8, roll: impl FnMut() -> u32) -> Self {
         let mut value = Self {
             kind,
             level: 1,
@@ -96,32 +100,31 @@ impl Trader {
             restock: 600,
             sleep_cooldown: 0,
         };
-        value.unlock();
+        value.unlock(roll);
         value
     }
 
-    fn unlock(&mut self) {
+    fn unlock(&mut self, mut roll: impl FnMut() -> u32) {
         for (i, class) in CLASSES.into_iter().enumerate() {
             if required_level(self.kind, class) == Some(self.level) && self.maximum[i] == 0 {
-                // Stable initial quantity in the upstream random 2–4 range.
-                let n = 2 + ((i + usize::from(self.kind) + usize::from(self.level)) % 3) as u32;
+                let n = roll();
                 self.stock[i] = n;
                 self.maximum[i] = n;
             }
         }
     }
 
-    fn buy(&mut self, class: Class) -> bool {
+    fn buy(&mut self, class: Class, roll: impl FnMut() -> u32) -> bool {
         let i = index(class);
         if self.stock[i] == 0 {
             return false;
         }
         self.stock[i] -= 1;
-        self.add_progress(15);
+        self.add_progress(15, roll);
         true
     }
 
-    pub(crate) fn add_progress(&mut self, amount: u8) {
+    pub(crate) fn add_progress(&mut self, amount: u8, mut roll: impl FnMut() -> u32) {
         if self.level == 5 {
             self.progress = 100;
         } else {
@@ -129,14 +132,12 @@ impl Trader {
             if self.progress >= 100 {
                 self.progress -= 100;
                 self.level += 1;
-                for (i, n) in self.maximum.iter_mut().enumerate() {
-                    if *n > 0 {
-                        *n = n
-                            .saturating_add(2 + ((i + usize::from(self.level)) % 3) as u32)
-                            .min(i32::MAX as u32);
+                for capacity in &mut self.maximum {
+                    if *capacity > 0 {
+                        *capacity = capacity.saturating_add(roll()).min(i32::MAX as u32);
                     }
                 }
-                self.unlock();
+                self.unlock(roll);
             }
         }
     }
@@ -358,36 +359,42 @@ pub(crate) fn admin_command(tag: u64, command: Command<'_>, commands: Commands) 
         .integer(&command, "MaxUses")
         .and_then(|n| u32::try_from(n).ok());
     let mut changed = false;
-    let selected = commands.select(&command, "VillagerNoble", Argument::Entity, |_, mob, _| {
-        if mobs.kind(mob) != Some(Class::Noble.profile().id) || mob.flags() & ENTITY_ALIVE == 0 {
-            return;
-        }
-        let Some(mut state) = ai::state(mob) else {
-            return;
-        };
-        if state.owner.is_some() || !initialize(mob, &mut state) {
-            return;
-        }
-        let Some(trader) = state.noble.as_mut() else {
-            return;
-        };
-        let accepted = match tag {
-            ADMIN_ADD => class
-                .zip(maximum)
-                .is_some_and(|(class, maximum)| trader.set_offer(class, maximum)),
-            ADMIN_REMOVE => class.is_some_and(|class| trader.remove_offer(class)),
-            ADMIN_REFRESH => {
-                trader.stock = trader.maximum;
-                true
+    let selected = commands.select(
+        &command,
+        "VillagerNoble",
+        Argument::Entity,
+        |world, mob, _| {
+            if mobs.kind(mob) != Some(Class::Noble.profile().id) || mob.flags() & ENTITY_ALIVE == 0
+            {
+                return;
             }
-            ADMIN_LEVEL => {
-                trader.add_progress(100);
-                true
+            let Some(mut state) = ai::state(mob) else {
+                return;
+            };
+            if state.owner.is_some() || !initialize(world, mob, &mut state) {
+                return;
             }
-            _ => false,
-        };
-        changed = accepted && mobs.set_state(mob, &state.encode());
-    });
+            let Some(trader) = state.noble.as_mut() else {
+                return;
+            };
+            let accepted = match tag {
+                ADMIN_ADD => class
+                    .zip(maximum)
+                    .is_some_and(|(class, maximum)| trader.set_offer(class, maximum)),
+                ADMIN_REMOVE => class.is_some_and(|class| trader.remove_offer(class)),
+                ADMIN_REFRESH => {
+                    trader.stock = trader.maximum;
+                    true
+                }
+                ADMIN_LEVEL => {
+                    trader.add_progress(100, || stock_roll(Some(world)));
+                    true
+                }
+                _ => false,
+            };
+            changed = accepted && mobs.set_state(mob, &state.encode());
+        },
+    );
     command.reply(if selected && changed {
         "Noble trades updated"
     } else {
@@ -396,15 +403,15 @@ pub(crate) fn admin_command(tag: u64, command: Command<'_>, commands: Commands) 
     i32::from(selected && changed)
 }
 
-fn initialize(mob: Entity<'_>, state: &mut Recruit) -> bool {
+fn initialize(world: World<'_>, mob: Entity<'_>, state: &mut Recruit) -> bool {
     let Some(mobs) = MOBS.get() else {
         return false;
     };
     if state.noble.is_none() {
-        let Some(uuid) = mobs.uuid(mob) else {
+        let Some(kind) = world.random_int(TYPES.len() as i32) else {
             return false;
         };
-        state.noble = Some(Trader::new(uuid[15] % 4));
+        state.noble = Some(Trader::new(kind as u8, || stock_roll(Some(world))));
         return mobs.set_state(mob, &state.encode());
     }
     true
@@ -465,12 +472,48 @@ fn free_bed(world: World<'_>, bed: Pos) -> bool {
     world.read(&[bed], &mut state) && states.binary_search(&state[0]).is_ok()
 }
 
-static BEDS: LazyLock<Mutex<HashMap<i32, Pos>>> = LazyLock::new(Mutex::default);
+enum RestProgress {
+    Approaching(Pos),
+    Sleeping(u8),
+}
+
+static BEDS: LazyLock<Mutex<HashMap<i32, RestProgress>>> = LazyLock::new(Mutex::default);
 
 pub(crate) fn clear_bed(id: i32) {
     BEDS.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&id);
+}
+
+fn tick_sleep(mob: Entity<'_>, state: &Recruit) {
+    let Some(mobs) = MOBS.get() else {
+        return;
+    };
+    // RestGoal.java heals 0.0025 HP and restores 0.0025 morale per sleeping tick.
+    if crate::MOB_HEALTH
+        .get()
+        .and_then(|health| health.health(mob))
+        .is_some_and(|(current, maximum)| current < maximum)
+    {
+        let _ = mobs.heal(mob, 0.0025);
+    }
+    if state.morale_value() >= 60.0 {
+        return;
+    }
+    let morale_point_due = {
+        let mut beds = BEDS.lock().unwrap_or_else(PoisonError::into_inner);
+        let progress = beds.entry(mob.id()).or_insert(RestProgress::Sleeping(0));
+        let RestProgress::Sleeping(ticks) = progress else {
+            return;
+        };
+        *ticks = (*ticks + 1) % 100;
+        *ticks == 0
+    };
+    if morale_point_due {
+        let mut next = state.clone();
+        next.adjust_morale(1);
+        let _ = mobs.set_state(mob, &next.encode());
+    }
 }
 
 pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool {
@@ -497,10 +540,13 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                 })
         }
         goal_phase::TICK => {
-            if !tick_count().wrapping_add(id as u64).is_multiple_of(20)
-                || mobs.mob_sleeping(mob) != Some(false)
-            {
-                return false;
+            match mobs.mob_sleeping(mob) {
+                Some(true) => {
+                    tick_sleep(mob, state);
+                    return false;
+                }
+                Some(false) if tick_count().wrapping_add(id as u64).is_multiple_of(20) => {}
+                _ => return false,
             }
             let Some(view) = mob.view() else {
                 return false;
@@ -510,7 +556,10 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get(&id)
-                .copied();
+                .and_then(|progress| match progress {
+                    RestProgress::Approaching(bed) => Some(*bed),
+                    RestProgress::Sleeping(_) => None,
+                });
             if let Some(bed) = previous
                 && free_bed(world, bed)
             {
@@ -555,7 +604,7 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
                     let _ = ai.look_at(mob, [target[0], target[1] + 1.0, target[2]]);
                     BEDS.lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .insert(id, bed);
+                        .insert(id, RestProgress::Approaching(bed));
                     break;
                 }
             }
@@ -566,7 +615,7 @@ pub(crate) fn rest(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recrui
 }
 
 fn restock_after_sleep(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
-    if initialize(mob, &mut state)
+    if initialize(world, mob, &mut state)
         && let Some(trader) = state.noble.as_mut()
         && let Some(mobs) = MOBS.get()
     {
@@ -576,8 +625,8 @@ fn restock_after_sleep(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
     }
 }
 
-pub(crate) fn tick(mob: Entity<'_>, mut state: Recruit) {
-    if initialize(mob, &mut state)
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, mut state: Recruit) {
+    if initialize(world, mob, &mut state)
         && let Some(trader) = state.noble.as_mut()
         && let Some(mobs) = MOBS.get()
     {
@@ -648,7 +697,7 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
             let position = mob.view()?.position;
             if state.class != Class::Noble || state.owner.is_some() || mob.flags() & ENTITY_ALIVE == 0
                 || position.into_iter().zip(center).map(|(a,b)| (a-b).powi(2)).sum::<f64>() > 32.0_f64.powi(2)
-                || !initialize(mob, &mut state) { return None; }
+                || !initialize(world, mob, &mut state) { return None; }
             if trade_embargoed(world, mob, owner) {
                 return Some("Faction embargo prevents trading with this noble".to_owned());
             }
@@ -699,7 +748,7 @@ pub(crate) fn interact(
     else {
         return UseResult::Fail;
     };
-    if !initialize(mob, &mut state) {
+    if !initialize(ctx.world, mob, &mut state) {
         return UseResult::Fail;
     }
     if trade_embargoed(ctx.world, mob, owner) {
@@ -750,7 +799,10 @@ pub(crate) fn interact(
         None
     };
     let previous = state.clone();
-    if !state.noble.as_mut().is_some_and(|trader| trader.buy(class))
+    if !state
+        .noble
+        .as_mut()
+        .is_some_and(|trader| trader.buy(class, || stock_roll(Some(ctx.world))))
         || !mobs.set_state(mob, &state.encode())
     {
         let _ = mobs.message(player, "Offer sold out", true);
@@ -794,11 +846,11 @@ mod tests {
 
     #[test]
     fn administrator_offers_survive_reload_and_keep_large_capacities() {
-        let mut trader = Trader::new(0);
+        let mut trader = Trader::new(0, || 3);
         assert!(trader.set_offer(Class::Scout, 1000));
         assert!(trader.remove_offer(Class::Recruit));
         assert!(!trader.set_offer(Class::Noble, 2));
-        assert!(trader.buy(Class::Scout));
+        assert!(trader.buy(Class::Scout, || 3));
         let mut noble = Recruit::new(Class::Noble, [0.; 3]);
         noble.noble = Some(trader.clone());
         assert_eq!(Recruit::decode(&noble.encode()), Some(noble));
@@ -808,8 +860,23 @@ mod tests {
     }
 
     #[test]
+    fn level_up_rolls_old_caps_and_new_stock_separately() {
+        let mut trader = Trader::new(1, || 2);
+        let recruit = index(Class::Recruit);
+        let scout = index(Class::Scout);
+        assert_eq!(trader.maximum[recruit], 2);
+        trader.stock[recruit] = 1;
+        let mut rolls = [4, 2, 3].into_iter();
+        trader.add_progress(100, || rolls.next().unwrap());
+        assert_eq!(trader.maximum[recruit], 6);
+        assert_eq!(trader.stock[recruit], 1);
+        assert_eq!(trader.stock[scout], 3);
+        assert_eq!(trader.maximum[scout], 3);
+    }
+
+    #[test]
     fn old_noble_stock_records_are_still_readable() {
-        let mut trader = Trader::new(0);
+        let mut trader = Trader::new(0, || 3);
         let mut old = vec![trader.kind, trader.level, trader.progress];
         old.extend_from_slice(&trader.restock.to_le_bytes());
         old.extend(trader.stock.iter().chain(&trader.maximum).map(|n| *n as u8));
@@ -825,14 +892,14 @@ mod tests {
 
     #[test]
     fn progression_unlocks_stock_and_roundtrips() {
-        let mut trader = Trader::new(1);
-        assert!(!trader.buy(Class::Scout));
+        let mut trader = Trader::new(1, || 3);
+        assert!(!trader.buy(Class::Scout, || 3));
         for _ in 0..7 {
             trader.stock[index(Class::Recruit)] = 1;
-            assert!(trader.buy(Class::Recruit));
+            assert!(trader.buy(Class::Recruit, || 3));
         }
         assert_eq!(trader.level, 2);
-        assert!(trader.buy(Class::Scout));
+        assert!(trader.buy(Class::Scout, || 3));
         trader.stock[index(Class::Recruit)] = 0;
         trader.restock = 1;
         trader.advance();
@@ -845,9 +912,9 @@ mod tests {
     #[test]
     fn noble_recruit_xp_level_advances_trade_progress() {
         let mut noble = Recruit::new(Class::Noble, [0.; 3]);
-        noble.noble = Some(Trader::new(0));
+        noble.noble = Some(Trader::new(0, || 3));
         for _ in 0..5 {
-            assert!(noble.gain_xp(250, 250));
+            assert!(noble.gain_xp(250, 250, None));
         }
         let trader = noble.noble.as_ref().unwrap();
         assert_eq!(trader.level, 2);
@@ -875,7 +942,7 @@ mod tests {
 
     #[test]
     fn sleep_restock_respects_cooldown_and_capacity() {
-        let mut trader = Trader::new(0);
+        let mut trader = Trader::new(0, || 3);
         let slot = index(Class::Recruit);
         trader.stock[slot] = 0;
         trader.restock = 5;

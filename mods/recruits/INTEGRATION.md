@@ -92,16 +92,17 @@ cost is 64 and its initial equipment follows the shieldman table.
   50 by 13 by 50 search box and paths to the farthest reachable free bed.
   Unavailable, occupied or blocked destinations are skipped. Native bed
   occupancy remains authoritative, and the noble walks into native sleep
-  range before restocking. Combat interrupts rest. Starting stock and
-  capacity growth use deterministic values within the source's 2-4 range.
+  range before restocking. Sleep heals at the source rate, and each 100
+  sleeping ticks below 60 morale restores one quarter point. Combat interrupts
+  rest. Specialization, starting
+  stock and separate capacity increases now use the world gameplay RNG.
+  Each offer rolls independently in the source's 2-4 range.
 
-- Cavalry: `HorsemanEntity.java:118–166` and `NomadEntity.java:117–166`
-  create a tamed, saddled horse/camel once, save its UUID, and transfer
-  movement to the mount. The host exposes vanilla mob spawning and passenger
-  attachment, but not a native tame/saddle setter or recruit-controlled
-  horse/camel navigation. Do not spawn uncontrolled mounts as a substitute.
-  Mounted charge, circling and siege-weapon controls remain incomplete;
-  SiegeEngineer uses external `siegeweapons` controllers absent from this port.
+- Cavalry: `HorsemanEntity.java:118-166` and `NomadEntity.java:117-166`
+  provision a saddled mount once and remember its UUID. The port provisions
+  a native tamed and saddled horse and steers its ground navigation. Desert
+  camel selection, exact mounted combat movement and siege-weapon controls
+  remain incomplete. SiegeEngineer uses external `siegeweapons` controllers.
 
 - `src/model.rs`: all 12 active upstream entity IDs; six worksite IDs;
   source default emerald hire prices; versioned binary record (`RC\x06`,
@@ -319,19 +320,16 @@ Do not report any tests run until their actual output is inspected.
    Faction archive and native scoreboard writes are not a cross-file
    crash-atomic transaction. Merchant embargo enforcement still requires
    host support.
-4. Add generic **villager trade generation and registration**, unlock new
-   source profession worksite sales and native recruitment UI.
+4. Add a native recruitment UI. The existing villager trade registration
+   supplies the six profession worksite offers when
+   `ShouldProfessionBlocksTrade` is enabled.
 5. Add **durable player-to-mob equipment transactions**, visible armor/weapon
-   rendering, shield blocking and the source's 15-slot recruit inventory for
-   replacement equipment. Expose an armor-damage callback before lethal-hit
-   drops and a shield-block callback identifying the blocking equipment slot
-   and durability cost, so wear is applied before salvage. The six equipment
-   slots and armor/weapon gameplay values now
-   persist in mob state; the held-stack handoff still needs the host journal
-   to be crash-atomic.
-6. Add **army-wide ownership and population ledger** across unloaded chunks,
-   dimensions and reconnections for max 100 units/account, squad groups,
-   and UI commands. Nearby loaded UUID queries alone are incomplete.
+   rendering and the source's 15-slot recruit inventory. The six equipment
+   slots persist in mob state. Damage acceptance and native shield blocking
+   drive wear. Held-stack handoffs still need the host journal.
+6. The save-global UUID ledger enforces the configured player and faction
+   population caps across unloaded chunks. Loaded-only bulk orders, unloaded
+   group splitting and crash-atomic cross-file roster updates remain open.
 7. The current host storage API already rejects villagers with passengers or
    a vehicle and refuses UUID collisions during restore. Cross-dimensional
    capture policy and durable entity/player transfer recovery still need
