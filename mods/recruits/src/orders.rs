@@ -133,15 +133,27 @@ pub(crate) fn mount_position(
     world: World<'_>,
     target: [u8; 16],
     owner: [u8; 16],
+    class: Class,
 ) -> Option<(i32, [f64; 3])> {
     let (mobs, entities) = (MOBS.get()?, ENTITIES.get()?);
     let id = mobs.by_uuid(world, &target)?;
     entities
         .with_entity(world, id, |mount| {
-            if mount.flags() & ENTITY_ALIVE == 0
-                || !eligible_mount(mount.type_id())
-                || mobs.pet_owner(mount).is_some_and(|uuid| uuid != owner)
-            {
+            let allowed = if let Some(machine) = crate::siege::machine(mount) {
+                class == Class::SiegeEngineer
+                    && machine.owner == owner
+                    && eligible_mount(match machine.kind {
+                        moddedmc_api::services::siege_operator::CATAPULT => "siegeweapons:catapult",
+                        _ => "siegeweapons:ballista",
+                    })
+            } else if let Some(ship) = crate::captain::vessel(mount) {
+                ship.mount_id().is_some_and(eligible_mount)
+                    && (class == Class::Captain || mount.seat_occupant(0).is_some())
+            } else {
+                eligible_mount(mount.type_id())
+                    && mobs.pet_owner(mount).is_none_or(|uuid| uuid == owner)
+            };
+            if mount.flags() & ENTITY_ALIVE == 0 || !allowed {
                 return None;
             }
             Some((id, mount.view()?.position))
@@ -220,9 +232,6 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 if !nearby.contains(&target_id) {
                     return None;
                 }
-                if index == 2 && mount_position(world, target?, owner).is_none() {
-                    return None;
-                }
             }
             let fire_pos = if matches!(index, 5 | 6) {
                 let eye = [at[0], at[1] + sender.eye_height()?, at[2]];
@@ -281,7 +290,9 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                             }
                             if (5..=8).contains(&index) {
                                 if let Some(pos) = fire_pos {
-                                    if !can_fire(&state) {
+                                    if !can_fire(&state)
+                                        && !crate::siege::mounted(world, mob, &state)
+                                    {
                                         return false;
                                     }
                                     let Some(view) = mob.view() else {
@@ -317,7 +328,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                                 if mob.vehicle().is_some() {
                                     return false;
                                 }
-                                let Some((_, position)) = mount_position(world, target, owner)
+                                let Some((_, position)) =
+                                    mount_position(world, target, owner, state.class)
                                 else {
                                     return false;
                                 };

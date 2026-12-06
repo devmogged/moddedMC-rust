@@ -252,6 +252,12 @@ pub fn death(world: World<'_>, dragon: Entity<'_>) {
     let Some(kind) = MOBS.get().and_then(|mobs| mobs.kind(dragon)) else {
         return;
     };
+    if kind == "saintsdragons:raevyx"
+        && cfg!(feature = "original-assets")
+        && let Some(effects) = EFFECTS.get()
+    {
+        effects.stop_entity_audio(world, dragon.id(), RAEVYX_DIVE_LOOP);
+    }
     if kind == "saintsdragons:raevyx" && crate::eggs::is_juvenile(dragon) {
         return;
     }
@@ -755,6 +761,83 @@ struct AudioState {
     raevyx_hurt_ability_until: u64,
     nulljaw_hurt_ability_until: u64,
     nulljaw_grumble: Option<(&'static str, u64)>,
+    dive_position: Option<[f64; 3]>,
+    dive_sent: Option<(f32, u64)>,
+}
+
+const RAEVYX_DIVE_LOOP: &str = "saintsdragons:raevyx_dive_loop";
+
+// DragonDiveEffectIntensity: both measured displacement and velocity count,
+// and the dive-exit throttle hold maintains the sound while pulling up.
+fn dive_intensity(velocity: [f64; 3], delta: [f64; 3], hold: u8) -> f32 {
+    let length = |v: [f64; 3]| v.into_iter().map(|x| x * x).sum::<f64>().sqrt();
+    let speed = ((length(velocity).max(length(delta)) - 1.2) / 2.8).clamp(0.0, 1.0);
+    let down = ((-velocity[1]).max(-delta[1]) - 0.3) / 1.05;
+    (speed
+        * down
+            .clamp(0.0, 1.0)
+            .max((f64::from(hold) / 60.0).clamp(0.0, 1.0))) as f32
+}
+
+#[derive(Clone, Copy)]
+enum DiveAudio {
+    Start(f32, u32),
+    Stop,
+}
+
+impl AudioState {
+    fn dive_audio(
+        &mut self,
+        eligible: bool,
+        flying: bool,
+        view: EntityView,
+        hold: u8,
+        now: u64,
+    ) -> Option<DiveAudio> {
+        let delta = self
+            .dive_position
+            .filter(|_| self.last.saturating_add(1) == now)
+            .map_or([0.0; 3], |p| {
+                std::array::from_fn(|i| view.position[i] - p[i])
+            });
+        self.dive_position = Some(view.position);
+        if !eligible {
+            return self.dive_sent.take().map(|_| DiveAudio::Stop);
+        }
+        let intensity = if flying {
+            dive_intensity(view.motion, delta, hold)
+        } else {
+            0.0
+        };
+        if intensity == 0.0 {
+            if let Some((previous, sent)) = self.dive_sent {
+                if previous > 0.0 {
+                    self.dive_sent = Some((0.0, now));
+                    return Some(DiveAudio::Start(0.0, 14));
+                }
+                if now.saturating_sub(sent) >= 14 {
+                    self.dive_sent = None;
+                }
+            }
+            return None;
+        }
+        if self.dive_sent.is_none_or(|(previous, sent)| {
+            previous == 0.0
+                || (previous - intensity).abs() >= 0.025
+                || now.saturating_sub(sent) >= 60
+        }) {
+            self.dive_sent = Some((intensity, now));
+            return Some(DiveAudio::Start(intensity, 120));
+        }
+        None
+    }
+}
+
+#[test]
+fn raevyx_dive_intensity_uses_motion_displacement_and_exit_hold() {
+    assert_eq!(dive_intensity([0.0, -0.3, 1.0], [0.0; 3], 0), 0.0);
+    assert_eq!(dive_intensity([0.0; 3], [4.0, -1.35, 0.0], 0), 1.0);
+    assert_eq!(dive_intensity([4.0, 0.1, 0.0], [0.0; 3], 30), 0.5);
 }
 
 impl AudioState {
@@ -920,12 +1003,30 @@ pub fn tick_clip(
         && !(matches!(name, "cindervane" | "volitans")
             && matches!(clip, "takeoff" | "landing" | "landed"))
         && !(name == "ignivorus" && matches!(clip, "bulldozing" | "leap"));
-    let (voice, transition, swarm_voice, investigate) = {
+    let dive_eligible = name == "raevyx"
+        && !juvenile
+        && crate::dragon_config::extra_bool("raevyx", "dive_loop_enabled", true)
+        && MOBS.get().is_some_and(|m| !m.passengers(mob).is_empty());
+    let dive_flying = dive_eligible
+        && crate::rider_flight::airborne(mob.id(), now)
+        && !mob.water_contact().is_some_and(|(wet, _, _)| wet)
+        && !view.on_ground;
+    let dive_hold = if dive_eligible {
+        crate::rider_flight::dive_hold(mob.id(), now)
+    } else {
+        0
+    };
+    let (voice, transition, swarm_voice, investigate, dive_audio) = {
         let mut all = AUDIO.lock().unwrap_or_else(PoisonError::into_inner);
         let state = all.get_or_insert_default().entry(mob.id()).or_default();
         if state.on_ground.is_some() && state.last == now {
             return;
         }
+        let dive_audio = if name == "raevyx" {
+            state.dive_audio(dive_eligible, dive_flying, view, dive_hold, now)
+        } else {
+            None
+        };
         let voice = profile.and_then(|p| {
             if matches!(name, "cindervane" | "varasuchus" | "raevyx") && sleeping {
                 state.varasuchus_sleep_until = now + 10;
@@ -970,8 +1071,49 @@ pub fn tick_clip(
         let investigate = investigation_vocal(name, juvenile, clip);
         let start_investigation = investigate && !state.investigating;
         state.investigating = investigate;
-        (voice, transition, swarm_voice, start_investigation)
+        (
+            voice,
+            transition,
+            swarm_voice,
+            start_investigation,
+            dive_audio,
+        )
     };
+    if let (Some(action), Some(effects)) = (dive_audio, EFFECTS.get()) {
+        match action {
+            DiveAudio::Start(intensity, duration) => {
+                let volume = intensity * 1.35;
+                let pitch = 0.92 + intensity * 0.18;
+                let updated = crate::CLIENT_PRESENTATION
+                    .get()
+                    .is_some_and(|presentation| {
+                        presentation.update_moving_audio(
+                            world,
+                            mob.id(),
+                            RAEVYX_DIVE_LOOP,
+                            volume,
+                            pitch,
+                            duration,
+                        )
+                    });
+                if !updated {
+                    effects.start_entity_audio(
+                        world,
+                        mob.id(),
+                        RAEVYX_DIVE_LOOP,
+                        SOUND_NEUTRAL,
+                        volume,
+                        pitch,
+                        duration,
+                        true,
+                    );
+                }
+            }
+            DiveAudio::Stop => {
+                effects.stop_entity_audio(world, mob.id(), RAEVYX_DIVE_LOOP);
+            }
+        }
+    }
     if investigate {
         play(
             world,

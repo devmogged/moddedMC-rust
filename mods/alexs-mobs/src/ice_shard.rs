@@ -12,7 +12,11 @@ use serde::{Deserialize, Serialize};
 const SIZE: f32 = 0.45;
 const FLOAT_ROLLS: u64 = 1 << 24;
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Shard::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Shard {
     ice_shard_owner: [u8; 16],
     left_owner: bool,
@@ -71,7 +75,7 @@ pub(super) fn burst(world: World<'_>, mob: Entity<'_>) {
             motion,
         };
         if let Ok(data) = serde_json::to_vec(&shard) {
-            super::gust::spawn_actor(world, at, SIZE, &data);
+            super::gust::spawn_projectile(world, "alexsmobs:ice_shard", at, &data);
         }
     }
 }

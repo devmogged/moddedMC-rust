@@ -293,10 +293,18 @@ enum Search {
 impl Search {
     fn progress(&self) -> (u32, Option<i32>) {
         match self {
-            Self::Disabled => (0, None),
+            Self::Disabled => (0, Some(0)),
             Self::Biome(search) => (search.samples(), Some(search.radius())),
             Self::Structure(search) => search.progress(),
             Self::Group(search) => search.progress(),
+        }
+    }
+
+    fn failure_progress(&self) -> (u32, Option<i32>) {
+        match self {
+            Self::Structure(search) => search.failure_progress(),
+            Self::Group(search) => search.failure_progress(),
+            _ => self.progress(),
         }
     }
 }
@@ -576,10 +584,17 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
                     format!("{target}. {suffix}")
                 }
             }),
-        Status::Failed => format!(
-            "Previous search for {} failed or was interrupted. Select a target to retry.",
-            selection.state.target
-        ),
+        Status::Failed => {
+            let target = &selection.state.target;
+            match selection.state.failure_stats {
+                Some(stats) => {
+                    let details = stats.details(selection.item).replace('\n', ". ");
+                    let details = if details.is_empty() { String::new() } else { format!(" {details}.") };
+                    format!("Previous search for {target} failed.{details} Select a target to retry.")
+                }
+                None => format!("Previous search for {target} failed or was interrupted. Select a target to retry."),
+            }
+        }
         _ => "Select a target in this dimension.".into(),
     };
     if let Some(wear) = wear_message(selection.item, &selection.state) {
@@ -860,6 +875,7 @@ fn start_search(
         state.is_group = is_group;
         state.dimension = selection.dimension;
         state.status = Status::Searching;
+        state.failure_stats = None;
         let p = player.position();
         let origin = Pos {
             x: p.x.floor() as i32,
@@ -1149,6 +1165,9 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
                     Lookup::Absent => {
                         job.state.target.clone_from(&job.failure_target);
                         job.state.fail();
+                        let (samples, radius) = job.search.failure_progress();
+                        job.state.failure_stats =
+                            Some(state::FailureStats::new(job.item, samples, radius));
                         format!("No {} found within the search limits.", job.state.target)
                     }
                     Lookup::Unavailable => {

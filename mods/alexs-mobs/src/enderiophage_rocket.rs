@@ -8,17 +8,62 @@ use moddedmc_api::{
     items::{self, Item},
     mobs,
     native_entity::{Event, Phase},
+    projectile_world,
 };
 use serde::{Deserialize, Serialize};
 
 pub(super) const ITEM: &str = "alexsmobs:enderiophage_rocket";
 
-#[derive(Serialize, Deserialize)]
+pub(super) fn factory_payload() -> Option<Vec<u8>> {
+    serde_json::to_vec(&Rocket::default()).ok()
+}
+
+#[derive(Default, Serialize, Deserialize)]
 struct Rocket {
     rocket_lifetime: u8,
     age: u8,
     motion: [f64; 3],
     attached: Option<[u8; 16]>,
+    #[serde(default)]
+    owner: Option<[u8; 16]>,
+    #[serde(default)]
+    payload: Option<Vec<u8>>,
+    #[serde(default)]
+    left_owner: bool,
+}
+
+type Nbt = std::collections::HashMap<String, fastnbt::Value>;
+
+fn explosion_payload(stack: &[u8]) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+    let root: Nbt = fastnbt::from_bytes(stack).ok()?;
+    let Value::Compound(components) = root.get("components")? else {
+        return None;
+    };
+    let Value::Compound(fireworks) = components.get("minecraft:fireworks")? else {
+        return None;
+    };
+    let Value::List(stars) = fireworks.get("explosions")? else {
+        return None;
+    };
+    if !(1..=256).contains(&stars.len()) {
+        return None;
+    }
+    fastnbt::to_bytes(&Nbt::from([
+        (
+            "id".into(),
+            Value::String("minecraft:firework_rocket".into()),
+        ),
+        ("count".into(), Value::Int(1)),
+        (
+            "components".into(),
+            Value::Compound(Nbt::from([(
+                "minecraft:fireworks".into(),
+                Value::Compound(fireworks.clone()),
+            )])),
+        ),
+    ]))
+    .ok()
 }
 
 fn lifetime(roll: u64) -> u8 {
@@ -45,24 +90,39 @@ fn launch_position(block: [i32; 3], hit: [f32; 3], face: u8) -> Option<[f64; 3]>
     }))
 }
 
-fn spawn(world: World<'_>, at: [f64; 3], attached: Option<Entity<'_>>) -> bool {
+fn hand_launch_motion() -> [f64; 3] {
+    [gaussian() * 0.001, 0.05, gaussian() * 0.001]
+}
+
+pub(super) fn dispense(world: World<'_>, at: [f64; 3], motion: [f64; 3], stack: &[u8]) -> bool {
+    spawn(world, at, motion, None, false, stack)
+}
+
+fn spawn(
+    world: World<'_>,
+    at: [f64; 3],
+    motion: [f64; 3],
+    owner: Option<Entity<'_>>,
+    attached: bool,
+    stack: &[u8],
+) -> bool {
     let rocket_lifetime = lifetime(super::random(14));
-    let attached_uuid = attached.and_then(|p| mobs::require().ok()?.uuid(p));
-    if attached.is_some() && attached_uuid.is_none() {
-        return false;
-    }
+    let owner_uuid = owner.and_then(|p| mobs::require().ok()?.uuid(p));
     let rocket = Rocket {
         rocket_lifetime,
         age: 0,
-        motion: [gaussian() * 0.001, 0.05, gaussian() * 0.001],
-        attached: attached_uuid,
+        motion,
+        owner: owner_uuid,
+        attached: owner_uuid.filter(|_| attached),
+        payload: explosion_payload(stack),
+        left_owner: false,
     };
-    if !serde_json::to_vec(&rocket)
-        .is_ok_and(|data| super::gust::spawn_actor(world, at, 0.5, &data))
-    {
+    if !serde_json::to_vec(&rocket).is_ok_and(|data| {
+        super::gust::spawn_projectile(world, "alexsmobs:enderiophage_rocket", at, &data)
+    }) {
         return false;
     }
-    if let Some(player) = attached {
+    if attached && let Some(player) = owner {
         // Companion flight boost sends the same continuous elytra acceleration.
         player.player_flight_boost(u32::from(rocket_lifetime) + 1);
     }
@@ -88,7 +148,18 @@ pub(super) fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some(at) = launch_position([p.x, p.y, p.z], ctx.hit, ctx.face) else {
         return UseResult::Fail;
     };
-    if ctx.stack.count() == 0 || !spawn(ctx.world, at, None) {
+    if ctx.stack.count() == 0
+        || !ctx.stack.read().is_some_and(|stack| {
+            spawn(
+                ctx.world,
+                at,
+                hand_launch_motion(),
+                ctx.player,
+                false,
+                &stack,
+            )
+        })
+    {
         return UseResult::Fail;
     }
     if !ctx.creative {
@@ -107,7 +178,18 @@ pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let (Some(view), Some(mode)) = (player.view(), m.game_mode(player)) else {
         return UseResult::Fail;
     };
-    if ctx.stack.count() == 0 || !spawn(ctx.world, view.position, Some(player)) {
+    if ctx.stack.count() == 0
+        || !ctx.stack.read().is_some_and(|stack| {
+            spawn(
+                ctx.world,
+                view.position,
+                hand_launch_motion(),
+                Some(player),
+                true,
+                &stack,
+            )
+        })
+    {
         return UseResult::Fail;
     }
     if mode != 1 {
@@ -157,26 +239,47 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
             1.,
         );
     }
-    if let Some(owner) = rocket.attached {
-        if let Some(Some(v)) = m
-            .by_uuid(event.world, &owner)
-            .and_then(|id| es.with_entity(event.world, id, |p| p.view()))
-        {
+    let owner = rocket
+        .owner
+        .or(rocket.attached)
+        .and_then(|uuid| m.by_uuid(event.world, &uuid));
+    let attached = rocket.attached.and(owner);
+    let mut burst = false;
+    if rocket.attached.is_some() {
+        if let Some(Some(v)) = attached.and_then(|id| {
+            es.with_entity(event.world, id, |p| {
+                p.player_fall_flying()
+                    .unwrap_or(false)
+                    .then(|| p.view())
+                    .flatten()
+            })
+        }) {
             at = v.position;
             rocket.motion = v.motion;
         }
     } else {
         rocket.accelerate();
-        let next = std::array::from_fn(|i| at[i] + rocket.motion[i]);
-        if event
-            .world
-            .raycast(at, next, Some(actor.id()))
-            .is_some_and(|(block, _)| block.is_none())
-        {
-            at = next;
-        } else {
-            // The ordinary rocket stops against a collider; no explosion payload is present.
-            rocket.motion = [0.; 3];
+        if let Some((target, block, fraction)) = super::hemolymph::impact_contact(
+            event.world,
+            actor,
+            at,
+            rocket.motion,
+            &mut rocket.left_owner,
+            owner,
+            Some(0.5),
+            |_| true,
+        ) {
+            burst = target.is_some() || (block && rocket.payload.is_some());
+            // Keep the blast just outside solid collision shapes.
+            let fraction = if block {
+                (fraction - 1e-6).max(0.)
+            } else {
+                fraction
+            };
+            at = std::array::from_fn(|i| at[i] + rocket.motion[i] * fraction);
+            if block {
+                rocket.motion = [0.; 3];
+            }
         }
     }
     actor.set_position(at);
@@ -194,8 +297,12 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         0.1,
         1,
     );
-    if rocket.expired() {
-        // shortcut: the custom DNA particle and firework explosion payload need host/client support.
+    if burst || rocket.expired() {
+        if let Some(payload) = &rocket.payload
+            && let Ok(projectiles) = projectile_world::require()
+        {
+            projectiles.firework_payload(event.world, actor.id(), owner, attached, payload);
+        }
         fx.particles(event.world, "minecraft:explosion", at, [0.; 3], 0., 1);
         fx.particles(
             event.world,
@@ -224,6 +331,38 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn firework_stars_survive_actor_reload_and_plain_rockets_stay_inert() {
+        use fastnbt::Value;
+        let mut stack = Nbt::from([("id".into(), Value::String(ITEM.into()))]);
+        assert!(explosion_payload(&fastnbt::to_bytes(&stack).unwrap()).is_none());
+
+        let fireworks = Value::Compound(Nbt::from([
+            ("flight_duration".into(), Value::Int(3)),
+            (
+                "explosions".into(),
+                Value::List(vec![Value::Compound(Nbt::from([(
+                    "shape".into(),
+                    Value::String("star".into()),
+                )]))]),
+            ),
+        ]));
+        let components = Value::Compound(Nbt::from([("minecraft:fireworks".into(), fireworks)]));
+        stack.insert("components".into(), components.clone());
+        let payload = explosion_payload(&fastnbt::to_bytes(&stack).unwrap()).unwrap();
+        let mut rocket: Rocket = serde_json::from_str(
+            r#"{"rocket_lifetime":25,"age":0,"motion":[0.0,0.05,0.0],"attached":null}"#,
+        )
+        .unwrap();
+        assert!(rocket.payload.is_none());
+        rocket.payload = Some(payload);
+        let reloaded: Rocket =
+            serde_json::from_slice(&serde_json::to_vec(&rocket).unwrap()).unwrap();
+        let saved: Nbt = fastnbt::from_bytes(&reloaded.payload.unwrap()).unwrap();
+        assert_eq!(saved["components"], components);
+        assert_eq!(reloaded.rocket_lifetime, 25);
+    }
+
+    #[test]
     fn release_lifetime_and_launch_offsets() {
         assert_eq!(lifetime(0), 18);
         assert_eq!(lifetime(13), 31);
@@ -237,6 +376,9 @@ mod tests {
             age: 0,
             motion: [0., 0.05, 0.],
             attached: None,
+            owner: None,
+            payload: None,
+            left_owner: false,
         };
         for _ in 0..18 {
             rocket.advance();

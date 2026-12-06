@@ -11,7 +11,7 @@ use moddedmc_api::{
     inventory_menu::{
         self, Access, Action, Control, Managed, ManagedChange, ManagedSlots, MenuKind, Validity,
     },
-    item_input::{self, ItemInput, Offer, Take},
+    item_input::{self, ItemInput, Offer, OutputQuery, Take},
 };
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +22,7 @@ mod smelting;
 pub const ID: &str = "saintsdragons:draconic_crucible";
 pub const NAME: &str = "Draconic Crucible";
 const GRID_SIZE: usize = 9;
+const AUTOMATION_SLOTS: u32 = 2 + GRID_SIZE as u32;
 const SLOTS: usize = 27;
 const GRID: [usize; GRID_SIZE] = [0, 1, 2, 9, 10, 11, 18, 19, 20];
 const FUEL: usize = 4;
@@ -128,6 +129,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = MENUS.set(menus);
     let automation = item_input::require()?;
     automation.require_output()?;
+    automation.require_output_candidates()?;
+    automation.require_output_view()?;
     let _ = AUTOMATION.set(automation);
     Ok(())
 }
@@ -804,7 +807,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?;
     automation.register(registry, &[ID], receive)?;
-    automation.register_output(registry, ID, 11, extract)
+    automation.register_output(registry, ID, AUTOMATION_SLOTS, extract)?;
+    automation.register_output_candidates(registry, &[ID], output_candidates)?;
+    automation.register_output_view(registry, &[ID], output_page, output_limit)
 }
 
 fn snapshot(world: World<'_>, pos: Pos) -> Option<(EntitySnapshot, Crucible)> {
@@ -894,6 +899,47 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
         mark_screen_dirty(take.world, take.position);
     }
     Some(bytes)
+}
+
+fn output_machine(query: OutputQuery<'_>) -> Option<Crucible> {
+    let (before, machine) = snapshot(query.world, query.position)?;
+    (before.state == query.state).then_some(machine)
+}
+
+fn output_candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
+    let Some(mut machine) = output_machine(query) else {
+        return;
+    };
+    for slot in 0..AUTOMATION_SLOTS {
+        if machine
+            .automation_slot(slot)
+            .is_some_and(|stack| count(stack) > 0)
+        {
+            emit(slot);
+        }
+    }
+}
+
+fn output_page(
+    query: OutputQuery<'_>,
+    start: u32,
+    max: u32,
+    emit: &mut dyn FnMut(u32, &[u8]),
+) -> Option<u32> {
+    let mut machine = output_machine(query)?;
+    for slot in start..start.saturating_add(max).min(AUTOMATION_SLOTS) {
+        let stack = machine.automation_slot(slot)?;
+        if count(stack) > 0 {
+            emit(slot, &fastnbt::to_bytes(stack).ok()?);
+        }
+    }
+    Some(AUTOMATION_SLOTS)
+}
+
+fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
+    output_machine(query)
+        .and_then(|mut machine| machine.automation_slot(slot).map(|stack| max_count(stack)))
+        .unwrap_or(0) as u32
 }
 
 fn remember(world: World<'_>, pos: Pos) {

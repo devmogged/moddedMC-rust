@@ -57,6 +57,15 @@ impl Attack {
             Self::Leap => "leap",
         }
     }
+    fn startup_hitbox_clip(self, s: &State) -> Option<&'static str> {
+        match self {
+            Self::Wing if !s.wing_right => Some("wing_swipe_left"),
+            Self::Stomp if !s.right => Some("stomp_left"),
+            Self::Bite | Self::Roar | Self::Slam | Self::Stomp | Self::Wing => Some(self.clip()),
+            Self::Breath | Self::Fireball | Self::Skyfall | Self::Leap => None,
+        }
+    }
+
     fn duration(self, charge: i32) -> i32 {
         match self {
             Self::Bite => 17,
@@ -690,7 +699,7 @@ fn finish_ai_breath(world: World<'_>, mob: Entity<'_>, s: &mut State, outcome: l
     s.attack = None;
     s.reset_fire_target();
     s.hit.clear();
-    crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
+    crate::multipart::trigger(world, mob, "fire_breath_stop");
     if let Some(view) = mob.view() {
         tracked_sound(
             world,
@@ -1102,7 +1111,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     let mut s = State::load(mob);
     if !eligible(mob) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
         return false;
     }
     let range = mob
@@ -1111,7 +1120,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if ai.target(mob).is_some_and(|id| {
         target_at(world, mob, id).is_none_or(|(at, _)| length(sub(at, view.position)) > range)
     }) {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let valid = |id| {
         target_at(world, mob, id).is_some_and(|(at, _)| length(sub(at, view.position)) <= range)
@@ -1119,12 +1128,12 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if let Some(id) = crate::senses::owner_target(world, mob, true, valid)
         .or_else(|| crate::senses::owner_attack(world, mob, valid))
     {
-        ai.set_target(world, mob, Some(id));
+        crate::senses::set_combat_target(ai, world, mob, Some(id));
         return false;
     }
     if let Some(threat) = crate::family::defend(world, mob) {
         if let Some(id) = threat.filter(|id| valid(*id)) {
-            ai.set_target(world, mob, Some(id));
+            crate::senses::set_combat_target(ai, world, mob, Some(id));
         }
         return false;
     }
@@ -1133,7 +1142,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     {
         s.last_hurt = Some(stamp);
         if target_at(world, mob, attacker).is_some() {
-            ai.set_target(world, mob, Some(attacker));
+            crate::senses::set_combat_target(ai, world, mob, Some(attacker));
         }
         s.save(mob);
     }
@@ -1624,8 +1633,7 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
     }
     s.attack.map(|a| match a {
         Attack::Breath if s.age < 9 => "fire_breath_start",
-        Attack::Skyfall if s.skyfall_air => "skyfall_air",
-        Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
+        Attack::Skyfall => skyfall::animation(&s),
         Attack::Wing if !s.wing_right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
@@ -1651,6 +1659,54 @@ fn fireball_animation(s: &State) -> Option<&'static str> {
     }
 }
 
+fn fireball_collision_clip(mob: Entity<'_>, view: EntityView, s: &State) -> Option<&'static str> {
+    let clip = fireball_animation(s)?;
+    let airborne = air::active(mob)
+        || crate::flight::active(mob.id())
+        || crate::rider_flight::airborne(mob.id(), tick_count());
+    Some(fireball_hitbox_variant(
+        clip,
+        !s.phase_two && view.on_ground && !airborne,
+    ))
+}
+
+fn fireball_hitbox_variant(clip: &'static str, grounded: bool) -> &'static str {
+    if !grounded {
+        return clip;
+    }
+    match clip {
+        "fireball_level1_charge" => "fireball_level1_charge_ground",
+        "fireball_level2_charge" => "fireball_level2_charge_ground",
+        "fireball_level3_charge" => "fireball_level3_charge_ground",
+        "fireball_level1_shoot" => "fireball_level1_shoots_ground",
+        "fireball_level2_shoot" => "fireball_level2_shoots_ground",
+        "fireball_level3_shoot" => "fireball_level3_shoots_ground",
+        _ => clip,
+    }
+}
+
+fn trigger_fireball_pose(world: World<'_>, mob: Entity<'_>, view: EntityView, s: &State) {
+    if let Some(clip) = fireball_collision_clip(mob, view, s) {
+        crate::multipart::trigger(world, mob, clip);
+    }
+}
+
+#[test]
+fn fireball_hitbox_variant_preserves_the_stage_and_released_suffix() {
+    assert_eq!(
+        fireball_hitbox_variant("fireball_level2_charge", true),
+        "fireball_level2_charge_ground"
+    );
+    assert_eq!(
+        fireball_hitbox_variant("fireball_level2_shoot", true),
+        "fireball_level2_shoots_ground"
+    );
+    assert_eq!(
+        fireball_hitbox_variant("fireball_level2_shoot", false),
+        "fireball_level2_shoot"
+    );
+}
+
 /// IgnivorusCollisionState.selectBase, independent of the current action.
 pub(crate) fn collision_clips(
     world: World<'_>,
@@ -1661,30 +1717,15 @@ pub(crate) fn collision_clips(
     rider_moving: Option<(bool, bool)>,
 ) -> (&'static str, Option<&'static str>, bool) {
     let s = State::load(mob);
-    // Collision triggers follow the ability section, not the companion's single
-    // display clip. AI chooses its intended charge duration at attack start.
     let action = if s.attack == Some(Attack::Fireball) {
-        fireball_animation(&s)
-    } else if s.attack == Some(Attack::Leap) {
-        s.leap.impact.then_some("leap_impact")
+        fireball_collision_clip(mob, view, &s)
     } else {
-        clip(mob)
+        clip(mob).filter(|&clip| {
+            clip != "leap_impact"
+                && !clip.starts_with("skyfall")
+                && s.attack.and_then(|attack| attack.startup_hitbox_clip(&s)) != Some(clip)
+        })
     };
-    let action = action.map(|clip| {
-        if !s.phase_two && view.on_ground {
-            match clip {
-                "fireball_level1_charge" => "fireball_level1_charge_ground",
-                "fireball_level2_charge" => "fireball_level2_charge_ground",
-                "fireball_level3_charge" => "fireball_level3_charge_ground",
-                "fireball_level1_shoot" => "fireball_level1_shoots_ground",
-                "fireball_level2_shoot" => "fireball_level2_shoots_ground",
-                "fireball_level3_shoot" => "fireball_level3_shoots_ground",
-                _ => clip,
-            }
-        } else {
-            clip
-        }
-    });
     let speed = view.motion[0].hypot(view.motion[2]);
     let (moving, running) = rider_moving.unwrap_or((speed > 0.035, s.accelerate || speed > 0.32));
     let base = if crate::stun::goal(goal_phase::CAN_START, world, mob) {
@@ -1755,6 +1796,22 @@ fn movement_trigger(selected: &'static str) -> Option<&'static str> {
 }
 
 #[test]
+fn melee_hitbox_triggers_use_the_committed_side() {
+    let state = State::default();
+    assert_eq!(
+        Attack::Wing.startup_hitbox_clip(&state),
+        Some("wing_swipe_left")
+    );
+    assert_eq!(
+        Attack::Stomp.startup_hitbox_clip(&state),
+        Some("stomp_left")
+    );
+    assert_eq!(Attack::Bite.startup_hitbox_clip(&state), Some("bite"));
+    assert_eq!(Attack::Leap.startup_hitbox_clip(&state), None);
+    assert_eq!(Attack::Fireball.startup_hitbox_clip(&state), None);
+}
+
+#[test]
 fn drinking_triggers_and_releases_collision_animation() {
     assert_eq!(movement_trigger("drinking"), Some("drinking"));
     assert_eq!(movement_trigger("idle"), None);
@@ -1799,7 +1856,7 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 return false;
             }
             if s.attack == Some(Attack::Skyfall) {
-                skyfall::unlock(mob, &mut s);
+                skyfall::interrupt(world, mob, &mut s);
             }
             leap::cancel(mob, &mut s);
             s.skyfall_transition = false;
@@ -2102,7 +2159,7 @@ fn begin_ai_attack(
                 expectation.air_side() * 0.5,
             );
         }
-        crate::multipart::breath_trigger(world, mob, "fire_breath_start");
+        crate::multipart::trigger(world, mob, "fire_breath_start");
         learning::begin(mob, view.position, !view.on_ground);
     } else if attack == Attack::Fireball {
         learning::begin_projectile(mob, view.position, !view.on_ground);
@@ -2120,6 +2177,9 @@ fn begin_ai_attack(
         start_wing(s, now());
     } else if attack == Attack::Stomp {
         start_stomp(s);
+    }
+    if let Some(clip) = attack.startup_hitbox_clip(s) {
+        crate::multipart::trigger(world, mob, clip);
     }
     s.charge = if gap >= 30.0 && speed < 0.22 {
         50
@@ -2338,7 +2398,7 @@ fn tick_attack(
         }
         Attack::Breath if (9..249).contains(&age) => {
             if age == 9 {
-                crate::multipart::breath_trigger(world, mob, "fire_breathing");
+                crate::multipart::trigger(world, mob, "fire_breathing");
             }
             if age == 9 {
                 dovahkiin_sound(world, mob, at, "toor_shul", 1.0);
@@ -2655,6 +2715,7 @@ fn advance_ai_fireball(
     } else if s.age < s.charge {
         s.age += 1;
         if matches!(s.age, 3 | 25 | 50) {
+            trigger_fireball_pose(world, mob, view, s);
             ability_sound(world, mob, view.position, fireball_charge_sound(s.age));
         }
     } else {
@@ -2669,6 +2730,7 @@ fn advance_ai_fireball(
             }
             s.releasing = true;
             s.age += 1;
+            trigger_fireball_pose(world, mob, view, s);
             ability_sound(world, mob, view.position, fireball_shoot_sound(s.charge));
         } else if s.fireball_alignment_ticks >= 30 {
             return cancel(learning::Outcome::Cancelled);
@@ -2784,7 +2846,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
     }
     if a == Attack::Breath {
         s.reset_breath_trial();
-        crate::multipart::breath_trigger(world, mob, "fire_breath_start");
+        crate::multipart::trigger(world, mob, "fire_breath_start");
     }
     s.charge = 0;
     s.releasing = false;
@@ -2795,6 +2857,9 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         start_stomp(s);
     }
     s.hit.clear();
+    if let Some(clip) = a.startup_hitbox_clip(s) {
+        crate::multipart::trigger(world, mob, clip);
+    }
     if a == Attack::Skyfall {
         skyfall::begin(
             world,
@@ -2809,8 +2874,7 @@ fn begin_rider(world: World<'_>, mob: Entity<'_>, s: &mut State, a: Attack) -> b
         Attack::Fireball => "level1_charge",
         Attack::Wing => "wing_swipe",
         Attack::Stomp => "stomp",
-        Attack::Skyfall if s.skyfall_air => "skyfall_air",
-        Attack::Skyfall if s.skyfall_offset != 0 => "skyfall_phase2",
+        Attack::Skyfall => skyfall::animation(s),
         _ => a.clip(),
     };
     if a != Attack::Skyfall {
@@ -2831,7 +2895,7 @@ fn finish_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if let Some(a) = s.attack.take() {
         s.ready[a.index()] = now() + rider_cooldown(a);
         if a == Attack::Breath {
-            crate::multipart::breath_trigger(world, mob, "fire_breath_stop");
+            crate::multipart::trigger(world, mob, "fire_breath_stop");
             s.reset_fire_target();
         }
         if a == Attack::Breath
@@ -2909,6 +2973,8 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
     if s.rider != Some(rider.id()) {
         if s.attack == Some(Attack::Breath) && s.rider.is_none() {
             finish_ai_breath(world, mob, &mut s, learning::Outcome::Cancelled);
+        } else if s.attack == Some(Attack::Skyfall) {
+            skyfall::interrupt(world, mob, &mut s);
         }
         s.attack = None;
         s.primary_since = None;
@@ -2964,6 +3030,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
                     s.releasing = true;
                     s.charge = s.age.clamp(1, 95);
                     s.age = s.charge;
+                    trigger_fireball_pose(world, mob, v, &s);
                     let cue = match charge_multiplier(s.charge) {
                         2.0 => "level3_shoots",
                         1.5 => "level2_shoots",
@@ -3129,7 +3196,7 @@ pub fn rider_action(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>, action
         });
         if let Some(ai) = MOB_AI.get() {
             ai.stop(mob);
-            ai.set_target(world, mob, None);
+            crate::senses::set_combat_target(ai, world, mob, None);
         }
     }
     s.save(mob);
@@ -3166,6 +3233,9 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
             entities.with_entity(world, id, |rider| taming::is_owner(mob, rider))
         }) != Some(true)
     {
+        if s.attack == Some(Attack::Skyfall) {
+            crate::multipart::stop(world, mob, skyfall::animation(s));
+        }
         finish_rider(world, mob, s);
         leap::cancel(mob, s);
         s.dismount_phase(now());
@@ -3221,6 +3291,7 @@ fn tick_rider(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
             s.age = (s.age + 1).min(95);
             s.charge = s.age;
             if matches!(s.age, 3 | 25 | 50) {
+                trigger_fireball_pose(world, mob, v, s);
                 ability_sound(world, mob, v.position, fireball_charge_sound(s.age));
             }
             return true;
@@ -3332,6 +3403,7 @@ fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
     };
     clear_terrain_cells(
         world,
+        mob,
         bulldoze_cells(
             body,
             f,
@@ -3348,7 +3420,12 @@ fn terrain_griefing(world: World<'_>) -> bool {
             .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
 }
 
-fn clear_terrain_cells(world: World<'_>, cells: Vec<moddedmc_api::Pos>, limit: usize) {
+fn clear_terrain_cells(
+    world: World<'_>,
+    mob: Entity<'_>,
+    cells: Vec<moddedmc_api::Pos>,
+    limit: usize,
+) {
     let Some(content) = crate::CONTENT.get() else {
         return;
     };
@@ -3378,7 +3455,7 @@ fn clear_terrain_cells(world: World<'_>, cells: Vec<moddedmc_api::Pos>, limit: u
         {
             continue;
         }
-        world.destroy(pos, true);
+        world.break_block_as_entity(mob, pos, state[0], true);
         broken += 1;
     }
 }
@@ -3652,7 +3729,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
             || stationary_collision_chase(world, mob),
         )
     {
-        clear_terrain_cells(world, cells, limit);
+        clear_terrain_cells(world, mob, cells, limit);
     }
     let step = s.step_height(mounted);
     if mob.step_height().is_some_and(|old| old != step) {
@@ -3706,7 +3783,7 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
     crate::combat::air::stop(mob);
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, false);

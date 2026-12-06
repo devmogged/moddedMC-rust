@@ -108,7 +108,7 @@ fn start_ride(world: World<'_>, mob: Entity<'_>, state: &mut Rodeo) {
     state.save(mob);
     stop_ride_motion(mob);
     if let Some(ai) = MOB_AI.get() {
-        ai.set_target(world, mob, None);
+        crate::senses::set_combat_target(ai, world, mob, None);
     }
     let sound = if cfg!(feature = "original-assets") {
         "saintsdragons:varasuchus_bucking"
@@ -494,7 +494,7 @@ fn finish(world: World<'_>, mob: Entity<'_>, rider: Entity<'_>) {
         && !matches!(mobs.game_mode(rider), Some(1 | 3))
     {
         crate::combat_varasuchus::clear_baby_protection(mob);
-        ai.set_target(world, mob, Some(rider.id()));
+        crate::senses::set_combat_target(ai, world, mob, Some(rider.id()));
     }
 }
 

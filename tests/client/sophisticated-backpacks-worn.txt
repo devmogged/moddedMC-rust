@@ -1,0 +1,31 @@
+# Inspect the generic chest layer with no backpack, two tier/dye combinations, and removal.
+seed 12345
+area -8 147 -8 8 158 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 158 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":15}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client screenshot {"name":"backpack-unequipped","hide_hud":true}
+cmd item replace entity TestClient armor.chest with sophisticatedbackpacks:backpack[minecraft:custom_data={"sophisticatedcore:main_color":16711680,"sophisticatedcore:accent_color":255}]
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "sophisticatedbackpacks:backpack"$
+client screenshot {"name":"backpack-dyed-leather","hide_hud":true}
+cmd item replace entity TestClient armor.chest with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={"sophisticatedcore:main_color":65280,"sophisticatedcore:accent_color":16776960}]
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "sophisticatedbackpacks:netherite_backpack"$
+client screenshot {"name":"backpack-dyed-netherite","hide_hud":true}
+cmd item replace entity TestClient armor.chest with minecraft:air
+client-step 8 wait_ticks {"ticks":8}
+client screenshot {"name":"backpack-removed","hide_hud":true}
+client assert_no_render_errors
+stop

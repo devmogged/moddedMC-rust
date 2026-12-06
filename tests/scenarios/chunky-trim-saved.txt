@@ -1,0 +1,21 @@
+# Set [world.chunk] type = "anvil" in the fresh RunDir's pumpkin.toml.
+mods target/mods/port-chunky.mmc
+start
+expect moddedmc: loaded port-chunky
+cmd chunky start minecraft:overworld square 20000 24000 0 0
+await 20 Task finished for minecraft:overworld. Processed: 1 chunks
+stop
+start
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside unmodified=1h
+await 5 Use /chunky confirm to delete saved chunks inside
+cmd chunky confirm
+await 20 Trim removed 0 chunks in minecraft:overworld
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside inhabited=0 unmodified=0s
+await 5 Use /chunky confirm to delete saved chunks inside
+cmd chunky confirm
+await 20 Trim removed 1 chunks in minecraft:overworld
+cmd chunky trim minecraft:overworld square 20000 24000 0 0 inside
+cmd chunky confirm
+await 20 Trim removed 0 chunks in minecraft:overworld
+reject (?i)panicked
+stop

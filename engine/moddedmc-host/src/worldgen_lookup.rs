@@ -366,6 +366,7 @@ struct SavedStarts {
     ready: HashMap<ChunkKey, ChunkStarts>,
     order: VecDeque<ChunkKey>,
     pending: BTreeSet<ChunkKey>,
+    invalidated: BTreeSet<ChunkKey>,
 }
 
 enum ChunkStarts {
@@ -385,6 +386,16 @@ enum SavedStart {
 
 static SAVED_STARTS: LazyLock<Mutex<SavedStarts>> = LazyLock::new(Mutex::default);
 static SAVED_START_IO: Semaphore = Semaphore::const_new(SAVED_START_CONCURRENCY);
+
+pub fn invalidate_saved_starts(world: Uuid, x: i32, z: i32) {
+    let key = (world, x, z);
+    let mut cache = crate::lock(&SAVED_STARTS);
+    cache.ready.remove(&key);
+    cache.order.retain(|entry| *entry != key);
+    if cache.pending.contains(&key) {
+        cache.invalidated.insert(key);
+    }
+}
 
 fn imported_starts(tags: &NbtCompound, x: i32, z: i32) -> Option<Vec<StructureKeys>> {
     let structures = tags
@@ -463,6 +474,9 @@ fn saved_start(
         };
         let mut cache = crate::lock(&SAVED_STARTS);
         cache.pending.remove(&index);
+        if cache.invalidated.remove(&index) {
+            return;
+        }
         if cache.ready.len() == SAVED_START_LIMIT
             && let Some(old) = cache.order.pop_front()
         {

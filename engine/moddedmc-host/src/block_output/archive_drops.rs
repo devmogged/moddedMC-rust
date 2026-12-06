@@ -10,6 +10,7 @@ use crate::{
     saved_data::{self, TransferOutcome},
 };
 use moddedmc_api::abi::{self, Str, WorldRef};
+use pumpkin_core::entity::{EntityBase, decoration::item_frame::ItemFrameEntity};
 use pumpkin_core::world::{BlockCellSnapshot, World};
 use pumpkin_data::BlockStateId;
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
@@ -20,12 +21,15 @@ pub static TABLE: abi::ArchiveDropsV1 = abi::ArchiveDropsV1 {
     spawn,
 };
 
-pub static TABLE_V2: abi::ArchiveDropsV2 = abi::ArchiveDropsV2 {
-    base: abi::ArchiveDropsV1 {
-        size: size_of::<abi::ArchiveDropsV2>(),
-        spawn,
+pub static TABLE_V2: abi::ArchiveDropsV2Actor = abi::ArchiveDropsV2Actor {
+    base: abi::ArchiveDropsV2 {
+        base: abi::ArchiveDropsV1 {
+            size: size_of::<abi::ArchiveDropsV2Actor>(),
+            spawn,
+        },
+        discard: crate::entities::discard_archive_drops,
     },
-    discard: crate::entities::discard_archive_drops,
+    discard_actor: crate::entities::discard_actor_drop,
 };
 
 pub fn transfer(archive: Edit, plans: &[DropPlan]) -> Option<Transfer> {
@@ -63,6 +67,7 @@ fn commit(
     stacks: &[Str],
     archive: Edit,
     guard: Option<(BlockPos, BlockCellSnapshot)>,
+    frame: Option<(&ItemFrameEntity, &str, &[u8])>,
 ) -> Option<()> {
     if saved_data::external_checkpoint().is_some()
         || [origin.x, origin.y, origin.z]
@@ -73,6 +78,49 @@ fn commit(
     }
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
+    let _mutation = if let Some((frame, _, _)) = frame {
+        Some(frame.get_entity().try_checkpoint_mutation()?)
+    } else {
+        None
+    };
+    let origin = if let Some((frame, owner, expected)) = frame {
+        let base = frame.get_entity();
+        if base.is_removed()
+            || base.get_vehicle().is_some()
+            || !std::ptr::eq(world, base.world.load().as_ref())
+            || !crate::private_container::matches_frame_source(frame, owner, expected)
+        {
+            return None;
+        }
+        let id = base.entity_uuid;
+        let pos = base.chunk_pos.load();
+        let root = &world.level.level_folder.root_folder;
+        for candidate in server
+            .worlds
+            .load()
+            .iter()
+            .filter(|candidate| candidate.level.level_folder.root_folder == *root)
+        {
+            let (live, dormant) = candidate.entity_uuid_locations(id)?;
+            if !dormant.is_empty()
+                || if std::ptr::eq(world, candidate.as_ref()) {
+                    live.as_slice() != [pos]
+                } else {
+                    !live.is_empty()
+                }
+            {
+                return None;
+            }
+        }
+        wait(&server, world.flush_entity_checkpoint(&gate, pos)).ok()?;
+        let record = world.checkpointed_entity_record(&gate, pos, id)?;
+        if !frame.private_source_matches_record(&record) {
+            return None;
+        }
+        base.pos.load()
+    } else {
+        origin
+    };
     let position = BlockPos::floored_v(origin);
     if !world.is_in_build_limit(position)
         || !world.level.is_chunk_loaded(&position.chunk_position())
@@ -149,7 +197,26 @@ unsafe extern "C" fn spawn(
         unsafe { std::slice::from_raw_parts(stacks, count) }
     };
     let [x, y, z] = origin.0;
-    commit(world, Vector3::new(x, y, z), stacks, archive, guard).is_some()
+    commit(world, Vector3::new(x, y, z), stacks, archive, guard, None).is_some()
+}
+
+pub fn commit_frame(
+    frame: &ItemFrameEntity,
+    owner: &str,
+    expected: &[u8],
+    stacks: &[Str],
+    archive: Edit,
+) -> bool {
+    let world = frame.get_entity().world.load_full();
+    commit(
+        &world,
+        frame.get_entity().pos.load(),
+        stacks,
+        archive,
+        None,
+        Some((frame, owner, expected)),
+    )
+    .is_some()
 }
 
 #[cfg(test)]

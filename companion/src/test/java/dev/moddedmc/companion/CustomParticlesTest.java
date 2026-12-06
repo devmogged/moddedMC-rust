@@ -7,6 +7,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CustomParticlesTest {
     @Test
+    void upwardBurstUsesReleasedRiseSpeedAndSmoothFade() {
+        var burst = new CustomParticles.Burst(13, new net.minecraft.world.phys.Vec3(1, .72, .16),
+                .9f, .35f, .93f, .22, .50, .1, .85);
+        assertTrue(burst.valid(24));
+        var shallow = burst.velocity(0, 0, 0);
+        var steep = burst.velocity(.25, 1, 1);
+        assertEquals(.22, shallow.length(), .00001);
+        assertEquals(.022, shallow.y, .00001);
+        assertEquals(.50, steep.length(), .00001);
+        assertEquals(.425, steep.y, .00001);
+        assertEquals(.9f, burst.alphaAt(.15f, .85f), .00001f);
+        assertEquals(.45f, burst.alphaAt(.575f, .85f), .00001f);
+        assertEquals(0f, burst.alphaAt(1, .85f));
+    }
+
+    @Test
+    void dustFadesInThenOutAndFumesHoldTheirInitialOpacity() {
+        var dust = new CustomParticles.RisingSmoke(9, .22f, 1f, .55f, 1f,
+                .025f, .86f, -.01, 1, .86, 0, .22f, false);
+        assertTrue(dust.valid(18));
+        assertEquals(0f, dust.alphaAt(0, 20));
+        assertEquals(.25f, dust.alphaAt(2, 20), .00001f);
+        assertEquals(0f, dust.alphaAt(20, 20), .00001f);
+        var fume = new CustomParticles.RisingSmoke(24, .55f, 1f, .78f, 1f,
+                .008f, .92f, 0, 1, .92, .025, 0, true);
+        assertTrue(fume.valid(48));
+        assertEquals(.78f, fume.alphaAt(33, 60), .00001f);
+        assertEquals(0f, fume.alphaAt(60, 60), .00001f);
+    }
+
+    @Test
     void risingSmokeKeepsItsOpacityUntilTheReleasedFadeWindow() {
         var smoke = new CustomParticles.RisingSmoke(40, 1.5f, 1.65f, .9f, 1.006f,
                 .0025f, .96f, .00035, .055);
