@@ -1359,9 +1359,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     Step/flap keys use the GeckoLib clock, Raevyx and Volitans share bounded rider mouth reports, and the
     Volitans projectile uses the breath locator. Ivy's local animation cues use the released
     per-sound cooldowns. The [Ivy rig fixture](../tests/client/pack/saints-dragons-ivy-sound.txt)
-    rendered Ivy in idle and retreat recovery and observed the recovery sound on Fabric 26.3
-    with GeckoLib 5.5.7. The fixture starts recovery on a fresh display. Cue timing across clip
-    changes on an existing display and projectile locator accuracy still need verification.
+    observed Ivy's recovery cue after a pillager attack on Fabric 26.3 with GeckoLib 5.5.7.
+    The client reported zero render errors. Projectile locator accuracy and the remaining
+    animation cues still need verification.
 13. **Server config and datapack reload** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
     Raevyx dive audio, rider barrel rolls and the clickable login reminder are implemented. Loot and trade
     integer fields preserve Java decimal truncation and wrapping. Empty primary costs and empty results
@@ -1403,6 +1403,11 @@ Pumpkin `33a16b9898673c21165dcdbabee20b74d5e89110`. Strict Clippy and the same
 903 Saints Dragons and 157 SDK tests passed again. The host check and dev
 server and bot builds passed. The new server SHA-256 is
 `1276b04e39697c10c9b52135ec879ff0a28e4dafb5f5131606f3d7247006c07a`.
+Main `6e7a2f02c31abd914cf13841709b0e02c3009a4a` was then merged. Its changes were
+limited to Alex's Caves and Railways. The latest Saints Dragons gate passed strict
+Clippy and the same 903 mod and 157 SDK tests. The live Ivy recovery cue passed on
+Pumpkin `33a16b989` and pack `c55f1a88cbcaa12f79b626f4a50e51fb4732efc269c7e93245a433b18c39b469`
+in client run `run-000001a24cd98a6c-190916d5d0084378b6969411336d70be`.
 
 | Scenarios | Pack SHA-256 | Run directories under `run/` |
 | --- | --- | --- |

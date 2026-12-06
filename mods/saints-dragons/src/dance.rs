@@ -57,19 +57,21 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         forget(mob.id());
         return false;
     }
-    let was_dancing = ACTIVE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains_key(&mob.id());
+    let latched = || {
+        ACTIVE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(&mob.id())
+    };
     // Ivy keeps checking the record while another action suppresses her dance.
-    if !eligible && !was_dancing {
+    if !eligible && !latched() {
         return false;
     }
     let now = tick_count();
     let dancing = if should_scan(mob.age().unwrap_or(now as i32), mob.id()) {
         nearby(world, flight::cell(view.position))
     } else {
-        was_dancing
+        !eligible || latched()
     };
     if dancing {
         ACTIVE
