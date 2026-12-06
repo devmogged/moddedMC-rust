@@ -95,6 +95,14 @@ Ivy restock timing and runtime armor bonuses read the new values. Registered
 item components, native spawn tables and structure sets remain startup-only.
 Unit regression coverage added; CI and live reload verification are pending.
 
+Dragon attribute profiles merge numeric and boolean extras independently.
+Datapack `extra_booleans` fills absent boolean settings. A legacy server-local
+option can override a datapack default when the local file omits its modern key.
+The migration runs in memory. Unit coverage checks precedence and rejection of
+a malformed section. Java: `DragonAttributeConfig.merge` and
+`DragonAttributeConfigLoader.backfillExtraBooleans`. Live reload verification
+remains pending.
+
 The reference is the official Minecraft 1.20.1 Fabric JAR from [Modrinth](https://modrinth.com/mod/saints-dragons/versions), SHA-256 `1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532`. REA archive evidence `ev_dbd7214a5094dcb802068d8f9430b4c66b34d51a471a6633edef19c6136ff959` identifies the package and enumerates its members. The matching MIT source revision is `13aeb2eb2c820fbd89b519946d4c3a7f563b7ad4`. The user confirmed Leon Saint's permission for this port to use the upstream assets.
 
 The JAR contains 3,781 files, including 1,712 compiled classes. The full member inventory and 254 sound event IDs are in the worktree's `target/saints-dragons-parity/`. Static inventory establishes the files and release definitions. Behavior needs source or bytecode tracing and a scenario on both releases.
