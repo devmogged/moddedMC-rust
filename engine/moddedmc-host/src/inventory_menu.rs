@@ -632,8 +632,6 @@ fn ghost_action(
                 GhostClickKind::Pickup | GhostClickKind::SelectOne => abi::MENU_GHOST_PICKUP,
                 GhostClickKind::QuickMove => abi::MENU_GHOST_QUICK_MOVE,
                 GhostClickKind::Drag => abi::MENU_GHOST_DRAG,
-                // Single selection belongs to the separate catalogue control.
-                GhostClickKind::SelectOne => return,
             },
             slot: click
                 .slot
