@@ -2081,6 +2081,8 @@ impl Pack {
             #[serde(default)]
             textures: BTreeSet<String>,
             #[serde(default)]
+            texture_aliases: BTreeMap<String, String>,
+            #[serde(default)]
             translations: BTreeSet<String>,
         }
 
@@ -2090,21 +2092,26 @@ impl Pack {
         };
         let Ok(LocalAssets {
             textures,
+            texture_aliases,
             translations,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         };
-        if textures.len() > 256
+        let valid_texture = |texture: &str| {
+            texture.starts_with("textures/")
+                && std::path::Path::new(texture)
+                    .extension()
+                    .is_some_and(|ext| ext == "png")
+                && valid_model(&format!("{namespace}:{texture}"))
+        };
+        if textures.len().saturating_add(texture_aliases.len()) > 256
             || translations.len() > 256
-            || textures.iter().any(|texture| {
-                !texture.starts_with("textures/")
-                    || std::path::Path::new(texture)
-                        .extension()
-                        .is_none_or(|ext| ext != "png")
-                    || !valid_model(&format!("{namespace}:{texture}"))
-            })
+            || textures.iter().any(|texture| !valid_texture(texture))
+            || texture_aliases
+                .iter()
+                .any(|(target, source)| !valid_texture(target) || !valid_texture(source))
             || translations
                 .iter()
                 .any(|key| key.len() > 128 || key.split('.').nth(1) != Some(namespace))
@@ -2116,6 +2123,12 @@ impl Pack {
             let key = format!("assets/{namespace}/{texture}");
             if let Some(bytes) = self.read_asset(namespace, &key) {
                 self.files.insert(key, bytes);
+            }
+        }
+        for (target, source) in texture_aliases {
+            let key = format!("assets/{namespace}/{source}");
+            if let Some(bytes) = self.read_asset(namespace, &key) {
+                self.files.insert(format!("assets/{namespace}/{target}"), bytes);
             }
         }
         self.translations(
@@ -4412,6 +4425,7 @@ mod sound_volume_tests {
             root.join(format!("{prefix}/moddedmc/local_client_assets.json")),
             serde_json::to_vec(&super::json!({
                 "textures": ["textures/misc/tile.png"],
+                "texture_aliases": {"textures/block/tile.png": "textures/misc/tile.png"},
                 "translations": [&biome],
             }))?,
         )?;
@@ -4429,6 +4443,7 @@ mod sound_volume_tests {
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
+        assert_eq!(pack.files[&format!("{prefix}/textures/block/tile.png")], super::TRANSPARENT_PNG);
         let actual: serde_json::Value = serde_json::from_slice(&pack.files[&language])?;
         assert_eq!(actual, super::json!({biome: "Example Cave"}));
         Ok(())

@@ -47,6 +47,7 @@ mod wood_controls;
 mod wood_fences;
 mod wood_hinges;
 mod wood_logs;
+mod wood_signs;
 mod wooden_posts;
 mod world_vegetation;
 
@@ -409,6 +410,7 @@ impl Mod for Quark {
         wood_logs::require(content)?;
         wooden_posts::require(content)?;
         foliage::require(content)?;
+        wood_signs::require(content)?;
         Ok(())
     }
 
@@ -460,6 +462,7 @@ impl Mod for Quark {
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
         wood_hinges::register(content, physics, registry)?;
+        wood_signs::register(content, physics, registry)?;
         world_vegetation::register(content, physics, registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
@@ -483,6 +486,10 @@ impl Mod for Quark {
         celebratory_lamps::register(registry)?;
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
+        content.on_tick(registry, |world, tick, events| {
+            bamboo_mats::check_support(world, tick, events);
+            wood_signs::tick(world, events);
+        })?;
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
         glass_shards::register(
