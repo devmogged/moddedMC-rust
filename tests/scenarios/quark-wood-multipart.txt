@@ -1,0 +1,89 @@
+# Representative survival placement, attachment states, drops, and restart for the wood families.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 150 128 139 154 139 minecraft:air
+cmd fill 128 149 128 139 149 139 minecraft:dirt
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5 0 0
+wait 1
+cmd recipe give tester quark:building/crafting/posts/oak_post
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:building/crafting/hedges/oak_hedge
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:oak_post 2
+await 5 Replaced a slot on tester with .*Oak Post
+bot place 132 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:oak_post[axis=y,waterlogged=false]
+bot place 132 150 132 east
+await-cmd 8 ^Test passed$ && execute if block 133 150 132 quark:oak_post[axis=x] if block 132 150 132 quark:oak_post[connect_east=other_post]
+cmd setblock 131 150 132 minecraft:iron_chain[axis=x]
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:oak_post[connect_west=chain,connect_east=other_post]
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+bot use 132 150 132 north
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:stripped_oak_post[axis=y,connect_west=chain,connect_east=other_post]
+cmd tp tester 135.5 150 130.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:oak_hedge 2
+await 5 Replaced a slot on tester with .*Oak Leaf Hedge
+bot place 135 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 135 150 132 quark:oak_hedge[extend=false]
+bot place 135 150 132 up
+await-cmd 8 ^Test passed$ && execute if block 135 151 132 quark:oak_hedge[extend=true]
+cmd item replace entity tester hotbar.0 with quark:red_blossom_hedge
+await 5 Replaced a slot on tester with .*Fiery Trumpet Leaf Hedge
+bot place 136 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 135 150 132 quark:oak_hedge[east=true] if block 136 150 132 quark:red_blossom_hedge[west=true]
+cmd item replace entity tester hotbar.0 with quark:red_blossom_sapling
+await 5 Replaced a slot on tester with .*Fiery Trumpet Sapling
+bot place 137 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 137 150 131 quark:red_blossom_sapling[stage=0]
+cmd item replace entity tester hotbar.0 with quark:blue_blossom_leaf_carpet
+await 5 Replaced a slot on tester with .*Frosty Trumpet Leaf Carpet
+bot place 134 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 134 150 131 quark:blue_blossom_leaf_carpet
+cmd item replace entity tester hotbar.0 with quark:blossom_fence
+await 5 Replaced a slot on tester with .*Trumpet Fence
+bot place 137 149 133 up
+await-cmd 8 ^Test passed$ && execute if block 137 150 133 quark:blossom_fence[waterlogged=false]
+cmd item replace entity tester hotbar.0 with quark:red_blossom_leaves
+await 5 Replaced a slot on tester with .*Fiery Trumpet Leaves
+bot place 138 149 132 up
+await-cmd 8 ^Test passed$ && execute if block 138 150 132 quark:red_blossom_leaves[persistent=true]
+cmd item replace entity tester hotbar.0 with minecraft:flower_pot
+await 5 Replaced a slot on tester with .*Flower Pot
+bot place 138 149 131 up
+await-cmd 8 ^Test passed$ && execute if block 138 150 131 minecraft:flower_pot
+cmd item replace entity tester hotbar.0 with quark:yellow_blossom_sapling
+await 5 Replaced a slot on tester with .*Sunny Trumpet Sapling
+bot use 138 150 131 north
+await-cmd 8 ^Test passed$ && execute if block 138 150 131 quark:potted_yellow_blossom_sapling
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:stripped_oak_post[axis=y,connect_west=chain,connect_east=other_post] if block 133 150 132 quark:oak_post[axis=x] if block 135 151 132 quark:oak_hedge[extend=true] if block 136 150 132 quark:red_blossom_hedge[west=true] if block 134 150 131 quark:blue_blossom_leaf_carpet if block 137 150 131 quark:red_blossom_sapling
+await-cmd 10 ^Test passed$ && execute if block 137 150 133 quark:blossom_fence if block 138 150 132 quark:red_blossom_leaves[persistent=true] if block 138 150 131 quark:potted_yellow_blossom_sapling
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 137.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+bot dig start 136 150 132 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 135 150 132 quark:oak_hedge[east=false]
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=136.5,y=150.5,z=132.5,distance=..1.5,nbt={Item:{id:"quark:red_blossom_hedge",count:1}}]
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+bot dig start 133 150 132 north
+wait 2
+bot dig finish
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:stripped_oak_post[connect_west=chain,connect_east=none]
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=133.5,y=150.5,z=132.5,distance=..1.5,nbt={Item:{id:"quark:oak_post",count:1}}]
+bot quit
+stop

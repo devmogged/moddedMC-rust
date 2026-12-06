@@ -1,10 +1,13 @@
 //! The invisible collision slabs alongside cased tracks.
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry, abi,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, BlockUpdate, Content, ContentEvent, World},
+    entities::Entity,
     interaction::{self, BlockUseResult, UseBlock},
+    player_transactions::{self, BlockEntityEdit, SlotEdit},
     services::{self, create_tracks::Tracks},
+    stacks, tags,
 };
 
 type Compound = std::collections::HashMap<String, Value>;
@@ -13,6 +16,13 @@ const COLLISION: &str = "railways:casing_collision";
 const CASING: &str = "RailwaysCasing";
 const ALTERNATE: &str = "RailwaysAlternateCasing";
 const RADIUS: i32 = 2;
+
+pub(super) fn require() -> Result<(), InterfaceUnavailable> {
+    tags::require()?;
+    player_transactions::require()?.require_block_drop()?;
+    player_transactions::require_durable_block_overflow_give()?;
+    Ok(())
+}
 
 pub(super) fn register(
     content: Content,
@@ -228,52 +238,99 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
 }
 
 pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
-    if !context.with_item {
-        return None;
-    }
     let content = content::require().ok()?;
-    let offsets = offsets(&content.describe_state(context.state)?)?;
-    let old_stack = context.stack.read()?;
-    let mut stack: Compound = fastnbt::from_bytes(&old_stack).ok()?;
-    let Value::String(item) = stack.get("id")? else {
-        return None;
-    };
-    let wrench = item == "create:wrench";
-    let casing = item.ends_with("_slab")
-        || matches!(item.as_str(), "minecraft:snow" | "minecraft:moss_carpet");
-    if !wrench && !casing || !context.player.is_some_and(|player| player.may_build()) {
-        return None;
-    }
+    let state = content.describe_state(context.state)?;
+    let offsets = offsets(&state)?;
+    let player = context.player.filter(|player| player.may_build())?;
+    let selected = player.player_selected_slot()?;
+    let hand = if context.main_hand { selected } else { 40 };
     let world = context.world;
     let position = context.position;
     let saved = world.entity_snapshot(position)?;
     let mut data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
-    if wrench {
-        if !data.contains_key(CASING) {
-            return None;
-        }
-        let alternate = active(&data);
-        data.insert(ALTERNATE.into(), Value::Byte(i8::from(alternate)));
-    } else {
-        if data.contains_key(CASING) {
-            return None;
-        }
-        data.insert(CASING.into(), Value::String(item.clone()));
-    }
-    let replacement = fastnbt::to_bytes(&data).ok()?;
-    let success = if wrench || context.creative {
-        world.compare_entity(position, &saved, &replacement)
-    } else {
-        let Value::Int(count) = stack.get_mut("count")? else {
+    let current = match data.get(CASING) {
+        Some(Value::String(item)) => Some(item.clone()),
+        _ => None,
+    };
+    let success = if context.with_item {
+        let old_stack = context.stack.read()?;
+        let mut stack: Compound = fastnbt::from_bytes(&old_stack).ok()?;
+        let Value::String(item) = stack.get("id")? else {
             return None;
         };
-        *count -= 1;
-        let remaining = if *count == 0 {
-            Vec::new()
+        if !is_casing(content, item) {
+            return None;
+        }
+        if current.as_ref() == Some(item) {
+            let ascending = state.split([',', ']', '[']).any(|property| {
+                matches!(property, "shape=ae" | "shape=aw" | "shape=an" | "shape=as")
+            });
+            let alternate = !ascending && active(&data);
+            data.insert(ALTERNATE.into(), Value::Byte(i8::from(alternate)));
+            world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
         } else {
-            fastnbt::to_bytes(&stack).ok()?
-        };
-        context.compare_hand_block(&old_stack, &remaining, &saved, &replacement)
+            data.insert(CASING.into(), Value::String(item.clone()));
+            let replacement = fastnbt::to_bytes(&data).ok()?;
+            if context.creative {
+                world.compare_entity(position, &saved, &replacement)
+            } else {
+                let Value::Int(count) = stack.get_mut("count")? else {
+                    return None;
+                };
+                if *count < 1 {
+                    return Some(BlockUseResult::Fail);
+                }
+                *count -= 1;
+                let remaining = if *count == 0 {
+                    Vec::new()
+                } else {
+                    fastnbt::to_bytes(&stack).ok()?
+                };
+                if let Some(current) = current {
+                    replace_casing(
+                        world,
+                        player,
+                        SlotEdit {
+                            slot: hand,
+                            expected: &old_stack,
+                            replacement: &remaining,
+                        },
+                        BlockEntityEdit {
+                            position,
+                            expected: &saved,
+                            replacement: &replacement,
+                        },
+                        &current,
+                    )?
+                } else {
+                    context.compare_hand_block(&old_stack, &remaining, &saved, &replacement)
+                }
+            }
+        }
+    } else {
+        let current = current?;
+        if player.player_inventory_stack(hand).is_some() {
+            return None;
+        }
+        data.remove(CASING);
+        data.remove(ALTERNATE);
+        let replacement = fastnbt::to_bytes(&data).ok()?;
+        if context.creative {
+            world.compare_entity(position, &saved, &replacement)
+        } else {
+            player_transactions::require_durable_block_overflow_give()
+                .ok()?
+                .give_block(
+                    world,
+                    player,
+                    &item_stack(&current, 1)?,
+                    BlockEntityEdit {
+                        position,
+                        expected: &saved,
+                        replacement: &replacement,
+                    },
+                )
+        }
     };
     if success {
         refresh(world, content, position, &offsets, active(&data));
@@ -282,5 +339,90 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
+    })
+}
+
+fn is_casing(content: Content, item: &str) -> bool {
+    let Some(state) = content.state(item) else {
+        return false;
+    };
+    let Ok(tags) = tags::require() else {
+        return false;
+    };
+    content.block_item(state).as_deref() == Some(item)
+        && !tags.contains("block", "railways:track_casing_blacklist", item)
+        && (content
+            .state(&format!("{item}[type=bottom,waterlogged=false]"))
+            .is_some()
+            || tags.contains("block", "railways:track_casing_whitelist", item))
+}
+
+fn item_stack(item: &str, count: i32) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String(item.into())),
+        ("count".into(), Value::Int(count)),
+    ]))
+    .ok()
+}
+
+fn replace_casing(
+    world: World<'_>,
+    player: Entity<'_>,
+    hand: SlotEdit<'_>,
+    block: BlockEntityEdit<'_>,
+    current: &str,
+) -> Option<bool> {
+    let transactions = player_transactions::require().ok()?;
+    let next = item_stack(current, 1)?;
+    if hand.replacement.is_empty() {
+        return Some(transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                replacement: &next,
+                ..hand
+            }],
+            Some(block),
+        ));
+    }
+    let max_count = stacks::require().ok()?.info(&next)?.max_count;
+    let output = (0..36)
+        .filter(|&slot| slot != hand.slot)
+        .find_map(|slot| {
+            let expected = player.player_inventory_stack(slot)?;
+            let saved: Compound = fastnbt::from_bytes(&expected).ok()?;
+            let Value::Int(count) = saved.get("count")? else {
+                return None;
+            };
+            if u32::try_from(*count).ok()? >= max_count
+                || saved.get("id") != Some(&Value::String(current.into()))
+                || saved.contains_key("components")
+            {
+                return None;
+            }
+            Some((slot, expected, item_stack(current, count + 1)?))
+        })
+        .or_else(|| {
+            (0..36)
+                .filter(|&slot| slot != hand.slot)
+                .find(|&slot| player.player_inventory_stack(slot).is_none())
+                .map(|slot| (slot, Vec::new(), next.clone()))
+        });
+    Some(if let Some((slot, expected, replacement)) = output {
+        transactions.compare(
+            world,
+            player,
+            &[
+                hand,
+                SlotEdit {
+                    slot,
+                    expected: &expected,
+                    replacement: &replacement,
+                },
+            ],
+            Some(block),
+        )
+    } else {
+        transactions.compare_block_drop(world, player, hand, block, &next)
     })
 }

@@ -1,26 +1,40 @@
 //! Projectile dispenser behavior from AMItemRegistry.initDispenser (1.22.9).
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::World,
     effects::{self, ParticleOption},
     entities::{self, EntityChange},
+    mobs,
     native_entity::{Event, Phase},
-    projectile_world::{self, DispenseBehaviour},
+    projectile_world::{self, DispenseBehaviour, ProjectileFactory, Summon},
+    stacks::{self, ItemDisplay},
 };
 use serde::{Deserialize, Serialize};
 
 const DART: &str = "alexsmobs:ancient_dart";
 const EMU_EGG: &str = "alexsmobs:emu_egg";
-const OOTHECA: &str = "alexsmobs:cockroach_ootheca";
+pub(super) const OOTHECA: &str = "alexsmobs:cockroach_ootheca";
+const COCKROACH_EGG: &str = "alexsmobs:cockroach_egg";
 const ROCKET: &str = super::enderiophage_rocket::ITEM;
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
+    stacks::require_displays()?;
+    stacks::require_item_billboards()?;
+    projectile_world::require_named_commands()?;
     projectile_world::require()?.require_firework_payload()
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let projectiles =
         projectile_world::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    projectile_world::require_named_commands()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register::<Projectile>(reg, COCKROACH_EGG, 0.5, 0.5)?;
     for item in [DART, EMU_EGG, OOTHECA, ROCKET] {
         projectiles.register_dispense::<Projectile>(reg, item)?;
     }
@@ -28,6 +42,29 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 }
 
 struct Projectile;
+
+impl ProjectileFactory for Projectile {
+    fn default_payload(_: &str, _: [f64; 3]) -> Option<Vec<u8>> {
+        EggFlight::cockroach([0.; 3], None).encode()
+    }
+
+    fn summon_payload(_: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        let mut flight = EggFlight::cockroach(summon.motion(), summon.uuid("Owner"));
+        flight.left_owner |= summon.number("LeftOwner").is_some_and(|value| value != 0.);
+        flight.encode()
+    }
+}
+
+pub(super) fn throw_ootheca(
+    world: World<'_>,
+    at: [f64; 3],
+    motion: [f64; 3],
+    owner: Option<[u8; 16]>,
+) -> bool {
+    EggFlight::cockroach(motion, owner)
+        .encode()
+        .is_some_and(|data| super::gust::spawn_projectile(world, COCKROACH_EGG, at, &data))
+}
 
 impl DispenseBehaviour for Projectile {
     fn dispense(world: World<'_>, pos: Pos, face: u8, stack: &[u8]) -> u8 {
@@ -40,7 +77,7 @@ impl DispenseBehaviour for Projectile {
             Some(DART) => super::pack3_capuchin_combat::dispense_dart(world, at, motion),
             Some(ROCKET) => super::enderiophage_rocket::dispense(world, at, motion, stack),
             Some(EMU_EGG) => Egg::Emu.spawn(world, at, motion),
-            Some(OOTHECA) => Egg::Cockroach.spawn(world, at, motion),
+            Some(OOTHECA) => throw_ootheca(world, at, motion, None),
             _ => false,
         };
         u8::from(spawned)
@@ -78,6 +115,8 @@ impl Egg {
         let egg = EggFlight {
             dispensed_egg: self,
             motion,
+            owner: None,
+            left_owner: true,
         };
         serde_json::to_vec(&egg)
             .is_ok_and(|data| super::gust::spawn_sized_actor(world, at, 0.5, 0.5, false, &data))
@@ -108,10 +147,72 @@ impl Egg {
 struct EggFlight {
     dispensed_egg: Egg,
     motion: [f64; 3],
+    #[serde(default)]
+    owner: Option<[u8; 16]>,
+    #[serde(default)]
+    left_owner: bool,
+}
+
+impl EggFlight {
+    fn cockroach(motion: [f64; 3], owner: Option<[u8; 16]>) -> Self {
+        Self {
+            dispensed_egg: Egg::Cockroach,
+            motion,
+            owner,
+            left_owner: owner.is_none(),
+        }
+    }
+
+    fn encode(&self) -> Option<Vec<u8>> {
+        serde_json::to_vec(self).ok()
+    }
+}
+
+type EggDisplays = HashMap<(usize, [u8; 16]), i32>;
+static DISPLAYS: LazyLock<Mutex<EggDisplays>> = LazyLock::new(Mutex::default);
+
+fn draw_ootheca(event: &Event<'_>, position: [f64; 3]) {
+    let (Ok(displays), Ok(billboards)) = (
+        stacks::require_displays(),
+        stacks::require_item_billboards(),
+    ) else {
+        return;
+    };
+    let key = (event.world.id(), event.actor.uuid);
+    let mut ids = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
+    let pose = ItemDisplay {
+        position,
+        rotation: [0., 0., 0., 1.],
+        scale: 0.5,
+        context: 0,
+        interpolation: 1,
+    };
+    if ids
+        .get(&key)
+        .is_some_and(|&id| displays.update(event.world, id, &pose))
+    {
+        return;
+    }
+    let stack = fastnbt::nbt!({"id": OOTHECA, "count": 1i32});
+    if let Ok(stack) = fastnbt::to_bytes(&stack)
+        && let Some(id) = displays.spawn_item(event.world, &stack, &pose)
+    {
+        billboards.set(event.world, id, 3);
+        ids.insert(key, id);
+    }
 }
 
 pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
-    if event.phase != Phase::Tick {
+    if matches!(event.phase, Phase::Removed | Phase::Unloaded) {
+        let key = (event.world.id(), event.actor.uuid);
+        if let Some(id) = DISPLAYS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key)
+            && let Ok(displays) = stacks::require_displays()
+        {
+            displays.remove(event.world, id);
+        }
         return false;
     }
     let actor = event.actor.entity;
@@ -119,19 +220,43 @@ pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
     else {
         return false;
     };
-    let mut left_owner = true;
+    let cockroach = matches!(egg.dispensed_egg, Egg::Cockroach);
+    if event.phase == Phase::Loaded && cockroach {
+        draw_ootheca(&event, view.position);
+    }
+    if event.phase != Phase::Tick {
+        return false;
+    }
+    let owner = egg
+        .owner
+        .and_then(|uuid| mobs::require().ok()?.by_uuid(event.world, &uuid));
+    egg.left_owner |= owner.is_none();
     let Some((target, block)) = super::hemolymph::impact_sized(
         event.world,
         actor,
         view.position,
         egg.motion,
-        &mut left_owner,
-        None,
+        &mut egg.left_owner,
+        owner,
         0.5,
     ) else {
         return false;
     };
     if block || target.is_some() {
+        if cockroach
+            && let (Some(target), Ok(entities), Ok(mobs)) =
+                (target, entities::require(), mobs::require())
+        {
+            entities.with_entity(event.world, target, |target| {
+                if let Some(owner) = owner {
+                    entities.with_entity(event.world, owner, |source| {
+                        mobs.hurt_from(target, actor, source, "minecraft:thrown", 0.);
+                    });
+                } else {
+                    target.hurt("minecraft:thrown", 0.);
+                }
+            });
+        }
         if actor.discard() {
             egg.dispensed_egg.hatch(event.world, view.position);
         }
@@ -142,7 +267,11 @@ pub(super) fn egg_event(event: Event<'_>, data: &[u8]) -> bool {
         .world
         .fluid_id(Pos { x, y, z })
         .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"));
-    actor.set_position(std::array::from_fn(|i| view.position[i] + egg.motion[i]));
+    let next = std::array::from_fn(|i| view.position[i] + egg.motion[i]);
+    actor.set_position(next);
+    if cockroach {
+        draw_ootheca(&event, next);
+    }
     egg.motion = super::pack3_capuchin_combat::flight_motion(egg.motion, wet);
     actor.change(&EntityChange {
         mask: entities::SET_MOTION,
@@ -195,6 +324,8 @@ mod tests {
             let original = EggFlight {
                 dispensed_egg: egg,
                 motion: [0.1, 0.2, 0.3],
+                owner: None,
+                left_owner: true,
             };
             let saved = serde_json::to_vec(&original).unwrap();
             let restored: EggFlight = serde_json::from_slice(&saved).unwrap();

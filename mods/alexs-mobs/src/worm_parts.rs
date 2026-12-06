@@ -1,4 +1,4 @@
-//! Persistent linked living parts for the Void Worm and Bone Serpent.
+//! Persistent linked living parts for the Void Worm, Bone Serpent and Anaconda.
 use std::{
     collections::HashSet,
     sync::{LazyLock, Mutex, PoisonError},
@@ -15,6 +15,21 @@ use serde::{Deserialize, Serialize};
 
 pub const VOID: &str = "alexsmobs:void_worm_part";
 pub const BONE: &str = "alexsmobs:bone_serpent_part";
+pub const ANACONDA: &str = "alexsmobs:anaconda_part";
+const ANACONDA_CHAIN: &str = "alexsmobs:anaconda_parts";
+
+pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
+    let mut chain: Chain = head
+        .data(ANACONDA_CHAIN)
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default();
+    if !chain.complete {
+        chain.ensure(world, head, ANACONDA);
+        if let Ok(data) = serde_json::to_vec(&chain) {
+            head.set_data(ANACONDA_CHAIN, &data);
+        }
+    }
+}
 
 type Uuid = [u8; 16];
 static BONE_TRANSFERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
@@ -78,8 +93,13 @@ fn layout(index: usize, count: usize, tail_count: usize, void: bool) -> (bool, f
     (tail, scale, offset)
 }
 
-fn radius(part: &Part, void: bool) -> f64 {
-    if void {
+fn radius(part: &Part, kind: &str) -> f64 {
+    if kind == ANACONDA {
+        // AnacondaPartIndex uses a shorter tail offset and no offset for the head.
+        let own = if part.tail { 0.4 } else { 0.5 };
+        let parent = if part.index == 0 { 0. } else { 0.5 };
+        parent + own
+    } else if kind == VOID {
         1. + part.scale * if part.tail { 0.65 } else { 0.3 }
             + if part.index == 0 { 0.8 } else { 0. }
     } else {
@@ -204,9 +224,12 @@ impl Chain {
             return;
         };
         let void = kind == VOID;
+    let bone = kind == BONE;
         if self.count == 0 {
             self.count = if void {
                 25 + super::random(15) as usize
+            } else if kind == ANACONDA {
+                7
             } else {
                 7 + super::random(8) as usize
             };
@@ -247,7 +270,7 @@ impl Chain {
             } else {
                 position
             };
-            position = behind(origin, view.yaw, radius(&part, void), offset_y);
+            position = behind(origin, view.yaw, radius(&part, kind), offset_y);
             let Some(id) = m.spawn(world, kind, position) else {
                 break;
             };
@@ -364,7 +387,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         return;
     };
-    let void = m.kind(mob) == Some(VOID);
+    let kind = m.kind(mob).unwrap_or(BONE);
+    let void = kind == VOID;
+    let bone = kind == BONE;
     m.set_no_gravity(mob, true);
     if void && mob.age().is_some_and(|age| age <= 1) {
         refresh_void_dimensions(mob, &part);
@@ -391,17 +416,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             let view = parent.view()?;
             let previous = parent.previous_position()?;
-            let previous_yaw = if void {
-                view.yaw
-            } else {
+            let previous_yaw = if bone {
                 parent.previous_yaw().unwrap_or(view.yaw)
+            } else {
+                view.yaw
             };
             Some((view, previous, previous_yaw))
         })
         .flatten()
     });
     let Some((parent, previous, previous_yaw)) = parent else {
-        if !void && follow_bone_parent(world, mob, part.parent, m, es) {
+        if bone && follow_bone_parent(world, mob, part.parent, m, es) {
             return;
         }
         part.missing_ticks = part.missing_ticks.saturating_add(1);
@@ -423,7 +448,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             return;
         }
     }
-    let r = radius(&part, void);
+    let r = radius(&part, kind);
     let distance = if void {
         let motion_sq: f64 = parent
             .position
@@ -464,10 +489,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         previous_yaw
     };
-    let body_yaw = if void {
-        yaw
-    } else {
+    let body_yaw = if bone {
         mob.previous_yaw().unwrap_or(view.yaw)
+    } else {
+        yaw
     };
     let pitch = -delta[1].atan2(delta[0].hypot(delta[2])).to_degrees() as f32;
     mob.set_position(at);
@@ -495,7 +520,7 @@ pub(super) fn hurt(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32)
     if m.kind(mob) == Some(VOID) {
         return super::void_worm::hurt_allowed(damage);
     }
-    // Bone Serpent parts forward the unmodified hit to the living head.
+    // Anaconda and Bone Serpent parts forward damage to the living head.
     if let Some(id) = m.by_uuid(world, &part.head) {
         let source = mob_ai::require().ok().and_then(|ai| ai.damage_source());
         es.with_entity(world, id, |head| {
@@ -550,6 +575,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     for (kind, carrier, geometry, health) in [
         (VOID, "minecraft:phantom", [1.2, 1.35, 1.], 30.),
         (BONE, "minecraft:husk", [1., 1., 0.8], 10.),
+        (ANACONDA, "minecraft:silverfish", [0.8, 0.8, 0.4], 10.),
     ] {
         m.add_mob(
             reg,

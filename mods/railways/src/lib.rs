@@ -77,6 +77,7 @@ impl Mod for Railways {
         resources.require_packaged_mod_presence()?;
         release_items::start()?;
         carts::start()?;
+        casing::require()?;
         conductor::start()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;

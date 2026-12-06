@@ -87,8 +87,12 @@ pub(crate) fn advanced_recipe(recipe: &Finish<'_>) -> Option<Finished> {
 
 pub(crate) fn slot_count(id: &str) -> Option<usize> {
     match id {
-        FILTER | compacting::BASIC | voiding::BASIC | magnets::BASIC => Some(9),
-        ADVANCED_FILTER | compacting::ADVANCED | voiding::ADVANCED | magnets::ADVANCED => Some(16),
+        FILTER | compacting::BASIC | voiding::BASIC | magnets::BASIC | magnets::CONTACT => Some(9),
+        ADVANCED_FILTER
+        | compacting::ADVANCED
+        | voiding::ADVANCED
+        | magnets::ADVANCED
+        | magnets::ADVANCED_CONTACT => Some(16),
         _ => None,
     }
 }
