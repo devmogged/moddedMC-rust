@@ -13,6 +13,7 @@ mod back_key;
 mod bamboo_mats;
 mod bookshelves;
 mod celebratory_lamps;
+mod chains_connect_blocks;
 mod compressed_properties;
 mod corundum;
 mod crab_items;
@@ -27,6 +28,7 @@ mod ladders;
 mod leaf_carpets;
 mod map_washing;
 mod paper_decor;
+mod pistons_move_tile_entities;
 mod potted_plants;
 mod rainbow_lamps;
 mod renewable_spore_blossoms;
@@ -385,6 +387,8 @@ impl Mod for Quark {
         moddedmc_api::interaction::require()?
             .require_extension(moddedmc_api::interaction::InteractionExtension::PreUseRay)?;
         simple_harvest::require(content)?;
+        pistons_move_tile_entities::require(physics)?;
+        chains_connect_blocks::require(physics)?;
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
@@ -473,6 +477,8 @@ impl Mod for Quark {
             .on_pre_use_ray(registry, |ray| {
                 double_doors::click(ray) || simple_harvest::click(ray)
             })?;
+        pistons_move_tile_entities::register(physics, registry)?;
+        chains_connect_blocks::register(physics, registry)?;
         map_washing::register(registry, vanilla_use_on_block)
     }
 }

@@ -1997,6 +1997,8 @@ struct Runtime {
     blocks: HashMap<u16, RuntimeBlock>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
+    piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     overlays: HashMap<u32, content_pack::OverlayModel>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     external_nbt_ticks: BTreeSet<usize>,
@@ -2034,6 +2036,8 @@ pub struct Hooks {
     pub tick: Option<abi::ContentTick>,
     pub external_nbt_tick: bool,
     pub protected_break: Option<abi::ProtectedBreakFn>,
+    piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
+    piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub neighbor_shape: Option<abi::ContentNeighborShape>,
@@ -2063,6 +2067,8 @@ pub struct Hooks {
 struct Pending {
     blocks: Vec<(usize, Registration)>,
     protected_breaks: BTreeMap<usize, abi::ProtectedBreakFn>,
+    piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
+    piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     items: Vec<(usize, ItemRegistration)>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     external_nbt_ticks: BTreeSet<usize>,
@@ -2093,6 +2099,8 @@ struct Pending {
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
     protected_breaks: BTreeMap::new(),
+    piston_block_entity_policies: Vec::new(),
+    piston_connection_policies: Vec::new(),
     items: Vec::new(),
     ticks: BTreeMap::new(),
     external_nbt_ticks: BTreeSet::new(),
@@ -2817,6 +2825,8 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     on_step,
     set_mining_experience,
     set_landing_bounce,
+    on_piston_block_entity_policy,
+    on_piston_connection_policy,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -2876,6 +2886,36 @@ unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16
         }))
     };
     block.mining_experience = Some(Experience { experience });
+    code::OK
+}
+
+unsafe extern "C" fn on_piston_connection_policy(
+    reg: Reg,
+    callback: abi::PistonConnectionPolicyFn,
+) -> i32 {
+    // SAFETY: reg is the active registration for this mod.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .piston_connection_policy;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_piston_block_entity_policy(
+    reg: Reg,
+    callback: abi::PistonBlockEntityPolicyFn,
+) -> i32 {
+    // SAFETY: reg is this mod's active registration.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .piston_block_entity_policy;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
     code::OK
 }
 
@@ -4855,6 +4895,12 @@ pub fn register(
     hooks: Hooks,
 ) {
     let mut pending = lock(&PENDING);
+    if let Some(policy) = hooks.piston_block_entity_policy {
+        pending.piston_block_entity_policies.push(policy);
+    }
+    if let Some(policy) = hooks.piston_connection_policy {
+        pending.piston_connection_policies.push(policy);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -5559,6 +5605,8 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let Pending {
         mut blocks,
         protected_breaks,
+        piston_block_entity_policies,
+        piston_connection_policies,
         mut items,
         ticks,
         external_nbt_ticks,
@@ -5662,6 +5710,8 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         blocks: HashMap::new(),
         collision_callbacks: HashMap::new(),
         protected_breaks,
+        piston_block_entity_policies,
+        piston_connection_policies,
         overlays: HashMap::new(),
         ticks,
         external_nbt_ticks,
@@ -5797,11 +5847,51 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     install_runtime(runtime)
 }
 
+fn piston_block_entity_policy(state: &BlockState) -> bool {
+    RUNTIME.get().is_some_and(|runtime| {
+        runtime.piston_block_entity_policies.iter().any(|policy| {
+            // SAFETY: this callback remains loaded with the host runtime.
+            unsafe { policy(state.id.as_u32()) }
+        })
+    })
+}
+
+fn piston_connection_policy(
+    from: &BlockState,
+    to: &BlockState,
+    face: pumpkin_data::BlockDirection,
+) -> pumpkin_core::block::blocks::piston::PistonConnection {
+    use pumpkin_core::block::blocks::piston::PistonConnection;
+    let Some(runtime) = RUNTIME.get() else {
+        return PistonConnection::Default;
+    };
+    let mut decision = PistonConnection::Default;
+    for policy in &runtime.piston_connection_policies {
+        // SAFETY: the callback remains loaded for this world's host runtime.
+        match unsafe { policy(from.id.as_u32(), to.id.as_u32(), face.to_index()) } {
+            2 => return PistonConnection::Deny,
+            1 => decision = PistonConnection::Connect,
+            _ => {}
+        }
+    }
+    decision
+}
+
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
+    let has_piston_block_entity_policies = !runtime.piston_block_entity_policies.is_empty();
+    let has_piston_connection_policies = !runtime.piston_connection_policies.is_empty();
     let has_conversion = !runtime.conversion.is_empty();
     let has_native_block_loot = !runtime.native_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
     if RUNTIME.set(runtime).is_err()
+        || (has_piston_block_entity_policies
+            && !pumpkin_core::block::blocks::piston::piston::install_piston_block_entity_policy(
+                piston_block_entity_policy,
+            ))
+        || (has_piston_connection_policies
+            && !pumpkin_core::block::blocks::piston::install_piston_connection_policy(
+                piston_connection_policy,
+            ))
         || !install_content_behaviour(Arc::new(Behaviour))
         || !install_native_upper_placement(select_upper_placement)
         || !crate::interaction::install()
