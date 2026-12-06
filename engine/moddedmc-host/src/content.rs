@@ -1871,6 +1871,7 @@ pub struct Registration {
     states: Vec<RegisteredState>,
     material: Option<BlockMaterial>,
     falling: bool,
+    falling_landing: Option<abi::FallingLandingFn>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     item_input: Option<abi::ItemInputFn>,
@@ -1947,6 +1948,7 @@ struct RuntimeBlock {
     trapdoor: bool,
     sliding_door: bool,
     falling: bool,
+    falling_landing: Option<abi::FallingLandingFn>,
     weathering: bool,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
@@ -2455,6 +2457,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         placement: def.on_place,
         native_placement: None,
         falling: false,
+        falling_landing: None,
         random_tick: None,
         comparator_output: None,
         tooltip: None,
@@ -2787,6 +2790,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_sound_profile,
     set_falling,
     on_step,
+    set_falling_with_entity,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -2811,11 +2815,38 @@ unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
         return code::INVALID_DEFINITION;
     };
-    if block.falling {
+    if block.falling || block.falling_landing.is_some() {
         return code::DUPLICATE_ID;
     }
     block.falling = true;
     code::OK
+}
+
+unsafe extern "C" fn set_falling_with_entity(
+    reg: Reg,
+    id: Str,
+    enabled: bool,
+    callback: abi::FallingLandingFn,
+) -> i32 {
+    // SAFETY: registration and the identifier are borrowed for the call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.entity.is_empty() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.falling || block.falling_landing.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.falling = enabled;
+    block.falling_landing = Some(callback);
+    code::OK
+}
+
+pub fn falling_landing(state: BlockStateId) -> Option<(&'static str, abi::FallingLandingFn)> {
+    let block = runtime_block(state.to_block().id)?;
+    Some((crate::module(block.owner)?.id, block.falling_landing?))
 }
 
 unsafe extern "C" fn set_sound_profile(
@@ -5420,6 +5451,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
                 sliding_door: content_doors::has_sliding_door_shape(&block.states),
                 falling: block.falling,
+                falling_landing: block.falling_landing,
                 weathering: matches!(block.copper_stage, Some(0..=2)),
                 wall: content_walls::has_wall_shape(&block.states),
                 pane: content_panes::has_pane_shape(&block.states),
@@ -5511,6 +5543,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !crate::interaction::install()
         || !install_entity_added_hook(on_entity_added)
         || !crate::private_container::install()
+        || !pumpkin_core::entity::falling::install_content_landing(crate::falling_blocks::land)
         || (has_collision_callbacks
             && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(
@@ -6265,7 +6298,9 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
-        if block.falling {
+        if block.falling && block.falling_landing.is_some() {
+            crate::falling_blocks::takeoff(args.world, *args.position, args.block);
+        } else if block.falling {
             FallingBlock.on_scheduled_tick(args);
         } else if block.sliding_door {
             content_doors::scheduled_tick(&args);
@@ -6664,6 +6699,12 @@ const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8
 }
 
 fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) {
+    if old.to_block().id != state.to_block().id
+        && runtime_block(state.to_block().id)
+            .is_some_and(|block| block.falling && block.falling_landing.is_some())
+    {
+        world.schedule_block_tick(state.to_block(), pos, 2, TickPriority::Normal);
+    }
     let (before, after) = (owner(old), owner(state));
     if before.is_none() && after.is_none() {
         return;
@@ -10575,6 +10616,7 @@ mod tests {
                 .collect(),
             material: None,
             falling: false,
+            falling_landing: None,
             placement: None,
             item_input: None,
             item_insert_plan: None,
@@ -10931,6 +10973,7 @@ mod tests {
             states: vec![state],
             material: None,
             falling: false,
+            falling_landing: None,
             placement: None,
             native_placement: None,
             item_input: None,

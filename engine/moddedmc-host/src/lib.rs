@@ -34,6 +34,7 @@ mod effects;
 mod enchantments;
 mod entities;
 mod equipment;
+mod falling_blocks;
 mod fluid_world;
 mod interaction;
 mod interfaces;

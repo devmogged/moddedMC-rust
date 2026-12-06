@@ -1768,6 +1768,112 @@ mod tests {
         }
     }
 
+    #[test]
+    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
+    fn falling_landing_replays_only_missing_participants() -> std::io::Result<()> {
+        let id = Uuid::new_v4();
+        let actor_target = Target::Entity(id);
+        let cell_target = Target::Cell {
+            dimension: String::new(),
+            pos: [1, 60, 2],
+        };
+        let archive_key = "fixture:claims";
+        let old = b"two private claims at y=64".to_vec();
+        let new = b"two private claims at y=60".to_vec();
+        let payload = b"exact falling actor image".to_vec();
+        let empty = b"air".to_vec();
+        let landed = b"same custom block entity at y=60".to_vec();
+        let archive = TransferEdit {
+            target: Target::Archive(archive_key.into()),
+            before: Some(old.clone()),
+            after: Some(new.clone()),
+        };
+        let actor = TransferEdit {
+            target: actor_target.clone(),
+            before: Some(payload.clone()),
+            after: None,
+        };
+        let cell = TransferEdit {
+            target: cell_target.clone(),
+            before: Some(empty.clone()),
+            after: Some(landed.clone()),
+        };
+        for fail_after in [0, 1] {
+            let root = std::env::temp_dir().join(format!("mmc-fall-replay-{}", Uuid::new_v4()));
+            let path = root.join("data.nbt");
+            persist(&path, &HashMap::from([(archive_key.into(), old.clone())]))?;
+            let mut disk = DiskImages {
+                values: HashMap::from([
+                    (actor_target.clone(), payload.clone()),
+                    (cell_target.clone(), empty.clone()),
+                ]),
+                fail_after: Some(fail_after),
+                ..DiskImages::default()
+            };
+            for stale in [
+                crate::falling_blocks::landing_transfer(
+                    TransferEdit {
+                        before: Some(vec![1]),
+                        ..actor.clone()
+                    },
+                    cell.clone(),
+                    Some(archive.clone()),
+                ),
+                crate::falling_blocks::landing_transfer(
+                    actor.clone(),
+                    TransferEdit {
+                        before: Some(vec![1]),
+                        ..cell.clone()
+                    },
+                    Some(archive.clone()),
+                ),
+                crate::falling_blocks::landing_transfer(
+                    actor.clone(),
+                    cell.clone(),
+                    Some(TransferEdit {
+                        before: Some(vec![1]),
+                        ..archive.clone()
+                    }),
+                ),
+            ] {
+                assert_eq!(
+                    super::commit_persisted_archive_transfer(&path, &stale, &mut disk),
+                    TransferOutcome::Rejected(ReplayError::Stale)
+                );
+            }
+            assert_eq!(disk.writes, 0);
+            assert_eq!(decode(&std::fs::read(&path)?).unwrap()[archive_key], old);
+            let transfer = crate::falling_blocks::landing_transfer(
+                actor.clone(),
+                cell.clone(),
+                Some(archive.clone()),
+            );
+            assert_eq!(
+                super::commit_persisted_archive_transfer(&path, &transfer, &mut disk),
+                TransferOutcome::CommittedPending(ReplayError::Unavailable)
+            );
+            assert_eq!(disk.writes, fail_after);
+            saves().remove(&path);
+            disk.fail_after = None;
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(super::recover_transfers(&path, &mut disk), Ok(()));
+            assert_eq!(disk.writes, 2);
+            assert_eq!(disk.read(&actor_target), Ok(None));
+            assert_eq!(disk.read(&cell_target), Ok(Some(landed.clone())));
+            assert_eq!(
+                decode(&std::fs::read(&path)?).unwrap(),
+                HashMap::from([(archive_key.into(), new.clone())])
+            );
+            assert_eq!(
+                super::commit_persisted_archive_transfer(&path, &transfer, &mut disk),
+                TransferOutcome::Rejected(ReplayError::Stale)
+            );
+            saves().remove(&path);
+            std::fs::remove_dir_all(root)?;
+        }
+        Ok(())
+    }
+
     struct DeathDropDisk<'a> {
         root: &'a Path,
         source: Uuid,
