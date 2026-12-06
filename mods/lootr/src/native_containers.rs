@@ -142,13 +142,28 @@ pub(super) fn valid_change(
         == Some(true)
 }
 
+fn protected_entity(tags: Tags, entity: Entity<'_>) -> bool {
+    let kind = entity.type_id();
+    tags.contains("entity_type", "lootr:prevent_break", kind)
+        && !tags.contains("entity_type", "lootr:enable_break", kind)
+}
+
 pub(super) fn event(event: Event<'_>) -> bool {
     let (Some(runtime), Some(policy)) = (RUNTIME.get().copied(), POLICY.get()) else {
         return false;
     };
     match (event.phase, event.family) {
         (Phase::Propose, Family::Cart) => {
+            let kind = event.entity.type_id();
             !policy.disable_conversion
+                && runtime
+                    .api
+                    .tags
+                    .contains("entity_type", "lootr:convert/entities", kind)
+                && !runtime
+                    .api
+                    .tags
+                    .contains("entity_type", "lootr:blacklist", kind)
                 && event
                     .world
                     .dimension_id()
@@ -159,8 +174,10 @@ pub(super) fn event(event: Event<'_>) -> bool {
         }
         (Phase::Use, Family::Cart) => open_cart(runtime, policy, event).is_some(),
         (Phase::Damage, Family::Cart) => {
-            // A private cart never spills its reference table. Honor the
-            // configured break policy; missing players cannot bypass it.
+            // A private cart never spills its reference table.
+            if !protected_entity(runtime.api.tags, event.entity) {
+                return true;
+            }
             let Some(player) = event.player else {
                 return false;
             };
@@ -195,11 +212,12 @@ pub(super) fn event(event: Event<'_>) -> bool {
             !event.held_item && frame_visible(runtime, policy, &event).unwrap_or(false)
         }
         (Phase::Damage, Family::Frame) => {
+            let protected = protected_entity(runtime.api.tags, event.entity);
             let Some(actor) = event.player else {
-                return false;
+                return !protected;
             };
             let Some(player) = actor.as_player() else {
-                return false;
+                return !protected;
             };
             let Some(mode) = runtime.api.mobs.game_mode(actor) else {
                 return false;
@@ -211,7 +229,7 @@ pub(super) fn event(event: Event<'_>) -> bool {
                 return true;
             }
             claim_frame(runtime, policy, event);
-            false
+            !protected
         }
         _ => false,
     }
