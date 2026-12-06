@@ -9,6 +9,16 @@ use moddedmc_api::{
     interaction::{UseMob, UseResult},
     mob_ai, mobs, tags,
 };
+
+pub(super) const STATE: &str = "alexsmobs:mimic_octopus";
+
+pub(super) fn bucket_released(mob: Entity<'_>) {
+    let mut state = State::load(mob);
+    state.air = 300;
+    state.moist = 60000;
+    state.dry_cooldown = 0;
+    state.save(mob);
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Form {
     #[default]
@@ -167,11 +177,11 @@ impl State {
         fastnbt::to_bytes(&n).unwrap_or_default()
     }
     fn load(mob: Entity<'_>) -> Self {
-        mob.data("alexsmobs:mimic_octopus")
+        mob.data(STATE)
             .map_or_else(Self::default, |b| Self::decode(&b))
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mob.set_data("alexsmobs:mimic_octopus", &self.encode())
+        mob.set_data(STATE, &self.encode())
     }
     fn change(&mut self, form: Form, duration: i32, cooldown: i32) {
         self.form = form;

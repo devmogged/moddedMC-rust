@@ -205,7 +205,7 @@ const SPECIES: &[Species] = &[
 ];
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    mobs::require_fish_buckets()?;
+    mobs::require_fish_buckets()?.require_preserved_data()?;
     items::require_defaults()?;
     moddedmc_api::stacks::require_inspection()?;
     moddedmc_api::equipment::require()?.require_living_hands()?;
@@ -654,9 +654,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             )?;
         }
     }
-    mobs::require_fish_buckets()
-        .map_err(missing)?
-        .bind(reg, BUCKET, OCTOPUS)?;
+    let buckets = mobs::require_fish_buckets().map_err(missing)?;
+    buckets.bind(reg, BUCKET, OCTOPUS)?;
+    buckets.preserve_data(
+        reg,
+        BUCKET,
+        super::mimic_octopus::STATE,
+        super::mimic_octopus::bucket_released,
+    )?;
     super::crocodile::register(reg)?;
     super::grizzly::register(reg)?;
     super::raccoon::register(reg)?;

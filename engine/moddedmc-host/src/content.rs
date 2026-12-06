@@ -166,6 +166,7 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     size: size_of::<abi::FishBucketsV1>(),
     bind: bind_fish_bucket,
     bind_lava: bind_lava_fish_bucket,
+    preserve_data: preserve_fish_bucket_data,
 };
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
@@ -1964,6 +1965,7 @@ pub struct ItemRegistration {
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     removed_components: Vec<DataComponent>,
     bucket_mob: Option<String>,
+    bucket_data: Option<FishBucketData>,
     fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
@@ -3646,6 +3648,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         components: Vec::new(),
         removed_components: Vec::new(),
         bucket_mob: None,
+        bucket_data: None,
         fluid_pair: None,
         egg_mob: None,
         arrow: None,
@@ -4067,6 +4070,45 @@ unsafe extern "C" fn bind_lava_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32
     unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::LAVA_BUCKET) }
 }
 
+unsafe extern "C" fn preserve_fish_bucket_data(
+    reg: Reg,
+    item: Str,
+    key: Str,
+    restore: unsafe extern "C" fn(abi::EntityRef, Str),
+) -> i32 {
+    // SAFETY: the host owns staging and borrows both identifiers for the call.
+    let (staging, item, key) = unsafe { (native::staging(reg), item.str(), key.str()) };
+    let Some((namespace, path)) = key.split_once(':') else {
+        return code::INVALID_DEFINITION;
+    };
+    if namespace.is_empty()
+        || path.is_empty()
+        || key.len() > 128
+        || !namespace.chars().all(crate::ns_char)
+        || !path.chars().all(|c| crate::ns_char(c) || c == '/')
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(entry) = staging.content_items.iter_mut().find(|entry| {
+        entry.id == item
+            && entry
+                .bucket_mob
+                .as_deref()
+                .and_then(|mob| mob.split_once(':'))
+                .is_some_and(|(mob_namespace, _)| mob_namespace == namespace)
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.bucket_data.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    entry.bucket_data = Some(FishBucketData {
+        key: key.to_owned(),
+        restore,
+    });
+    code::OK
+}
+
 unsafe fn bind_fish_bucket_with_carrier(reg: Reg, item: Str, mob: Str, carrier: &Item) -> i32 {
     // SAFETY: the host owns staging and the identifiers are borrowed for this call.
     let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
@@ -4394,6 +4436,12 @@ fn fluid_identity_rejects_alias_collisions_and_matches_both_variants() {
 struct FishBucketRegistry {
     by_mob: HashMap<String, &'static Item>,
     by_item: HashMap<u16, (String, bool)>,
+    data: HashMap<u16, FishBucketData>,
+}
+
+struct FishBucketData {
+    key: String,
+    restore: unsafe extern "C" fn(abi::EntityRef, Str),
 }
 
 impl CustomFishBuckets for FishBucketRegistry {
@@ -4407,6 +4455,29 @@ impl CustomFishBuckets for FishBucketRegistry {
 
     fn is_lava(&self, item: &Item) -> bool {
         self.by_item.get(&item.id).is_some_and(|(_, lava)| *lava)
+    }
+
+    fn save_state(&self, mob: &dyn EntityBase, item: &Item) -> Option<NbtCompound> {
+        let data = self.data.get(&item.id)?;
+        lock(&mob.get_entity().custom_data)
+            .get_compound(&data.key)
+            .cloned()
+    }
+
+    fn restore_state(&self, mob: &dyn EntityBase, item: &Item, state: &NbtCompound) {
+        let Some(data) = self.data.get(&item.id) else {
+            return;
+        };
+        if Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES {
+            lock(&mob.get_entity().custom_data).put_compound(&data.key, state.clone());
+            // SAFETY: the mob reference and registered key are borrowed for this callback.
+            unsafe {
+                (data.restore)(
+                    (&raw const mob).cast_mut().cast(),
+                    Str::from(data.key.as_str()),
+                )
+            };
+        }
     }
 
     fn create(
@@ -4486,16 +4557,21 @@ fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
     Ok(())
 }
 
-fn install_fish_buckets(bindings: Vec<(String, String, bool)>) -> io::Result<()> {
+fn install_fish_buckets(
+    bindings: Vec<(String, String, bool, Option<FishBucketData>)>,
+) -> io::Result<()> {
     if bindings.is_empty() {
         return Ok(());
     }
     let mut buckets = FishBucketRegistry::default();
-    for (item, mob, lava) in bindings {
+    for (item, mob, lava, data) in bindings {
         let item = Item::from_registry_key(&item)
             .ok_or_else(|| io::Error::other("fish bucket missing after registration"))?;
         buckets.by_mob.insert(mob.clone(), item);
         buckets.by_item.insert(item.id, (mob, lava));
+        if let Some(data) = data {
+            buckets.data.insert(item.id, data);
+        }
     }
     if !install_custom_fish_buckets(Box::new(buckets)) {
         return Err(io::Error::other("fish bucket hooks already installed"));
@@ -5422,9 +5498,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let fish_buckets: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
-            item.bucket_mob
-                .take()
-                .map(|mob| (item.id.clone(), mob, item.carrier == &Item::LAVA_BUCKET))
+            item.bucket_mob.take().map(|mob| {
+                (
+                    item.id.clone(),
+                    mob,
+                    item.carrier == &Item::LAVA_BUCKET,
+                    item.bucket_data.take(),
+                )
+            })
         })
         .collect();
     let spawn_eggs = items

@@ -541,6 +541,25 @@ impl MobStorage {
 #[derive(Clone, Copy)]
 pub struct FishBuckets(InterfacePrefix<abi::FishBucketsV1>);
 
+type FishBucketRestored = fn(Entity<'_>);
+static FISH_BUCKET_RESTORED: Mutex<BTreeMap<String, FishBucketRestored>> =
+    Mutex::new(BTreeMap::new());
+
+unsafe extern "C" fn fish_bucket_restored(raw: abi::EntityRef, key: abi::Str) {
+    guard("fish bucket restoration", (), || {
+        // SAFETY: the key and entity are borrowed for the callback.
+        let key = unsafe { key.str() };
+        let callback = FISH_BUCKET_RESTORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .copied();
+        if let (Some(callback), Some(mob)) = (callback, Entity::borrowed(raw)) {
+            callback(mob);
+        }
+    });
+}
+
 pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
     // SAFETY: the original registration-only prefix is still supported.
     unsafe {
@@ -554,6 +573,50 @@ pub fn require_fish_buckets() -> Result<FishBuckets, InterfaceUnavailable> {
 }
 
 impl FishBuckets {
+    pub fn require_preserved_data(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, preserve_data))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.preserve_data",
+                version: 1,
+            })
+    }
+
+    /// Preserve a named entity data compound through an already bound bucket.
+    pub fn preserve_data(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        key: &str,
+        restore: FishBucketRestored,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, preserve_data))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut callbacks = FISH_BUCKET_RESTORED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if callbacks
+            .get(key)
+            .is_some_and(|callback| !std::ptr::fn_addr_eq(*callback, restore))
+        {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked table and borrowed registration arguments are live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).preserve_data).read())(
+                reg.reg,
+                s(item),
+                s(key),
+                fish_bucket_restored,
+            )
+        })?;
+        callbacks.insert(key.to_owned(), restore);
+        Ok(())
+    }
+
     /// Bind a custom cod-bucket item to a registered fish mob. Both must be staged in
     /// the same registration call before binding. Each item and mob can have one binding.
     pub fn bind(

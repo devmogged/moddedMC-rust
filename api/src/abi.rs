@@ -6152,7 +6152,15 @@ pub struct FishBucketsV1 {
     pub bind: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
     /// Associate a staged LAVA_BUCKET-carried item and a staged fish-carried mob.
     pub bind_lava: unsafe extern "C" fn(reg: Reg, item: Str, mob: Str) -> i32,
+    /// Preserve one mod-owned entity data compound on capture and release.
+    pub preserve_data:
+        unsafe extern "C" fn(Reg, Str, Str, unsafe extern "C" fn(EntityRef, Str)) -> i32,
 }
+
+const _: () = {
+    assert!(std::mem::offset_of!(FishBucketsV1, preserve_data) == 3 * size_of::<usize>());
+    assert!(size_of::<FishBucketsV1>() == 4 * size_of::<usize>());
+};
 
 pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
 
