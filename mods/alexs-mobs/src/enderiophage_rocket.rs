@@ -49,7 +49,15 @@ fn launch_position(block: [i32; 3], hit: [f32; 3], face: u8) -> Option<[f64; 3]>
     }))
 }
 
-fn spawn(world: World<'_>, at: [f64; 3], attached: Option<Entity<'_>>) -> bool {
+fn hand_launch_motion() -> [f64; 3] {
+    [gaussian() * 0.001, 0.05, gaussian() * 0.001]
+}
+
+pub(super) fn dispense(world: World<'_>, at: [f64; 3], motion: [f64; 3]) -> bool {
+    spawn(world, at, motion, None)
+}
+
+fn spawn(world: World<'_>, at: [f64; 3], motion: [f64; 3], attached: Option<Entity<'_>>) -> bool {
     let rocket_lifetime = lifetime(super::random(14));
     let attached_uuid = attached.and_then(|p| mobs::require().ok()?.uuid(p));
     if attached.is_some() && attached_uuid.is_none() {
@@ -58,7 +66,7 @@ fn spawn(world: World<'_>, at: [f64; 3], attached: Option<Entity<'_>>) -> bool {
     let rocket = Rocket {
         rocket_lifetime,
         age: 0,
-        motion: [gaussian() * 0.001, 0.05, gaussian() * 0.001],
+        motion,
         attached: attached_uuid,
     };
     if !serde_json::to_vec(&rocket).is_ok_and(|data| {
@@ -92,7 +100,7 @@ pub(super) fn use_on_block(ctx: &mut UseOnBlock<'_>) -> UseResult {
     let Some(at) = launch_position([p.x, p.y, p.z], ctx.hit, ctx.face) else {
         return UseResult::Fail;
     };
-    if ctx.stack.count() == 0 || !spawn(ctx.world, at, None) {
+    if ctx.stack.count() == 0 || !spawn(ctx.world, at, hand_launch_motion(), None) {
         return UseResult::Fail;
     }
     if !ctx.creative {
@@ -111,7 +119,9 @@ pub(super) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let (Some(view), Some(mode)) = (player.view(), m.game_mode(player)) else {
         return UseResult::Fail;
     };
-    if ctx.stack.count() == 0 || !spawn(ctx.world, view.position, Some(player)) {
+    if ctx.stack.count() == 0
+        || !spawn(ctx.world, view.position, hand_launch_motion(), Some(player))
+    {
         return UseResult::Fail;
     }
     if mode != 1 {

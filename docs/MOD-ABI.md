@@ -1474,7 +1474,8 @@ between 0 and 1. A successful hit against a living entity invokes
 The item id and target reference live for the call. The SDK requires
 `moddedmc:entities` for a usable target reference and uses one callback per mod
 for its bound arrows. The projectile saves its ammunition stack and pickup
-rules with the chunk.
+rules with the chunk. Include the bound item in the `moddedmc:dispensable_arrows`
+item tag to use it in dispensers with native arrow pickup.
 
 The appended `bind_post_hit(reg, item, callback)` field adds contextual effects
 after the existing successful-hit callback. The callback receives the target,
