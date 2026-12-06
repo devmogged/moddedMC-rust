@@ -19,6 +19,8 @@ pub(super) fn bucket_released(mob: Entity<'_>) {
     state.moist = 60000;
     state.dry_cooldown = 0;
     state.laser_ticks = 0;
+    state.scare_ticks = 0;
+    state.escape = None;
     state.save(mob);
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,6 +90,8 @@ struct State {
     attack_cooldown: i32,
     transition: i32,
     laser_ticks: i32,
+    scare_ticks: i32,
+    escape: Option<[f64; 3]>,
     owner_hurt: i64,
     owner_attack: i64,
     self_hurt: i64,
@@ -114,6 +118,8 @@ impl Default for State {
             attack_cooldown: 0,
             transition: 0,
             laser_ticks: 0,
+            scare_ticks: 0,
+            escape: None,
             owner_hurt: -1,
             owner_attack: -1,
             self_hurt: -1,
@@ -165,6 +171,18 @@ impl State {
             attack_cooldown: i("attack_cooldown", 0).clamp(0, 300),
             transition: i("transition", 0).clamp(0, 5),
             laser_ticks: i("laser_ticks", 0).clamp(0, 29),
+            scare_ticks: i("scare_ticks", 0).clamp(0, 119),
+            escape: match n.get("escape") {
+                Some(Value::List(at)) => match at.as_slice() {
+                    [Value::Double(x), Value::Double(y), Value::Double(z)]
+                        if x.is_finite() && y.is_finite() && z.is_finite() =>
+                    {
+                        Some([*x, *y, *z])
+                    }
+                    _ => None,
+                },
+                _ => None,
+            },
             owner_hurt: stamp("owner_hurt"),
             owner_attack: stamp("owner_attack"),
             self_hurt: stamp("self_hurt"),
@@ -189,6 +207,7 @@ impl State {
             ("attack_cooldown", self.attack_cooldown),
             ("transition", self.transition),
             ("laser_ticks", self.laser_ticks),
+            ("scare_ticks", self.scare_ticks),
         ] {
             n.insert(k.into(), Value::Int(v));
         }
@@ -198,6 +217,9 @@ impl State {
             ("self_hurt", self.self_hurt),
         ] {
             n.insert(key.into(), Value::Long(stamp));
+        }
+        if let Some(at) = self.escape {
+            n.insert("escape".into(), Value::List(at.map(Value::Double).into()));
         }
         if let Some(b) = &self.block {
             n.insert("block".into(), Value::String(b.clone()));
@@ -374,6 +396,8 @@ fn combat_target(world: World<'_>, mob: Entity<'_>, s: &mut State) -> Option<i32
     if target != current {
         ai.set_target(world, mob, target);
         s.laser_ticks = 0;
+        s.scare_ticks = 0;
+        s.escape = None;
     }
     target
 }
@@ -384,7 +408,25 @@ fn reaches(mob: Entity<'_>, target: Entity<'_>, expansion: [f64; 3]) -> bool {
     })
 }
 
-fn upgraded_attack(
+fn bubbles(world: World<'_>, from: [f64; 3], to: [f64; 3], ticks: i32) {
+    let distance = items::distance(from, to);
+    if distance <= 0. {
+        return;
+    }
+    let Ok(effects) = effects::require() else {
+        return;
+    };
+    let progress = f64::from(ticks) / 30.;
+    let unit_random = || random(1 << 24) as f64 / (1 << 24) as f64;
+    let mut along = unit_random();
+    while along < distance {
+        along += 1.8 - progress + unit_random() * (1.7 - progress);
+        let at = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * along / distance);
+        effects.particles(world, "minecraft:bubble", at, [0.; 3], 0., 1);
+    }
+}
+
+fn attack(
     world: World<'_>,
     mob: Entity<'_>,
     s: &mut State,
@@ -393,9 +435,11 @@ fn upgraded_attack(
 ) -> bool {
     let Some(target) = combat_target(world, mob, s) else {
         s.laser_ticks = 0;
+        s.scare_ticks = 0;
+        s.escape = None;
         return false;
     };
-    if !s.upgraded || s.attack_cooldown > 0 || s.locked && s.form == Form::Overlay {
+    if (s.attack_cooldown > 0 && s.scare_ticks == 0) || s.locked && s.form == Form::Overlay {
         s.laser_ticks = 0;
         return false;
     }
@@ -406,6 +450,35 @@ fn upgraded_attack(
         let Some(view) = enemy.view() else {
             return false;
         };
+        if s.scare_ticks > 0 {
+            let reached = s.escape.is_none_or(|at| {
+                let width = enemy.body().map_or(0.6, |body| body.max[0] - body.min[0]);
+                items::distance(view.position, at).powi(2) < 2. * width * width
+            });
+            if reached {
+                s.escape = ai.sample_land_pos(enemy, 16, 7, None);
+            }
+            if let Some(at) = s.escape {
+                ai.walk_to(enemy, at, 1.5);
+                ai.set_target(world, enemy, None);
+            }
+            s.camo = s.camo.max(20);
+            s.stop = s.stop.max(20);
+            s.scare_ticks -= 1;
+            if s.scare_ticks == 0 {
+                s.escape = None;
+                s.laser_ticks = 0;
+                if s.upgraded {
+                    s.attack_cooldown = s.attack_cooldown.max(30);
+                } else {
+                    s.attack_cooldown = 100 + random(200) as i32;
+                    ai.remember_attacker(mob, None);
+                    ai.set_target(world, mob, None);
+                }
+                return false;
+            }
+        }
+
         let distance = items::distance(position, view.position);
         if distance < 3. {
             if !s.locked {
@@ -423,7 +496,11 @@ fn upgraded_attack(
             s.mimic = 40;
             s.stop = s.stop.max(60);
             s.camo = s.camo.max(20);
-            if s.transition == 0 {
+            if s.scare_ticks == 0 {
+                s.scare_ticks = 60 + random(60) as i32;
+                mob.broadcast_event(68);
+            }
+            if s.upgraded && s.transition == 0 && s.attack_cooldown == 0 {
                 match s.form {
                     Form::Pufferfish if reaches(mob, enemy, [2., 1.3, 2.]) => {
                         enemy.hurt_by(mob.id(), "minecraft:mob_attack", 4.);
@@ -434,14 +511,13 @@ fn upgraded_attack(
                     }
                     Form::Creeper => {
                         if let Ok(fx) = effects::require() {
-                            fx.custom_explosion(
+                            fx.entity_explosion_keep(
                                 mob,
                                 position,
-                                1. + random(1024) as f32 / 1024.,
-                                false,
-                                &[],
-                                &[],
+                                1. + random(1 << 24) as f32 / (1 << 24) as f32,
+                                "minecraft:mob_attack",
                             );
+                            mob.broadcast_event(69);
                         }
                         s.attack_cooldown = 300;
                     }
@@ -453,13 +529,19 @@ fn upgraded_attack(
         eye[1] += mob.eye_height().unwrap_or(0.5);
         let mut target_eye = view.position;
         target_eye[1] += enemy.eye_height().unwrap_or(0.5);
-        let aiming = s.form == Form::Guardian
+        let aiming = s.upgraded
+            && s.form == Form::Guardian
             && distance < 7.
             && world
                 .raycast(eye, target_eye, Some(mob.id()))
                 .is_some_and(|(block, _)| block.is_none());
         if aiming && immersed {
             s.laser_ticks += 1;
+            let mut middle = view.position;
+            middle[1] = enemy
+                .body()
+                .map_or(target_eye[1], |body| (body.min[1] + body.max[1]) / 2.);
+            bubbles(world, eye, middle, s.laser_ticks);
             if s.laser_ticks == 30 {
                 enemy.hurt_by(mob.id(), "minecraft:mob_attack", 5.);
                 s.laser_ticks = 0;
@@ -468,7 +550,7 @@ fn upgraded_attack(
             s.laser_ticks = 0;
         }
         ai.look_at(mob, target_eye);
-        if aiming || distance <= 2. {
+        if aiming || distance <= 2. || !s.upgraded && distance < 3. {
             ai.stop(mob);
         } else {
             ai.walk_to(mob, view.position, 1.2);
@@ -588,7 +670,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 );
             }
         }
-    } else if !upgraded_attack(world, mob, &mut s, v.position, immersed) && s.command == 1 {
+    } else if !attack(world, mob, &mut s, v.position, immersed) && s.command == 1 {
         items::follow(world, mob, s.owner, 5.);
     }
     if let Ok(p) = mobs::require_presentation() {

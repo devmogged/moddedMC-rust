@@ -557,6 +557,32 @@ impl Effects {
         }
     }
 
+    /// Run a native explosion attributed to this entity, with explicit damage
+    /// type, no fire, and no block destruction.
+    pub fn entity_explosion_keep(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        damage_type: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, entity_explosion_keep))
+        else {
+            return false;
+        };
+        // SAFETY: checked table prefix; source and damage type are borrowed for the call.
+        unsafe {
+            ((&raw const (*api).entity_explosion_keep).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                s(damage_type),
+            )
+        }
+    }
+
     /// Require native block explosions with an explicit damage type.
     pub fn require_block_explosion(self) -> Result<(), InterfaceUnavailable> {
         self.0

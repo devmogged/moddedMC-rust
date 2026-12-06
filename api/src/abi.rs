@@ -3754,6 +3754,8 @@ pub struct EffectsV1 {
         unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, f32, u8, u8, u8) -> bool,
     /// Configure a staged mob's alternate ambient and step sounds.
     pub alternate_mob_sounds: unsafe extern "C" fn(Reg, Str, Str, bool, u32, Str, Str) -> i32,
+    /// Entity-attributed native explosion with explicit damage and no block destruction.
+    pub entity_explosion_keep: unsafe extern "C" fn(EntityRef, Vec3, f32, Str) -> bool,
 }
 
 #[repr(C)]
@@ -3905,7 +3907,11 @@ fn effects_v1_layout() {
         offset_of!(EffectsV1, alternate_mob_sounds),
         projectile_prefix + 16 * pointer
     );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 17 * pointer);
+    assert_eq!(
+        offset_of!(EffectsV1, entity_explosion_keep),
+        projectile_prefix + 17 * pointer
+    );
+    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 18 * pointer);
     assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
     assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
     assert_eq!(size_of::<EffectInstance>(), 8);

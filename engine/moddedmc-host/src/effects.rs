@@ -1776,6 +1776,50 @@ unsafe extern "C" fn mob_explosion(
     true
 }
 
+unsafe extern "C" fn entity_explosion_keep(
+    source: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    damage_type: Str,
+) -> bool {
+    if !valid_explosion_power(power) {
+        return false;
+    }
+    // SAFETY: the source is borrowed synchronously.
+    let (Some(source), Some(position)) =
+        (unsafe { crate::content::entity(source) }, finite(position))
+    else {
+        return false;
+    };
+    let world = source.get_entity().world.load_full();
+    let Some(damage_type) = explosion_damage_type(&world, damage_type) else {
+        return false;
+    };
+    if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
+        return false;
+    }
+    let explosion = Explosion::new(power, position, BlockInteraction::Keep)
+        .with_source(source)
+        .with_damage_type(damage_type);
+    world.run_explosion(&explosion);
+    true
+}
+
+fn explosion_damage_type(world: &World, damage: Str) -> Option<pumpkin_data::damage::DamageType> {
+    use pumpkin_data::damage::DamageType;
+    if damage.len == 0 || damage.len > 256 || damage.ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the callers lend the validated damage key for the synchronous call.
+    let key = std::str::from_utf8(unsafe { damage.bytes() }).ok()?;
+    world
+        .server
+        .upgrade()?
+        .datapack_manager
+        .get_damage_type(key)
+        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
+}
+
 unsafe extern "C" fn block_explosion(
     raw: WorldRef,
     position: abi::Vec3,
@@ -1784,33 +1828,20 @@ unsafe extern "C" fn block_explosion(
     damage_type: Str,
 ) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
-    use pumpkin_data::damage::DamageType;
-    if !valid_explosion_power(power)
-        || damage_type.len == 0
-        || damage_type.len > 256
-        || damage_type.ptr.is_null()
-    {
+    if !valid_explosion_power(power) {
         return false;
     }
-    // SAFETY: the world and damage type bytes are borrowed for this call.
-    let (Some(world), Some(position), Ok(key)) = (
+    // SAFETY: the world is borrowed for this call.
+    let (Some(world), Some(position)) = (
         (unsafe { world(raw) }).and_then(crate::content::shared),
         finite(position),
-        std::str::from_utf8(unsafe { damage_type.bytes() }),
     ) else {
         return false;
     };
     if !world.is_loaded(&BlockPos::floored(position.x, position.y, position.z)) {
         return false;
     }
-    let Some(server) = world.server.upgrade() else {
-        return false;
-    };
-    let Some(damage_type) = server
-        .datapack_manager
-        .get_damage_type(key)
-        .or_else(|| DamageType::from_name(key.strip_prefix("minecraft:").unwrap_or(key)))
-    else {
+    let Some(damage_type) = explosion_damage_type(&world, damage_type) else {
         return false;
     };
     let blast = Explosion::new(
@@ -2000,6 +2031,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     block_explosion,
     tracked_boss_bar,
     alternate_mob_sounds: crate::mobs::alternate_mob_sounds,
+    entity_explosion_keep,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
