@@ -7480,8 +7480,6 @@ pub const MENU_GHOST_QUICK_MOVE: u8 = 1;
 /// Catalogue-only single-item request, delivered as a pickup with this button.
 pub const MENU_CATALOGUE_SINGLE: i32 = 2;
 pub const MENU_GHOST_DRAG: u8 = 2;
-/// Catalogue-only single-item request, delivered as a pickup with this button.
-pub const MENU_CATALOGUE_SINGLE: i32 = 2;
 
 #[repr(C)]
 pub struct InventoryMenuGhostClick {

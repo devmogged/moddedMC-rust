@@ -46,7 +46,7 @@ cmd forceload add 0 0
 await-cmd 20 has the following block data: \[\] && data get block 3 150 3 Items
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 10 Found 7 matching items on player tester && clear tester minecraft:diamond 0
+await-cmd 10 Found 7 matching item\(s\) on player tester && clear tester minecraft:diamond 0
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 await 10 following entity data: 47
 bot quit
@@ -56,7 +56,7 @@ cmd forceload add 0 0
 await-cmd 20 has the following block data: \[\] && data get block 3 150 3 Items
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 10 Found 7 matching items on player tester && clear tester minecraft:diamond 0
+await-cmd 10 Found 7 matching item\(s\) on player tester && clear tester minecraft:diamond 0
 cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 await 10 following entity data: 47
 reject (?i)panicked|failed.*recovery|\[bot\] error:
