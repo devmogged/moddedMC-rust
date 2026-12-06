@@ -10846,11 +10846,10 @@ mod tests {
             stack: Str,
             out: Sink,
         ) -> bool {
-            // SAFETY: all buffers are owned by the caller for this synchronous test.
-            unsafe {
-                (out.put)(out.ctx, 0, stack);
-                (out.put)(out.ctx, 1, entity)
-            };
+            for (key, value) in [(0, stack), (1, entity)] {
+                // SAFETY: all buffers are owned by the caller for this synchronous test.
+                unsafe { (out.put)(out.ctx, key, value) };
+            }
             true
         }
         let original = ItemStack::new(1, &Item::BARREL);
