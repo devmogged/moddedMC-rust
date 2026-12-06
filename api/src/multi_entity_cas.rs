@@ -58,8 +58,9 @@ impl MultiCellPlayerPlacement {
 }
 
 impl MultiCellPlayerReplacement {
-    /// Replace existing custom blocks and their block entities with one exact journal decision.
-    /// The caller supplies complete block-entity preimages and owns the item accounting.
+    /// Replace existing custom blocks with one exact journal decision.
+    /// Use a zero incarnation and no NBT for an entityless preimage.
+    /// The caller supplies complete preimages and owns the item accounting.
     pub fn replace(
         self,
         world: World<'_>,
@@ -69,7 +70,8 @@ impl MultiCellPlayerReplacement {
         archive: Option<crate::block_output::ArchiveEdit<'_>>,
     ) -> bool {
         if cells.iter().any(|cell| {
-            cell.incarnation == 0 || cell.expected.is_none() || cell.state == cell.replacement_state
+            (cell.incarnation == 0) != cell.expected.is_none()
+                || cell.state == cell.replacement_state
         }) {
             return false;
         }

@@ -174,14 +174,26 @@ def port_has(crate, mods=Path("mods")):
     ids = set(re.findall(r'\bid:\s*"([a-z0-9_]+)"', src))  # catalog entries
 
     generated_blocks = set()
+    generated_items = set()
     if crate == "railways":
         # palettes::register crosses these tuples and leaves the default color unprefixed.
         palette = (root / "src/palettes.rs").read_text(encoding="utf-8")
         colors = palette.split("const COLORS:", 1)[1].split("];", 1)[0]
         styles = palette.split("const STYLES:", 1)[1].split("];", 1)[0]
+        boilers = (root / "src/boilers.rs").read_text(encoding="utf-8")
+        boiler_styles = boilers.split("const BOILERS:", 1)[1].split("];", 1)[0]
+        locometal_styles = re.findall(r'\(\s*"([a-z0-9_]+)"', styles + boiler_styles)
         for color, label in re.findall(r'\(\s*"([a-z0-9_]+)",\s*"([^"]*)"', colors):
-            for style in re.findall(r'\(\s*"([a-z0-9_]+)"', styles):
+            for style in locometal_styles:
                 generated_blocks.add(f"{color}_{style}" if label else style)
+        # The ordinary track loop registers both finished rails and their assembly intermediates.
+        materials = (root / "src/materials.rs").read_text(encoding="utf-8")
+        tracks = materials.split("const TRACKS:", 1)[1].split("];", 1)[0]
+        for material in re.findall(r'\(\s*"([a-z0-9_]+)"', tracks):
+            suffixes = ("_narrow", "_wide") if material == "create_andesite" else ("", "_narrow", "_wide")
+            for suffix in suffixes:
+                generated_blocks.add(f"track_{material}{suffix}")
+                generated_items.add(f"track_incomplete_{material}{suffix}")
     # JSON catalogs the crate embeds with include_str!, such as {"id": "cataclysm:abyss_eye"}.
     embedded = {m.split(":")[-1] for p in root.glob("src/**/*.json")
                 for m in re.findall(r'"id"\s*:\s*"([a-z0-9_:]+)"', p.read_text(encoding="utf-8", errors="ignore"))}
@@ -209,7 +221,8 @@ def port_has(crate, mods=Path("mods")):
     def has(kind, name):
         if kind == "recipe":
             return name in recipes
-        return ((kind == "block" and name in generated_blocks) or name in tokens
+        return ((kind == "block" and name in generated_blocks)
+                or (kind == "item" and name in generated_items) or name in tokens
                 or any(fits(name, p, tokens if own else ids) for p, own in pats))
 
     return has
@@ -318,11 +331,11 @@ def svg(ports):
         f = pct(p)
         label = {"done": "done", "doing": "in progress", "todo": "not started"}[st]
         if done is None:
-            note = f"not measured (not on Modrinth) · {label}"
+            note = f"not measured (not on Modrinth) Â· {label}"
         elif total == 0:
-            note = f"nothing to count · {label}"
+            note = f"nothing to count Â· {label}"
         else:
-            note = f"{f:.0%} · {done:,} of {total:,}{unit} · {label}"
+            note = f"{f:.0%} Â· {done:,} of {total:,}{unit} Â· {label}"
         out.append(f'<text x="{NAME_W - 10}" y="{y + 15}" font-size="13" text-anchor="end">{escape(name)}</text>'
                    f'<rect class="track" x="{NAME_W}" y="{y + 4}" width="{BAR_W}" height="14" rx="3"/>'
                    + (f'<rect x="{NAME_W}" y="{y + 4}" width="{BAR_W * f:.1f}" height="14" rx="3" fill="{COLORS[st]}"/>' if f else "")

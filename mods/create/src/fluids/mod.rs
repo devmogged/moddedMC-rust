@@ -19,6 +19,7 @@ mod flow_runtime;
 pub mod flow_source;
 pub(crate) mod hose_pulley;
 pub(crate) mod item_drain;
+mod item_fluid;
 pub(crate) mod mounted_tank;
 mod mounted_transfer;
 pub mod network;

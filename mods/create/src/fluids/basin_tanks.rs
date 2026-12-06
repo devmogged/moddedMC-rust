@@ -138,8 +138,9 @@ impl BasinTanks {
             return drained.then_some(None);
         }
         for tank in self.0.iter_mut().flatten() {
-            let Some((amount, filled)) = tank.fluid().and_then(|fluid| filled_container(id, fluid))
-            else {
+            let Some((amount, filled)) = tank.fluid().and_then(|fluid| {
+                super::item_fluid::fill(item, fluid).or_else(|| filled_container(id, fluid))
+            }) else {
                 continue;
             };
             if tank.amount() >= amount {
@@ -169,7 +170,8 @@ pub fn container_exchange(context: &mut UseBlock<'_>, result: Option<Value>) -> 
 }
 
 pub fn is_container(item: &Value) -> bool {
-    emptying(item).is_some()
+    super::item_fluid::supported(item)
+        || emptying(item).is_some()
         || matches!(
             item_id(item),
             Some("minecraft:bucket" | "minecraft:glass_bottle")

@@ -748,7 +748,7 @@ unsafe extern "C" fn play_player_sound(
 }
 
 #[allow(clippy::too_many_arguments)]
-unsafe extern "C" fn start_entity_audio(
+pub unsafe extern "C" fn start_entity_audio(
     raw: WorldRef,
     entity: i32,
     key: Str,
@@ -886,7 +886,7 @@ pub unsafe extern "C" fn update_entity_audio(
     true
 }
 
-unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> bool {
+pub unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str) -> bool {
     // SAFETY: the world and key are borrowed for this call.
     let (Some(world), key) = (unsafe { world(raw) }, unsafe { key.str() }) else {
         return false;

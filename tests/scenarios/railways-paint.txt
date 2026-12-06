@@ -1,0 +1,50 @@
+# Spend one paint level per recolor and preserve both orientation and custody across restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2308 100 2317 railways:locometal_pillar[axis=x]
+cmd setblock 2310 100 2317 railways:locometal_pillar[axis=z]
+cmd item replace entity tester weapon.mainhand with railways:hinged_locometal_door
+await 8 Replaced a slot on tester with \[Hinged Locometal Door\]
+bot place 2309 99 2317 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:hinged_locometal_door[half=lower] if block 2309 101 2317 railways:hinged_locometal_door[half=upper]
+cmd item replace entity tester weapon.offhand with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2}]
+cmd item replace entity tester weapon.mainhand with railways:paint_brush
+await 8 Replaced a slot on tester with \[Paint Brush\]
+bot use 2308 100 2317 up
+await-cmd 8 ^Test passed && execute if block 2308 100 2317 railways:blue_locometal_pillar[axis=x]
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+bot use 2308 100 2317 up
+await-cmd 8 entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".FillLevel
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 8 ^Test passed && execute if block 2308 100 2317 railways:blue_locometal_pillar[axis=x]
+bot use 2310 100 2317 up
+await-cmd 8 ^Test passed && execute if block 2310 100 2317 railways:blue_locometal_pillar[axis=z]
+await-cmd 8 entity data: "railways:empty_paint_pitcher"$ && data get entity tester Inventory[{Slot:-106b}].id
+await-cmd 8 entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+cmd item replace entity tester weapon.offhand with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:1}]
+await 8 Replaced a slot on tester with \[Red Paint Pitcher\]
+bot use 2309 101 2317 south
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:red_hinged_locometal_door[half=lower] if block 2309 101 2317 railways:red_hinged_locometal_door[half=upper]
+await-cmd 8 entity data: 3$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

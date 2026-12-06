@@ -692,6 +692,8 @@ fn build_pack(
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
     let mut item_tints = BTreeMap::new();
+    let mut display_visibility = BTreeMap::new();
+    let mut reveal_catalogs = HashMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -700,6 +702,19 @@ fn build_pack(
         let Some((namespace, path)) = block.id.split_once(':') else {
             continue;
         };
+        let reveal = reveal_catalogs
+            .entry(namespace)
+            .or_insert_with(|| {
+                let path = format!("assets/{namespace}/moddedmc/held_item_visibility.json");
+                shipped_asset(&path)
+                    .and_then(|asset| read_shipped_asset(&asset))
+                    .and_then(|bytes| {
+                        serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&bytes).ok()
+                    })
+                    .unwrap_or_default()
+            })
+            .get(path)
+            .filter(|items| !items.is_empty() && items.iter().all(|item| valid_model(item)));
         if block.has_item {
             pack.tinted_item(
                 &format!("assets/{namespace}/items/{path}.json"),
@@ -800,7 +815,11 @@ fn build_pack(
                 pack.model(&assets.model)
             };
             let oversized = pack.half_size_models.contains(model);
-            let carrier_model = if oversized { EMPTY_MODEL } else { model };
+            let carrier_model = if oversized || reveal.is_some() {
+                EMPTY_MODEL
+            } else {
+                model
+            };
             record_carrier_model(
                 &mut carrier_variants,
                 carrier_block,
@@ -808,7 +827,8 @@ fn build_pack(
                 carrier_model,
                 assets,
             );
-            let static_display = oversized && assets.rotating_model.is_empty();
+            let static_display =
+                (oversized || reveal.is_some()) && assets.rotating_model.is_empty();
             let display_model = if static_display {
                 model
             } else {
@@ -823,12 +843,13 @@ fn build_pack(
                     } else {
                         &assets.overflow_body
                     });
-                    let carrier_display_model =
-                        if pack.half_size_models.contains(carrier_display_model) {
-                            EMPTY_MODEL
-                        } else {
-                            carrier_display_model
-                        };
+                    let carrier_display_model = if reveal.is_some()
+                        || pack.half_size_models.contains(carrier_display_model)
+                    {
+                        EMPTY_MODEL
+                    } else {
+                        carrier_display_model
+                    };
                     record_carrier_model(
                         &mut carrier_variants,
                         carrier.to_block(),
@@ -838,6 +859,9 @@ fn build_pack(
                     );
                 }
                 let model_id = format!("{namespace}:moddedmc/display/{path}/{index}");
+                if let Some(items) = reveal {
+                    display_visibility.insert(model_id.clone(), items.clone());
+                }
                 let item_path = overlay_item_path(&mut pack, namespace, path, index);
                 let position_tint = !block.model_tints.is_empty();
                 if position_tint {
@@ -891,6 +915,12 @@ fn build_pack(
     }
     pack.model_tint_catalog(blocks, item_tints)?;
     pack.chest_material_catalog(blocks)?;
+    if !display_visibility.is_empty() {
+        pack.json(
+            "assets/moddedmc/moddedmc/display_visibility.json",
+            &json!(display_visibility),
+        )?;
+    }
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;

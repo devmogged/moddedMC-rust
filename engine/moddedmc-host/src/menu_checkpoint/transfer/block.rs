@@ -453,17 +453,20 @@ pub struct CellSettlement {
 pub fn decode_replacement(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
     let before = BlockStateId::from_runtime_id(edit.state)?;
     let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
-    if edit.incarnation == 0 || before == after || before.is_vanilla() || after.is_vanilla() {
+    if before == after || before.is_vanilla() || after.is_vanilla() {
         return None;
     }
-    let original = crate::block_output::optional_entity(edit.expected)??;
+    let original = crate::block_output::optional_entity(edit.expected)?;
+    if (edit.incarnation == 0) != original.is_none() {
+        return None;
+    }
     let replacement = crate::block_output::optional_entity(edit.replacement)?;
     Some(CellSettlement {
         position: crate::content::block_pos(edit.position),
         expected: BlockCellSnapshot {
             state: before,
             incarnation: edit.incarnation,
-            entity: Some(original),
+            entity: original,
         },
         replacement: CellImage {
             state: after,
