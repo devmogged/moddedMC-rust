@@ -7,7 +7,7 @@ use moddedmc_api::{
 use crate::{
     API, MENU, View,
     blocks::{Family, STORAGE, storage},
-    inventory::Inventory,
+    inventory::{Inventory, stack_limit},
     packing,
     pages::Page,
     shulkers,
@@ -48,7 +48,8 @@ fn snapshot(world: World<'_>, pos: Pos, state: u32) -> Option<(EntitySnapshot, I
 fn receive(offer: Offer<'_>) -> u32 {
     let accept = || {
         let api = API.get()?;
-        if !shulkers::accepts(storage(offer.state)?, offer.stack) {
+        let storage = storage(offer.state)?;
+        if !shulkers::accepts(storage, offer.stack) {
             return None;
         }
         let info = api.stacks.info(offer.stack)?;
@@ -56,7 +57,8 @@ fn receive(offer: Offer<'_>) -> u32 {
             return None;
         }
         let (snapshot, mut inventory) = snapshot(offer.world, offer.position, offer.state)?;
-        let slot = inventory.insert(offer.stack, info.max_count)?;
+        let limit = stack_limit(storage.multiplier, offer.stack, info.max_count);
+        let slot = inventory.insert(offer.stack, limit)?;
         Some(offer.simulate || persist(offer.world, offer.position, &snapshot, inventory, slot)?)
     };
     u32::from(accept().unwrap_or(false))
@@ -82,8 +84,21 @@ fn persist(
     world: World<'_>,
     pos: Pos,
     snapshot: &EntitySnapshot,
+    inventory: Inventory,
+    slot: usize,
+) -> Option<bool> {
+    persist_with(world, pos, snapshot, inventory, slot, |saved| {
+        world.compare_entity(pos, snapshot, saved)
+    })
+}
+
+pub(crate) fn persist_with(
+    world: World<'_>,
+    pos: Pos,
+    snapshot: &EntitySnapshot,
     mut inventory: Inventory,
     slot: usize,
+    commit: impl FnOnce(&[u8]) -> bool,
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let storage = storage(snapshot.state)?;
@@ -93,17 +108,32 @@ fn persist(
         incarnation: snapshot.incarnation,
         page: page.index,
         reject_shulkers: storage.family == Family::Shulker,
+        multiplier: storage.multiplier,
     };
     let stacks = page.stacks(&inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let ok = api
-        .menus
-        .mutate(world, menu, view.menu_id(), &page.access(), &stacks, || {
-            world.compare_entity(pos, snapshot, &saved)
-        });
+    let persist = || commit(&saved);
+    let access = page.access();
+    let ok = if storage.is_limited() {
+        api.menus.mutate_wide(
+            world,
+            menu,
+            view.menu_id(),
+            &access,
+            &stacks,
+            &page.limits(storage.multiplier),
+            persist,
+        )
+    } else {
+        api.menus
+            .mutate(world, menu, view.menu_id(), &access, &stacks, persist)
+    };
     if ok {
         world.update_comparator_output(pos);
+        if storage.is_limited() {
+            crate::limited_visual::changed(world, pos);
+        }
     }
     Some(ok)
 }

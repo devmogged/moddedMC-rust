@@ -1,6 +1,8 @@
 mod automation;
 mod blocks;
 mod inventory;
+mod limited;
+mod limited_visual;
 mod packing;
 mod pages;
 mod shulkers;
@@ -20,7 +22,7 @@ use moddedmc_api::{
 };
 
 use blocks::{Family, Storage, storage};
-use inventory::Inventory;
+use inventory::{Inventory, stack_limit};
 
 const STORAGE_ACCESS: Access = Access {
     take: true,
@@ -63,12 +65,16 @@ impl Mod for SophisticatedStorage {
         stacks.require_portable_block_entity()?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         inventory_menu::require_durable_checkpoint()?;
+        let menus = inventory_menu::require_managed()?;
+        menus.require_capacity()?;
         automation::require()?;
+        limited::require(content, interaction)?;
+        limited_visual::require()?;
         pages::require()?;
         let _ = API.set(Interfaces {
             content,
             interaction,
-            menus: inventory_menu::require_managed()?,
+            menus,
             stacks,
         });
         Ok(())
@@ -89,6 +95,8 @@ impl Mod for SophisticatedStorage {
         api.content.on_tick(registry, tick)?;
         automation::register(registry, &blocks)?;
         api.interaction.on_use_block(registry, use_storage)?;
+        api.interaction
+            .on_block_attack_start(registry, limited::attack)?;
         let menu = api.menus.register(
             registry,
             change_inventory,
@@ -104,6 +112,7 @@ impl Mod for SophisticatedStorage {
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
+    limited_visual::tick(world, events);
     for event in events {
         if event.reason != content::UNLOADED {
             shulkers::restore_color(world, event);
@@ -117,17 +126,19 @@ struct View {
     incarnation: u64,
     page: u8,
     reject_shulkers: bool,
+    multiplier: u32,
 }
 
 impl View {
-    fn encode(self) -> [u8; 22] {
-        let mut context = [0; 22];
+    fn encode(self) -> [u8; 26] {
+        let mut context = [0; 26];
         context[..4].copy_from_slice(&self.position.x.to_le_bytes());
         context[4..8].copy_from_slice(&self.position.y.to_le_bytes());
         context[8..12].copy_from_slice(&self.position.z.to_le_bytes());
         context[12..20].copy_from_slice(&self.incarnation.to_le_bytes());
         context[20] = self.page;
         context[21] = u8::from(self.reject_shulkers);
+        context[22..26].copy_from_slice(&self.multiplier.to_le_bytes());
         context
     }
 
@@ -141,6 +152,7 @@ impl View {
             incarnation: u64::from_le_bytes(context.get(12..20)?.try_into().ok()?),
             page: *context.get(20)?,
             reject_shulkers: *context.get(21)? != 0,
+            multiplier: u32::from_le_bytes(context.get(22..26)?.try_into().ok()?),
         })
     }
 
@@ -161,7 +173,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(storage) = storage(event.state) else {
         return BlockUseResult::Pass;
     };
-    if !event.main_hand {
+    if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
     }
     let Some(snapshot) = event.world.entity_snapshot(event.position) else {
@@ -178,6 +190,14 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         packing::pack(event, storage, &snapshot).or_else(|| tiers::apply(event, storage, &snapshot))
     {
         return result;
+    }
+    if storage.is_limited()
+        && let Some(result) = limited::deposit(event, storage, &snapshot)
+    {
+        return result;
+    }
+    if storage.is_limited() && (!event.main_hand || event.sneaking && event.with_item) {
+        return BlockUseResult::Pass;
     }
     if storage.family == Family::Shulker
         && shulkers::can_open(event.world, event.position, event.state) != Some(true)
@@ -203,6 +223,7 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         incarnation: snapshot.incarnation,
         page: 0,
         reject_shulkers: storage.family == Family::Shulker,
+        multiplier: storage.multiplier,
     };
     if snapshot.state == event.state && open_view(event.world, &player, view, storage, &snapshot) {
         BlockUseResult::Consume
@@ -226,21 +247,35 @@ fn open_view(
         return false;
     };
     let controls = page.controls(view.position);
-    !packing::is_packed_bytes(&snapshot.nbt)
-        && view.reachable(player)
-        && api.menus.open(
+    if packing::is_packed_bytes(&snapshot.nbt) || !view.reachable(player) {
+        return false;
+    }
+    let slots = ManagedSlots {
+        world,
+        access: &page.access(),
+        controls: &controls,
+        context: &view.encode(),
+    };
+    let title = page.title(storage.name);
+    let load = || page.stacks(&Inventory::read(&snapshot.nbt, storage.slots)?);
+    if storage.is_limited() {
+        api.menus.open_capacity(
             player,
             menu,
             view.menu_id(),
-            &page.title(storage.name),
-            ManagedSlots {
-                world,
-                access: &page.access(),
-                controls: &controls,
-                context: &view.encode(),
+            &title,
+            slots,
+            &page.limits(storage.multiplier),
+            |context, _, stack, native| {
+                View::decode(context)
+                    .map_or(native, |view| stack_limit(view.multiplier, stack, native))
             },
-            || page.stacks(&Inventory::read(&snapshot.nbt, storage.slots)?),
+            load,
         )
+    } else {
+        api.menus
+            .open(player, menu, view.menu_id(), &title, slots, load)
+    }
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
@@ -294,6 +329,9 @@ fn change_inventory(mut event: ManagedChange<'_>) {
     };
     if event.commit_block_entity(view.position, &snapshot, &next) {
         world.update_comparator_output(view.position);
+        if storage.is_limited() {
+            limited_visual::changed(world, view.position);
+        }
     }
 }
 
@@ -302,6 +340,15 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
         let api = API.get()?;
         let storage = storage(state)?;
         let inventory = Inventory::read(&world.entity(pos)?, storage.slots)?;
+        if storage.is_limited() {
+            let mut fill = 0.0;
+            for (count, template) in inventory.batches() {
+                let info = api.stacks.info(&template)?;
+                let limit = storage.multiplier * info.max_count;
+                fill += f64::from(count as f32 / limit as f32);
+            }
+            return Some(inventory::signal(fill, storage.slots));
+        }
         let mut fill = 0.0;
         for stack in inventory.stacks()?.iter().flatten() {
             let info = api.stacks.info(stack)?;
@@ -330,9 +377,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(stacks) =
-        Inventory::read(&saved, before.slots).and_then(|inventory| inventory.stacks())
-    else {
+    let Some(inventory) = Inventory::read(&saved, before.slots) else {
         return;
     };
     let pos = event.position;
@@ -341,6 +386,13 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
+    if before.is_limited() {
+        drop_limited(world, origin, &inventory, before.multiplier);
+        return;
+    }
+    let Some(stacks) = inventory.stacks() else {
+        return;
+    };
     for stack in stacks.iter().flatten() {
         if api
             .stacks
@@ -348,6 +400,40 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
             .is_none()
         {
             moddedmc_api::error("sophisticated-storage: failed to drop stored items");
+        }
+    }
+}
+
+fn drop_limited(world: World<'_>, origin: [f64; 3], inventory: &Inventory, multiplier: u32) {
+    let Some(api) = API.get() else {
+        return;
+    };
+    for (mut count, template) in inventory.batches() {
+        let Some(info) = api.stacks.info(&template) else {
+            continue;
+        };
+        if count > stack_limit(multiplier, &template, info.max_count) || info.max_count == 0 {
+            moddedmc_api::error("sophisticated-storage: invalid limited barrel item count");
+            continue;
+        }
+        let Ok(mut stack) = fastnbt::from_bytes::<inventory::Compound>(&template) else {
+            continue;
+        };
+        while count > 0 {
+            let drop = count.min(info.max_count);
+            stack.insert("count".into(), fastnbt::Value::Int(drop as i32));
+            let Ok(bytes) = fastnbt::to_bytes(&stack) else {
+                break;
+            };
+            if api
+                .stacks
+                .spawn(world, origin, [0.0, 0.15, 0.0], &bytes)
+                .is_none()
+            {
+                moddedmc_api::error("sophisticated-storage: failed to drop stored items");
+                break;
+            }
+            count -= drop;
         }
     }
 }

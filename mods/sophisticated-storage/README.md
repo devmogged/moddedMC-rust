@@ -8,4 +8,6 @@ The six shulker box tiers face the clicked surface when placed and need half a b
 
 Packing Tape seals normal barrels and single chests against menu access and item automation. The tape lasts eight uses, and Super Packing Tape lasts thirty-two. Mining a sealed block carries the contents into the drop. The existing crafting-table tier recipes preserve the carried contents, and placing the result opens it for normal use again. Packing rejects inventories larger than the host's 64 KiB item limit before using the tape.
 
-Release parity still requires special barrel states, double chests, shulker lid animation and linked item behavior, limited barrels, fluid tanks, upgrades, the controller and links, configured automation, sorting, locking, decoration, and the original screen behavior.
+Limited Barrels I through IV have one through four large slots in each of the six tiers. Open the inventory from a side face. Right-click a front compartment to deposit items. Left-click it to withdraw one, or sneak and left-click to take up to a stack. A dye changes the count color of an occupied compartment. The single-barrel crafting recipe toggles the flat lid and preserves the wood and item components.
+
+Release parity still requires double chests, shulker lid animation and linked item behavior, fluid tanks, general upgrades, the controller and links, configured automation, sorting, locking, decoration, and the original screen behavior.

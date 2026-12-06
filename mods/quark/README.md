@@ -1206,3 +1206,14 @@ below one block. It restores the previous auto-jump setting on stop or disconnec
 The default HUD label is **Auto-Walking** at height 10. In the client's
 `config/moddedmc-player-actions.properties`, set `quark\:auto_walk.drawHud=false`
 to hide it or `quark\:auto_walk.hudHeight=10` to set its vertical position.
+
+## Double door opening
+
+A survival use on a manually operable door also opens or closes a matching
+opposite-hinged door. The adjacent door must have the same block type, facing
+and open state. A matching stacked fence gate below the clicked gate takes
+priority over one above it. Sneak-use and blocks in `#quark:non_double_door`
+bypass pairing.
+
+`config/quark/double-door-opening.json` accepts `enableDoors` and
+`enableFenceGates`. Both default to true.
