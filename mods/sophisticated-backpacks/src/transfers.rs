@@ -2,7 +2,8 @@
 //! an exact archive preimage. No local mutation escapes a rejected commit.
 use super::*;
 use moddedmc_api::player_transactions::{
-    ArchiveEdit, BlockPickTransaction, DroppedItemEdit, InventorySnapshot, StackEdit,
+    ArchiveEdit, BlockEntityEdit, BlockPickTransaction, DroppedItemEdit, InventorySnapshot,
+    StackEdit,
 };
 
 fn amount(raw: &[u8]) -> Option<u32> {
@@ -444,7 +445,6 @@ pub(super) fn commit(
         selected_after,
         item,
         None,
-        false,
     )
 }
 
@@ -461,7 +461,6 @@ fn commit_using(
     selected_after: Option<u8>,
     item: Option<DroppedItemEdit<'_>>,
     transaction: Option<BlockPickTransaction<'_>>,
-    remote: bool,
 ) -> Option<bool> {
     if snapshot.slots.len() != 41 || replacement.len() != 41 {
         return None;
@@ -495,7 +494,6 @@ fn commit_using(
     };
     Some(match transaction {
         Some(transaction) => transaction.compare(edit),
-        None if remote => host.magnet_transfers.compare(world, player, edit, true),
         None => host.transfers.compare(world, player, edit),
     })
 }
@@ -702,8 +700,19 @@ fn pickup_inner(
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    let snapshot = host.transfers.snapshot(player)?;
-    let ids = candidates(world, player, &store, &snapshot, true)?;
+    let custody = if remote.is_some() {
+        Some(host.ground_item_custody.snapshot(player)?)
+    } else {
+        None
+    };
+    let contact_snapshot;
+    let snapshot = if let Some(custody) = &custody {
+        &custody.inventory
+    } else {
+        contact_snapshot = host.transfers.snapshot(player)?;
+        &contact_snapshot
+    };
+    let ids = candidates(world, player, &store, snapshot, true)?;
     let info = host.stacks.info(raw)?;
     let count = amount(raw)?;
     let mut remaining = count;
@@ -761,15 +770,27 @@ fn pickup_inner(
     if count == remaining {
         return Some(false);
     }
+    if let Some(custody) = custody {
+        return Some(host.ground_item_custody.compare_item(
+            entity,
+            player,
+            custody,
+            key,
+            raw,
+            count - remaining,
+            &before,
+            &store.encode()?,
+        ));
+    }
     let remainder = counted(raw, remaining)?;
-    commit_using(
+    commit(
         world,
         player,
         host,
         key,
         Some(&before),
         &store,
-        &snapshot,
+        snapshot,
         &snapshot.slots,
         None,
         Some(DroppedItemEdit {
@@ -780,8 +801,6 @@ fn pickup_inner(
                 replacement: &remainder,
             },
         }),
-        None,
-        remote.is_some(),
     )
 }
 
@@ -977,7 +996,6 @@ fn pick_inner(
             Some(selected as u8),
             None,
             Some(transaction),
-            false,
         );
     }
     Some(false)
@@ -1279,15 +1297,17 @@ pub(super) fn tick_magnets(world: World<'_>, host: &Host) {
     }
 }
 
-fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<Vec<u64>> {
+fn placed_magnet_members(
+    world: World<'_>,
+    store: &Store,
+    root: u64,
+) -> Option<(Vec<u64>, moddedmc_api::Pos, content::EntitySnapshot)> {
     let placement = store.placed.get(&root)?;
     let (_, tier) = single_bag(&placement.stack)?;
-    if world.dimension_id() != Some(placement.dimension.as_str())
-        || store.group_view(root, tier).is_some()
-        || !pump::live_placement(world, store, root, placement)
-    {
+    if store.group_view(root, tier).is_some() {
         return None;
     }
+    let (pos, cell) = pump::live_endpoint_snapshot(world, store, root, placement)?;
     let mut members = inception::members(store, root);
     let views = ACTIVE.lock().ok()?;
     if members.iter().any(|id| views.contains_key(id)) {
@@ -1295,7 +1315,7 @@ fn placed_magnet_members(world: World<'_>, store: &Store, root: u64) -> Option<V
     }
     drop(views);
     members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
-    Some(members)
+    Some((members, pos, cell))
 }
 
 fn fill_orb_points(store: &mut Store, targets: &[u64], points: u32) -> Option<u32> {
@@ -1352,19 +1372,19 @@ fn magnet_xp_take(
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let store = Store::decode(&before)?;
-    let (members, position, snapshot) = if let Some(player) = player {
+    let (members, position, snapshot, placed) = if let Some(player) = player {
         if !remote_allowed(entity) || (!inception::upgrades_enabled() && store.nested(id)) {
             return Some(false);
         }
         let custody = host.ground_custody.snapshot(player)?;
         let members = candidates(world, player, &store, &custody.inventory, true)?;
-        (members, player.view()?.position, Some(custody))
+        (members, player.view()?.position, Some(custody), None)
     } else {
         let root = root?;
         if !machine_remote_allowed(entity) {
             return Some(false);
         }
-        let members = placed_magnet_members(world, &store, root)?;
+        let (members, pos, cell) = placed_magnet_members(world, &store, root)?;
         if !inception::upgrade_bags(&members).any(|member| member == id) {
             return Some(false);
         }
@@ -1372,6 +1392,7 @@ fn magnet_xp_take(
             members,
             store.placed.get(&root)?.position.map(f64::from),
             None,
+            Some((pos, cell)),
         )
     };
     if !members.contains(&id) {
@@ -1389,8 +1410,8 @@ fn magnet_xp_take(
         return Some(false);
     };
     let replacement = store.encode()?;
-    Some(match (player, snapshot) {
-        (Some(player), Some(custody)) => host.ground_custody.compare_experience(
+    Some(match (player, snapshot, placed) {
+        (Some(player), Some(custody), None) => host.ground_custody.compare_experience(
             entity,
             player,
             custody,
@@ -1400,8 +1421,14 @@ fn magnet_xp_take(
             &before,
             &replacement,
         ),
-        (None, None) => host.ground_experience.compare_experience(
+        (None, None, Some((position, cell))) => host.ground_placed.compare_experience(
+            world,
             entity,
+            BlockEntityEdit {
+                position,
+                expected: &cell,
+                replacement: &cell.nbt,
+            },
             key,
             orb,
             u64::from(moved),
@@ -1424,7 +1451,7 @@ fn placed_magnet_take(
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    let members = placed_magnet_members(world, &store, root)?;
+    let (members, position, cell) = placed_magnet_members(world, &store, root)?;
     if !inception::upgrade_bags(&members).any(|member| member == id)
         || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
         || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
@@ -1466,10 +1493,20 @@ fn placed_magnet_take(
         return Some(false);
     }
     let after = store.encode()?;
-    Some(
-        host.ground_archive
-            .compare(entity, key, &raw, count - remaining, &before, &after),
-    )
+    Some(host.ground_placed.compare_item(
+        world,
+        entity,
+        BlockEntityEdit {
+            position,
+            expected: &cell,
+            replacement: &cell.nbt,
+        },
+        key,
+        &raw,
+        count - remaining,
+        &before,
+        &after,
+    ))
 }
 
 type MagnetCooldownKey = (usize, u64, u64, usize);
@@ -1487,7 +1524,7 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
         {
             continue;
         }
-        let Some(members) = placed_magnet_members(world, &store, root) else {
+        let Some((members, _, _)) = placed_magnet_members(world, &store, root) else {
             continue;
         };
         for id in inception::upgrade_bags(&members) {
