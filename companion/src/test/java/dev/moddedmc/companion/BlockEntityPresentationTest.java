@@ -46,6 +46,13 @@ class BlockEntityPresentationTest {
     }
 
     @Test
+    void readsCropAgeOnlyWhenPresent() {
+        assertNull(decode(VALID).cropAge());
+        assertEquals(3, decode(VALID.replace("progress", "crop_age")).cropAge());
+        assertNull(decode(VALID.replace("\"progress\":3", "\"crop_age\":-1")));
+    }
+
+    @Test
     void rejectsMalformedEnvelopes() {
         assertNull(decode(VALID.replace("\"version\":1", "\"version\":2")));
         assertNull(decode(VALID.replace("\"x\":-17", "\"x\":-17.5")));

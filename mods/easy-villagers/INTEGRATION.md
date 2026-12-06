@@ -41,10 +41,11 @@
    zombie villager model during infection, without distributing original art.
    Newly encoded capsules render the native baby or adult villager with its
    appearance and profession badge. Existing capsules render the default
-   villager until reissued. Station-specific animations remain open.
+   villager until reissued. The Farmer displays the native crop growth state
+   beside its resident. Station-specific animations remain open.
 6. **Acceptance.** Run supported survival, datapack, multiplayer, restart and
    forced-crash fixtures against the integrated build. The capture journal
-   fixture covers capture and player release. The dropper fixture checks
+   fixture covers capture and release from a player hand or dispenser. The dropper fixture checks
    both decision boundaries and verifies a recovered item's components.
    The hopper minecart fixture does the same for a saved entity inventory.
    The Auto Trader menu fixture checks both directions, locked quotes and

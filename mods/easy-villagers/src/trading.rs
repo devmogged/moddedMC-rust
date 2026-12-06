@@ -1146,7 +1146,10 @@ pub(crate) fn trade_from_wallet(
         {
             let next_xp = get_int(&villager, "Xp", 0).saturating_add(offer.xp);
             let level_up = next_merchant_level(&villager, next_xp).is_some();
-            let salt = world.game_time()?.wrapping_add(i64::from(offer.uses));
+            let salt = world
+                .game_time()
+                .unwrap_or_default()
+                .wrapping_add(i64::from(offer.uses));
             let bonus = (crate::utility::random_seed(pos, salt) % 4) as u32;
             3 + bonus + 5 * u32::from(level_up)
         }
