@@ -3961,6 +3961,21 @@ pub struct GroundArchiveSpawnV1 {
     pub spawn: unsafe extern "C" fn(WorldRef, Vec3, Vec3, Str, *const OutputArchiveEdit) -> bool,
 }
 
+pub const GROUND_ITEM_OUTPUTS: &str = "moddedmc:ground_item_outputs";
+
+#[repr(C)]
+pub struct GroundItemDrop {
+    pub stack: Str,
+    pub motion: Vec3,
+}
+
+/// Durable replacement of a ground stack and publication of its outputs.
+#[repr(C)]
+pub struct GroundItemOutputsV1 {
+    pub size: usize,
+    pub replace: unsafe extern "C" fn(EntityRef, Str, Str, *const GroundItemDrop, usize) -> bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StackInfo {
@@ -4789,6 +4804,21 @@ pub struct MultiEntityCasV2 {
         *const PlayerSlotEdit,
         usize,
         *const ContentEntityEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+/// Adds journaled placement into exact previously replaceable cells.
+#[repr(C)]
+pub struct MultiEntityCasV2Placement {
+    pub base: MultiEntityCasV2,
+    pub place_player: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        usize,
+        *const OutputCellEdit,
         usize,
         *const OutputArchiveEdit,
     ) -> bool,

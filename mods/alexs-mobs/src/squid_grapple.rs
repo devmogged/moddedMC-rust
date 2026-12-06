@@ -427,7 +427,7 @@ pub(super) fn item_use(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -
 fn defaults() -> Result<Vec<u8>, RegistrationError> {
     let repair = super::MobNbt::from([(
         "items".into(),
-        Value::String("alexsmobs:lost_tentacle".into()),
+        Value::String("#alexsmobs:lost_tentacle_repair".into()),
     )]);
     let components = super::MobNbt::from([
         ("minecraft:max_stack_size".into(), Value::Int(1)),
@@ -504,13 +504,7 @@ mod tests {
             panic!("components")
         };
         assert_eq!(c["minecraft:max_damage"], Value::Int(450));
-        assert_eq!(
-            c["minecraft:repairable"],
-            Value::Compound(super::super::MobNbt::from([(
-                "items".into(),
-                Value::String("alexsmobs:lost_tentacle".into())
-            ),]))
-        );
+        crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "lost_tentacle");
         let recipe: serde_json::Value = serde_json::from_str(include_str!(
             "../resources/data/alexsmobs/recipe/squid_grapple.json"
         ))

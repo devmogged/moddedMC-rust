@@ -1,0 +1,113 @@
+# Magnetic Caves supplies neodymium in the full port. Give the ingots for this fixture.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:azure_magnet
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1025 104 1025
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+botstart smith
+await 30 \[bot\] joined as smith
+bot physics manual
+cmd tp smith 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd gamemode survival smith
+cmd item replace entity smith hotbar.0 with alexscaves:azure_neodymium_ingot 7
+cmd item replace entity smith hotbar.1 with minecraft:iron_ingot 2
+cmd item replace entity smith hotbar.2 with alexscaves:scarlet_magnet
+cmd item replace entity smith hotbar.3 with alexscaves:scarlet_neodymium_ingot 6
+cmd item replace entity smith hotbar.4 with minecraft:stone_pickaxe
+
+bot use 1024 105 1023 east
+wait 1
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 3 right
+bot inventory-click 37 left
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+bot inventory-click 37 left
+wait 1
+bot expect slot 0 minecraft:paper 1
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 10 Found 1 matching item && clear smith alexscaves:azure_magnet 0
+
+bot hotbar 1
+wait 1
+bot use 1025 104 1025 up
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:azure_magnet[facing=up,powered=false]
+cmd setblock 1026 105 1024 minecraft:stone
+bot hotbar 2
+wait 1
+bot use 1026 105 1024 west
+await-cmd 10 Test passed && execute if block 1025 105 1024 alexscaves:scarlet_magnet[facing=west,powered=false]
+
+bot hotbar 0
+wait 1
+bot use 1025 105 1025 north
+await-cmd 10 block data: 1$ && data get block 1025 105 1025 ExtenderIngots
+await-cmd 10 Found 1 matching item && clear smith alexscaves:azure_neodymium_ingot 0
+
+# Both colors reverse the roles of the ingots.
+bot use 1025 105 1024 north
+await-cmd 10 block data: 1$ && data get block 1025 105 1024 RetractorIngots
+bot hotbar 3
+wait 1
+bot use 1025 105 1024 north
+await-cmd 10 block data: 1$ && data get block 1025 105 1024 ExtenderIngots
+
+# One extender makes five retractors possible. The sixth must remain in the hand.
+bot use 1025 105 1025 north
+await-cmd 10 block data: 1$ && data get block 1025 105 1025 RetractorIngots
+bot use 1025 105 1025 north
+await-cmd 10 block data: 2$ && data get block 1025 105 1025 RetractorIngots
+bot use 1025 105 1025 north
+await-cmd 10 block data: 3$ && data get block 1025 105 1025 RetractorIngots
+bot use 1025 105 1025 north
+await-cmd 10 block data: 4$ && data get block 1025 105 1025 RetractorIngots
+bot use 1025 105 1025 north
+await-cmd 10 block data: 5$ && data get block 1025 105 1025 RetractorIngots
+cmd item replace entity smith hotbar.3 with alexscaves:scarlet_neodymium_ingot
+bot use 1025 105 1025 north
+wait 1
+await-cmd 10 block data: 5$ && data get block 1025 105 1025 RetractorIngots
+await-cmd 10 Found 1 matching item && clear smith alexscaves:scarlet_neodymium_ingot 0
+
+cmd setblock 1026 105 1025 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:azure_magnet[facing=up,powered=true]
+await-cmd 10 block data: 5$ && data get block 1025 105 1025 RetractorIngots
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1025 105 1025 alexscaves:azure_magnet[facing=up,powered=true]
+await-cmd 10 block data: 1$ && data get block 1025 105 1025 ExtenderIngots
+await-cmd 10 block data: 5$ && data get block 1025 105 1025 RetractorIngots
+await-cmd 10 block data: 1$ && data get block 1025 105 1024 ExtenderIngots
+await-cmd 10 block data: 1$ && data get block 1025 105 1024 RetractorIngots
+cmd setblock 1026 105 1025 minecraft:air
+await-cmd 10 Test passed && execute if block 1025 105 1025 alexscaves:azure_magnet[facing=up,powered=false]
+botstart smith
+await 30 \[bot\] joined as smith
+bot physics manual
+bot hotbar 4
+wait 1
+bot physics-tick 3
+bot dig start 1025 105 1025 north
+wait 4
+bot dig finish
+await-cmd 10 Test passed && execute if block 1025 105 1025 minecraft:air
+cmd tp smith 1025.5 105 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+await-cmd 10 Found 1 matching item && clear smith alexscaves:azure_magnet 0
+await-cmd 10 Found 1 matching item && clear smith alexscaves:azure_neodymium_ingot 0
+await-cmd 10 Found 6 matching item && clear smith alexscaves:scarlet_neodymium_ingot 0
+reject \[bot\] error:|panicked
+bot quit
+stop

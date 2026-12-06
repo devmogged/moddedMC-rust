@@ -266,6 +266,7 @@ fn line_data(width: i32, text: Option<&str>) -> Value {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SingleLayout {
     Default,
+    Instant,
     Number,
     Progress,
 }
@@ -280,6 +281,7 @@ pub(crate) struct LinkedLine<'a> {
 fn single_line_data(width: i32, line: &LinkedLine<'_>) -> Value {
     let (key, cycle) = match line.layout {
         SingleLayout::Default => ("Default", "alphabet"),
+        SingleLayout::Instant => ("Instant", "instant"),
         SingleLayout::Number => ("Number", "numeric"),
         SingleLayout::Progress => ("Progress", "pixel"),
     };

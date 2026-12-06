@@ -384,6 +384,7 @@ struct Armor {
     defense: f64,
     toughness: f64,
     enchantability: i32,
+    // Custom repair ingredients are resolved from item tags after the registry is loaded.
     repair: &'static str,
     sound: &'static str,
 }
@@ -398,7 +399,7 @@ const ARMOR: &[Armor] = &[
         defense: 7.,
         toughness: 1.,
         enchantability: 25,
-        repair: "alexsmobs:crocodile_scute",
+        repair: "#alexsmobs:crocodile_scute_repair",
         sound: "minecraft:item.armor.equip_turtle",
     },
     Armor {
@@ -411,7 +412,7 @@ const ARMOR: &[Armor] = &[
         defense: 3.,
         toughness: 2.5,
         enchantability: 21,
-        repair: "alexsmobs:raccoon_tail",
+        repair: "#alexsmobs:raccoon_tail_repair",
         sound: "minecraft:item.armor.equip_leather",
     },
     Armor {
@@ -424,7 +425,7 @@ const ARMOR: &[Armor] = &[
         defense: 7.,
         toughness: 0.5,
         enchantability: 10,
-        repair: "alexsmobs:rocky_shell",
+        repair: "#alexsmobs:rocky_shell_repair",
         sound: "minecraft:item.armor.equip_turtle",
     },
 ];
@@ -735,6 +736,18 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn armor_defaults_reference_packaged_repair_tags() {
+        let ingredients = ["crocodile_scute", "raccoon_tail", "rocky_shell"];
+        assert_eq!(ARMOR.len(), ingredients.len());
+        for (armor, ingredient) in ARMOR.iter().zip(ingredients) {
+            let Value::Compound(components) = armor_components(armor) else {
+                panic!("expected armor components")
+            };
+            crate::tests::assert_custom_repair_tag(&components["minecraft:repairable"], ingredient);
+        }
+    }
+
     #[test]
     fn released_armor_defense_toughness_and_durability() {
         for (a, damage, defense, toughness) in [
