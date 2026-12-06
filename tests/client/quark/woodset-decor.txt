@@ -1,0 +1,59 @@
+# Ashen, Azalea and Trumpet woodsets' ladders and bookshelves.
+seed 12345
+area -4 145 -12 12 160 10
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -12 12 158 10 minecraft:air
+cmd fill -4 149 -12 12 149 10 minecraft:smooth_stone
+cmd fill 1 150 2 5 155 2 minecraft:stone
+cmd setblock 1 150 1 quark:ancient_ladder[facing=north,waterlogged=false]
+cmd setblock 1 150 4 quark:ancient_bookshelf
+cmd setblock 3 150 1 quark:azalea_ladder[facing=north,waterlogged=false]
+cmd setblock 3 150 4 quark:azalea_bookshelf
+cmd setblock 5 150 1 quark:blossom_ladder[facing=north,waterlogged=false]
+cmd setblock 5 150 4 quark:blossom_bookshelf
+cmd fill 1 151 1 1 155 1 quark:ancient_ladder[facing=north,waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":6}
+client wait_chunks
+tick 10
+client assert_model {"pos":[1,150,1],"expected":"quark:block/ancient_ladder"}
+client assert_model {"pos":[3,150,1],"expected":"quark:block/azalea_ladder"}
+client assert_model {"pos":[5,150,1],"expected":"quark:block/blossom_ladder"}
+client screenshot {"name":"woodset-ladders-join","hide_hud":true}
+client camera {"pos":[3.5,150,8.5],"yaw":180,"pitch":9}
+client wait_chunks
+client assert_model {"pos":[1,150,4],"expected":"quark:block/ancient_bookshelf"}
+client assert_model {"pos":[3,150,4],"expected":"quark:block/azalea_bookshelf"}
+client assert_model {"pos":[5,150,4],"expected":"quark:block/blossom_bookshelf"}
+client screenshot {"name":"woodset-bookshelves-join","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":6}
+client wait_chunks
+tick 10
+client assert_model {"pos":[1,150,1],"expected":"quark:block/ancient_ladder"}
+client assert_model {"pos":[3,150,1],"expected":"quark:block/azalea_ladder"}
+client assert_model {"pos":[5,150,1],"expected":"quark:block/blossom_ladder"}
+client screenshot {"name":"woodset-ladders-reconnect","hide_hud":true}
+client camera {"pos":[3.5,150,8.5],"yaw":180,"pitch":9}
+client wait_chunks
+client assert_model {"pos":[1,150,4],"expected":"quark:block/ancient_bookshelf"}
+client assert_model {"pos":[3,150,4],"expected":"quark:block/azalea_bookshelf"}
+client assert_model {"pos":[5,150,4],"expected":"quark:block/blossom_bookshelf"}
+client screenshot {"name":"woodset-bookshelves-reconnect","hide_hud":true}
+client camera {"pos":[1.5,150,0.5],"yaw":0,"pitch":0}
+client-step 70 move {"direction":"forward","ticks":50}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if entity @a[name=TestClient,x=1,y=152,z=1,dx=0,dy=4,dz=0]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+client disconnect
+stop

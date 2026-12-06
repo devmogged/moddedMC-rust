@@ -1,0 +1,61 @@
+# Place and mine the Myalite and Corundum families in survival across a restart.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 149 128 136 153 136 minecraft:air
+cmd fill 128 149 128 136 149 136 minecraft:stone
+cmd setblock 134 150 131 minecraft:stone
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 128.5
+wait 2
+cmd item replace entity tester hotbar.0 with quark:myalite_bricks
+await 5 Replaced a slot on tester with .*Myalite Bricks
+bot place 131 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 131 150 130 quark:myalite_bricks if block 131 150 130 #minecraft:mineable/pickaxe
+cmd item replace entity tester hotbar.0 with quark:myalite_pillar
+await 5 Replaced a slot on tester with .*Myalite Pillar
+bot place 131 150 130 east
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 quark:myalite_pillar[axis=x]
+cmd item replace entity tester hotbar.0 with quark:red_corundum
+await 5 Replaced a slot on tester with .*Red Corundum
+bot place 133 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 130 quark:red_corundum if block 133 150 130 #quark:corundum
+cmd item replace entity tester hotbar.0 with quark:blue_corundum_cluster
+await 5 Replaced a slot on tester with .*Blue Corundum Cluster
+bot place 134 150 131 west
+await-cmd 5 ^Test passed$ && execute if block 133 150 131 quark:blue_corundum_cluster[facing=west,waterlogged=false]
+cmd item replace entity tester hotbar.0 with quark:waxed_yellow_corundum
+await 5 Replaced a slot on tester with .*Waxed Yellow Corundum
+bot place 130 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 130 quark:waxed_yellow_corundum
+cmd item replace entity tester hotbar.0 with quark:blue_corundum_pane
+await 5 Replaced a slot on tester with .*Blue Corundum Sheet
+bot place 132 149 131 up
+await-cmd 5 ^Test passed$ && execute if block 132 150 131 quark:blue_corundum_pane
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 131 150 130 quark:myalite_bricks if block 132 150 130 quark:myalite_pillar[axis=x] if block 133 150 130 quark:red_corundum if block 133 150 131 quark:blue_corundum_cluster[facing=west,waterlogged=false] if block 130 150 130 quark:waxed_yellow_corundum if block 132 150 131 quark:blue_corundum_pane
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 132.5 150 128.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+wait 2
+bot dig start 131 150 130 north
+wait 0.8
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 131 150 130 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=131.5,y=150.5,z=130.5,distance=..1.5,nbt={Item:{id:"quark:myalite_bricks",count:1}}]
+bot dig start 133 150 130 north
+wait 0.8
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 133 150 130 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=133.5,y=150.5,z=130.5,distance=..1.5,nbt={Item:{id:"quark:red_corundum",count:1}}]
+cmd setblock 134 150 131 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 133 150 131 minecraft:air
+bot quit
+stop

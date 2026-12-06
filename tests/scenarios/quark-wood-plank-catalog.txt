@@ -1,0 +1,174 @@
+# Place Ashen, Azalea and Trumpet planks, ladders and bookshelves in survival.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 131
+cmd fill 128 149 128 136 153 136 minecraft:air
+cmd fill 128 149 128 136 149 136 minecraft:stone
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_slab
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_stairs
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_slab
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_stairs
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_slab
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_stairs
+await 5 Unlocked 1 recipe
+cmd tp tester 132.5 150 127.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:ancient_planks
+await 5 Replaced a slot on tester with .*Ashen Planks
+bot place 130 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 129 quark:ancient_planks if block 130 150 129 #minecraft:planks
+cmd item replace entity tester hotbar.0 with quark:vertical_ancient_planks
+await 5 Replaced a slot on tester with .*Vertical Ashen Planks
+bot place 131 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 131 150 129 quark:vertical_ancient_planks if block 131 150 129 #minecraft:planks
+cmd item replace entity tester hotbar.0 with quark:ancient_planks_slab
+await 5 Replaced a slot on tester with .*Ashen Slab
+bot place 132 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 132 150 129 quark:ancient_planks_slab if block 132 150 129 #minecraft:wooden_slabs
+cmd item replace entity tester hotbar.0 with quark:ancient_planks_stairs
+await 5 Replaced a slot on tester with .*Ashen Stairs
+bot place 133 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 129 quark:ancient_planks_stairs if block 133 150 129 #minecraft:wooden_stairs
+cmd item replace entity tester hotbar.0 with quark:ancient_planks_vertical_slab
+await 5 Replaced a slot on tester with .*Ashen Vertical Slab
+bot place 134 149 129 up
+await-cmd 5 ^Test passed$ && execute if block 134 150 129 quark:ancient_planks_vertical_slab if block 134 150 129 #quark:wooden_vertical_slabs
+cmd tp tester 132.5 150 128.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:azalea_planks
+await 5 Replaced a slot on tester with .*Azalea Planks
+bot place 130 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 130 quark:azalea_planks if block 130 150 130 #minecraft:planks
+cmd item replace entity tester hotbar.0 with quark:vertical_azalea_planks
+await 5 Replaced a slot on tester with .*Vertical Azalea Planks
+bot place 131 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 131 150 130 quark:vertical_azalea_planks if block 131 150 130 #minecraft:planks
+cmd item replace entity tester hotbar.0 with quark:azalea_planks_slab
+await 5 Replaced a slot on tester with .*Azalea Slab
+bot place 132 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 132 150 130 quark:azalea_planks_slab if block 132 150 130 #minecraft:wooden_slabs
+cmd item replace entity tester hotbar.0 with quark:azalea_planks_stairs
+await 5 Replaced a slot on tester with .*Azalea Stairs
+bot place 133 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 130 quark:azalea_planks_stairs if block 133 150 130 #minecraft:wooden_stairs
+cmd item replace entity tester hotbar.0 with quark:azalea_planks_vertical_slab
+await 5 Replaced a slot on tester with .*Azalea Vertical Slab
+bot place 134 149 130 up
+await-cmd 5 ^Test passed$ && execute if block 134 150 130 quark:azalea_planks_vertical_slab if block 134 150 130 #quark:wooden_vertical_slabs
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:blossom_planks
+await 5 Replaced a slot on tester with .*Trumpet Planks
+bot place 130 149 131 up
+await-cmd 5 ^Test passed$ && execute if block 130 150 131 quark:blossom_planks if block 130 150 131 #minecraft:planks
+cmd item replace entity tester hotbar.0 with quark:vertical_blossom_planks
+await 5 Replaced a slot on tester with .*Vertical Trumpet Planks
+bot place 131 149 131 up
+await-cmd 5 ^Test passed$ && execute if block 131 150 131 quark:vertical_blossom_planks if block 131 150 131 #minecraft:planks
+cmd item replace entity tester hotbar.0 with quark:blossom_planks_slab
+await 5 Replaced a slot on tester with .*Trumpet Slab
+bot place 132 149 131 up
+await-cmd 5 ^Test passed$ && execute if block 132 150 131 quark:blossom_planks_slab if block 132 150 131 #minecraft:wooden_slabs
+cmd item replace entity tester hotbar.0 with quark:blossom_planks_stairs
+await 5 Replaced a slot on tester with .*Trumpet Stairs
+bot place 133 149 131 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 131 quark:blossom_planks_stairs if block 133 150 131 #minecraft:wooden_stairs
+cmd item replace entity tester hotbar.0 with quark:blossom_planks_vertical_slab
+await 5 Replaced a slot on tester with .*Trumpet Vertical Slab
+bot place 134 149 131 up
+await-cmd 5 ^Test passed$ && execute if block 134 150 131 quark:blossom_planks_vertical_slab if block 134 150 131 #quark:wooden_vertical_slabs
+cmd tp tester 132.5 150 131.5 0 0
+cmd fill 131 150 134 133 150 134 minecraft:stone
+cmd setblock 132 150 133 minecraft:water
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_bookshelf
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_ladder
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:ancient_ladder
+await 5 Replaced a slot on tester with .*Ashen Ladder
+bot place 131 150 134 north
+await-cmd 5 ^Test passed$ && execute if block 131 150 133 quark:ancient_ladder[facing=north,waterlogged=false] if block 131 150 133 #minecraft:climbable
+cmd item replace entity tester hotbar.0 with quark:ancient_bookshelf
+await 5 Replaced a slot on tester with .*Ashen Bookshelf
+bot place 131 149 132 up
+await-cmd 5 ^Test passed$ && execute if block 131 150 132 quark:ancient_bookshelf if block 131 150 132 #minecraft:enchantment_power_provider
+cmd recipe give tester quark:world/crafting/woodsets/ancient/azalea_bookshelf
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_ladder
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:azalea_ladder
+await 5 Replaced a slot on tester with .*Azalea Ladder
+bot place 132 150 134 north
+await-cmd 5 ^Test passed$ && execute if block 132 150 133 quark:azalea_ladder[facing=north,waterlogged=true] if block 132 150 133 #minecraft:climbable
+cmd item replace entity tester hotbar.0 with quark:azalea_bookshelf
+await 5 Replaced a slot on tester with .*Azalea Bookshelf
+bot place 132 149 132 up
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:azalea_bookshelf if block 132 150 132 #minecraft:enchantment_power_provider
+cmd recipe give tester quark:building/crafting/bookshelves/blossom_bookshelf
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_ladder
+await 5 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with quark:blossom_ladder
+await 5 Replaced a slot on tester with .*Trumpet Ladder
+bot place 133 150 134 north
+await-cmd 5 ^Test passed$ && execute if block 133 150 133 quark:blossom_ladder[facing=north,waterlogged=false] if block 133 150 133 #minecraft:climbable
+cmd item replace entity tester hotbar.0 with quark:blossom_bookshelf
+await 5 Replaced a slot on tester with .*Trumpet Bookshelf
+bot place 133 149 132 up
+await-cmd 5 ^Test passed$ && execute if block 133 150 132 quark:blossom_bookshelf if block 133 150 132 #minecraft:enchantment_power_provider
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 130 150 129 quark:ancient_planks if block 131 150 129 quark:vertical_ancient_planks if block 132 150 129 quark:ancient_planks_slab if block 133 150 129 quark:ancient_planks_stairs if block 134 150 129 quark:ancient_planks_vertical_slab
+await-cmd 30 ^Test passed$ && execute if block 130 150 130 quark:azalea_planks if block 131 150 130 quark:vertical_azalea_planks if block 132 150 130 quark:azalea_planks_slab if block 133 150 130 quark:azalea_planks_stairs if block 134 150 130 quark:azalea_planks_vertical_slab
+await-cmd 30 ^Test passed$ && execute if block 130 150 131 quark:blossom_planks if block 131 150 131 quark:vertical_blossom_planks if block 132 150 131 quark:blossom_planks_slab if block 133 150 131 quark:blossom_planks_stairs if block 134 150 131 quark:blossom_planks_vertical_slab
+await-cmd 30 ^Test passed$ && execute if block 131 150 132 quark:ancient_bookshelf if block 131 150 133 quark:ancient_ladder[facing=north,waterlogged=false]
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:azalea_bookshelf if block 132 150 133 quark:azalea_ladder[facing=north,waterlogged=true]
+await-cmd 30 ^Test passed$ && execute if block 133 150 132 quark:blossom_bookshelf if block 133 150 133 quark:blossom_ladder[facing=north,waterlogged=false]
+botstart tester
+await 10 \[bot\] joined as tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_axe
+cmd tp tester 130.5 150 127.5 0 0
+wait 1
+bot dig start 130 150 129 north
+wait 2
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 130 150 129 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=130.5,y=150.5,z=129.5,distance=..1.5,nbt={Item:{id:"quark:ancient_planks",count:1}}]
+cmd tp tester 132.5 150 128.5 0 0
+wait 1
+bot dig start 132 150 130 north
+wait 2
+bot dig finish
+await-cmd 5 ^Test passed$ && execute unless block 132 150 130 quark:azalea_planks_slab
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=130.5,distance=..1.5,nbt={Item:{id:"quark:azalea_planks_slab",count:1}}]
+cmd tp tester 134.5 150 129.5 0 0
+wait 1
+bot dig start 134 150 131 north
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 134 150 131 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=134.5,y=150.5,z=131.5,distance=..1.5,nbt={Item:{id:"quark:blossom_planks_vertical_slab",count:1}}]
+cmd setblock 132 150 134 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 132 150 133 minecraft:water
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=133.5,distance=..1.5,nbt={Item:{id:"quark:azalea_ladder",count:1}}]
+cmd tp tester 131.5 150 130.5 0 0
+wait 1
+bot dig start 131 150 132 north
+wait 2
+bot dig finish
+await-cmd 5 ^Test passed$ && execute if block 131 150 132 minecraft:air
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=131.5,y=150.5,z=132.5,distance=..1.5,nbt={Item:{id:"quark:ancient_bookshelf",count:1}}]
+bot quit
+stop

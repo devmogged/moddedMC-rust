@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
@@ -205,7 +206,13 @@ public final class Companion implements ClientModInitializer {
         var tints = current.itemModelTints.get(id);
         if (tints == null) return null;
         var tint = tints.get(index);
-        return tint == null ? null : ModelTints.itemColor(tint);
+        if (tint == null) return null;
+        var custom = stack.get(DataComponents.CUSTOM_DATA);
+        int[] pos = custom == null ? null : custom.copyTag().getIntArray("moddedmc:block_tint_pos").orElse(null);
+        if (pos != null && pos.length == 3) {
+            return 0xff000000 | tint.color(new BlockPos(pos[0], pos[1], pos[2]));
+        }
+        return ModelTints.itemColor(tint);
     }
 
     public static ItemGauges.Gauge itemGauge(ItemStack stack) {

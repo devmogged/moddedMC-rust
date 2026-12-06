@@ -1,0 +1,57 @@
+# A survival client cooks a raw crab leg and opens the saved output after restart.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock -5 100 0 minecraft:furnace[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:crab_leg
+cmd item replace entity TestClient hotbar.1 with minecraft:coal
+cmd item replace entity TestClient hotbar.2 with quark:crab_shell
+client look_at {"pos":[-4.5,100.5,0.01]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"pickup"}
+client-step 5 slot_click {"slot":1,"button":0,"mode":"pickup"}
+cmd data get block -5 100 0 Items[{Slot:0b}].id
+expect following block data: "quark:crab_leg"$
+cmd clear TestClient quark:crab_shell 0
+expect Found 1 matching item
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Raw Crab Leg"}
+client read_screen {"tooltip_slot":32}
+client assert_result {"pointer":"/slots/32/tooltip/0","equals":"Crab Shell"}
+client screenshot {"name":"raw-leg-in-furnace"}
+tick 210
+cmd data get block -5 100 0 Items[{Slot:2b}].id
+expect following block data: "quark:cooked_crab_leg"$
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Cooked Crab Leg"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-4.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[-4.5,100.5,0.01]}
+client-step 8 use {"ticks":1}
+cmd data get block -5 100 0 Items[{Slot:2b}].id
+expect following block data: "quark:cooked_crab_leg"$
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/tooltip/0","equals":"Cooked Crab Leg"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"cooked-leg-after-restart"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

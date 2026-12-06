@@ -1,0 +1,70 @@
+# The release's position-dependent Myalite tint and nine Corundum colors.
+seed 12345
+area -4 146 -11 16 157 8
+gamerules deterministic
+properties gamemode=survival
+properties difficulty=peaceful
+start
+cmd time set noon
+cmd fill -4 150 -11 16 157 8 minecraft:air
+cmd fill -4 149 -11 16 149 8 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:myalite
+cmd setblock 1 150 0 quark:polished_myalite
+cmd setblock 2 150 0 quark:myalite_bricks
+cmd setblock 3 150 0 quark:chiseled_myalite_bricks
+cmd setblock 4 150 0 quark:myalite_pillar[axis=x]
+cmd setblock 5 150 0 quark:myalite_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]
+cmd setblock 6 150 0 quark:myalite_bricks_vertical_slab[type=south,waterlogged=false]
+cmd setblock 7 150 0 quark:myalite_wall
+cmd setblock 0 150 3 quark:red_corundum
+cmd setblock 1 150 3 quark:orange_corundum
+cmd setblock 2 150 3 quark:yellow_corundum
+cmd setblock 3 150 3 quark:green_corundum
+cmd setblock 4 150 3 quark:blue_corundum
+cmd setblock 5 150 3 quark:indigo_corundum
+cmd setblock 6 150 3 quark:violet_corundum
+cmd setblock 7 150 3 quark:white_corundum
+cmd setblock 8 150 3 quark:black_corundum
+cmd setblock 9 150 3 quark:waxed_red_corundum
+cmd setblock 10 150 3 quark:blue_corundum_pane
+cmd setblock 11 150 3 quark:blue_corundum_pane
+cmd setblock 4 151 3 quark:blue_corundum_cluster[facing=up]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+tick 5
+client camera {"pos":[4.5,150,-6.5],"yaw":0,"pitch":9}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"quark:block/myalite","expected_rgb":9190860}
+client assert_model {"pos":[1,150,0],"expected":"quark:block/polished_myalite"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/myalite_bricks"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/chiseled_myalite_bricks"}
+client assert_model {"pos":[4,150,0],"expected":"quark:block/myalite_pillar"}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/display/myalite_stairs/0","count":1}
+client assert_item_displays {"pos":[7,150,0],"model":"quark:moddedmc/wall/myalite_wall","count":1}
+client assert_model {"pos":[0,150,3],"expected":"quark:block/red_corundum"}
+client assert_model {"pos":[1,150,3],"expected":"quark:block/orange_corundum"}
+client assert_model {"pos":[2,150,3],"expected":"quark:block/yellow_corundum"}
+client assert_model {"pos":[3,150,3],"expected":"quark:block/green_corundum"}
+client assert_model {"pos":[4,150,3],"expected":"quark:block/blue_corundum"}
+client assert_model {"pos":[5,150,3],"expected":"quark:block/indigo_corundum"}
+client assert_model {"pos":[6,150,3],"expected":"quark:block/violet_corundum"}
+client assert_model {"pos":[7,150,3],"expected":"quark:block/white_corundum"}
+client assert_model {"pos":[8,150,3],"expected":"quark:block/black_corundum"}
+client assert_model {"pos":[9,150,3],"expected":"quark:block/waxed_red_corundum"}
+client assert_model {"pos":[4,151,3],"expected":"quark:block/blue_corundum_cluster"}
+client screenshot {"name":"quark-stone-crystals","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+tick 5
+client camera {"pos":[4.5,150,-6.5],"yaw":0,"pitch":9}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"quark:block/myalite","expected_rgb":9190860}
+client assert_item_displays {"pos":[5,150,0],"model":"quark:moddedmc/display/myalite_stairs/0","count":1}
+client assert_item_displays {"pos":[7,150,0],"model":"quark:moddedmc/wall/myalite_wall","count":1}
+client assert_model {"pos":[4,151,3],"expected":"quark:block/blue_corundum_cluster"}
+client screenshot {"name":"quark-stone-crystals-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

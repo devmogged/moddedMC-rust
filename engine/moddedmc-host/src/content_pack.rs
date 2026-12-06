@@ -229,6 +229,7 @@ pub struct OverlayModel {
     pub bounded: bool,
     pub wall: Option<WallSelector>,
     pub body: Option<StaticBody>,
+    pub position_tint: bool,
 }
 
 pub struct StaticBody {
@@ -602,6 +603,7 @@ fn build_pack(
 
     let mut carrier_variants = CarrierVariants::new();
     let mut display_models = HashMap::new();
+    let mut item_tints = BTreeMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -618,8 +620,18 @@ fn build_pack(
             )?;
         }
         if let Some(first) = block.states.first().filter(|assets| assets.wall.is_some()) {
-            let id = pack.wall_item(namespace, path, &first.model)?;
-            extend_wall_overlays(&mut display_models, registered, &block.states, &id);
+            let id = pack.wall_item(namespace, path, &first.model, &block.model_tints)?;
+            let position_tint = !block.model_tints.is_empty();
+            if position_tint {
+                item_tints.insert(id.clone(), &block.model_tints);
+            }
+            extend_wall_overlays(
+                &mut display_models,
+                registered,
+                &block.states,
+                &id,
+                position_tint,
+            );
             continue;
         }
         if block.states.first().is_some_and(|assets| assets.pane) {
@@ -634,8 +646,8 @@ fn build_pack(
                 continue;
             }
             let carrier = state.id.vanilla_view();
-            let block = carrier.to_block();
-            let Some(key) = block_variant(block, carrier) else {
+            let carrier_block = carrier.to_block();
+            let Some(key) = block_variant(carrier_block, carrier) else {
                 continue;
             };
             let model = if assets.model.is_empty() {
@@ -643,7 +655,7 @@ fn build_pack(
             } else {
                 pack.model(&assets.model)
             };
-            record_carrier_model(&mut carrier_variants, block, key, model, assets);
+            record_carrier_model(&mut carrier_variants, carrier_block, key, model, assets);
             if !assets.rotating_model.is_empty() {
                 if let Some(carrier) = assets.block_display_carrier
                     && let Some(key) = block_variant(carrier.to_block(), carrier)
@@ -663,12 +675,16 @@ fn build_pack(
                 }
                 let model_id = format!("{namespace}:moddedmc/display/{path}/{index}");
                 let item_path = overlay_item_path(&mut pack, namespace, path, index);
+                let position_tint = !block.model_tints.is_empty();
+                if position_tint {
+                    item_tints.insert(model_id.clone(), &block.model_tints);
+                }
                 let orientation = if assets.straight_stair_display
                     && pack.oriented_stair_item(&item_path, &model_id, assets)?
                 {
                     [0.0, 0.0, 0.0, 1.0]
                 } else {
-                    pack.item(&item_path, &assets.rotating_model)?;
+                    pack.tinted_item(&item_path, &assets.rotating_model, &block.model_tints)?;
                     assets.orientation
                 };
                 let body = if assets.overflow_body.is_empty() {
@@ -692,12 +708,13 @@ fn build_pack(
                         bounded: assets.bounded,
                         wall: None,
                         body,
+                        position_tint,
                     },
                 );
             }
         }
     }
-    pack.model_tint_catalog(blocks)?;
+    pack.model_tint_catalog(blocks, item_tints)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;
@@ -801,6 +818,7 @@ fn extend_pane_overlays(
                 bounded: true,
                 wall: None,
                 body: None,
+                position_tint: false,
             },
         )
     }));
@@ -811,6 +829,7 @@ fn extend_wall_overlays(
     block: &Block,
     assets: &[StateAssets],
     id: &str,
+    position_tint: bool,
 ) {
     models.extend(block.states.iter().zip(assets).map(|(state, assets)| {
         (
@@ -821,6 +840,7 @@ fn extend_wall_overlays(
                 bounded: true,
                 wall: assets.wall,
                 body: None,
+                position_tint,
             },
         )
     }));
@@ -1317,7 +1337,13 @@ impl Pack {
         None
     }
 
-    fn wall_item(&mut self, namespace: &str, path: &str, post: &str) -> io::Result<String> {
+    fn wall_item(
+        &mut self,
+        namespace: &str,
+        path: &str,
+        post: &str,
+        tints: &BTreeMap<u8, ModelTint>,
+    ) -> io::Result<String> {
         let post = self.model(post);
         let arm_prefix = format!("{namespace}:moddedmc/wall/{path}");
         for (shape, top, suffix) in [("low", 14, "_side"), ("tall", 16, "_side_tall")] {
@@ -1345,7 +1371,14 @@ impl Pack {
                         let oriented = content_panes::orient_elements(elements, degrees)?;
                         Some(json!({"parent": parent, "elements": oriented}))
                     })
-                    .unwrap_or_else(|| content_walls::arm_model(post, index, top));
+                    .unwrap_or_else(|| {
+                        content_walls::arm_model(
+                            post,
+                            index,
+                            top,
+                            tints.first_key_value().map(|(&layer, _)| layer),
+                        )
+                    });
                 self.json(
                     &format!("assets/{namespace}/models/moddedmc/wall/{path}_{side}_{shape}.json"),
                     &model,
@@ -1354,7 +1387,7 @@ impl Pack {
         }
         self.json(
             &format!("assets/{namespace}/items/moddedmc/wall/{path}.json"),
-            &content_walls::item_model(post, &arm_prefix),
+            &content_walls::item_model(post, &arm_prefix, &tint_layers(tints)),
         )?;
         Ok(arm_prefix)
     }
@@ -2073,9 +2106,12 @@ impl Pack {
         self.json(&descriptor, &serde_json::to_value(tool)?)
     }
 
-    fn model_tint_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+    fn model_tint_catalog<'a>(
+        &mut self,
+        blocks: &'a [BlockAssets],
+        mut items: BTreeMap<String, &'a BTreeMap<u8, ModelTint>>,
+    ) -> io::Result<()> {
         let mut catalog = BTreeMap::new();
-        let mut items = BTreeMap::new();
         for assets in blocks
             .iter()
             .filter(|assets| !assets.model_tints.is_empty())
@@ -2083,8 +2119,10 @@ impl Pack {
             let Some(block) = Block::from_name(&assets.id) else {
                 continue;
             };
-            for state in block.states {
-                catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
+            for (state, visual) in block.states.iter().zip(&assets.states) {
+                if !visual.model.is_empty() && visual.wall.is_none() {
+                    catalog.insert(state.id.vanilla_view().as_u16(), &assets.model_tints);
+                }
             }
             if assets.has_item
                 && assets.model_tints.values().any(|tint| {
@@ -2093,7 +2131,7 @@ impl Pack {
                         .is_some_and(|noise| noise.item_fallback == 1)
                 })
             {
-                items.insert(&assets.id, &assets.model_tints);
+                items.insert(assets.id.clone(), &assets.model_tints);
             }
         }
         if !catalog.is_empty() {
@@ -2117,15 +2155,10 @@ impl Pack {
         id: &str,
         tints: &BTreeMap<u8, ModelTint>,
     ) -> io::Result<()> {
-        let Some((&last, _)) = tints.last_key_value() else {
+        if tints.is_empty() {
             return self.item(path, id);
-        };
-        let colors: Vec<_> = (0..=last)
-            .map(|index| {
-                let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
-                json!({"type": "minecraft:constant", "value": color})
-            })
-            .collect();
+        }
+        let colors = tint_layers(tints);
         let model = self.model(id);
         self.json(
             path,
@@ -3043,6 +3076,18 @@ impl Pack {
     }
 }
 
+fn tint_layers(tints: &BTreeMap<u8, ModelTint>) -> Vec<Value> {
+    let Some((&last, _)) = tints.last_key_value() else {
+        return Vec::new();
+    };
+    (0..=last)
+        .map(|index| {
+            let color = tints.get(&index).map_or(0xFF_FFFF, |tint| tint.item_rgb);
+            json!({"type": "minecraft:constant", "value": color})
+        })
+        .collect()
+}
+
 /// Reference the stock client's compass frames; no vanilla textures are redistributed.
 fn compass_item_definition() -> Value {
     let entries: Vec<_> = (0..=32).map(|step| {
@@ -3853,7 +3898,7 @@ mod sound_volume_tests {
             }))?;
         }
 
-        pack.wall_item("test", "directional_wall", post)?;
+        pack.wall_item("test", "directional_wall", post, &super::BTreeMap::new())?;
         let model: super::Value = serde_json::from_slice(
             &pack.files["assets/test/models/moddedmc/wall/directional_wall_east_low.json"],
         )?;

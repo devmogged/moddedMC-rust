@@ -107,10 +107,10 @@ pub(crate) fn register(
             content.set_model_tint(registry, &id, 0, kind, rgb, rgb)?;
         }
     }
-    content.on_can_survive(registry, can_survive)
+    Ok(())
 }
 
-fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
+pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     let Some(content) = CONTENT.get() else {
         return true;
     };
