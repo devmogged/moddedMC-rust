@@ -193,6 +193,10 @@ impl Inventory {
         Some(index)
     }
 
+    pub(crate) fn clear_slot(&mut self, slot: usize) -> bool {
+        self.slots.get_mut(slot).and_then(Option::take).is_some()
+    }
+
     pub(crate) fn take_one(&mut self, index: usize, expected: Option<&[u8]>) -> Option<Vec<u8>> {
         self.take(index, 1, expected)
     }
@@ -385,6 +389,40 @@ impl Inventory {
 
     pub(crate) fn any_stack(&self, matcher: impl FnMut(&Compound) -> bool) -> bool {
         self.slots.iter().flatten().any(matcher)
+    }
+
+    pub(crate) fn contains_full(&self, template: &Compound, limit: u32) -> bool {
+        self.any_stack(|stored| {
+            matching_count(stored, template).is_some_and(|count| count >= limit)
+        })
+    }
+
+    pub(crate) fn stack_matches(&self, index: usize, template: &Compound) -> bool {
+        self.slots
+            .get(index)
+            .and_then(Option::as_ref)
+            .is_some_and(|stack| matching_count(stack, template).is_some())
+    }
+
+    pub(crate) fn has_space(&self, template: &Compound, limit: u32) -> bool {
+        let Some(id) = crate::filters::item_id(template) else {
+            return false;
+        };
+        let allowed = !locking::is_locked(&self.entity) || self.has_item(id);
+        allowed
+            && self
+                .slots
+                .iter()
+                .enumerate()
+                .any(|(index, slot)| match slot {
+                    Some(stack) => {
+                        matching_count(stack, template).is_some_and(|count| count < limit)
+                    }
+                    None => {
+                        !locking::reserves_slots(&self.entity)
+                            || locking::reserved(&self.entity, index) == Some(id)
+                    }
+                })
     }
 
     pub(crate) fn has_stack(&self, bytes: &[u8]) -> bool {
