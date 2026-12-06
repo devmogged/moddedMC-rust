@@ -30,6 +30,8 @@ static TABLE: Table = Table {
     declare_portable_train,
     use_portable_in_air,
     declare_portable_train_sound,
+    set_bogey_pathfinding_gauges,
+    declare_universal_material,
 };
 
 unsafe extern "C" fn return_operator_schedules(
@@ -70,6 +72,17 @@ unsafe extern "C" fn declare_portable_train_sound(item: abi::Str, sound: abi::St
     .unwrap_or(false)
 }
 
+unsafe extern "C" fn set_bogey_pathfinding_gauges(id: abi::Str, gauges: u8) -> bool {
+    catch_unwind(|| {
+        if id.ptr.is_null() || !(3..=256).contains(&id.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the identifier for the duration of this call.
+        super::bogey::set_pathfinding_gauges(unsafe { id.str() }, gauges)
+    })
+    .unwrap_or(false)
+}
+
 unsafe extern "C" fn declare_portable_train(train: *const PortableTrain) -> bool {
     catch_unwind(|| {
         // SAFETY: the caller borrows a specification and its strings for this call.
@@ -78,6 +91,17 @@ unsafe extern "C" fn declare_portable_train(train: *const PortableTrain) -> bool
                 .as_ref()
                 .is_some_and(|train| super::portable::declare(train))
         }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_universal_material(material: abi::Str) -> bool {
+    catch_unwind(|| {
+        if material.ptr.is_null() || !(3..=256).contains(&material.len) {
+            return false;
+        }
+        // SAFETY: the caller borrows the identifier for the duration of this call.
+        super::runtime::declare_universal_material(unsafe { material.str() })
     })
     .unwrap_or(false)
 }
