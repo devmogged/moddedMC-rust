@@ -58,8 +58,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
   lead item hook can transfer ships to native fence knots or cast them off
   after the ten-tick delay. Fence moorings survive unloaded posts and restore
-  when loaded; a missing post drops its saved lead. Empty-hand fence clicks
-  and atomic shared mob/ship knot interactions require a pre-block-use hook.
+  when loaded; a missing post drops its saved lead. The merged pre-use hook
+  handles empty main-hand and lead clicks. Native leads retain priority,
+  and shearing handles ships and native entities on the same knot.
   Native stable seat policies search for a solid floor at each station,
   check rider clearance, and retain the configured fallback. Helm and NPC
   riders receive the ship's yaw delta; native yaw clamping applies.
@@ -76,7 +77,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Construction now debits all required physical player slots together with
   a saved block job, runs a loaded-tick timer, revalidates the water site, and
   publishes the finished actor through the host's journaled block-to-actor
-  spawn. The host's bounded vessel query still cannot certify all occupancy.
+  spawn. The water-site search and yard discovery now page through all
+  loaded vessel candidates and compare their current hull geometry.
   Runtime and forced-crash scenarios for this path remain unverified.
   Construction and service jobs persist elapsed work ticks and emit the
   released 30-tick wood sounds and 10-tick crit particles at the yard.

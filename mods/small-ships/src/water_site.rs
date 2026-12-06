@@ -1,5 +1,5 @@
 //! Loaded terrain search of Small Ships 2.0.2 WaterSpawnFinder.java.
-//! Observed vessel overlaps are rejected; the host query is bounded.
+//! Reject overlapping loaded ships and vanilla boats across the full search.
 use crate::{API, LIVE, ship::Ship};
 use moddedmc_api::{Pos, abi::UNLOADED_STATE, content::World};
 use std::collections::HashMap;
@@ -77,19 +77,19 @@ fn observed_vessels(world: World<'_>, yard: Pos, except: i32) -> Vec<Bounds> {
     let Some(api) = API.get() else {
         return Vec::new();
     };
-    // Cover the whole 24-block search plus the longest prospective hull and
-    // release's 16-block reach. A single capped query is an observation only.
+    // Cover the 24-block search plus the extents of both hulls.
     let center = [
         f64::from(yard.x) + 0.5,
         f64::from(yard.y) + 0.5,
         f64::from(yard.z) + 0.5,
     ];
     let extent = [48., 26., 48.];
-    let ids = api.entities.entities_in(
+    let ids = api.entities.entities_matching(
         world,
         std::array::from_fn(|i| center[i] - extent[i]),
         std::array::from_fn(|i| center[i] + extent[i]),
         except,
+        0,
     );
     let mut occupied = Vec::new();
     for id in ids {
@@ -321,7 +321,7 @@ pub fn preview(world: World<'_>, yard: Pos, name: &str, parts: &[[f64; 5]], exce
         }
     };
     format!(
-        "{name}: requires {depth} water blocks and 3 air blocks. {result}\nKnown vessel overlaps skipped: {rejected}. Advisory only; occupancy incomplete."
+        "{name}: requires {depth} water blocks and 3 air blocks. {result}\nLoaded vessel overlaps skipped: {rejected}."
     )
 }
 

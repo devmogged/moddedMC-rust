@@ -56,7 +56,7 @@ await 15 \[bot\] dialog: .*Default construction quotes: oak\. Main inventory: 96
 bot click-label warped quotes
 await 15 \[bot\] dialog: .*Default construction quotes: warped\. Main inventory: 1 planks
 bot click-label galley water site
-await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. Terrain candidate at .*Known vessel overlaps skipped: 0\. Advisory only; occupancy incomplete
+await 15 \[bot\] dialog: .*galley: requires 1 water blocks and 3 air blocks\. Terrain candidate at .*Loaded vessel overlaps skipped: 0\.
 bot click-label Close
 # The one-block pool cannot support a galleon's three-block keel.
 bot use 1024 300 1020

@@ -1708,11 +1708,12 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
     let center = center(yard);
     // Expand the query to cover a hull whose stern/bow is in range but whose
     // stock interaction carrier is not. Check exact actor UUID in this world.
-    let candidates = api.entities.entities_in(
+    let candidates = api.entities.entities_matching(
         world,
         center.map(|v| v - 25.),
         center.map(|v| v + 25.),
         except,
+        0,
     );
     let mut working = false;
     let mut ships: Vec<_> = candidates
