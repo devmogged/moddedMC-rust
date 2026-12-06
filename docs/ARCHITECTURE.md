@@ -9,7 +9,6 @@ moddedMC-rust is Pumpkin (a Rust Minecraft Java server, our fork) plus a content
 | `engine/pumpkin` | Our Pumpkin fork: submodule on `devmogged/mmc-engine`, branch `moddedmc`. Engine changes are commits there. | GPL-3.0 |
 | `engine/Cargo.toml` | The engine workspace: Pumpkin as path dependencies, Pumpkin's lints and profiles, and the fast `pack` profile. | GPL-3.0 |
 | `engine/moddedmc-host` | Content host linked into the server: mod loader, host side of the ABI, registry, persistence, batched ticks, block events. | GPL-3.0 |
-| `companion/` | Fabric 26.3 client companion and its protocol tests. See the [port client gaps](COMPANION-GAPS.md). | MIT OR Apache-2.0 |
 | `engine/moddedmc-bot` | Headless Java client for scenario tests (join flow from Pumpkin's `pumpkin-tester`). | GPL-3.0 |
 | `engine/packs/dev` | Stock server binary used by every pack, with Pumpkin and the content host. | GPL-3.0 |
 | `api/` | `moddedmc-api`: the stable C ABI (`api/src/abi.rs`) and the Rust SDK drop-in mods use. No server code inside. | MIT OR Apache-2.0 |
