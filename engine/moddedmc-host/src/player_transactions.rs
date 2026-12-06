@@ -4783,7 +4783,7 @@ fn capture_slot(slots: &[ItemStack], selected: usize) -> Option<usize> {
     }
 }
 
-pub(crate) fn capture_transfer(
+pub fn capture_transfer(
     record: &NbtCompound,
     dimension: &str,
     player: TransferEdit,

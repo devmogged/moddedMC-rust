@@ -1826,8 +1826,7 @@ mod tests {
     #[test]
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn falling_landing_replays_only_missing_participants() -> std::io::Result<()> {
-        let id = Uuid::new_v4();
-        let actor_target = Target::Entity(id);
+        let actor_target = Target::Entity(Uuid::new_v4());
         let cell_target = Target::Cell {
             dimension: String::new(),
             pos: [1, 60, 2],

@@ -5856,7 +5856,7 @@ fn transform_native_stack(
     Some(stack)
 }
 
-pub(crate) unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
+pub unsafe extern "C" fn collect_native_stack(ctx: *mut c_void, key: u64, bytes: Str) {
     // SAFETY: the callback's sink points to the live result slot.
     let output = unsafe { &mut *ctx.cast::<Result<Option<ItemStack>, ()>>() };
     if key != 0 || !matches!(output, Ok(None)) {
@@ -10659,8 +10659,8 @@ mod tests {
             // SAFETY: all buffers are owned by the caller for this synchronous test.
             unsafe {
                 (out.put)(out.ctx, 0, stack);
-                (out.put)(out.ctx, 1, entity);
-            }
+                (out.put)(out.ctx, 1, entity)
+            };
             true
         }
         let original = ItemStack::new(1, &Item::BARREL);
