@@ -1777,6 +1777,7 @@ mod tests {
             centipede::MELEE,
             centipede::FLEE_LIGHT,
             tusklin::TARGET,
+            tusklin::RETALIATION,
             tusklin::MELEE,
             laviathan::PANIC,
             laviathan::TEMPT,
