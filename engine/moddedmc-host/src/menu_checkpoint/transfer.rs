@@ -549,8 +549,12 @@ mod tests {
                 },
             ],
         };
-        let encoded = transfer.encode().unwrap();
-        assert!(Transfer::decode(transfer.id, &encoded).is_some());
+        assert!(
+            transfer
+                .encode()
+                .and_then(|encoded| Transfer::decode(transfer.id, &encoded))
+                .is_some()
+        );
         transfer.edits.push(transfer.edits[1].clone());
         assert!(transfer.encode().is_none());
     }

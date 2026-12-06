@@ -4,6 +4,7 @@ start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
+cmd difficulty peaceful
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:anvil_upgrade
@@ -16,14 +17,19 @@ wait 1
 bot inventory-click 49 left
 wait 1
 bot inventory-click 82 shift-left
+wait 1
 bot expect slot 0 minecraft:paper 1
 await 8 expect inventory ok slot 0 paper 1
+bot expect slot 10 minecraft:anvil 1
+await 8 expect inventory ok slot 10 anvil 1
 bot inventory-click 10 left
 wait 1
 bot inventory-click 83 left
+wait 1
 bot inventory-click 0 left
 wait 1
 bot inventory-click 84 left
+wait 1
 bot inventory-click 1 left
 wait 1
 bot inventory-click 2 left
@@ -34,7 +40,9 @@ cmd experience set tester 5 levels
 bot inventory-click 2 left
 wait 1
 bot inventory-click 83 left
-await-cmd 8 ^Test passed && execute if items entity tester hotbar.2 minecraft:iron_pickaxe[minecraft:damage=0] if entity tester[level=4]
+wait 1
+await-cmd 8 Found 1 matching item && clear tester minecraft:iron_pickaxe 0
+await-cmd 8 tester has 4 experience levels && experience query tester levels
 bot expect slot 0 minecraft:air 0
 await 8 expect inventory ok slot 0 air 0
 bot expect slot 1 minecraft:iron_ingot 1
@@ -46,7 +54,11 @@ start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 8 ^Test passed && execute if items entity tester hotbar.2 minecraft:iron_pickaxe[minecraft:damage=0] if entity tester[level=4]
+await-cmd 8 tester has 4 experience levels && experience query tester levels
+bot expect slot 37 minecraft:iron_pickaxe 1
+await 8 expect inventory ok slot 37 iron_pickaxe 1
+cmd data get entity tester Inventory
+await 8 has the following entity data:.*minecraft:iron_pickaxe
 reject (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop

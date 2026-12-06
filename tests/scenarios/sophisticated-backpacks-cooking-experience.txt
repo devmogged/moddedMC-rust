@@ -1,9 +1,14 @@
-# Take a completed native recipe and receive one durable XP payout.
+# Take a completed native recipe across the durable menu commit boundary.
 mods target\mods\sophisticated-backpacks.mmc
 start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 0.5 150 0.5
+wait 2
+cmd fill -2 149 -2 2 149 2 minecraft:stone
+cmd tp tester 0.5 150 0.5
 cmd gamemode survival tester
 cmd experience set tester 0 levels
 cmd experience set tester 0 points
@@ -17,24 +22,51 @@ wait 1
 bot inventory-click 49 left
 wait 1
 bot inventory-click 82 shift-left
+wait 1
+bot expect slot 10 minecraft:furnace 1
+await 8 expect inventory ok slot 10 furnace 1
 bot inventory-click 10 left
 wait 1
 bot inventory-click 83 left
+wait 1
 bot inventory-click 0 left
+wait 1
+bot expect slot 0 minecraft:gold_ore 1
+await 8 expect inventory ok slot 0 gold_ore 1
 bot inventory-click 84 left
+wait 1
+bot expect cursor minecraft:coal 1
+await 8 expect inventory ok cursor coal 1
 bot inventory-click 1 left
-wait 12
+wait 1
+bot inventory-close
+wait 25
+bot quit
+stop
+start-crash host_after_durable_commit
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 10 left
+wait 1
 bot expect slot 2 minecraft:gold_ingot 1
 await 8 expect inventory ok slot 2 gold_ingot 1
 bot inventory-click 2 shift-left
-await-cmd 12 tester has 1 experience points && experience query tester points
-bot inventory-close
-bot quit
-stop
+await-crash 15
+expect injected process termination at host_after_durable_commit
 start
 expect sophisticated_backpacks ready
 botstart tester
 await 30 \[bot\] joined as tester
-await-cmd 10 tester has 1 experience points && experience query tester points
+await-cmd 15 tester has 1 experience points && experience query tester points
+await-cmd 8 Found 1 matching item && clear tester minecraft:gold_ingot 0
+wait 2
+cmd experience query tester points
+await 8 tester has 1 experience points
 bot quit
 stop
