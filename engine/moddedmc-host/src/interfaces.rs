@@ -1842,7 +1842,6 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
             abi::COMMAND_IDENTIFIER => build!(argument(node.name, IdentifierArgumentType)),
             abi::COMMAND_GREEDY => build!(argument(node.name, StringArgumentType::GreedyPhrase)),
             abi::COMMAND_UUID => build!(argument(node.name, UuidArgumentType)),
-            abi::COMMAND_IDENTIFIER => build!(argument(node.name, IdentifierArgumentType)),
             abi::COMMAND_ENTITY => build!(argument(node.name, EntityArgumentType::Entity)),
             abi::COMMAND_ENTITIES => build!(argument(node.name, EntityArgumentType::Entities)),
             abi::COMMAND_PLAYER => build!(argument(node.name, EntityArgumentType::Player)),
