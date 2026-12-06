@@ -1551,6 +1551,56 @@ pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32
         .map_or(-1, |rider| rider.entity_id)
 }
 
+pub unsafe extern "C" fn damage_blocking_item(raw: abi::EntityRef, wear: u32) -> bool {
+    use pumpkin_core::entity::player::statistics::StatisticCategory;
+    use pumpkin_data::data_component_impl::EquipmentSlot;
+    use pumpkin_util::Hand;
+    // SAFETY: the entity is borrowed for this call.
+    let (Some(player), Ok(wear)) = (
+        unsafe { entity(raw) }.and_then(EntityBase::get_player),
+        i32::try_from(wear),
+    ) else {
+        return false;
+    };
+    let living = &player.living_entity;
+    if !living.is_blocking() {
+        return false;
+    }
+    let Some(hand) = *crate::lock(&living.active_hand) else {
+        return false;
+    };
+    let held = player.inventory().get_stack_in_hand(hand);
+    if held.is_empty()
+        || !crate::lock(&living.item_in_use)
+            .as_ref()
+            .is_some_and(|active| active.are_items_and_components_equal(&held))
+    {
+        return false;
+    }
+    player.increment_stat(StatisticCategory::Used, i32::from(held.item.id), 1);
+    if wear > 0 {
+        let equipment = match hand {
+            Hand::Right => &EquipmentSlot::MAIN_HAND,
+            Hand::Left => &EquipmentSlot::OFF_HAND,
+        };
+        if player.damage_item_in_slot(equipment, wear)
+            && player.inventory().get_stack_in_hand(hand).is_empty()
+        {
+            living.clear_active_hand();
+            let world = player.world();
+            let position = player.get_entity().pos.load();
+            world.play_sound_fine(
+                pumpkin_data::sound::Sound::ItemShieldBreak,
+                pumpkin_data::sound::SoundCategory::Players,
+                &position,
+                0.8,
+                1.0,
+            );
+        }
+    }
+    true
+}
+
 pub unsafe extern "C" fn item_frame(
     raw: abi::EntityRef,
     support: *mut abi::Pos,

@@ -2506,6 +2506,19 @@ impl<'a> Entity<'a> {
         unsafe { ((&raw const (*api).player_damage_held_item).read())(self.raw, amount) }
     }
 
+    /// Record use of the native blocking item and optionally apply durability
+    /// wear. Returns false if the original stack is no longer blocking.
+    pub fn player_damage_blocking_item(self, wear: u32) -> bool {
+        let Some(table) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, damage_blocking_item))
+        else {
+            return false;
+        };
+        // SAFETY: the table field and the borrowed entity are live for the call.
+        unsafe { ((&raw const (*table).damage_blocking_item).read())(self.raw, wear) }
+    }
+
     pub fn player_reset_attack(self) -> bool {
         let Some(api) = self
             .api

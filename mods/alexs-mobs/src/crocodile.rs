@@ -3,7 +3,7 @@ use super::{pack2::CROCODILE, random};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Difficulty, World},
-    entities::{self, Entity},
+    entities::{self, Entity, EntityChange},
     interaction::{UseMob, UseResult},
     mob_ai,
     mobs::{self, Mobs},
@@ -20,12 +20,13 @@ struct State {
     lunge: u8,
     roll: u8,
     held_ticks: u16,
+    stun: u8,
     desert: bool,
     owner: Option<[u8; 16]>,
 }
 impl State {
     fn decode(b: &[u8]) -> Self {
-        if !matches!(b.len(), 15 | 32) {
+        if !matches!(b.len(), 15 | 32 | 33) {
             return Self {
                 swim: -1000,
                 ..Self::default()
@@ -41,6 +42,7 @@ impl State {
             roll: b[12],
             held_ticks: u16::from_le_bytes(b[13..15].try_into().unwrap()),
             desert: b.get(15) == Some(&1),
+            stun: b.get(32).copied().unwrap_or(0).min(44),
             owner: b
                 .get(16..32)
                 .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
@@ -50,8 +52,8 @@ impl State {
     fn read(mobs: Mobs, mob: Entity<'_>) -> Self {
         Self::decode(&mobs.state(mob).unwrap_or_default())
     }
-    fn encode(self) -> [u8; 32] {
-        let mut b = [0; 32];
+    fn encode(self) -> [u8; 33] {
+        let mut b = [0; 33];
         b[..4].copy_from_slice(&self.bask.to_le_bytes());
         b[4..8].copy_from_slice(&self.swim.to_le_bytes());
         b[8] = self.sitting.into();
@@ -61,7 +63,8 @@ impl State {
         b[12] = self.roll;
         b[13..15].copy_from_slice(&self.held_ticks.to_le_bytes());
         b[15] = self.desert.into();
-        b[16..].copy_from_slice(&self.owner.unwrap_or_default());
+        b[16..32].copy_from_slice(&self.owner.unwrap_or_default());
+        b[32] = self.stun;
         b
     }
     fn save(self, mobs: Mobs, mob: Entity<'_>) {
@@ -257,7 +260,7 @@ pub(super) fn wake(mob: Entity<'_>) {
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let state = State::read(mobs::require().ok()?, mob);
-    (state.sitting || state.roll != 0).then_some([0.; 3])
+    (state.sitting || state.roll != 0 || state.stun != 0).then_some([0.; 3])
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs), Ok(tags), Ok(_stacks)) = (
@@ -367,7 +370,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         target.is_some(),
         !ai.navigating(mob),
     );
-    if !passengers.is_empty() {
+    if s.stun != 0 {
+        ai.stop(mob);
+        s.stun -= 1;
+        if s.lunge != 0 {
+            s.lunge = if s.lunge >= 23 { 0 } else { s.lunge + 1 };
+        }
+    } else if !passengers.is_empty() {
         s.sitting = false;
         s.held_ticks = s.held_ticks.wrapping_add(1);
         for &id in &passengers {
@@ -405,29 +414,56 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 if s.lunge == 0 && d < 3.5 {
                     s.lunge = 1;
                 }
-                if s.lunge == 6
-                    && d < 3.5
-                    && world
-                        .raycast(view.position, v.position, Some(mob.id()))
-                        .is_some_and(|(b, h)| b.is_none() || h == Some(id))
-                {
-                    let damage = mob
-                        .attribute_value("minecraft:attack_damage")
-                        .unwrap_or(10.) as f32;
-                    if ai.attack(world, mob, id, damage)
-                        && other.flags() & entities::ENTITY_SNEAKING == 0
-                        && mob
-                            .body()
-                            .zip(other.body())
-                            .is_some_and(|(a, b)| b.max[0] - b.min[0] < a.max[0] - a.min[0])
+                if (6..=8).contains(&s.lunge) {
+                    let angle = f64::from(view.yaw).to_radians();
+                    let (sin, cos) = angle.sin_cos();
+                    mob.change(&EntityChange {
+                        mask: entities::SET_MOTION,
+                        motion: [
+                            view.motion[0] - sin * 0.02,
+                            view.motion[1],
+                            view.motion[2] + cos * 0.02,
+                        ],
+                        ..Default::default()
+                    });
+                    let mut source_eye = view.position;
+                    source_eye[1] += mob.eye_height().unwrap_or(0.5);
+                    let mut target_eye = v.position;
+                    target_eye[1] += other.eye_height().unwrap_or(0.5);
+                    if d < 3.5
+                        && world
+                            .raycast(source_eye, target_eye, Some(mob.id()))
+                            .is_some_and(|(block, _)| block.is_none())
                     {
-                        other.start_riding(mob.id(), true);
+                        let damage = mob
+                            .attribute_value("minecraft:attack_damage")
+                            .unwrap_or(10.);
+                        if other.flags() & entities::ENTITY_BLOCKING != 0 {
+                            other.player_damage_blocking_item(if damage >= 3. {
+                                (damage.floor() as u32).saturating_add(1)
+                            } else {
+                                0
+                            });
+                            s.stun = 25 + random(20) as u8;
+                            ai.stop(mob);
+                        } else {
+                            if other.flags() & entities::ENTITY_SNEAKING == 0
+                                && mob
+                                    .body()
+                                    .zip(other.body())
+                                    .is_some_and(|(a, b)| b.max[0] - b.min[0] < a.max[0] - a.min[0])
+                            {
+                                other.start_riding(mob.id(), true);
+                            }
+                            ai.attack(world, mob, id, damage as f32);
+                        }
+                        super::desert::mob_sound(world, mob, "alexsmobs:crocodile_bite", 1.);
                     }
                 }
                 if s.lunge > 0 {
                     s.lunge = if s.lunge >= 23 { 0 } else { s.lunge + 1 };
                 }
-                if !s.sitting {
+                if !s.sitting && s.stun == 0 {
                     ai.walk_to(mob, v.position, 1.);
                 }
             });
@@ -512,7 +548,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     if let Ok(presentation) = mobs::require_presentation() {
-        let pose = if s.roll > 0 {
+        let pose = if s.stun > 0 {
+            "stunned"
+        } else if s.roll > 0 {
             "deathroll"
         } else if s.sitting {
             "basking"
@@ -562,12 +600,15 @@ mod tests {
         let s = State {
             egg: true,
             roll: 12,
+            stun: 33,
             swim: -800,
             ..State::default()
         };
         let decoded = State::decode(&s.encode());
         assert!(decoded.egg);
         assert_eq!(decoded.roll, 12);
+        assert_eq!(decoded.stun, 33);
+        assert_eq!(State::decode(&s.encode()[..32]).stun, 0);
         assert_eq!(decoded.swim, -800);
     }
 
