@@ -405,6 +405,28 @@ unsafe extern "C" fn goal(phase: u32, key: u64, world: abi::WorldRef, mob: abi::
 }
 
 impl MobAi {
+    pub fn require_land_teleport_clear(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobAiV1, land_teleport_clear))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_ai.land_teleport_clear",
+                version: 1,
+            })
+    }
+
+    /// A loaded walkable ground node with room for the mob's live bounds.
+    pub fn land_teleport_clear(self, mob: Entity<'_>, pos: crate::Pos) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobAiV1, land_teleport_clear))
+        else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the mob is borrowed.
+        unsafe { ((&raw const (*api).land_teleport_clear).read())(mob.raw(), pos) }
+    }
+
     pub fn require_native_panic_state(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobAiV1, sample_land_pos))

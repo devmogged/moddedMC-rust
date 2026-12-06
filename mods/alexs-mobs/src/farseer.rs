@@ -110,15 +110,20 @@ fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
 fn laser_damage(max_health: f32, roll: u64) -> f32 {
     (max_health * 0.1).max(6.) + roll as f32
 }
-fn near_default_border(p: Pos, distance: u32) -> bool {
-    // shortcut: the SDK does not expose a world border's center or size;
-    // use the default vanilla border until that generic query is available.
-    29_999_984. - f64::from(p.x).abs().max(f64::from(p.z).abs()) < f64::from(distance)
+fn within_border_distance(distance: f64, limit: u32) -> bool {
+    distance < f64::from(limit)
 }
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let (restrict, distance) = super::config::farseer_border();
     world.monster_spawn_dark(check.position) == Some(true)
-        && (!restrict || near_default_border(check.position, distance))
+        && (!restrict
+            || super::dimension_environment(world).is_some_and(|dimension| {
+                let Pos { x, z, .. } = check.position;
+                within_border_distance(
+                    dimension.border.distance(f64::from(x), f64::from(z)),
+                    distance,
+                )
+            }))
 }
 fn sound(world: World<'_>, mob: Entity<'_>, id: &str) {
     if let (Ok(fx), Some(v)) = (effects::require(), mob.view()) {
@@ -534,21 +539,8 @@ mod tests {
     }
     #[test]
     fn border_distance_is_strict() {
-        assert!(!near_default_border(
-            Pos {
-                x: 29_999_884,
-                y: 64,
-                z: 0
-            },
-            100
-        ));
-        assert!(near_default_border(
-            Pos {
-                x: 0,
-                y: 64,
-                z: -29_999_885
-            },
-            100
-        ));
+        assert!(!within_border_distance(100., 100));
+        assert!(within_border_distance(99., 100));
+        assert!(within_border_distance(-1., 100));
     }
 }

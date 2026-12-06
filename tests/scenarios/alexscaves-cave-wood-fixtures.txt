@@ -1,0 +1,65 @@
+# Craft and place both cave wood doors, check redstone, then reload them with a Pewen branch.
+mods target/mods/alexscaves.mmc
+start
+expect-all registered content block alexscaves:pewen_door && registered content block alexscaves:thornwood_door && registered content block alexscaves:pewen_branch
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd fill 1020 104 1020 1031 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1031 109 1031 minecraft:air
+cmd setblock 1024 105 1023 minecraft:crafting_table
+cmd setblock 1027 105 1025 minecraft:stone
+botstart carpenter
+await 30 \[bot\] joined as carpenter
+bot physics manual
+cmd tp carpenter 1024.5 105 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+cmd gamemode survival carpenter
+cmd item replace entity carpenter hotbar.0 with alexscaves:pewen_planks 6
+cmd item replace entity carpenter hotbar.1 with alexscaves:thornwood_planks 6
+cmd item replace entity carpenter hotbar.2 with alexscaves:pewen_branch
+bot use 1024 105 1023 south
+wait 0.8
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear carpenter alexscaves:pewen_door 0
+await-cmd 10 Found 3 matching item && clear carpenter alexscaves:thornwood_door 0
+bot hotbar 0
+bot use 1024 104 1026 up
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:pewen_door[half=lower,open=false] if block 1024 106 1026 alexscaves:pewen_door[half=upper,open=false]
+bot hotbar 1
+bot use 1025 104 1026 up
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:thornwood_door[half=lower,open=false] if block 1025 106 1026 alexscaves:thornwood_door[half=upper,open=false]
+bot hotbar 3
+bot use 1024 105 1026 north
+await-cmd 10 Test passed && execute if block 1024 105 1026 alexscaves:pewen_door[open=true,powered=false] if block 1024 106 1026 alexscaves:pewen_door[open=true,powered=false]
+cmd setblock 1026 106 1026 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:thornwood_door[open=true,powered=true] if block 1025 106 1026 alexscaves:thornwood_door[open=true,powered=true]
+bot hotbar 2
+bot use 1027 105 1025 west
+await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:pewen_branch[pines=true,rotation=6,waterlogged=false]
+bot quit
+stop
+start
+await-cmd 30 Test passed && execute if block 1024 105 1026 alexscaves:pewen_door[open=true] if block 1024 106 1026 alexscaves:pewen_door[open=true] if block 1025 105 1026 alexscaves:thornwood_door[open=true,powered=true] if block 1026 105 1025 alexscaves:pewen_branch[pines=true,rotation=6]
+cmd setblock 1026 106 1026 minecraft:air
+await-cmd 10 Test passed && execute if block 1025 105 1026 alexscaves:thornwood_door[open=false,powered=false] if block 1025 106 1026 alexscaves:thornwood_door[open=false,powered=false]
+reject (?i)panicked|failed to load loot table|failed to register|\[bot\] error
+stop

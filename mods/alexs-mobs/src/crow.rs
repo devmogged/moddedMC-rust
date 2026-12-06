@@ -91,7 +91,7 @@ fn follow_owner(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &Hel
         let mut target = view_owner.position;
         let speed = if distance >= 12. {
             if phase.is_multiple_of(10) {
-                try_follow_teleport(world, mob, view_owner.position, es);
+                try_follow_teleport(mob, view_owner.position, ai);
                 circling = 0;
             }
             1.
@@ -207,28 +207,24 @@ fn ride_owner(world: World<'_>, mob: Entity<'_>, state: &Held) -> bool {
     valid
 }
 
-fn try_follow_teleport(
-    world: World<'_>,
-    mob: Entity<'_>,
-    owner: [f64; 3],
-    entities: entities::Entities,
-) {
+fn try_follow_teleport(mob: Entity<'_>, owner: [f64; 3], ai: mob_ai::MobAi) {
+    let [x, y, z] = owner.map(|coordinate| coordinate.floor() as i32);
     for _ in 0..10 {
-        let point = [
-            owner[0].floor() + random(7) as f64 - 2.5,
-            owner[1].floor() + random(3) as f64 - 1.,
-            owner[2].floor() + random(7) as f64 - 2.5,
-        ];
-        if (point[0] - owner[0]).abs() < 2. && (point[2] - owner[2]).abs() < 2. {
+        let pos = Pos {
+            x: x + random(7) as i32 - 3,
+            y: y + random(3) as i32 - 1,
+            z: z + random(7) as i32 - 3,
+        };
+        if (f64::from(pos.x) - owner[0]).abs() < 2. && (f64::from(pos.z) - owner[2]).abs() < 2. {
             continue;
         }
-        let floor = Pos {
-            x: point[0].floor() as i32,
-            y: point[1] as i32 - 1,
-            z: point[2].floor() as i32,
-        };
-        if world.face_sturdy(floor, 1) && entities.mob_spawn_clear(world, CROW, point) {
-            mob.set_position(point);
+        if ai.land_teleport_clear(mob, pos) {
+            mob.set_position([
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y),
+                f64::from(pos.z) + 0.5,
+            ]);
+            ai.stop(mob);
             return;
         }
     }

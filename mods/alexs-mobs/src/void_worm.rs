@@ -246,15 +246,18 @@ fn tick_shot(world: World<'_>, actor: Entity<'_>, shot: &mut Shot) -> bool {
                     return;
                 }
                 es.with_entity(world, id, |target| {
-                    if m.kind(target) != Some(KIND) {
-                        // shortcut: disabling an actively used shield needs a host hook.
-                        m.hurt_from(
+                    if !matches!(m.kind(target), Some(KIND | super::worm_parts::VOID))
+                        && m.hurt_from(
                             target,
                             actor,
                             source,
                             "minecraft:mob_projectile",
                             (4. * super::config::void_worm_damage_modifier()) as f32,
-                        );
+                        ) == Some(true)
+                        && target.registry_id() == "minecraft:player"
+                        && let Ok(equipment) = moddedmc_api::equipment::require()
+                    {
+                        equipment.disable_active_shield(target, 100);
                     }
                 });
             });
@@ -974,7 +977,7 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
                             .describe_state(current[0])
                             .is_some_and(|state| state.starts_with("alexsmobs:ender_residue[")))
                 {
-                    world.compare_state(pos, current[0], residue);
+                    super::replace_block(world, pos, current[0], residue);
                 }
             }
         }
@@ -986,7 +989,7 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
             .block_movement_properties(center)
             .is_some_and(|p| p.replaceable)
     {
-        world.compare_state(center, current[0], air);
+        super::replace_block(world, center, current[0], air);
     }
 }
 
@@ -1121,7 +1124,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_game_events()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_loot()?.require_deferred_death_drops()?;
-    mobs::require()?.require_extension(MobsExtension::DeathTicks)?;
+    moddedmc_api::equipment::require()?.require_disable_active_shield()?;
     moddedmc_api::stacks::require()?.require_pickup()?;
     effects::require()?.require_mob_sounds()?;
     moddedmc_api::items::require_defaults()?;

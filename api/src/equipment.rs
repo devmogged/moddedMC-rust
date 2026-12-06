@@ -812,6 +812,32 @@ impl Equipment {
         unsafe { ((&raw const (*api).damage_active_shield).read())(player.raw(), amount) }
     }
 
+    pub fn require_disable_active_shield(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                disable_active_shield
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.disable_active_shield",
+                version: 1,
+            })
+    }
+
+    /// End use of the player's live shield-capable stack in either hand,
+    /// using its native cooldown group and disabled sound.
+    pub fn disable_active_shield(self, player: Entity<'_>, ticks: u32) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::EquipmentV1,
+            disable_active_shield
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is size checked and the player is borrowed for the call.
+        unsafe { ((&raw const (*api).disable_active_shield).read())(player.raw(), ticks) }
+    }
+
     pub fn require_spawn_equipment(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::EquipmentV1, roll_spawn_equipment))

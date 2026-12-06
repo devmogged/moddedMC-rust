@@ -1,0 +1,16 @@
+# Both registered package families use the names from Create 6.0.10.
+seed 20261206
+area -9 145 -9 9 156 9
+gamerules deterministic
+start
+client join
+client wait_resource_pack
+cmd item replace entity TestClient hotbar.0 with create:cardboard_package_12x12
+cmd item replace entity TestClient hotbar.1 with create:rare_simi_package
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client assert_result {"pointer":"/slots/36/tooltip/0","equals":"Cardboard Package"}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Rare Package"}
+client close_screen
+stop

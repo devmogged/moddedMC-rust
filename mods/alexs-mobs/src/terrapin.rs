@@ -155,11 +155,8 @@ fn egg_placed(placed: &mut BlockItemPlaced<'_>) {
     };
     if let Some(snapshot) = placed.world.entity_snapshot(placed.position)
         && snapshot.state == placed.state
-        && let Ok(bytes) = fastnbt::to_bytes(&parents)
     {
-        placed
-            .world
-            .compare_entity(placed.position, &snapshot, &bytes);
+        super::compare_block_entity_fields(placed.world, placed.position, &snapshot, &parents);
     }
 }
 
@@ -1043,15 +1040,12 @@ fn lay(world: World<'_>, p: Pos, parent: &State) -> bool {
         first,
         second: parent.partner.unwrap_or(first),
     };
-    let Ok(saved) = fastnbt::to_bytes(&parents) else {
-        return false;
-    };
     if !super::replace_block(world, p, air, egg) {
         return false;
     }
     if let Some(snapshot) = world.entity_snapshot(p)
         && snapshot.state == egg
-        && world.compare_entity(p, &snapshot, &saved)
+        && super::compare_block_entity_fields(world, p, &snapshot, &parents)
     {
         return true;
     }

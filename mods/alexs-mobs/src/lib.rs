@@ -166,11 +166,10 @@ fn replace_block(world: World<'_>, position: Pos, expected: u32, state: u32) -> 
     )
 }
 
-fn dimension_ceiling(world: World<'_>) -> Option<i32> {
+fn dimension_environment(world: World<'_>) -> Option<entities::DimensionDestination> {
     entities::require_dimension_destinations()
         .ok()?
         .destination(world.dimension_id()?)
-        .map(|info| info.max_y)
 }
 
 fn raining_on(world: World<'_>, entity: Entity<'_>, position: [f64; 3]) -> bool {
@@ -200,6 +199,22 @@ fn random(bound: u64) -> u64 {
 }
 
 type MobNbt = std::collections::HashMap<String, fastnbt::Value>;
+
+fn compare_block_entity_fields(
+    world: World<'_>,
+    pos: Pos,
+    snapshot: &content::EntitySnapshot,
+    fields: &impl serde::Serialize,
+) -> bool {
+    let (Ok(mut current), Ok(fastnbt::Value::Compound(fields))) = (
+        fastnbt::from_bytes::<MobNbt>(&snapshot.nbt),
+        fastnbt::to_value(fields),
+    ) else {
+        return false;
+    };
+    current.extend(fields);
+    fastnbt::to_bytes(&current).is_ok_and(|bytes| world.compare_entity(pos, snapshot, &bytes))
+}
 
 fn allow_hurt(_: World<'_>, mob: Entity<'_>, damage: &str, _: f32) -> bool {
     match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
