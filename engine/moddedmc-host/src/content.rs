@@ -1948,6 +1948,7 @@ pub struct Registration {
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    land: Option<abi::BlockLandFn>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
@@ -2025,6 +2026,7 @@ struct RuntimeBlock {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    land: Option<abi::BlockLandFn>,
     allows_sneak_use: bool,
 }
 
@@ -2533,6 +2535,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sound_profile: None,
         landing_damage_multiplier: None,
         step: None,
+        land: None,
         allows_sneak_use: false,
         fire: None,
         copper_stage: None,
@@ -2852,6 +2855,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_sound_profile,
     set_falling,
     on_step,
+    on_land,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -2867,6 +2871,22 @@ unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i
         return code::DUPLICATE_ID;
     }
     block.step = Some(callback);
+    code::OK
+}
+
+unsafe extern "C" fn on_land(reg: Reg, id: Str, callback: abi::BlockLandFn) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the ID are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.land.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.land = Some(callback);
     code::OK
 }
 
@@ -5650,6 +5670,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
+                land: block.land,
                 allows_sneak_use: block.allows_sneak_use,
             },
         );
@@ -6097,8 +6118,21 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
-        let multiplier =
-            runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
+        let block = runtime_block(args.block.id);
+        if let Some(callback) = block.and_then(|block| block.land) {
+            let entity = args.entity;
+            // SAFETY: the world and entity are borrowed for this synchronous callback.
+            unsafe {
+                callback(
+                    ptr::from_ref(args.world.as_ref()).cast(),
+                    abi_pos(args.position),
+                    args.state_id.as_u32(),
+                    ptr::from_ref(&entity).cast(),
+                    args.fall_distance,
+                );
+            }
+        }
+        let multiplier = block.and_then(|block| block.landing_damage_multiplier);
         land_on_content(args, multiplier);
     }
 
@@ -11018,6 +11052,7 @@ mod tests {
             fire: None,
             landing_damage_multiplier: None,
             step: None,
+            land: None,
             allows_sneak_use: false,
             native_placement: None,
             copper_stage: None,
@@ -11225,6 +11260,8 @@ mod tests {
                 OnLandedUponArgs {
                     world: &world,
                     block: &Block::STONE,
+                    position: BlockPos(Vector3::new(0, 63, 0)),
+                    state_id: Block::STONE.default_state.id,
                     fall_distance: distance,
                     entity: &entity,
                 },
@@ -11374,6 +11411,7 @@ mod tests {
             sound_profile: None,
             landing_damage_multiplier: None,
             step: None,
+            land: None,
             allows_sneak_use: false,
             fire: None,
             copper_stage: None,

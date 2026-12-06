@@ -497,7 +497,7 @@ The entries below describe outstanding behavior across the port. Historical impl
 6. Crow: source flight and orbit navigation, shoulder attachment, chest deposit and held-item synchronization.
 7. Raccoon: villager trade-offer theft, native chest animation, and the release's exact food and washing navigation.
 8. Grizzly bear: beehive raiding and occupant release, exact knockback, and native pet and held-item synchronization.
-9. Crocodile and other egg layers: fall trampling and egg-block feedback, hatch home restrictions and inherited metadata, shield stun, exact carrier navigation, equipment admission and native pet ownership.
+9. Crocodile and other egg layers: egg-block particles and hatch home restrictions and inherited metadata, shield stun, exact carrier navigation, equipment admission and native pet ownership. Reptile clutches now use both native step events and native landings, with distinct released trampling odds and zombie fall exclusions.
 10. Elephant, gorilla, and kangaroo: precise growth and variants, charge and mounted combat, caravan and pouch behavior, owner defense, and exact item custody and render state. Owners can fit, replace and shear elephant carpets, with a drop on death and the released acacia blossom, tame-elephant and swag advancement chain. Carpet rendering is pending.
 11. Emu, capuchin, and snow leopard: native projectile dodge reset, exact herd and retaliation arbitration, remaining capuchin balloon and mount behavior, and native stalk/path scoring.
 12. Fly, hummingbird, mosquito, cockroach, and leafcutter ant: full native movement and timing on each carrier, crop-class and fluid predicates, pupa and colony lifecycle, and anthill stomping with its criterion.

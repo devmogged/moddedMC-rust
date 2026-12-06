@@ -30,7 +30,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     c.require_extension(WorldExtension::NeighborSignal)?;
     c.require_extension(WorldExtension::DescribeState)?;
     c.require_extension(WorldExtension::Random)?;
-    block_physics::require()?.require_step()?;
+    let physics = block_physics::require()?;
+    physics.require_step()?;
+    physics.require_land()?;
     item_input::require()?;
     Ok(())
 }
@@ -147,13 +149,10 @@ fn register_residue(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("color_light_blue"),
         },
     )?;
-    block_physics::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_step(
-            reg,
-            &[super::caiman::EGG, super::pack2::EGG],
-            super::caiman::step_on_egg,
-        )?;
+    let physics = block_physics::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let reptile_eggs = [super::caiman::EGG, super::pack2::EGG];
+    physics.on_step(reg, &reptile_eggs, super::caiman::step_on_egg)?;
+    physics.on_land(reg, &reptile_eggs, super::caiman::land_on_egg)?;
     c.on_random_tick(
         reg,
         &[

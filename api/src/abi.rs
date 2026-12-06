@@ -875,7 +875,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
         assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 64);
+        assert_eq!(offset_of!(BlockPhysicsV1, on_land), 64);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 72);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -5476,6 +5477,7 @@ pub struct BlockPlacementV2 {
 
 /// An entity resting on a native block. The world and entity are borrowed for the call.
 pub type BlockStepFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, bool);
+pub type BlockLandFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, f64);
 
 #[repr(C)]
 pub struct BlockPhysicsV1 {
@@ -5495,6 +5497,8 @@ pub struct BlockPhysicsV1 {
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Observe native step events on a staged block. Passes the entity's careful-step state.
     pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
+    /// Observe a native landing before the supporting block applies fall damage.
+    pub on_land: unsafe extern "C" fn(Reg, Str, BlockLandFn) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.

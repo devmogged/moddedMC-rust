@@ -773,6 +773,19 @@ fn can_grow(ticks: i64, roll: u64) -> bool {
 }
 
 pub(super) fn step_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: bool) {
+    trample_egg(w, p, state, trampler, 100);
+}
+
+pub(super) fn land_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: f64) {
+    if !matches!(
+        trampler.type_id(),
+        "minecraft:zombie" | "minecraft:husk" | "minecraft:drowned" | "minecraft:zombie_villager"
+    ) {
+        trample_egg(w, p, state, trampler, 3);
+    }
+}
+
+fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i32) {
     let (Ok(c), Ok(m), Ok(ai), Ok(es)) = (
         content::require(),
         mobs::require(),
@@ -788,7 +801,7 @@ pub(super) fn step_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>
     ) || m.health(trampler).is_none()
         || (m.game_mode(trampler).is_none()
             && m.boolean_gamerule(w, "minecraft:mob_griefing") != Some(true))
-        || w.random_int(100) != Some(0)
+        || w.random_int(chance) != Some(0)
     {
         return;
     }
