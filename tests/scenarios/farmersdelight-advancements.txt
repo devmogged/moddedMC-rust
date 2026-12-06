@@ -1,0 +1,68 @@
+# The release criteria award only on the intended action and survive restart.
+mods target/mods/farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 15 Test passed && execute if loaded 1024 199 1024
+cmd fill 1024 200 1024 1032 207 1032 minecraft:air
+cmd fill 1024 199 1024 1032 199 1032 minecraft:stone
+cmd tp tester 1025.5 200 1025.5
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/use_cutting_board=false}]
+cmd setblock 1025 200 1027 farmersdelight:cutting_board[facing=north,waterlogged=false]
+cmd give tester farmersdelight:flint_knife
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/craft_knife=true}]
+cmd item replace entity tester hotbar.0 with minecraft:beef
+cmd item replace entity tester hotbar.1 with minecraft:wooden_axe
+cmd item replace entity tester hotbar.2 with farmersdelight:flint_knife
+bot hotbar 0
+bot use 1025 200 1027 up
+await-cmd 8 has the following block data: 1$ && data get block 1025 200 1027 Inventory.Items[0].count
+bot hotbar 1
+bot use 1025 200 1027 up
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/use_cutting_board=false}]
+bot hotbar 2
+bot use 1025 200 1027 up
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/use_cutting_board=true}]
+cmd item replace entity tester hotbar.3 with farmersdelight:cooking_pot
+bot hotbar 3
+bot use 1026 199 1027 up
+await-cmd 8 Test passed && execute if block 1026 200 1027 farmersdelight:cooking_pot
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/place_cooking_pot=true,farmersdelight:main/place_campfire=false}]
+cmd setblock 1025 201 1028 farmersdelight:rope
+cmd setblock 1025 200 1028 farmersdelight:tomatoes_on_rope[age=3]
+bot hotbar 8
+bot use 1025 200 1028 north
+await-cmd 8 Test passed && execute if block 1025 200 1028 farmersdelight:tomatoes_on_rope[age=0]
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/harvest_ropelogged_tomato=true}]
+cmd effect give tester minecraft:hunger 60 255 true
+await-cmd 20 tester has the following entity data: 1[5-9]$ && data get entity tester foodLevel
+cmd effect clear tester minecraft:hunger
+cmd item replace entity tester hotbar.4 with farmersdelight:cooked_rice
+bot hotbar 4
+bot use-item main
+await-cmd 15 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/eat_nourishing_food=true}]
+cmd setblock 1026 199 1025 minecraft:magma_block
+cmd item replace entity tester hotbar.5 with farmersdelight:skillet
+cmd item replace entity tester weapon.offhand with minecraft:salmon 2
+bot hotbar 5
+bot use-item main
+await-cmd 8 has the following entity data: "minecraft:salmon"$ && data get entity tester Inventory[{Slot:5b}].components."minecraft:custom_data"."farmersdelight:skillet_ingredient".id
+bot release-item
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/use_skillet=false}]
+bot use-item main
+await-cmd 18 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/use_skillet=true}]
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Test passed && execute if entity @a[name=tester,advancements={farmersdelight:main/craft_knife=true,farmersdelight:main/use_cutting_board=true,farmersdelight:main/place_cooking_pot=true,farmersdelight:main/harvest_ropelogged_tomato=true,farmersdelight:main/eat_nourishing_food=true,farmersdelight:main/use_skillet=true}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
