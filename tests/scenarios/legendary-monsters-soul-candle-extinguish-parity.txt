@@ -1,0 +1,40 @@
+# Release parity fixture. Both Soul Candle assertions require the native candle hook opt-outs.
+mods target/mods/legendary-monsters.mmc
+start
+expect registered content block legendary_monsters:soul_candle \(16 states\)
+botstart chandler
+await 10 \[bot\] joined as chandler
+cmd difficulty peaceful
+cmd gamerule minecraft:mob_griefing true
+cmd tp chandler 1026.0 105 1024.5 0 45
+await 10 \[bot\] teleported to .*1026.*1024\.5
+await-cmd 30 candle-fixture-loaded && execute if loaded 1024 104 1023 if loaded 1028 109 1028 run say candle-fixture-loaded
+cmd fill 1024 105 1023 1028 109 1028 minecraft:air
+cmd fill 1024 104 1023 1028 104 1028 minecraft:stone
+cmd gamemode survival chandler
+cmd clear chandler
+bot hotbar 0
+
+cmd setblock 1025 105 1026 minecraft:candle[candles=1,lit=true,waterlogged=false]
+cmd setblock 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false]
+await-cmd 5 candle-hand-ready && execute if block 1025 105 1026 minecraft:candle[lit=true] if block 1026 105 1026 legendary_monsters:soul_candle[lit=true] unless data entity chandler Inventory[{Slot:0b}] run say candle-hand-ready
+bot use 1025 105 1026 up main 0.5 0.375 0.5
+await-cmd 5 vanilla-candle-empty-hand-extinguishes && execute if block 1025 105 1026 minecraft:candle[lit=false] run say vanilla-candle-empty-hand-extinguishes
+bot use 1026 105 1026 up main 0.5 0.625 0.5
+await 5 \[bot\] did: use 1026 105 1026
+wait 0.5
+await-cmd 5 soul-candle-empty-hand-keeps-lit && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false] run say soul-candle-empty-hand-keeps-lit
+
+# Aim the wind charge into the floor between the two candles. The vanilla candle witnesses the gust.
+cmd setblock 1025 105 1026 minecraft:candle[candles=1,lit=true,waterlogged=false]
+cmd setblock 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false]
+cmd item replace entity chandler hotbar.0 with minecraft:wind_charge
+await-cmd 5 candle-gust-ready && execute if block 1025 105 1026 minecraft:candle[lit=true] if block 1026 105 1026 legendary_monsters:soul_candle[lit=true] if data entity chandler Inventory[{Slot:0b,id:"minecraft:wind_charge",count:1}] run say candle-gust-ready
+bot look 0 45
+bot use-item main
+await 8 \[bot\] sound: entity\.wind_charge\.wind_burst
+await-cmd 5 vanilla-candle-gust-extinguishes && execute if block 1025 105 1026 minecraft:candle[lit=false] unless data entity chandler Inventory[{Slot:0b}] run say vanilla-candle-gust-extinguishes
+await-cmd 5 soul-candle-gust-keeps-lit && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false] run say soul-candle-gust-keeps-lit
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

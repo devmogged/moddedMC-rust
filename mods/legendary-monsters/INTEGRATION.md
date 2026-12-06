@@ -26,16 +26,23 @@ The 2.2.4 NeoForge release's `ModBlocks`, `SoulCandleBlock` and
 candle material, center support for placement, and light level three per lit
 candle. The port uses the released recipe, loot and candle tag. The four-candle
 block drops one item. Count, waterlogging and lit status live in block state.
-The scenario exercises survival crafting, stacking, flint and steel, bucket
-extinguishing, wet ignition refusal, loot and a graceful restart.
+The release's collision and selection boxes are registered explicitly for the
+server and companion. The unit test checks all 16 state selectors, physical
+templates, models and bounds. `legendary-monsters-soul-candle.txt` covers
+survival crafting, stacking, flint and steel, bucket extinguishing, wet
+ignition refusal, loot and a graceful restart. Runtime coverage is pending.
 
 The landed `minecraft:candles` hook also extinguishes by empty hand and wind
 charge. The released class defines the legacy `use` signature while NeoForge
 1.21.1 dispatches through `useItemOn` and `useWithoutItem`. The released class
 also inherits its explosion handling from `Block`. Matching those two cases
-requires independent controls in the candle hook. The cyan candle models are
-vanilla baselines. The release's blue flame, wick smoke placement and ambient
-sound use client animation ticks and remain outside this slice.
+requires independent controls in the candle hook that preserve waterlogging and
+burning-projectile ignition. `legendary-monsters-soul-candle-extinguish-parity.txt`
+checks the expected release outcomes with vanilla candle controls and will
+fail those two parity assertions on the current hook. The cyan candle models
+are vanilla baselines. The companion fixture `tests/client/legendary-monsters-soul-candle.txt`
+covers model resolution and selection geometry. The release's blue flame,
+wick smoke placement and ambient sound remain pending client work.
 
 ## Generic natural spawning required in host/Pumpkin
 
