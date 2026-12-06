@@ -53,20 +53,7 @@ pub fn for_item(id: &str) -> Option<ItemEnergy> {
 }
 
 fn provider_name(id: &str) -> Option<String> {
-    let (owner, path) = id.split_once(':')?;
-    if owner.is_empty()
-        || path.is_empty()
-        || owner == "minecraft"
-        || !owner.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.')
-        })
-        || !path.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/')
-        })
-    {
-        return None;
-    }
-    Some(format!("{owner}:item_energy"))
+    super::item_provider_name(id, "item_energy")
 }
 
 #[derive(Default)]

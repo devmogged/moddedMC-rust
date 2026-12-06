@@ -151,12 +151,14 @@ pub(super) fn mob_projectile_can_continue(
     size: f32,
     remove_in_water: bool,
 ) -> bool {
-    let wet = sized_cells(at, size).into_iter().any(|p| {
-        world
-            .fluid_id(p)
-            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
-    });
-    if wet {
+    let (min, max) = sized_bounds(at, size);
+    let Some(volume) = moddedmc_api::fluid_world::require_contact()
+        .ok()
+        .and_then(|fluids| fluids.volume(world, "minecraft:water", min, max))
+    else {
+        return false;
+    };
+    if volume > 0.0 {
         return !remove_in_water;
     }
     // Native actors disable physics, so their in_wall() always returns false.
@@ -186,24 +188,25 @@ pub(super) fn can_continue_sized(world: World<'_>, at: [f64; 3], size: f32) -> b
     let Ok(content) = content::require() else {
         return false;
     };
+    let (min, max) = sized_bounds(at, size);
+    if moddedmc_api::fluid_world::require_contact()
+        .ok()
+        .and_then(|fluids| fluids.volume(world, "minecraft:water", min, max))
+        != Some(0.0)
+    {
+        return false;
+    }
     let cells = sized_cells(at, size);
     let mut states = vec![0; cells.len()];
     if !world.read(&cells, &mut states) {
         return false;
     }
     let mut has_air = false;
-    for (cell, state) in cells.into_iter().zip(states) {
+    for state in states {
         let Some(name) = content.describe_state(state) else {
             return false;
         };
         has_air |= air(name.split('[').next().unwrap_or(&name));
-        // shortcut: fluid-cell contact approximates the fluid height in the source box.
-        if world
-            .fluid_id(cell)
-            .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
-        {
-            return false;
-        }
     }
     has_air
 }

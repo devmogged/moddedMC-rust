@@ -35,6 +35,7 @@ struct Settings {
     emu_pants_dodge_chance: f64,
     mungus_biome_transformation_type: u8,
     fish_oil_meme: bool,
+    lava_bottle_enabled: bool,
     #[serde(deserialize_with = "worm_damage_modifier")]
     void_worm_damage_modifier: f64,
     neutral_bone_serpents: bool,
@@ -69,6 +70,7 @@ impl Default for Settings {
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
             fish_oil_meme: true,
+            lava_bottle_enabled: true,
             void_worm_damage_modifier: 1.,
             neutral_bone_serpents: false,
             fireproof_tarantula_hawk: false,
@@ -100,6 +102,10 @@ fn worm_damage_modifier<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D
 
 pub fn void_worm_damage_modifier() -> f64 {
     with_settings(|s| s.void_worm_damage_modifier)
+}
+
+pub fn lava_bottle_enabled() -> bool {
+    with_settings(|s| s.lava_bottle_enabled)
 }
 
 pub fn neutral_bone_serpents() -> bool {

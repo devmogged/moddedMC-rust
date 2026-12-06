@@ -1377,6 +1377,7 @@ unsafe extern "C" fn filtered_outline(
             from,
             to,
             Some(&|block| members.contains(&block.id)),
+            false,
             out,
         )
     }
@@ -1389,7 +1390,17 @@ pub unsafe extern "C" fn outline(
     out: *mut abi::OutlineHit,
 ) -> bool {
     // SAFETY: forwarded borrowed world and output pointer.
-    unsafe { outline_impl(raw, from, to, None, out) }
+    unsafe { outline_impl(raw, from, to, None, false, out) }
+}
+
+pub unsafe extern "C" fn source_outline(
+    raw: WorldRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    out: *mut abi::OutlineHit,
+) -> bool {
+    // SAFETY: forwarded borrowed world and output pointer.
+    unsafe { outline_impl(raw, from, to, None, true, out) }
 }
 
 unsafe fn outline_impl(
@@ -1397,6 +1408,7 @@ unsafe fn outline_impl(
     from: abi::Vec3,
     to: abi::Vec3,
     filter: Option<&dyn Fn(&Block) -> bool>,
+    source_fluids: bool,
     out: *mut abi::OutlineHit,
 ) -> bool {
     use pumpkin_world::clip::{
@@ -1435,11 +1447,20 @@ unsafe fn outline_impl(
             // Stop the traversal immediately; the caller receives failure.
             return Some(BlockHitResult::miss(to, BlockDirection::Up, *pos));
         };
-        if filter.is_none_or(|matches| matches(state.id.to_block())) {
-            clip_outline_with_interaction_override(state, pos, from, to)
-        } else {
-            None
+        let block_hit = filter
+            .is_none_or(|matches| matches(state.id.to_block()))
+            .then(|| clip_outline_with_interaction_override(state, pos, from, to))
+            .flatten();
+        if source_fluids
+            && let Some(fluid_hit) = crate::fluid_world::clip_source(world, pos, state.id, from, to)
+            && block_hit.is_none_or(|hit| {
+                (fluid_hit.location - from).length_squared()
+                    < (hit.location - from).length_squared()
+            })
+        {
+            return Some(fluid_hit);
         }
+        block_hit
     });
     if unavailable {
         return false;
