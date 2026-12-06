@@ -72,7 +72,10 @@ pub fn request_pre_world() {
 
 /// Loads mods in dependency order. Providers register before their dependents
 /// run `Mod::start`, while standalone mods retain their old startup timing.
-pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> usize {
+pub fn load_all(
+    dir: &Path,
+    mut on_loaded: impl FnMut(Native, bool, Option<&Path>) -> bool,
+) -> usize {
     use std::collections::HashSet;
 
     let Ok(entries) = fs::read_dir(dir) else {
@@ -137,7 +140,7 @@ pub fn load_all(dir: &Path, mut on_loaded: impl FnMut(Native, bool) -> bool) -> 
             Ok((module, resources)) => {
                 seen.insert(module.id.to_owned());
                 let eager = providers.contains(module.id);
-                if !on_loaded(module, eager) {
+                if !on_loaded(module, eager, resources.as_deref()) {
                     tracing::error!(
                         "moddedmc: {}: registration failed, dependents skipped",
                         module.id

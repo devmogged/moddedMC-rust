@@ -25,7 +25,7 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{
-    Block, BlockDirection,
+    Block, BlockDirection, BlockStateId,
     data_component::DataComponent,
     data_component_impl::{CustomDataImpl, LodestoneTarget, LodestoneTrackerImpl},
     item::Item,
@@ -87,6 +87,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_global_block_permission,
     on_explosion_blocks,
     on_item_use_control: crate::content::on_item_use_control,
+    compare_hand_block_state,
     on_recipe_taken,
     on_explosion_resistance,
     on_recipe_permission,
@@ -2377,6 +2378,33 @@ unsafe extern "C" fn compare_hand_block(
     replacement: Str,
     cell: *const abi::ContentEntityEdit,
 ) -> bool {
+    // SAFETY: the caller owns the borrowed handles and descriptor for this call.
+    unsafe { compare_hand_block_impl(raw, stack, expected, replacement, cell, None) }
+}
+
+unsafe extern "C" fn compare_hand_block_state(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    cell: *const abi::ContentEntityEdit,
+    destination: u32,
+) -> bool {
+    let Some(destination) = BlockStateId::from_runtime_id(destination) else {
+        return false;
+    };
+    // SAFETY: the caller owns the borrowed handles and descriptor for this call.
+    unsafe { compare_hand_block_impl(raw, stack, expected, replacement, cell, Some(destination)) }
+}
+
+unsafe fn compare_hand_block_impl(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+    replacement: Str,
+    cell: *const abi::ContentEntityEdit,
+    destination: Option<BlockStateId>,
+) -> bool {
     // SAFETY: the player and cell descriptor are borrowed for this ABI call.
     let (Some(player), Some(cell)) = (unsafe {
         (
@@ -2386,6 +2414,11 @@ unsafe extern "C" fn compare_hand_block(
     }) else {
         return false;
     };
+    if destination.is_some_and(|state| {
+        state.as_u32() == cell.state || pumpkin_data::content::state(state.as_u32()).is_none()
+    }) {
+        return false;
+    }
     let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
         return false;
     };
@@ -2405,6 +2438,7 @@ unsafe extern "C" fn compare_hand_block(
         expected,
         replacement,
         cell,
+        destination,
         &TransactionAccess::Block(hand),
     )
 }

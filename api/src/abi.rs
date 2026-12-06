@@ -831,7 +831,8 @@ mod layout {
         assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
         assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
         assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
-        assert_eq!(size_of::<CraftingV1>(), 152);
+        assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
+        assert_eq!(size_of::<CraftingV1>(), 160);
         assert_eq!(
             offset_of!(ItemStacksV1Fuel, fuel),
             size_of::<ItemStacksV1>()
@@ -1058,12 +1059,13 @@ mod layout {
         assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
         assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
         assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
-        assert_eq!(offset_of!(InteractionV1, on_recipe_taken), 360);
-        assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 368);
-        assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 376);
-        assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 384);
-        assert_eq!(offset_of!(InteractionV1, start_held_block_use), 392);
-        assert_eq!(size_of::<InteractionV1>(), 400);
+        assert_eq!(offset_of!(InteractionV1, compare_hand_block_state), 360);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_taken), 368);
+        assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
+        assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
+        assert_eq!(offset_of!(InteractionV1, start_held_block_use), 400);
+        assert_eq!(size_of::<InteractionV1>(), 408);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
         assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
         assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
@@ -3027,6 +3029,15 @@ pub struct InteractionV1 {
     /// Filter affected explosion positions before block effects and fire.
     pub on_explosion_blocks: unsafe extern "C" fn(Reg, ExplosionBlocksFn) -> i32,
     pub on_item_use_control: unsafe extern "C" fn(Reg, ItemUseControlFn) -> i32,
+    /// Journal replacement of a clicked custom block and its entity with the borrowed hand.
+    pub compare_hand_block_state: unsafe extern "C" fn(
+        player: EntityRef,
+        stack: StackRef,
+        expected: Str,
+        replacement: Str,
+        cell: *const ContentEntityEdit,
+        destination: u32,
+    ) -> bool,
     /// Observe actual player recipe result takes after the native screen unlocks.
     pub on_recipe_taken: unsafe extern "C" fn(Reg, RecipeTakenFn) -> i32,
     /// Supply additional cell resistance once before explosion rays are traced.
@@ -4166,6 +4177,8 @@ pub struct CraftingV1 {
     /// for cell i (empty cells emit nothing). False emits nothing.
     pub discover_recipe:
         unsafe extern "C" fn(WorldRef, Str, u8, *const Str, Str, Str, Sink) -> bool,
+    /// Register a finisher for an exact non-vanilla recipe in the mod's embedded datapack.
+    pub finish_packaged_recipe: unsafe extern "C" fn(Reg, Str, CraftingFinishFn) -> i32,
 }
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.

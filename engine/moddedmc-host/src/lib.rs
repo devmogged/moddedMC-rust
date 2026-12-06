@@ -141,6 +141,7 @@ const MAX_STATE_BYTES: usize = 64 * 1024;
 
 struct ContentMod {
     module: Native,
+    package: Option<std::path::PathBuf>,
     /// Registration has started, so it is never run twice.
     registered: bool,
     /// Registration committed; a failed mod stays listed so indices hold but gets no events.
@@ -177,6 +178,7 @@ impl Registry {
 /// Definitions a mod adds during its `register` call, committed only if it succeeds.
 pub struct Staging<'a> {
     registry: &'a Registry,
+    package: Option<&'a std::path::Path>,
     mod_idx: usize,
     entity_types: Vec<EntityType>,
     blocks: Vec<BlockType>,
@@ -224,7 +226,7 @@ pub struct Staging<'a> {
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
-    crafting_finishers: Vec<(String, abi::CraftingFinishFn)>,
+    crafting_finishers: Vec<crafting::FinisherRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     trade_compost: trade_compost::Registration,
     enchantment_support: Vec<enchantments::Support>,
@@ -272,13 +274,14 @@ pub fn load_mods() {
     static LOAD: Once = Once::new();
     LOAD.call_once(|| {
         let started = Instant::now();
-        let count = native::load_all(std::path::Path::new("mods"), |module, provider| {
+        let count = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
             let eager = module.pre_world || provider;
             let index = {
                 let mut mods = lock(&HOST.mods);
                 let index = mods.len();
                 mods.push(ContentMod {
                     module,
+                    package: package.map(std::path::Path::to_path_buf),
                     registered: eager,
                     active: false,
                 });
@@ -668,6 +671,9 @@ fn register_legacy_mods(server: &Server) {
 
 #[allow(clippy::too_many_lines)]
 fn register_mod(mod_idx: usize, module: Native) -> bool {
+    let package = lock(&HOST.mods)
+        .get(mod_idx)
+        .and_then(|entry| entry.package.clone());
     let (
         result,
         entity_types,
@@ -723,6 +729,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         let registry = read(&HOST.registry);
         let mut staging = Staging {
             registry: &registry,
+            package: package.as_deref(),
             mod_idx,
             entity_types: Vec::new(),
             blocks: Vec::new(),
