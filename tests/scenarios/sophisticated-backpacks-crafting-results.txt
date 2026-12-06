@@ -1,4 +1,4 @@
-# A normal crafting result click goes to the cursor. Shift-click goes to inventory.
+# A normal crafting result click goes to the cursor. Shift-click honors the selected destination.
 mods target\mods\sophisticated-backpacks.mmc
 start
 expect sophisticated_backpacks ready
@@ -27,6 +27,8 @@ bot inventory-click 13 left
 wait 1
 bot inventory-click 84 left
 await-cmd 8 ^Test passed && execute if items entity tester hotbar.3 minecraft:oak_planks[count=4]
+bot inventory-click 8 left
+wait 1
 bot inventory-click 13 shift-left
 wait 1
 await-cmd 8 Found 8 matching item && clear tester minecraft:oak_planks 0

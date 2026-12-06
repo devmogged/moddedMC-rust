@@ -1305,7 +1305,7 @@ enum Destination {
     Process(processing::Operation),
     RecipeChoice(usize),
     AnvilTake(processing::OutputTarget),
-    AnvilShift,
+    RecipeShift,
     CraftTake(processing::OutputTarget),
     CraftRefill,
     CraftNext,
@@ -1329,9 +1329,8 @@ fn placed_destination_supported(page: u8, destination: Destination) -> bool {
             processing::stone_index(page).is_some()
         }
         Destination::SmithTake(_) => processing::smith_index(page).is_some(),
-        Destination::AnvilTake(_) | Destination::AnvilShift => {
-            processing::anvil_index(page).is_some()
-        }
+        Destination::AnvilTake(_) => processing::anvil_index(page).is_some(),
+        Destination::RecipeShift => processing::recipe_index(page).is_some(),
         Destination::Jukebox(_) => jukebox_slot(page).is_some(),
     }
 }
@@ -2744,7 +2743,7 @@ fn open(
                         })
                         .ok_or("Stonecutting recipe is no longer available.")?;
                     let target = match destination {
-                        Destination::StoneTake(target) => target,
+                        Destination::StoneTake(target) => target.for_recipe(&expected),
                         _ => processing::OutputTarget::Backpack,
                     };
                     let mut delivery = recipe_output::Delivery::prepare(
@@ -2795,7 +2794,12 @@ fn open(
                         })
                         .ok_or("Smithing result is no longer available.")?;
                     let mut delivery = recipe_output::Delivery::prepare(
-                        world, entity, context, &mut store, target, false,
+                        world,
+                        entity,
+                        context,
+                        &mut store,
+                        target.for_recipe(&expected),
+                        false,
                     )?;
                     let bag = store
                         .recipe_bag_mut(context)
@@ -2843,7 +2847,7 @@ fn open(
                         })
                         .ok_or("Crafting result is no longer available.")?;
                     let target = match destination {
-                        Destination::CraftTake(target) => target,
+                        Destination::CraftTake(target) => target.for_recipe(&expected),
                         _ => processing::OutputTarget::Backpack,
                     };
                     let player_refill = matches!(destination, Destination::CraftTake(_))
@@ -2888,7 +2892,26 @@ fn open(
                         needs_save,
                     ))
                 }
-                Destination::AnvilTake(_) | Destination::AnvilShift => {
+                Destination::RecipeShift => {
+                    let index = processing::recipe_index(context.page)
+                        .ok_or("Recipe menu is no longer active.")?;
+                    let expected =
+                        displayed_child(context, 0).ok_or("Recipe menu is no longer active.")?;
+                    let raw = store
+                        .recipe_upgrade_mut(context, index)
+                        .filter(|raw| same_stack(&Some((*raw).clone()), &expected))
+                        .ok_or("Recipe upgrade changed.")?;
+                    *raw = processing::flip_shift_destination(raw)
+                        .ok_or("Recipe settings could not be saved.")?;
+                    Ok((
+                        context.bag,
+                        context.carrier_tier(),
+                        context.page,
+                        context.parent,
+                        true,
+                    ))
+                }
+                Destination::AnvilTake(target) => {
                     let index = processing::anvil_index(context.page)
                         .filter(|_| context.parent.is_none())
                         .ok_or("Anvil menu is no longer active.")?;
@@ -2900,42 +2923,11 @@ fn open(
                                 views.get(&root_id).filter(|view| view.context == context)?;
                             Some((
                                 view.selector.as_ref()?.first()?.clone(),
-                                view.anvil_preview.clone(),
+                                view.anvil_preview.clone()?,
                             ))
                         })
                         .ok_or("Anvil result is no longer available.")?;
-                    if matches!(destination, Destination::AnvilShift) {
-                        let raw = store
-                            .recipe_upgrade_mut(context, index)
-                            .filter(|raw| same_stack(&Some((*raw).clone()), &expected))
-                            .ok_or("Anvil upgrade changed.")?;
-                        let mut state = processing::Anvil::decode(raw)
-                            .ok_or("Anvil upgrade is unavailable.")?;
-                        state.shift_into_storage = !state.shift_into_storage;
-                        *raw = state
-                            .encode(raw)
-                            .ok_or("Anvil settings could not be saved.")?;
-                        return Ok((
-                            context.bag,
-                            context.carrier_tier(),
-                            context.page,
-                            context.parent,
-                            true,
-                        ));
-                    }
-                    let preview = preview.ok_or("Anvil result is no longer available.")?;
-                    let Destination::AnvilTake(mut target) = destination else {
-                        unreachable!()
-                    };
-                    if matches!(target, processing::OutputTarget::Inventory) {
-                        let state = expected
-                            .as_deref()
-                            .and_then(processing::Anvil::decode)
-                            .ok_or("Anvil upgrade changed.")?;
-                        target = processing::OutputTarget::AnvilShift {
-                            storage_first: state.shift_into_storage,
-                        };
-                    }
+                    let target = target.for_recipe(&expected);
                     let mut delivery = recipe_output::Delivery::prepare(
                         world, entity, context, &mut store, target, true,
                     )?;
@@ -4010,18 +4002,6 @@ fn open(
                 anvil_slot.unwrap_or_default() + 1
             ),
         );
-        stacks[8] = processing::icon(
-            "minecraft:chest",
-            if state.shift_into_storage {
-                "Shift-click result to backpack"
-            } else {
-                "Shift-click result to player"
-            },
-        );
-        controls.push(Control {
-            slot: 8,
-            tag: processing::ANVIL_SHIFT,
-        });
         stacks[6] = processing::icon(
             "minecraft:experience_bottle",
             &anvil_preview.as_ref().map_or_else(
@@ -4029,6 +4009,22 @@ fn open(
                 |preview| format!("Cost: {} levels", preview.levels),
             ),
         );
+    }
+    if let Some(raw) =
+        processing::recipe_index(page).and_then(|slot| bag.upgrades.get(slot)?.as_deref())
+    {
+        stacks[8] = processing::icon(
+            "minecraft:chest",
+            if processing::shift_into_storage(raw) {
+                "Shift-click result to backpack"
+            } else {
+                "Shift-click result to player"
+            },
+        );
+        controls.push(Control {
+            slot: 8,
+            tag: processing::RECIPE_SHIFT,
+        });
     }
     let prefix = if parent.is_some() {
         "Nested "
@@ -4724,6 +4720,9 @@ fn action(event: Action<'_>) {
         } else {
             return;
         }
+    } else if event.tag == processing::RECIPE_SHIFT && processing::recipe_index(ctx.page).is_some()
+    {
+        Destination::RecipeShift
     } else if processing::stone_index(ctx.page).is_some() {
         match event.tag {
             processing::STONE_TAKE => {
@@ -4759,7 +4758,6 @@ fn action(event: Action<'_>) {
             processing::ANVIL_TAKE => {
                 Destination::AnvilTake(recipe_output::target(event.quick_move))
             }
-            processing::ANVIL_SHIFT => Destination::AnvilShift,
             tag if tag == u64::from(UPGRADES) => Destination::Page(UPGRADES),
             _ => return,
         }
@@ -4792,7 +4790,6 @@ fn action(event: Action<'_>) {
     {
         Destination::Page(battery::FIRST_PAGE + (event.tag - BATTERY_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && (XP_OPEN..XP_OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
         Destination::Page(xp::FIRST_PAGE + (event.tag - XP_OPEN) as u8)
@@ -4817,7 +4814,6 @@ fn action(event: Action<'_>) {
     {
         Destination::Page(processing::SMITH_FIRST_PAGE + (event.tag - processing::SMITH_OPEN) as u8)
     } else if ctx.page == UPGRADES
-        && ctx.link.is_none()
         && (pump::OPEN..pump::OPEN + u64::from(MAX_UPGRADES)).contains(&event.tag)
     {
         Destination::Page(pump::FIRST_PAGE + (event.tag - pump::OPEN) as u8)
@@ -6607,6 +6603,11 @@ impl Mod for Backpacks {
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         use moddedmc_api::commands::{self, Argument, Node};
         recovery::register(reg)?;
+        if let Ok(lifecycle) =
+            moddedmc_api::lifecycle::require().and_then(|hooks| hooks.require_config_reload())
+        {
+            lifecycle.on_config_reload(reg, stack_effects::reload)?;
+        }
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .add(

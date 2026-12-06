@@ -125,7 +125,8 @@ pub const COOK: u64 = 96;
 pub const ANVIL_FIRST_PAGE: u8 = 84;
 pub const ANVIL_OPEN: u64 = 420;
 pub const ANVIL_TAKE: u64 = 427;
-pub const ANVIL_SHIFT: u64 = 428;
+pub const RECIPE_SHIFT: u64 = 1_060;
+const SHIFT_STORAGE: &str = "sophisticatedcore:shift_click_into_storage";
 pub const CRAFT_FIRST_PAGE: u8 = 97;
 pub const CRAFT_OPEN: u64 = 440;
 pub const CRAFT_TAKE: u64 = 447;
@@ -336,7 +337,41 @@ pub(super) enum OutputTarget {
     Backpack,
     Cursor,
     Inventory,
-    AnvilShift { storage_first: bool },
+    Shift { storage_first: bool },
+}
+
+impl OutputTarget {
+    pub(super) fn for_recipe(self, upgrade: &Stack) -> Self {
+        if matches!(self, Self::Inventory) {
+            Self::Shift {
+                storage_first: upgrade.as_deref().is_none_or(shift_into_storage),
+            }
+        } else {
+            self
+        }
+    }
+}
+
+pub(super) fn recipe_index(page: u8) -> Option<usize> {
+    craft_index(page)
+        .or_else(|| stone_index(page))
+        .or_else(|| smith_index(page))
+        .or_else(|| anvil_index(page))
+}
+
+pub(super) fn shift_into_storage(raw: &[u8]) -> bool {
+    match tank::field(raw, SHIFT_STORAGE).flatten() {
+        Some(Value::Byte(flag)) => flag != 0,
+        _ => Anvil::decode(raw).is_none_or(|state| state.shift_into_storage),
+    }
+}
+
+pub(super) fn flip_shift_destination(raw: &[u8]) -> Stack {
+    tank::set_field(
+        raw,
+        SHIFT_STORAGE,
+        Value::Byte(i8::from(!shift_into_storage(raw))),
+    )
 }
 
 pub(super) struct RecipeOutput<'a> {
@@ -362,7 +397,7 @@ impl RecipeOutput<'_> {
                 insert_matching(std::slice::from_mut(self.cursor), result, matches, max)
             }
             OutputTarget::Inventory => insert_matching(self.inventory, result, matches, max),
-            OutputTarget::AnvilShift { storage_first } => {
+            OutputTarget::Shift { storage_first } => {
                 let mut into_storage = || {
                     let mut trial = items.to_vec();
                     storage.insert(&mut trial, result, matches, &max)?;

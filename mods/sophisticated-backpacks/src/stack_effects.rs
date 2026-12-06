@@ -1,6 +1,6 @@
 //! Release stack multipliers and capacity checks, independent of wire stack size.
 use super::*;
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::RwLock};
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -8,22 +8,50 @@ struct Config {
     non_stackable_items: Option<HashSet<String>>,
 }
 
-static CONFIG: OnceLock<Config> = OnceLock::new();
+static CONFIG: LazyLock<RwLock<Config>> = LazyLock::new(|| RwLock::new(Config::default()));
+
+fn read_config() -> Option<Config> {
+    match std::fs::read(moddedmc_api::data_dir().join("stack.json")) {
+        Ok(bytes) => {
+            let config: Config = serde_json::from_slice(&bytes).ok()?;
+            config
+                .non_stackable_items
+                .as_ref()
+                .is_none_or(|items| items.iter().all(|id| storage_config::valid_id(id)))
+                .then_some(config)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Config::default()),
+        Err(_) => None,
+    }
+}
 
 pub(super) fn configure() {
-    CONFIG.get_or_init(
-        || match std::fs::read(moddedmc_api::data_dir().join("stack.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-                moddedmc_api::warn("Backpacks: invalid stack.json; using release defaults");
-                Config::default()
-            }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Config::default(),
-            Err(_) => {
-                moddedmc_api::warn("Backpacks: cannot read stack.json; using release defaults");
-                Config::default()
-            }
-        },
-    );
+    let Some(next) = read_config() else {
+        moddedmc_api::warn("Backpacks: invalid or unreadable stack.json; using release defaults");
+        return;
+    };
+    if let Ok(mut config) = CONFIG.write() {
+        *config = next;
+    }
+}
+
+pub(super) fn reload() -> bool {
+    let Some(next) = read_config() else {
+        return false;
+    };
+    let (Ok(_store), Ok(mut views)) = (STORE_LOCK.try_lock(), ACTIVE.try_lock()) else {
+        return false;
+    };
+    let Ok(mut config) = CONFIG.write() else {
+        return false;
+    };
+    if config.non_stackable_items != next.non_stackable_items {
+        // Wide projections cache admission limits. Retire them before switching
+        // to the new rules so existing stacks stay withdrawable.
+        views.clear();
+        *config = next;
+    }
+    true
 }
 
 fn multiplier(id: &str) -> f64 {
@@ -65,11 +93,14 @@ fn default_excluded(id: &str) -> bool {
 }
 
 pub(super) fn limit(id: &str, native: u32, base: u32) -> u32 {
+    let config = CONFIG.read().ok();
     limit_with_exclusions(
         id,
         native,
         base,
-        CONFIG.get().and_then(|c| c.non_stackable_items.as_ref()),
+        config
+            .as_ref()
+            .and_then(|config| config.non_stackable_items.as_ref()),
     )
 }
 
