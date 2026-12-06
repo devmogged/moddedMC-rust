@@ -5466,6 +5466,7 @@ pub struct ArchiveDropsV2 {
     ) -> bool,
 }
 
+/// Archive drop operations with durable native actor removal.
 #[repr(C)]
 pub struct ArchiveDropsV2Actor {
     pub base: ArchiveDropsV2,
@@ -5540,6 +5541,7 @@ pub struct BlockOutputV1BreakDrops {
         unsafe extern "C" fn(WorldRef, *const OutputCellEdit, *const Str, usize) -> bool,
 }
 
+/// Block output operations with an exact item position and velocity.
 #[repr(C)]
 pub struct BlockOutputV1ItemAt {
     pub base: BlockOutputV1BreakDrops,
@@ -5632,6 +5634,7 @@ pub struct ActorTransactionV3 {
     ) -> bool,
 }
 
+/// Actor transactions with an exact player inventory participant.
 #[repr(C)]
 pub struct ActorTransactionV3Player {
     pub base: ActorTransactionV3,
@@ -5823,6 +5826,7 @@ pub struct ProjectileSummon {
 
 pub type ProjectileSummonFn = unsafe extern "C" fn(Str, *const ProjectileSummon, Sink) -> bool;
 
+/// Named projectile registration, summon NBT and companion presentation.
 #[repr(C)]
 pub struct NamedProjectilesV2 {
     pub base: NamedProjectilesV1,
@@ -7696,6 +7700,7 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+/// Staged actor spawn with an atomic one-item hand debit.
 #[repr(C)]
 pub struct StagedActorSpawnV1Debit {
     pub base: StagedActorSpawnV1,
@@ -8382,6 +8387,7 @@ pub struct InventoryMenuV1Openers {
     pub opener_count: unsafe extern "C" fn(WorldRef, Pos) -> u32,
 }
 
+/// Inventory menus with a query for an open managed view.
 #[repr(C)]
 pub struct InventoryMenuV1ManagedView {
     pub base: InventoryMenuV1Openers,

@@ -885,7 +885,7 @@ impl MobAi {
             ((&raw const (*api).follow_navigation_route).read())(
                 mob.raw(),
                 query,
-                Vec3(endpoint),
+                abi::Vec3(endpoint),
                 speed,
             )
         }

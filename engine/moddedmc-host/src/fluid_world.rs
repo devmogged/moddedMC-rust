@@ -528,7 +528,7 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
     })
 }
 
-pub(crate) fn outline_hit(
+pub fn outline_hit(
     world: &pumpkin_core::world::World,
     pos: &BlockPos,
     state: BlockStateId,
