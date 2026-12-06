@@ -1628,6 +1628,26 @@ fn uncertain(mut at: [f64; 3], radius: f64) -> [f64; 3] {
     at
 }
 
+fn estimate_scent(at: [f64; 3], uncertainty: f64, draws: [f64; 3]) -> [f64; 3] {
+    [
+        at[0] + (draws[0] * 2.0 - 1.0) * uncertainty,
+        at[1] + (draws[1] - 0.5) * (uncertainty * 0.35).min(1.5),
+        at[2] + (draws[2] * 2.0 - 1.0) * uncertainty,
+    ]
+}
+
+#[test]
+fn scent_estimate_uses_independent_axes_and_caps_vertical_uncertainty() {
+    assert_eq!(
+        estimate_scent([1.0, 2.0, 3.0], 6.0, [0.0, 1.0, 1.0]),
+        [-5.0, 2.75, 9.0]
+    );
+    assert_eq!(
+        estimate_scent([1.0, 2.0, 3.0], 2.0, [0.5, 0.0, 0.5]),
+        [1.0, 1.65, 3.0]
+    );
+}
+
 // DragonHearingListener.java:213-221 leaves sufficiently precise sounds
 // at their actual position without consuming random numbers.
 fn heard_position(at: [f64; 3], confidence: f64) -> [f64; 3] {
@@ -2425,6 +2445,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     }
     if ai_api.target(mob).is_some()
         || !can_investigate(mob)
+        || crate::breed::in_love(mob)
+        || crate::combat::active_attack(mob).is_some()
         || !memory(mob.id(), |m| m.track.is_none() && now >= m.scent_next)
     {
         return;
@@ -2436,11 +2458,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
     let horizontal = (18.0 + (body.max[0] - body.min[0]) * 2.0).clamp(20.0, 30.0);
     let vertical = (6.0 + (body.max[1] - body.min[1]) * 0.75).clamp(8.0, 14.0);
     let extent = [horizontal, vertical, horizontal];
+    let hungry = crate::config::gameplay("hungerDecayEnabled") && hunger::level(mob) <= 60;
+    let wild_aggression = !taming::is_tamed(mob) && aggressive(name, mob);
     let candidate = entities
         .entities_matching(
             world,
-            std::array::from_fn(|i| view.position[i] - extent[i]),
-            std::array::from_fn(|i| view.position[i] + extent[i]),
+            std::array::from_fn(|i| body.min[i] - extent[i]),
+            std::array::from_fn(|i| body.max[i] + extent[i]),
             mob.id(),
             0,
         )
@@ -2450,12 +2474,13 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 .with_entity(world, id, |e| {
                     let v = e.view()?;
                     let player = v.kind & ENTITY_PLAYER != 0;
-                    let prey = hunger::level(mob) <= 60 && hunt::prey_type(name, e.type_id());
+                    let prey = hungry && hunt::prey_type(name, e.type_id());
+                    let [dx, _, dz] = flight::offset(v.position, view.position);
                     let d = distance(view.position, v.position);
-                    (d <= horizontal
-                        && (prey || (player && aggressive(name, mob)))
+                    (dx.hypot(dz) <= horizontal
+                        && (prey || (player && wild_aggression))
                         && abilities::enemy(world, mob, e)
-                        && !recognizes(mob, e)
+                        && !ai_api.can_see(mob, e)
                         && mobs.uuid(e).is_some_and(|uuid| {
                             memory(mob.id(), |m| {
                                 m.familiarity
@@ -2485,7 +2510,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
         let assess_until = now + assessment;
         memory(mob.id(), |m| {
             m.scent_next = assess_until + 240 + ai::random(161);
-            let at = uncertain(at, 1.5 + fraction * 4.5);
+            let at = estimate_scent(
+                at,
+                1.5 + fraction * 4.5,
+                [(); 3].map(|()| random_fraction()),
+            );
             let confidence = 0.85 - fraction * 0.5;
             m.familiarity(Some(uuid), now, true, false);
             m.remember_attention(Sound::Scent, Some(uuid), at, confidence, false, now);

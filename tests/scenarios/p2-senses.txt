@@ -57,6 +57,8 @@ await 10 Cindervane is wandering
 bot input none
 cmd summon minecraft:husk 1025.5 100 1030.5 {NoAI:1b,Tags:["sense_target"]}
 wait 1
+cmd tp @e[tag=sense_dragon,limit=1] 1025.5 100 1025.5 0 0
+await 10 Teleported Ravager
 cmd cindervane find 1025 100 1025
 await 10 cindervane: found 1: saintsdragons:cindervane ravager state=tamed ai=on [^;]*target=none
 bot attack husk 1025.5 100 1030.5

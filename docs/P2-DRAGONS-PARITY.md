@@ -1247,6 +1247,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    [Nulljaw wander](../tests/scenarios/w1-sd-nulljaw-wander.txt) scenarios.
 4. **Perception and rescue** ([#189](https://github.com/devmogged/moddedMC-rust/issues/189)).
    Rescue checks the first collider and fluid surface, uses the released minimum drop, and skips water.
+   Scent uses the dragon's expanded body bounds and horizontal range, native line of sight,
+   and the released independent horizontal offsets and capped vertical uncertainty.
+   Breeding and active attacks suppress a scent scan, and disabling hunger decay suppresses prey scent.
    Remaining work includes hearing and retained-target timing, movement generation and retry semantics, and
    exact rescue activation and acceleration. Verify [perception](../tests/scenarios/p2-senses.txt).
    In the [rescue scenario](../tests/scenarios/p2-dragon-rescue-fluid.txt), the same wandering
@@ -1268,8 +1271,10 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Volitans animation/movement arbitration, exact terrain destruction context, and projectile recognition.
 8. **Family, sleep and roosts** ([#201](https://github.com/devmogged/moddedMC-rust/issues/201)).
    Maternal landing priority, native roost containment and defense, saved sleep pressure and command recovery
-   are implemented. Verify [family and spawning](../tests/scenarios/p2-family-spawn.txt) and
-   [care-state restart](../tests/scenarios/p2-care-state-restart.txt), inspect sleep clips, and measure indexed
+   are implemented. The [family scenario](../tests/scenarios/p2-family-spawn.txt) confirmed
+   that the saved pending family spawned a linked juvenile once. The
+   [care-state restart scenario](../tests/scenarios/p2-care-state-restart.txt) confirmed the breeding
+   window and stun-state health persisted across restart. Inspect sleep clips and measure indexed
    jukebox searches in a representative world.
 9. **Camera, effects and animations** ([#199](https://github.com/devmogged/moddedMC-rust/issues/199)).
    Volitans burrow rumble, Raevyx authoritative beam perspective and dive-exit hold, Cindervane banking,
@@ -1280,6 +1285,8 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
     Crucible exposes the eleven unsided slots and their stack counts to cross-mod queries.
     Transfers still use the host's one-item transaction. Remaining server work includes custom-entity
     versus carrier placement and breeding predicate context beyond entity type and age.
+    The [hopper scenario](../tests/scenarios/p2-crucible-automation.txt) transferred one raw iron into
+    the grid, charged the Crucible and recovered one iron ingot from the output hopper.
     The baby-hit advancement uses the native pre-attack callback for Fabric's direct attack attempts
     and retains the Forge damage callback. The [advancement scenario](../tests/scenarios/p2aq-saints-dragons-advancements.txt)
     granted the Fabric criterion while the invulnerable juvenile's health stayed at 20.
@@ -1318,7 +1325,7 @@ PR #2305 head `e4fbea29977f4a59b637c8ebc88f39c33116ca5c` and the
 | Projectile multipart, falling owner rescue, config and chest loot reload | `bbd0a76b4b24399d27c75737bcb274b68d1722c076b5a1efc0e8daec6813ccd4` | `m-dragons-multipart-e71`, `m-dragons-rescue-small`, `m-dragons-config-e71` |
 | Ignivorus AI breath and juvenile attack advancement | `3fb830c70c44cb084c031045128c5a2cef84aa39cc98581cc36b19b1edc8aa7e` | `m-dragons-breath-husk`, `m-dragons-advancement-native` |
 | Ivy offer reload | `683cedbfb62154f0aeab905179af234adac5338c882fa3812ec50b5b4e666f65` | `m-dragons-ivy-trade-ai` |
-| Stegonaut ground wander | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint` |
+| Stegonaut ground wander, Crucible hoppers, family spawn, care restart | `825ab9eeb7496f73793e59d6d2309e2bc358b3e3f70a6718c8081c659918764f` | `m-dragons-wander-sprint`, `m-dragons-crucible-gated`, `m-dragons-family`, `m-dragons-care-restart` |
 
 The companion's `CustomParticlesTest` and `ArcFramesTest` passed. The ember particle
 definition and texture in the original asset pack matched their release JAR entries.
