@@ -1,0 +1,71 @@
+# Sail colors, cardboard models, and the five foods from Create 6.0.10.
+seed 20261206
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd fill -7 149 -7 7 156 7 minecraft:air
+cmd setblock -2 149 1 create:black_sail[facing=north]
+cmd setblock -1 149 1 create:blue_sail[facing=north]
+cmd setblock 0 149 1 create:brown_sail[facing=north]
+cmd setblock 1 149 1 create:cyan_sail[facing=north]
+cmd setblock 2 149 1 create:gray_sail[facing=north]
+cmd setblock -2 150 1 create:green_sail[facing=north]
+cmd setblock -1 150 1 create:light_blue_sail[facing=north]
+cmd setblock 0 150 1 create:light_gray_sail[facing=north]
+cmd setblock 1 150 1 create:lime_sail[facing=north]
+cmd setblock 2 150 1 create:magenta_sail[facing=north]
+cmd setblock -2 151 1 create:orange_sail[facing=north]
+cmd setblock -1 151 1 create:pink_sail[facing=north]
+cmd setblock 0 151 1 create:purple_sail[facing=north]
+cmd setblock 1 151 1 create:red_sail[facing=north]
+cmd setblock 2 151 1 create:yellow_sail[facing=north]
+cmd setblock -3 149 1 create:cardboard_block[axis=x]
+cmd setblock 3 149 1 create:bound_cardboard_block[axis=z]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client assert_model {"pos":[-2,149,1],"expected":"create:block/black_sail"}
+client assert_model {"pos":[-1,149,1],"expected":"create:block/blue_sail"}
+client assert_model {"pos":[0,149,1],"expected":"create:block/brown_sail"}
+client assert_model {"pos":[1,149,1],"expected":"create:block/cyan_sail"}
+client assert_model {"pos":[2,149,1],"expected":"create:block/gray_sail"}
+client assert_model {"pos":[-2,150,1],"expected":"create:block/green_sail"}
+client assert_model {"pos":[-1,150,1],"expected":"create:block/light_blue_sail"}
+client assert_model {"pos":[0,150,1],"expected":"create:block/light_gray_sail"}
+client assert_model {"pos":[1,150,1],"expected":"create:block/lime_sail"}
+client assert_model {"pos":[2,150,1],"expected":"create:block/magenta_sail"}
+client assert_model {"pos":[-2,151,1],"expected":"create:block/orange_sail"}
+client assert_model {"pos":[-1,151,1],"expected":"create:block/pink_sail"}
+client assert_item_displays {"pos":[0,151,1],"model":"create:moddedmc/display/purple_sail/2","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/display/red_sail/2","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[2,151,1],"model":"create:moddedmc/display/yellow_sail/2","count":1,"min_sky_light":14}
+client assert_model {"pos":[-3,149,1],"expected":"create:block/cardboard_block"}
+client assert_model {"pos":[3,149,1],"expected":"create:block/bound_cardboard_block"}
+client screenshot {"name":"create-colored-sails-and-cardboard","hide_hud":true}
+cmd item replace entity TestClient hotbar.0 with create:bar_of_chocolate 1
+cmd item replace entity TestClient hotbar.1 with create:sweet_roll 1
+cmd item replace entity TestClient hotbar.2 with create:chocolate_glazed_berries 1
+cmd item replace entity TestClient hotbar.3 with create:honeyed_apple 1
+cmd item replace entity TestClient hotbar.4 with create:builders_tea 2
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":40}
+client assert_result {"pointer":"/slots/40/tooltip/0","equals":"Builder's Tea"}
+client screenshot {"name":"create-foods","hide_hud":false}
+client close_screen
+client hotbar_select {"slot":4}
+client-step 50 use {"ticks":45}
+cmd clear TestClient create:builders_tea 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd data get entity TestClient active_effects[0].id
+expect following entity data: "minecraft:haste"$
+client assert_no_render_errors
+stop

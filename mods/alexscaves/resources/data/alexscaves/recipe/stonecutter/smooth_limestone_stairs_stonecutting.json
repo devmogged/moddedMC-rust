@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:smooth_limestone",
+  "result": {"id": "alexscaves:smooth_limestone_stairs", "count": 1}
+}

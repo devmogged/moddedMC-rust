@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["AAA", "AAA"],
+  "key": {"A": "alexscaves:coprolith"},
+  "result": {"id": "alexscaves:coprolith_wall", "count": 6}
+}

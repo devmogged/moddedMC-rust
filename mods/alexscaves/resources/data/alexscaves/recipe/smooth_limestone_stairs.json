@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["G  ", "GG ", "GGG"],
+  "key": {"G": "alexscaves:smooth_limestone"},
+  "result": {"id": "alexscaves:smooth_limestone_stairs", "count": 4}
+}

@@ -1,0 +1,40 @@
+# Catalog items retain their identities across restart. A bound egg spawns the
+# exact registered mob and an egg awaiting its mob cannot spawn a carrier.
+mods target\mods\legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+botstart hunter
+await 10 \[bot\] joined as hunter
+cmd tp hunter 1025.5 105 1025.5
+wait 3
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
+cmd fill 1022 105 1022 1030 110 1030 minecraft:air
+cmd gamemode survival hunter
+cmd item replace entity hunter hotbar.0 with legendary_monsters:dune_sentinel_spawn_egg
+cmd item replace entity hunter hotbar.1 with legendary_monsters:ancient_guardian_spawn_egg
+cmd item replace entity hunter hotbar.2 with legendary_monsters:endersent_spawn_egg
+cmd item replace entity hunter hotbar.3 with legendary_monsters:skeloraptor_spawn_egg
+cmd item replace entity hunter hotbar.4 with legendary_monsters:the_obliterator_spawn_egg
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:dune_sentinel_spawn_egg 0
+bot hotbar 0
+bot use 1025 104 1027 up
+await-cmd 5 following entity data: "legendary_monsters:dune_sentinel" && data get entity @e[x=1025.5,y=105,z=1027.5,distance=..2,type=minecraft:iron_golem,limit=1] data.moddedmc.mob
+await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:dune_sentinel_spawn_egg 0
+bot hotbar 1
+bot use 1027 104 1025 up
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
+await-cmd 5 ^Test passed$ && execute positioned 1027.5 105 1025.5 unless entity @e[distance=..1,type=!minecraft:player]
+bot quit
+stop
+start
+botstart hunter
+await 10 \[bot\] joined as hunter
+await-cmd 8 following entity data: "legendary_monsters:dune_sentinel" && data get entity @e[x=1025.5,y=105,z=1027.5,distance=..2,type=minecraft:iron_golem,limit=1] data.moddedmc.mob
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:endersent_spawn_egg 0
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeloraptor_spawn_egg 0
+await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:the_obliterator_spawn_egg 0
+reject (?i)panic|panicked|\[bot\] error:|Unknown item
+bot quit
+stop

@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["GG", "GG"],
+  "key": {"G": "alexscaves:rusty_scrap_metal"},
+  "result": {"id": "alexscaves:rusty_scrap_metal_plate", "count": 4}
+}

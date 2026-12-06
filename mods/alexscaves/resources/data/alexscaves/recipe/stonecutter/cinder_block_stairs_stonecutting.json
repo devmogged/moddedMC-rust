@@ -1,0 +1,5 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:cinder_block",
+  "result": {"id": "alexscaves:cinder_block_stairs", "count": 1}
+}

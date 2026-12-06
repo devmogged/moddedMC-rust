@@ -1,0 +1,38 @@
+# Inspect naturally generated Farmer's Delight models in a fresh Overworld.
+seed 12345
+area -8 62 -8 8 80 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd forceload add -4562 -3709 -4538 -3685
+cmd forceload add -5234 -5935 -5210 -5911
+cmd forceload add -5226 -5923 -5202 -5899
+cmd forceload add 752 -1650 793 -1601
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+client camera {"pos":[-4551.5,65,-3699.5],"yaw":0,"pitch":30}
+client wait_chunks
+client assert_model {"pos":[-4550,63,-3697],"expected":"farmersdelight:block/wild_beetroots"}
+client look_at {"pos":[-4549.5,63.5,-3696.5]}
+client screenshot {"name":"natural-wild-beetroot","hide_hud":true}
+client camera {"pos":[-5223.5,67,-5925.5],"yaw":0,"pitch":30}
+client wait_chunks
+client assert_model {"pos":[-5222,65,-5923],"expected":"farmersdelight:block/brown_mushroom_colony_stage3"}
+client look_at {"pos":[-5221.5,65.2,-5922.5]}
+client screenshot {"name":"natural-brown-mushroom-colony","hide_hud":true}
+client camera {"pos":[-5215.5,69,-5913.5],"yaw":0,"pitch":30}
+client wait_chunks
+client assert_model {"pos":[-5214,67,-5911],"expected":"farmersdelight:block/red_mushroom_colony_stage3"}
+client look_at {"pos":[-5213.5,67.2,-5910.5]}
+client screenshot {"name":"natural-red-mushroom-colony","hide_hud":true}
+client camera {"pos":[768.5,64,-1620.5],"yaw":0,"pitch":18}
+client wait_chunks
+client assert_model {"pos":[767,62,-1618],"expected":"farmersdelight:block/wild_rice_bottom"}
+client assert_model {"pos":[767,63,-1618],"expected":"farmersdelight:block/wild_rice_top"}
+client look_at {"pos":[767.5,63.5,-1617.5]}
+client screenshot {"name":"natural-wild-rice","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -18,16 +18,16 @@ const PILLAR: &str = "galena_pillar";
 static PILLAR_STATES: OnceLock<[[u32; 4]; 3]> = OnceLock::new();
 
 #[derive(Clone, Copy)]
-struct Material {
-    template: &'static str,
-    hardness: f32,
-    blast_resistance: f32,
-    map_color: Option<&'static str>,
-    sound_from: &'static str,
-    tool_required: bool,
+pub(crate) struct Material {
+    pub(crate) template: &'static str,
+    pub(crate) hardness: f32,
+    pub(crate) blast_resistance: f32,
+    pub(crate) map_color: Option<&'static str>,
+    pub(crate) sound_from: &'static str,
+    pub(crate) tool_required: bool,
 }
 
-const GALENA: Material = Material {
+pub(crate) const GALENA: Material = Material {
     // Cake supplies the default harp instrument without an inherited mining tag.
     template: "minecraft:cake",
     hardness: 3.5,
@@ -76,15 +76,20 @@ const SWARF: Material = Material {
     tool_required: false,
 };
 
-struct Variant {
-    properties: String,
-    physical: String,
-    model: String,
-    x: i16,
-    y: i16,
+pub(crate) struct Variant {
+    pub(crate) properties: String,
+    pub(crate) physical: String,
+    pub(crate) model: String,
+    pub(crate) x: i16,
+    pub(crate) y: i16,
 }
 
 impl Variant {
+    pub(crate) fn with_properties(mut self, properties: String) -> Self {
+        self.properties = properties;
+        self
+    }
+
     fn state(&self) -> State<'_> {
         State {
             properties: &self.properties,
@@ -368,7 +373,7 @@ pub(crate) fn activator_connects(state: u32, _: u8) -> bool {
     is_activator(state)
 }
 
-fn whole_block(path: &str, physical: &str) -> Variant {
+pub(crate) fn whole_block(path: &str, physical: &str) -> Variant {
     Variant {
         properties: String::new(),
         physical: physical.into(),
@@ -378,7 +383,7 @@ fn whole_block(path: &str, physical: &str) -> Variant {
     }
 }
 
-fn register_block(
+pub(crate) fn register_block(
     content: Content,
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
@@ -419,7 +424,7 @@ fn register_block(
     )
 }
 
-fn slabs(path: &str, double: &str) -> Vec<Variant> {
+pub(crate) fn slabs(path: &str, double: &str) -> Vec<Variant> {
     let mut variants = Vec::with_capacity(6);
     for (kind, model) in [
         ("bottom", path.to_owned()),
@@ -440,7 +445,7 @@ fn slabs(path: &str, double: &str) -> Vec<Variant> {
     variants
 }
 
-fn stair_variants(path: &str) -> Vec<Variant> {
+pub(crate) fn stair_variants(path: &str) -> Vec<Variant> {
     let mut variants = Vec::with_capacity(80);
     for (facing, yaw) in [("north", 270i16), ("east", 0), ("south", 90), ("west", 180)] {
         for (half, x) in [("bottom", 0), ("top", 180)] {
