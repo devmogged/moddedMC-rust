@@ -165,7 +165,7 @@ impl Charged {
                     .get()
                     .and_then(|entities| {
                         entities.with_entity(world, id, |mob| {
-                            crate::allies::is_ally(world, mob, target)
+                            abilities::impact_ally(world, mob, target)
                         })
                     })
                     .unwrap_or(false)
@@ -233,7 +233,7 @@ impl Charged {
             };
             let travel = offset(at, position);
             self.travelled += length_squared(travel).sqrt();
-            if matches!(self.kind, Kind::Volitans { .. }) {
+            if !impact && matches!(self.kind, Kind::Volitans { .. }) {
                 orb_trail(world, position, travel, self.scale);
             }
             position = at;
@@ -409,6 +409,7 @@ impl Charged {
         }
         match self.kind {
             Kind::Ignivorus => {
+                abilities::terrain::ignivorus_ignite(world, point, self.scale);
                 if let Some(id) = owner {
                     entities.with_entity(world, id, |mob| {
                         learning::settle(
@@ -422,7 +423,6 @@ impl Charged {
                         )
                     });
                 }
-                abilities::terrain::ignivorus_ignite(world, point, self.scale);
             }
             Kind::Volitans { .. } => {
                 let visual = add(point, [0.0, 0.35 * f64::from(self.scale), 0.0]);
