@@ -7721,6 +7721,28 @@ pub struct WorldgenFeaturesV1FilteredPools {
         unsafe extern "C" fn(Reg, Str, Str, u32, bool, u64, WorldgenPoolPlacement) -> i32,
 }
 
+/// Live terrain queries for native feature placement.
+#[repr(C)]
+pub struct WorldgenFeaturesV1Terrain {
+    pub base: WorldgenFeaturesV1FilteredPools,
+    /// Exclusive motion-blocking height of an available generation column.
+    pub motion_blocking_height: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    /// The terrain-generation biome identifier at an available block.
+    pub biome_at: unsafe extern "C" fn(*mut c_void, Pos, Sink) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(WorldgenFeaturesV1Terrain, motion_blocking_height)
+            == std::mem::size_of::<WorldgenFeaturesV1FilteredPools>()
+    );
+    assert!(
+        std::mem::offset_of!(WorldgenFeaturesV1Terrain, biome_at)
+            == std::mem::size_of::<WorldgenFeaturesV1FilteredPools>()
+                + std::mem::size_of::<usize>()
+    );
+};
+
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";
 

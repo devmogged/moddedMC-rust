@@ -6,6 +6,7 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, code};
+use pumpkin_data::structure_registry::full_id;
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::generation::{
     native_features::{self, Feature, Handler, Placement, Region, Source},
@@ -15,19 +16,23 @@ use pumpkin_world::generation::{
 static PENDING: Mutex<Vec<Feature>> = Mutex::new(Vec::new());
 static POOLS: Mutex<Vec<PoolAddition>> = Mutex::new(Vec::new());
 
-pub static TABLE: abi::WorldgenFeaturesV1FilteredPools = abi::WorldgenFeaturesV1FilteredPools {
-    base: abi::WorldgenFeaturesV1Pools {
-        base: abi::WorldgenFeaturesV1 {
-            size: size_of::<abi::WorldgenFeaturesV1FilteredPools>(),
-            register,
-            read,
-            replace,
-            surface_height,
+pub static TABLE: abi::WorldgenFeaturesV1Terrain = abi::WorldgenFeaturesV1Terrain {
+    base: abi::WorldgenFeaturesV1FilteredPools {
+        base: abi::WorldgenFeaturesV1Pools {
+            base: abi::WorldgenFeaturesV1 {
+                size: size_of::<abi::WorldgenFeaturesV1Terrain>(),
+                register,
+                read,
+                replace,
+                surface_height,
+            },
+            ocean_floor_height,
+            add_pool_template,
         },
-        ocean_floor_height,
-        add_pool_template,
+        add_filtered_pool_template,
     },
-    add_filtered_pool_template,
+    motion_blocking_height,
+    biome_at,
 };
 
 struct Callbacks {
@@ -262,6 +267,26 @@ unsafe extern "C" fn replace(raw: *mut c_void, pos: Pos, expected: u32, next: u3
     // SAFETY: region is an exclusive synchronous generation borrow.
     unsafe { raw.cast::<Region<'_>>().as_mut() }
         .is_some_and(|region| region.replace(vector(pos), expected, next))
+}
+
+unsafe extern "C" fn motion_blocking_height(raw: *mut c_void, x: i32, z: i32) -> i32 {
+    // SAFETY: the region is borrowed during the synchronous callback.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.motion_blocking_height(x, z))
+        .unwrap_or(i32::MIN)
+}
+
+unsafe extern "C" fn biome_at(raw: *mut c_void, pos: Pos, out: abi::Sink) -> bool {
+    // SAFETY: the region and sink are borrowed during the synchronous callback.
+    let Some(biome) = (unsafe { raw.cast::<Region<'_>>().as_ref() })
+        .and_then(|region| region.biome_at(Vector3::new(pos.x, pos.y, pos.z)))
+    else {
+        return false;
+    };
+    let name = full_id(biome.registry_id);
+    // SAFETY: the sink copies the biome name synchronously.
+    unsafe { (out.put)(out.ctx, 0, Str::from(name.as_str())) };
+    true
 }
 
 unsafe extern "C" fn ocean_floor_height(raw: *mut c_void, x: i32, z: i32) -> i32 {
