@@ -172,12 +172,17 @@ impl FaceRotation {
     }
 }
 
-pub fn request_face(id: i32, yaw: f32) {
+pub fn request_face(world: World<'_>, mob: Entity<'_>, state: &Recruit, yaw: f32) {
+    let remaining = if crate::captain::mounted(world, mob, state) {
+        200
+    } else {
+        40
+    };
     FACE_ROTATIONS
         .get_or_init(Default::default)
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, FaceRotation { yaw, remaining: 40 });
+        .insert(mob.id(), FaceRotation { yaw, remaining });
 }
 
 pub(crate) fn face_yaw(id: i32) -> Option<f32> {
@@ -591,6 +596,24 @@ fn formation_position(owner: [f64; 3], uuid: [u8; 16], group: Option<[u8; 16]>) 
 
 pub(crate) fn owner_position(world: World<'_>, owner: [u8; 16]) -> Option<[f64; 3]> {
     owner_pose(world, owner).map(|(position, _)| position)
+}
+
+pub(crate) fn mounted_destination(world: World<'_>, state: &Recruit) -> Option<[f64; 3]> {
+    state
+        .move_target
+        .map(|pos| pos.map(|value| f64::from(value) + 0.5))
+        .or_else(|| match (state.order, state.target_order) {
+            (Order::Protect, Some(crate::orders::TargetOrder::Protect(target))) => {
+                let id = MOBS.get()?.by_uuid(world, &target)?;
+                ENTITIES
+                    .get()?
+                    .with_entity(world, id, |target| target.view().map(|view| view.position))
+                    .flatten()
+            }
+            (Order::Follow | Order::Protect, _) => owner_position(world, state.owner?),
+            (Order::Hold | Order::HoldHere, _) => Some(state.anchor),
+            _ => None,
+        })
 }
 
 fn owner_pose(world: World<'_>, owner: [u8; 16]) -> Option<([f64; 3], f32)> {
@@ -2038,7 +2061,7 @@ fn fight(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> bool
         ai.stop(mob);
         return false;
     }
-    if crate::siege::mounted(world, mob, state) {
+    if crate::siege::mounted(world, mob, state) || crate::captain::mounted(world, mob, state) {
         return false;
     }
     if phase == goal_phase::START {
@@ -2630,6 +2653,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             if phase == goal_phase::TICK && state.class == Class::SiegeEngineer {
                 crate::siege::tick(world, mob, &state);
+            }
+            if phase == goal_phase::TICK && state.class == Class::Captain {
+                crate::captain::tick(world, mob, &state);
             }
             if phase == goal_phase::TICK
                 && tick_count().is_multiple_of(20)

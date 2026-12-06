@@ -327,7 +327,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                             set_hold_post(&mut recruit, view.position);
                             let changed = write_state(mob, &recruit);
                             if changed {
-                                ai::request_face(mob.id(), owner_view.yaw);
+                                ai::request_face(world, mob, &recruit, owner_view.yaw);
                             }
                             return Some((class, changed));
                         }
@@ -342,11 +342,7 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                                 mob.view()?.position,
                                 owner_view.yaw,
                                 owner_view.pitch,
-                                if crate::siege::mounted(world, mob, &recruit) {
-                                    distance * 2.0
-                                } else {
-                                    distance
-                                },
+                                distance / 10. * advance_distance(world, mob, &recruit),
                                 |pos| {
                                     let mut state = [0];
                                     world.read(&[pos], &mut state) && air_states.contains(&state[0])
@@ -1847,6 +1843,16 @@ fn offset_along_look(unit: [f64; 3], yaw: f32, pitch: f32, distance: f64) -> [f6
     ]
 }
 
+fn advance_distance(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> f64 {
+    if crate::captain::mounted(world, mob, state) {
+        25.
+    } else if crate::siege::mounted(world, mob, state) {
+        20.
+    } else {
+        10.
+    }
+}
+
 // CommandEvents.java:183-190: army movement orders clear the current target.
 fn clear_movement_target(world: World<'_>, mob: Entity<'_>) {
     if let Some(ai) = MOB_AI.get() {
@@ -2655,9 +2661,9 @@ pub(crate) fn formation_command(
                 content.state("minecraft:void_air")?,
             ];
             let mut members = Vec::new();
-            let mut forward_distance = 10.;
+            let mut forward_distance = 10_f64;
             for id in entities.entities_matching(world, min, max, -1, 0) {
-                if let Some((uuid, remembered, position, siege)) = entities
+                if let Some((uuid, remembered, position, advance)) = entities
                     .with_entity(world, id, |mob| {
                         let state = read_state(mob)?;
                         if mob.flags() & ENTITY_ALIVE == 0
@@ -2673,16 +2679,17 @@ pub(crate) fn formation_command(
                             mobs.uuid(mob)?,
                             state.formation_index,
                             position,
-                            matches!(mode, FormationMode::Forward | FormationMode::Backward)
-                                && crate::siege::mounted(world, mob, &state),
+                            if matches!(mode, FormationMode::Forward | FormationMode::Backward) {
+                                advance_distance(world, mob, &state)
+                            } else {
+                                10.
+                            },
                         ))
                     })
                     .flatten()
                 {
                     members.push((uuid, id, remembered, position));
-                    if siege {
-                        forward_distance = 20.;
-                    }
+                    forward_distance = forward_distance.max(advance);
                 }
             }
             // Use deterministic UUID order for the source's greedy free-slot
@@ -2822,7 +2829,7 @@ pub(crate) fn formation_command(
                             return false;
                         }
                         if mode == FormationMode::Face {
-                            ai::request_face(id, view.yaw);
+                            ai::request_face(world, mob, &state, view.yaw);
                         }
                         clear_movement_target(world, mob);
                         true

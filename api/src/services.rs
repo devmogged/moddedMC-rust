@@ -32,6 +32,7 @@ pub mod farmersdelight_board;
 pub mod farmersdelight_heat;
 pub mod fluid_handlers;
 pub mod item_energy;
+pub mod ship_operator;
 pub mod siege_operator;
 pub mod stationary_energy;
 

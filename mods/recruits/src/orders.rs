@@ -146,6 +146,9 @@ pub(crate) fn mount_position(
                         moddedmc_api::services::siege_operator::CATAPULT => "siegeweapons:catapult",
                         _ => "siegeweapons:ballista",
                     })
+            } else if let Some(ship) = crate::captain::vessel(mount) {
+                ship.mount_id().is_some_and(eligible_mount)
+                    && (class == Class::Captain || mount.seat_occupant(0).is_some())
             } else {
                 eligible_mount(mount.type_id())
                     && mobs.pet_owner(mount).is_none_or(|uuid| uuid == owner)

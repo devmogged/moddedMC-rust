@@ -10,6 +10,7 @@
 
 pub mod ai;
 mod ammo;
+mod captain;
 mod chunk_loading;
 mod claim_commands;
 mod claim_protection;

@@ -174,8 +174,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   Explicit advance, face and stationary formation posts use the source's
   state 3 (the port's settled HoldHere), rather than the slower hunger
   consumption of state 2.
-  Mounted siege engineers advance 20 blocks and steer their own machine
-  during face orders. Mounted captain distance and ship rotation remain open
+  Mounted siege engineers advance 20 blocks and Small Ships captains advance
+  25 blocks. Both steer their mounted vehicle during face orders
   (`CommandEvents.java:147–175,201–205`; `FormationUtils.java:681–694`).
   Native retaliation-memory clearing is not implemented by these commands.
   Explicit `/recruits formation <line|square|triangle|wedge|hollow-circle|hollow-square|v|circle|column>`
@@ -641,9 +641,10 @@ The focused bed and arrow scenarios passed on the server built from
   water-filled cells over sturdy ground; collisions, lava and unknown cells
   still fail closed. The 20-block land leash and 200–249-tick cadence remain
   intact. This is a conservative approximation to the source's LandRandomPos
-  and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`);
-  unsupported swimming destinations and captain
-  sailing remain unimplemented.
+  and DefaultRandomPos (`RecruitWanderGoal.java:58–60,73–89,101–110`).
+  Captain sailing from follow, move, hold and protect orders uses the native Small Ships
+  helm when that provider is loaded. The source's water routes and autonomous
+  naval attacks remain open.
   The admin owner-teleport dismounts a recruit from its mount before relocation.
   If the recruit carries riders, native mounted teleport repositions its passenger tree.
   Wander starts and continues only without a living loaded combat target or
