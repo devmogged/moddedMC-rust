@@ -6112,6 +6112,12 @@ pub struct MobLootV1 {
     pub select_default: unsafe extern "C" fn(entity: EntityRef, table: Str) -> bool,
     /// Register an additive Looting bonus for this logical mob's kills.
     pub killer_looting_bonus: unsafe extern "C" fn(reg: Reg, kind: Str, bonus: u32) -> i32,
+    /// Capture native loot table stacks, equipment drops and experience in the death callback.
+    /// The reward is -1 to retain the carrier's XP, otherwise an admitted nonnegative amount.
+    pub defer_death_drops: unsafe extern "C" fn(EntityRef, i32) -> bool,
+    pub has_deferred_death_items: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Publish pending items at a loaded position, with zero motion and unlimited lifetime.
+    pub publish_death_items_at: unsafe extern "C" fn(EntityRef, Vec3) -> bool,
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";
@@ -6367,7 +6373,10 @@ mod mobs_layout {
         assert_eq!(offset_of!(MobLootV1, suppress), 8);
         assert_eq!(offset_of!(MobLootV1, select_default), 16);
         assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 32);
+        assert_eq!(offset_of!(MobLootV1, defer_death_drops), 32);
+        assert_eq!(offset_of!(MobLootV1, has_deferred_death_items), 40);
+        assert_eq!(offset_of!(MobLootV1, publish_death_items_at), 48);
+        assert_eq!(std::mem::size_of::<MobLootV1>(), 56);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    content::World,
+    content::{self, World},
     effects,
     entities::{self, Entity, EntityChange},
     mob_ai::{self, Goal, goal_control, goal_phase},
@@ -889,6 +889,7 @@ pub fn hurt_allowed(damage: &str) -> bool {
 fn death(world: World<'_>, mob: Entity<'_>) {
     let splitter = State::load(mob).splitter;
     if let Ok(loot) = mobs::require_loot() {
+        loot.defer_death_drops(mob, Some(if splitter { 8 } else { 50 }));
         if splitter {
             loot.suppress(mob);
         } else {
@@ -901,6 +902,81 @@ fn death(world: World<'_>, mob: Entity<'_>) {
     {
         credit(world, causing, "alexsmobs:void_worm_kill");
     }
+}
+
+fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    let splitter = State::load(mob).splitter;
+    if tick < if splitter { 20 } else { 80 } {
+        return;
+    }
+    let (Ok(loot), Ok(content), Some(view)) =
+        (mobs::require_loot(), content::require(), mob.view())
+    else {
+        return;
+    };
+    if !loot.has_deferred_death_items(mob) {
+        return;
+    }
+    let ceiling = entities::require_dimension_destinations()
+        .ok()
+        .and_then(|api| api.destination(world.dimension_id()?))
+        .map(|bounds| bounds.max_y - 2);
+    let Some(ceiling) = ceiling else { return };
+    let [x, y, z] = view.position.map(|coordinate| coordinate.floor() as i32);
+    let mut center = Pos { x, y, z };
+    while world
+        .block_movement_properties(center)
+        .is_some_and(|cell| !cell.replaceable)
+        && center.y < ceiling
+    {
+        center.y += 1;
+    }
+    if !world
+        .block_movement_properties(center)
+        .is_some_and(|cell| cell.replaceable)
+    {
+        return;
+    }
+    let (Some(air), Some(residue)) = (
+        content.state("minecraft:air"),
+        content.state("alexsmobs:ender_residue[age=0,slow_decay=true]"),
+    ) else {
+        return;
+    };
+    let mut state = [0];
+    if !world.read(&[center], &mut state)
+        || (state[0] != air && !world.compare_state(center, state[0], air))
+    {
+        return;
+    }
+    for dx in -2..=2 {
+        for dy in -2..=2 {
+            for dz in -2..=2 {
+                if !(2..=4).contains(&(dx * dx + dy * dy + dz * dz)) {
+                    continue;
+                }
+                let pos = Pos {
+                    x: x + dx,
+                    y: center.y + dy,
+                    z: z + dz,
+                };
+                if world.read(&[pos], &mut state)
+                    && (world
+                        .block_movement_properties(pos)
+                        .is_some_and(|cell| cell.replaceable)
+                        || content
+                            .describe_state(state[0])
+                            .is_some_and(|name| name.starts_with("alexsmobs:ender_residue[")))
+                {
+                    world.compare_state(pos, state[0], residue);
+                }
+            }
+        }
+    }
+    loot.publish_death_items_at(
+        mob,
+        [f64::from(x) + 0.5, f64::from(center.y), f64::from(z) + 0.5],
+    );
 }
 
 fn credit(world: World<'_>, causing: i32, trigger: &str) {
@@ -1011,10 +1087,12 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     es.require_extension(entities::EntitiesExtension::Carriers)?;
     es.require_extension(entities::EntitiesExtension::PreviousPosition)?;
     entities::require_portal_travel()?;
+    entities::require_dimension_destinations()?;
     let content = moddedmc_api::content::require()?;
     content.require_extension(moddedmc_api::content::WorldExtension::Surface)?;
     content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
     content.require_extension(moddedmc_api::content::WorldExtension::ClipColliders)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::MovementProperties)?;
     moddedmc_api::tags::require()?;
     stacks::require_ground_entities()?.require_item_tick()?;
     effects::require()?.require_tracked_boss_bar()?;
@@ -1022,12 +1100,14 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
     mobs::require()?.require_extension(MobsExtension::DeathSource)?;
+    mobs::require()?.require_extension(MobsExtension::DeathTicks)?;
     mobs::require()?.require_extension(MobsExtension::MovementCollision)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectiles)?;
     mobs::require()?.require_extension(MobsExtension::ControlledProjectileHit)?;
     effects::require()?.require_projectile_owner()?;
     effects::require()?.require_game_events()?;
     mobs::require_loot()?.require_select_default()?;
+    mobs::require_loot()?.require_deferred_death_drops()?;
     effects::require()?.require_mob_sounds()?;
     moddedmc_api::items::require_defaults()?;
     Ok(())
@@ -1084,6 +1164,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_death(reg, KIND, death)?;
+    m.on_death_tick(reg, KIND, death_tick)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,
         KIND,

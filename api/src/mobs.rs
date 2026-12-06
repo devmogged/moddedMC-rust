@@ -309,6 +309,57 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_deferred_death_drops(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, publish_death_items_at))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.deferred_death_drops",
+                version: 1,
+            })
+    }
+
+    /// Enable deferred publication during a registered mob's death callback.
+    pub fn defer_death_drops(self, mob: Entity<'_>, experience: Option<i32>) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, defer_death_drops))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).defer_death_drops).read())(mob.raw(), experience.unwrap_or(-1))
+        }
+    }
+
+    pub fn has_deferred_death_items(self, mob: Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::MobLootV1,
+            has_deferred_death_items
+        )) else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed for this call.
+        unsafe { ((&raw const (*api).has_deferred_death_items).read())(mob.raw()) }
+    }
+
+    /// On the final death tick, publish the native items glowing and stationary at this loaded
+    /// position. The host puts experience at the mob's position. Without this call, native drops
+    /// are published at the mob when the animation ends.
+    pub fn publish_death_items_at(self, mob: Entity<'_>, position: [f64; 3]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, publish_death_items_at))
+        else {
+            return false;
+        };
+        // SAFETY: the field is present and the mob is borrowed for this call.
+        unsafe {
+            ((&raw const (*api).publish_death_items_at).read())(mob.raw(), abi::Vec3(position))
+        }
+    }
+
     /// Suppress the registered mob's death loot table. Saved with the mob.
     pub fn suppress(self, mob: Entity<'_>) -> bool {
         // SAFETY: the mob is borrowed for this callback.

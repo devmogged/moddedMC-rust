@@ -1,0 +1,34 @@
+# Void Worm loot and XP appear only after the original head's 80-tick death animation.
+mods target\mods\alexs-mobs.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamemode creative tester
+cmd tp tester 1025.5 185 1025.5
+cmd forceload add 1025 1025
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd fill 1024 185 1024 1039 195 1039 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_void_worm
+bot hotbar 0
+wait 1
+bot use 1029 184 1029 up
+await 20 \[bot\] boss bar add: .*Void Worm
+cmd tag @e[type=minecraft:phantom,nbt={data:{moddedmc:{mob:"alexsmobs:void_worm"}}},limit=1] add death_drop_probe
+cmd data merge entity @e[tag=death_drop_probe,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
+cmd tp @e[tag=death_drop_probe,limit=1] 1029.5 185 1029.5
+cmd damage @e[tag=death_drop_probe,limit=1] 1000 minecraft:player_attack by tester
+await 15 Applied 1000 damage
+await-cmd 2 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:void_worm_eye"}}]
+await-cmd 2 ^Test passed && execute unless entity @e[type=minecraft:experience_orb]
+wait 5
+await-cmd 5 ^Test passed && execute if block 1031 185 1029 alexsmobs:ender_residue[slow_decay=true]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Age:-32768s,NoGravity:1b,Glowing:1b,Item:{id:"alexsmobs:void_worm_eye",count:1}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:void_worm_mandible",count:2}}]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:experience_orb]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

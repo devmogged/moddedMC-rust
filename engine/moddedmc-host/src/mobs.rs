@@ -1221,7 +1221,48 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     suppress: suppress_loot,
     select_default: select_default_loot,
     killer_looting_bonus: register_killer_looting_bonus,
+    defer_death_drops,
+    has_deferred_death_items,
+    publish_death_items_at,
 };
+
+unsafe extern "C" fn defer_death_drops(raw: EntityRef, experience: i32) -> bool {
+    if experience < -1 {
+        return false;
+    }
+    // SAFETY: the entity is borrowed for this callback.
+    (unsafe { entity(raw) })
+        .filter(|base| registered_kind(*base).is_some())
+        .and_then(EntityBase::get_living_entity)
+        .is_some_and(|living| living.defer_death_drops(u32::try_from(experience).ok()))
+}
+
+unsafe extern "C" fn has_deferred_death_items(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for this callback.
+    (unsafe { entity(raw) })
+        .filter(|base| registered_kind(*base).is_some())
+        .and_then(EntityBase::get_living_entity)
+        .is_some_and(|living| living.has_deferred_death_items())
+}
+
+unsafe extern "C" fn publish_death_items_at(raw: EntityRef, position: Vec3) -> bool {
+    // SAFETY: the entity is borrowed for this callback.
+    let Some(base) = (unsafe { entity(raw) }).filter(|base| registered_kind(*base).is_some())
+    else {
+        return false;
+    };
+    let [x, y, z] = position.0;
+    let world = base.get_entity().world.load();
+    if !position.0.into_iter().all(f64::is_finite)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored(x, y, z))
+            .is_none()
+    {
+        return false;
+    }
+    base.get_living_entity()
+        .is_some_and(|living| living.publish_deferred_death_drops(Some(Vector3::new(x, y, z))))
+}
 
 unsafe extern "C" fn register_killer_looting_bonus(reg: Reg, kind: Str, bonus: u32) -> i32 {
     // SAFETY: the registration and kind are borrowed for this callback.
