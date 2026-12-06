@@ -2,7 +2,8 @@
 
 Source: [Polymorph 1.1.0+1.21.1 (NeoForge)](https://modrinth.com/mod/polymorph/version/VEburL70).
 
-Status: player crafting and vanilla Crafter selection are implemented.
+The native port supports recipe selection in player crafting, the vanilla Crafter,
+smithing tables, furnaces, blast furnaces, and smokers.
 
 ## Native path
 
@@ -32,6 +33,20 @@ The placed vanilla Crafter also supports `list` and `choose`. Its selection is
 machine-local, persists in its block entity, and is resolved again on redstone
 activation. See `polymorph-crafter-machine.txt` and
 `polymorph-crafter-restart.txt`.
+
+At a smithing table, `/polymorph list` and `/polymorph choose N` operate on
+the displayed inputs. Right-click cycles the preview when the cursor is empty
+and there is more than one choice. The selected recipe ID is saved with the
+player and checked against the live recipes before producing a result. At a
+furnace, blast furnace, or smoker, use the same commands to select the recipe.
+The block entity saves its choice and resolves it from the live catalog on
+each cook. Switching recipes restarts the current cook.
+
+Operators can run `/polymorph conflicts` from the console or in game. The
+command scans the live vanilla and datapack catalog for crafting, smelting,
+blasting, smoking, and smithing, and writes the groups to
+`logs/polymorph-conflicts.log`. The scan compares ingredient alternatives
+and shaped layouts and lists special recipes separately.
 
 ## Deterministic regression evidence
 
@@ -71,11 +86,6 @@ source mod's original graphical button/arrow model in a graphical client.
 
 ## Remaining parity
 
-- Furnace, smoker, blast furnace, and smithing recipe selection need native
-  hooks for the corresponding live menus and machine recipe resolution.
-- The operator conflict catalog needs a complete live recipe catalog with
-  ingredient definitions. The published crafting interface queries matching
-  recipes for a supplied grid.
 - Integrations with other mods` recipe handlers are separate from the vanilla
   Crafter path. Stonecutting and merchant selection are outside the checked
   1.1.0 release handlers.
