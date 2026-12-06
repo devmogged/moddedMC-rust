@@ -1298,6 +1298,7 @@ dependencies = [
  "fastnbt",
  "moddedmc-api",
  "serde",
+ "toml",
 ]
 
 [[package]]

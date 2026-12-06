@@ -45,7 +45,22 @@ fn structure_switch_is_appended() {
         std::mem::offset_of!(abi::ResourcesV1, disable_pack_resource),
         56
     );
-    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 64);
+    assert_eq!(
+        std::mem::offset_of!(abi::ResourcesV1, packaged_mod_present),
+        64
+    );
+    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 72);
+}
+
+#[cfg(test)]
+#[test]
+fn pack_resource_prefix_cannot_call_packaged_mod_presence() {
+    let old = Resources(InterfacePrefix {
+        ptr: std::ptr::null(),
+        size: std::mem::offset_of!(abi::ResourcesV1, packaged_mod_present),
+    });
+    assert!(old.require_packaged_mod_presence().is_err());
+    assert!(old.packaged_mod_present("test").is_none());
 }
 
 #[cfg(test)]
@@ -144,6 +159,25 @@ impl Resources {
         RegistrationError::from_code(unsafe {
             ((&raw const (*table).disable_pack_resource).read())(reg.reg, abi::Str::from(id))
         })
+    }
+
+    pub fn require_packaged_mod_presence(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ResourcesV1, packaged_mod_present))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::RESOURCES,
+                version: 1,
+            })
+    }
+
+    /// Check the manifests discovered at startup, independent of registration order.
+    pub fn packaged_mod_present(self, id: &str) -> Option<bool> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::ResourcesV1, packaged_mod_present))?;
+        // SAFETY: the size check covers the callback and the ID is borrowed synchronously.
+        Some(unsafe { ((&raw const (*table).packaged_mod_present).read())(abi::Str::from(id)) })
     }
 
     pub fn require_pack_item_filter(self) -> Result<(), InterfaceUnavailable> {

@@ -4822,6 +4822,8 @@ pub struct ResourcesV1 {
     pub disable_pack_item: unsafe extern "C" fn(Reg, Str) -> i32,
     /// Exclude one namespaced file from this mod's packaged datapack.
     pub disable_pack_resource: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Whether native mod discovery found a valid package manifest with this ID.
+    pub packaged_mod_present: unsafe extern "C" fn(Str) -> bool,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";

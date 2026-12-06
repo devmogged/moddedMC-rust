@@ -11,6 +11,7 @@
 //! - A bare `.dll`/`.so`/`.dylib`: loaded as is (handy while developing a mod).
 
 use std::{
+    collections::HashSet,
     ffi::c_void,
     fs,
     io::Read,
@@ -70,14 +71,31 @@ pub fn request_pre_world() {
     PRE_WORLD.set(true);
 }
 
+pub static PACKAGED_MODS: OnceLock<HashSet<String>> = OnceLock::new();
+
+fn register_resources(id: &str, resources: PathBuf) {
+    let has_data = resources.join("data").is_dir();
+    if has_data || resources.join("pack.mcmeta").is_file() {
+        match crate::resources::filtered_pack(id, &resources) {
+            Ok(pack) => {
+                pumpkin_core::data::datapack::register_builtin_datapack(format!("mod/{id}"), pack);
+            }
+            Err(error) => {
+                tracing::error!("moddedmc: {id}: cannot filter packaged datapack: {error}");
+            }
+        }
+    }
+    if has_data || resources.join("assets").is_dir() {
+        crate::content_pack::add_asset_root(resources);
+    }
+}
+
 /// Loads mods in dependency order. Providers register before their dependents
 /// run `Mod::start`, while standalone mods retain their old startup timing.
 pub fn load_all(
     dir: &Path,
     mut on_loaded: impl FnMut(Native, bool, Option<&Path>) -> bool,
 ) -> usize {
-    use std::collections::HashSet;
-
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
     };
@@ -94,6 +112,12 @@ pub fn load_all(
             Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
         }
     }
+    let _ = PACKAGED_MODS.set(
+        pending
+            .iter()
+            .filter_map(|candidate| candidate.id.clone())
+            .collect(),
+    );
     let providers: HashSet<String> = pending
         .iter()
         .flat_map(|candidate| candidate.dependencies.iter().cloned())
@@ -155,22 +179,7 @@ pub fn load_all(
                     path.display()
                 );
                 if let Some(resources) = resources {
-                    let has_data = resources.join("data").is_dir();
-                    if has_data || resources.join("pack.mcmeta").is_file() {
-                        match crate::resources::filtered_pack(module.id, &resources) {
-                            Ok(pack) => pumpkin_core::data::datapack::register_builtin_datapack(
-                                format!("mod/{}", module.id),
-                                pack,
-                            ),
-                            Err(error) => tracing::error!(
-                                "moddedmc: {}: cannot filter packaged datapack: {error}",
-                                module.id
-                            ),
-                        }
-                    }
-                    if has_data || resources.join("assets").is_dir() {
-                        crate::content_pack::add_asset_root(resources);
-                    }
+                    register_resources(module.id, resources);
                 }
                 completed.insert(module.id.to_owned());
                 loaded += 1;
