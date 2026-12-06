@@ -11,10 +11,194 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const MELEE: u64 = 3006;
+pub const BALLOON: u64 = 3014;
 const KIND: &str = "alexsmobs:capuchin_monkey";
 const ATTACK: &str = "alexsmobs:capuchin_attack";
 const DECISION: &str = "alexsmobs:capuchin_ranged";
 const STRAFE: &str = "alexsmobs:capuchin_strafe";
+const DART_TARGET: &str = "alexsmobs:capuchin_dart_target";
+const DART_PENDING: &str = "alexsmobs:capuchin_dart_pending";
+const DART_TAG: &str = "alexsmobs:monkey_target_with_dart";
+
+fn balloon_kind(kind: &str, tagged: bool) -> bool {
+    !kind.is_empty() && (tagged || kind.contains("balloom"))
+}
+
+pub(super) fn balloon_candidate(m: mobs::Mobs, entity: Entity<'_>) -> bool {
+    let kind = m.kind(entity).unwrap_or_else(|| entity.type_id());
+    balloon_kind(
+        kind,
+        moddedmc_api::tags::require()
+            .is_ok_and(|tags| tags.contains("entity_type", DART_TAG, kind)),
+    )
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct DartTarget {
+    uuid: [u8; 16],
+    unseen: u8,
+}
+
+impl DartTarget {
+    fn read(mob: Entity<'_>, key: &str) -> Option<Self> {
+        serde_json::from_slice(&mob.data(key)?).ok()
+    }
+
+    fn save(self, mob: Entity<'_>, key: &str) -> bool {
+        serde_json::to_vec(&self).is_ok_and(|bytes| mob.set_data(key, &bytes))
+    }
+
+    fn observe(&mut self, visible: bool) -> bool {
+        self.unseen = if visible {
+            0
+        } else {
+            self.unseen.saturating_add(1)
+        };
+        self.unseen <= 60
+    }
+}
+
+fn living(entity: Entity<'_>) -> bool {
+    entity
+        .view()
+        .is_some_and(|v| v.kind & (entities::ENTITY_LIVING | entities::ENTITY_PLAYER) != 0)
+}
+
+fn visible_to(world: World<'_>, mob: Entity<'_>, enemy: Entity<'_>) -> bool {
+    if living(enemy) {
+        return mob_ai::require_goal_control().is_ok_and(|goals| {
+            goals.target_predicates(mob, enemy.id()) & predicate::LINE_OF_SIGHT != 0
+        });
+    }
+    let (Some(from), Some(to)) = (mob.view(), enemy.view()) else {
+        return false;
+    };
+    let mut from = from.position;
+    let mut to = to.position;
+    from[1] += mob.eye_height().unwrap_or(0.6);
+    to[1] += enemy.eye_height().unwrap_or(0.);
+    world
+        .raycast(from, to, Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none())
+}
+
+pub(super) fn dart_target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
+    if super::pack3_capuchin::has_dart(mob)
+        && let (Ok(m), Ok(es), Some(state)) = (
+            mobs::require(),
+            entities::require(),
+            DartTarget::read(mob, DART_TARGET),
+        )
+        && let Some(id) = m.by_uuid(world, &state.uuid)
+        && es
+            .with_entity(world, id, |e| e.flags() & entities::ENTITY_ALIVE != 0)
+            .unwrap_or(false)
+    {
+        return Some(id);
+    }
+    mob_ai::require().ok()?.target(mob)
+}
+
+pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(m), Ok(es), Ok(ai), Some(view), Some(body)) = (
+        mobs::require(),
+        entities::require(),
+        mob_ai::require(),
+        mob.view(),
+        mob.body(),
+    ) else {
+        return false;
+    };
+    let range = mob.attribute_value("minecraft:follow_range").unwrap_or(16.);
+    let distance = |pos: [f64; 3]| -> f64 {
+        view.position
+            .into_iter()
+            .zip(pos)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum()
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            if super::random(40) != 0 {
+                return false;
+            }
+            let nearest = es
+                .entities_matching(
+                    world,
+                    body.min.map(|v| v - range),
+                    body.max.map(|v| v + range),
+                    mob.id(),
+                    0,
+                )
+                .into_iter()
+                .filter_map(|id| {
+                    es.with_entity(world, id, |e| {
+                        if !balloon_candidate(m, e) {
+                            return None;
+                        }
+                        Some((distance(e.view()?.position), m.uuid(e)?))
+                    })
+                    .flatten()
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            nearest.is_some_and(|(_, uuid)| DartTarget { uuid, unseen: 0 }.save(mob, DART_PENDING))
+        }
+        goal_phase::START => {
+            if let Some(state) = DartTarget::read(mob, DART_PENDING)
+                && let Some(id) = m.by_uuid(world, &state.uuid)
+            {
+                es.with_entity(world, id, |e| {
+                    if living(e) {
+                        ai.set_target(world, mob, Some(id));
+                    }
+                    state.save(mob, DART_TARGET);
+                });
+            }
+            mob.set_data(DART_PENDING, &[]);
+            false
+        }
+        goal_phase::CONTINUE => {
+            let Some(mut state) = DartTarget::read(mob, DART_TARGET) else {
+                return false;
+            };
+            let Some(id) = dart_target(world, mob).or_else(|| m.by_uuid(world, &state.uuid)) else {
+                return false;
+            };
+            es.with_entity(world, id, |e| {
+                if e.flags() & entities::ENTITY_ALIVE == 0
+                    || m.allied(mob, e)
+                    || matches!(m.game_mode(e), Some(1 | 3))
+                    || e.view()
+                        .is_none_or(|v| distance(v.position) > range * range)
+                {
+                    return false;
+                }
+                if !state.observe(visible_to(world, mob, e)) {
+                    return false;
+                }
+                let Some(uuid) = m.uuid(e) else {
+                    return false;
+                };
+                state.uuid = uuid;
+                state.save(mob, DART_TARGET)
+            })
+            .unwrap_or(false)
+        }
+        goal_phase::STOP => {
+            if let Some(state) = DartTarget::read(mob, DART_TARGET)
+                && ai
+                    .target(mob)
+                    .is_some_and(|id| m.by_uuid(world, &state.uuid) == Some(id))
+            {
+                ai.set_target(world, mob, None);
+            }
+            mob.set_data(DART_TARGET, &[]);
+            mob.set_data(DART_PENDING, &[]);
+            false
+        }
+        _ => false,
+    }
+}
 
 fn alexs_monster_class(kind: &str) -> bool {
     // The released Java entities extending Monster, not merely hostile animals.
@@ -64,7 +248,7 @@ pub(super) fn set_ranged_decision(mob: Entity<'_>, ranged: bool) {
 }
 
 pub(super) fn reset_transient(mob: Entity<'_>) {
-    for key in [ATTACK, DECISION, STRAFE] {
+    for key in [ATTACK, DECISION, STRAFE, DART_TARGET, DART_PENDING] {
         if mob.data(key).is_some_and(|bytes| !bytes.is_empty()) {
             mob.set_data(key, &[]);
         }
@@ -424,7 +608,12 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if super::pack3_capuchin::sitting(mob) {
         return false;
     }
-    let Some(target) = ai.target(mob) else {
+    let ranged = ranged_decision(mob);
+    let Some(target) = (if ranged {
+        dart_target(world, mob)
+    } else {
+        ai.target(mob)
+    }) else {
         return false;
     };
     let Some((uuid, position, monster)) = entities
@@ -449,9 +638,10 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let mounted = mob.vehicle().is_some();
     // Java starts in melee even with a saved dart. A hit or owner riding
     // changes the decision; equipping a dart alone does not.
-    let ranged = ranged_decision(mob);
     let predicates = goals.target_predicates(mob, target);
-    let visible = predicates & predicate::LINE_OF_SIGHT != 0;
+    let visible = entities
+        .with_entity(world, target, |enemy| visible_to(world, mob, enemy))
+        .unwrap_or(false);
     let distance: f64 = view
         .position
         .into_iter()
@@ -547,6 +737,23 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn balloon_selection_and_unseen_memory_match_source() {
+        assert!(balloon_kind("example:balloom", false));
+        assert!(balloon_kind("minecraft:end_crystal", true));
+        assert!(!balloon_kind("example:balloon", false));
+        assert!(!balloon_kind("", true));
+        let mut target = DartTarget {
+            uuid: [1; 16],
+            unseen: 0,
+        };
+        for _ in 0..60 {
+            assert!(target.observe(false));
+        }
+        assert!(!target.observe(false));
+        assert!(target.observe(true));
+        assert_eq!(target.unseen, 0);
+    }
     #[test]
     fn monsters_and_darts_keep_the_ranged_decision() {
         assert!(next_ranged_decision(true, false, true));

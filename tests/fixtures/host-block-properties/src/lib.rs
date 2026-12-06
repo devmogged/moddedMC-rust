@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, block_fire, block_light,
-    content::{self, Block, State, WorldExtension},
+    block_physics,
+    content::{self, Block, NeighborShape, State, WorldExtension},
     items, stacks,
 };
 
@@ -12,6 +13,7 @@ const FUEL: &str = "abi_properties:fuel";
 const FIREPROOF: &str = "abi_properties:fireproof";
 const ETERNAL: &str = "abi_properties:eternal";
 const SPREADER: &str = "abi_properties:spreader";
+const FALLING: &str = "abi_properties:falling";
 const LAVA_ONLY: &str = "abi_properties:lava_only";
 
 struct Fixture;
@@ -31,9 +33,12 @@ fn state<'a>(properties: &'a str, physical: &'a str) -> State<'a> {
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        content::require()?.require_extension(WorldExtension::SkyLight)?;
+        let content = content::require()?;
+        content.require_extension(WorldExtension::SkyLight)?;
+        content.require_block_entityless()?;
         block_light::require()?;
         block_fire::require()?;
+        block_physics::require()?.require_falling()?;
         items::require_block_defaults()?;
         items::require_compostability()?;
         stacks::require()?.require_extension(stacks::StacksExtension::Fuel)
@@ -48,6 +53,10 @@ impl Mod for Fixture {
             state("lit=true", "minecraft:stone"),
         ];
         let stone = [state("", "minecraft:stone")];
+        let falling = [
+            state("stage=0", "minecraft:stone"),
+            state("stage=1", "minecraft:stone"),
+        ];
         let wood = [state("", "minecraft:oak_planks")];
         for (id, states) in [
             (LAMP, lamp.as_slice()),
@@ -56,6 +65,7 @@ impl Mod for Fixture {
             (ETERNAL, stone.as_slice()),
             (SPREADER, stone.as_slice()),
             (LAVA_ONLY, stone.as_slice()),
+            (FALLING, falling.as_slice()),
         ] {
             content.add_block(
                 reg,
@@ -69,6 +79,12 @@ impl Mod for Fixture {
                 None,
             )?;
         }
+        content.set_block_entityless(reg, FIREPROOF)?;
+        content.set_block_entityless(reg, FALLING)?;
+        content.on_neighbor_shape(reg, keep_falling_shape)?;
+        block_physics::require()
+            .unwrap()
+            .set_falling(reg, FALLING)?;
         light.set_emission(reg, "abi_properties:lamp[lit=false]", 0)?;
         light.set_emission(reg, "abi_properties:lamp[lit=true]", 14)?;
         assert_eq!(
@@ -146,6 +162,13 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("abi properties tag={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn keep_falling_shape(update: NeighborShape<'_>) -> Option<u32> {
+    let state = content::require()
+        .ok()?
+        .state("abi_properties:falling[stage=1]")?;
+    (update.state == state).then_some(state)
 }
 
 fn stack(id: &str) -> HashMap<String, Value> {

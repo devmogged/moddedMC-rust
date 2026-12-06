@@ -1,0 +1,10 @@
+start
+cmd gamerule minecraft:advance_time false
+cmd time set 13170
+await-cmd 20 ^Clock minecraft:overworld is at 13170 tick\(s\)$ && time query time
+cmd save-all flush
+await 20 Saved the game
+stop
+start
+await-cmd 20 ^Clock minecraft:overworld is at 13170 tick\(s\)$ && time query time
+stop

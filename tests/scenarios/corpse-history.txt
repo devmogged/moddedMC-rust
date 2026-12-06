@@ -7,11 +7,10 @@ botstart tester
 wait 4
 cmd gamemode spectator tester
 cmd tp tester 1025.5 300 1025.5
-wait 3
+await-cmd 30 Test passed && execute if loaded 1025 299 1025
 cmd gamerule minecraft:keep_inventory false
 cmd fill 1024 299 1024 1030 299 1030 minecraft:quartz_block
-wait 0.5
-expect Successfully filled 49 block
+await 15 Successfully filled 49 block
 cmd gamemode survival tester
 cmd tp tester 1025.5 300 1025.5
 wait 1
@@ -23,10 +22,10 @@ wait 1
 cmd tp tester 1025.5 300 1027.5 180 25
 wait 3
 bot cmd corpse_recover
-wait 0.5
+await 20 executed command /corpse_recover
+wait 3
 bot expect slot 0 minecraft:diamond_helmet 1
-wait 0.5
-expect expect inventory ok slot 0 diamond_helmet 1
+await 15 expect inventory ok slot 0 diamond_helmet 1
 bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
@@ -47,12 +46,12 @@ reject \[bot\] dialog: .*Death History
 bot action corpse:death_history pressed
 await 5 \[bot\] dialog: .*Death History
 bot click-label Show items
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:diamond_helmet 1
 wait 0.5
 expect expect inventory ok slot 0 diamond_helmet 1
 bot inventory-click 0 shift-left
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:diamond_helmet 1
 wait 0.5
 expect expect inventory ok slot 0 diamond_helmet 1
@@ -64,12 +63,11 @@ expect No items were found on player tester
 bot cmd deathhistory
 await 5 \[bot\] dialog: .*Death History
 botstart witness
-wait 3
+await 30 \[bot\] joined as witness
 bot action corpse:death_history pressed
-wait 0.5
-expect You have no recorded deaths
+await 30 You have no recorded deaths
 bot click corpse:history/items/1
-wait 0.5
+wait 3
 bot expect slot 0 minecraft:air 0
 wait 0.5
 expect expect inventory ok slot 0 air 0

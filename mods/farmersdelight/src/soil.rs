@@ -1,0 +1,545 @@
+use std::sync::OnceLock;
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
+    content::{Block, Content, Placement, State, World, WorldExtension},
+    effects::{self, Effects},
+    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    stacks::{self, ItemStacks},
+    tags::{self, Tags},
+};
+use rand::Rng;
+
+use crate::{
+    crops::{at, update},
+    pot::Stack,
+};
+
+pub(super) const COMPOST: &str = "farmersdelight:organic_compost";
+const SOIL: &str = "farmersdelight:rich_soil";
+pub(super) const FARMLAND: &str = "farmersdelight:rich_soil_farmland";
+const BROWN: &str = "farmersdelight:brown_mushroom_colony";
+const RED: &str = "farmersdelight:red_mushroom_colony";
+pub(super) const TICKING: [&str; 5] = [COMPOST, SOIL, FARMLAND, BROWN, RED];
+const BOOST_CHANCE: f32 = 0.2;
+const MAX_COMPOST: usize = 7;
+const MAX_MOISTURE: usize = 7;
+const MAX_COLONY_AGE: usize = 3;
+const GROW_LIGHT_LIMIT: u8 = 13;
+
+struct Host {
+    tags: Tags,
+    stacks: ItemStacks,
+    effects: Effects,
+}
+
+static HOST: OnceLock<Host> = OnceLock::new();
+
+struct States {
+    compost: [Option<u32>; MAX_COMPOST + 1],
+    soil: Option<u32>,
+    farmland: [Option<u32>; MAX_MOISTURE + 1],
+    colonies: [[Option<u32>; MAX_COLONY_AGE + 1]; 2],
+}
+
+static STATES: OnceLock<States> = OnceLock::new();
+const MUSHROOMS: [&str; 2] = ["minecraft:brown_mushroom", "minecraft:red_mushroom"];
+
+pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    for extension in [
+        WorldExtension::SkyLight,
+        WorldExtension::RawBrightness,
+        WorldExtension::FaceSturdy,
+        WorldExtension::FluidId,
+        WorldExtension::WeatherState,
+        WorldExtension::Surface,
+        WorldExtension::CompareTransition,
+    ] {
+        content.require_extension(extension)?;
+    }
+    content.require_state_shapes()?;
+    let _ = HOST.set(Host {
+        tags: tags::require()?,
+        stacks: stacks::require()?,
+        effects: effects::require()?,
+    });
+    Ok(())
+}
+
+fn states() -> Option<&'static States> {
+    let content = crate::CONTENT.get()?;
+    Some(STATES.get_or_init(|| {
+        States {
+            compost: std::array::from_fn(|stage| {
+                content.state(&format!("{COMPOST}[composting={stage}]"))
+            }),
+            soil: content.state(SOIL),
+            farmland: std::array::from_fn(|moisture| {
+                content.state(&format!("{FARMLAND}[moisture={moisture}]"))
+            }),
+            colonies: [BROWN, RED]
+                .map(|id| std::array::from_fn(|age| content.state(&format!("{id}[age={age}]")))),
+        }
+    }))
+}
+
+fn state<'a>(properties: &'a str, physical: &'a str, model: &'a str) -> State<'a> {
+    State {
+        properties,
+        physical,
+        model,
+        rotating_model: "",
+        x: 0,
+        y: 0,
+        orientation: [0.0, 0.0, 0.0, 1.0],
+        shape: &[],
+    }
+}
+
+pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let props = std::array::from_fn::<_, { MAX_COMPOST + 1 }, _>(|i| format!("composting={i}"));
+    let models = std::array::from_fn::<_, { MAX_COMPOST + 1 }, _>(|i| {
+        format!("farmersdelight:block/organic_compost_stage{}", i / 2)
+    });
+    let variants: Vec<_> = props
+        .iter()
+        .zip(&models)
+        .map(|(prop, model)| state(prop, "minecraft:coarse_dirt", model))
+        .collect();
+    content.add_block(
+        reg,
+        &Block {
+            id: COMPOST,
+            display_name: "Organic Compost",
+            entity: "",
+            item_model: "farmersdelight:item/organic_compost",
+            states: &variants,
+        },
+        None,
+    )?;
+    content.add_block(
+        reg,
+        &Block {
+            id: SOIL,
+            display_name: "Rich Soil",
+            entity: "",
+            item_model: "farmersdelight:item/rich_soil",
+            states: &[state(
+                "",
+                "minecraft:dirt",
+                "farmersdelight:block/rich_soil",
+            )],
+        },
+        None,
+    )?;
+    let props = std::array::from_fn::<_, { MAX_MOISTURE + 1 }, _>(|i| format!("moisture={i}"));
+    let physical = std::array::from_fn::<_, { MAX_MOISTURE + 1 }, _>(|i| {
+        format!("minecraft:farmland[moisture={i}]")
+    });
+    let variants: Vec<_> = props
+        .iter()
+        .zip(&physical)
+        .enumerate()
+        .map(|(moisture, (prop, physical))| {
+            state(
+                prop,
+                physical,
+                if moisture == MAX_MOISTURE {
+                    "farmersdelight:block/rich_soil_farmland_moist"
+                } else {
+                    "farmersdelight:block/rich_soil_farmland"
+                },
+            )
+        })
+        .collect();
+    content.add_block(
+        reg,
+        &Block {
+            id: FARMLAND,
+            display_name: "Rich Soil Farmland",
+            entity: "",
+            item_model: "farmersdelight:item/rich_soil",
+            states: &variants,
+        },
+        Some(crate::place_block),
+    )?;
+    content.set_block_itemless(reg, FARMLAND, Some(SOIL))?;
+
+    let props = ["age=0", "age=1", "age=2", "age=3"];
+    for (id, name, physical) in [
+        (BROWN, "Brown Mushroom Colony", MUSHROOMS[0]),
+        (RED, "Red Mushroom Colony", MUSHROOMS[1]),
+    ] {
+        let path = id
+            .split_once(':')
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .1;
+        let models = std::array::from_fn::<_, { MAX_COLONY_AGE + 1 }, _>(|age| {
+            format!("farmersdelight:block/{path}_stage{age}")
+        });
+        let variants: Vec<_> = props
+            .iter()
+            .zip(&models)
+            .map(|(prop, model)| state(prop, physical, model))
+            .collect();
+        content.add_block(
+            reg,
+            &Block {
+                id,
+                display_name: name,
+                entity: "",
+                item_model: &format!("farmersdelight:item/{path}"),
+                states: &variants,
+            },
+            Some(crate::place_block),
+        )?;
+        for (age, prop) in props.iter().enumerate() {
+            let min = (4 - age) as f64 / 16.0;
+            let max = (12 + age) as f64 / 16.0;
+            let outline = CollisionBox {
+                min: [min, 0.0, min],
+                max: [max, (8 + age * 2) as f64 / 16.0, max],
+            };
+            content.set_state_shapes(reg, &format!("{id}[{prop}]"), &[], &[outline], None)?;
+        }
+    }
+    Ok(())
+}
+
+fn block(state: u32) -> Option<String> {
+    let mut name = crate::CONTENT.get()?.describe_state(state)?;
+    if let Some(index) = name.find('[') {
+        name.truncate(index);
+    }
+    Some(name)
+}
+
+fn above(pos: Pos) -> Pos {
+    Pos {
+        y: pos.y + 1,
+        ..pos
+    }
+}
+
+fn below(pos: Pos) -> Pos {
+    Pos {
+        y: pos.y - 1,
+        ..pos
+    }
+}
+
+fn colony(ids: &States, state: u32) -> Option<(usize, usize)> {
+    ids.colonies.iter().enumerate().find_map(|(kind, ages)| {
+        ages.iter()
+            .position(|&id| id == Some(state))
+            .map(|age| (kind, age))
+    })
+}
+
+pub(super) fn moisture(state: u32) -> Option<usize> {
+    states()?.farmland.iter().position(|&id| id == Some(state))
+}
+
+fn root_support(world: World<'_>, pos: Pos) -> bool {
+    let Some(host) = HOST.get() else { return false };
+    let floor = below(pos);
+    let native = at(world, floor).and_then(block).is_some_and(|id| {
+        host.tags
+            .contains("block", "minecraft:mushroom_grow_block", &id)
+    });
+    native
+        || world
+            .raw_brightness(pos, 0)
+            .is_some_and(|light| light < GROW_LIGHT_LIMIT)
+            && world.face_sturdy(floor, 1)
+}
+
+fn farmland_survives(world: World<'_>, pos: Pos) -> bool {
+    let above = above(pos);
+    at(world, above)
+        .and_then(block)
+        .is_some_and(|id| matches!(id.as_str(), "minecraft:melon" | "minecraft:pumpkin"))
+        || !world.face_sturdy(above, 0)
+}
+
+pub(super) fn place(context: Placement<'_>) -> Option<u32> {
+    let ids = states()?;
+    if moisture(context.state).is_some() {
+        return if farmland_survives(context.world, context.position) {
+            ids.farmland[0]
+        } else {
+            ids.soil
+        };
+    }
+    let (kind, _) = colony(ids, context.state)?;
+    root_support(context.world, context.position)
+        .then_some(ids.colonies[kind][0])
+        .flatten()
+}
+
+pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    colony(states()?, state).map(|_| root_support(world, pos))
+}
+
+pub(super) fn comparator(state: u32) -> Option<u8> {
+    let stage = states()?.compost.iter().position(|&id| id == Some(state))?;
+    u8::try_from(MAX_COMPOST + 1 - stage).ok()
+}
+
+pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let Some(ids) = states() else { return };
+    for event in events {
+        if event.reason != NEIGHBOR_CHANGED || at(world, event.position) != Some(event.state) {
+            continue;
+        }
+        if moisture(event.state).is_some() && !farmland_survives(world, event.position) {
+            if let Some(soil) = ids.soil {
+                world.compare_transition(update(event.position, soil), event.state, None);
+            }
+        } else if colony(ids, event.state).is_some() && !root_support(world, event.position) {
+            world.destroy(event.position, true);
+        }
+    }
+}
+
+fn compost(
+    world: World<'_>,
+    pos: Pos,
+    stage: usize,
+    state: u32,
+    ids: &States,
+    host: &Host,
+) -> Option<()> {
+    let positions = std::array::from_fn::<_, 27, _>(|index| Pos {
+        x: pos.x + (index % 3) as i32 - 1,
+        y: pos.y + (index / 3 % 3) as i32 - 1,
+        z: pos.z + (index / 9) as i32 - 1,
+    });
+    let mut states = [0; 27];
+    if !world.read(&positions, &mut states) {
+        return None;
+    }
+    let chance = states
+        .into_iter()
+        .filter_map(block)
+        .filter(|id| {
+            host.tags
+                .contains("block", "farmersdelight:compost_activators", id)
+        })
+        .fold(0.0, |chance, _| chance + 0.02);
+    let wet = positions
+        .iter()
+        .any(|&neighbor| world.fluid_id(neighbor).as_deref() == Some("minecraft:water"));
+    let bright = positions.iter().any(|&neighbor| {
+        world
+            .sky_light(above(neighbor))
+            .is_some_and(|light| light > 12)
+    });
+    let chance = chance + if bright { 0.1 } else { 0.05 } + if wet { 0.1 } else { 0.0 };
+    if rand::rng().random::<f32>() <= chance {
+        let next = if stage == MAX_COMPOST {
+            ids.soil?
+        } else {
+            ids.compost[stage + 1]?
+        };
+        world.compare_transition(update(pos, next), state, None);
+    }
+    Some(())
+}
+
+fn boost(world: World<'_>, pos: Pos, host: &Host) {
+    if rand::rng().random::<f32>() > BOOST_CHANCE {
+        return;
+    }
+    for (candidate, hanging) in [(above(pos), false), (below(pos), true)] {
+        let Some(state) = at(world, candidate) else {
+            continue;
+        };
+        let Some(block) = block(state) else { continue };
+        let growing_under =
+            host.tags
+                .contains("block", "farmersdelight:planted_from_below", &block);
+        if growing_under != hanging
+            || host
+                .tags
+                .contains("block", "farmersdelight:unaffected_by_rich_soil", &block)
+        {
+            continue;
+        }
+        if crate::crops::boost(world, candidate, state) || world.bonemeal(candidate, state) {
+            host.effects.particles(
+                world,
+                "minecraft:happy_villager",
+                center(candidate),
+                [0.3, 0.2, 0.3],
+                0.05,
+                5,
+            );
+            return;
+        }
+    }
+}
+
+fn moist(world: World<'_>, pos: Pos) -> bool {
+    if world.weather_state().is_some_and(|weather| weather.raining)
+        && world
+            .surface_height(pos.x, pos.z, moddedmc_api::abi::heightmap::MOTION_BLOCKING)
+            .is_some_and(|y| y <= pos.y + 1)
+    {
+        return true;
+    }
+    (0..=1).any(|y| {
+        (-4..=4).any(|x| {
+            (-4..=4).any(|z| {
+                world
+                    .fluid_id(Pos {
+                        x: pos.x + x,
+                        y: pos.y + y,
+                        z: pos.z + z,
+                    })
+                    .as_deref()
+                    == Some("minecraft:water")
+            })
+        })
+    })
+}
+
+pub(super) fn random(world: World<'_>, pos: Pos, state: u32) -> Option<()> {
+    let ids = states()?;
+    let host = HOST.get()?;
+    if let Some(stage) = ids.compost.iter().position(|&id| id == Some(state)) {
+        return compost(world, pos, stage, state, ids, host);
+    }
+    if ids.soil == Some(state) {
+        let top = above(pos);
+        if let Some((current, kind)) = at(world, top).and_then(|state| {
+            let id = block(state)?;
+            Some((
+                state,
+                MUSHROOMS.iter().position(|&mushroom| mushroom == id)?,
+            ))
+        }) {
+            world.compare_transition(update(top, ids.colonies[kind][0]?), current, None);
+        } else {
+            boost(world, pos, host);
+        }
+    } else if let Some(moisture) = ids.farmland.iter().position(|&id| id == Some(state)) {
+        if moist(world, pos) {
+            if moisture == MAX_MOISTURE {
+                boost(world, pos, host);
+            } else {
+                world.compare_state(pos, state, ids.farmland[MAX_MOISTURE]?);
+            }
+        } else if moisture > 0 {
+            world.compare_state(pos, state, ids.farmland[moisture - 1]?);
+        }
+    } else if let Some((kind, age)) = colony(ids, state) {
+        if age < MAX_COLONY_AGE
+            && at(world, below(pos)).and_then(block).is_some_and(|floor| {
+                host.tags.contains(
+                    "block",
+                    "farmersdelight:mushroom_colony_growable_on",
+                    &floor,
+                )
+            })
+            && rand::rng().random_range(0..4) == 0
+        {
+            world.compare_state(pos, state, ids.colonies[kind][age + 1]?);
+        }
+    } else {
+        return None;
+    }
+    Some(())
+}
+
+pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    let ids = states()?;
+    let (kind, age) = colony(ids, state)?;
+    if age == MAX_COLONY_AGE {
+        return Some(false);
+    }
+    let next = (age + rand::rng().random_range(1..=2)).min(MAX_COLONY_AGE);
+    Some(world.compare_state(pos, state, ids.colonies[kind][next]?))
+}
+
+pub(super) fn till(args: &mut UseOnBlock<'_>) -> Option<UseResult> {
+    let ids = states()?;
+    let pos = args.position;
+    let before = at(args.world, pos)?;
+    if ids.soil != Some(before)
+        || !args.item.ends_with("_hoe")
+        || at(args.world, above(pos)).and_then(block).as_deref() != Some("minecraft:air")
+    {
+        return None;
+    }
+    let host = HOST.get()?;
+    if !args
+        .world
+        .compare_transition(update(pos, ids.farmland[0]?), before, None)
+    {
+        return Some(UseResult::Fail);
+    }
+    if !args.creative
+        && let Some(bytes) = args.stack.read()
+        && let Some(next) = host.stacks.damage(&bytes, 1)
+    {
+        args.stack.write(&next);
+    }
+    host.effects.play_sound(
+        args.world,
+        center(pos),
+        "minecraft:item.hoe.till",
+        effects::SOUND_BLOCKS,
+        1.0,
+        1.0,
+    );
+    Some(UseResult::Success)
+}
+
+pub(super) fn use_colony(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    let ids = states()?;
+    let (kind, age) = colony(ids, args.state)?;
+    if age == 0 {
+        return None;
+    }
+    let host = HOST.get()?;
+    let bytes = args.stack.read()?;
+    let item = Stack::read(&bytes)?;
+    let shears =
+        item.id == "minecraft:shears" || host.tags.contains("item", "c:tools/shear", &item.id);
+    let knife = host.tags.contains("item", "c:tools/knife", &item.id);
+    if !shears && !knife {
+        return None;
+    }
+    let count = if shears { 1 } else { age };
+    if !args
+        .world
+        .compare_state(args.position, args.state, ids.colonies[kind][age - count]?)
+    {
+        return Some(BlockUseResult::Fail);
+    }
+    let drop = Stack::plain(MUSHROOMS[kind])
+        .with_count(u32::try_from(count).ok()?)
+        .bytes()?;
+    let position = center(args.position);
+    host.stacks
+        .spawn(args.world, position, [0.0, 0.125, 0.0], &drop);
+    if !args.creative
+        && let Some(next) = host.stacks.damage(&bytes, 1)
+    {
+        args.stack.write(&next);
+    }
+    let sound = if shears {
+        "minecraft:entity.sheep.shear"
+    } else {
+        "minecraft:block.grass.break"
+    };
+    host.effects
+        .play_sound(args.world, position, sound, effects::SOUND_BLOCKS, 1.0, 1.0);
+    Some(BlockUseResult::Success)
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+}

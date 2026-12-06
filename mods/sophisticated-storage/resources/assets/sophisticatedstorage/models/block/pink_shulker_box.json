@@ -1,0 +1,7 @@
+{
+  "parent": "sophisticatedstorage:block/shulker_box",
+  "textures": {
+    "particle": "minecraft:block/pink_shulker_box",
+    "shell": "minecraft:block/pink_shulker_box"
+  }
+}

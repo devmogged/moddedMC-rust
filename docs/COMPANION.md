@@ -21,6 +21,29 @@ shipped advancement definitions and resolves their title and description
 translations and background sprites from the shipped assets or local release JAR.
 Background IDs use the 26.3 sprite path, such as `example:gui/advancements`.
 
+## Native map canvases
+
+A native item's `minecraft:map_id=-1` selects the companion renderer when its
+`minecraft:custom_data` contains `moddedmc:map_canvas`. Version 1 uses an ARGB
+integer palette of up to 256 colors and exactly 16,384 `indices` bytes in
+row-major order. An optional `textures` list pairs palette entries with PNG
+resource IDs. Missing textures use the matching color. The companion tiles
+PNGs of at most 128 × 128 pixels and accepts up to 32 distinct textures per map.
+
+Up to 32 `labels` supply `x`, `y`, a `translation` key and optional `rotation`
+in degrees. Optional ARGB `label_color` and `label_outline` control the label
+style. A held map can fade towards the corners with `hand_fade` and show
+the local player using a `marker` with `dimension`, `center_x`, `center_z`,
+`blocks_per_pixel`, `texture` and optional `yaw_offset` in degrees. Item frames
+display the saved canvas and labels.
+
+Mods can declare PNG paths and localization keys in
+`assets/<namespace>/moddedmc/local_client_assets.json`. The `textures` and
+`translations` arrays accept up to 256 entries each. Texture paths start with
+`textures/` and are relative to the mod namespace. Translation keys use the
+`<kind>.<namespace>.<name>` form. Shipped resources take precedence over the
+matching local release JAR.
+
 ## Native item gauges
 
 The host emits `assets/moddedmc/moddedmc/item_gauges.json` for items registered
@@ -129,7 +152,8 @@ Each catalog entry is keyed by the screen path and declares:
   with 18-pixel spacing.
 - `layers` (atlas source `u`, `v`, destination `x`, `y`, `width`, `height`).
   Optional `visibleWhen` gates a layer; optional `fill` clips it from the bottom
-  to a state value measured in pixels.
+  to a state value measured in pixels. Set `horizontal` to fill from the left instead.
+  Set `emptySlot` to draw the layer only when the named container slot has no item.
 - `buttons` (same rectangles, plus `hoverV`, `pressedV`, `slot`, `label` and
   optional `enabledWhen`). Each is backed by a reserved native menu control slot.
   Left-click goes through the existing pickup action; the server remains authoritative.
@@ -319,13 +343,19 @@ for registered mob kinds only, with all referenced entity PNGs. Version 1
 preserves the Citadel pixel and radian coordinate convention; parts have
 `name`, optional `parent`, `pivot`, `rotation`, and `cubes`, each with
 `uv`, `origin`, `size`, `inflate`, and `mirror`. `keyframes` holds named
-animation sequences of tick durations and ordered move/rotate transforms.
+animation sequences of tick durations and ordered `move`, `rotate`, and
+`scale` transforms. A `scale` transform gives the part's absolute X, Y and Z
+factors from 0 to 16. Each part can have one scale transform per keyframe,
+and a missing scale transform uses `[1, 1, 1]`.
 Optional `scale`, `hidden` part names and `variant_textures` map the
-source renderer's fixed settings and alternate skins. The companion bakes
+source renderer's fixed settings and alternate skins. `variant_hidden` maps
+presentation variants to additional hidden part names. `hold_final_poses`
+lists animations whose last transform remains active until the pose changes.
+The companion bakes
 native model parts, replaces the carrier's body submission and suppresses
 carrier-specific render layers only when the exact live mob has a valid model.
 The normal carrier remains the fallback. Explicit keyframes interpolate using
-the synchronized pose age. Procedural locomotion, dynamic visibility, juvenile
+the synchronized pose age. Procedural locomotion, juvenile
 scaling and source-specific animation triggers remain to be ported.
 
 ### Native mob presentation state
@@ -377,8 +407,13 @@ Put `minecraft:air` in its three unused slots. Each part references a pack
 item model from `display_parts.json` and accepts an `offset` in blocks,
 `yaw` in degrees, and a `pivot` and `spin_x` in degrees per tick for
 rotation around the model's X axis. Parts follow the humanoid's pose.
+An optional ordered list of `tint_keys` (up to four namespaced custom-data
+integer keys) supplies the worn stack's first present RGB color to the part's
+`minecraft:dye` item tint. Otherwise the model's tint default is used.
 
 An optional `air_bar` object displays the remaining air on the item stack.
+
+An armor entry with an `air_bar` may list up to 64 native item-model IDs in `powered_tools`. When the local player wears charged compatible armor, the listed tool shows the mean rounded air-bar width and the color of the armor with the least remaining air. When its user has no charged armor, the tool uses its normal durability bar.
 It reads `data_key` from the stack's custom data and uses the `base` capacity
 plus `per_level` for each level of `enchantment`. `color` is an RGB integer.
 

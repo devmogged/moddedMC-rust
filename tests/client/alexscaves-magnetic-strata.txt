@@ -1,0 +1,27 @@
+# Magnetic Caves strata use the release's four block models and light emission.
+# Set MODDEDMC_ASSET_JARS to the original Alex's Caves 2.0.2 JAR.
+seed 12345
+area -8 145 -8 8 158 8
+start
+cmd difficulty peaceful
+cmd time set midnight
+cmd weather clear
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd setblock -3 150 0 alexscaves:galena_iron_ore
+cmd setblock -1 150 0 alexscaves:energized_galena_scarlet
+cmd setblock 1 150 0 alexscaves:energized_galena_neutral
+cmd setblock 3 150 0 alexscaves:energized_galena_azure
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":8}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-3,150,0],"expected":"alexscaves:block/galena_iron_ore"}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/energized_galena_scarlet"}
+client assert_model {"pos":[1,150,0],"expected":"alexscaves:block/energized_galena_neutral"}
+client assert_model {"pos":[3,150,0],"expected":"alexscaves:block/energized_galena_azure"}
+client screenshot {"name":"magnetic-strata","hide_hud":true}
+client assert_no_render_errors
+stop

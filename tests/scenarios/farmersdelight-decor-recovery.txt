@@ -1,0 +1,56 @@
+# Recover nine Straw from a bale and recombine both sizes of Tatami Mat.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:tatami
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+wait 2
+cmd fill 1024 104 1024 1028 104 1029 minecraft:stone
+cmd setblock 1025 105 1027 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with farmersdelight:straw_bale
+cmd item replace entity tester hotbar.1 with farmersdelight:half_tatami_mat 4
+wait 0.5
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 0 shift-left
+await-cmd 5 Found 9 matching item && clear tester farmersdelight:straw 0
+await-cmd 5 No items were found && clear tester farmersdelight:straw_bale 0
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 38 left
+bot inventory-click 0 shift-left
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:full_tatami_mat 0
+await-cmd 5 Found 2 matching item && clear tester farmersdelight:half_tatami_mat 0
+bot inventory-close
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 5 Found 9 matching item && clear tester farmersdelight:straw 0
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:full_tatami_mat 0
+await-cmd 5 Found 2 matching item && clear tester farmersdelight:half_tatami_mat 0
+cmd clear tester farmersdelight:half_tatami_mat
+cmd clear tester farmersdelight:full_tatami_mat
+cmd item replace entity tester hotbar.0 with farmersdelight:full_tatami_mat 2
+bot use 1025 105 1027 north
+wait 0.5
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 left
+bot inventory-click 0 shift-left
+await-cmd 5 Found 1 matching item && clear tester farmersdelight:tatami 0
+await-cmd 5 No items were found && clear tester farmersdelight:full_tatami_mat 0
+bot inventory-close
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

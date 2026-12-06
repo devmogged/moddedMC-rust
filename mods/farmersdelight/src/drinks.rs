@@ -14,6 +14,7 @@ use moddedmc_api::{
 use rand::seq::IndexedRandom;
 
 const MELON_JUICE: &str = "farmersdelight:melon_juice";
+const HOT_COCOA: &str = "farmersdelight:hot_cocoa";
 pub(super) const MILK_BOTTLE: &str = "farmersdelight:milk_bottle";
 const CARRIER: &str = "minecraft:paper";
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
@@ -61,6 +62,12 @@ pub fn register(
             "farmersdelight:item/milk_bottle",
             "Clears 1 Effect",
         ),
+        (
+            HOT_COCOA,
+            "Hot Cocoa",
+            "farmersdelight:item/hot_cocoa",
+            "Clears 1 Harmful Effect",
+        ),
     ] {
         register_drink(
             defaults,
@@ -73,6 +80,10 @@ pub fn register(
             },
             lore,
         )?;
+        crate::ITEMS
+            .get()
+            .ok_or(RegistrationError::InvalidDefinition)?
+            .crafting_remainder(registry, id, "minecraft:glass_bottle")?;
     }
     INTERACTION
         .get()
@@ -127,6 +138,9 @@ fn register_drink(
 }
 
 fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
+    if let Some(result) = crate::skillet::item_use(context) {
+        return result;
+    }
     let (ItemUsePhase::Finish, Some(player)) = (context.phase, context.player) else {
         return ItemUseResult::Pass;
     };
@@ -136,12 +150,21 @@ fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
                 mobs.heal(player, 2.0);
             }
         }
-        MILK_BOTTLE => {
+        "farmersdelight:melon_popsicle" => {
+            if let Some(mobs) = MOBS.get() {
+                mobs.set_on_fire(player, 0);
+            }
+        }
+        MILK_BOTTLE | HOT_COCOA => {
             // Effects supported by the host are curable by its vanilla milk bucket.
             if let Some(active) = EFFECTS
                 .get()
                 .and_then(|effects| effects.active_effects(player))
-                && let Some((_, effect)) = active.choose(&mut rand::rng())
+                && let Some((_, effect)) = active
+                    .into_iter()
+                    .filter(|(_, effect)| context.item == MILK_BOTTLE || harmful(effect))
+                    .collect::<Vec<_>>()
+                    .choose(&mut rand::rng())
             {
                 player.remove_effect(effect);
             }
@@ -150,4 +173,29 @@ fn use_item(context: &mut ItemUse<'_>) -> ItemUseResult {
     }
     // Let the ordinary consumable path award item use and return the glass bottle.
     ItemUseResult::Pass
+}
+
+fn harmful(effect: &str) -> bool {
+    matches!(
+        effect,
+        "minecraft:slowness"
+            | "minecraft:mining_fatigue"
+            | "minecraft:instant_damage"
+            | "minecraft:nausea"
+            | "minecraft:blindness"
+            | "minecraft:hunger"
+            | "minecraft:weakness"
+            | "minecraft:poison"
+            | "minecraft:wither"
+            | "minecraft:levitation"
+            | "minecraft:unluck"
+            | "minecraft:bad_omen"
+            | "minecraft:darkness"
+            | "minecraft:trial_omen"
+            | "minecraft:raid_omen"
+            | "minecraft:wind_charged"
+            | "minecraft:weaving"
+            | "minecraft:oozing"
+            | "minecraft:infested"
+    )
 }

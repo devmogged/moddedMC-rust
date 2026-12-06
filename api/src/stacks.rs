@@ -550,6 +550,47 @@ impl ArchiveSpawn {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GroundItemOutputs(&'static abi::GroundItemOutputsV1);
+
+pub fn require_ground_item_outputs() -> Result<GroundItemOutputs, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { require_interface(abi::GROUND_ITEM_OUTPUTS, 1) }.map(GroundItemOutputs)
+}
+
+impl GroundItemOutputs {
+    /// Compare and replace one live item stack and queue all additional drops.
+    /// An empty replacement retires the source entity. False means no commit.
+    pub fn replace(
+        self,
+        source: Entity<'_>,
+        expected: &[u8],
+        replacement: &[u8],
+        drops: &[(&[u8], [f64; 3])],
+    ) -> bool {
+        if drops.len() > abi::MAX_BLOCK_BREAK_DROPS {
+            return false;
+        }
+        let drops: Vec<_> = drops
+            .iter()
+            .map(|(stack, motion)| abi::GroundItemDrop {
+                stack: abi::Str::new(stack),
+                motion: abi::Vec3(*motion),
+            })
+            .collect();
+        // SAFETY: the live source and all borrowed images outlive the call.
+        unsafe {
+            (self.0.replace)(
+                source.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+                drops.as_ptr(),
+                drops.len(),
+            )
+        }
+    }
+}
+
 impl ItemStacks {
     /// The original table, which every host has.
     fn base(self) -> *const abi::ItemStacksV1 {
@@ -903,6 +944,22 @@ impl Displays {
     pub fn remove(self, world: World<'_>, id: i32) {
         // SAFETY: the world is borrowed for the call.
         unsafe { (self.0.remove)(world.raw(), id) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ItemBillboards(&'static abi::DisplaysV1ItemBillboard);
+
+pub fn require_item_billboards() -> Result<ItemBillboards, InterfaceUnavailable> {
+    // SAFETY: the extension is a size-checked suffix of the published v1 table.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(ItemBillboards)
+}
+
+impl ItemBillboards {
+    /// Change a transient item display's vanilla billboard constraint.
+    pub fn set(self, world: World<'_>, id: i32, mode: u8) -> bool {
+        // SAFETY: the world is borrowed for the call.
+        unsafe { (self.0.set_item_billboard)(world.raw(), id, mode) }
     }
 }
 

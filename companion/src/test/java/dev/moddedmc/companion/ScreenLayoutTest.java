@@ -23,6 +23,17 @@ class ScreenLayoutTest {
         assertNull(ScreenLayout.parse(crucible().replace("\"scale\": 28", "\"scale\": 0"), "ivy_inventory"));
     }
 
+    @Test
+    void cookingPotHintOnlyReferencesAVisibleContainerSlot() throws Exception {
+        String json = Files.readString(Path.of("../mods/farmersdelight/resources/assets/"
+                + "farmersdelight/moddedmc/screens.json"));
+        var layout = ScreenLayout.parse(json, "cooking_pot");
+        assertNotNull(layout);
+        assertTrue(layout.layers().get(1).horizontal());
+        assertEquals(7, layout.layers().getLast().emptySlot());
+        assertNull(ScreenLayout.parse(json.replace("\"emptySlot\": 7", "\"emptySlot\": 9"), "cooking_pot"));
+    }
+
     private static String crucible() throws Exception {
         return Files.readString(Path.of("../mods/saints-dragons/resources/assets/saintsdragons/moddedmc/screens.json"));
     }

@@ -34,19 +34,34 @@ pub(super) enum Reject {
     Obstructed,
 }
 
-pub(super) fn encode(selection: &ConnectingFrom) -> Result<Vec<u8>, String> {
-    fastnbt::to_bytes(selection).map_err(|e| e.to_string())
+#[derive(Serialize, Deserialize)]
+struct Selection {
+    dimension: String,
+    start: ConnectingFrom,
 }
 
-pub(super) fn decode(bytes: &[u8]) -> Option<ConnectingFrom> {
-    let from: ConnectingFrom = fastnbt::from_bytes(bytes).ok()?;
-    let finite = from
+fn encode(start: ConnectingFrom, dimension: &str) -> Result<Vec<u8>, fastnbt::error::Error> {
+    fastnbt::to_bytes(&Selection {
+        dimension: dimension.into(),
+        start,
+    })
+}
+
+fn decode(bytes: &[u8], dimension: &str) -> Option<ConnectingFrom> {
+    let Selection {
+        dimension: saved_dimension,
+        start,
+    } = fastnbt::from_bytes(bytes).ok()?;
+    if saved_dimension != dimension {
+        return None;
+    }
+    let finite = start
         .axis
         .iter()
-        .chain(from.normal.iter())
-        .chain(from.end.iter())
+        .chain(start.normal.iter())
+        .chain(start.end.iter())
         .all(|v| v.is_finite());
-    (finite && from.axis.iter().map(|v| v * v).sum::<f64>() > 1.0e-5).then_some(from)
+    (finite && start.axis.iter().map(|v| v * v).sum::<f64>() > 1.0e-5).then_some(start)
 }
 
 #[cfg(test)]
@@ -219,13 +234,19 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(content) = crate::CONTENT.get().copied() else {
         return UseResult::Fail;
     };
+    let Some(track) = runtime::item_track(content, context.item) else {
+        return UseResult::Pass;
+    };
     let Some(player) = context.player else {
         return UseResult::Pass;
     };
+    let Some(dimension) = context.world.dimension_id() else {
+        return UseResult::Fail;
+    };
     let existing_data = context.stack.data().unwrap_or_default();
-    let saved = decode(&existing_data);
+    let saved = decode(&existing_data, dimension);
 
-    if saved.is_some() && context.sneaking {
+    if !existing_data.is_empty() && (context.sneaking || saved.is_none()) {
         return if context.stack.set_data(&[]) {
             UseResult::Success
         } else {
@@ -248,6 +269,13 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let mut current = [content::UNLOADED_STATE];
     if !context.world.read(&[context.position], &mut current) {
         return UseResult::Fail;
+    }
+    if super::crossing::shape(content, current[0]).is_some() {
+        return if saved.is_some() {
+            UseResult::Fail
+        } else {
+            UseResult::Success
+        };
     }
     let mut new_endpoint = None;
     let (target, clicked_shape) =
@@ -275,8 +303,9 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             {
                 return UseResult::Fail;
             }
-            let Some(state) = super::runtime::placed_item_target(
+            let Some(state) = runtime::placed_item_target(
                 content,
+                track,
                 context.world,
                 target,
                 context.face,
@@ -321,7 +350,10 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
         let result = straight(start, target, source_shape, clicked_shape, 32, |pos| {
             let mut state = [content::UNLOADED_STATE];
             world.read(&[pos], &mut state)
-                && crate::states().is_some_and(|states| states.replaceable.contains(&state[0]))
+                && (crate::states().is_some_and(|states| states.replaceable.contains(&state[0]))
+                    || super::crossing::available()
+                        && (runtime::track_state(content, state[0]).is_some()
+                            || super::crossing::shape(content, state[0]).is_some()))
         });
         let plan = match result {
             Ok(plan) => plan,
@@ -332,6 +364,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
                 return place_curve(
                     context,
                     content,
+                    track,
                     start,
                     second,
                     [source_shape, clicked_shape],
@@ -339,45 +372,73 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
             }
             Err(_) => return UseResult::Fail,
         };
-        // A click on terrain also creates the second endpoint block.
-        let total_cost = plan.cost + u32::from(new_endpoint.is_some());
-        if !context.creative && total_cost > context.stack.count() {
-            // TODO(abi): TrackPlacement inventory-wide material gathering and
-            // offhand pavement, not just the clicked stack's count.
-            return UseResult::Fail;
-        }
+        // TrackPlacement counts only positions that were replaceable.
+        let mut total_cost = plan.cost + u32::from(new_endpoint.is_some());
         let mut updates =
             Vec::with_capacity(plan.positions.len() + usize::from(new_endpoint.is_some()));
-        for pos in plan.positions {
+        let mut rollback = Vec::new();
+        let mut crossings = Vec::new();
+        for pos in plan
+            .positions
+            .into_iter()
+            .chain(new_endpoint.map(|_| target))
+        {
             let mut existing = [content::UNLOADED_STATE];
             if !world.read(&[pos], &mut existing) {
                 return UseResult::Fail;
             }
-            let wet = content.state("minecraft:water") == Some(existing[0]);
-            let Some(state) = super::runtime::rail_state(content, source_shape, wet) else {
+            let old = existing[0];
+            let state = if pos == target
+                && let Some(state) = new_endpoint
+            {
+                state
+            } else if runtime::track_state(content, old).is_some()
+                || super::crossing::shape(content, old).is_some()
+            {
+                total_cost -= 1;
+                let Some((state, data)) = overlay_track(content, old, track, source_shape, false)
+                else {
+                    return UseResult::Fail;
+                };
+                if let Some(data) = data {
+                    crossings.push((pos, data));
+                }
+                state
+            } else if crate::states().is_some_and(|states| states.replaceable.contains(&old)) {
+                let wet = content.state("minecraft:water") == Some(old);
+                let Some(state) = runtime::rail_state(content, track, source_shape, wet, false)
+                else {
+                    return UseResult::Fail;
+                };
+                state
+            } else {
                 return UseResult::Fail;
             };
-            updates.push(BlockUpdate {
-                position: pos,
-                state,
-                flags: content::UPDATE_ALL,
-            });
+            if state != old {
+                updates.push(BlockUpdate {
+                    position: pos,
+                    state,
+                    flags: content::UPDATE_ALL,
+                });
+                rollback.push(BlockUpdate {
+                    position: pos,
+                    state: old,
+                    flags: content::UPDATE_ALL | content::UPDATE_MOVED,
+                });
+            }
         }
-        if let Some(state) = new_endpoint {
-            updates.push(BlockUpdate {
-                position: target,
-                state,
-                flags: content::UPDATE_ALL,
-            });
+        if !context.creative && total_cost > context.stack.count() {
+            return UseResult::Fail;
         }
-        // Check the saved component before touching the world. A failed stack
-        // edit must not leave a world with only half the expected interaction.
         if !context.stack.set_data(&[]) {
             return UseResult::Fail;
         }
-        let count = updates.len();
-        if world.write(&updates) != count {
-            // Do not charge for an incomplete placement.
+        if world.write(&updates) != updates.len()
+            || !crossings
+                .iter()
+                .all(|(pos, data)| world.set_entity(*pos, data))
+        {
+            world.write(&rollback);
             return UseResult::Fail;
         }
         if !context.creative {
@@ -389,7 +450,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(start) = select(target, clicked_shape, look) else {
         return UseResult::Success;
     };
-    let Ok(data) = encode(&start) else {
+    let Ok(data) = encode(start, dimension) else {
         return UseResult::Fail;
     };
     if context.stack.set_data(&data) {
@@ -399,16 +460,53 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     }
 }
 
+/// Overlay an existing rail, returning saved data only when the block becomes a mixed crossing.
+fn overlay_track(
+    content: Content,
+    old: u32,
+    placed_track: usize,
+    placed_shape: TrackShape,
+    endpoint: bool,
+) -> Option<(u32, Option<Vec<u8>>)> {
+    if let Some(shape) = super::crossing::shape(content, old) {
+        return (!endpoint && super::crossing::pieces(shape)?.contains(&placed_shape))
+            .then_some((old, None));
+    }
+    let (old_shape, old_turn) = runtime::track_state(content, old)?;
+    let old_track = runtime::state_track(content, old)?;
+    let merged = track::overlay(old_shape, placed_shape);
+    let wet = runtime::track_waterlogged(content, old);
+    if old_track != placed_track && merged != old_shape {
+        if endpoint || old_turn {
+            return None;
+        }
+        let state = super::crossing::state(content, merged, wet)?;
+        let materials = super::crossing::Materials::overlay(
+            merged,
+            old_shape,
+            runtime::material(content, old_track),
+            runtime::material(content, placed_track),
+        )?;
+        return Some((state, Some(fastnbt::to_bytes(&materials).ok()?)));
+    }
+    Some((
+        runtime::rail_state(content, old_track, merged, wet, old_turn || endpoint)?,
+        None,
+    ))
+}
+
 fn place_curve(
     context: &mut UseOnBlock<'_>,
     content: Content,
+    track: usize,
     first: ConnectingFrom,
     second: ConnectingFrom,
     shapes: [TrackShape; 2],
 ) -> UseResult {
-    let Some(plan) = curve_placement(first, second) else {
+    let Some(mut plan) = curve_placement(first, second) else {
         return UseResult::Fail;
     };
+    plan.curve.material = runtime::material(content, track).to_owned();
     let world = context.world;
     let (Some(states), Some(geometry)) = (crate::states(), plan.curve.geometry()) else {
         return UseResult::Fail;
@@ -417,6 +515,7 @@ fn place_curve(
     let mut updates = Vec::new();
     let mut rollback = Vec::new();
     let mut endpoints = Vec::new();
+    let mut crossings = Vec::new();
 
     for (i, connection) in [first, second].into_iter().enumerate() {
         let endpoint = plan.extents[i];
@@ -433,25 +532,26 @@ fn place_curve(
             }
             let old = current[0];
             let turn = step == endpoint;
-            let (shape, wet, had_turn) =
-                if let Some((shape, had_turn)) = runtime::track_state(content, old) {
-                    (
-                        track::overlay(shape, shapes[i]),
-                        runtime::track_waterlogged(content, old),
-                        had_turn,
-                    )
-                } else if states.replaceable.contains(&old) {
-                    cost += 1;
-                    (
-                        shapes[i],
-                        world.fluid_id(position).as_deref() == Some("minecraft:water"),
-                        false,
-                    )
-                } else {
+            let had_turn = runtime::track_state(content, old).is_some_and(|(_, turn)| turn);
+            let state = if runtime::track_state(content, old).is_some()
+                || super::crossing::shape(content, old).is_some()
+            {
+                let Some((state, data)) = overlay_track(content, old, track, shapes[i], turn)
+                else {
                     return UseResult::Fail;
                 };
-            let Some(state) = runtime::rail_state_with_turn(content, shape, wet, turn || had_turn)
-            else {
+                if let Some(data) = data {
+                    crossings.push((position, data));
+                }
+                state
+            } else if states.replaceable.contains(&old) {
+                cost += 1;
+                let wet = world.fluid_id(position).as_deref() == Some("minecraft:water");
+                let Some(state) = runtime::rail_state(content, track, shapes[i], wet, turn) else {
+                    return UseResult::Fail;
+                };
+                state
+            } else {
                 return UseResult::Fail;
             };
             if state != old {
@@ -463,7 +563,7 @@ fn place_curve(
                 rollback.push(BlockUpdate {
                     position,
                     state: old,
-                    flags: content::UPDATE_ALL,
+                    flags: content::UPDATE_ALL | content::UPDATE_MOVED,
                 });
             }
             if turn {
@@ -497,12 +597,13 @@ fn place_curve(
     if !context.creative && cost > context.stack.count() {
         return UseResult::Fail;
     }
-    if world.write(&updates) != updates.len() {
-        return UseResult::Fail;
-    }
-    if !endpoints
-        .iter()
-        .all(|(pos, _, bytes)| world.set_entity(*pos, bytes))
+    if world.write(&updates) != updates.len()
+        || !crossings
+            .iter()
+            .all(|(pos, data)| world.set_entity(*pos, data))
+        || !endpoints
+            .iter()
+            .all(|(pos, _, bytes)| world.set_entity(*pos, bytes))
         || !context.stack.set_data(&[])
     {
         for (pos, previous, _) in endpoints {
@@ -561,12 +662,15 @@ mod tests {
         assert_eq!(first.pos, [-14, 63, 27]);
         assert_eq!(first.axis, [1.0, 0.0, 0.0]);
         assert_eq!(first.end, [-13.0, 63.0, 27.5]);
-        let bytes = encode(&first).unwrap();
-        assert_eq!(decode(&bytes), Some(first));
-        assert!(decode(&[]).is_none());
+        let overworld = "minecraft:overworld";
+        let bytes = encode(first, overworld).unwrap();
+        assert_eq!(decode(&bytes, overworld), Some(first));
+        assert_eq!(decode(&bytes, "minecraft:the_nether"), None);
+        assert_eq!(decode(&fastnbt::to_bytes(&first).unwrap(), overworld), None);
+        assert!(decode(&[], overworld).is_none());
         let mut corrupt = first;
         corrupt.axis = [f64::NAN, 0.0, 0.0];
-        assert!(decode(&encode(&corrupt).unwrap()).is_none());
+        assert!(decode(&encode(corrupt, overworld).unwrap(), overworld).is_none());
     }
 
     #[test]

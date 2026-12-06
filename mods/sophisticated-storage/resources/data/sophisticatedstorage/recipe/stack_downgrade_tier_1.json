@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SFS",
+    "SBS",
+    "FSF"
+  ],
+  "key": {
+    "S": "#c:rods/wooden",
+    "F": "minecraft:flint",
+    "B": "sophisticatedstorage:upgrade_base"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_downgrade_tier_1",
+    "count": 1
+  }
+}

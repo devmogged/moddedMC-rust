@@ -1,0 +1,33 @@
+# Compare natural spawning in enclosed stone shelters at noon.
+seed 12345
+area -48 296 -52 48 304 13
+properties difficulty=normal
+start
+cmd time set noon
+cmd fill 27 296 -13 48 302 13 minecraft:stone hollow
+cmd fill -48 296 -13 -27 302 13 minecraft:glowstone hollow
+cmd fill -13 296 -48 13 302 -27 minecraft:stone hollow
+cmd fillbiome 27 288 -13 48 312 13 minecraft:plains
+cmd fillbiome -48 288 -13 -27 312 13 minecraft:plains
+cmd fillbiome -17 288 -52 17 312 -23 minecraft:mushroom_fields
+cmd execute if biome 35 297 0 minecraft:plains
+expect Test passed
+cmd execute if biome 0 297 -35 minecraft:mushroom_fields
+expect Test passed
+cmd setblock 0 296 0 minecraft:stone
+bot join survivor
+bot survivor physics manual
+cmd tp survivor 0.5 297 0.5
+bot survivor await-teleport
+bot survivor physics-tick 2
+cmd gamerule minecraft:spawn_mobs true
+tick 2400
+cmd execute positioned 28 297 -12 if entity @e[type=!minecraft:player,dx=19,dy=3,dz=24]
+expect Test passed
+probe execute positioned -47 297 -12 unless entity @e[type=!minecraft:player,dx=19,dy=3,dz=24]
+expect Test passed
+probe execute positioned -12 297 -47 unless entity @e[type=minecraft:zombie,dx=24,dy=3,dz=19]
+expect Test passed
+probe execute positioned -12 297 -47 unless entity @e[type=minecraft:skeleton,dx=24,dy=3,dz=19]
+expect Test passed
+stop

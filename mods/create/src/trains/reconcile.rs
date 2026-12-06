@@ -337,7 +337,9 @@ mod tests {
     fn reader(data: &HashMap<[i32; 3], TrackShape>, pos: Pos) -> RailCell {
         data.get(&[pos.x, pos.y, pos.z])
             .copied()
-            .map_or(RailCell::Other, |shape| RailCell::Rail(shape, Vec::new()))
+            .map_or(RailCell::Other, |shape| {
+                RailCell::Rail(shape, super::super::runtime::ANDESITE, Vec::new())
+            })
     }
 
     #[test]

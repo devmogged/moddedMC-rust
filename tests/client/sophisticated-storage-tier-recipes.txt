@@ -1,0 +1,39 @@
+# Craft an iron shulker with four iron ingots and a copper shulker in the client.
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 4
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:copper_shulker_box[minecraft:custom_data={"pumpkin:portable_block_entity":{id:"sophisticatedstorage:copper_shulker_box",Items:[{Slot:44b,id:"minecraft:diamond",count:5}]}}]
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 9 slot_click {"slot":39,"button":0}
+client-step 9 slot_click {"slot":5,"button":0}
+client-step 9 slot_click {"slot":38,"button":0}
+client-step 9 slot_click {"slot":2,"button":1}
+client-step 9 slot_click {"slot":4,"button":1}
+client-step 9 slot_click {"slot":6,"button":1}
+client-step 9 slot_click {"slot":8,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"storage-iron-shulker-recipe"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_shulker_box",Items:[{Slot:44b,count:5}]}}}}]
+expect Test passed
+client close_screen
+client assert_no_render_errors
+stop

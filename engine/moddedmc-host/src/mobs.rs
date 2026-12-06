@@ -129,6 +129,13 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     mount_stable_seat,
     stable_passenger_seat,
     mob_clicked_hit,
+    step_effect_projectile_contact: crate::entities::step_effect_projectile_contact,
+    projectile_knockback,
+    try_random_teleport,
+    try_cure_zombie_villager,
+    apply_instant_effect,
+    spawn_falling_block,
+    ready_for_shearing,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -441,6 +448,14 @@ unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     }
     ageable.set_age(age);
     true
+}
+
+unsafe extern "C" fn ready_for_shearing(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the duration of this call.
+    (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .and_then(|mob| mob.as_shearable())
+        .is_some_and(pumpkin_core::entity::shearable::Shearable::ready_for_shearing)
 }
 
 unsafe extern "C" fn love_ticks(raw: EntityRef, out: *mut i32) -> bool {
@@ -1209,16 +1224,19 @@ unsafe extern "C" fn suppress_loot(raw: EntityRef) -> bool {
     true
 }
 
-pub static MOB_STORAGE: abi::MobStorageV1Lookup = abi::MobStorageV1Lookup {
-    base: abi::MobStorageV1Transfer {
-        base: abi::MobStorageV1 {
-            size: size_of::<abi::MobStorageV1Lookup>(),
-            save: save_mob,
-            restore: restore_mob,
+pub static MOB_STORAGE: abi::MobStorageV1Clone = abi::MobStorageV1Clone {
+    base: abi::MobStorageV1Lookup {
+        base: abi::MobStorageV1Transfer {
+            base: abi::MobStorageV1 {
+                size: size_of::<abi::MobStorageV1Clone>(),
+                save: save_mob,
+                restore: restore_mob,
+            },
+            transfer: transfer_mob,
         },
-        transfer: transfer_mob,
+        lookup: lookup_mob,
     },
-    lookup: lookup_mob,
+    clone_snapshot: clone_mob_snapshot,
 };
 
 // Serialize transfers so two simultaneous recalls cannot move the same UUID twice.
@@ -1353,6 +1371,83 @@ unsafe extern "C" fn save_mob(raw: EntityRef, out: Sink) -> bool {
         return false;
     }
     // SAFETY: the bytes and sink live through this synchronous call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+fn reidentify_snapshot(
+    bytes: &[u8],
+    original: Uuid,
+    new: Uuid,
+    carrier: &EntityType,
+) -> Option<Vec<u8>> {
+    if bytes.len() > abi::MAX_STACK_BYTES || original == new || new.is_nil() {
+        return None;
+    }
+    let mut reader = Cursor::new(bytes);
+    let mut saved = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
+        .ok()?
+        .root_tag;
+    if reader.position() != bytes.len() as u64
+        || saved.get_uuid("UUID") != Some(original)
+        || vanilla(saved.get_string("id")?) != Some(carrier)
+        || saved.child_tags.contains_key("Passengers")
+    {
+        return None;
+    }
+    saved.put_uuid("UUID", new);
+    let bytes = Nbt::from(saved).write_canonical();
+    (bytes.len() <= abi::MAX_STACK_BYTES).then(|| bytes.to_vec())
+}
+
+#[test]
+fn reidentify_preserves_snapshot_except_for_entity_uuid() {
+    let original = Uuid::from_bytes([1; 16]);
+    let new = Uuid::from_bytes([2; 16]);
+    let mut saved = NbtCompound::new();
+    saved.put_string("id", "minecraft:villager".into());
+    saved.put_uuid("UUID", original);
+    saved.put_string("CustomName", "Test".into());
+    let bytes = Nbt::from(saved.clone()).write_canonical();
+    let cloned = reidentify_snapshot(&bytes, original, new, &EntityType::VILLAGER);
+    saved.put_uuid("UUID", new);
+    assert_eq!(
+        cloned.as_deref(),
+        Some(Nbt::from(saved).write_canonical().as_ref())
+    );
+    assert!(reidentify_snapshot(&bytes, new, original, &EntityType::VILLAGER).is_none());
+    assert!(reidentify_snapshot(&bytes, original, original, &EntityType::VILLAGER).is_none());
+}
+
+unsafe extern "C" fn clone_mob_snapshot(
+    kind: Str,
+    saved: Str,
+    original: *const [u8; 16],
+    uuid: *mut [u8; 16],
+    out: Sink,
+) -> bool {
+    if original.is_null() || uuid.is_null() || saved.len > abi::MAX_STACK_BYTES {
+        return false;
+    }
+    // SAFETY: kind, snapshot and UUID buffers are borrowed for this call.
+    let (kind, bytes, original) =
+        unsafe { (kind.str(), saved.bytes(), Uuid::from_bytes(*original)) };
+    let carrier = if kind == "minecraft:villager" {
+        &EntityType::VILLAGER
+    } else {
+        let types = types();
+        let Some(kind) = types.get(kind) else {
+            return false;
+        };
+        kind.carrier
+    };
+    let new = Uuid::new_v4();
+    let Some(bytes) = reidentify_snapshot(bytes, original, new, carrier) else {
+        return false;
+    };
+    // SAFETY: the UUID output is valid for this synchronous call.
+    unsafe { uuid.write(*new.as_bytes()) };
+    // SAFETY: the sink and borrowed bytes are valid for this synchronous call.
     unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
     true
 }
@@ -1502,25 +1597,35 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Classification = abi::MobLifecycleV1Classification {
-    base: abi::MobLifecycleV1Physics {
-        base: abi::MobLifecycleV1 {
-            size: size_of::<abi::MobLifecycleV1Classification>(),
-            configure: configure_lifecycle,
-            age: native_age,
-            name: native_name,
-            attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1MonsterCategory = abi::MobLifecycleV1MonsterCategory {
+    base: abi::MobLifecycleV1Classification {
+        base: abi::MobLifecycleV1Physics {
+            base: abi::MobLifecycleV1 {
+                size: size_of::<abi::MobLifecycleV1MonsterCategory>(),
+                configure: configure_lifecycle,
+                age: native_age,
+                name: native_name,
+                attribute_base: native_attribute_base,
+            },
+            configure_physics,
+            set_pose: set_mob_pose,
+            set_no_physics: set_mob_no_physics,
+            move_relative: move_mob_relative,
+            block_slipperiness,
+            travel_state: mob_travel_state,
         },
-        configure_physics,
-        set_pose: set_mob_pose,
-        set_no_physics: set_mob_no_physics,
-        move_relative: move_mob_relative,
-        block_slipperiness,
-        travel_state: mob_travel_state,
+        no_ai: native_no_ai,
+        monster_class: native_monster_class,
     },
-    no_ai: native_no_ai,
-    monster_class: native_monster_class,
+    monster_category: native_monster_category,
 };
+
+unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }.is_some_and(|entity| {
+        entity.get_entity().entity_type.category == &pumpkin_data::entity::MobCategory::MONSTER
+    })
+}
 
 #[derive(Clone, Copy, Default)]
 struct Lifecycle {
@@ -1956,7 +2061,7 @@ pub unsafe extern "C" fn mob_geometry(
     if !(0.01..=32.0).contains(&width)
         || !(0.01..=32.0).contains(&height)
         || !(0.0..=height).contains(&eyes)
-        || (!pass_through.is_empty() && !crate::valid_id(pass_through))
+        || (!pass_through.is_empty() && !crate::valid_resource_id(pass_through))
     {
         return code::INVALID_DEFINITION;
     }
@@ -3279,6 +3384,133 @@ unsafe extern "C" fn reset_hurt_cooldown(raw: EntityRef) -> bool {
         .hurt_cooldown
         .store(0, std::sync::atomic::Ordering::Relaxed);
     true
+}
+
+unsafe extern "C" fn projectile_knockback(
+    raw: EntityRef,
+    strength: f64,
+    x: f64,
+    z: f64,
+    cooldown: i32,
+) -> bool {
+    // SAFETY: the target is borrowed for the callback.
+    let Some(living) = (unsafe { entity(raw) }).and_then(EntityBase::get_living_entity) else {
+        return false;
+    };
+    if !strength.is_finite() || strength < 0.0 || !x.is_finite() || !z.is_finite() {
+        return false;
+    }
+    if cooldown >= 0 {
+        living.hurt_cooldown.store(cooldown, Ordering::Relaxed);
+    }
+    let resistance = living.get_attribute_value(&Attributes::KNOCKBACK_RESISTANCE);
+    if x.hypot(z) >= 1.0e-4 {
+        living
+            .entity
+            .apply_knockback(strength * (1.0 - resistance), -x, -z, None);
+    }
+    true
+}
+
+unsafe extern "C" fn try_random_teleport(raw: EntityRef, desired: Vec3, particles: bool) -> bool {
+    // SAFETY: the target is borrowed for the callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let [x, y, z] = desired.0;
+    if ![x, y, z]
+        .iter()
+        .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+    {
+        return false;
+    }
+    let height = living.entity.world.load().dimension.height;
+    living.random_teleport(
+        base,
+        Vector3::new(x, y.clamp(0.0, f64::from(height - 1)), z),
+        particles,
+        |_| false,
+    )
+}
+
+unsafe extern "C" fn try_cure_zombie_villager(
+    raw: EntityRef,
+    starter: *const [u8; 16],
+    ticks: i32,
+) -> bool {
+    use pumpkin_core::entity::mob::zombie::zombie_villager::ZombieVillagerEntity;
+    use pumpkin_data::effect::StatusEffect;
+    // SAFETY: both the target and the 16-byte ID are borrowed.
+    let (Some(base), Some(starter)) = (unsafe { entity(raw) }, unsafe { starter.as_ref() }) else {
+        return false;
+    };
+    let Some(zombie) = base.cast_any().downcast_ref::<ZombieVillagerEntity>() else {
+        return false;
+    };
+    if ticks <= 0
+        || !base
+            .get_living_entity()
+            .is_some_and(|living| living.has_effect(&StatusEffect::WEAKNESS))
+    {
+        return false;
+    }
+    zombie.start_converting(Some(Uuid::from_bytes(*starter)), ticks);
+    true
+}
+
+unsafe extern "C" fn apply_instant_effect(raw: EntityRef, effect: Str, amplifier: u8) -> bool {
+    // SAFETY: the effect identifier and the target are borrowed.
+    let (Some(living), Some(effect)) = (
+        (unsafe { entity(raw) }).and_then(EntityBase::get_living_entity),
+        pumpkin_core::entity::effect::resolve_status_effect(unsafe { effect.str() }),
+    ) else {
+        return false;
+    };
+    living.apply_instant_effect(effect, amplifier, Some(1.0), None)
+}
+
+unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u32) -> i32 {
+    use pumpkin_core::entity::{Entity, falling::FallingEntity};
+    use pumpkin_data::BlockStateId;
+    use pumpkin_world::block::BlockStateCodec;
+
+    // SAFETY: the world handle is borrowed.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return -1;
+    };
+    let [x, y, z] = position.0;
+    if ![x, y, z]
+        .iter()
+        .all(|v| v.is_finite() && v.abs() < 30_000_000.0)
+    {
+        return -1;
+    }
+    let position = Vector3::new(x, y, z);
+    if !world.is_loaded(&BlockPos::floored_v(position)) {
+        return -1;
+    }
+    let Some(state) = BlockStateId::from_runtime_id(state) else {
+        return -1;
+    };
+    let flags = state.to_state();
+    if flags.is_air() || flags.has_block_entity() || flags.is_liquid() {
+        return -1;
+    }
+    let entity = Entity::new(world.clone(), position, &EntityType::FALLING_BLOCK);
+    let id = entity.entity_id;
+    let falling = FallingEntity::new(entity, state);
+    let mut initial = NbtCompound::new();
+    initial.put_compound("BlockState", BlockStateCodec::state_to_nbt(state));
+    initial.put_int("Time", 1);
+    falling.read_custom_nbt(&initial);
+    if world.spawn_entity(Arc::new(falling)) {
+        id
+    } else {
+        -1
+    }
 }
 
 unsafe extern "C" fn player_input(raw: EntityRef) -> i32 {

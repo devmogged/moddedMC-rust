@@ -1,0 +1,65 @@
+# Oak leaf carpet crafting, replacement, support, drops and restart.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:oak_leaf_carpet \(1 states\) && registered content block quark:flowering_azalea_leaf_carpet \(1 states\)
+botstart tester
+await 15 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1510.5 105 1507.5 0 0
+await-cmd 60 ^Test passed$ && execute if loaded 1506 104 1504 if loaded 1515 110 1513
+cmd fill 1506 105 1504 1515 110 1513 minecraft:air
+cmd fill 1506 104 1504 1515 104 1513 minecraft:stone
+cmd setblock 1510 105 1510 minecraft:crafting_table
+cmd setblock 1509 105 1510 minecraft:stone_slab[type=bottom]
+cmd setblock 1512 105 1510 minecraft:composter
+cmd gamemode survival tester
+
+cmd item replace entity tester hotbar.0 with minecraft:oak_leaves 2
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/leafcarpet/oak_leaf_carpet=true}]
+bot use 1510 105 1510 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 37 left
+wait 0.25
+bot inventory-close
+await-cmd 10 Found 3 matching item && clear tester quark:oak_leaf_carpet 0
+await-cmd 10 ^No items were found && clear tester minecraft:oak_leaves 0
+
+bot place 1509 105 1510 up
+await-cmd 10 ^Test passed$ && execute if block 1509 106 1510 quark:oak_leaf_carpet if block 1509 106 1510 #minecraft:mineable/hoe
+await-cmd 10 Found 2 matching item && clear tester quark:oak_leaf_carpet 0
+bot place 1509 106 1510 north
+await-cmd 10 ^Test passed$ && execute if block 1509 106 1510 quark:oak_leaf_carpet if block 1509 106 1509 minecraft:air
+await-cmd 10 Found 2 matching item && clear tester quark:oak_leaf_carpet 0
+bot place 1511 104 1510 up
+await-cmd 10 ^Test passed$ && execute if block 1511 105 1510 quark:oak_leaf_carpet
+bot use 1512 105 1510 north
+await-cmd 10 ^Test passed$ && execute if block 1512 105 1510 minecraft:composter[level=1]
+await-cmd 10 ^No items were found && clear tester quark:oak_leaf_carpet 0
+cmd item replace entity tester hotbar.0 with minecraft:glass
+wait 0.5
+bot place 1511 105 1510 up
+await-cmd 10 ^Test passed$ && execute if block 1511 105 1510 minecraft:glass
+
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1510.5 105 1507.5 0 0
+await-cmd 30 ^Test passed$ && execute if block 1509 106 1510 quark:oak_leaf_carpet if block 1511 105 1510 minecraft:glass
+cmd setblock 1509 105 1510 minecraft:air
+await-cmd 20 ^Test passed$ && execute if block 1509 106 1510 minecraft:air
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1509.5,y=106.5,z=1510.5,distance=..2,nbt={Item:{id:"quark:oak_leaf_carpet",count:1}}]
+reject (?i)panick|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

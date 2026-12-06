@@ -1,0 +1,98 @@
+{
+  "backpack/body": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/body",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 13394234
+        }
+      ]
+    }
+  },
+  "backpack/trim": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/trim",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 6434330
+        }
+      ]
+    }
+  },
+  "backpack/backpack_buckle": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/buckle",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 10120505
+        }
+      ]
+    }
+  },
+  "backpack/copper_backpack_buckle": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/buckle",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 13137221
+        }
+      ]
+    }
+  },
+  "backpack/iron_backpack_buckle": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/buckle",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 12895428
+        }
+      ]
+    }
+  },
+  "backpack/gold_backpack_buckle": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/buckle",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 16042314
+        }
+      ]
+    }
+  },
+  "backpack/diamond_backpack_buckle": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/buckle",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 5232325
+        }
+      ]
+    }
+  },
+  "backpack/netherite_backpack_buckle": {
+    "model": {
+      "type": "minecraft:model",
+      "model": "sophisticatedbackpacks:moddedmc/backpack/buckle",
+      "tints": [
+        {
+          "type": "minecraft:dye",
+          "default": 5326666
+        }
+      ]
+    }
+  }
+}

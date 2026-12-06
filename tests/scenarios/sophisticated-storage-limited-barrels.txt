@@ -1,0 +1,56 @@
+# Accumulate 100 diamonds in one limited-barrel slot, including hopper input with its menu open.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1020 99 1020 if loaded 1031 99 1020 if loaded 1020 99 1031 if loaded 1031 99 1031
+botstart alice
+await 15 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+await-cmd 5 ^Test passed$ && execute if block 1025 99 1023 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+cmd gamemode survival alice
+cmd item replace entity alice hotbar.2 with sophisticatedstorage:limited_barrel_2[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}]
+bot hotbar 2
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:limited_barrel_2[facing=north,vertical_facing=no,wood=spruce]
+bot hotbar 8
+cmd item replace entity alice hotbar.0 with minecraft:diamond 64
+cmd item replace entity alice hotbar.1 with minecraft:diamond 35
+cmd tp alice 1023.5 100 1025.5
+await 10 \[bot\] teleported to .*1023\.5.*1025\.5
+bot use 1025 100 1025 west
+wait 2
+bot expect slot 36 minecraft:diamond 64
+bot inventory-click 36 shift-left
+wait 1
+bot inventory-click 37 shift-left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:99}]}
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:diamond
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:100}]}
+bot inventory-close
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 15 \[bot\] joined as alice
+cmd tp alice 1023.5 100 1025.5
+await 10 \[bot\] teleported to .*1023\.5.*1025\.5
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:100}]}
+bot use 1025 100 1025 west
+wait 2
+bot inventory-click 0 shift-left
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{id:"minecraft:diamond",count:64}] if data entity alice Inventory[{id:"minecraft:diamond",count:36}]
+await-cmd 5 ^Found no elements matching Items\[0\]$ && data get block 1025 100 1025 Items[0]
+reject \[bot\] error:|panicked
+bot inventory-close
+bot quit
+stop

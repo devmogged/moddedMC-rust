@@ -1,0 +1,54 @@
+# Recolor a cap in Survival, equip it through normal use and inspect it across restart.
+seed 20261126
+area -5 146 -5 5 157 5
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:red_conductor_cap
+cmd item replace entity TestClient hotbar.1 with minecraft:blue_dye
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 8 slot_click {"slot":37,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client-step 8 slot_click {"slot":38,"button":0}
+client-step 8 slot_click {"slot":2,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Blue Conductor's Cap"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0}
+client-step 8 slot_click {"slot":37,"button":0}
+client close_screen
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":-45}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient equipment.head.id
+expect entity data: "railways:blue_conductor_cap"
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"blue-conductor-cap"}
+client close_screen
+client disconnect
+tick 4
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient equipment.head.id
+expect entity data: "railways:blue_conductor_cap"
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"blue-conductor-cap-reloaded"}
+client close_screen
+client assert_no_render_errors
+stop

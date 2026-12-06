@@ -1,0 +1,1377 @@
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::{LazyLock, Mutex, OnceLock, PoisonError, RwLock},
+};
+
+use fastnbt::Value;
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{LOADED, MOVED_STATE_CHANGED, NEIGHBOR_CHANGED, STATE_CHANGED, ShapeBox, UNLOADED},
+    content::{
+        Block, Content, ContentEvent, EntitySnapshot, NativeBlockDrop, NativeBlockLootResult,
+        Placement, State, World,
+    },
+    crafting::{self, Crafting},
+    effects::{self, Effects},
+    entities::{self, EntitiesExtension, Entity},
+    fluid_world::{self, FluidWorld},
+    interaction::{self, BlockItemPlaced, BlockUseResult, InteractionExtension, UseBlock},
+    inventory_menu::{self, Access, Managed, ManagedChange, ManagedSlots, MenuKind, Validity},
+    item_input::{Offer, Take},
+    mobs::{self, Mobs},
+    player_transactions::{self, BlockEntityEdit, SlotEdit, Transactions},
+    resources::{self, Resources},
+    stacks::{self, ItemStacks},
+    tags::{self, Tags},
+};
+use rand::Rng;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    cooking::{CookingRecipe, INPUT_SLOTS},
+    cutting::ResultItem,
+};
+
+pub(super) const ID: &str = "farmersdelight:cooking_pot";
+const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+const SUPPORTS: [&str; 3] = ["none", "tray", "handle"];
+const MODELS: [&str; 3] = [
+    "farmersdelight:block/cooking_pot",
+    "farmersdelight:block/cooking_pot_tray",
+    "farmersdelight:block/cooking_pot_handle",
+];
+const MEAL: usize = INPUT_SLOTS;
+const CONTAINER: usize = MEAL + 1;
+const OUTPUT: usize = CONTAINER + 1;
+const SIZE: usize = OUTPUT + 1;
+const SCREEN_SLOT: usize = SIZE;
+const MENU_SIZE: usize = 18;
+const PROGRESS_WIDTH: u32 = 24;
+const MEAL_CAPACITY: u32 = 64;
+const INGREDIENTS: Access = Access {
+    take: true,
+    insert: true,
+};
+const READ_ONLY: Access = Access {
+    take: false,
+    insert: false,
+};
+const ACCESS: [Access; MENU_SIZE] = [
+    INGREDIENTS,
+    INGREDIENTS,
+    INGREDIENTS,
+    INGREDIENTS,
+    INGREDIENTS,
+    INGREDIENTS,
+    READ_ONLY,
+    INGREDIENTS,
+    Access {
+        take: true,
+        insert: false,
+    },
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+    READ_ONLY,
+];
+const SERVING_CONTAINERS: &str = "farmersdelight:serving_containers";
+const TRAY_HEAT: &str = "farmersdelight:tray_heat_sources";
+const HEAT: &str = "farmersdelight:heat_sources";
+const CONDUCTORS: &str = "farmersdelight:heat_conductors";
+const DATA_KEY: &str = "farmersdelight:cooking_pot";
+
+struct Host {
+    menus: Managed,
+    stacks: ItemStacks,
+    effects: Effects,
+    fluids: FluidWorld,
+    crafting: Crafting,
+    mobs: Mobs,
+    tags: Tags,
+    resources: Resources,
+    transactions: Transactions,
+}
+
+static HOST: OnceLock<Host> = OnceLock::new();
+static MENU: OnceLock<MenuKind> = OnceLock::new();
+static STATES: OnceLock<[[[Option<u32>; 2]; 3]; 4]> = OnceLock::new();
+type ActivePots = HashMap<&'static str, HashSet<Pos>>;
+static ACTIVE: LazyLock<Mutex<ActivePots>> = LazyLock::new(Mutex::default);
+type Recipes = Vec<(String, CookingRecipe)>;
+static RECIPES: RwLock<(u64, Recipes)> = RwLock::new((0, Vec::new()));
+
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+pub(super) struct Stack {
+    pub id: String,
+    pub count: u32,
+    #[serde(flatten)]
+    fields: HashMap<String, Value>,
+}
+
+impl Stack {
+    pub(super) fn plain(id: &str) -> Self {
+        Self {
+            id: id.into(),
+            count: 1,
+            fields: HashMap::new(),
+        }
+    }
+
+    pub(super) fn result(result: &ResultItem) -> Option<Self> {
+        let mut stack = Self {
+            count: result.count,
+            ..Self::plain(&result.id)
+        };
+        if let Some(components) = &result.components {
+            let fields = serde_json::from_value(components.clone()).ok()?;
+            stack
+                .fields
+                .insert("components".into(), Value::Compound(fields));
+        }
+        Some(stack)
+    }
+
+    pub(super) fn read(bytes: &[u8]) -> Option<Self> {
+        let mut stack: Self = fastnbt::from_bytes(bytes).ok()?;
+        if matches!(stack.fields.get("components"), Some(Value::Compound(fields)) if fields.is_empty())
+        {
+            stack.fields.remove("components");
+        }
+        (stack.count > 0).then_some(stack)
+    }
+
+    pub(super) fn bytes(&self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(self).ok()
+    }
+
+    pub(super) fn with_count(self, count: u32) -> Self {
+        Self { count, ..self }
+    }
+
+    pub(super) fn custom_field(&self, key: &str) -> Option<&Value> {
+        let Value::Compound(components) = self.fields.get("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+            return None;
+        };
+        custom.get(key)
+    }
+
+    pub(super) fn custom_fields_mut(&mut self) -> Option<&mut HashMap<String, Value>> {
+        let components = self
+            .fields
+            .entry("components".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        let Value::Compound(components) = components else {
+            return None;
+        };
+        let custom = components
+            .entry("minecraft:custom_data".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        let Value::Compound(custom) = custom else {
+            return None;
+        };
+        Some(custom)
+    }
+
+    pub(super) fn clear_custom_fields(&mut self, keys: &[&str]) -> Option<()> {
+        let Value::Compound(components) = self.fields.get_mut("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get_mut("minecraft:custom_data")? else {
+            return None;
+        };
+        for key in keys {
+            custom.remove(*key);
+        }
+        if custom.is_empty() {
+            components.remove("minecraft:custom_data");
+        }
+        Some(())
+    }
+
+    pub(super) fn same_item(&self, other: &Self) -> bool {
+        self.id == other.id && self.fields == other.fields
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct SavedItem {
+    #[serde(rename = "Slot")]
+    pub slot: usize,
+    #[serde(flatten)]
+    pub stack: Stack,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct Inventory {
+    #[serde(rename = "Size")]
+    pub size: usize,
+    #[serde(rename = "Items")]
+    pub items: Vec<SavedItem>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct Data {
+    #[serde(rename = "CookTime")]
+    progress: u32,
+    #[serde(rename = "CookTimeTotal")]
+    total: u32,
+    #[serde(rename = "Container", skip_serializing_if = "Option::is_none")]
+    container: Option<Stack>,
+    #[serde(rename = "RecipesUsed")]
+    used: BTreeMap<String, u32>,
+    #[serde(rename = "Inventory", skip_serializing_if = "Option::is_none")]
+    inventory: Option<Inventory>,
+    #[serde(flatten)]
+    other: HashMap<String, Value>,
+}
+
+struct Pot {
+    data: Data,
+    slots: [Option<Stack>; SIZE],
+}
+
+impl Pot {
+    fn load(nbt: &[u8]) -> Option<Self> {
+        let mut data: Data = fastnbt::from_bytes(nbt).ok()?;
+        let mut slots = std::array::from_fn(|_| None);
+        if let Some(inventory) = data.inventory.take() {
+            if inventory.size != SIZE || inventory.items.len() > SIZE {
+                return None;
+            }
+            for item in inventory.items {
+                if slots.get_mut(item.slot)?.replace(item.stack).is_some() {
+                    return None;
+                }
+            }
+        }
+        Some(Self { data, slots })
+    }
+
+    fn bytes(&mut self) -> Option<Vec<u8>> {
+        self.data.inventory = Some(Inventory {
+            size: SIZE,
+            items: self
+                .slots
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, stack)| {
+                    Some(SavedItem {
+                        slot,
+                        stack: stack.clone()?,
+                    })
+                })
+                .collect(),
+        });
+        fastnbt::to_bytes(&self.data).ok()
+    }
+
+    fn storage_stacks(&self) -> Option<Vec<Option<Vec<u8>>>> {
+        self.slots
+            .iter()
+            .enumerate()
+            .map(|(slot, stack)| {
+                let Some(stack) = stack else {
+                    return Some(None);
+                };
+                if slot == MEAL {
+                    let limit = HOST.get()?.stacks.info(&stack.bytes()?)?.max_count;
+                    return Stack {
+                        count: stack.count.min(limit),
+                        ..stack.clone()
+                    }
+                    .bytes()
+                    .map(Some);
+                }
+                stack.bytes().map(Some)
+            })
+            .collect()
+    }
+
+    fn progress_width(&self) -> u32 {
+        self.data
+            .progress
+            .min(self.data.total)
+            .saturating_mul(PROGRESS_WIDTH)
+            .checked_div(self.data.total)
+            .unwrap_or(0)
+            + 1
+    }
+
+    fn menu_stacks(&self, heated: bool) -> Option<Vec<Option<Vec<u8>>>> {
+        let mut stacks = self.storage_stacks()?;
+        stacks.resize_with(MENU_SIZE, || None);
+        let mut marker = Stack::plain("minecraft:paper");
+        marker.fields.insert(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([(
+                    "moddedmc:screen_state".into(),
+                    Value::Compound(HashMap::from([
+                        ("heated".into(), Value::Int(i32::from(heated))),
+                        ("progress".into(), Value::Int(self.progress_width() as i32)),
+                    ])),
+                )])),
+            )])),
+        );
+        stacks[SCREEN_SLOT] = Some(marker.bytes()?);
+        Some(stacks)
+    }
+
+    fn active(&self) -> bool {
+        self.data.progress > 0 || self.slots[..=MEAL].iter().any(Option::is_some)
+    }
+}
+
+pub(super) fn start() -> Result<(), InterfaceUnavailable> {
+    crate::CONTENT
+        .get()
+        .ok_or(InterfaceUnavailable {
+            name: "moddedmc:content",
+            version: 1,
+        })?
+        .require_native_block_loot()?;
+    interaction::require()?.require_extension(InteractionExtension::BlockItemPlaced)?;
+    inventory_menu::require_durable_checkpoint()?;
+    inventory_menu::require_before_slots()?;
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    let _ = HOST.set(Host {
+        menus: inventory_menu::require_managed()?,
+        stacks: stacks::require()?,
+        effects: effects::require()?,
+        fluids: fluid_world::require()?,
+        crafting: crafting::require()?,
+        mobs: mobs::require()?,
+        tags: tags::require()?,
+        resources: resources::require()?,
+        transactions: player_transactions::require()?,
+    });
+    Ok(())
+}
+
+pub(super) fn register(
+    content: Content,
+    registry: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let mut properties = Vec::new();
+    for facing in FACINGS {
+        for support in SUPPORTS {
+            for waterlogged in [false, true] {
+                properties.push(format!(
+                    "facing={facing},support={support},waterlogged={waterlogged}"
+                ));
+            }
+        }
+    }
+    let states: Vec<_> = properties
+        .iter()
+        .enumerate()
+        .map(|(i, properties)| State {
+            properties,
+            physical: if i % 2 == 0 {
+                "minecraft:cauldron"
+            } else {
+                "minecraft:stone_slab[type=bottom,waterlogged=true]"
+            },
+            model: MODELS[i / 2 % SUPPORTS.len()],
+            rotating_model: "",
+            x: 0,
+            y: (i / 6) as i16 * 90,
+            orientation: [0., 0., 0., 1.],
+            shape: &[ShapeBox {
+                min: [2, 0, 2],
+                max: [14, 10, 14],
+            }],
+        })
+        .collect();
+    content.add_block(
+        registry,
+        &Block {
+            id: ID,
+            display_name: "Cooking Pot",
+            entity: ID,
+            item_model: "farmersdelight:item/cooking_pot",
+            states: &states,
+        },
+        Some(crate::place_block),
+    )?;
+    content.allow_sneak_use(registry, ID)?;
+    content.on_native_block_loot(registry, pot_drop)?;
+    interaction::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_block_item_placed(registry, placed_item)?;
+    let defaults = moddedmc_api::items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let defaults_bytes = fastnbt::to_bytes(&Stack {
+        fields: HashMap::from([(
+            "components".into(),
+            Value::Compound(HashMap::from([(
+                "minecraft:max_stack_size".into(),
+                Value::Int(1),
+            )])),
+        )]),
+        ..Stack::plain("minecraft:paper")
+    })
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    defaults.set(registry, ID, &defaults_bytes)?;
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let kind = host.menus.register(
+        registry,
+        menu_change,
+        |_| {},
+        menu_valid,
+        |_, _, _| true,
+        menu_route,
+    )?;
+    MENU.set(kind).map_err(|_| RegistrationError::DuplicateId)
+}
+
+pub(super) fn menu_kind() -> Option<MenuKind> {
+    MENU.get().copied()
+}
+
+fn variants() -> Option<&'static [[[Option<u32>; 2]; 3]; 4]> {
+    let content = crate::CONTENT.get()?;
+    Some(STATES.get_or_init(|| {
+        FACINGS.map(|facing| {
+            SUPPORTS.map(|support| {
+                [false, true].map(|wet| {
+                    content.state(&format!(
+                        "{ID}[facing={facing},support={support},waterlogged={wet}]"
+                    ))
+                })
+            })
+        })
+    }))
+}
+
+fn variant(state: u32) -> Option<(usize, usize, usize)> {
+    let states = variants()?;
+    for (facing, supports) in states.iter().enumerate() {
+        for (support, wet) in supports.iter().enumerate() {
+            if let Some(wet) = wet.iter().position(|&id| id == Some(state)) {
+                return Some((facing, support, wet));
+            }
+        }
+    }
+    None
+}
+
+fn below(pos: Pos) -> Pos {
+    Pos {
+        y: pos.y - 1,
+        ..pos
+    }
+}
+
+fn state_at(world: World<'_>, pos: Pos) -> Option<String> {
+    let mut state = [0];
+    world.read(&[pos], &mut state).then_some(())?;
+    crate::CONTENT.get()?.describe_state(state[0])
+}
+
+fn block_id(state: &str) -> &str {
+    state.split_once('[').map_or(state, |(id, _)| id)
+}
+
+fn in_block_tag(state: &str, tag: &str) -> bool {
+    HOST.get()
+        .is_some_and(|host| host.tags.contains("block", tag, block_id(state)))
+}
+
+pub(super) fn tray(world: World<'_>, pos: Pos) -> usize {
+    usize::from(state_at(world, below(pos)).is_some_and(|state| in_block_tag(&state, TRAY_HEAT)))
+}
+
+pub(super) fn heated(world: World<'_>, pos: Pos) -> bool {
+    let Some(base) = state_at(world, below(pos)) else {
+        return false;
+    };
+    let source = if in_block_tag(&base, HEAT) {
+        base
+    } else if in_block_tag(&base, CONDUCTORS) {
+        let Some(through) = state_at(world, below(below(pos))) else {
+            return false;
+        };
+        if !in_block_tag(&through, HEAT) {
+            return false;
+        }
+        through
+    } else {
+        return false;
+    };
+    !source
+        .split(['[', ',', ']'])
+        .any(|property| property == "lit=false")
+}
+
+pub(super) fn heat_near(world: World<'_>, pos: Pos) -> bool {
+    let Some(content) = crate::CONTENT.get() else {
+        return false;
+    };
+    let positions = std::array::from_fn::<_, 27, _>(|index| Pos {
+        x: pos.x + (index % 3) as i32 - 1,
+        y: pos.y + (index / 3 % 3) as i32 - 1,
+        z: pos.z + (index / 9) as i32 - 1,
+    });
+    let mut states = [0; 27];
+    world.read(&positions, &mut states)
+        && states.into_iter().any(|state| {
+            content
+                .describe_state(state)
+                .is_some_and(|state| in_block_tag(&state, HEAT))
+        })
+}
+
+pub(super) fn place(context: Placement<'_>) -> Option<u32> {
+    let facing = ((context.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
+    let wet = HOST
+        .get()?
+        .fluids
+        .inspect(context.world, context.position)
+        .is_some_and(|fluid| fluid.source && fluid.fluid.as_deref() == Some("minecraft:water"));
+    let support = if context.face == 1 {
+        2
+    } else {
+        tray(context.world, context.position)
+    };
+    variants()?[facing][support][usize::from(wet)]
+}
+
+fn mark_active(world: World<'_>, pos: Pos, active: bool) {
+    if let Some(dimension) = world.dimension_id() {
+        let mut worlds = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        let positions = worlds.entry(dimension).or_default();
+        if active {
+            positions.insert(pos);
+        } else {
+            positions.remove(&pos);
+        }
+    }
+}
+
+pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    for event in events {
+        let kind = variant(event.state);
+        let pos = event.position;
+        if matches!(
+            event.reason,
+            LOADED | STATE_CHANGED | MOVED_STATE_CHANGED | UNLOADED
+        ) && (kind.is_some() || variant(event.previous).is_some())
+        {
+            mark_active(
+                world,
+                pos,
+                event.reason != UNLOADED
+                    && kind.is_some()
+                    && world
+                        .entity(pos)
+                        .and_then(|nbt| Pot::load(&nbt))
+                        .is_some_and(|pot| pot.active()),
+            );
+        }
+        if event.reason == NEIGHBOR_CHANGED
+            && let Some((facing, support, wet)) = kind
+        {
+            if wet == 1
+                && let Some(host) = HOST.get()
+            {
+                host.fluids
+                    .schedule_default_tick(world, pos, "minecraft:water");
+            }
+            if support != 2
+                && let Some(next) = variants().and_then(|ids| ids[facing][tray(world, pos)][wet])
+                && next != event.state
+            {
+                world.compare_state(pos, event.state, next);
+            }
+            if let Some(snapshot) = world.entity_snapshot(pos)
+                && variant(snapshot.state).is_some()
+                && let Some(mut pot) = Pot::load(&snapshot.nbt)
+            {
+                update_menu(world, pos, &snapshot, &mut pot, false);
+            }
+        }
+    }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let positions: Vec<_> = ACTIVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(dimension)
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    for pos in positions {
+        run_pot(world, pos);
+    }
+}
+
+fn refresh_recipes(host: &Host) {
+    let generation = host.resources.generation();
+    if RECIPES.read().unwrap_or_else(PoisonError::into_inner).0 == generation {
+        return;
+    }
+    let Some(paths) = host.resources.list("recipe") else {
+        return;
+    };
+    let mut recipes = Vec::new();
+    for path in paths {
+        let Some(bytes) = host.resources.read(&path) else {
+            continue;
+        };
+        if let Some(recipe) = CookingRecipe::read(&bytes)
+            && let Some((namespace, file)) = path.split_once(":recipe/")
+            && let Some(file) = file.strip_suffix(".json")
+        {
+            recipes.push((format!("{namespace}:{file}"), recipe));
+        }
+    }
+    *RECIPES.write().unwrap_or_else(PoisonError::into_inner) = (generation, recipes);
+}
+
+fn item_limit(host: &Host, stack: &Stack) -> Option<u32> {
+    host.stacks.info(&stack.bytes()?).map(|info| info.max_count)
+}
+
+fn remainder(host: &Host, stack: &Stack) -> Option<Stack> {
+    if let Some(bytes) = host.crafting.remainder(&stack.bytes()?) {
+        return Stack::read(&bytes);
+    }
+    let id = match stack.id.as_str() {
+        "minecraft:powder_snow_bucket"
+        | "minecraft:axolotl_bucket"
+        | "minecraft:cod_bucket"
+        | "minecraft:pufferfish_bucket"
+        | "minecraft:salmon_bucket"
+        | "minecraft:tropical_fish_bucket" => "minecraft:bucket",
+        "minecraft:suspicious_stew"
+        | "minecraft:mushroom_stew"
+        | "minecraft:rabbit_stew"
+        | "minecraft:beetroot_soup" => "minecraft:bowl",
+        "minecraft:potion"
+        | "minecraft:splash_potion"
+        | "minecraft:lingering_potion"
+        | "minecraft:experience_bottle" => "minecraft:glass_bottle",
+        _ => return None,
+    };
+    Some(Stack::plain(id))
+}
+
+fn decrement(slot: &mut Option<Stack>, count: u32) {
+    if let Some(stack) = slot {
+        stack.count -= count;
+        if stack.count == 0 {
+            *slot = None;
+        }
+    }
+}
+
+fn cook(host: &Host, pot: &mut Pot) -> Option<Vec<Stack>> {
+    let input: Vec<_> = pot.slots[..INPUT_SLOTS].iter().flatten().collect();
+    if input.is_empty() {
+        return None;
+    }
+    refresh_recipes(host);
+    let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
+    let (id, recipe) = recipes.1.iter().find(|(_, recipe)| {
+        recipe.matches(&input, |ingredient, stack| {
+            ingredient.matches(
+                &stack.id,
+                &|item, tag| host.tags.contains("item", tag, item),
+                &|_, _| false,
+            )
+        })
+    })?;
+    let mut output = Stack::result(&recipe.result)?;
+    let limit = item_limit(host, &output)?.max(MEAL_CAPACITY);
+    if let Some(meal) = &pot.slots[MEAL] {
+        if !meal.same_item(&output) || meal.count.saturating_add(output.count) > limit {
+            return None;
+        }
+        output.count += meal.count;
+    }
+
+    pot.data.progress = pot.data.progress.saturating_add(1);
+    pot.data.total = recipe.cook_time;
+    if pot.data.progress < pot.data.total {
+        return Some(Vec::new());
+    }
+    pot.data.progress = 0;
+    let container = recipe
+        .container
+        .as_ref()
+        .and_then(Stack::result)
+        .or_else(|| remainder(host, &output));
+    pot.data.container = container;
+    let count = pot.data.used.entry(id.clone()).or_default();
+    *count = count.saturating_add(1);
+    let leftovers = input
+        .into_iter()
+        .filter_map(|stack| remainder(host, stack))
+        .collect();
+    for ingredient in &mut pot.slots[..INPUT_SLOTS] {
+        decrement(ingredient, 1);
+    }
+    pot.slots[MEAL] = Some(output);
+    Some(leftovers)
+}
+
+fn portion(host: &Host, pot: &mut Pot) -> Option<()> {
+    let meal = pot.slots[MEAL].as_ref()?;
+    let output = pot.slots[OUTPUT].as_ref();
+    if output.is_some_and(|stack| !stack.same_item(meal)) {
+        return None;
+    }
+    let output_count = output.map_or(0, |stack| stack.count);
+    let food_count = meal
+        .count
+        .min(item_limit(host, meal)?.saturating_sub(output_count));
+    let count = if let Some(container) = &pot.data.container {
+        let supplied = pot.slots[CONTAINER]
+            .as_ref()
+            .filter(|stack| stack.id == container.id)?;
+        food_count.min(supplied.count)
+    } else {
+        food_count
+    };
+    if count == 0 {
+        return None;
+    }
+    pot.slots[OUTPUT] = Some(Stack {
+        count: output_count + count,
+        ..meal.clone()
+    });
+    decrement(&mut pot.slots[MEAL], count);
+    if pot.data.container.is_some() {
+        decrement(&mut pot.slots[CONTAINER], count);
+    }
+    Some(())
+}
+
+fn update_menu(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    pot: &mut Pot,
+    save: bool,
+) -> Option<()> {
+    let host = HOST.get()?;
+    let menu = *MENU.get()?;
+    let stacks = pot.menu_stacks(heated(world, pos))?;
+    let bytes = if save { Some(pot.bytes()?) } else { None };
+    host.menus
+        .mutate(world, menu, before.incarnation, &ACCESS, &stacks, || {
+            if let Some(bytes) = &bytes {
+                world.compare_entity(pos, before, bytes)
+            } else {
+                world.entity_snapshot(pos).is_some_and(|current| {
+                    current.incarnation == before.incarnation
+                        && current.state == before.state
+                        && current.nbt == before.nbt
+                })
+            }
+        })
+        .then_some(())
+}
+
+fn update_inventory(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    pot: &mut Pot,
+) -> Option<()> {
+    update_menu(world, pos, before, pot, true)?;
+    world.update_comparator_output(pos);
+    mark_active(world, pos, pot.active());
+    Some(())
+}
+
+fn run_pot(world: World<'_>, pos: Pos) -> Option<()> {
+    let host = HOST.get()?;
+    let Some(before) = world
+        .entity_snapshot(pos)
+        .filter(|snapshot| variant(snapshot.state).is_some())
+    else {
+        mark_active(world, pos, false);
+        return None;
+    };
+    let facing = variant(before.state)?.0;
+    let mut pot = Pot::load(&before.nbt)?;
+    let previous_width = pot.progress_width();
+    let previous_progress = pot.data.progress;
+    let previous_total = pot.data.total;
+    let slots_before = pot.slots.clone();
+    let cooked = heated(world, pos).then(|| cook(host, &mut pot)).flatten();
+    if cooked.is_none() {
+        pot.data.progress = pot.data.progress.saturating_sub(2).min(pot.data.total);
+    }
+    portion(host, &mut pot);
+    if pot.slots != slots_before {
+        update_inventory(world, pos, &before, &mut pot)?;
+    } else if pot.progress_width() != previous_width {
+        update_menu(world, pos, &before, &mut pot, true)?;
+    } else if (pot.data.progress != previous_progress || pot.data.total != previous_total)
+        && !world.compare_entity(pos, &before, &pot.bytes()?)
+    {
+        return None;
+    }
+    if !pot.active() {
+        mark_active(world, pos, false);
+    }
+
+    if let Some(leftovers) = cooked {
+        let [dx, dz] = [[-1.0, 0.0], [0.0, -1.0], [1.0, 0.0], [0.0, 1.0]][facing];
+        let at = [
+            f64::from(pos.x) + 0.5 + dx * 0.25,
+            f64::from(pos.y) + 0.7,
+            f64::from(pos.z) + 0.5 + dz * 0.25,
+        ];
+        for stack in leftovers {
+            host.stacks
+                .spawn(world, at, [dx * 0.08, 0.25, dz * 0.08], &stack.bytes()?);
+        }
+    }
+    Some(())
+}
+
+#[derive(Deserialize, Serialize)]
+struct View {
+    pos: [i32; 3],
+    incarnation: u64,
+}
+
+impl View {
+    fn at(&self) -> Pos {
+        let [x, y, z] = self.pos;
+        Pos { x, y, z }
+    }
+
+    fn snapshot(&self, world: World<'_>) -> Option<EntitySnapshot> {
+        let snapshot = world.entity_snapshot(self.at())?;
+        (snapshot.incarnation == self.incarnation && variant(snapshot.state).is_some())
+            .then_some(snapshot)
+    }
+}
+
+fn menu_valid(event: Validity<'_>) -> bool {
+    if crate::cabinet::menu_context(event.context) {
+        return crate::cabinet::menu_valid(event);
+    }
+    let Some(view) = fastnbt::from_bytes::<View>(event.context).ok() else {
+        return false;
+    };
+    let position = event.player.position();
+    let [x, y, z] = view.pos.map(|axis| f64::from(axis) + 0.5);
+    let distance_squared =
+        (position.x - x).powi(2) + (position.y - y).powi(2) + (position.z - z).powi(2);
+    distance_squared <= 64.0 && view.snapshot(event.world).is_some()
+}
+
+fn menu_route(context: &[u8], stack: &[u8]) -> u64 {
+    if crate::cabinet::menu_context(context) {
+        return crate::cabinet::ALL_SLOTS;
+    }
+    let serving = HOST
+        .get()
+        .zip(Stack::read(stack))
+        .is_some_and(|(host, stack)| host.tags.contains("item", SERVING_CONTAINERS, &stack.id));
+    if serving {
+        1 << CONTAINER
+    } else {
+        (1 << INPUT_SLOTS) - 1
+    }
+}
+
+fn apply_menu_change(event: &mut ManagedChange<'_>) -> Option<()> {
+    let view: View = fastnbt::from_bytes(event.context).ok()?;
+    let world = event.change.world;
+    let snapshot = view.snapshot(world)?;
+    let mut pot = Pot::load(&snapshot.nbt)?;
+    let saved = pot.storage_stacks()?;
+    let before = event.change.before_slots()?;
+    if before.len() != MENU_SIZE
+        || event.change.slots().len() != MENU_SIZE
+        || !saved.iter().zip(before).all(|(saved, current)| {
+            saved.as_deref().and_then(Stack::read) == current.and_then(Stack::read)
+        })
+    {
+        return None;
+    }
+    let old_output = pot.slots[OUTPUT].as_ref().map_or(0, |stack| stack.count);
+    for (slot, stack) in event.change.slots().take(SIZE).enumerate() {
+        if slot != MEAL {
+            pot.slots[slot] = stack.and_then(Stack::read);
+        }
+    }
+    let remaining = pot.slots[OUTPUT].as_ref().map_or(0, |stack| stack.count);
+    let used = if remaining < old_output {
+        std::mem::take(&mut pot.data.used)
+    } else {
+        BTreeMap::new()
+    };
+    if !event.commit_block_entity(view.at(), &snapshot, &pot.bytes()?) {
+        return None;
+    }
+    mark_active(world, view.at(), pot.active());
+    world.update_comparator_output(view.at());
+    if !used.is_empty() {
+        award_experience(world, center(view.at()), &used);
+    }
+    Some(())
+}
+
+fn menu_change(mut event: ManagedChange<'_>) {
+    if crate::cabinet::menu_context(event.context) {
+        crate::cabinet::menu_change(&mut event);
+    } else {
+        apply_menu_change(&mut event);
+    }
+}
+
+pub(super) fn serving_slot(
+    player: Entity<'_>,
+    hand: u32,
+    serving: &Stack,
+    limit: u32,
+) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    let mut empty = None;
+    for slot in (0..36).chain([40]).filter(|slot| *slot != hand) {
+        if let Some(bytes) = player.player_inventory_stack(slot) {
+            if let Some(stack) = Stack::read(&bytes)
+                && stack.same_item(serving)
+                && stack.count.saturating_add(serving.count) <= limit
+            {
+                let count = stack.count + serving.count;
+                return Some((slot, bytes, stack.with_count(count).bytes()?));
+            }
+        } else if slot < 36 {
+            empty.get_or_insert(slot);
+        }
+    }
+    Some((empty?, Vec::new(), serving.bytes()?))
+}
+
+fn serve(
+    host: &Host,
+    event: &UseBlock<'_>,
+    snapshot: &EntitySnapshot,
+    pot: &mut Pot,
+    hand_bytes: &[u8],
+    hand: Stack,
+) -> Option<bool> {
+    let serving = pot.slots[MEAL].as_ref()?.clone().with_count(1);
+    let serving_bytes = serving.bytes()?;
+    let player = event.player?;
+    let hand_slot = if event.main_hand {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    let limit = item_limit(host, &serving)?;
+    let remainder = hand.clone().with_count(hand.count - 1).bytes()?;
+    let menu = *MENU.get()?;
+    decrement(&mut pot.slots[MEAL], 1);
+    let slots = pot.menu_stacks(heated(event.world, event.position))?;
+    let bytes = pot.bytes()?;
+    let committed = host.menus.mutate(
+        event.world,
+        menu,
+        snapshot.incarnation,
+        &ACCESS,
+        &slots,
+        || {
+            if hand.count == 1 {
+                return event.compare_hand_block(hand_bytes, &serving_bytes, snapshot, &bytes);
+            }
+            if let Some((slot, expected, replacement)) =
+                serving_slot(player, hand_slot, &serving, limit)
+            {
+                host.transactions.compare(
+                    event.world,
+                    player,
+                    &[
+                        SlotEdit {
+                            slot: hand_slot,
+                            expected: hand_bytes,
+                            replacement: &remainder,
+                        },
+                        SlotEdit {
+                            slot,
+                            expected: &expected,
+                            replacement: &replacement,
+                        },
+                    ],
+                    Some(BlockEntityEdit {
+                        position: event.position,
+                        expected: snapshot,
+                        replacement: &bytes,
+                    }),
+                )
+            } else {
+                if !event.compare_hand_block(hand_bytes, &remainder, snapshot, &bytes) {
+                    return false;
+                }
+                let pos = player.as_player().map(|player| {
+                    let pos = player.position();
+                    [pos.x, pos.y + 0.5, pos.z]
+                });
+                host.stacks.spawn(
+                    event.world,
+                    pos.unwrap_or_else(|| center(event.position)),
+                    [0.0, 0.1, 0.0],
+                    &serving_bytes,
+                );
+                true
+            }
+        },
+    );
+    Some(committed)
+}
+
+pub(super) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
+    let (facing, support, wet) = variant(event.state)?;
+    let result = use_pot(event, facing, support, wet);
+    Some(result.unwrap_or(BlockUseResult::Fail))
+}
+
+fn use_pot(
+    event: &UseBlock<'_>,
+    facing: usize,
+    support: usize,
+    wet: usize,
+) -> Option<BlockUseResult> {
+    let host = HOST.get()?;
+    let menu = *MENU.get()?;
+    let snapshot = event.world.entity_snapshot(event.position)?;
+    let mut pot = Pot::load(&snapshot.nbt)?;
+    let hand_bytes = event.stack.read().unwrap_or_default();
+    if event.with_item && hand_bytes.is_empty() {
+        return Some(BlockUseResult::TryEmptyHand);
+    }
+    if let Some(hand) = Stack::read(&hand_bytes) {
+        if let Some(container) = &pot.data.container
+            && container.id == hand.id
+            && pot.slots[MEAL].is_some()
+        {
+            if !serve(host, event, &snapshot, &mut pot, &hand_bytes, hand)? {
+                return Some(BlockUseResult::Fail);
+            }
+            event.world.update_comparator_output(event.position);
+            host.effects.play_sound(
+                event.world,
+                center(event.position),
+                "farmersdelight:block.food.take_portion",
+                effects::SOUND_BLOCKS,
+                1.0,
+                1.0,
+            );
+            return Some(BlockUseResult::Success);
+        }
+    } else if event.sneaking {
+        let next = if support == 2 {
+            tray(event.world, event.position)
+        } else {
+            2
+        };
+        if event
+            .world
+            .compare_state(event.position, event.state, variants()?[facing][next][wet]?)
+        {
+            host.effects.play_sound(
+                event.world,
+                center(event.position),
+                "minecraft:block.lantern.place",
+                effects::SOUND_BLOCKS,
+                0.7,
+                1.0,
+            );
+            return Some(BlockUseResult::Success);
+        }
+        return Some(BlockUseResult::Fail);
+    }
+    let player = event.player?.as_player()?;
+    let view = View {
+        pos: [event.position.x, event.position.y, event.position.z],
+        incarnation: snapshot.incarnation,
+    };
+    let context = fastnbt::to_bytes(&view).ok()?;
+    let opened = host.menus.open(
+        &player,
+        menu,
+        snapshot.incarnation,
+        "moddedmc:screen/farmersdelight:cooking_pot",
+        ManagedSlots {
+            world: event.world,
+            access: &ACCESS,
+            controls: &[],
+            context: &context,
+        },
+        || pot.menu_stacks(heated(event.world, event.position)),
+    );
+    Some(if opened {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Fail
+    })
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+}
+
+pub(super) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {
+    variant(state)?;
+    let host = HOST.get()?;
+    let pot = Pot::load(&world.entity(pos)?)?;
+    let mut fraction = 0.0;
+    for stack in pot.slots.iter().flatten() {
+        fraction += stack.count as f32 / item_limit(host, stack)? as f32;
+    }
+    Some(((fraction / SIZE as f32 * 14.0).floor() as u8 + u8::from(fraction > 0.0)).min(15))
+}
+
+fn award_experience(world: World<'_>, pos: [f64; 3], used: &BTreeMap<String, u32>) {
+    let Some(host) = HOST.get() else { return };
+    refresh_recipes(host);
+    let recipes = RECIPES.read().unwrap_or_else(PoisonError::into_inner);
+    for (id, recipe) in &recipes.1 {
+        if let Some(count) = used.get(id) {
+            let exact = *count as f32 * recipe.experience;
+            let extra = exact.fract() > rand::rng().random::<f32>();
+            let amount = (exact.floor() as u32).saturating_add(u32::from(extra));
+            if amount > 0 {
+                host.mobs.award_experience(world, pos, amount);
+            }
+        }
+    }
+}
+
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if variant(event.previous).is_none()
+        || variant(event.state).is_some()
+        || matches!(event.reason, UNLOADED | MOVED_STATE_CHANGED)
+    {
+        return;
+    }
+    let Some(host) = HOST.get() else { return };
+    let Some(pot) = world
+        .block_entity(event.position)
+        .and_then(|nbt| Pot::load(&nbt))
+    else {
+        return;
+    };
+    for stack in pot
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(slot, _)| *slot != MEAL)
+        .filter_map(|(_, stack)| stack.as_ref())
+    {
+        if let Some(bytes) = stack.bytes() {
+            host.stacks
+                .spawn(world, center(event.position), [0.0, 0.125, 0.0], &bytes);
+        }
+    }
+    award_experience(world, center(event.position), &pot.data.used);
+}
+
+#[derive(Serialize, Deserialize)]
+struct PortableMeal {
+    meal: Stack,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    container: Option<Stack>,
+}
+
+pub(super) fn serve_portable(mut pot: Stack, container: &str) -> Option<(Vec<u8>, Vec<u8>)> {
+    if pot.id != ID {
+        return None;
+    }
+    let mut saved: PortableMeal = fastnbt::from_value(pot.custom_field(DATA_KEY)?).ok()?;
+    if saved.container.as_ref()?.id != container || saved.meal.count == 0 {
+        return None;
+    }
+    let serving = saved.meal.clone().with_count(1).bytes()?;
+    saved.meal.count -= 1;
+    if saved.meal.count == 0 {
+        pot.clear_custom_fields(&[DATA_KEY])?;
+    } else {
+        pot.custom_fields_mut()?
+            .insert(DATA_KEY.into(), fastnbt::to_value(saved).ok()?);
+    }
+    Some((serving, pot.with_count(1).bytes()?))
+}
+
+fn pot_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
+    if let Some(result) = crate::skillet::dropped(&drop) {
+        return result;
+    }
+    let preserve = || {
+        variant(drop.state)?;
+        let pot = Pot::load(drop.block_entity?)?;
+        let mut item = Stack::read(drop.stack)?;
+        if item.id != ID {
+            return None;
+        }
+        let saved = fastnbt::to_value(PortableMeal {
+            meal: pot.slots[MEAL].clone()?,
+            container: pot.data.container,
+        })
+        .ok()?;
+        let components = item
+            .fields
+            .entry("components".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        let Value::Compound(components) = components else {
+            return None;
+        };
+        let custom = components
+            .entry("minecraft:custom_data".into())
+            .or_insert_with(|| Value::Compound(HashMap::new()));
+        let Value::Compound(custom) = custom else {
+            return None;
+        };
+        custom.insert(DATA_KEY.into(), saved);
+        item.bytes()
+    };
+    preserve().map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+}
+
+fn placed_item(context: &mut BlockItemPlaced<'_>) {
+    if crate::skillet::placed(context).is_some()
+        || crate::tatami::placed(context).is_some()
+        || crate::wild::placed(context).is_some()
+    {
+        return;
+    }
+    let load = || {
+        variant(context.state)?;
+        let item = Stack::read(context.original)?;
+        let Value::Compound(components) = item.fields.get("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = components.get("minecraft:custom_data")? else {
+            return None;
+        };
+        let saved = fastnbt::from_value::<PortableMeal>(custom.get(DATA_KEY)?).ok()?;
+        let snapshot = context.world.entity_snapshot(context.position)?;
+        let mut pot = Pot::load(&snapshot.nbt)?;
+        pot.slots[MEAL] = Some(saved.meal);
+        pot.data.container = saved.container;
+        update_inventory(context.world, context.position, &snapshot, &mut pot)
+    };
+    load();
+}
+
+pub(super) fn receive(offer: Offer<'_>) -> u32 {
+    u32::from(insert(offer).is_some())
+}
+
+fn insert(offer: Offer<'_>) -> Option<()> {
+    let host = HOST.get()?;
+    let before = offer.world.entity_snapshot(offer.position)?;
+    if before.state != offer.state {
+        return None;
+    }
+    let mut pot = Pot::load(&before.nbt)?;
+    let stack = Stack::read(offer.stack)?;
+    let limit = item_limit(host, &stack)?;
+    let slots = if offer.face == 1 {
+        0..INPUT_SLOTS
+    } else {
+        CONTAINER..CONTAINER + 1
+    };
+    let slot = slots
+        .clone()
+        .find(|&slot| {
+            pot.slots[slot]
+                .as_ref()
+                .is_some_and(|other| other.same_item(&stack) && other.count < limit)
+        })
+        .or_else(|| slots.clone().find(|&slot| pot.slots[slot].is_none()))?;
+    if offer.simulate {
+        return Some(());
+    }
+    let count = pot.slots[slot].as_ref().map_or(1, |other| other.count + 1);
+    pot.slots[slot] = Some(Stack { count, ..stack });
+    update_inventory(offer.world, offer.position, &before, &mut pot)
+}
+
+pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+    let before = take.world.entity_snapshot(take.position)?;
+    let slot = usize::try_from(take.slot).ok()?;
+    if before.state != take.state
+        || (take.face == 1 && slot >= INPUT_SLOTS)
+        || (take.face != 1 && slot != OUTPUT)
+    {
+        return None;
+    }
+    let mut pot = Pot::load(&before.nbt)?;
+    let stack = pot.slots[slot].as_ref()?;
+    let item = Stack {
+        count: 1,
+        ..stack.clone()
+    }
+    .bytes()?;
+    if let Some(expected) = take.expected
+        && !stack.same_item(&Stack::read(expected)?)
+    {
+        return None;
+    }
+    decrement(&mut pot.slots[slot], 1);
+    update_inventory(take.world, take.position, &before, &mut pot)?;
+    Some(item)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_has_a_read_only_heat_and_progress_marker_outside_saved_slots() {
+        let mut pot = Pot {
+            data: Data {
+                progress: 40,
+                total: 80,
+                ..Data::default()
+            },
+            slots: std::array::from_fn(|_| None),
+        };
+        let menu = pot.menu_stacks(true).unwrap();
+        let marker: fastnbt::Value =
+            fastnbt::from_bytes(menu[SCREEN_SLOT].as_ref().unwrap()).unwrap();
+        let Value::Compound(fields) = marker else {
+            panic!("expected a saved stack compound");
+        };
+        let Value::Compound(components) = &fields["components"] else {
+            panic!("expected item components");
+        };
+        let Value::Compound(custom) = &components["minecraft:custom_data"] else {
+            panic!("expected custom data");
+        };
+        assert_eq!(
+            custom["moddedmc:screen_state"],
+            Value::Compound(HashMap::from([
+                ("progress".into(), Value::Int(13)),
+                ("heated".into(), Value::Int(1)),
+            ]))
+        );
+        assert_eq!(menu.len(), MENU_SIZE);
+        assert!(!ACCESS[SCREEN_SLOT].take && !ACCESS[SCREEN_SLOT].insert);
+        let saved: Data = fastnbt::from_bytes(&pot.bytes().unwrap()).unwrap();
+        let inventory = saved.inventory.unwrap();
+        assert_eq!(inventory.size, SIZE);
+        assert!(inventory.items.is_empty());
+    }
+}
