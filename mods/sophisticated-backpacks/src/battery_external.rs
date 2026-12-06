@@ -45,8 +45,16 @@ fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_tr
 // in configured inventory order when contained upgrades are functional.
 fn batteries(store: &Store, root: u64) -> Vec<(u64, usize, BatteryState)> {
     let members = inception::members(store, root);
-    inception::ordered(store, root, &members, inception::upgrades_enabled())
-        .into_iter()
+    batteries_in(
+        store,
+        &inception::ordered(store, root, &members, inception::upgrades_enabled()),
+    )
+}
+
+fn batteries_in(store: &Store, members: &[u64]) -> Vec<(u64, usize, BatteryState)> {
+    members
+        .iter()
+        .copied()
         .filter_map(|id| {
             let bag = store.bags.get(&id)?;
             let (slot, raw) = bag.upgrades.iter().enumerate().find_map(|(slot, raw)| {
@@ -93,9 +101,18 @@ struct Edit {
 }
 
 fn plan(store: &Store, root: u64, amount: i64, receive: bool) -> Option<Vec<Edit>> {
+    plan_batteries(store, batteries(store, root), amount, receive)
+}
+
+fn plan_batteries(
+    store: &Store,
+    batteries: Vec<(u64, usize, BatteryState)>,
+    amount: i64,
+    receive: bool,
+) -> Option<Vec<Edit>> {
     let mut remaining = amount.clamp(0, i64::from(i32::MAX));
     let mut edits = Vec::new();
-    for (id, slot, mut battery) in batteries(store, root) {
+    for (id, slot, mut battery) in batteries {
         let moved = remaining.min(i64::from(battery.available(receive).min(battery.rate))) as u32;
         if moved == 0 {
             continue;
@@ -120,6 +137,42 @@ fn plan(store: &Store, root: u64, amount: i64, receive: bool) -> Option<Vec<Edit
         }
     }
     Some(edits)
+}
+
+pub(super) fn carried_energy(
+    store: &Store,
+    members: &[u64],
+) -> Option<moddedmc_api::services::carried_storage::Energy> {
+    let batteries = batteries_in(store, members);
+    if batteries.is_empty() {
+        return None;
+    }
+    let (stored, capacity) =
+        batteries
+            .into_iter()
+            .fold((0u64, 0u64), |(stored, cap), (_, _, battery)| {
+                (
+                    stored + u64::from(battery.state.stored),
+                    cap + u64::from(battery.cap),
+                )
+            });
+    Some(moddedmc_api::services::carried_storage::Energy { stored, capacity })
+}
+
+pub(super) fn move_carried_energy(
+    store: &mut Store,
+    members: &[u64],
+    amount: u32,
+    receive: bool,
+) -> Option<u32> {
+    let edits = plan_batteries(
+        store,
+        batteries_in(store, members),
+        i64::from(amount),
+        receive,
+    )?;
+    let moved = u32::try_from(total(&edits)).ok()?;
+    apply(store, &edits).then_some(moved)
 }
 
 fn total(edits: &[Edit]) -> i64 {
@@ -313,6 +366,26 @@ mod tests {
         battery::Battery::decode(store.bags[&id].upgrades[slot].as_deref().unwrap())
             .unwrap()
             .stored
+    }
+
+    #[test]
+    fn carried_energy_inspects_and_transfers_within_the_same_validated_members() {
+        let mut store = Store::default();
+        let mut root = Bag::new(0);
+        root.upgrades[0] = cell(100);
+        let mut child = Bag::new(0);
+        child.upgrades[0] = cell(200);
+        store.bags.insert(1, root);
+        store.bags.insert(2, child);
+        assert_eq!(carried_energy(&store, &[1]).unwrap().stored, 100);
+        let rate = battery::rate(&store.bags[&1]);
+        let moved = move_carried_energy(&mut store, &[1], rate, false).unwrap();
+        assert_eq!(moved, rate.min(100));
+        assert_eq!(
+            carried_energy(&store, &[1]).unwrap().stored,
+            u64::from(100 - moved)
+        );
+        assert_eq!(carried_energy(&store, &[2]).unwrap().stored, 200);
     }
 
     #[test]

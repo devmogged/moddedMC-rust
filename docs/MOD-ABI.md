@@ -3763,3 +3763,19 @@ It compares and journals the archive, player slots, selection and cursor,
 optional loaded cell and native experience-level debit together. Creative
 players pay zero levels. The host scales progress as in a native level debit.
 This entry point rejects dropped-item edits.
+
+
+### Carried storage services
+
+`api::services::carried_storage` defines the cross-mod
+`<package>:carried_storage` v1 table. An endpoint is a borrowed world and
+player, a physical inventory slot, and the complete expected saved stack.
+Queries and simulations leave both endpoints unchanged. Amounts are item
+counts, millibuckets, and FE. An applied transfer settles only the provider's
+endpoint. Consumers own the other endpoint and must arrange conservation
+across providers independently. A visitor must not reenter the service.
+
+Sophisticated Backpacks publishes `sophisticated-backpacks:carried_storage`.
+It checks the exact carrier and archive, respects linked and Inception routing
+and the installed filters and rates, and journals real mutations against the
+player inventory and cursor custody. Fluid IDs have plain resource identity.

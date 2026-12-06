@@ -3,6 +3,7 @@ mod alchemy;
 mod automation;
 mod battery;
 mod battery_external;
+mod carried_storage;
 mod deposit;
 mod display;
 pub mod dye;
@@ -6589,6 +6590,7 @@ impl Mod for Backpacks {
         tier_config::configure();
         storage_config::configure();
         automation::configure();
+        carried_storage::configure();
         nerfs::configure();
         tank::configure();
         pump::configure();
@@ -6658,6 +6660,7 @@ impl Mod for Backpacks {
         placed_transfer::register(reg)?;
         automation::register(reg)?;
         battery_external::register()?;
+        carried_storage::register(reg)?;
         let hooks = player_transactions::require_transfer_hooks()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         hooks.on_pickup(reg, transfers::pickup)?;
