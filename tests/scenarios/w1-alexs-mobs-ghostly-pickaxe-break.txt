@@ -28,7 +28,7 @@ wait 1
 bot dig finish
 await-cmd 10 ^Test passed && execute if block 1030 185 1028 minecraft:air
 await-cmd 5 ^Test passed && execute unless entity @a[name=tester,nbt={Inventory:[{id:"alexsmobs:ghostly_pickaxe"}]}]
-await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:1}}]
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{id:"minecraft:coal"}].count
 reject (?i)panic|panicked|\[bot\] error
 bot quit
 stop

@@ -2,7 +2,6 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_physics,
-    block_ticks::{self, ScheduledBlock},
     content::{
         self, Block, BlockMaterial, BlockUpdate, ContentEvent, State, World, WorldExtension,
     },
@@ -12,7 +11,7 @@ use moddedmc_api::{
     mob_ai, mobs, stacks, tags,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock},
 };
 
@@ -30,8 +29,8 @@ const NEIGHBORS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
 ];
-type LoadedHills = HashMap<&'static str, HashSet<Pos>>;
-static HILLS: LazyLock<Mutex<LoadedHills>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+type HillSchedule = HashMap<&'static str, HashMap<Pos, i64>>;
+static HILLS: LazyLock<Mutex<HillSchedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HILL_STATES: OnceLock<[(u32, i32); 4]> = OnceLock::new();
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -87,7 +86,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         content.require_extension(extension)?;
     }
     block_physics::require()?.require_land()?;
-    block_ticks::require()?;
     effects::require()?.require_game_events()?;
     stacks::require()?;
     mobs::require_storage()?;
@@ -156,9 +154,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    block_ticks::require()
-        .map_err(missing)?
-        .register::<AnthillTick>(reg, HILL)?;
     mobs::require()
         .map_err(missing)?
         .register_criterion_trigger(reg, STOMP)
@@ -246,7 +241,7 @@ pub fn use_pupa(click: &mut UseOnBlock<'_>) -> UseResult {
     if !click.creative {
         click.stack.shrink(1);
     }
-    schedule(click.world, pos, 101);
+    schedule(click.world, pos, now.saturating_add(101));
     click.world.emit_game_event(
         "minecraft:block_place",
         center(pos),
@@ -265,46 +260,14 @@ pub fn use_pupa(click: &mut UseOnBlock<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn schedule(world: World<'_>, pos: Pos, delay: u32) {
-    if let Ok(ticks) = block_ticks::require() {
-        ticks.schedule(world, pos, delay);
-    }
-}
-
-struct AnthillTick;
-impl ScheduledBlock for AnthillTick {
-    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(|world, pos, _| schedule(world, pos, 1));
-
-    fn tick(world: World<'_>, pos: Pos, _state: u32) {
-        let Some(now) = world.game_time() else {
-            return;
-        };
-        if initialize_generated_colony(world, pos).is_none() {
-            schedule(world, pos, 10);
-            return;
-        }
-        let reads = || {
-            world
-                .entity(pos)
-                .and_then(|bytes| fastnbt::from_bytes::<Colony>(&bytes).ok())
-                .unwrap_or_default()
-        };
-        let earliest = |colony: &Colony| {
-            colony
-                .occupants
-                .iter()
-                .filter(|ant| !ant.queen)
-                .map(|ant| ant.release)
-                .min()
-        };
-        let mut next = earliest(&reads());
-        if next.is_some_and(|time| time <= now) && open_exit(world, pos) {
-            release(world, pos, |ant| !ant.queen && ant.release <= now, None);
-            next = earliest(&reads());
-        }
-        if let Some(time) = next {
-            schedule(world, pos, time.saturating_sub(now).clamp(1, 10) as u32);
-        }
+fn schedule(world: World<'_>, pos: Pos, next: i64) {
+    if let Some(dimension) = world.dimension_id() {
+        HILLS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .entry(dimension)
+            .or_default()
+            .insert(pos, next);
     }
 }
 
@@ -454,7 +417,7 @@ pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .get(dimension)?
-        .iter()
+        .keys()
         .copied()
         .filter_map(|pos| {
             let distance = super::pack2_items::distance(at, center(pos));
@@ -519,7 +482,7 @@ pub(super) fn return_worker(world: World<'_>, pos: Pos, mob: Entity<'_>) -> bool
         }
         return false;
     }
-    schedule(world, pos, 10);
+    schedule(world, pos, now);
     if random_probability() < super::config::leafcutter_fungus_grow_chance() {
         grow_fungus(world, pos);
     }
@@ -746,26 +709,58 @@ pub fn random_tick(world: World<'_>, pos: Pos, state: u32) {
     }
 }
 
-pub fn track(world: World<'_>, events: &[ContentEvent]) {
-    if events.is_empty() {
-        return;
-    }
-    let Some(dimension) = world.dimension_id() else {
+pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    let (Some(dimension), Some(game_time)) = (world.dimension_id(), world.game_time()) else {
         return;
     };
     let mut index = HILLS.lock().unwrap_or_else(|error| error.into_inner());
-    let hills = index.entry(dimension).or_default();
+    let due = index.entry(dimension).or_default();
     for event in events {
         if event.reason != content::UNLOADED && is_hill(event.state) {
-            hills.insert(event.position);
+            due.entry(event.position).or_insert(game_time);
         } else {
-            hills.remove(&event.position);
+            due.remove(&event.position);
         }
     }
+    if !now.is_multiple_of(10) {
+        return;
+    }
+    let ready: Vec<_> = due
+        .iter()
+        .filter_map(|(&pos, &time)| (time <= game_time).then_some(pos))
+        .collect();
     drop(index);
-    for event in events {
-        if event.reason == content::LOADED && is_hill(event.state) {
-            schedule(world, event.position, 1);
+    for pos in ready {
+        if initialize_generated_colony(world, pos).is_none() {
+            continue;
         }
+        let colony = world
+            .entity(pos)
+            .and_then(|bytes| fastnbt::from_bytes::<Colony>(&bytes).ok())
+            .unwrap_or_default();
+        let next = colony
+            .occupants
+            .iter()
+            .filter(|ant| !ant.queen)
+            .map(|ant| ant.release)
+            .min()
+            .unwrap_or(i64::MAX);
+        if next <= game_time && open_exit(world, pos) {
+            release(
+                world,
+                pos,
+                |ant| !ant.queen && ant.release <= game_time,
+                None,
+            );
+        }
+        schedule(
+            world,
+            pos,
+            if next <= game_time {
+                game_time.saturating_add(10)
+            } else {
+                next
+            },
+        );
     }
 }
