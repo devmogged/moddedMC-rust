@@ -42,8 +42,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   and mast parts, with separate axes for quay sliding. Foreign hulls and
   vanilla boats block translation and rotation. Ship-to-ship rams use
   projected part contact, closing speed, hull mass, the galley bow factors,
-  crew damage, decaying shove and the shared rearm distance. The two ship
-  records are written independently and this path needs runtime verification.
+  crew damage, decaying shove and the shared rearm distance. The live bow
+  collision shoved and damaged a stationary cog while leaving the attacking
+  galley at full health. The two ship records are written independently.
   The released 1.25-block-tall carrier supplies body immersion and the
   inherited boat's top and bottom fluid probes. Motion uses separate source,
   flowing water, surface, dry and ground regimes. On land, the engine block
@@ -294,8 +295,7 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 ## Follow-up acceptance
 
 1. Verify contextual terrain collision on slabs and in an existing overlap.
-   Verify vessel ramming, alternate dismount poses, locked or towed water
-   drift.
+   Verify alternate dismount poses and locked or towed water drift.
 2. Exercise construction and multi-step fitting refunds across restart.
    A crash between native hull
    destruction and its durable yard marker still needs an atomic removal seam.
@@ -320,6 +320,21 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
 
 ## Follow-up build verification
 
+- Merge `9af86f68f` preserves the effects ABI offsets from main `6e7a2f02c`
+  and appends the Small Ships fields after them. Strict SDK and Small Ships
+  Clippy, 346 Rust unit tests, the SDK compile-fail doctest, and companion
+  tests passed. The rebuilt package is 825,011 bytes. SHA-256
+  `CE81213A89923A4202A0C61E9E94FC10CAD659048618D8FA65C37CC8C31F32EB`.
+- Engine `265dd797a` built the integrated development pack. The server
+  SHA-256 is
+  `83A43047FCD9198EC7B42B88F9AB8DB954A5934759E31C93AC58D022B5C4EC72`.
+  The ram and ground cannon scenarios both passed on this pair of artifacts.
+  See `run/m-ships-2-ram-abi/scenario.log` and
+  `run/m-ships-2-cannon-abi/scenario.log`.
+- The Java wind fixture passed all 19 steps on the same final package and
+  server. A mounted companion client received and instantiated the
+  `smallships:wind_line` particle from the accepted resource pack. See
+  `target/client-runs/small-ships-wind-abi.json`.
 - Integrated tree `f6704b160` passed strict Clippy
   with all SDK and Small Ships targets and features, 159 SDK tests, 187
   Small Ships tests, the SDK compile-fail doctest, and 119 companion
@@ -344,6 +359,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   59 HP and no residual fire timer after the check. A second run under a
   solid roof retained 277 fire ticks. See `run/m-ships-2-rain-probe/scenario.log`,
   `run/m-ships-2-rain-cover-probe/scenario.log` and their saved entity regions.
+- On the pre-merge pack, the ram scenario moved the unoccupied cog from
+  `z = 1044.2576` to `z = 1044.9734` on the first reported shove. Its saved
+  hull damage was 41.8204, while the galley saved with zero hull damage.
+  See `run/m-ships-2-ram-probe/scenario.log` and its saved entity region.
 - Engine `2ab4ab2f4` and Small Ships package
   `1FE8C7B9C0712261EF6DDF77576E95B0C37B78229200E1AFA5A018159C24F76C`
   passed the fence and reverse scenario at `run/m-ships-2-terrain-r4/scenario.log`,
@@ -355,10 +374,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   tests passed. The two-mod boot probe loaded Small Ships. Recruits refused
   startup on the Small Ships host because
   `moddedmc:mob_hand_transaction` v1 is missing.
-- The Java cannon fixture acquired the graphical slot on the final pack.
-  The companion jar built, and the harness reached its client readiness
-  deadline during the testkit launch. The retry with a longer deadline
-  reported the graphical slot occupied. No client assertion ran.
+- The Java cannon fixture passed all 28 steps on Small Ships `1fd2ea132`
+  and engine `c389221da`. Use admitted the private trajectory mesh and
+  releasing Use removed it. Jump spent exactly one round. The framebuffer
+  capture showed the stock cannon barrel and center crosshair. See
+  `target/small-ships-client-baseline/report.json`.
 - Implementation `6daefbc5c` and engine `2ab4ab2f4` passed the offline
   host check. Strict Clippy passed for the SDK and Small Ships, with 159 SDK
   and 187 Small Ships unit tests passing. Companion Gradle tests passed,
