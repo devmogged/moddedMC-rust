@@ -248,6 +248,7 @@ impl Mod for SiegeWeapons {
         effects.require_ignition()?;
         let cart_menus = inventory_menu::require_managed()?;
         cart_menus.require_open_view()?;
+        inventory_menu::require_before_slots()?;
         let _ = APIS.set(Apis {
             content,
             effects,
@@ -288,6 +289,7 @@ impl Mod for SiegeWeapons {
         let _ = config::get();
         apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
+        apis.hoppers.register(registry, cart_inventory::hopper)?;
         for ammo in Ammunition::ALL {
             apis.projectiles.register::<SiegeProjectileFactory>(
                 registry,
@@ -308,7 +310,6 @@ impl Mod for SiegeWeapons {
             cart_inventory::action,
             cart_inventory::valid,
             cart_inventory::accepts,
-        apis.hoppers.register(registry, cart_inventory::hopper)?;
             cart_inventory::route,
         )?;
 
