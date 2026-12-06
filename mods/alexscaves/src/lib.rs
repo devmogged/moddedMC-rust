@@ -8,6 +8,7 @@ mod magnet;
 mod magnetic_light;
 mod magnetic_nodes;
 mod neodymium;
+mod ores;
 mod paintings;
 mod plants;
 mod primordial_materials;
@@ -76,6 +77,7 @@ impl Mod for AlexsCaves {
         let physics = block_physics::require()?;
         physics.require_state_predicates()?;
         physics.require_falling()?;
+        physics.require_mining_experience()?;
         let _ = PHYSICS.set(physics);
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
@@ -91,6 +93,7 @@ impl Mod for AlexsCaves {
         let light = *LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = *ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
         galena::register(content, physics, registry)?;
+        ores::register(content, physics, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         paintings::register(content, physics, registry)?;
         bone::register(content, physics, registry)?;
