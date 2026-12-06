@@ -212,6 +212,8 @@ recipes or additional equipment.
   and rendering still need coordinator verification. Decoration attachment
   stores source slot-compatible entries, opaque tint and same-kind replacement
   in namespaced custom data without discarding existing armor components.
+  Attachment checks the stack's effective equippable component for an armor
+  slot and uses the item's default slot to match the decoration.
   Vanilla turtle helmets accept head-slot decorations, including wearable
   decorations, through the native recipe and finisher
   (ArmorComponents.java:11-22; ArmorDecorationRecipe.java:54-76;
