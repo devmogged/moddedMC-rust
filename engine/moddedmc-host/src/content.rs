@@ -1902,6 +1902,7 @@ pub struct Registration {
     sound_profile: Option<pumpkin_data::block_state::SoundType>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
     fire: Option<content::BlockFire>,
     copper_stage: Option<usize>,
@@ -1979,6 +1980,7 @@ struct RuntimeBlock {
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
     landing_damage_multiplier: Option<f32>,
     step: Option<abi::BlockStepFn>,
+    landing_bounce: Option<[f64; 2]>,
     allows_sneak_use: bool,
 }
 
@@ -2491,6 +2493,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sound_profile: None,
         landing_damage_multiplier: None,
         step: None,
+        landing_bounce: None,
         allows_sneak_use: false,
         fire: None,
         copper_stage: None,
@@ -2811,6 +2814,7 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_falling,
     on_step,
     set_mining_experience,
+    set_landing_bounce,
 };
 
 unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i32 {
@@ -3020,6 +3024,23 @@ unsafe extern "C" fn set_state_predicates(
         return code::DUPLICATE_ID;
     }
     state.predicates = Some(predicates);
+    code::OK
+}
+
+unsafe extern "C" fn set_landing_bounce(reg: Reg, id: Str, living: f64, nonliving: f64) -> i32 {
+    let restitution = [living, nonliving];
+    if RUNTIME.get().is_some() || !restitution.iter().all(|value| (0.0..=1.0).contains(value)) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and ID are borrowed for this call.
+    let (stage, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = stage.content.iter_mut().find(|block| block.id == id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.landing_bounce.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.landing_bounce = Some(restitution);
     code::OK
 }
 
@@ -5697,6 +5718,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 item_output_view: block.item_output_view,
                 landing_damage_multiplier: block.landing_damage_multiplier,
                 step: block.step,
+                landing_bounce: block.landing_bounce,
                 allows_sneak_use: block.allows_sneak_use,
             },
         );
@@ -6144,9 +6166,39 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
-        let multiplier =
-            runtime_block(args.block.id).and_then(|block| block.landing_damage_multiplier);
+        let multiplier = runtime_block(args.block.id).and_then(|block| {
+            if block.landing_bounce.is_some() && args.entity.get_entity().is_sneaking() {
+                None
+            } else {
+                block.landing_damage_multiplier
+            }
+        });
         land_on_content(args, multiplier);
+    }
+
+    fn update_entity_movement_after_fall_on(
+        &self,
+        args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
+    ) {
+        let Some([living, nonliving]) =
+            runtime_block(args.block.id).and_then(|block| block.landing_bounce)
+        else {
+            DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
+            return;
+        };
+        let entity = args.entity.get_entity();
+        let mut velocity = entity.velocity.load();
+        if entity.is_sneaking() {
+            velocity.y = 0.0;
+        } else if velocity.y < 0.0 {
+            let restitution = if args.entity.get_living_entity().is_some() {
+                living
+            } else {
+                nonliving
+            };
+            velocity.y *= -restitution;
+        }
+        entity.velocity.store(velocity);
     }
 
     fn is_pathfindable(&self, state: &BlockState, computation: PathComputationType) -> bool {
@@ -11120,6 +11172,7 @@ mod tests {
             fire: None,
             landing_damage_multiplier: None,
             step: None,
+            landing_bounce: None,
             allows_sneak_use: false,
             native_placement: None,
         sign_wall: None,
@@ -11482,6 +11535,7 @@ mod tests {
             sound_profile: None,
             landing_damage_multiplier: None,
             step: None,
+            landing_bounce: None,
             allows_sneak_use: false,
             fire: None,
             copper_stage: None,
