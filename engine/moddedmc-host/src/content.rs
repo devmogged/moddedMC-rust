@@ -24,7 +24,6 @@ use pumpkin_core::{
             candles::CandleBlock,
             falling::FallingBlock,
             iron_bars::IronBarsBlock,
-            ladder::LadderBlock,
             redstone::{block_receives_redstone_power, get_redstone_power},
             slabs::SlabBlock,
             stairs::StairBlock,
@@ -6096,7 +6095,7 @@ impl BlockBehaviour for Behaviour {
             return content_doors::can_place_at(&args);
         }
         if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
-            return LadderBlock.can_place_at(args);
+            return crate::content_ladders::can_place_at(args);
         }
         true
     }
@@ -6190,7 +6189,7 @@ impl BlockBehaviour for Behaviour {
             return IronBarsBlock.get_state_for_neighbor_update(args);
         }
         if block.ladder {
-            return LadderBlock.get_state_for_neighbor_update(args);
+            return crate::content_ladders::neighbor_update(args);
         }
         if block.scaffolding {
             return crate::content_scaffolding::neighbor_update(&args);
@@ -6256,7 +6255,7 @@ impl BlockBehaviour for Behaviour {
                 return IronBarsBlock.on_place(args);
             }
             if block.ladder {
-                return LadderBlock.on_place(args);
+                return crate::content_ladders::on_place(args);
             }
             return block
                 .slab
@@ -6278,7 +6277,7 @@ impl BlockBehaviour for Behaviour {
             .filter(|id| id.to_block().id == args.block.id)
             .unwrap_or_else(|| {
                 if block.ladder {
-                    LadderBlock.on_place(args)
+                    crate::content_ladders::on_place(args)
                 } else {
                     default
                 }

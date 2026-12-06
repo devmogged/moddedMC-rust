@@ -1,0 +1,71 @@
+# Reroute an Advanced Hopper Upgrade from west to east, with filtered transfers after restart.
+mods target\mods\sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 99 1025 minecraft:chest
+cmd setblock 1024 100 1025 minecraft:chest
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1026 100 1025 minecraft:chest
+cmd setblock 1025 101 1025 minecraft:chest
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1}]
+cmd item replace entity alice hotbar.1 with minecraft:diamond
+bot use 1025 100 1025 north
+wait 2
+bot inventory-click 33 left
+wait 2
+bot inventory-click 73 left
+wait 1
+bot inventory-click 0 left
+wait 1
+bot inventory-click 9 left
+wait 1
+bot inventory-click 73 left
+wait 1
+bot inventory-click 5 left
+wait 1
+bot inventory-click 5 left
+wait 1
+bot inventory-click 14 left
+wait 1
+bot inventory-click 14 left
+wait 1
+bot inventory-click 19 left
+wait 1
+bot inventory-click 22 left
+wait 1
+bot inventory-click 27 left
+wait 1
+bot inventory-click 32 left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{pull_directions:[4b],push_directions:[5b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:diamond"}}},output_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:diamond"}}}}}}}]
+bot inventory-close
+cmd item replace block 1024 100 1025 container.0 with minecraft:gold_ingot 3
+cmd item replace block 1024 100 1025 container.1 with minecraft:diamond 9
+cmd item replace block 1025 101 1025 container.0 with minecraft:diamond 8
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {Items:[{id:"minecraft:diamond",count:9}]}
+await-cmd 5 ^Test passed$ && execute if data block 1024 100 1025 {Items:[{id:"minecraft:gold_ingot",count:3}]} if data block 1025 101 1025 {Items:[{id:"minecraft:diamond",count:8}]}
+await-cmd 5 ^Found no elements matching Items && data get block 1025 99 1025 Items[0]
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd item replace block 1024 100 1025 container.1 with minecraft:diamond 4
+await-cmd 10 ^Test passed$ && execute if data block 1026 100 1025 {Items:[{id:"minecraft:diamond",count:13}]}
+await-cmd 5 ^Test passed$ && execute if data block 1024 100 1025 {Items:[{id:"minecraft:gold_ingot",count:3}]} if data block 1025 101 1025 {Items:[{id:"minecraft:diamond",count:8}]}
+reject panicked
+stop

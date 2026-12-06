@@ -1,8 +1,20 @@
-//! Open trapdoor carriers have the same collision plane as a ladder.
-use pumpkin_data::{
-    Block, BlockStateId,
-    block_properties::{BlockProperties, Half, LadderLikeProperties, OakTrapdoorLikeProperties},
+//! Placement and client carriers for registered ladders.
+use pumpkin_core::{
+    block::{
+        BlockBehaviour, BlockIsReplacing, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
+        OnPlaceArgs,
+        blocks::ladder::{LadderBlock, ladder_properties},
+    },
+    entity::EntityBase,
 };
+use pumpkin_data::{
+    Block, BlockDirection, BlockStateId, HorizontalFacingExt,
+    block_properties::{BlockProperties, Half, LadderLikeProperties, OakTrapdoorLikeProperties},
+    fluid::Fluid,
+    tag::RegistryKey,
+    tag_overlay,
+};
+use pumpkin_world::tick::TickPriority;
 use std::io;
 
 use crate::{content::RegisteredState, content_pack::blockstate_orientation};
@@ -40,6 +52,64 @@ pub fn has_ladder_shape(states: &[RegisteredState]) -> bool {
                             .is_some_and(|value| value == prop.value_str())
                     })
         })
+}
+
+fn floats(block: &Block) -> bool {
+    tag_overlay::contains(
+        RegistryKey::Block,
+        block.id.as_u16(),
+        "moddedmc:floating_ladders",
+    )
+}
+
+pub fn can_place_at(args: CanPlaceAtArgs<'_>) -> bool {
+    floats(args.block) || LadderBlock.can_place_at(args)
+}
+
+pub fn on_place(args: OnPlaceArgs<'_>) -> BlockStateId {
+    if !floats(args.block) {
+        return LadderBlock.on_place(args);
+    }
+    let adjacent = matches!(
+        args.replacing,
+        BlockIsReplacing::None | BlockIsReplacing::Water(_)
+    );
+    let face =
+        BlockDirection::try_from(args.use_item_on.face.0).unwrap_or(args.direction.opposite());
+    if adjacent {
+        let behind = args.position.offset(face.opposite().to_offset());
+        let (block, state) = args.world.get_block_and_state_id(&behind);
+        if block == args.block
+            && ladder_properties(block, state)
+                .is_some_and(|props| props.facing.to_block_direction() == face)
+        {
+            return BlockStateId::AIR;
+        }
+    }
+    let mut props = LadderLikeProperties::default(&Block::LADDER);
+    props.facing = face
+        .to_horizontal_facing()
+        .filter(|_| adjacent)
+        .unwrap_or_else(|| args.player.get_entity().get_horizontal_facing().opposite());
+    props.waterlogged = args.replacing.water_source();
+    args.block
+        .from_properties(&props.to_props())
+        .to_state_id(args.block)
+}
+
+pub fn neighbor_update(args: GetStateForNeighborUpdateArgs<'_>) -> BlockStateId {
+    if !floats(args.block) {
+        return LadderBlock.get_state_for_neighbor_update(args);
+    }
+    if args.state_id.is_waterlogged() {
+        args.world.schedule_fluid_tick(
+            &Fluid::WATER,
+            *args.position,
+            Fluid::WATER.flow.tick_delay,
+            TickPriority::Normal,
+        );
+    }
+    args.state_id
 }
 
 pub fn allocate(state: &mut RegisteredState, index: usize) -> (BlockStateId, BlockStateId) {
