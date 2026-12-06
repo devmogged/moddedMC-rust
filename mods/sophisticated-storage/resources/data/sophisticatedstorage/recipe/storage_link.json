@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "EP",
+    "RS"
+  ],
+  "key": {
+    "E": "#c:ender_pearls",
+    "P": "#minecraft:planks",
+    "R": "minecraft:repeater",
+    "S": "#c:stones"
+  },
+  "result": {
+    "id": "sophisticatedstorage:storage_link"
+  }
+}

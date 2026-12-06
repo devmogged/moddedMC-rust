@@ -130,25 +130,43 @@ fn persist(
     inventory: Inventory,
     slot: usize,
 ) -> Option<bool> {
-    let pos = container.position;
-    let snapshot = &container.snapshot;
-    if container.storage.is_limited() {
-        return persist_with(world, pos, snapshot, inventory, slot, |saved| {
-            world.compare_entity(pos, snapshot, saved)
-        });
-    }
+    persist_inventory(world, container, inventory, slot, |inventory| {
+        container.commit(world, inventory)
+    })
+}
 
+pub(crate) fn persist_inventory(
+    world: World<'_>,
+    container: &Container,
+    inventory: Inventory,
+    slot: usize,
+    commit: impl FnOnce(Inventory) -> bool,
+) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let page = Page::containing(container.slots(), slot)?;
     let view = container.view(page.index);
     let stacks = page.stacks(&inventory)?;
-    let ok = api
-        .menus
-        .mutate(world, menu, view.menu_id(), &page.access(), &stacks, || {
-            container.commit(world, inventory)
-        });
+    let access = page.access();
+    let persist = || commit(inventory);
+    let ok = if container.storage.is_limited() {
+        api.menus.mutate_wide(
+            world,
+            menu,
+            view.menu_id(),
+            &access,
+            &stacks,
+            &page.limits(container.storage.multiplier),
+            persist,
+        )
+    } else {
+        api.menus
+            .mutate(world, menu, view.menu_id(), &access, &stacks, persist)
+    };
     if ok {
         container.update_comparators(world);
+        if container.storage.is_limited() {
+            crate::limited_visual::changed(world, container.position);
+        }
     }
     Some(ok)
 }

@@ -448,11 +448,13 @@ pub(crate) fn horizontal_facing(yaw: f32) -> usize {
     ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize
 }
 
-fn place(p: Placement<'_>) -> Option<u32> {
+pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
+    let Some(storage) = storage(p.state) else {
+        return crate::links::placement(p);
+    };
     if !p.pitch.is_finite() || !p.yaw.is_finite() {
         return None;
     }
-    let storage = storage(p.state)?;
     let horizontal = HORIZONTAL[horizontal_facing(p.yaw)].0;
     let properties = match storage.family {
         Family::Barrel if storage.is_limited() => {
