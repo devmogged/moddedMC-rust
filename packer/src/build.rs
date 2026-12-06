@@ -74,10 +74,11 @@ pub fn build(options: &Options) -> Result<(), String> {
         .to_path_buf();
     let repo = find_repo(&base)?;
     let pack = manifest::load(&pack_file)?;
+    let declarations = manifest::load_dependencies(&repo)?;
     let mods = pack
         .mods
         .iter()
-        .map(|(id, spec)| manifest::resolve(&base, id, spec))
+        .map(|(id, spec)| manifest::resolve(&base, id, spec, &declarations))
         .collect::<Result<Vec<_>, _>>()?;
 
     let names: Vec<String> = if options.targets.is_empty() {
@@ -145,7 +146,11 @@ pub fn build(options: &Options) -> Result<(), String> {
 
         for m in &mods {
             match &m.kind {
-                Kind::DropIn { package, lib } => {
+                Kind::DropIn {
+                    package,
+                    lib,
+                    dependencies,
+                } => {
                     let library = build_drop_in(&m.path, &host, &platform, package, lib)?;
                     write_mmc(
                         &repo,
@@ -153,6 +158,7 @@ pub fn build(options: &Options) -> Result<(), String> {
                         m,
                         &platform,
                         &library,
+                        dependencies,
                     )?;
                 }
                 Kind::Prebuilt => {
@@ -266,6 +272,11 @@ fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &st
         let _ = writeln!(text, "version = {:?}", m.version);
         let _ = writeln!(text, "kind = {:?}", "drop-in");
         let _ = writeln!(text, "sha256 = {:?}", m.hash);
+        if let Kind::DropIn { dependencies, .. } = &m.kind
+            && !dependencies.is_empty()
+        {
+            let _ = writeln!(text, "dependencies = {dependencies:?}");
+        }
     }
     text
 }
@@ -350,6 +361,7 @@ fn write_mmc(
     m: &Resolved,
     platform: &Platform,
     library: &Path,
+    dependencies: &[String],
 ) -> Result<(), String> {
     let abi_source = fs::read_to_string(repo.join("api").join("src").join("abi.rs"))
         .map_err(|e| e.to_string())?;
@@ -359,7 +371,10 @@ fn write_mmc(
         .and_then(|rest| rest.split(';').next())
         .and_then(|n| n.trim().parse().ok())
         .ok_or("can't find ABI_VERSION in api/src/abi.rs")?;
-    let manifest = serde_json::json!({ "id": m.id, "version": m.version, "abi": abi });
+    let mut manifest = serde_json::json!({ "id": m.id, "version": m.version, "abi": abi });
+    if !dependencies.is_empty() {
+        manifest["dependencies"] = serde_json::json!(dependencies);
+    }
     let file = fs::File::create(out).map_err(|e| format!("can't write {}: {e}", out.display()))?;
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default()
@@ -415,5 +430,55 @@ fn build_server(
             "pack-dev built, but {} is missing",
             binary.display()
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mmc_manifest_uses_package_dependencies() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let declarations = manifest::load_dependencies(repo).unwrap();
+        let scratch = std::env::temp_dir().join(format!("mmc-deps-{}", std::process::id()));
+        fs::create_dir(&scratch).unwrap();
+        let library = scratch.join("fixture.dll");
+        fs::write(&library, b"fixture").unwrap();
+        let platform = Platform::new("x86_64-pc-windows-msvc").unwrap();
+        for (package, id, expected) in [
+            (
+                "create-new-age",
+                "new-age-alias",
+                Some(serde_json::json!(["create"])),
+            ),
+            ("counter", "counter", None),
+        ] {
+            let path = scratch.join(package);
+            fs::create_dir(&path).unwrap();
+            fs::copy(
+                repo.join("mods").join(package).join("Cargo.toml"),
+                path.join("Cargo.toml"),
+            )
+            .unwrap();
+            let m = manifest::resolve(
+                &scratch,
+                id,
+                &manifest::ModSpec::Path { path },
+                &declarations,
+            )
+            .unwrap();
+            let Kind::DropIn { dependencies, .. } = &m.kind else {
+                panic!("expected a drop-in mod");
+            };
+            let out = scratch.join(format!("{id}.mmc"));
+            write_mmc(repo, &out, &m, &platform, &library, dependencies).unwrap();
+            let mut archive = zip::ZipArchive::new(fs::File::open(out).unwrap()).unwrap();
+            let entry = archive.by_name("mod.json").unwrap();
+            let json: serde_json::Value = serde_json::from_reader(entry).unwrap();
+            assert_eq!(json["id"], id);
+            assert_eq!(json.get("dependencies"), expected.as_ref());
+        }
+        fs::remove_dir_all(scratch).unwrap();
     }
 }
