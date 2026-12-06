@@ -4,7 +4,7 @@ use crate::{InterfaceUnavailable, services};
 pub const NAME: &str = "farmersdelight:heat";
 pub const VERSION: u32 = 1;
 
-/// Return -1 for an unrecognized state, 0 for cold, or 1 for hot.
+/// Return -1 for an unrecognized state, 0 for cold, or the positive cooking ticks per tick.
 pub type Source = extern "C" fn(u32) -> i8;
 
 #[repr(C)]
