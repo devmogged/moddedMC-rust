@@ -1,0 +1,34 @@
+# Resolve the released narrow and wide models side by side after reloading the world.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 4 151 8 railways:track_tieless_narrow[shape=zo]
+cmd setblock 7 151 8 railways:track_oak_narrow[shape=zo]
+cmd setblock 11 151 8 railways:track_create_andesite_wide[shape=zo]
+cmd setblock 7 151 5 railways:track_oak_narrow[shape=as]
+cmd setblock 11 151 5 railways:track_create_andesite_wide[shape=as]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,13.5],"yaw":180,"pitch":24}
+client-step 30 wait_ticks {"ticks":25}
+client assert_model {"pos":[4,151,8],"expected":"railways:block/track/tieless_narrow/z_ortho"}
+client assert_model {"pos":[7,151,8],"expected":"railways:block/track/oak_narrow/z_ortho"}
+client assert_item_displays {"pos":[11,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/0","count":1}
+client assert_item_displays {"pos":[7,151,5],"model":"railways:moddedmc/display/track_oak_narrow/20","count":1}
+client assert_item_displays {"pos":[11,151,5],"model":"railways:moddedmc/display/track_create_andesite_wide/20","count":1}
+client screenshot {"name":"railways-track-gauges","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 30 wait_ticks {"ticks":25}
+client assert_model {"pos":[7,151,8],"expected":"railways:block/track/oak_narrow/z_ortho"}
+client assert_item_displays {"pos":[11,151,8],"model":"railways:moddedmc/display/track_create_andesite_wide/0","count":1}
+client assert_no_render_errors
+stop

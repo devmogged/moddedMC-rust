@@ -73,11 +73,7 @@ fn suppressed(world: World<'_>, position: Pos) -> bool {
 fn track_stack(material: Option<&str>) -> Option<Vec<u8>> {
     let item = material
         .and_then(|id| id.strip_prefix("railways:"))
-        .filter(|key| {
-            super::materials::STANDARD
-                .iter()
-                .any(|material| material.key == *key)
-        })
+        .filter(|key| super::materials::is_track(key))
         .map_or_else(
             || "create:track".to_owned(),
             |key| format!("railways:track_{key}"),

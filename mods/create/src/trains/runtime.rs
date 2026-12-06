@@ -5,14 +5,14 @@ use super::math::Vec3;
 use super::track::{TrackShape, select_placement_shape};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{Block, Content, Placement, ShapeBox, State, World},
+    content::{Block, CollisionBox, Content, Placement, ShapeBox, State, World},
 };
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
 };
 
-use moddedmc_api::services::create_tracks::StandardTrack;
+use moddedmc_api::services::create_tracks::{Gauge, StandardTrack};
 
 const ID: &str = "create:track";
 pub(super) const ANDESITE: &str = "create:andesite";
@@ -21,6 +21,7 @@ pub(super) const BASE: usize = 0;
 struct TrackDefinition {
     id: String,
     material: String,
+    gauge: Gauge,
 }
 
 static ADDONS: Mutex<Vec<TrackDefinition>> = Mutex::new(Vec::new());
@@ -129,6 +130,7 @@ pub(crate) fn register(
             model_prefix: "create:block/track/",
             item_model: "create:item/track",
         },
+        Gauge::Standard,
         true,
     )
 }
@@ -137,6 +139,7 @@ pub(super) fn register_addon(
     content: Content,
     registry: &mut Registry<'_>,
     track: &StandardTrack<'_>,
+    gauge: Gauge,
     has_collision: bool,
 ) -> Result<(), RegistrationError> {
     if track.id.is_empty()
@@ -157,10 +160,11 @@ pub(super) fn register_addon(
     {
         return Err(RegistrationError::DuplicateId);
     }
-    register_block(content, registry, track, has_collision)?;
+    register_block(content, registry, track, gauge, has_collision)?;
     addons.push(TrackDefinition {
         id: track.id.to_owned(),
         material: track.material.to_owned(),
+        gauge,
     });
     Ok(())
 }
@@ -169,6 +173,7 @@ fn register_block(
     content: Content,
     registry: &mut Registry<'_>,
     track: &StandardTrack<'_>,
+    gauge: Gauge,
     has_collision: bool,
 ) -> Result<(), RegistrationError> {
     let rows = variants();
@@ -221,13 +226,21 @@ fn register_block(
         },
         Some(super::super::placed_state),
     )?;
-    if !has_collision {
-        for (row, properties) in rows.iter().zip(&props) {
-            let outline = super::track_outline::outline(row.shape);
+    if !has_collision || gauge == Gauge::Narrow {
+        for ((row, properties), state) in rows.iter().zip(&props).zip(&states) {
+            let outline = super::track_outline::outline(row.shape, gauge);
+            let collision: Vec<_> = state
+                .shape
+                .iter()
+                .map(|shape| CollisionBox {
+                    min: shape.min.map(|pixel| f64::from(pixel) / 16.0),
+                    max: shape.max.map(|pixel| f64::from(pixel) / 16.0),
+                })
+                .collect();
             content.set_state_shapes(
                 registry,
                 &format!("{}[{properties}]", track.id),
-                &[],
+                &collision,
                 &outline,
                 None,
             )?;
@@ -258,6 +271,10 @@ pub(super) fn material_track(content: Content, material: &str) -> Option<usize> 
 
 pub(super) fn material(content: Content, track: usize) -> &'static str {
     &states(content).definitions[track].material
+}
+
+pub(super) fn gauge(content: Content, track: usize) -> Gauge {
+    states(content).definitions[track].gauge
 }
 
 /// A track state whose blockstate properties have already been registered.
@@ -323,6 +340,7 @@ fn states(content: Content) -> &'static TrackStates {
         result.definitions.push(TrackDefinition {
             id: ID.into(),
             material: ANDESITE.into(),
+            gauge: Gauge::Standard,
         });
         result
             .definitions

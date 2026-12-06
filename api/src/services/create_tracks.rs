@@ -1,4 +1,4 @@
-//! Add-on standard-gauge track registration and lifecycle.
+//! Add-on track registration and lifecycle.
 use crate::{
     InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{ContentEvent, World},
@@ -22,6 +22,17 @@ pub struct Table {
     /// reg, block ID, display name, graph material, piece model root.
     pub register_mixed_crossing:
         unsafe extern "C" fn(abi::Reg, abi::Str, abi::Str, abi::Str, abi::Str) -> i32,
+    /// reg, block/item ID, display name, material ID, block model prefix, item model, gauge, collision.
+    pub register_gauged: unsafe extern "C" fn(
+        abi::Reg,
+        abi::Str,
+        abi::Str,
+        abi::Str,
+        abi::Str,
+        abi::Str,
+        u8,
+        bool,
+    ) -> i32,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +56,14 @@ pub struct StandardTrack<'a> {
     pub material: &'a str,
     pub model_prefix: &'a str,
     pub item_model: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum Gauge {
+    Standard = 0,
+    Narrow = 1,
+    Wide = 2,
 }
 
 impl Tracks {
@@ -117,6 +136,43 @@ impl Tracks {
                 name.into(),
                 graph_material.into(),
                 model_root.into(),
+            )
+        })
+    }
+
+    pub fn require_gauges(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, register_gauged))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.register_gauged",
+                version: VERSION,
+            })
+    }
+
+    /// Register a material with its rail gauge and collision behavior.
+    pub fn register_gauged(
+        self,
+        reg: &mut Registry<'_>,
+        track: &StandardTrack<'_>,
+        gauge: Gauge,
+        has_collision: bool,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(Table, register_gauged))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the gauge field is present and the provider borrows the registrar and strings.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).register_gauged).read())(
+                reg.reg,
+                track.id.into(),
+                track.name.into(),
+                track.material.into(),
+                track.model_prefix.into(),
+                track.item_model.into(),
+                gauge as u8,
+                has_collision,
             )
         })
     }
