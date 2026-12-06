@@ -3403,6 +3403,7 @@ fn bulldoze_tunnel(world: World<'_>, mob: Entity<'_>, f: [f64; 3]) {
     };
     clear_terrain_cells(
         world,
+        mob,
         bulldoze_cells(
             body,
             f,
@@ -3419,7 +3420,12 @@ fn terrain_griefing(world: World<'_>) -> bool {
             .is_some_and(|m| m.boolean_gamerule(world, "minecraft:mob_griefing") == Some(true))
 }
 
-fn clear_terrain_cells(world: World<'_>, cells: Vec<moddedmc_api::Pos>, limit: usize) {
+fn clear_terrain_cells(
+    world: World<'_>,
+    mob: Entity<'_>,
+    cells: Vec<moddedmc_api::Pos>,
+    limit: usize,
+) {
     let Some(content) = crate::CONTENT.get() else {
         return;
     };
@@ -3449,7 +3455,7 @@ fn clear_terrain_cells(world: World<'_>, cells: Vec<moddedmc_api::Pos>, limit: u
         {
             continue;
         }
-        world.destroy(pos, true);
+        world.break_block_as_entity(mob, pos, state[0], true);
         broken += 1;
     }
 }
@@ -3723,7 +3729,7 @@ pub fn ambient(world: World<'_>, mob: Entity<'_>) {
             || stationary_collision_chase(world, mob),
         )
     {
-        clear_terrain_cells(world, cells, limit);
+        clear_terrain_cells(world, mob, cells, limit);
     }
     let step = s.step_height(mounted);
     if mob.step_height().is_some_and(|old| old != step) {

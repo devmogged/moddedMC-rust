@@ -1463,7 +1463,7 @@ fn fire_crash(world: World<'_>, mob: Entity<'_>, pos: [f64; 3]) {
     if self_damage > 0.0 {
         mob.hurt_by(mob.id(), "minecraft:player_explosion", self_damage);
     }
-    terrain::crash_imprint(world, pos);
+    terrain::crash_imprint(world, mob, pos);
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             world,
