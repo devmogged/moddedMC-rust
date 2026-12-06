@@ -521,6 +521,11 @@ repeated both complete scenarios successfully on shared server `8ca489424864`
 Set `disable=true` in `config/lootr/lifecycle.txt` to stop automatic
 conversion without disabling existing Lootr containers. Default: `false`.
 This follows the release's `Conversion.disable` and `BlockEntityTicker`.
+
+Set `check_world_border=false` in the same file to allow conversion outside
+the world border. All 25 chunks in the conversion neighborhood must already
+be loaded when this option is off. The default (`true`) keeps the border
+restriction and skips wholly out-of-border neighbors when checking readiness.
 The fresh gated debug package (560965 bytes, SHA-256
 `26FFAB0235F8611A92E9DAEBCA7892596FBCD1CED0B39F9C128C56B3B4721216`)
 passed `lootr-conversion-disabled` v1 on shared server `ef192e716cb1`:
@@ -737,8 +742,7 @@ and relative command-source position are not supported by the command ABI.
   native frame item is shared tracked data. Entity conversion, protection,
   creation commands and associated advancement triggers remain blocked.
 - Fake-player break overrides, source client-local settings and visual
-  markers, configurable world-border bypass,
-  and offline profile-name resolution remain host gaps. The port uses
+  markers, and offline profile-name resolution remain host gaps. The port uses
   fixed saved-data shards rather than the release's configurable save mode.
 - The host provides native named statistics, advancement-completion
   callbacks and advancement loot rewards. Live companion statistics

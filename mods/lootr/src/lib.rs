@@ -294,7 +294,12 @@ impl Mod for Lootr {
             .on_block_attack_start(registry, pot::attacked)?;
         api.interaction
             .on_player_block_permission(registry, block_permission)?;
-        api.conversion.register(registry, convert)?;
+        if policy.check_world_border {
+            api.conversion.register(registry, convert)?;
+        } else {
+            api.conversion
+                .register_ignoring_world_border(registry, convert)?;
+        }
         POLICY
             .set(policy)
             .map_err(|_| RegistrationError::InvalidDefinition)?;

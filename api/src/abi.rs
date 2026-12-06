@@ -7903,6 +7903,9 @@ pub struct ContainerConversionV1 {
     /// Whether untouched single trapped/copper chests, barrels and shulkers
     /// are eligible for the same guarded conversion.
     pub extended_families: unsafe extern "C" fn() -> bool,
+    /// Register with configuration that permits conversion outside the world border.
+    /// All 25 surrounding chunks, including the source chunk, must be loaded.
+    pub register_ignoring_world_border: unsafe extern "C" fn(Reg, ContainerConversionFn) -> i32,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -7912,9 +7915,13 @@ mod container_conversion_layout {
 
     #[test]
     fn conversion_table_and_candidate_are_stable_c_layout() {
-        assert_eq!(size_of::<ContainerConversionV1>(), 24);
+        assert_eq!(size_of::<ContainerConversionV1>(), 32);
         assert_eq!(offset_of!(ContainerConversionV1, register), 8);
         assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
+        assert_eq!(
+            offset_of!(ContainerConversionV1, register_ignoring_world_border),
+            24
+        );
         assert_eq!(offset_of!(ConversionCandidate, world), 0);
         assert_eq!(offset_of!(ConversionCandidate, position), 8);
         assert_eq!(offset_of!(ConversionCandidate, state), 20);
