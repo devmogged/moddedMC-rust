@@ -391,6 +391,19 @@ mod extension_tests {
             size: size_of::<abi::BlockWorldV1>(),
             ..api
         }));
+        let api = InterfacePrefix {
+            size: std::mem::offset_of!(abi::BlockWorldV1, can_support_center),
+            ..api
+        };
+        let world = World { api, ..world };
+        assert!(!WorldExtension::SupportFaces.available(api));
+        assert!(world.support_face_shape(pos, 0).is_none());
+        assert!(world.center_support(pos, 0).is_none());
+        assert!(world.can_support_center(pos, 0).is_none());
+        assert!(WorldExtension::SupportFaces.available(InterfacePrefix {
+            size: size_of::<abi::BlockWorldV1>(),
+            ..api
+        }));
     }
 
     #[test]
@@ -642,6 +655,7 @@ pub enum WorldExtension {
     DimensionMinimumY,
     LoadedSafeLandingNear,
     Random,
+    SupportFaces,
     RandomDistributions,
 }
 
@@ -916,6 +930,10 @@ impl WorldExtension {
             Self::DimensionMinimumY => (
                 std::mem::offset_of!(abi::BlockWorldV1, min_y),
                 "moddedmc:block_world.min_y",
+            ),
+            Self::SupportFaces => (
+                std::mem::offset_of!(abi::BlockWorldV1, can_support_center),
+                "moddedmc:block_world.support_faces",
             ),
             Self::MobWorldQueries => (
                 std::mem::offset_of!(abi::BlockWorldV1, block_can_occlude),
@@ -2372,6 +2390,62 @@ impl World<'_> {
                 return Some(boxes);
             }
             boxes.reserve_exact(count);
+        }
+    }
+
+    /// Vanilla block support face geometry, extruded across the normal axis.
+    /// Empty for an unsupported face; None when unloaded, invalid or unavailable.
+    pub fn support_face_shape(self, pos: Pos, face: u8) -> Option<Vec<CollisionBox>> {
+        if !WorldExtension::SupportFaces.available(self.api) {
+            return None;
+        }
+        let mut boxes = Vec::new();
+        loop {
+            // SAFETY: the size check covers the extension and the host writes at most capacity.
+            let count = unsafe {
+                ((&raw const (*self.api.ptr).support_face_shape).read())(
+                    self.raw,
+                    pos,
+                    face,
+                    boxes.as_mut_ptr(),
+                    boxes.capacity(),
+                )
+            };
+            let count = usize::try_from(count).ok()?;
+            if count <= boxes.capacity() {
+                // SAFETY: the host initialized count boxes within the capacity.
+                unsafe { boxes.set_len(count) };
+                return Some(boxes);
+            }
+            boxes.reserve_exact(count);
+        }
+    }
+
+    /// Vanilla SupportType.CENTER. None when unloaded, invalid or unavailable.
+    pub fn center_support(self, pos: Pos, face: u8) -> Option<bool> {
+        if !WorldExtension::SupportFaces.available(self.api) {
+            return None;
+        }
+        // SAFETY: the size check covers the extension and the world is borrowed.
+        match unsafe { ((&raw const (*self.api.ptr).center_support).read())(self.raw, pos, face) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Vanilla Block.canSupportCenter, including the unstable-bottom-center tag.
+    pub fn can_support_center(self, pos: Pos, face: u8) -> Option<bool> {
+        if !WorldExtension::SupportFaces.available(self.api) {
+            return None;
+        }
+        // SAFETY: the size check covers the extension and the world is borrowed.
+        match unsafe {
+            ((&raw const (*self.api.ptr).can_support_center).read())(self.raw, pos, face)
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
         }
     }
 

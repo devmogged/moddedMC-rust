@@ -882,6 +882,7 @@ mod registration_tests {
             configured_features: crate::worldgen_configured_features::Types::new(),
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
+            procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,

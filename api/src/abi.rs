@@ -845,7 +845,8 @@ mod layout {
         assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
         assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
         assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 56);
+        assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
+        assert_eq!(size_of::<BlockPhysicsV1>(), 64);
         assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
         assert_eq!(offset_of!(ItemsV1, size), 0);
         assert_eq!(offset_of!(ItemsV1, add_item), 8);
@@ -2054,6 +2055,13 @@ pub struct BlockWorldV1 {
     /// Test a stack's native block transformation without changing the world.
     /// Returns 1 for a match, 0 for no match, -1 for an unavailable cell or invalid input.
     pub can_transform_block: unsafe extern "C" fn(WorldRef, Pos, u8, Str) -> i32,
+    /// Block support face shape, extruded along the face normal. -1 if unavailable.
+    pub support_face_shape:
+        unsafe extern "C" fn(WorldRef, Pos, u8, *mut CollisionBox, usize) -> i32,
+    /// Vanilla SupportType.CENTER; -1 when unavailable, otherwise 0 or 1.
+    pub center_support: unsafe extern "C" fn(WorldRef, Pos, u8) -> i32,
+    /// Vanilla Block.canSupportCenter, including unstable-bottom-center exclusion.
+    pub can_support_center: unsafe extern "C" fn(WorldRef, Pos, u8) -> i32,
     /// World gameplay RNG in [0, 1) at native float precision.
     pub random_float: unsafe extern "C" fn(WorldRef) -> f32,
     /// Standard normal draw from the same world gameplay RNG, including its cached sample.
@@ -2236,8 +2244,11 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, random_int), 688);
         assert_eq!(offset_of!(BlockWorldV1, random_double), 696);
         assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 704);
-        assert_eq!(offset_of!(BlockWorldV1, random_float), 712);
-        assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 720);
+        assert_eq!(offset_of!(BlockWorldV1, support_face_shape), 712);
+        assert_eq!(offset_of!(BlockWorldV1, center_support), 720);
+        assert_eq!(offset_of!(BlockWorldV1, can_support_center), 728);
+        assert_eq!(offset_of!(BlockWorldV1, random_float), 736);
+        assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 744);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -5314,6 +5325,9 @@ pub struct BlockPlacementV2 {
     pub set_double_height: unsafe extern "C" fn(Reg, Str, SelectUpperPlacementFn) -> i32,
 }
 
+/// An entity resting on a native block. The world and entity are borrowed for the call.
+pub type BlockStepFn = unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, bool);
+
 #[repr(C)]
 pub struct BlockPhysicsV1 {
     pub size: usize,
@@ -5330,6 +5344,8 @@ pub struct BlockPhysicsV1 {
     pub set_sound_profile: unsafe extern "C" fn(Reg, Str, Str, Str, Str, Str, Str, f32, f32) -> i32,
     /// Enable the vanilla scheduled falling-block behavior for a staged block.
     pub set_falling: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Observe native step events on a staged block. Passes the entity's careful-step state.
+    pub on_step: unsafe extern "C" fn(Reg, Str, BlockStepFn) -> i32,
 }
 
 /// A hopper or dropper offers saved stack NBT. Return the accepted item count.
@@ -7615,7 +7631,6 @@ pub struct WorldgenBiomesV1 {
 }
 
 /// Native noise-world decoration, registered before worlds load.
-/// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 
 /// Native feature types placed by the normal datapack feature pipeline.
@@ -7647,6 +7662,58 @@ pub struct WorldgenConfiguredFeaturesV1 {
     pub ocean_floor_height: unsafe extern "C" fn(*mut std::ffi::c_void, i32, i32) -> i32,
     pub next_int: unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32,
     pub next_float: unsafe extern "C" fn(*mut std::ffi::c_void) -> f32,
+}
+
+/// Native procedural starts and bounded pieces in datapack structure sets.
+pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
+
+/// Borrowed context for a procedural structure's start search.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ProceduralStructureStart {
+    pub seed: u64,
+    pub chunk_x: i32,
+    pub chunk_z: i32,
+    pub bottom_y: i32,
+    pub top_y: i32,
+    pub sea_level: i32,
+    pub tag: u64,
+}
+
+/// Bounds and copied payload of one procedural piece placement.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ProceduralStructurePiece {
+    pub seed: u64,
+    pub bounds: [Pos; 2],
+    pub chunk_bounds: [Pos; 2],
+    pub tag: u64,
+    pub payload: Str,
+}
+
+pub type FindProceduralStructureFn =
+    unsafe extern "C" fn(*mut c_void, ProceduralStructureStart, *mut Pos) -> bool;
+pub type PlaceProceduralStructureFn = unsafe extern "C" fn(*mut c_void, ProceduralStructurePiece);
+
+/// Registration, discovery and placement of native structures.
+#[repr(C)]
+pub struct WorldgenProceduralStructuresV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(
+        Reg,
+        Str,
+        u64,
+        FindProceduralStructureFn,
+        PlaceProceduralStructureFn,
+    ) -> i32,
+    pub start_biome: unsafe extern "C" fn(*mut c_void, Pos) -> Str,
+    pub start_ocean_floor: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    pub start_next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
+    pub add_piece: unsafe extern "C" fn(*mut c_void, Pos, Pos, Str) -> bool,
+    pub read: unsafe extern "C" fn(*mut c_void, Pos) -> u32,
+    pub replace: unsafe extern "C" fn(*mut c_void, Pos, u32, u32) -> bool,
+    pub has_fluid: unsafe extern "C" fn(*mut c_void, Pos) -> bool,
+    pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
 }
 
 /// State-only substitutions during natural generation of a named structure.
