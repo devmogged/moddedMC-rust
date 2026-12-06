@@ -163,7 +163,10 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 ## Quark limestone, jasper and shale (issue #270; pending manual execution)
 
-- **[review]** Obtain each raw material through commands/creative for now. Craft polished blocks, bricks, chiseled bricks, pillars, slabs, stairs and walls; compare stonecutter results, texture alignment, collision, mining speed, sound and map colors against Quark 4.1-489. Merge slabs and recover two items, place upside-down wet stairs, connect walls to vanilla walls and full blocks, and place pillars on three axes. Restart and check retained states and appearance. Representative crafting, shape placement, drops, wall display and restart passed via the protocol bot. Natural deposits (#302), mason acquisition (#303), Myalite tint (#304), vertical slabs (#293) and actual client rendering/stonecutter UI remain pending.
+- **[review]** Buy each raw material from a journeyman mason. Craft polished blocks, bricks, chiseled bricks, pillars, slabs, stairs and walls; compare stonecutter results, texture alignment, collision, mining speed, sound and map colors against Quark 4.1-489. Merge slabs and recover two items, place upside-down wet stairs, connect walls to vanilla walls and full blocks, and place pillars on three axes. Restart and check retained states and appearance. Representative crafting, shape placement, drops, wall display and restart passed via the protocol bot. Natural deposits (#302), Myalite tint (#304), vertical slabs (#293) and placed client models and stonecutter UI remain pending.
+
+- **[auto]** [Journeyman mason trades](../tests/client/quark/mason-trades.txt) passed 116/116 Java 26.3 steps. The survival player completed one trade in each row of the narrowed pool, including its control bread offer. Inventory counts and all seven offer uses persisted across restart. The merchant capture shows the six Quark offers with distinct stone icons and the released quantities. The default and disabled headless scenarios verified offer data, the control offer, and restart in the default case.
+- Tested server SHA-256 `9980E50CF52C9981420DFA91DB2B00079B12BF1EE517F392DDFD5B176EE9D85F`, Quark MMC `40BC8A9297F85600A76E7009C782D23C319A611591A5D29D418554135C9D5C05` and report `ADF0326FF73BE85FE1F0A78CE3579C62015E551829C435A3D71002A986152882`. Report and capture are under `cache/sol-quark-mason-client-03` in the Sol Quark worktree.
 
 ## Quark raw metal bricks (issue #270; pending manual execution)
 
@@ -254,6 +257,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 ## Quark thatch (issue #270; pending manual execution)
 
 - **[review]** Craft four thatch from four wheat and reverse them, craft slabs and stairs, place and merge slabs and recover two, waterlog upside-down stairs and restart. Compare the release textures, UV orientation, grass sound, yellow map color, hardness and hoe mining. Drop a survival player from the same height onto a full block (default 0.5 multiplier), a double slab, top stair and stone; repeat with `config/quark/thatch.json` set to 0 and 1, after restart. Bot verified all three configured landing multipliers with actual mobs, safe falls and unchanged slab/stair/stone controls, alongside recipes, drops, waterlogging, fire, compost and persistence. Check player damage feedback, fall sound, flame rendering, composter UI, client appearance and tool-tag isolation (#317).
+
+## Quark Duskbound blocks (issues #2092 and #2166)
+
+- **[auto]** [Java 26.3 Duskbound scenario](../tests/client/quark/duskbound.txt) passed 50/50 steps with the Quark 4.1-489 jar. The block, lantern, slabs and stair retained their placed models across restart. The lantern lit the surrounding floor at night. Captures show a single lantern face and its changing green center. The generated pack includes the release's animation metadata byte for byte.
+- Tested server SHA-256 `448130D6493A8CA457CDC7BA9DDD74DBB5B11FE587A582C6F6ECE843D0EC921C`, Quark MMC `E81809E23FF9D0EA37F0428D5F3E5A8961E33812E681778FCADD2DD0BC31DA1A`, report `A7F27A0DB152E39ADD9D420EB9BEEBB7239A8A5F365A494D202942BDEF02874D`. Report and captures are under `cache/sol-quark-duskbound-client-fixed-01` in the Sol Quark worktree.
+- [Survival scenario](../tests/scenarios/quark-duskbound.txt) verified crafting, placement, drops and restart. The primary recipe depends on the Spiral Spires port.
 
 ## Quark Endermosh record (issue #2092)
 

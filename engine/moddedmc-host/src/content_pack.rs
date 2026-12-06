@@ -2267,14 +2267,20 @@ impl Pack {
                         continue;
                     }
                 }
+                let metadata_key = format!("{key}.mcmeta");
+                if !self.files.contains_key(&metadata_key)
+                    && self.visited.insert(metadata_key.clone())
+                    && let Some(metadata) = self.read_asset(namespace, &metadata_key)
+                {
+                    self.files.insert(metadata_key.clone(), metadata);
+                }
                 if !path.starts_with("block/") && (!path.starts_with("item/") || mixed) {
                     let alias = format!("block/moddedmc/atlas/{path}");
                     let alias_key = format!("assets/{namespace}/textures/{alias}.png");
                     if !self.files.contains_key(&alias_key) {
                         self.files
                             .insert(alias_key.clone(), self.files[&key].clone());
-                        if let Some(metadata) = self.read_asset(namespace, &format!("{key}.mcmeta"))
-                        {
+                        if let Some(metadata) = self.files.get(&metadata_key).cloned() {
                             self.files.insert(format!("{alias_key}.mcmeta"), metadata);
                         }
                     }
@@ -3511,6 +3517,7 @@ mod sound_volume_tests {
         let parent_path = format!("{prefix}/models/block/parent.json");
         let entity = format!("{prefix}/textures/entity/hat.png");
         let item = format!("{prefix}/textures/item/button.png");
+        let block = format!("{prefix}/textures/block/lamp.png");
         let alias = format!("{prefix}/textures/block/moddedmc/atlas/entity/hat.png");
         let metadata = br#"{"animation":{"frametime":3}}"#;
         for (path, bytes) in [
@@ -3525,12 +3532,18 @@ mod sound_volume_tests {
                 parent_path,
                 serde_json::to_vec(&super::json!({
                     "parent": "block/block",
-                    "textures": {"hat": format!("{namespace}:entity/hat"), "button": format!("{namespace}:item/button")}
+                    "textures": {
+                        "hat": format!("{namespace}:entity/hat"),
+                        "button": format!("{namespace}:item/button"),
+                        "lamp": format!("{namespace}:block/lamp")
+                    }
                 }))?,
             ),
             (entity.clone(), super::TRANSPARENT_PNG.to_vec()),
             (item.clone(), super::TRANSPARENT_PNG.to_vec()),
             (format!("{entity}.mcmeta"), metadata.to_vec()),
+            (block.clone(), super::TRANSPARENT_PNG.to_vec()),
+            (format!("{block}.mcmeta"), metadata.to_vec()),
         ] {
             let file = root.join(path);
             fs::create_dir_all(
@@ -3564,7 +3577,9 @@ mod sound_volume_tests {
         assert!(child.get("textures").is_none());
         assert_eq!(pack.files[&alias], pack.files[&entity]);
         assert_eq!(pack.files[&format!("{alias}.mcmeta")], metadata);
+        assert_eq!(pack.files[&format!("{block}.mcmeta")], metadata);
         assert!(pack.files.contains_key(&item));
+        assert!(!pack.files.contains_key(&format!("{item}.mcmeta")));
         assert!(!pack.missing);
         Ok(())
     }
