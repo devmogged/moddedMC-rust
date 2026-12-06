@@ -20,5 +20,5 @@ stop
 
 start
 await-cmd 90 Test passed && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if biome 6236 -32 -4432 alexscaves:primordial_caves if biome 2524 -32 2224 alexscaves:toxic_caves if biome 3424 -32 2400 alexscaves:abyssal_chasm if biome 10236 -32 944 alexscaves:forlorn_hollows if biome 2460 -32 -6864 alexscaves:candy_cavity
-reject (?i)failed to register|could not load biome|panicked
+reject (?i)failed to register|could not load biome|ordering cycle|panicked
 stop
