@@ -7899,6 +7899,8 @@ pub struct MobAiV1 {
     pub sample_land_pos: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, bool, *mut Vec3) -> bool,
     /// Check a native walkable landing node and the translated live bounding box.
     pub land_teleport_clear: unsafe extern "C" fn(EntityRef, Pos) -> bool,
+    /// Stage a native nearest-target goal on a vanilla mob type.
+    pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
 }
 
 #[repr(u8)]
@@ -7947,6 +7949,17 @@ pub struct VanillaAvoidDefinition {
     pub distance: f64,
     pub slow_speed: f64,
     pub fast_speed: f64,
+}
+
+#[repr(C)]
+pub struct VanillaTargetDefinition {
+    pub kind: Str,
+    pub target_kind: Str,
+    pub check_interval: u16,
+    pub priority: u8,
+    pub check_visibility: bool,
+    pub check_can_navigate: bool,
+    pub untamed_only: bool,
 }
 
 pub type ArmorWearCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32);
@@ -8017,7 +8030,10 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, set_sprinting), 272);
         assert_eq!(offset_of!(MobAiV1, sample_land_pos), 280);
         assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 288);
-        assert_eq!(size_of::<MobAiV1>(), 296);
+        assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 296);
+        assert_eq!(size_of::<MobAiV1>(), 304);
+        assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
+        assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);

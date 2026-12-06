@@ -9,7 +9,6 @@ use moddedmc_api::{
     mobs,
 };
 
-const PIGSHOES_LOOT: &str = "alexsmobs:gameplay/pigshoes";
 const ANCIENT_DART_LOOT: &str = "alexsmobs:chests/ancient_dart";
 const LAVA_BOTTLE: &str = "alexsmobs:lava_bottle";
 const GLASS_BOTTLE: &str = "minecraft:glass_bottle";
@@ -253,7 +252,6 @@ fn feed_ender_flu(click: &mut UseMob<'_>) -> UseResult {
 
 fn supplemental_loot_table(key: &str) -> Option<&'static str> {
     match key {
-        "minecraft:gameplay/piglin_bartering" => Some(PIGSHOES_LOOT),
         "minecraft:chests/jungle_temple" | "minecraft:chests/jungle_temple_dispenser" => {
             Some(ANCIENT_DART_LOOT)
         }
@@ -552,33 +550,15 @@ mod tests {
     }
 
     #[test]
-    fn supplements_match_the_release_chest_and_bartering_conditions() {
-        assert_eq!(
-            supplemental_loot_table("minecraft:gameplay/piglin_bartering"),
-            Some(PIGSHOES_LOOT)
-        );
+    fn supplements_match_the_release_jungle_temple_chests() {
         for key in [
             "minecraft:chests/jungle_temple",
             "minecraft:chests/jungle_temple_dispenser",
         ] {
             assert_eq!(supplemental_loot_table(key), Some(ANCIENT_DART_LOOT));
         }
-        assert!(supplemental_loot_table(PIGSHOES_LOOT).is_none());
         assert!(supplemental_loot_table(ANCIENT_DART_LOOT).is_none());
         assert!(supplemental_loot_table("minecraft:chests/bastion_treasure").is_none());
-        let loot: Json = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/gameplay/pigshoes.json"
-        ))
-        .unwrap();
-        assert_eq!(loot["pools"][0]["entries"][0]["name"], "alexsmobs:pigshoes");
-        assert!(
-            (loot["pools"][0]["conditions"][0]["chance"]
-                .as_f64()
-                .unwrap()
-                - 0.025)
-                .abs()
-                < 1e-8
-        );
     }
 
     #[test]

@@ -130,6 +130,7 @@ mod transmutation;
 mod triops;
 mod tusklin;
 mod underminer;
+mod vanilla_predators;
 mod void_portal;
 mod void_worm;
 mod warped_mosco;
@@ -1560,6 +1561,7 @@ impl Mod for AlexsMobs {
         brewing::register(reg)?;
         dispenser::register(reg)?;
         food::register_wandering_offers(reg)?;
+        vanilla_predators::register(reg)?;
         ai.add_goal(
             reg,
             &Goal {
