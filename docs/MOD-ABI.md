@@ -198,7 +198,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | `moddedmc:mixed_fluid_transfer` | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1629,6 +1629,32 @@ in creative). Edit the supplied stack rather than the inventory slot; it is
 written back to the placing hand after the callback. Failed or denied placements
 do not call it. A consumed last item has count zero; use the original NBT to
 restore placed block entity data in that case. All borrows are callback-scoped.
+
+## Controlled arrow recovery (`moddedmc:arrow_recovery` v1)
+
+Require the interface with `arrow_recovery::require()`.
+`step_recoverable_arrow` sweeps a leased vanilla arrow against loaded
+collision shapes and filtered living entities. The mod supplies the
+ammunition it has debited as an exact one-item saved stack. Empty bytes
+select a plain arrow. The spectral arrow carrier accepts spectral ammunition.
+The ordinary carrier accepts plain and tipped arrows.
+
+A real block contact can embed the arrow and return it to native simulation
+with survival pickup enabled. Border and entity contacts leave it controlled.
+The mod stops driving or discarding an arrow after an embedded result.
+
+`arrow_recovery::require_typed()` requires the appended spawn and effect
+entries. The spawn entry takes a serialized vanilla arrow stack and a bow or
+crossbow, chooses its native carrier and keeps it under a controlled lease.
+Empty ammunition selects a plain arrow. Call the effect entry after the mod
+accepts and commits damage. Pumpkin handles the original stack's potion or
+spectral effects and uses the arrow's native owner as the source.
+
+The optional damage entry follows the two typed-arrow operations at byte
+32 (table size 40 on x64). Use arrow_recovery::require_damage() to apply
+native damage enchantments from the retained firing weapon to the base
+damage before velocity and contact multipliers. It returns an option and
+does not change the victim or arrow.
 
 ## Arrow ammunition (`moddedmc:arrow_ammo` v1)
 
@@ -6959,3 +6985,21 @@ adds the acting player when present and the native item-drop policy. It runs
 before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
+
+## Equipped mob attacks
+
+moddedmc:mob_ai v1 appends attack_equipped at byte 264 (table size 272
+on x64). It takes the same world, attacker, target and base amount as
+attack, applies native main-hand weapon damage and post-hit enchantments,
+and reports whether damage was accepted. The mod still owns weapon wear.
+The SDK returns None when the host omits this operation.
+
+## Small Ships broadside service
+
+Small Ships publishes the optional `smallships:broadside` v1 service for
+NPC helms. Its C table has a leading byte size followed by
+`fire(world, ship, rider, yaw, pitch)` at byte 8 on 64-bit hosts. Call it
+outside an entity tick. The provider checks the live helm, ship and gun
+stations, and commits ready charges with their exact hold debits. A false
+return leaves the caller able to retry. The existing sail service and
+player broadside controls keep their original contracts.

@@ -1,7 +1,7 @@
 //! Optional Small Ships helm service.
 use std::sync::OnceLock;
 
-use crate::{RegistrationError, Registry, abi, entities::Entity, services};
+use crate::{RegistrationError, Registry, abi, content::World, entities::Entity, services};
 
 const NAME: &str = "smallships:operator";
 
@@ -104,5 +104,66 @@ unsafe extern "C" fn sail(ship: abi::EntityRef, rider: abi::EntityRef, setting: 
             return false;
         };
         setting <= 4 && set(ship, rider, setting)
+    })
+}
+
+const BROADSIDE: &str = "smallships:broadside";
+type Fire = fn(World<'_>, Entity<'_>, Entity<'_>, f32, f32) -> bool;
+static FIRE: OnceLock<Fire> = OnceLock::new();
+
+#[repr(C)]
+struct Broadside {
+    size: usize,
+    fire: unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, abi::EntityRef, f32, f32) -> bool,
+}
+
+static BROADSIDE_TABLE: Broadside = Broadside {
+    size: size_of::<Broadside>(),
+    fire: fire_broadside,
+};
+
+pub fn publish_broadside(registry: &mut Registry<'_>, fire: Fire) -> Result<(), RegistrationError> {
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if !std::ptr::fn_addr_eq(*FIRE.get_or_init(|| fire), fire) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    // SAFETY: the immutable table remains available for the life of the mod.
+    unsafe { host.publish(registry, BROADSIDE, 1, (&raw const BROADSIDE_TABLE).cast()) }
+}
+
+/// Ignite one available broadside from the current NPC helm, using ship cargo.
+/// Invoke outside entity ticks so the provider can journal the hull and cargo.
+pub fn fire(world: World<'_>, ship: Entity<'_>, rider: Entity<'_>, yaw: f32, pitch: f32) -> bool {
+    // SAFETY: this module defines the complete table for smallships:broadside v1.
+    let Ok(table) = (unsafe { services::require::<Broadside>(BROADSIDE, 1) }) else {
+        return false;
+    };
+    // SAFETY: world and both entities are live for the synchronous service call.
+    unsafe { (table.fire)(world.raw(), ship.raw(), rider.raw(), yaw, pitch) }
+}
+
+unsafe extern "C" fn fire_broadside(
+    world: abi::WorldRef,
+    raw_ship: abi::EntityRef,
+    raw_rider: abi::EntityRef,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    crate::guard("ignite ship broadside", false, || {
+        let (Some(ship), Some(rider), Some(fire)) = (
+            Entity::borrowed(raw_ship),
+            Entity::borrowed(raw_rider),
+            FIRE.get(),
+        ) else {
+            return false;
+        };
+        if !yaw.is_finite() || !pitch.is_finite() {
+            return false;
+        }
+        // SAFETY: the service caller gives us its live world for this call only.
+        unsafe {
+            services::with_borrowed_world(world, |world| fire(world, ship, rider, yaw, pitch))
+        }
+        .unwrap_or(false)
     })
 }

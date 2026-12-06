@@ -7335,6 +7335,13 @@ pub struct ArrowRecoveryV1Typed {
     pub apply_arrow_effects: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
+#[repr(C)]
+pub struct ArrowRecoveryV1Damage {
+    pub base: ArrowRecoveryV1Typed,
+    /// Compute weapon-modified base damage using the exact retained firing stack.
+    pub modify_arrow_damage: unsafe extern "C" fn(EntityRef, EntityRef, f64) -> f64,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArrowRecoveryV1, step_recoverable_arrow) == size_of::<usize>());
     assert!(size_of::<ArrowRecoveryV1>() == 2 * size_of::<usize>());
@@ -7934,6 +7941,8 @@ pub struct MobAiV1 {
         unsafe extern "C" fn(EntityRef, NavigationQuery, Vec3, f64) -> bool,
     /// Sample native ground navigation candidates, optionally using vanilla Animal scoring.
     pub random_ground_position: unsafe extern "C" fn(EntityRef, i32, i32, bool, *mut Vec3) -> bool,
+    /// Attack using the current native main-hand weapon's enchantments.
+    pub attack_equipped: unsafe extern "C" fn(WorldRef, EntityRef, i32, f32) -> bool,
 }
 
 #[repr(u8)]
@@ -8043,7 +8052,7 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 264);
+        assert_eq!(size_of::<MobAiV1>(), 272);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
@@ -8051,6 +8060,7 @@ mod mob_ai_layout {
         assert_eq!(size_of::<NavigationRoute>(), 32);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
+        assert_eq!(offset_of!(MobAiV1, attack_equipped), 264);
         assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
         assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
         assert_eq!(offset_of!(GoalDefinition, key), 16);

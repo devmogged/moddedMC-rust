@@ -290,6 +290,10 @@ impl Mod for SmallShips {
             npc_helm::vessel,
             npc_helm::request,
         )?;
+        moddedmc_api::services::ship_operator::publish_broadside(
+            registry,
+            cannon_controls::npc_fire,
+        )?;
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
@@ -950,7 +954,7 @@ fn actor_event(event: Event<'_>) -> bool {
                     // A seated helmsman with no keys still has the helm.
                     let keys = api.controls.input(actor.entity, p).unwrap_or_default();
                     if keys & moddedmc_api::abi::PLAYER_INPUT_JUMP != 0 && p.as_player().is_none() {
-                        let _ = cannon_controls::npc_fire(
+                        let _ = cannon_controls::npc_fire_helm(
                             api,
                             event.world,
                             actor.entity,
@@ -1778,7 +1782,9 @@ fn discharge(api: &Interfaces, world: World<'_>, entity: Entity<'_>, ship: &Ship
         let live_look = api
             .entities
             .with_entity(world, owner, |rider| {
-                if rider.vehicle() != Some(entity.id()) || api.mobs.uuid(rider) != Some(owner_uuid)
+                if rider.as_player().is_none()
+                    || rider.vehicle() != Some(entity.id())
+                    || api.mobs.uuid(rider) != Some(owner_uuid)
                 {
                     return None;
                 }
