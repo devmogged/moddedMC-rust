@@ -17,7 +17,7 @@ mod visual;
 
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, RegistrationError, Registry,
-    commands::{self, Argument, Node},
+    commands::{self, Argument, Branch, Node},
     container_conversion::{self, Candidate, Conversion, Decision},
     container_loot::{self, ContainerLoot},
     content::{self, Content, EntitySnapshot, World, WorldExtension},
@@ -106,7 +106,9 @@ struct Lootr;
 
 impl Mod for Lootr {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        commands::require()?.require_selectors()?;
+        let commands = commands::require()?;
+        commands.require_selectors()?;
+        commands.require_tree()?;
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -350,9 +352,20 @@ impl Mod for Lootr {
         ];
         admin::add_creation_nodes(&mut command_nodes);
         admin::add_conversion_nodes(&mut command_nodes);
+        let branches: Vec<_> = command_nodes
+            .into_iter()
+            .map(|node| Branch { node, op_level: 0 })
+            .collect();
         commands::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .add(registry, "lootr", "Lootr administration", 2, &command_nodes)?;
+            .add_tree(
+                registry,
+                "lootr",
+                "Lootr administration",
+                2,
+                None,
+                &branches,
+            )?;
         api.interaction.on_use_block(registry, used)?;
         api.interaction
             .on_block_attack_start(registry, pot::attacked)?;
