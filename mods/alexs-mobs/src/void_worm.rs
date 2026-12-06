@@ -688,9 +688,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE != 0 {
         s.chain.ensure(world, mob, super::worm_parts::VOID);
         portal_tick(world, mob, &mut s, v.position);
-        if let Ok(health) = mobs::require_health() {
-            health.set_death_animation_ticks(mob, if s.splitter { 20 } else { 80 });
-        }
         refresh_boss_bar(world, mob);
         contact(world, mob, &mut s, false);
         mob.change(&EntityChange {
@@ -888,6 +885,9 @@ pub fn hurt_allowed(damage: &str) -> bool {
 }
 fn death(world: World<'_>, mob: Entity<'_>) {
     let splitter = State::load(mob).splitter;
+    if let Ok(health) = mobs::require_health() {
+        health.set_death_animation_ticks(mob, if splitter { 20 } else { 80 });
+    }
     if let Ok(loot) = mobs::require_loot() {
         loot.defer_death_drops(mob, Some(if splitter { 8 } else { 50 }));
         if splitter {
@@ -1081,7 +1081,6 @@ pub(super) fn split(
             };
             health.set_attribute(new_head, "minecraft:max_health", max);
             health.set(new_head, max as f32);
-            health.set_death_animation_ticks(new_head, 20);
             splitter.chain.relink(world, uuid);
             splitter.save(new_head);
             if let Some(causing) = causing {
