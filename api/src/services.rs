@@ -33,6 +33,7 @@ pub mod farmersdelight_cookware;
 pub mod farmersdelight_heat;
 pub mod fluid_handlers;
 pub mod item_energy;
+pub mod ship_operator;
 pub mod small_ships_factory;
 pub mod stationary_energy;
 

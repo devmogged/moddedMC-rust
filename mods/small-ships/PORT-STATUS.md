@@ -181,7 +181,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   helmsmen can aim with their look and fire via a submitted jump bit, paying
   from the hold.
   Shells dispatch native block impacts and projectile-land game events. The
-  Recruits caller, NPC-owned rounds and exact mouse gestures remain open.
+  The Recruits captain branch uses the shared ship operator service for helm
+  identification and controller-authorized sail changes, with native actor
+  input frames for the rudder. Cross-mod runtime and NPC combat are pending.
   The server ground-cannon fixture checks a target's native pulse with a copper
   bulb as a latch. The Java fixture verifies the aim mesh lifecycle and Space
   firing with a durable ammo debit.

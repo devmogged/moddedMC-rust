@@ -12,6 +12,7 @@ mod dockyard;
 mod ground_cannon;
 mod leash;
 mod name_tag;
+mod npc_helm;
 mod placement;
 mod rider_actions;
 mod seats;
@@ -286,6 +287,11 @@ impl Mod for SmallShips {
         }
         let _ = KIND.set(api.actors.register(registry, actor_event)?);
         api.leashes.on_shear(registry, leash::KEY, leash::shear)?;
+        moddedmc_api::services::ship_operator::publish(
+            registry,
+            npc_helm::vessel,
+            npc_helm::request,
+        )?;
         api.actors.on_damage(registry, damage::native_hit)?;
         api.interaction.on_use_actor(registry, shields::use_actor)?;
         visuals::register(api.items, registry)?;
@@ -962,6 +968,7 @@ fn actor_event(event: Event<'_>) -> bool {
                 current_seats(api, event.world, actor.entity).and_then(|(_, driver)| driver);
             helm = driver;
             let locked = dockyard::working(event.world, actor.entity);
+            let sail = npc_helm::take(event.world, actor, driver);
             let input = driver.filter(|_| !locked).and_then(|rider| {
                 api.entities.with_entity(event.world, rider, |p| {
                     // An NPC's submitted frame expires after one tick.
@@ -1034,6 +1041,9 @@ fn actor_event(event: Event<'_>) -> bool {
                 };
                 (motion, None)
             } else {
+                if let Some(setting) = sail {
+                    ship.sail = setting;
+                }
                 let step = ship.advance_with_cargo(
                     input,
                     installed,
