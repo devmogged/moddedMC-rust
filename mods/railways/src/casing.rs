@@ -206,6 +206,32 @@ fn refresh(world: World<'_>, content: Content, position: Pos, offsets: &[(i32, i
     }
 }
 
+fn refresh_track(world: World<'_>, content: Content, position: Pos, cased: bool) {
+    let Some(state) = state_at(world, position) else {
+        return;
+    };
+    let Some(name) = content.describe_state(state) else {
+        return;
+    };
+    let Some((id, properties)) = name.strip_suffix(']').and_then(|name| name.split_once('['))
+    else {
+        return;
+    };
+    let mut properties: Vec<_> = properties.split(',').collect();
+    let present = properties.contains(&"cased=true");
+    if present == cased {
+        return;
+    }
+    if cased {
+        properties.push("cased=true");
+    } else {
+        properties.retain(|property| *property != "cased=true");
+    }
+    if let Some(next) = content.state(&format!("{id}[{}]", properties.join(","))) {
+        world.compare_state(position, state, next);
+    }
+}
+
 pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
     let Ok(content) = content::require() else {
         return;
@@ -227,11 +253,12 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
         else {
             continue;
         };
-        if world
+        let cased = world
             .entity_snapshot(event.position)
             .and_then(|saved| fastnbt::from_bytes::<Compound>(&saved.nbt).ok())
-            .is_some_and(|data| active(&data))
-        {
+            .is_some_and(|data| active(&data));
+        refresh_track(world, content, event.position, cased);
+        if cased {
             refresh(world, content, event.position, &offsets, true);
         }
     }
@@ -333,7 +360,9 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         }
     };
     if success {
-        refresh(world, content, position, &offsets, active(&data));
+        let cased = active(&data);
+        refresh_track(world, content, position, cased);
+        refresh(world, content, position, &offsets, cased);
     }
     Some(if success {
         BlockUseResult::Success

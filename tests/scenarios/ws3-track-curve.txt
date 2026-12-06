@@ -1,7 +1,7 @@
 # Create TrackPlacement: 90 degree turn across a chunk boundary and restart.
 mods target\mods\create.mmc
 start
-expect registered content block create:track \(76 states\)
+expect registered content block create:track \(128 states\)
 botstart tester
 wait 3
 expect \[bot\] joined as tester

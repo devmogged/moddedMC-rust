@@ -1,7 +1,7 @@
 # Connect, save and mine representative narrow and wide tracks through player interaction.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect-all registered content block railways:track_oak_narrow \(76 states\) && registered content block railways:track_create_andesite_wide \(76 states\) && registered content block railways:track_tieless_wide \(76 states\)
+expect-all registered content block railways:track_oak_narrow \(128 states\) && registered content block railways:track_create_andesite_wide \(128 states\) && registered content block railways:track_tieless_wide \(128 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful
