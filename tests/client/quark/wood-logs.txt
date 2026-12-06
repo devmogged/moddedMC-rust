@@ -1,0 +1,61 @@
+# Native axe stripping preserves a horizontal log's orientation and updates its model.
+seed 12345
+area -4 145 -10 10 159 10
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 150 -10 10 157 10 minecraft:air
+cmd fill -4 149 -10 10 149 10 minecraft:smooth_stone
+cmd setblock 1 150 0 quark:ancient_log[axis=x]
+cmd setblock 1 150 1 quark:ancient_wood[axis=z]
+cmd setblock 2 150 0 quark:azalea_log[axis=x]
+cmd setblock 2 150 1 quark:azalea_wood[axis=z]
+cmd setblock 3 150 0 quark:blossom_log[axis=x]
+cmd setblock 3 150 1 quark:blossom_wood[axis=z]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":11}
+client wait_chunks
+tick 5
+client assert_model {"pos":[1,150,0],"expected":"quark:block/ancient_log"}
+client assert_model {"pos":[1,150,1],"expected":"quark:block/ancient_wood"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/azalea_log"}
+client assert_model {"pos":[2,150,1],"expected":"quark:block/azalea_wood"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/blossom_log"}
+client assert_model {"pos":[3,150,1],"expected":"quark:block/blossom_wood"}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_axe[minecraft:damage=247]
+client look_at {"pos":[1.5,150.5,0.25]}
+client-step 10 use {"ticks":1}
+cmd execute if block 1 150 0 quark:stripped_ancient_log[axis=x]
+expect ^Test passed$
+client look_at {"pos":[2.5,150.5,0.25]}
+client-step 10 use {"ticks":1}
+cmd execute if block 2 150 0 quark:stripped_azalea_log[axis=x]
+expect ^Test passed$
+client look_at {"pos":[3.5,150.5,0.25]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 150 0 quark:stripped_blossom_log[axis=x]
+expect ^Test passed$
+cmd clear TestClient minecraft:iron_axe 0
+expect ^No items were found
+client assert_sound {"id":"minecraft:item.axe.strip","since_tick":0}
+client screenshot {"name":"wood-log-stripping","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":11}
+client wait_chunks
+tick 5
+client assert_model {"pos":[1,150,0],"expected":"quark:block/stripped_ancient_log"}
+client assert_model {"pos":[1,150,1],"expected":"quark:block/ancient_wood"}
+client assert_model {"pos":[2,150,0],"expected":"quark:block/stripped_azalea_log"}
+client assert_model {"pos":[2,150,1],"expected":"quark:block/azalea_wood"}
+client assert_model {"pos":[3,150,0],"expected":"quark:block/stripped_blossom_log"}
+client assert_model {"pos":[3,150,1],"expected":"quark:block/blossom_wood"}
+client screenshot {"name":"wood-logs-after-restart","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop
