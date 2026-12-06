@@ -61,6 +61,35 @@ JARS = Path("cache/port-jars")
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
+    # AMBlockRegistry has the two live leafcutter blocks, but none of the old pirate blocks.
+    # Cachalot and giant squid use Forge PartEntity children, and the two item labels are tooltips.
+    "alexsmobs": {
+        ("block", name) for name in (
+            "end_pirate_anchor", "end_pirate_anchor_winch", "end_pirate_door",
+            "end_pirate_flag", "end_pirate_ship_wheel", "end_pirate_trapdoor",
+            "phantom_sail", "spectre_sail",
+            "purpur_planks", "purpur_planks_slab", "purpur_planks_stairs", "purpur_planks_wall",
+        )
+    } | {
+        ("entity", "cachalot_part"), ("entity", "giant_squid_part"),
+        ("item", "insulated_with_fur"), ("item", "stink_empty_inventory"),
+    },
+    # This is the formatted display name of corpse, not a separate entity type.
+    "corpse": {("entity", "corpse_of")},
+    # VillagerItem chooses this display name when its stored villager is a baby.
+    "easy_villagers": {("item", "baby_villager")},
+    # This legacy translation has no ModItems entry.
+    "farmersdelight": {("item", "earthworm")},
+    # The actual registered item is musket_upgrade_smithing_template.
+    "musketmod": {("item", "musket_upgrade")},
+    # Fabric's ShipRegistry does not register either unused hull in 2.0.2.
+    "smallships": {
+        ("entity", "rowboat"), ("entity", "war_galley"),
+    } | {
+        ("item", f"{wood}_{hull}")
+        for wood in ("acacia", "bamboo", "birch", "cherry", "dark_oak", "jungle", "mangrove", "oak", "spruce")
+        for hull in ("rowboat", "war_galley")
+    },
     # Waystones registers bound_scroll. The other key is a legacy translation.
     "waystones": {("item", "warp_scroll_bound")},
     # SsnRegistry has no controller. The book recipe produces patchouli:guide_book.
