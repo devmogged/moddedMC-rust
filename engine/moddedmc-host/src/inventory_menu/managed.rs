@@ -41,6 +41,19 @@ pub(super) fn is_open_view(
         .is_some_and(|view| screen.is_view_of(&view))
 }
 
+pub(super) fn accept_cursor_clicks(
+    handler: &mut dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+    slots: u64,
+) -> Option<bool> {
+    let screen = handler.as_any_mut().downcast_mut::<ManagedScreen>()?;
+    let matches = lock(&VIEWS)
+        .get(&id)
+        .and_then(Weak::upgrade)
+        .is_some_and(|view| screen.is_view_of(&view));
+    Some(matches && screen.accept_cursor_clicks(slots))
+}
+
 fn view(id: InventoryId) -> View {
     let mut views = lock(&VIEWS);
     views.retain(|_, view| view.strong_count() != 0);
@@ -723,6 +736,8 @@ mod tests {
         CSetPlayerInventory, CSetSelectedSlot,
     };
 
+    use pumpkin_protocol::java::server::play::SlotActionType;
+
     struct CursorPlayer(Arc<PlayerInventory>);
 
     impl InventoryPlayer for CursorPlayer {
@@ -765,7 +780,7 @@ mod tests {
     #[expect(clippy::unwrap_used, reason = "fixture assertions")]
     fn cursor_lookup_requires_the_exact_legacy_or_managed_view() {
         use super::super::{INVENTORIES, LiveInventory, cursor_for_view, legacy_inventory};
-        use super::{ManagedScreen, Rule, VIEWS, view};
+        use super::{ManagedScreen, Rule, VIEWS, accept_cursor_clicks, view};
 
         let player = CursorPlayer(Arc::new(PlayerInventory::new(
             Arc::new(Mutex::new(EntityEquipment::new())),
@@ -790,22 +805,27 @@ mod tests {
 
         let managed_view = view(managed_id);
         let wrong_view = view(wrong_id);
+        let mut managed_access = vec![access; 9];
+        managed_access[..2].fill(SlotAccess {
+            take: false,
+            insert: false,
+        });
         for view in [&managed_view, &wrong_view] {
             *lock(view) = Some(State {
                 stacks: vec![ItemStack::EMPTY.clone(); 9],
-                access: vec![access; 9],
+                access: managed_access.clone(),
                 policies: vec![0; 9],
-                controls: 0,
+                controls: 0b11,
                 wide: None,
             });
         }
         let accepts: Arc<Rule> = Arc::new(|_, _| true);
-        let managed = ManagedScreen::new(
+        let mut managed = ManagedScreen::new(
             2,
             &player,
-            managed_view,
+            managed_view.clone(),
             Arc::new(|_| true),
-            Vec::new(),
+            vec![(0, Arc::new(|_| {})), (1, Arc::new(|_| {}))],
             &accepts,
             Arc::new(|_| 0),
             &[0; 9],
@@ -830,6 +850,34 @@ mod tests {
         }
         assert!(lookup(&legacy, managed_id).is_none());
         assert!(lookup(&managed, legacy_id).is_none());
+        assert_eq!(accept_cursor_clicks(&mut managed, wrong_id, 1), Some(false));
+        managed.on_slot_click(0, 0, SlotActionType::Pickup, &player);
+        assert!(managed.take_slot_action().is_none());
+        assert_eq!(
+            accept_cursor_clicks(&mut managed, managed_id, 1),
+            Some(true)
+        );
+        assert_eq!(
+            accept_cursor_clicks(&mut managed, managed_id, 1 << 8),
+            Some(false)
+        );
+        managed.on_slot_click(1, 0, SlotActionType::Pickup, &player);
+        assert!(managed.take_slot_action().is_none());
+        managed.on_slot_click(0, 0, SlotActionType::Pickup, &player);
+        assert!(managed.take_slot_action().is_some());
+        assert!(
+            lookup(&managed, managed_id)
+                .unwrap()
+                .are_equal(&ItemStack::new(3, &Item::DIAMOND))
+        );
+        assert!(
+            lock(&managed_view)
+                .as_ref()
+                .unwrap()
+                .stacks
+                .iter()
+                .all(ItemStack::is_empty)
+        );
         lock(&INVENTORIES).remove(&legacy_id);
         lock(&VIEWS).remove(&managed_id);
         lock(&VIEWS).remove(&wrong_id);
