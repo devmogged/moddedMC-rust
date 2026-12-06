@@ -965,6 +965,7 @@ mod registration_tests {
             on_stopping: None,
             on_player_join: None,
             on_config_reload: None,
+            on_started: None,
             on_first_strike: None,
             villager_work: None,
             world_lifecycle: None,

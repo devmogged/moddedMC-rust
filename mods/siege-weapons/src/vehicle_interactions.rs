@@ -595,7 +595,9 @@ pub(super) fn supply_operator(
     ) {
         return false;
     }
-    cache_insert(
+    if !cache_machine(
+        runtime,
+        world,
         key,
         MachineRecord {
             dimension: world
@@ -605,8 +607,8 @@ pub(super) fn supply_operator(
             position: view.position,
             machine,
         },
-    );
-    if !persist_cache(runtime, world) {
+        true,
+    ) {
         moddedmc_api::warn("siegeweapons: failed to refresh weapon index after operator supply");
     }
     let (sound, volume) = if repair {

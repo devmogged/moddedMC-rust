@@ -326,10 +326,7 @@ fn item_definition_models(definition: &Value) -> Option<Vec<&str>> {
                 match object.get("property")?.as_str()? {
                     "minecraft:using_item" if object.len() == 4 => (),
                     "minecraft:custom_model_data"
-                        if object.len() == 5 && object.get("index")?.as_u64()? < 64 =>
-                    {
-                        ()
-                    }
+                        if object.len() == 5 && object.get("index")?.as_u64()? < 64 => {}
                     _ => return None,
                 }
                 visit(object.get("on_true")?, depth + 1, nodes, models)?;

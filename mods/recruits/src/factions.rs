@@ -880,7 +880,17 @@ pub(crate) fn player_may_take_hit(world: World<'_>, victim: Entity<'_>, damage: 
                         .health(victim)
                         .is_some_and(|(health, max)| health - damage < max * 0.75)
                 {
-                    declare_war(world, owner, victim_owner);
+                    declare_war(
+                        world,
+                        |state| {
+                            recruit
+                                .as_ref()
+                                .and_then(|recruit| state.recruit_team(recruit))
+                                .or_else(|| state.team_of(owner))
+                                .map(str::to_owned)
+                        },
+                        victim_owner,
+                    );
                 }
                 allowed
             },

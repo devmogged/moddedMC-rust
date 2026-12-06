@@ -185,7 +185,7 @@ fn match_recipe(input: &NativeRecipe<'_>) -> Option<Finished> {
             })?;
             Some(Finished {
                 result: bison_output(grid[slot].take()?)?,
-                remainders: native_remainders(crafting, input.grid),
+                remainders: native_remainders(crafting, &input.grid),
             })
         }
         MIMIC if input.width >= 3 && input.height >= 3 => {

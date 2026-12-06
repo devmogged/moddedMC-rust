@@ -31,8 +31,6 @@ struct Shot {
     velocity: [f64; 3],
     base_damage: f64,
     pickup: Option<Vec<u8>>,
-    effects: Vec<ammo::Effect>,
-    native_effects: bool,
     burning: bool,
     age: u8,
 }
@@ -41,14 +39,10 @@ type Flights = HashMap<&'static str, Vec<Shot>>;
 static FLIGHTS: OnceLock<Mutex<Flights>> = OnceLock::new();
 
 static RECOVERY: OnceLock<ArrowRecovery> = OnceLock::new();
-static TYPED_ARROWS: OnceLock<arrow_recovery::TypedArrows> = OnceLock::new();
 
 pub(crate) fn initialize() -> Result<(), moddedmc_api::InterfaceUnavailable> {
     if crate::config::require_arrows() {
         let _ = RECOVERY.set(arrow_recovery::require()?);
-    }
-    if let Ok(arrows) = arrow_recovery::require_typed() {
-        let _ = TYPED_ARROWS.set(arrows);
     }
     Ok(())
 }
@@ -369,25 +363,17 @@ fn fire_at(
     let Some(velocity) = velocity else {
         return;
     };
-    let (kind, selected) = ammo::selected(state);
-    let carrier = if kind == ammo::ArrowKind::Spectral && RECOVERY.get().is_some() {
-        "minecraft:spectral_arrow"
-    } else {
-        "minecraft:arrow"
-    };
-    let native = TYPED_ARROWS.get().and_then(|arrows| {
-        arrows.spawn(
+    let (_, selected) = ammo::selected(state);
+    let Some(id) = ammo::PROJECTILES.get().and_then(|projectiles| {
+        projectiles.spawn_controlled_arrow(
             world,
-            shooter,
+            Some(shooter.id()),
             from,
             velocity,
-            selected.unwrap_or_default(),
-            state.equipment[0].as_deref()?,
+            selected,
+            state.equipment[0].as_deref(),
         )
-    });
-    let Some(id) = native
-        .or_else(|| mobs.spawn_controlled_projectile(world, carrier, shooter.id(), from, velocity))
-    else {
+    }) else {
         return;
     };
     if (consumed || worn) && !mobs.set_state(shooter, &next.encode()) {
@@ -428,12 +414,6 @@ fn fire_at(
             velocity,
             base_damage,
             pickup: pickup_stack(consumed, selected),
-            effects: if native.is_some() {
-                Vec::new()
-            } else {
-                ammo::effects(state)
-            },
-            native_effects: native.is_some(),
             burning,
             age: 0,
         });
@@ -598,17 +578,13 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                     "minecraft:arrow",
                                     impact_damage(shot.base_damage, shot.velocity) * multiplier,
                                 ) == Some(true);
-                                if accepted
-                                    && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
-                                {
-                                    if shot.native_effects {
-                                        if let Some(arrows) = TYPED_ARROWS.get() {
-                                            let _ = arrows.apply_effects(arrow, enemy);
-                                        }
-                                    } else {
-                                        ammo::apply(enemy, &shot.effects);
+                                if accepted {
+                                    if let Some(projectiles) = ammo::PROJECTILES.get() {
+                                        let _ = projectiles.arrow_post_hurt(arrow, enemy);
                                     }
-                                    if shot.burning {
+                                    if shot.burning
+                                        && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
+                                    {
                                         let _ = mobs.set_on_fire(enemy, 100);
                                     }
                                 }

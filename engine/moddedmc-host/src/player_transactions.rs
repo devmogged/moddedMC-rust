@@ -1880,7 +1880,7 @@ fn persist_arrival(
             source,
             &[],
             std::slice::from_ref(cell),
-            |_, _, _, edits, mut adapter| {
+            |_, _, _, _, edits, mut adapter| {
                 let mut transfer = transfer;
                 transfer.edits.extend(edits);
                 arrival_committed(saved_data::commit_transfer(&path, &transfer, &mut adapter))
@@ -2412,6 +2412,7 @@ unsafe extern "C" fn debit_staged_actor_spawn(
         }],
         || Some(vec![output]),
         Some(hands),
+        None,
     )
     .is_none()
     {
@@ -2548,7 +2549,13 @@ fn player_spawn_transfer(
 ) -> Transfer {
     Transfer {
         id: Uuid::new_v4(),
-        edits,
+        edits: std::iter::once(TransferEdit {
+            target: Target::Player(player),
+            before: Some(before),
+            after: Some(after),
+        })
+        .chain(outputs)
+        .collect(),
     }
 }
 
@@ -2647,7 +2654,15 @@ pub fn publish_mob_from_hand(
         expected,
         replacement,
     };
-    spawn_from_player(world, player, &[edit], output, Some(hands)).is_some()
+    spawn_from_player(
+        world,
+        player,
+        &[edit],
+        || Some(vec![output]),
+        Some(hands),
+        None,
+    )
+    .is_some()
 }
 
 fn mob_publication(world: &World, mob: &dyn EntityBase) -> Option<TransferEdit> {
