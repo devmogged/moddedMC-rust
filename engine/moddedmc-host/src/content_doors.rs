@@ -21,6 +21,7 @@ use pumpkin_data::{
     content,
     game_event::GameEvent,
     sound::{Sound, SoundCategory},
+    tag::{self, Taggable},
 };
 use pumpkin_util::{
     math::position::BlockPos,
@@ -51,10 +52,16 @@ pub fn has_door_shape(states: &[RegisteredState]) -> bool {
     let visible = first.properties.contains_key("visible");
     let windowed = first.properties.contains_key("windowed");
     let extra = usize::from(visible) + usize::from(windowed);
-    extra > 0
-        && states.len() == Block::IRON_DOOR.states.len() << extra
+    let template = first.physical.id.to_block();
+    let supported = if extra == 0 {
+        template.has_tag(&tag::Block::MINECRAFT_WOODEN_DOORS)
+    } else {
+        template == &Block::IRON_DOOR
+    };
+    supported
+        && states.len() == template.states.len() << extra
         && states.iter().all(|state| {
-            state.physical.id.to_block() == &Block::IRON_DOOR
+            state.physical.id.to_block() == template
                 && state.properties.len() == 5 + extra
                 && [("visible", visible), ("windowed", windowed)]
                     .into_iter()
@@ -434,12 +441,15 @@ fn write(world: &Arc<World>, pos: BlockPos, block: &Block, props: Properties) {
         return;
     };
     extra.visible = extra.visible.map(|visible| !props.open && visible);
-    world.set_block_state_if(
-        &pos,
-        state_id(block, props, extra),
-        BlockFlags::NOTIFY_LISTENERS,
-        |current| current == before,
-    );
+    let flags = if extra.visible.is_none() && extra.windowed.is_none() {
+        // The vanilla counterpart update copies facing, hinge, open and powered.
+        BlockFlags::NOTIFY_ALL
+    } else {
+        BlockFlags::NOTIFY_LISTENERS
+    };
+    world.set_block_state_if(&pos, state_id(block, props, extra), flags, |current| {
+        current == before
+    });
 }
 
 const FULL_PROGRESS: u8 = 20;
@@ -548,11 +558,27 @@ fn random_pitch() -> f32 {
 }
 
 fn play_sound(world: &World, pos: BlockPos, open: bool, volume: f32, pitch: f32) {
-    let sound = if open {
-        Sound::BlockIronDoorOpen
-    } else {
-        Sound::BlockIronDoorClose
+    let state = world.get_block_state_id(&pos);
+    let template = content::state(state.as_u32()).map(|state| state.physical_state.to_block());
+    let (opening, closing) = match template {
+        Some(block) if block == &Block::CHERRY_DOOR => (
+            Sound::BlockCherryWoodDoorOpen,
+            Sound::BlockCherryWoodDoorClose,
+        ),
+        Some(block) if block == &Block::BAMBOO_DOOR => (
+            Sound::BlockBambooWoodDoorOpen,
+            Sound::BlockBambooWoodDoorClose,
+        ),
+        Some(block) if block == &Block::CRIMSON_DOOR || block == &Block::WARPED_DOOR => (
+            Sound::BlockNetherWoodDoorOpen,
+            Sound::BlockNetherWoodDoorClose,
+        ),
+        Some(block) if block.has_tag(&tag::Block::MINECRAFT_WOODEN_DOORS) => {
+            (Sound::BlockWoodenDoorOpen, Sound::BlockWoodenDoorClose)
+        }
+        _ => (Sound::BlockIronDoorOpen, Sound::BlockIronDoorClose),
     };
+    let sound = if open { opening } else { closing };
     world.play_sound_fine(
         sound,
         SoundCategory::Blocks,
