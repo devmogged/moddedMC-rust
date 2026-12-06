@@ -61,7 +61,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             registry,
             &Item {
                 id: &format!("create:{path}"),
-                display_name: "Cardboard Package",
+                display_name: if path.starts_with("rare_") {
+                    "Rare Package"
+                } else {
+                    "Cardboard Package"
+                },
                 carrier: "minecraft:paper",
                 model: &format!("create:item/{path}"),
             },
