@@ -48,19 +48,24 @@ then all 4225 chunks completed. The marker was verified after force-loading
 its chunk, and both cancellation paths remained cancelled after restart.
 
 Use `/chunky pattern <pattern>` to select `ring` (the default), `loop`,
-`spiral`, `concentric`, `strip`, or `region`. These patterns checkpoint their
-iterator position, including skipped circle corners, and resume the same
-order. Region traversal follows the release's Hilbert order for full regions
-and column order for clipped regions. The `world` and `csv` patterns still
-need existing-region enumeration and an external selection-file reader.
+`spiral`, `concentric`, `strip`, `region`, or `world`. Region traversal
+follows the release's Hilbert order for full regions and column order for
+clipped regions. The `world` pattern scans the selected dimension's saved
+regions and visits full chunks plus partial chunks enclosed by generated
+terrain. It skips partial chunks connected to the ungenerated exterior.
 
-`/chunky limit <chunks-per-second>` updates the selection and the task in
-the current dimension, including saved tasks. Zero disables throttling.
-The native limit spaces generation submissions, with the existing in-flight
-cap still bounding concurrent requests. Chunky's Java release also applies a
-rolling completion-rate budget. The host's generation request checks saved
-chunk status before generating. Chunky's additional region status cache and
-full configuration remain open.
+`/chunky pattern csv <name>` reads `config/port-chunky/data/<name>.csv`, falling
+back to `config/port-chunky/<name>.csv`. Use one chunk X,Z pair per line.
+Valid rows retain their file order and duplicates. The selection's shape
+still applies. CSV and world tasks freeze their input in the task directory,
+so a restart resumes at the same position even if the original CSV or world
+has changed.
+
+`/chunky limit <chunks-per-second>` updates the selection and the task in the
+current dimension, including saved tasks. Zero disables throttling. The worker
+paces requests and budgets both in-flight work and recent completions on a
+rolling 30-second window. The per-task region cache identifies full chunks
+before acquiring tickets and lets partial chunks continue to full generation.
 
 The current lifecycle API exposes a shutdown hook but no matching server-start
 hook, so task admission is re-armed by a process restart. An in-process

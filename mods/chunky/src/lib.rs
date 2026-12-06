@@ -1,7 +1,7 @@
 //! Chunky-style world pregeneration through the moddedMC interfaces.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     fs,
     path::PathBuf,
     sync::{
@@ -12,6 +12,10 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+mod patterns;
+
+use patterns::{RegionCache, Snapshot};
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
@@ -45,18 +49,26 @@ enum Pattern {
     Concentric,
     Strip,
     Region,
+    World,
+    Csv,
     Legacy,
 }
 
 impl Pattern {
-    const COMMANDS: [(&str, Self); 6] = [
+    const COMMANDS: [(&str, Self); 8] = [
         ("ring", Self::Ring),
         ("loop", Self::Loop),
         ("spiral", Self::Spiral),
         ("concentric", Self::Concentric),
         ("strip", Self::Strip),
         ("region", Self::Region),
+        ("world", Self::World),
+        ("csv", Self::Csv),
     ];
+
+    const fn is_list(self) -> bool {
+        matches!(self, Self::Csv | Self::World)
+    }
 
     fn checkpoint_name(self) -> &'static str {
         match self {
@@ -93,6 +105,7 @@ struct Selection {
     // 64-wide rings. Continue it in that order so no saved prefix is skipped.
     pattern: Pattern,
     rate_limit: u32,
+    snapshot: Option<Snapshot>,
 }
 
 impl Default for Selection {
@@ -104,6 +117,7 @@ impl Default for Selection {
             shape: Shape::Square,
             pattern: Pattern::Ring,
             rate_limit: 0,
+            snapshot: None,
         }
     }
 }
@@ -207,7 +221,9 @@ impl Selection {
             }
             Pattern::Spiral | Pattern::Concentric => concentric_position(index),
             Pattern::Ring => return self.release_position(index),
-            Pattern::Legacy | Pattern::Region => unreachable!("uses a separate iterator"),
+            Pattern::Legacy | Pattern::Region | Pattern::World | Pattern::Csv => {
+                unreachable!("uses a separate iterator")
+            }
         };
         ChunkPos(
             (self.center_x >> 4) + x as i32,
@@ -322,7 +338,15 @@ impl Selection {
 
     /// Chunky's chunk-aligned shapes: a square is every chunk in the rings; a circle keeps
     /// chunks whose center is within `(2 * radius_chunks + 1) * 8` blocks of the center chunk's.
+    fn in_bounds(self, chunk: ChunkPos) -> bool {
+        chunk.0.abs_diff(self.center_x >> 4) <= self.radius_chunks() as u32
+            && chunk.1.abs_diff(self.center_z >> 4) <= self.radius_chunks() as u32
+    }
+
     fn contains(self, chunk: ChunkPos) -> bool {
+        if !self.in_bounds(chunk) {
+            return false;
+        }
         match self.shape {
             Shape::Square => true,
             Shape::Circle => {
@@ -335,7 +359,9 @@ impl Selection {
     }
 
     fn total(self) -> u64 {
-        if self.pattern == Pattern::Legacy {
+        if self.pattern.is_list() {
+            self.snapshot.map_or(0, |snapshot| snapshot.total)
+        } else if self.pattern == Pattern::Legacy {
             self.count_through(self.radius_chunks())
         } else {
             (2 * i64::from(self.radius_chunks()) + 1).pow(2) as u64
@@ -407,6 +433,7 @@ struct Task {
     stopping: AtomicBool,
     events: Sender<Event>,
     checkpoint: Mutex<()>,
+    snapshot: OnceLock<Snapshot>,
     started: Instant,
     /// Last chunk handed out, for the progress line.
     current: Mutex<ChunkPos>,
@@ -452,7 +479,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Selections and running tasks, by world name.
-static SELECTIONS: LazyLock<Mutex<HashMap<String, Selection>>> = LazyLock::new(Default::default);
+#[derive(Clone, Default)]
+struct CommandSelection {
+    selection: Selection,
+    csv_name: Option<String>,
+}
+
+static SELECTIONS: LazyLock<Mutex<HashMap<String, CommandSelection>>> =
+    LazyLock::new(Default::default);
 
 struct Tasks {
     stopping: bool,
@@ -468,12 +502,22 @@ static TASKS: LazyLock<Mutex<Tasks>> = LazyLock::new(|| {
 static DRAINED: Condvar = Condvar::new();
 
 enum Event {
-    Chunk { index: u64, generated: bool },
+    Chunk {
+        index: u64,
+        pos: ChunkPos,
+        generated: bool,
+    },
     Checkpoint,
     Wake,
 }
 
-fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool {
+fn launch(
+    chunks: Chunks,
+    world: &str,
+    selection: Selection,
+    skip: u64,
+    csv_name: Option<String>,
+) -> bool {
     let Ok(tickets) = chunks::require_tickets(env!("CARGO_PKG_NAME")) else {
         return false;
     };
@@ -494,13 +538,14 @@ fn launch(chunks: Chunks, world: &str, selection: Selection, skip: u64) -> bool 
         stopping: AtomicBool::new(false),
         events,
         checkpoint: Mutex::new(()),
+        snapshot: OnceLock::new(),
         started: Instant::now(),
         current: Mutex::new(ChunkPos(selection.center_x >> 4, selection.center_z >> 4)),
     });
     let worker = task.clone();
     if let Err(err) = thread::Builder::new().name("chunky".into()).spawn(move || {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run(chunks, tickets, &worker, &receive)
+            run(chunks, tickets, &worker, &receive, csv_name.as_deref())
         }))
         .is_err()
         {
@@ -552,6 +597,12 @@ fn legacy_task_file(world: &str) -> Option<PathBuf> {
 
 /// Chunky-style properties: the selection and how many chunks are done.
 fn task_text(s: Selection, done: u64) -> String {
+    let snapshot = s.snapshot.map_or_else(String::new, |snapshot| {
+        format!(
+            "snapshot={:016x}\nsnapshot-total={}\n",
+            snapshot.id, snapshot.total
+        )
+    });
     format!(
         "center-x={}
 center-z={}
@@ -560,7 +611,7 @@ shape={}
 order={}
 rate-limit={}
 chunks={done}
-",
+{snapshot}",
         s.center_x,
         s.center_z,
         s.radius,
@@ -581,7 +632,17 @@ fn parse_task(text: &str) -> Option<(Selection, u64)> {
             .find_map(|(name, value)| (name == key).then_some(value.trim()))
     };
     let number = |key: &str| value(key)?.parse::<i32>().ok();
+    let pattern = Pattern::from_checkpoint(value("order"))?;
+    let snapshot = if pattern.is_list() {
+        Some(Snapshot {
+            id: u64::from_str_radix(value("snapshot")?, 16).ok()?,
+            total: value("snapshot-total")?.parse().ok()?,
+        })
+    } else {
+        None
+    };
     let selection = Selection {
+        snapshot,
         center_x: number("center-x").filter(|value| (-MAX_RADIUS..=MAX_RADIUS).contains(value))?,
         center_z: number("center-z").filter(|value| (-MAX_RADIUS..=MAX_RADIUS).contains(value))?,
         radius: number("radius").filter(|r| (1..=MAX_RADIUS).contains(r))?,
@@ -590,7 +651,7 @@ fn parse_task(text: &str) -> Option<(Selection, u64)> {
             "square" => Shape::Square,
             _ => return None,
         },
-        pattern: Pattern::from_checkpoint(value("order"))?,
+        pattern,
         rate_limit: value("rate-limit")
             .unwrap_or("0")
             .parse()
@@ -620,6 +681,7 @@ fn read_task(world: &str) -> Option<(Selection, u64)> {
 }
 
 fn remove_saved_task(world: &str) -> std::io::Result<bool> {
+    let snapshot = read_task(world).and_then(|(selection, _)| selection.snapshot);
     let mut removed = false;
     let mut paths = vec![task_file(world)];
     if let Some(legacy) = legacy_task_file(world) {
@@ -631,6 +693,9 @@ fn remove_saved_task(world: &str) -> std::io::Result<bool> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
+    }
+    if let Some(snapshot) = snapshot {
+        snapshot.remove(world);
     }
     Ok(removed)
 }
@@ -645,8 +710,11 @@ fn remove_task_checkpoint(task: &Task) {
     }
 }
 
-fn completed_prefix(pending: &BTreeSet<u64>, sent: u64, failed_at: u64) -> u64 {
-    pending.first().copied().unwrap_or(sent).min(failed_at)
+fn completed_prefix(pending: &BTreeMap<u64, u64>, sent: u64, failed_at: u64) -> u64 {
+    pending
+        .first_key_value()
+        .map_or(sent, |(&index, _)| index)
+        .min(failed_at)
 }
 
 /// Chunks generating at once. Each holds a full chunk and its lower-status neighbours in memory,
@@ -664,8 +732,12 @@ fn save_task(task: &Task, prefix: u64) {
     }
     let selection = Selection {
         rate_limit: task.rate_limit.load(Relaxed),
+        snapshot: task.snapshot.get().copied().or(task.selection.snapshot),
         ..task.selection
     };
+    if selection.pattern.is_list() && selection.snapshot.is_none() {
+        return;
+    }
     if let Err(err) = write_checkpoint(&task.world, selection, prefix) {
         moddedmc_api::warn(&format!(
             "[Chunky] can't save the task for {}: {err}",
@@ -684,52 +756,141 @@ fn write_checkpoint(world: &str, selection: Selection, prefix: u64) -> std::io::
     fs::rename(temp, file)
 }
 
-struct SubmissionRate {
+const RATE_WINDOW_MS: u64 = 30_000;
+const RATE_SLOT_MS: u64 = 100;
+
+struct CompletionRate {
     limit: u32,
+    generation: u64,
+    started: Instant,
     next: Instant,
+    slots: VecDeque<(u64, u64)>,
+    completed: u64,
 }
 
-impl SubmissionRate {
-    fn new(now: Instant, limit: u32) -> Self {
-        let mut rate = Self { limit, next: now };
-        rate.submitted(now);
-        rate
+impl CompletionRate {
+    fn new(now: Instant) -> Self {
+        Self {
+            limit: 0,
+            generation: 0,
+            started: now,
+            next: now,
+            slots: VecDeque::new(),
+            completed: 0,
+        }
+    }
+
+    fn interval(&self) -> Duration {
+        Duration::from_nanos(1_000_000_000_u64.div_ceil(u64::from(self.limit)))
     }
 
     fn update(&mut self, now: Instant, limit: u32) {
         if self.limit != limit {
-            *self = Self::new(now, limit);
+            let generation = self.generation + 1;
+            *self = Self::new(now);
+            self.generation = generation;
+            self.limit = limit;
+            if limit != 0 {
+                self.next = now + self.interval();
+            }
         }
     }
 
-    fn ready(&self, now: Instant) -> bool {
-        self.limit == 0 || now >= self.next
+    fn elapsed_ms(&self, now: Instant) -> u64 {
+        now.duration_since(self.started).as_millis() as u64
     }
 
-    fn submitted(&mut self, now: Instant) {
-        if self.limit > 0 {
-            // shortcut: enforce the rate at submission; match the Java rolling
-            // completion window when a completion-rate control is needed.
-            self.next =
-                now + Duration::from_nanos(1_000_000_000_u64.div_ceil(u64::from(self.limit)));
+    fn prune(&mut self, slot: u64) {
+        while let Some(&(index, count)) = self.slots.front() {
+            if index + RATE_WINDOW_MS / RATE_SLOT_MS >= slot {
+                break;
+            }
+            self.slots.pop_front();
+            self.completed -= count;
         }
+    }
+
+    fn wake_at(&mut self, now: Instant, pending: usize) -> Instant {
+        if self.limit == 0 {
+            return now;
+        }
+        let millis = self.elapsed_ms(now);
+        self.prune(millis / RATE_SLOT_MS);
+        let allowance = u64::from(self.limit) * millis.min(RATE_WINDOW_MS) / 1000;
+        // Reserve one in-flight slot before testing the budget, as Chunky does.
+        if self.completed + pending as u64 + 1 > allowance {
+            return now + self.interval().min(Duration::from_millis(10));
+        }
+        self.next
+    }
+
+    fn submitted(&mut self, now: Instant) -> u64 {
+        if self.limit != 0 {
+            let interval = self.interval();
+            self.next = (self.next + interval).max(now);
+        }
+        self.generation
+    }
+
+    fn record(&mut self, now: Instant, generation: u64) {
+        if self.limit == 0 || self.generation != generation {
+            return;
+        }
+        let slot = self.elapsed_ms(now) / RATE_SLOT_MS;
+        self.prune(slot);
+        if let Some((_, count)) = self.slots.back_mut().filter(|(index, _)| *index == slot) {
+            *count += 1;
+        } else {
+            self.slots.push_back((slot, 1));
+        }
+        self.completed += 1;
     }
 }
 
-fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Receiver<Event>) {
+fn run(
+    chunks: Chunks,
+    tickets: chunks::ChunkTickets,
+    task: &Task,
+    receive: &Receiver<Event>,
+    csv_name: Option<&str>,
+) {
+    let ended = || task.cancelled.load(Relaxed) || task.stopping.load(Relaxed);
+    let listed = if task.selection.pattern.is_list() {
+        match patterns::prepare(chunks, task, csv_name, ended) {
+            Ok((positions, snapshot)) => {
+                let _ = task.snapshot.set(snapshot);
+                task.total.store(snapshot.total, Relaxed);
+                Some(positions)
+            }
+            Err(error) => {
+                moddedmc_api::warn(&format!(
+                    "[Chunky] Could not prepare selection for {}: {error}",
+                    task.world
+                ));
+                return;
+            }
+        }
+    } else {
+        None
+    };
     let total = task.total.load(Relaxed);
     let mut sent = task.resumed_at.min(total);
     task.done.store(sent, Relaxed);
-    let mut positions = task.selection.chunks_from(sent, total).peekable();
+    let positions: Box<dyn Iterator<Item = ChunkPos>> = if let Some(listed) = listed {
+        Box::new(listed.into_iter().skip(sent as usize))
+    } else {
+        Box::new(task.selection.chunks_from(sent, total))
+    };
+    let mut positions = positions.peekable();
+    let mut cache = RegionCache::default();
     let limit = in_flight();
-    let mut pending = BTreeSet::new();
+    let mut pending = BTreeMap::new();
     let mut failed_at = u64::MAX;
     let mut report_at = Instant::now() + PROGRESS_EVERY;
-    let mut rate = SubmissionRate::new(Instant::now(), task.rate_limit.load(Relaxed));
+    let mut rate = CompletionRate::new(Instant::now());
     // Replace a previous selection's checkpoint before submitting new work.
     // A stop before the first periodic report must still retain this task.
     save_task(task, sent);
-    let ended = || task.cancelled.load(Relaxed) || task.stopping.load(Relaxed);
     loop {
         rate.update(Instant::now(), task.rate_limit.load(Relaxed));
         while sent < total && pending.len() < limit && !task.paused.load(Relaxed) && !ended() {
@@ -746,26 +907,44 @@ fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Rec
                 task.done.fetch_add(1, Relaxed);
                 continue;
             }
+            let status = cache.status(chunks, &task.world, pos);
+            if status == moddedmc_api::abi::REGION_STATUS_FULL {
+                positions.next();
+                sent += 1;
+                task.done.fetch_add(1, Relaxed);
+                *lock(&task.current) = pos;
+                continue;
+            }
             let now = Instant::now();
-            if !rate.ready(now) {
+            if rate.wake_at(now, pending.len()) > now {
                 break;
             }
             positions.next();
-            rate.submitted(now);
+            let generation = rate.submitted(now);
             let events = task.events.clone();
             let Some(ticket) = tickets.acquire(&task.world, pos.0, pos.1, 0, false) else {
                 task.stopping.store(true, Relaxed);
                 break;
             };
-            if !chunks.ensure_generated(&task.world, pos.0, pos.1, move |generated| {
+            let complete = move |generated| {
                 drop(ticket);
-                let _ = events.send(Event::Chunk { index, generated });
-            }) {
+                let _ = events.send(Event::Chunk {
+                    index,
+                    pos,
+                    generated,
+                });
+            };
+            let accepted = if patterns::requires_full_generation(status) {
+                chunks.generate_full(&task.world, pos.0, pos.1, complete)
+            } else {
+                chunks.ensure_generated(&task.world, pos.0, pos.1, complete)
+            };
+            if !accepted {
                 task.stopping.store(true, Relaxed);
                 break;
             }
             *lock(&task.current) = pos;
-            pending.insert(sent);
+            pending.insert(sent, generation);
             sent += 1;
         }
         if pending.is_empty() && (sent == total || ended()) {
@@ -787,14 +966,21 @@ fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Rec
             && !ended()
             && rate.limit > 0
         {
-            report_at.min(rate.next)
+            report_at.min(rate.wake_at(now, pending.len()))
         } else {
             report_at
         };
         match receive.recv_timeout(next_wake.saturating_duration_since(Instant::now())) {
-            Ok(Event::Chunk { index, generated }) => {
-                pending.remove(&index);
+            Ok(Event::Chunk {
+                index,
+                pos,
+                generated,
+            }) => {
+                if let Some(generation) = pending.remove(&index) {
+                    rate.record(Instant::now(), generation);
+                }
                 if generated {
+                    cache.set_full(pos);
                     task.done.fetch_add(1, Relaxed);
                 } else {
                     failed_at = failed_at.min(index);
@@ -819,6 +1005,9 @@ fn run(chunks: Chunks, tickets: chunks::ChunkTickets, task: &Task, receive: &Rec
         ));
     } else {
         remove_task_checkpoint(task);
+        if let Some(snapshot) = task.snapshot.get() {
+            snapshot.remove(&task.world);
+        }
         if task.cancelled.load(Relaxed) {
             moddedmc_api::info(&format!("[Chunky] Task cancelled for {}.", task.world));
         } else {
@@ -853,6 +1042,7 @@ const CANCEL: u64 = 7;
 const PROGRESS: u64 = 8;
 const LIMIT: u64 = 9;
 const PATTERN: u64 = 10;
+const CSV: u64 = PATTERN + 7;
 
 const fn lit(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
     Node {
@@ -894,6 +1084,7 @@ impl Mod for Chunky {
             commands: commands::require()?,
             lifecycle: lifecycle::require()?,
         };
+        interfaces.chunks.require_region_status()?;
         let _ = self.0.set(interfaces);
         Ok(())
     }
@@ -929,7 +1120,17 @@ impl Mod for Chunky {
         let pattern_node = nodes.len() as u32;
         nodes.push(lit(None, "pattern", None));
         for (index, (name, _)) in Pattern::COMMANDS.iter().enumerate() {
-            nodes.push(lit(Some(pattern_node), name, Some(PATTERN + index as u64)));
+            let tag = PATTERN + index as u64;
+            let node = nodes.len() as u32;
+            nodes.push(lit(Some(pattern_node), name, (tag != CSV).then_some(tag)));
+            if tag == CSV {
+                nodes.push(Node {
+                    parent: Some(node),
+                    name: "file",
+                    argument: Argument::Word,
+                    tag: Some(CSV),
+                });
+            }
         }
         api.commands.add(
             registry,
@@ -1004,8 +1205,9 @@ impl Mod for Chunky {
                 }
             }
             START => {
-                let selection = lock(&SELECTIONS).get(name).copied().unwrap_or_default();
-                if launch(api.chunks, name, selection, 0) {
+                let configured = lock(&SELECTIONS).get(name).cloned().unwrap_or_default();
+                let selection = configured.selection;
+                if launch(api.chunks, name, selection, 0, configured.csv_name) {
                     (
                         format!(
                             "[Chunky] Task started for {name} at {}, {} with radius {}.",
@@ -1025,7 +1227,26 @@ impl Mod for Chunky {
                 else {
                     return 0;
                 };
-                update_selection(name, |s| s.pattern = pattern);
+                let csv_name = if pattern == Pattern::Csv {
+                    let Some(file) = api
+                        .commands
+                        .string(&command, "file")
+                        .filter(|file| patterns::valid_csv_name(file))
+                    else {
+                        api.commands.feedback(
+                            &command,
+                            "[Chunky] Enter a CSV file name without its path or .csv extension.",
+                        );
+                        return 0;
+                    };
+                    Some(file)
+                } else {
+                    None
+                };
+                let mut selections = lock(&SELECTIONS);
+                let configured = selections.entry(name.to_owned()).or_default();
+                configured.selection.pattern = pattern;
+                configured.csv_name = csv_name;
                 (format!("[Chunky] Pattern for {name}: {label}."), 1)
             }
         };
@@ -1036,7 +1257,7 @@ impl Mod for Chunky {
 
 fn update_selection(name: &str, change: impl FnOnce(&mut Selection)) -> String {
     let mut selections = lock(&SELECTIONS);
-    let s = selections.entry(name.to_owned()).or_default();
+    let s = &mut selections.entry(name.to_owned()).or_default().selection;
     change(s);
     format!(
         "[Chunky] {name}: center {}, {}, radius {}, {}",
@@ -1071,6 +1292,7 @@ fn set_rate_limit(name: &str, rate: u32) -> std::io::Result<()> {
     lock(&SELECTIONS)
         .entry(name.to_owned())
         .or_default()
+        .selection
         .rate_limit = rate;
     Ok(())
 }
@@ -1105,7 +1327,7 @@ fn task_command(chunks: Chunks, name: &str, tag: u64) -> (String, i32) {
     }
     if tag == CONTINUE
         && let Some((selection, done)) = read_task(name)
-        && launch(chunks, name, selection, done)
+        && launch(chunks, name, selection, done, None)
     {
         return (format!("[Chunky] Task continuing for {name}."), 1);
     }
@@ -1280,18 +1502,28 @@ mod tests {
     }
 
     #[test]
-    fn rate_changes_reset_spacing_and_zero_disables_the_limit() {
+    fn completion_budget_includes_in_flight_work_and_expires_old_samples() {
         let now = Instant::now();
-        let mut rate = SubmissionRate::new(now, 10);
-        assert!(!rate.ready(now + Duration::from_millis(99)));
-        assert!(rate.ready(now + Duration::from_millis(100)));
-        rate.submitted(now + Duration::from_millis(100));
-        assert!(!rate.ready(now + Duration::from_millis(150)));
-        rate.update(now + Duration::from_millis(150), 25);
-        assert!(!rate.ready(now + Duration::from_millis(189)));
-        assert!(rate.ready(now + Duration::from_millis(190)));
-        rate.update(now, 0);
-        assert!(rate.ready(now));
+        let mut rate = CompletionRate::new(now);
+        rate.update(now, 2);
+        let first = now + Duration::from_millis(500);
+        assert!(rate.wake_at(now, 0) > now);
+        assert_eq!(rate.wake_at(first, 0), first);
+        let generation = rate.submitted(first);
+        let second = now + Duration::from_secs(1);
+        assert!(rate.wake_at(second, 2) > second);
+        rate.record(second, generation);
+        assert!(rate.wake_at(second, 1) > second);
+        assert_eq!(rate.wake_at(second, 0), second);
+
+        let later = second + Duration::from_millis(RATE_WINDOW_MS + RATE_SLOT_MS);
+        assert!(rate.wake_at(later, 0) <= later);
+        assert_eq!(rate.completed, 0);
+        rate.update(later, 1);
+        rate.record(later, generation);
+        assert_eq!(rate.completed, 0);
+        rate.update(later, 0);
+        assert_eq!(rate.wake_at(later, 10), later);
     }
 
     #[test]
@@ -1427,6 +1659,7 @@ mod tests {
             shape: Shape::Circle,
             pattern: Pattern::Ring,
             rate_limit: 0,
+            snapshot: None,
         };
         let done = selection.total() / 2;
         let text = task_text(selection, done);
@@ -1484,10 +1717,10 @@ mod tests {
 
     #[test]
     fn checkpoint_only_skips_the_completed_prefix() {
-        let pending = BTreeSet::from([3, 5, 7]);
+        let pending = BTreeMap::from([(3, 0), (5, 0), (7, 0)]);
         assert_eq!(completed_prefix(&pending, 9, u64::MAX), 3);
         assert_eq!(completed_prefix(&pending, 9, 2), 2);
-        assert_eq!(completed_prefix(&BTreeSet::new(), 9, 4), 4);
-        assert_eq!(completed_prefix(&BTreeSet::new(), 9, u64::MAX), 9);
+        assert_eq!(completed_prefix(&BTreeMap::new(), 9, 4), 4);
+        assert_eq!(completed_prefix(&BTreeMap::new(), 9, u64::MAX), 9);
     }
 }
