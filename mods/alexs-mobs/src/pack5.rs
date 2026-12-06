@@ -1755,9 +1755,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
     };
     match mobs.kind(mob) {
         Some(super::GAZELLE) => super::gazelle_tick(mob),
-        Some(super::desert::ROADRUNNER) => {
-            super::desert::install_native_goals(mob, super::desert::ROADRUNNER)
-        }
+        Some(super::desert::ROADRUNNER) => super::desert::roadrunner_tick(mob),
         Some(super::desert::RATTLESNAKE) => {
             super::desert::install_native_goals(mob, super::desert::RATTLESNAKE);
             super::desert::snake_tick(world, mob);

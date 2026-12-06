@@ -2,7 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, WorldExtension},
-    interaction::{self, UseOnBlock, UseResult},
+    interaction::{self, InteractionExtension, UseOnBlock, UseResult},
     items::{self, Item},
     mobs,
 };
@@ -538,14 +538,19 @@ const EGGS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-fn native_egg(kind: &str) -> bool {
-    super::pack2::owns(kind)
+fn is_desert_egg(kind: &str) -> bool {
+    matches!(
+        kind,
+        super::GAZELLE | super::desert::ROADRUNNER | super::desert::RATTLESNAKE
+    )
+}
+
+fn uses_native_spawn_egg(kind: &str) -> bool {
+    is_desert_egg(kind)
+        || super::pack2::owns(kind)
         || matches!(
             kind,
-            super::GAZELLE
-                | super::desert::ROADRUNNER
-                | super::desert::RATTLESNAKE
-                | super::catfish::KIND
+            super::catfish::KIND
                 | super::snow_leopard::KIND
                 | super::soul_vulture::KIND
                 | super::tiger::KIND
@@ -556,7 +561,7 @@ fn native_egg(kind: &str) -> bool {
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::CollisionShape)?;
-    interaction::require()?;
+    interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
     mobs::require_spawn_eggs()?;
     Ok(())
 }
@@ -566,7 +571,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let items = items::require().map_err(missing)?;
     let native = mobs::require_spawn_eggs().map_err(missing)?;
     for &(id, kind, display_name, model) in EGGS {
-        let carrier = if native_egg(kind) {
+        let carrier = if uses_native_spawn_egg(kind) {
             model
                 .strip_prefix("minecraft:item/")
                 .map(|path| format!("minecraft:{path}"))
@@ -583,13 +588,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model,
             },
         )?;
-        if native_egg(kind) {
+        if uses_native_spawn_egg(kind) {
             native.bind(reg, id, kind)?;
         }
     }
-    interaction::require()
-        .map_err(missing)?
-        .on_use_on_block(reg, use_egg)
+    let interaction = interaction::require().map_err(missing)?;
+    interaction.on_pre_use_on_block(reg, guard_desert_egg_placement)?;
+    interaction.on_use_on_block(reg, use_egg)
 }
 
 fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
@@ -623,44 +628,13 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(&(_, kind, _, _)) = EGGS.iter().find(|egg| egg.0 == context.item) else {
         return UseResult::Pass;
     };
-    if native_egg(kind) {
+    if uses_native_spawn_egg(kind) {
         return UseResult::Pass;
     }
     if context.stack.count() == 0 {
         return UseResult::Fail;
     }
-    let Some(&[dx, dy, dz]) = [
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(usize::from(context.face)) else {
-        return UseResult::Fail;
-    };
-    let clicked = context.position;
-    let adjacent = Pos {
-        x: clicked.x + dx,
-        y: clicked.y + dy,
-        z: clicked.z + dz,
-    };
-    let empty = |pos| {
-        context
-            .world
-            .collision_shape(pos)
-            .is_some_and(|shape| shape.is_empty())
-    };
-    // An unavailable clicked shape is not evidence of a solid block.
-    let Some(clicked_shape) = context.world.collision_shape(clicked) else {
-        return UseResult::Fail;
-    };
-    let pos = if clicked_shape.is_empty() {
-        clicked
-    } else if empty(adjacent) {
-        adjacent
-    } else {
+    let Some(pos) = egg_position(context) else {
         return UseResult::Fail;
     };
     let at = [
@@ -679,4 +653,90 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
         context.stack.shrink(1);
     }
     UseResult::Success
+}
+
+fn guard_desert_egg_placement(context: &mut UseOnBlock<'_>) -> UseResult {
+    if !EGGS
+        .iter()
+        .any(|&(id, kind, _, _)| id == context.item && is_desert_egg(kind))
+        || egg_position(context).is_some()
+    {
+        return UseResult::Pass;
+    }
+    // Native block use skips clearance, but reconfiguring a spawner needs no free space.
+    let mut state = [content::UNLOADED_STATE];
+    if context.world.read(&[context.position], &mut state)
+        && content::require()
+            .ok()
+            .and_then(|content| content.describe_state(state[0]))
+            .is_some_and(|state| {
+                matches!(
+                    state.split('[').next(),
+                    Some("minecraft:spawner" | "minecraft:trial_spawner")
+                )
+            })
+    {
+        return UseResult::Pass;
+    }
+    UseResult::Fail
+}
+
+fn egg_position(context: &UseOnBlock<'_>) -> Option<Pos> {
+    let &[dx, dy, dz] = [
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(context.face))?;
+    let clicked = context.position;
+    let adjacent = Pos {
+        x: clicked.x + dx,
+        y: clicked.y + dy,
+        z: clicked.z + dz,
+    };
+    let empty = |pos| {
+        context
+            .world
+            .collision_shape(pos)
+            .is_some_and(|shape| shape.is_empty())
+    };
+    if context.world.collision_shape(clicked)?.is_empty() {
+        Some(clicked)
+    } else {
+        empty(adjacent).then_some(adjacent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desert_eggs_bind_to_the_matching_native_carriers() {
+        for (id, kind, model) in [
+            (
+                "alexsmobs:spawn_egg_gazelle",
+                super::super::GAZELLE,
+                "minecraft:item/sheep_spawn_egg",
+            ),
+            (
+                "alexsmobs:spawn_egg_roadrunner",
+                super::super::desert::ROADRUNNER,
+                "minecraft:item/chicken_spawn_egg",
+            ),
+            (
+                "alexsmobs:spawn_egg_rattlesnake",
+                super::super::desert::RATTLESNAKE,
+                "minecraft:item/rabbit_spawn_egg",
+            ),
+        ] {
+            let egg = EGGS.iter().find(|egg| egg.0 == id).unwrap();
+            assert_eq!((egg.1, egg.3), (kind, model));
+            assert!(uses_native_spawn_egg(egg.1));
+        }
+        assert!(uses_native_spawn_egg(super::super::catfish::KIND));
+    }
 }

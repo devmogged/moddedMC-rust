@@ -32,6 +32,7 @@ mod content_trapdoors;
 mod content_walls;
 mod crafting;
 mod custom_effects;
+mod dimension_destinations;
 mod effects;
 mod enchantments;
 mod energy_world;

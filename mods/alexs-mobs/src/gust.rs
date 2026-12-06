@@ -25,6 +25,11 @@ const FACES: [(&str, [f64; 3]); 6] = [
     ("up", [0., 1., 0.]),
 ];
 static KIND: OnceLock<ActorKind> = OnceLock::new();
+
+pub(super) fn actor_kind() -> Option<ActorKind> {
+    KIND.get().copied()
+}
+
 type Makers = HashMap<usize, HashMap<Pos, u64>>;
 static MAKERS: LazyLock<Mutex<Makers>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -493,7 +498,7 @@ pub(super) fn spawn_projectile(
         .is_ok_and(|types| types.spawn(world, kind, new_actor_uuid(), position, data))
 }
 
-fn new_actor_uuid() -> [u8; 16] {
+pub(super) fn new_actor_uuid() -> [u8; 16] {
     let mut uuid = [0; 16];
     for chunk in uuid.as_chunks_mut::<8>().0 {
         chunk.copy_from_slice(&RandomState::new().build_hasher().finish().to_le_bytes());
@@ -511,7 +516,17 @@ pub(super) fn spawn_sized_actor(
     physics: bool,
     data: &[u8],
 ) -> bool {
-    spawn_sized_actor_id(world, position, width, height, physics, data).is_some()
+    spawn_configured_actor(
+        world,
+        &Spawn {
+            uuid: new_actor_uuid(),
+            position,
+            width,
+            height,
+            physics,
+            data,
+        },
+    )
 }
 
 pub(super) fn spawn_sized_actor_id(
@@ -522,24 +537,26 @@ pub(super) fn spawn_sized_actor_id(
     physics: bool,
     data: &[u8],
 ) -> Option<[u8; 16]> {
-    let (Ok(actors), Some(kind)) = (native_entity::require(), KIND.get()) else {
-        return None;
-    };
     let uuid = new_actor_uuid();
-    actors
-        .spawn(
-            &world,
-            *kind,
-            &Spawn {
-                uuid,
-                position,
-                width,
-                height,
-                physics,
-                data,
-            },
-        )
-        .then_some(uuid)
+    spawn_configured_actor(
+        world,
+        &Spawn {
+            uuid,
+            position,
+            width,
+            height,
+            physics,
+            data,
+        },
+    )
+    .then_some(uuid)
+}
+
+pub(super) fn spawn_configured_actor(world: World<'_>, spawn: &Spawn<'_>) -> bool {
+    let (Ok(actors), Some(kind)) = (native_entity::require(), actor_kind()) else {
+        return false;
+    };
+    actors.spawn(&world, kind, spawn)
 }
 
 fn selector(facing: usize, triggered: bool) -> String {

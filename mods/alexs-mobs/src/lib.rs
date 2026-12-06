@@ -12,6 +12,7 @@ mod bunfungus;
 mod cachalot_echo;
 mod cachalot_whale;
 mod caiman;
+mod carver;
 mod catfish;
 mod centipede;
 mod comb_jelly;
@@ -467,6 +468,31 @@ fn gazelle_interact(
     }
 }
 
+fn herd_escape_destination(
+    candidates: impl IntoIterator<Item = Pos>,
+    mut score: impl FnMut(Pos) -> Option<moddedmc_api::abi::NavigationScore>,
+    mut reachable: impl FnMut([f64; 3]) -> bool,
+) -> Option<[f64; 3]> {
+    let mut ranked: Vec<_> = candidates
+        .into_iter()
+        .filter_map(|pos| {
+            let score = score(pos)?;
+            (score.malus == 0. && score.preference.is_finite()).then_some((pos, score.preference))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    ranked
+        .into_iter()
+        .map(|(pos, _)| {
+            [
+                f64::from(pos.x) + 0.5,
+                f64::from(pos.y),
+                f64::from(pos.z) + 0.5,
+            ]
+        })
+        .find(|&target| reachable(target))
+}
+
 fn gazelle_wander_offset(x: u64, y: u64, z: u64) -> [f64; 3] {
     [x as f64 - 25., y as f64 - 7., z as f64 - 25.]
 }
@@ -864,8 +890,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     return false;
                 }
             }
-            // The SDK cannot select a native random path without starting it,
-            // so propagate at START rather than during Java's canUse.
             share_threat(world, mob, state, view.position);
             let dx = x - threat[0];
             let dz = z - threat[2];
@@ -874,23 +898,27 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             } else {
                 random(628) as f64 / 100.
             };
-            // shortcut: host exposes paths to positions, not LandRandomPos scoring;
-            // sample the away hemisphere within Java's 16 horizontal/7 vertical limits.
-            for attempt in 0..10 {
+            // Use the native walk-target preference within the released away search bounds.
+            let candidates = (0..10).map(|attempt| {
                 let a = angle + (random(201) as f64 - 100.) * std::f64::consts::PI / 200.;
                 let distance = 5. + random(12) as f64;
-                let at = [
-                    x + distance * a.cos(),
-                    if attempt < 3 {
-                        y
-                    } else {
-                        y + random(15) as f64 - 7.
-                    },
-                    z + distance * a.sin(),
-                ];
-                if ai.walk_to(mob, at, 1.1) {
-                    break;
+                let height = if attempt < 3 {
+                    y
+                } else {
+                    y + random(15) as f64 - 7.
+                };
+                Pos {
+                    x: (x + distance * a.cos()).floor() as i32,
+                    y: height.floor() as i32,
+                    z: (z + distance * a.sin()).floor() as i32,
                 }
+            });
+            if let Some(target) = herd_escape_destination(
+                candidates,
+                |pos| ai.navigation_score(mob, pos),
+                |target| ai.navigation_reaches(mob, target, 0.) == Some(true),
+            ) {
+                ai.walk_to(mob, target, 1.1);
             }
             false
         }
@@ -1294,6 +1322,7 @@ impl Mod for AlexsMobs {
         blobfish::require()?;
         flying_fish::require()?;
         void_worm::require()?;
+        carver::require()?;
         pack6f_blocks::require()?;
         sculk_boomer::require()?;
         pack6j_blocks::require()?;
@@ -1449,6 +1478,7 @@ impl Mod for AlexsMobs {
         pack6_weapons::register(reg)?;
         pack6h_lasso::register(reg)?;
         pack6f_extras::register(reg)?;
+        carver::register(reg)?;
         ghostly_pickaxe::register(reg)?;
         pack6k_items::register(reg)?;
         pack6m_blocks::register(reg)?;
@@ -1997,6 +2027,27 @@ mod tests {
         assert_eq!(new_threat.until, 249);
         assert_eq!(new_threat.attacker, 10);
         assert_eq!(new_threat.threat_until, 300);
+    }
+
+    #[test]
+    fn herd_escape_skips_hazards_and_tries_the_next_ranked_path() {
+        let candidates = [1, 4, 3, 2].map(|x| Pos { x, y: 64, z: 0 });
+        let mut probed = Vec::new();
+        let target = herd_escape_destination(
+            candidates,
+            |pos| {
+                Some(moddedmc_api::abi::NavigationScore {
+                    preference: pos.x as f32,
+                    malus: if pos.x == 4 { 8. } else { 0. },
+                })
+            },
+            |target| {
+                probed.push(target[0]);
+                target[0] < 3.
+            },
+        );
+        assert_eq!(probed, [3.5, 2.5]);
+        assert_eq!(target, Some([2.5, 64., 0.5]));
     }
 
     #[test]

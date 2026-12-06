@@ -496,7 +496,8 @@ pub(super) fn dispense_dart(world: World<'_>, at: [f64; 3], velocity: [f64; 3]) 
         dart: true,
         left_owner: true,
     };
-    serde_json::to_vec(&shot).is_ok_and(|data| super::gust::spawn_actor(world, at, 0.5, &data))
+    serde_json::to_vec(&shot)
+        .is_ok_and(|data| super::gust::spawn_projectile(world, "alexsmobs:tossed_item", at, &data))
 }
 
 pub(super) fn flight_motion(motion: [f64; 3], wet: bool) -> [f64; 3] {

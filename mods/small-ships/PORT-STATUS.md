@@ -30,8 +30,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   fluid shapes and solid colliders, including dry sites, and rejects
   overlapping native entity bodies. The eye-ray veto now follows the
   upstream eye-containment test using native pickable, non-spectator entities,
-  including nonliving entities. Special pick-radius inflation is still absent
-  from the native engine. Hull translation uses a rotated solid
+  including nonliving entities. Placement inflates pickable projectile
+  bodies by one block, using the merged redirectable projectile tag and
+  the shulker bullet override. Datapack-tagged arrows still depend on the
+  native pickability predicate for the embedded-arrow exception.
+  Hull translation uses a rotated solid
   volume rather than nine water-only samples. The actor settles toward
   the observed water surface or a solid floor with bounded vertical steps.
   Terrain sweeps and partial turn clipping now use the released square hull
@@ -39,13 +42,14 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   vanilla boats block translation and rotation. Ship-to-ship rams use
   projected part contact, closing speed, hull mass, the galley bow factors,
   crew damage, decaying shove and the shared rearm distance. The two ship
-  records are written independently and this path needs runtime verification. This
-  approximates vanilla boat immersion; exact friction remains unavailable.
-  Waterline contact and settling now use the released, axis-aligned carrier
-  footprint (one block for Cog/Dhow, 3.5 for the other hulls), rather than the
-  rotated multipart envelope. Propulsion, swim audio and wake particles share
-  that contact check. The existing surface-settling approximation remains;
-  vanilla buoyancy, gravity and land friction still need native support.
+  records are written independently and this path needs runtime verification.
+  The released 1.25-block-tall carrier supplies body immersion and the
+  inherited boat's top and bottom fluid probes. Motion uses separate source,
+  flowing water, surface, dry and ground regimes. On land, the engine block
+  friction is averaged across colliders touching the carrier's base, excluding
+  lily pads. The multipart sweep clips vertical inertia. Vanilla fluid-current
+  pushes and full native entity collision context still need host support.
+  Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
   Ship leads use named NBT compounds and store fence coordinates. The vanilla
@@ -56,13 +60,16 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Native stable seat policies search for a solid floor at each station,
   check rider clearance, and retain the configured fallback. Helm and NPC
   riders receive the ship's yaw delta; native yaw clamping applies.
-  Alternate dismount poses and runtime verification remain outstanding.
+  The helm lookup reads the native occupant of seat zero and checks the
+  saved captain and driver policy. Other riders cannot take control when
+  their passenger list order changes. Alternate dismount poses and runtime
+  verification remain outstanding.
 - [x] Audit `ContainerShip`, dockyard recipes and preview. All hold totals,
   components, live stale-page rejection, cargo fill and drop handling are
   present. Construction/repair/upgrade quotes are advisory.
 - [ ] Finish paid dockyard construction, mounting/removal, upgrades, rename,
   sail banners and full repair, including time, reload, refunds and ownership
-  of debited materials. Add crash-durable hold/player transfers.
+  of debited materials. Verify crash-durable hold/player transfers.
   Construction now debits all required physical player slots together with
   a saved block job, runs a loaded-tick timer, revalidates the water site, and
   publishes the finished actor through the host's journaled block-to-actor
@@ -84,6 +91,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   actor/player/block transaction, whose host implementation checkpoints the
   participants and commits one durable decision before live publication.
   Exact dockyard crash/restart testing remains pending.
+  Cargo requires the durable managed-menu checkpoint. The exact page image,
+  player inventory and cursor are settled by the host's actor transfer
+  journal. The host rejects actors with serialized passengers. The cargo
+  crash fixture covers rollback before the decision and idempotent replay
+  after it, using an exact component-bearing stack. Runtime evidence is pending.
   Individual cannon slots now support paid installation and timed removal,
   returning one cannon at the yard. The dockyard supports a free rename
   from the held name tag and reset to the hull name. The companion's existing
@@ -116,6 +128,10 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   completion. Staff and sail banner jobs validate their saved stack before
   changing either slot; regression coverage checks distinct components and
   exact sail removal after both the job and ship are reloaded.
+  The hold also offers a take-only fittings page for an installed sail banner.
+  At sea, the exact saved banner moves to the player's cursor or inventory
+  in the same durable decision that clears the sail slot. The staff slot is
+  independent; installation still requires dockyard work.
   A loaded ship that becomes sunken during paid service can finish its
   existing job without becoming afloat; new service still excludes wrecks.
   This follows DockyardBlockEntity.java:215-221,570-574,743-756.
@@ -149,8 +165,15 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   rows cannot double-charge the same stack. A paid job retains its original
   timer across recipe reloads. Construction quotes and build buttons now
   sort by the live recipe's wood and iron value, including item tag membership.
-  Add-on hull types still require registration
-  and geometry support; dockyard block loot is already registered.
+  Add-ons can register dockyard hulls through
+  data/<namespace>/smallships_hulls/<path>.json. Provide a base_hull such as
+  smallships:galley and a fallback_recipe with build_time and ingredients.
+  A datapack can override the recipe at data/<namespace>/dockyard_recipes/<path>.json.
+  The yard sorts all hulls by price and checks each full ID against its
+  whitelist. The paid job and finished actor retain the full add-on ID
+  across reloads. Add-ons use the selected base hull's geometry and mechanics.
+  Independent geometry and factory callbacks remain outstanding.
+  Dockyard block loot is already registered.
 - [x] Audit `SmallShipsConfig` and client state. Core sailing, wind, damage and
   dockyard quote settings are present. Stock displays and optional licensed
   local rigs carry hull/sail appearances, with stock audio/particle fallbacks.
@@ -219,9 +242,8 @@ The hold menu requires the actor transaction interface and the managed-menu
 preimage extension. Every write now compares the menu's original slots to
 the current persisted page, then commits against that exact actor record
 and UUID. An external edit, malformed saved page or stale menu fails without
-publishing the replacement. This is live conflict protection; crash-durable
-hold/player transfers, multi-page ammo debit and paid dockyard jobs still
-require the durable transfer journal and block-entity coordination.
+publishing the replacement. On the current host this carries the managed
+player inventory and cursor checkpoint into the same actor transfer decision.
 
 * Register ship kits for seven hull families and eleven released wood variants.
 * Source default hull health, speed/turn conversions, acceleration, oar fractions,

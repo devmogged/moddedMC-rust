@@ -519,6 +519,27 @@ pub struct TravelArrivalParticipants {
     pub archive: *const OutputArchiveEdit,
 }
 
+pub const PORTAL_TRAVEL: &str = "moddedmc:portal_travel";
+
+/// Borrowed source contact and resolved exit. The mod owns the link and its lifetime.
+#[repr(C)]
+pub struct PortalContact {
+    pub world: WorldRef,
+    pub min: Vec3,
+    pub max: Vec3,
+    pub dimension: Str,
+    pub position: Vec3,
+}
+
+/// Ticketed travel through a mod-owned portal with native contact and cooldown checks.
+#[repr(C)]
+pub struct PortalTravelV1 {
+    pub size: usize,
+    /// Submit travel for a live entity intersecting the portal while off cooldown.
+    pub enter:
+        unsafe extern "C" fn(EntityRef, *const PortalContact, *mut c_void, ChunkCompletion) -> bool,
+}
+
 pub const SAVED_CHUNK_SNAPSHOTS: &str = "moddedmc:saved_chunk_snapshots";
 pub const SAVED_CHUNK_MAX_IN_FLIGHT: usize = 16;
 pub const SAVED_CHUNK_MAX_POSITIONS: usize = 256;
@@ -869,6 +890,11 @@ mod layout {
         assert_eq!(offset_of!(BlockPlacementV2, v1), 0);
         assert_eq!(offset_of!(BlockPlacementV2, set_double_height), 32);
         assert_eq!(size_of::<BlockPlacementV2>(), 40);
+        assert_eq!(offset_of!(DimensionDestinationsV1, destination), 8);
+        assert_eq!(offset_of!(DimensionDestinationsV1, personal_respawn), 16);
+        assert_eq!(size_of::<DimensionDestinationsV1>(), 24);
+        assert_eq!(offset_of!(DimensionDestinationInfo, border), 24);
+        assert_eq!(size_of::<DimensionDestinationInfo>(), 56);
 
         assert_eq!(offset_of!(CommandsV1, size), 0);
         assert_eq!(offset_of!(CommandsV1, add), 8);
@@ -1147,11 +1173,13 @@ mod layout {
         assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
         assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
         assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(offset_of!(EntitiesV1, world_random_int), 776);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_int), 784);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_float), 792);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 800);
-        assert_eq!(size_of::<EntitiesV1>(), 808);
+        assert_eq!(offset_of!(EntitiesV1, seat_occupant), 776);
+        assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
+        assert_eq!(offset_of!(EntitiesV1, world_random_int), 792);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_int), 800);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_float), 808);
+        assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 816);
+        assert_eq!(size_of::<EntitiesV1>(), 824);
         assert_eq!(size_of::<PlayerActivity>(), 3);
         assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
         assert_eq!(offset_of!(PlayerActivity, mining), 2);
@@ -2911,6 +2939,10 @@ pub struct EntitiesV1 {
         *mut u8,
         *mut i32,
     ) -> i32,
+    /// Direct rider occupying the stable seat index, or -1 when vacant or unavailable.
+    pub seat_occupant: unsafe extern "C" fn(EntityRef, usize) -> i32,
+    /// The vehicle's native controlling passenger, or -1 when absent.
+    pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
     /// Draw from the entity's current world's gameplay stream. Returns -1 for invalid inputs.
     pub world_random_int: unsafe extern "C" fn(entity: EntityRef, bound: i32) -> i32,
     /// Draw from the entity's native combat stream. -1 for an invalid bound/handle.
@@ -7271,11 +7303,25 @@ pub struct StagedActorSpawnV1 {
         unsafe extern "C" fn(*const NativeEntitySpawn, EntityRef, StackRef, Str, Str) -> bool,
 }
 
+/// Journal two actor publications with one exact staged item-use stack replacement.
+#[repr(C)]
+pub struct StagedActorSpawnV2 {
+    pub size: usize,
+    /// Journal one staged stack replacement and a pair of actor publications.
+    pub compare_spawn_pair:
+        unsafe extern "C" fn(*const [NativeEntitySpawn; 2], EntityRef, StackRef, Str, Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn staged_actor_spawn_v1_layout() {
     assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
     assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(StagedActorSpawnV2, compare_spawn_pair),
+        8
+    );
+    assert_eq!(size_of::<StagedActorSpawnV2>(), 16);
 }
 
 #[repr(C)]
@@ -9022,3 +9068,24 @@ pub struct ClientPresentationV1 {
 const _: () = {
     assert!(size_of::<ClientPresentationV1>() == 32);
 };
+
+pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";
+
+/// Read destination metadata and a player's stored personal respawn point.
+#[repr(C)]
+pub struct DimensionDestinationsV1 {
+    pub size: usize,
+    pub destination: unsafe extern "C" fn(Str, *mut DimensionDestinationInfo) -> bool,
+    pub personal_respawn: unsafe extern "C" fn(PlayerRef, *mut Pos, Sink) -> bool,
+}
+
+/// Snapshot of a loaded dimension. Build height and border maxima are exclusive.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct DimensionDestinationInfo {
+    pub shared_spawn: Pos,
+    pub min_y: i32,
+    pub max_y: i32,
+    /// West, north, east and south in block coordinates.
+    pub border: [f64; 4],
+}

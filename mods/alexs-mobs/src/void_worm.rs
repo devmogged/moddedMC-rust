@@ -506,6 +506,15 @@ fn boss_progress(health: f32, max: f32) -> f32 {
     }
 }
 
+fn boss_title(name: Option<&str>) -> String {
+    // Older hosts may only supply the untranslated fallback for a registered mob.
+    let name = match name {
+        None | Some("entity.alexsmobs.void_worm") => "Void Worm",
+        Some(name) => name,
+    };
+    serde_json::json!({ "text": name }).to_string()
+}
+
 fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(fx), Some(v)) = (
         mobs::require(),
@@ -519,6 +528,7 @@ fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let id = format!("alexsmobs:void_worm/{:032x}", u128::from_be_bytes(uuid));
+    let title = boss_title(mob.display_name().as_deref());
     // shortcut: approximate the native tracking set with a leased nearby-player display.
     for player in es.entities_matching(
         world,
@@ -532,7 +542,7 @@ fn refresh_boss_bar(world: World<'_>, mob: Entity<'_>) {
                 world,
                 player,
                 &id,
-                r#"{"text":"Void Worm"}"#,
+                &title,
                 boss_progress(health, max),
                 1,
                 0,
@@ -599,8 +609,9 @@ fn create_portal(
         None => return false,
     };
     let exit = center(pos(exit));
+    let entry_direction = std::array::from_fn(|i| entry[i] - v.position[i]);
     if world.block_solid(pos(exit)).is_none()
-        || !super::void_portal::spawn_pair(world, entry, exit, direction, slam)
+        || !super::void_portal::spawn_pair(world, entry, exit, entry_direction, slam)
     {
         s.portal_cooldown = 50;
         return false;
@@ -1019,11 +1030,14 @@ pub(super) fn split(
     });
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
-    entities::require()?.require_extension(entities::EntitiesExtension::GlobalLookup)?;
-    moddedmc_api::content::require()?
-        .require_extension(moddedmc_api::content::WorldExtension::Surface)?;
-    moddedmc_api::content::require()?
-        .require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    let es = entities::require()?;
+    es.require_extension(entities::EntitiesExtension::GlobalLookup)?;
+    es.require_extension(entities::EntitiesExtension::Carriers)?;
+    entities::require_portal_travel()?;
+    let content = moddedmc_api::content::require()?;
+    content.require_extension(moddedmc_api::content::WorldExtension::Surface)?;
+    content.require_extension(moddedmc_api::content::WorldExtension::Dimension)?;
+    moddedmc_api::tags::require()?;
     stacks::require_ground_entities()?.require_item_tick()?;
     effects::require()?.require_encounter_display()?;
     mobs::require_health()?.require_death_animation()?;
@@ -1145,6 +1159,18 @@ mod tests {
         assert_eq!(boss_progress(100., 80.), 1.);
         assert_eq!(boss_progress(1., 0.), 0.);
     }
+    #[test]
+    fn boss_title_uses_literal_custom_names_and_the_default_name() {
+        let name = r#"The "Named" Worm \ End"#;
+        let title: serde_json::Value = serde_json::from_str(&boss_title(Some(name))).unwrap();
+        assert_eq!(title["text"], name);
+        assert_eq!(boss_title(None), r#"{"text":"Void Worm"}"#);
+        assert_eq!(
+            boss_title(Some("entity.alexsmobs.void_worm")),
+            boss_title(None)
+        );
+    }
+
     #[test]
     fn ranged_attack_windows() {
         assert_eq!(shot_interval(160., 160., false), 40);

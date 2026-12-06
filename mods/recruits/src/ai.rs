@@ -234,6 +234,7 @@ fn wander_destination(
     in_water: bool,
     mut accept: impl FnMut(Pos) -> Option<f32>,
     mut fallback: impl FnMut(Pos) -> Option<f32>,
+    mut reachable: impl FnMut([f64; 3]) -> bool,
 ) -> Option<[f64; 3]> {
     let block = |point: [f64; 3]| Pos {
         x: point[0].floor() as i32,
@@ -255,7 +256,7 @@ fn wander_destination(
     };
     if near(current, home, leash) {
         let mut candidates = Vec::new();
-        let mut best: Option<([f64; 3], f32)> = None;
+        let mut dry = Vec::new();
         for attempt in 0..10u64 {
             let sample = seed.wrapping_add(attempt.wrapping_mul(0x9E3779B97F4A7C15));
             let span = (radius * 2 + 1) as u64;
@@ -276,31 +277,29 @@ fn wander_destination(
                 let target = center(pos);
                 if near(target, home, leash) {
                     if let Some(score) = accept(pos) {
-                        if best.is_none_or(|(_, current)| score > current) {
-                            best = Some((target, score));
-                        }
+                        dry.push((target, score));
                     } else if in_water {
                         candidates.push(pos);
                     }
                 }
             }
         }
-        // Only consider non-land positions after exhausting dry candidates.
-        if best.is_none() {
-            for pos in candidates {
-                if let Some(score) = fallback(pos)
-                    && best.is_none_or(|(_, current)| score > current)
-                {
-                    best = Some((center(pos), score));
-                }
-            }
+        dry.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if let Some((target, _)) = dry.into_iter().find(|&(target, _)| reachable(target)) {
+            return Some(target);
         }
-        if let Some((target, _)) = best {
+        let mut wet: Vec<_> = candidates
+            .into_iter()
+            .filter_map(|pos| Some((center(pos), fallback(pos)?)))
+            .collect();
+        wet.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if let Some((target, _)) = wet.into_iter().find(|&(target, _)| reachable(target)) {
             return Some(target);
         }
     }
     let pos = block(home);
-    accept(pos).map(|_| center(pos))
+    let target = center(pos);
+    (accept(pos).is_some() && reachable(target)).then_some(target)
 }
 
 fn standable(
@@ -2245,9 +2244,8 @@ fn wander(phase: u32, world: World<'_>, mob: Entity<'_>, state: &Recruit) -> boo
                         in_water,
                         |pos| destination(pos, false),
                         |pos| destination(pos, true),
-                    )
-                    .filter(|&target| ai.navigation_reaches(mob, target, 0.) == Some(true))
-                    {
+                        |target| ai.navigation_reaches(mob, target, 0.) == Some(true),
+                    ) {
                         let _ = ai.walk_to(mob, target, 0.85);
                     }
                 }
@@ -3117,7 +3115,8 @@ mod tests {
         let home = [100.5, 64.0, 100.5];
         let mut memory = WanderMemory::new(home, 20);
         let seed = memory.next_seed(123, 20).unwrap();
-        let first = wander_destination(home, home, seed, false, |_| Some(0.), |_| None).unwrap();
+        let first =
+            wander_destination(home, home, seed, false, |_| Some(0.), |_| None, |_| true).unwrap();
         assert!(near(first, home, PATROL_DISTANCE));
         assert!((220..270).contains(&memory.next_move));
         assert!(memory.next_seed(123, 219).is_none());
@@ -3126,14 +3125,16 @@ mod tests {
         let due = memory.next_move;
         let seed = memory.next_seed(123, due).unwrap();
         assert_eq!(
-            wander_destination(home, outside, seed, false, |_| Some(0.), |_| None),
+            wander_destination(home, outside, seed, false, |_| Some(0.), |_| None, |_| true),
             Some(home)
         );
         let edge = [119.5, 64.0, 100.5];
         for _ in 0..50 {
             let due = memory.next_move;
             let seed = memory.next_seed(123, due).unwrap();
-            let next = wander_destination(home, edge, seed, false, |_| Some(0.), |_| None).unwrap();
+            let next =
+                wander_destination(home, edge, seed, false, |_| Some(0.), |_| None, |_| true)
+                    .unwrap();
             assert!(near(next, home, PATROL_DISTANCE));
         }
     }
@@ -3149,12 +3150,13 @@ mod tests {
             false,
             |pos| (pos.y == 65).then_some(0.),
             |_| None,
+            |_| true,
         )
         .unwrap();
         assert_eq!(next[1], 65.);
         assert!(near(next, home, PATROL_DISTANCE));
         assert_eq!(
-            wander_destination(home, home, 123, false, |_| None, |_| Some(0.)),
+            wander_destination(home, home, 123, false, |_| None, |_| Some(0.), |_| true),
             None
         );
 
@@ -3175,7 +3177,9 @@ mod tests {
             ((pos.x - 60).abs().max(pos.z.abs()) > 10 && (pos.y - 64).abs() > 1).then_some(0.)
         };
         let target = (0..100)
-            .find_map(|seed| wander_destination(home, current, seed, true, distant_land, |_| None))
+            .find_map(|seed| {
+                wander_destination(home, current, seed, true, distant_land, |_| None, |_| true)
+            })
             .unwrap();
         assert!(near(target, home, WATER_PATROL_DISTANCE));
         assert!((target[0] - current[0]).abs() <= 32.);
@@ -3183,7 +3187,15 @@ mod tests {
         assert!((target[1] - current[1]).abs() <= 16.);
         assert!(!near(target, home, PATROL_DISTANCE));
         assert_eq!(
-            wander_destination(home, current, 123, false, distant_land, |_| Some(0.)),
+            wander_destination(
+                home,
+                current,
+                123,
+                false,
+                distant_land,
+                |_| Some(0.),
+                |_| true
+            ),
             None
         );
         assert!(
@@ -3193,21 +3205,67 @@ mod tests {
                 123,
                 true,
                 |_| Some(0.),
-                |_| { panic!("fallback must not run when dry land is accepted") }
+                |_| { panic!("fallback must not run when dry land is accepted") },
+                |_| true
             )
             .is_some()
         );
-        assert!(wander_destination(home, current, 123, true, |_| None, |_| Some(0.)).is_some());
+        assert!(
+            wander_destination(home, current, 123, true, |_| None, |_| Some(0.), |_| true)
+                .is_some()
+        );
         assert_eq!(
-            wander_destination(home, [151.5, 64., 0.5], 123, true, |_| None, |_| Some(0.)),
+            wander_destination(
+                home,
+                [151.5, 64., 0.5],
+                123,
+                true,
+                |_| None,
+                |_| Some(0.),
+                |_| true
+            ),
             None
         );
     }
 
     #[test]
+    fn wander_tries_reachable_lower_scores_then_water() {
+        let home = [0.5, 64., 0.5];
+        let target = wander_destination(
+            home,
+            home,
+            123,
+            false,
+            |pos| Some(pos.y as f32),
+            |_| None,
+            |point| point[1] == 63.,
+        );
+        assert_eq!(target.map(|point| point[1]), Some(63.));
+
+        let target = wander_destination(
+            home,
+            home,
+            123,
+            true,
+            |pos| (pos.y == 64).then_some(0.),
+            |pos| (pos.y == 65).then_some(0.),
+            |point| point[1] == 65.,
+        );
+        assert_eq!(target.map(|point| point[1]), Some(65.));
+    }
+
+    #[test]
     fn wandering_selects_the_highest_native_preference() {
         let home = [0.5, 64., 0.5];
-        let target = wander_destination(home, home, 123, false, |p| Some(p.y as f32), |_| None);
+        let target = wander_destination(
+            home,
+            home,
+            123,
+            false,
+            |p| Some(p.y as f32),
+            |_| None,
+            |_| true,
+        );
         assert_eq!(target.map(|p| p[1]), Some(65.));
     }
 
