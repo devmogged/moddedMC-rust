@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-112 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+113 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -158,7 +158,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule` |
-| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion` |
+| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
@@ -195,7 +195,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1 | `save`, `restore` |
 | `moddedmc:mob_target_veto` | v1 | `register` |
-| `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact` |
+| `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit` |
 | `moddedmc:multi_entity_cas` | v1, v2 | `compare`, `compare_archive`, `compare_player` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
@@ -208,6 +208,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect` |
 | `moddedmc:private_mesh` | v1 | `show` |
+| `moddedmc:projectile_state` | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1 | `register_dispense`, `prime_tnt`, `spawn_ownerless_controlled` |
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
@@ -888,7 +889,11 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `replace_trade_offers(mob, offers)` | Byte 376. Replace a villager carrier's saved Offers compound (NBT with a Recipes list) without opening a merchant screen; false for invalid arguments. Requires `MobsExtension::TradeRestock`. |
 | | `movement_collided(EntityRef) -> bool` | Byte 384. Native horizontal or vertical movement collision, for procedural flight pose damping. Requires `MobsExtension::MovementCollision`. |
 | | `step_controlled_projectile_hit` | Byte 392. Same sweep as `step_controlled_projectile`, with optional additional output pointers for the actual target entity ID and multipart damage multiplier on entity hits. Requires `MobsExtension::ControlledProjectileHit`; table size 400 bytes. |
-| | `step_controlled_projectile_contact` | Byte 512. Opt-in native actor admission in addition to living targets; exact nearest target ID, published region index (or -1), multiplier, hit position and terrain block/border. With the block-impact flag, dispatch native block projectile behavior and the ProjectileLand game event without the carrier's own damage or removal. Requires `MobsExtension::ControlledProjectileContact`; previous sweeps remain living-only. |
+| | `step_controlled_projectile_contact` | Byte 512. Opt-in native actor admission in addition to living targets; exact nearest target ID, published region index (or -1), multiplier, hit position and terrain block/border. With the block-impact flag, dispatch native block projectile behavior and the ProjectileLand game event without the carrier's own damage or removal. Requires `MobsExtension::ControlledProjectileContact`; earlier sweep operations remain living-only. |
+| | `step_controlled_projectile_with_margin` | Sweep against native pickable entities and damageable mod actors. A margin of zero uses exact native boxes. Renews the controlled lease without dispatching impact effects. Requires `MobsExtension::ControlledProjectileMargin`. |
+| | `controlled_projectile_block_callback` | Dispatch native block behavior after the caller confirms an impact. The mod owns damage, removal and the projectile-land event. Requires `MobsExtension::ControlledProjectileBlockCallback`. |
+| | `controlled_projectile_may_interact` | Check native owner and world permission for the projectile to change a loaded cell. Requires `MobsExtension::ControlledProjectileBlockPermission`. |
+| | `previous_projectile_hit` | Read-only previous-frame sweep before a selected contact. Returns the world-space hitbox and its region multiplier. Requires `MobsExtension::PreviousProjectileHit`. |
 | | `on_death_tick` | Byte 520. Register one callback per logical mob kind, called synchronously with the native death animation counter (starting at 1), before removal. Independent of the immediate death callback. Requires `MobsExtension::DeathTicks`. |
 | | `take_riding_jump(mob, rider)` | Byte 528. Consume the latest horse-style released jump charge (0–100) from the mob's current first player passenger, within two player ticks of receipt. Returns -1 when absent, stale or invalid; zero is a valid charge. Requires `MobsExtension::RidingJump` (size 536 bytes). The owning mod checks eligibility and applies its own movement. |
 | | `set_ground_side_dismount(mob)` | Byte 536, size 544. Select the native horse-style dismount search for a registered mod mob. At dismount, scan the rider's main-arm side then the other side, using live widths, yaw, vehicle bounds, passenger poses and floor/collision checks; fall back to the vehicle position. Setting custom dismount offsets replaces this policy. Requires `MobsExtension::GroundSideDismount`. |
@@ -2029,6 +2034,11 @@ before a path exists. Invalid handles or unsupported entity types return false.
 `is_projectile` at offset 544 identifies a native projectile independently
 of its owner. Require `EntitiesExtension::ProjectileIdentity`.
 
+`EntitiesExtension::CombatRandom` exposes bounded integer, unit float and
+standard normal draws from the entity's native combat stream. Use the calls
+at gameplay decisions that need RNG. The standard normal draw shares the
+same stream and retains the cached sample between calls.
+
 `on_damage_accepted` at offset 552 registers a non-vetoing per-mob
 observer after an accepted native living hit, including absorbed hits, with
 the pre-mitigation amount, health loss, absorbed amount and scoped damage
@@ -2398,6 +2408,30 @@ actor for publication after retirement. Use a fresh actor UUID per action
 and perform any associated effects only after success. False leaves the
 stack and actor uncommitted. A committed pending decision requires startup
 recovery. This interface leaves reload and item-use control to the caller.
+
+### Controlled projectile persistence
+
+`moddedmc:projectile_state` v1 is available through
+`projectile_world::require_state()`. Register a resume callback against the
+mod's ID before worlds open. Native carriers save the mod ID and up to 4096
+opaque bytes alongside their owner UUID, position, motion, and controlled
+lease. The host calls the callback at the first native tick after admission
+or loading, and the mod must then renew the lease through the ordinary
+controlled step. Replace flight bytes with `set_state` after each surviving
+step. An unclaimed lease expires as usual.
+
+`spawn` admits a native arrow, snowball or fireball with initial state and an
+optional owner. `compare_hand` journals the exact staged player hand edit
+and complete native records for a batch of the same carriers. The journal
+assigns fresh UUIDs and queues publication after the stack edit settles.
+An empty replacement consumes the last item when its durability breaks.
+The caller emits launch effects after success. Mob and dispenser spawns
+participate in normal native saves.
+
+`moddedmc:journaled_projectile_launch` v1 is available through
+`projectile_world::require_journaled_launch()`. Its original `compare_hand`
+takes caller-assigned projectile UUIDs and standard native flight data. The
+caller resolves the published UUIDs and renews their controlled leases.
 
 ### `moddedmc:managed_mob_transactions`
 

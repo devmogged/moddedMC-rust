@@ -815,6 +815,7 @@ pub enum MobsExtension {
     ControlledProjectileMargin,
     ControlledProjectileBlockCallback,
     ControlledProjectileBlockPermission,
+    PreviousProjectileHit,
     EffectProjectileContact,
     ProjectileImpactActions,
     DeathTicks,
@@ -1511,6 +1512,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, controlled_projectile_block_callback),
                 "moddedmc:mobs.controlled_projectile_block_callback",
             ),
+            MobsExtension::PreviousProjectileHit => (
+                std::mem::offset_of!(abi::MobsV1, previous_projectile_hit),
+                "moddedmc:mobs.previous_projectile_hit",
+            ),
             MobsExtension::ControlledProjectileBlockPermission => (
                 std::mem::offset_of!(abi::MobsV1, controlled_projectile_may_interact),
                 "moddedmc:mobs.controlled_projectile_may_interact",
@@ -2116,6 +2121,49 @@ impl Mobs {
 
     /// Check the leased carrier's native permission before applying a custom
     /// block effect. A missing interface, live carrier or loaded cell denies it.
+    pub fn previous_projectile_hit<F: Fn(Entity<'_>) -> bool>(
+        self,
+        projectile: Entity<'_>,
+        from: [f64; 3],
+        to: [f64; 3],
+        stop: [f64; 3],
+        filter: F,
+    ) -> Option<(i32, [f64; 3], abi::MultipartRegion)> {
+        unsafe extern "C" fn accept<F: Fn(Entity<'_>) -> bool>(
+            context: *const std::ffi::c_void,
+            raw: abi::EntityRef,
+        ) -> bool {
+            // SAFETY: the host borrows the filter for this synchronous call.
+            let filter = unsafe { &*context.cast::<F>() };
+            guard("previous projectile collision filter", false, || {
+                Entity::borrowed(raw).is_some_and(filter)
+            })
+        }
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, previous_projectile_hit))?;
+        let mut position = abi::Vec3([0.0; 3]);
+        let mut region = abi::MultipartRegion {
+            min: [0.0; 3],
+            max: [0.0; 3],
+            damage_multiplier: 1.0,
+        };
+        // SAFETY: the table is size checked, the filter and outputs are borrowed.
+        let id = unsafe {
+            ((&raw const (*api).previous_projectile_hit).read())(
+                projectile.raw(),
+                abi::Vec3(from),
+                abi::Vec3(to),
+                abi::Vec3(stop),
+                (&raw const filter).cast(),
+                accept::<F>,
+                &raw mut position,
+                &raw mut region,
+            )
+        };
+        (id >= 0).then_some((id, position.0, region))
+    }
+
     pub fn controlled_projectile_may_interact(
         self,
         projectile: Entity<'_>,

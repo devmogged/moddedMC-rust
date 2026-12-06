@@ -139,3 +139,103 @@ impl JournaledLaunch {
         }
     }
 }
+
+/// A lease-controlled native projectile that owns its mod state across saves.
+pub struct StatefulSpawn<'a> {
+    pub kind: &'a str,
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub state: &'a [u8],
+}
+
+impl StatefulSpawn<'_> {
+    fn raw(&self) -> abi::StatefulProjectileSpawn {
+        abi::StatefulProjectileSpawn {
+            kind: s(self.kind),
+            position: abi::Vec3(self.position),
+            velocity: abi::Vec3(self.velocity),
+            state: abi::Str::new(self.state),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ProjectileState(&'static abi::ProjectileStateV1);
+
+pub fn require_state() -> Result<ProjectileState, InterfaceUnavailable> {
+    // SAFETY: this is the published complete version-one table.
+    unsafe { require_interface(abi::PROJECTILE_STATE, 1) }.map(ProjectileState)
+}
+
+pub trait ResumeProjectile {
+    /// Called once on the first native tick after admission or reload, before the lease expires.
+    fn resume(world: World<'_>, projectile: Entity<'_>, state: &[u8]);
+}
+
+impl ProjectileState {
+    pub fn register_resume<B: ResumeProjectile>(
+        self,
+        reg: &mut Registry<'_>,
+    ) -> Result<(), RegistrationError> {
+        unsafe extern "C" fn resume<B: ResumeProjectile>(
+            world: abi::WorldRef,
+            entity: abi::EntityRef,
+            state: abi::Str,
+        ) {
+            let (Some(world), Some(entity)) = (World::borrowed(world), Entity::borrowed(entity))
+            else {
+                return;
+            };
+            // SAFETY: the state is borrowed for the synchronous callback.
+            crate::guard("resume controlled projectile", (), || {
+                B::resume(world, entity, unsafe { state.bytes() })
+            });
+        }
+        // SAFETY: the registrar is borrowed for the call and the callback is static.
+        RegistrationError::from_code(unsafe { (self.0.register_resume)(reg.reg, resume::<B>) })
+    }
+
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        mod_id: &str,
+        owner: Option<i32>,
+        shot: &StatefulSpawn<'_>,
+    ) -> Option<i32> {
+        let shot = shot.raw();
+        // SAFETY: the world, ID and descriptor are borrowed for the call.
+        let id =
+            unsafe { (self.0.spawn)(world.raw(), s(mod_id), owner.unwrap_or(-1), &raw const shot) };
+        (id >= 0).then_some(id)
+    }
+
+    pub fn set_state(self, projectile: Entity<'_>, state: &[u8]) -> bool {
+        // SAFETY: the entity and state are borrowed for the call.
+        unsafe { (self.0.set_state)(projectile.raw(), abi::Str::new(state)) }
+    }
+
+    pub fn compare_hand(
+        self,
+        world: World<'_>,
+        mod_id: &str,
+        player: Entity<'_>,
+        stack: &mut Stack<'_>,
+        edit: StackEdit<'_>,
+        shots: &[StatefulSpawn<'_>],
+    ) -> bool {
+        let shots: Vec<_> = shots.iter().map(StatefulSpawn::raw).collect();
+        // SAFETY: all handles, saved images and descriptors are borrowed for the call.
+        unsafe {
+            (self.0.compare_hand)(
+                world.raw(),
+                s(mod_id),
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(edit.expected),
+                abi::Str::new(edit.replacement),
+                shots.as_ptr(),
+                shots.len(),
+            )
+        }
+    }
+}

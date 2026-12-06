@@ -7569,6 +7569,14 @@ mod tests {
                 record.put_bool("NoGravity", true);
                 record.put_list("Pos", [4.5, 64.0, 4.5].map(NbtTag::Double).to_vec());
                 record.put_list("Motion", [1.0, 0.25, -2.0].map(NbtTag::Double).to_vec());
+                let mut flight = NbtCompound::new();
+                flight.put_string("mod", "fixture".into());
+                flight.put("state", NbtTag::ByteArray(Box::new([5, -8, 12])));
+                let mut namespace = NbtCompound::new();
+                namespace.put_compound("controlled_projectile", flight);
+                let mut data = NbtCompound::new();
+                data.put_compound("moddedmc", namespace);
+                record.put_compound("data", data);
                 super::DropPlan {
                     dimension: "world".into(),
                     record,

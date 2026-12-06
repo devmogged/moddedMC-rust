@@ -139,6 +139,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     ready_for_shearing,
     controlled_projectile_block_callback: crate::entities::controlled_projectile_block_callback,
     controlled_projectile_may_interact: crate::entities::controlled_projectile_may_interact,
+    previous_projectile_hit: crate::entities::previous_projectile_hit,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -801,17 +802,16 @@ unsafe extern "C" fn set_multipart_regions(
         ));
     }
     let base = mob.get_entity();
-    let mut old = base
+    let had_regions = !base
         .multipart_regions
-        .write()
-        .unwrap_or_else(PoisonError::into_inner);
-    let changed = !old.is_empty() || !bounds.is_empty();
-    *old = bounds;
-    drop(old);
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_empty();
+    let active = base.replace_multipart_regions(bounds);
     base.world
         .load()
-        .track_multipart_entity(base.entity_id, len != 0);
-    if changed {
+        .track_multipart_entity(base.entity_id, active);
+    if had_regions || len != 0 {
         crate::player_actions::multipart_regions(mob, regions);
     }
     true

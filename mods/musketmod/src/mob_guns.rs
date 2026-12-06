@@ -91,8 +91,7 @@ pub struct Decision {
     pub action: GunAction,
 }
 
-/// Snapshot of native state. Random samples are supplied by the host from
-/// the mob's RNG; path_delay is the vanilla crossbow pathfinding delay sample.
+/// Snapshot of native state before the goal makes any gameplay RNG draws.
 pub struct Tick {
     pub distance: f32,
     pub visible: bool,
@@ -101,10 +100,6 @@ pub struct Tick {
     pub using_item: bool,
     pub using_gun: bool,
     pub hard: bool,
-    pub path_delay: u16,
-    pub ready_delay_roll: u8,
-    pub turn_roll: f32,
-    pub reverse_roll: f32,
 }
 
 #[derive(Debug)]
@@ -138,9 +133,9 @@ impl Goal {
         }
     }
 
-    pub fn on_ready(&mut self, hard: bool, delay_roll: u8) {
+    pub fn on_ready(&mut self, hard: bool, bounded: impl FnOnce(i32) -> i32) {
         match self.mob {
-            GunMob::Pillager => self.attack_delay = 20 + u16::from(delay_roll % 20),
+            GunMob::Pillager => self.attack_delay = 20 + bounded(20) as u16,
             GunMob::Skeleton => {
                 self.attack_delay = self.attack_delay.max(if hard { 20 } else { 40 });
             }
@@ -149,12 +144,17 @@ impl Goal {
 
     /// Called only while the native goal has a live target and a usable gun.
     /// The native goal owns look control, navigation, stack mutation and firing.
-    pub fn tick(&mut self, input: Tick) -> Decision {
+    pub fn tick(
+        &mut self,
+        input: Tick,
+        mut bounded: impl FnMut(i32) -> i32,
+        mut unit: impl FnMut() -> f32,
+    ) -> Decision {
         let release_use = input.using_item && input.using_gun && input.loaded;
         let loading = input.using_item && !release_use;
         let ready = input.ready || release_use;
         if release_use {
-            self.on_ready(input.hard, input.ready_delay_roll);
+            self.on_ready(input.hard, &mut bounded);
         }
         if input.visible != (self.see_time > 0) {
             self.see_time = 0;
@@ -169,7 +169,7 @@ impl Goal {
                 let movement = if walk {
                     self.path_delay = self.path_delay.saturating_sub(1);
                     if self.path_delay == 0 {
-                        self.path_delay = input.path_delay;
+                        self.path_delay = 20 + bounded(21) as u16;
                         Movement::Approach(if ready || loading { 0.5 } else { 1.0 })
                     } else {
                         Movement::Keep
@@ -203,8 +203,8 @@ impl Goal {
                     self.strafe_time = -1;
                 }
                 if self.strafe_time >= 20 {
-                    self.clockwise ^= input.turn_roll < 0.3;
-                    self.backwards ^= input.reverse_roll < 0.3;
+                    self.clockwise ^= unit() < 0.3;
+                    self.backwards ^= unit() < 0.3;
                     self.strafe_time = 0;
                 }
                 let movement = if self.strafe_time >= 0 {
@@ -260,10 +260,6 @@ mod tests {
             using_item,
             using_gun: using_item,
             hard: false,
-            path_delay: 20,
-            ready_delay_roll: 0,
-            turn_roll: 1.0,
-            reverse_roll: 1.0,
         }
     }
 
@@ -295,26 +291,32 @@ mod tests {
     fn pillager_stops_after_five_visible_ticks_and_waits_after_reload() {
         let mut goal = Goal::new(GunMob::Pillager);
         assert_eq!(
-            goal.tick(tick(false, false)).movement,
+            goal.tick(tick(false, false), |_| 0, || 0.9).movement,
             Movement::Approach(1.0)
         );
         for _ in 0..3 {
-            assert_eq!(goal.tick(tick(false, false)).action, GunAction::None);
+            assert_eq!(
+                goal.tick(tick(false, false), |_| 0, || 0.9).action,
+                GunAction::None
+            );
         }
         assert_eq!(
-            goal.tick(tick(false, false)),
+            goal.tick(tick(false, false), |_| 0, || 0.9),
             Decision {
                 movement: Movement::Stop,
                 release_use: false,
                 action: GunAction::Reload
             }
         );
-        assert!(goal.tick(tick(true, true)).release_use);
+        assert!(goal.tick(tick(true, true), |_| 0, || 0.9).release_use);
         for _ in 0..19 {
-            assert_eq!(goal.tick(tick(true, false)).action, GunAction::None);
+            assert_eq!(
+                goal.tick(tick(true, false), |_| 0, || 0.9).action,
+                GunAction::None
+            );
         }
         assert_eq!(
-            goal.tick(tick(true, false)).action,
+            goal.tick(tick(true, false), |_| 0, || 0.9).action,
             GunAction::Fire {
                 uniform_spread: 2.0
             }
@@ -327,16 +329,16 @@ mod tests {
             let mut goal = Goal::new(GunMob::Skeleton);
             let mut input = tick(true, true);
             input.hard = hard;
-            assert!(goal.tick(input).release_use);
+            assert!(goal.tick(input, |_| 0, || 0.9).release_use);
             for _ in 1..delay {
                 let mut input = tick(true, false);
                 input.hard = hard;
-                assert_eq!(goal.tick(input).action, GunAction::None);
+                assert_eq!(goal.tick(input, |_| 0, || 0.9).action, GunAction::None);
             }
             let mut input = tick(true, false);
             input.hard = hard;
             input.distance = 3.0;
-            let decision = goal.tick(input);
+            let decision = goal.tick(input, |_| 0, || 0.9);
             assert_eq!(
                 decision.movement,
                 Movement::Strafe {
@@ -351,6 +353,46 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn combat_random_is_drawn_only_at_source_decisions() {
+        let mut pillager = Goal::new(GunMob::Pillager);
+        let mut bounds = Vec::new();
+        for _ in 0..5 {
+            pillager.tick(
+                tick(false, false),
+                |bound| {
+                    bounds.push(bound);
+                    0
+                },
+                || panic!("pillager does not strafe"),
+            );
+        }
+        assert_eq!(bounds, [21]);
+        pillager.tick(
+            tick(true, true),
+            |bound| {
+                bounds.push(bound);
+                19
+            },
+            || panic!("pillager does not strafe"),
+        );
+        assert_eq!(bounds, [21, 20]);
+
+        let mut skeleton = Goal::new(GunMob::Skeleton);
+        let mut rolls = 0;
+        for _ in 0..40 {
+            skeleton.tick(
+                tick(false, false),
+                |_| panic!("skeleton has no random delay"),
+                || {
+                    rolls += 1;
+                    0.5
+                },
+            );
+        }
+        assert_eq!(rolls, 2);
     }
 
     #[test]
@@ -374,12 +416,15 @@ mod tests {
     #[test]
     fn skeleton_ready_delay_is_applied_even_before_a_target_returns() {
         let mut goal = Goal::new(GunMob::Skeleton);
-        goal.on_ready(true, 0);
+        goal.on_ready(true, |_| panic!("skeleton ready must not draw"));
         for _ in 0..20 {
-            assert_eq!(goal.tick(tick(true, false)).action, GunAction::None);
+            assert_eq!(
+                goal.tick(tick(true, false), |_| 0, || 0.9).action,
+                GunAction::None
+            );
         }
         assert!(matches!(
-            goal.tick(tick(true, false)).action,
+            goal.tick(tick(true, false), |_| 0, || 0.9).action,
             GunAction::Fire { .. }
         ));
     }
@@ -389,20 +434,26 @@ mod tests {
         let mut goal = Goal::new(GunMob::Pillager);
         let mut input = tick(false, true);
         input.using_gun = false;
-        assert_eq!(goal.tick(input).movement, Movement::Approach(0.5));
+        assert_eq!(
+            goal.tick(input, |_| 0, || 0.9).movement,
+            Movement::Approach(0.5)
+        );
         for _ in 0..4 {
             let mut input = tick(false, true);
             input.using_gun = false;
-            let decision = goal.tick(input);
+            let decision = goal.tick(input, |_| 0, || 0.9);
             assert_eq!(decision.action, GunAction::None);
             assert!(!decision.release_use);
         }
-        assert_eq!(goal.tick(tick(false, false)).action, GunAction::Reload);
+        assert_eq!(
+            goal.tick(tick(false, false), |_| 0, || 0.9).action,
+            GunAction::Reload
+        );
 
         let mut input = tick(true, true);
         input.using_gun = false;
         input.ready = true;
-        let decision = goal.tick(input);
+        let decision = goal.tick(input, |_| 0, || 0.9);
         assert!(!decision.release_use);
         assert!(matches!(decision.action, GunAction::Fire { .. }));
     }

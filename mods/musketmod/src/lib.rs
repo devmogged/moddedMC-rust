@@ -44,6 +44,7 @@ const GUNS: &[(&str, &str, u16, u16, bool)] = &[
     ("pistol", "Flintlock Pistol", 200, 12, false),
 ];
 
+const ID: &str = "musketmod";
 const CARTRIDGE: &str = "musketmod:cartridge";
 const LOADED: u8 = 1;
 // Upstream defaults to three 0.5-second stages.

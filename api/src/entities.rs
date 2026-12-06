@@ -441,6 +441,7 @@ pub enum EntitiesExtension {
     Pickable,
     VerticalCollision,
     MotionTrace,
+    CombatRandom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -980,6 +981,10 @@ impl Entities {
             EntitiesExtension::ItemLoss => (
                 std::mem::offset_of!(abi::EntitiesV1, on_item_loss),
                 "moddedmc:entities.on_item_loss",
+            ),
+            EntitiesExtension::CombatRandom => (
+                std::mem::offset_of!(abi::EntitiesV1, combat_random_gaussian),
+                "moddedmc:entities.combat_random",
             ),
             EntitiesExtension::PlayerActivity => (
                 std::mem::offset_of!(abi::EntitiesV1, player_activity),
@@ -2174,6 +2179,34 @@ impl<'a> Entity<'a> {
         // SAFETY: the appended field is size checked and the entity and output are borrowed.
         unsafe { ((&raw const (*api).perception_state).read())(self.raw, &mut state) }
             .then_some(state)
+    }
+
+    pub fn combat_random_int(self, bound: i32) -> Option<i32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, combat_random_int))?;
+        // SAFETY: the entity is borrowed for the active callback.
+        let value = unsafe { ((&raw const (*api).combat_random_int).read())(self.raw, bound) };
+        (0..bound).contains(&value).then_some(value)
+    }
+
+    pub fn combat_random_float(self) -> Option<f32> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, combat_random_float))?;
+        // SAFETY: the entity is borrowed for the active callback.
+        let value = unsafe { ((&raw const (*api).combat_random_float).read())(self.raw) };
+        (0.0..1.0).contains(&value).then_some(value)
+    }
+
+    pub fn combat_random_gaussian(self) -> Option<f64> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            combat_random_gaussian
+        ))?;
+        // SAFETY: the entity is borrowed for the active callback.
+        let value = unsafe { ((&raw const (*api).combat_random_gaussian).read())(self.raw) };
+        value.is_finite().then_some(value)
     }
 
     pub fn projectile_owner(self) -> Option<i32> {

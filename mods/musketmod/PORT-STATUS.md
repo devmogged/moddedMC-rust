@@ -40,9 +40,11 @@ Additional implemented mechanics:
 - Swept water entry uses the host's actual fluid surface clip and applies fractional-tick drag, extinguishing and energy attenuation. Lava is a confirmed block impact at its exact clipped cell when it precedes the native solid or entity contact, including projectile-land and tagged block effects. Initial water contact scans the source bullet's 0.5-block bounding box against native fluid heights, including neighboring cells.
 - Native swept contact uses uninflated current hitboxes for pickable entities and damageable native actors, preserving region multipliers. Previous-frame hitbox fallback uses the current nearby entity query and translates missed boxes using native previous positions; terrain and nearer native hits still occlude the fallback. Owner clearance uses the native vehicle-group predicate.
 
+- The native host retains exact previous-frame multipart geometry, including independently moved parts and their damage multipliers. The fallback yields to closer current contacts and terrain.
+- Gun dispersion and mob combat decisions use native entity RNG. Pillagers draw when choosing a path or ready delay, and skeletons draw when choosing strafe changes or shot spread.
+- Controlled carriers save flight, water contact, owner clearance, Flame and cue state. Player trigger pulls journal the gun stack and complete pellet batch together. Mob and dispenser flight uses native entity saves.
+
 Remaining parity:
-- Exact previous-frame multipart hit regions and native combat random streams require host support.
 - Scoped zoom, client-local projectile particles and block-material impact audio, pillager charging and holding poses, cocking animation, and client model predicates remain incomplete. Fly-by and water-hit sounds are routed by the server rather than the source client's local simulation.
-- Live projectile state is process-local, not restart-persistent. Firing and ammo mutation are not a durable cross-world transaction. The host owns the controlled carrier lifecycle.
 
 Runtime validation: tests/scenarios/musketmod-reload-fire.txt plus moved regression scenarios are supplied for the coordinator. tests/scenarios/musketmod-mob-guns.txt exercises native reload and fire on a manually equipped pillager and skeleton, including no ammo and no wear. Mob regression tests cover spawn chances/reasons, goal timing and spread, held-stack state, interrupted use and sound routing. No server, pack or scenario run in this worker.

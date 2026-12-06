@@ -1012,6 +1012,53 @@ unsafe fn step_controlled_projectile_with_options(
     }
 }
 
+pub unsafe extern "C" fn previous_projectile_hit(
+    raw: abi::EntityRef,
+    from: abi::Vec3,
+    to: abi::Vec3,
+    stop: abi::Vec3,
+    context: *const c_void,
+    filter: abi::ProjectileFilter,
+    position: *mut abi::Vec3,
+    region: *mut abi::MultipartRegion,
+) -> i32 {
+    use pumpkin_core::entity::projectile::trace_previous_entity_hit;
+    // SAFETY: the projectile and outputs are borrowed by the active callback.
+    let (Some(projectile), Some(from), Some(to), Some(stop), Some(position), Some(region)) = (
+        unsafe { entity(raw) },
+        finite(from),
+        finite(to),
+        finite(stop),
+        unsafe { position.as_mut() },
+        unsafe { region.as_mut() },
+    ) else {
+        return -1;
+    };
+    let base = projectile.get_entity();
+    if base.is_removed()
+        || base.controlled_projectile_lease.load(Ordering::Relaxed) < 0
+        || (to - from).length_squared() > 64.0 * 64.0
+    {
+        return -1;
+    }
+    let Some(((target, hit, multiplier), bounds)) =
+        trace_previous_entity_hit(base, from, to, stop, |candidate| {
+            // SAFETY: context and candidate are borrowed by the synchronous mod filter.
+            (candidate.can_be_hit_by_projectile() || crate::native_entity::damageable(candidate))
+                && unsafe { filter(context, (&raw const candidate).cast()) }
+        })
+    else {
+        return -1;
+    };
+    *position = abi::Vec3([hit.x, hit.y, hit.z]);
+    *region = abi::MultipartRegion {
+        min: [bounds.min.x, bounds.min.y, bounds.min.z],
+        max: [bounds.max.x, bounds.max.y, bounds.max.z],
+        damage_multiplier: multiplier,
+    };
+    target.get_entity().entity_id
+}
+
 pub unsafe extern "C" fn controlled_projectile_block_callback(
     raw: abi::EntityRef,
     position: abi::Pos,
@@ -1368,6 +1415,23 @@ pub unsafe extern "C" fn previous_position(raw: abi::EntityRef, out: *mut abi::V
     };
     *out = abi::Vec3(native_previous_position(base));
     true
+}
+
+pub unsafe extern "C" fn combat_random_int(raw: abi::EntityRef, bound: i32) -> i32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    unsafe { entity(raw) }
+        .and_then(|base| base.get_entity().next_combat_int(bound))
+        .unwrap_or(-1)
+}
+
+pub unsafe extern "C" fn combat_random_float(raw: abi::EntityRef) -> f32 {
+    // SAFETY: the entity is borrowed for the active callback.
+    unsafe { entity(raw) }.map_or(f32::NAN, |base| base.get_entity().next_combat_float())
+}
+
+pub unsafe extern "C" fn combat_random_gaussian(raw: abi::EntityRef) -> f64 {
+    // SAFETY: the entity is borrowed for the active callback.
+    unsafe { entity(raw) }.map_or(f64::NAN, |base| base.get_entity().next_combat_gaussian())
 }
 
 fn native_previous_position(base: &dyn EntityBase) -> [f64; 3] {
