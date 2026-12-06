@@ -1492,7 +1492,7 @@ fn eat(world: World<'_>, mob: Entity<'_>, kind: &str, state: super::MobNbt) {
                             mobs.fire_criterion_trigger(
                                 player,
                                 super::pack3_pouch::TAME_ELEPHANT,
-                                "{}",
+                                if tusked { r#"{"tusked":true}"# } else { "{}" },
                             );
                         });
                     }

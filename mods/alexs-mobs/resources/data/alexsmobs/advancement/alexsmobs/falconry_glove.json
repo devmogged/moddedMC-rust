@@ -1,0 +1,28 @@
+{
+  "display": {
+    "icon": {
+      "id": "citadel:fancy_item"
+    },
+    "title": {
+      "translate": "advancements.alexsmobs.falconry_glove.title"
+    },
+    "description": {
+      "translate": "advancements.alexsmobs.falconry_glove.desc"
+    }
+  },
+  "parent": "alexsmobs:alexsmobs/tame_bald_eagle",
+  "criteria": {
+    "falconry_glove": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexsmobs:falconry_glove"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

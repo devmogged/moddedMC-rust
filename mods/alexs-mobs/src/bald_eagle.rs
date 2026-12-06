@@ -8,6 +8,7 @@ use moddedmc_api::{
 };
 
 pub const KIND: &str = "alexsmobs:bald_eagle";
+const TAMED: &str = "alexsmobs:tame_bald_eagle";
 const BIOMES: &str = "minecraft:grove|minecraft:windswept_forest|terralith:blooming_plateau|terralith:blooming_valley|terralith:bryce_canyon|terralith:skylands_autumn|terralith:skylands_spring|terralith:skylands_winter|terralith:lavender_forest|terralith:lavender_valley|terralith:moonlight_valley|terralith:moonlight_grove|terralith:sakura_grove|terralith:sakura_valley|terralith:haze_mountain|terralith:temperate_highlands|terralith:alpine_grove|biomesoplenty:jade_cliffs";
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -29,6 +30,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
 pub fn require() -> Result<(), InterfaceUnavailable> {
     content::require()?.require_extension(WorldExtension::RawBrightness)?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
+    mobs::require()?.require_extension(MobsExtension::CriterionTriggers)?;
     mobs::require_loot()?.require_select_default()?;
     effects::require()?.require_mob_sounds()?;
     content::require()?.require_extension(WorldExtension::Surface)?;
@@ -350,6 +352,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
     if items::tagged(TAME, &item) {
         let success = random(2) == 0;
+        let newly_tamed = success && s.owner.is_none();
         if success {
             s.owner = Some(uuid);
             s.command = 1;
@@ -366,6 +369,9 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
             }
         }
         m.tame_effect(click.world, mob, success);
+        if newly_tamed {
+            m.fire_criterion_trigger(player, TAMED, "{}");
+        }
         return UseResult::Success;
     }
     if items::tagged(BREED, &item) {
@@ -837,6 +843,7 @@ fn register_behavior(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
+    m.register_criterion_trigger(reg, TAMED)?;
     m.add_mob(
         reg,
         &Mob {
