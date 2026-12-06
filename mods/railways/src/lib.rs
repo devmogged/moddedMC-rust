@@ -118,7 +118,10 @@ impl Mod for Railways {
         interaction.on_player_will_destroy(registry, crossing::player_will_destroy)?;
         let content = content::require().map_err(unavailable)?;
         content.on_tick(registry, tick)?;
-        content.on_replaced(registry, crossing::replaced)?;
+        content.on_replaced(registry, |world, event| {
+            crossing::replaced(world, event);
+            fuel::replaced(world, event);
+        })?;
         content.on_neighbor_shape(registry, smokestacks::neighbor_shape)?;
         let items = items::require().map_err(unavailable)?;
         caps::register(
@@ -258,7 +261,7 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
-    if let Some(result) = painting::use_brush(context) {
+    if let Some(result) = painting::use_brush(context).or_else(|| fuel::use_block(context)) {
         return result;
     }
     if let Some(result) = casing::use_block(context).or_else(|| copycat::use_block(context)) {

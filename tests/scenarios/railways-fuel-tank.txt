@@ -13,7 +13,7 @@ cmd fill 1022 99 1022 1025 99 1025 minecraft:stone
 cmd item replace entity tester weapon.mainhand with railways:fuel_tank 2
 wait 0.5
 bot use 1023 99 1024 up
-wait 0.5
+await-cmd 8 ^Test passed && execute if block 1023 100 1024 railways:fuel_tank
 bot use 1023 100 1024 up
 await-cmd 12 railways:fuel_tank.*Tank\(empty 0/16000 mB\) && fluidpipe 1023 101 1024
 cmd setblock 1024 100 1024 create:fluid_tank

@@ -6,14 +6,20 @@ use std::{
 };
 
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, abi, fluid_world, resources,
-    services::create_fluid_tanks, stacks, tags,
+    InterfaceUnavailable, RegistrationError, abi,
+    content::{ContentEvent, World},
+    fluid_world,
+    interaction::{BlockUseResult, UseBlock},
+    resources,
+    services::create_fluid_tanks,
+    stacks, tags,
 };
 use serde::Deserialize;
 
 use super::server_config::CONFIG;
 
 pub(super) const TANK: &str = "railways:fuel_tank";
+pub(super) const PORT: &str = "railways:portable_fuel_interface";
 const DIRECTORY: &str = "railways_liquid_fuel";
 const FURNACE_TICKS_PER_TRAIN_TICK: u32 = 40;
 
@@ -125,8 +131,29 @@ unsafe extern "C" fn accepts(fluid: abi::Str) -> bool {
     .unwrap_or(false)
 }
 
+pub(super) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
+    is_tank_state(context.state).then_some(())?;
+    Some(create_fluid_tanks::require().ok()?.use_multiblock(context))
+}
+
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
+    if is_tank_state(event.previous)
+        && let Ok(tanks) = create_fluid_tanks::require()
+    {
+        tanks.replaced_multiblock(world, event);
+    }
+}
+
+fn is_tank_state(state: u32) -> bool {
+    moddedmc_api::content::require()
+        .ok()
+        .and_then(|content| content.describe_state(state))
+        .is_some_and(|selector| selector.split_once('[').is_some_and(|(id, _)| id == TANK))
+}
+
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
-    create_fluid_tanks::require()?.require_multiblock()?;
+    let tanks = create_fluid_tanks::require()?;
+    tanks.require_multiblock_callbacks()?;
     fluid_world::require_registration()?;
     stacks::require()?.require_extension(stacks::StacksExtension::Fuel)
 }
@@ -134,7 +161,7 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
 pub(super) fn register() -> Result<(), RegistrationError> {
     let tanks = create_fluid_tanks::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: accepts borrows the fluid ID and the mod library remains loaded.
-    if unsafe { tanks.declare_multiblock(TANK, accepts) } {
+    if unsafe { tanks.declare_multiblock(TANK, accepts) } && tanks.declare_portable(PORT, TANK) {
         Ok(())
     } else {
         Err(RegistrationError::InvalidDefinition)

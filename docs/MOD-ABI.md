@@ -3211,6 +3211,13 @@ Create calls the process-lifetime fluid filter before incoming transfers.
 Families form and split independently, with the existing pipe and mounted
 tank storage. Changing the filter preserves fluid already stored.
 
+The owning add-on forwards block-use and pre-removal events through
+use_multiblock and replaced_multiblock. The portable declaration connects a
+matching pair of add-on interfaces to one declared mounted tank family.
+A port's connected state uses facing plus connected=true. Unconnected
+states have just facing. Export middle, middle_powered, and top as display
+parts under the port's block path.
+
 
 ### Create kinetics v1
 

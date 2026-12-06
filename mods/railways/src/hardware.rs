@@ -167,8 +167,10 @@ pub(super) fn register(
                 &Block {
                     id: block.id,
                     display_name: block.name,
-                    entity: if matches!(block.id, super::copycat::ID | super::fuel::TANK)
-                        || block.kind == Kind::Bogey
+                    entity: if matches!(
+                        block.id,
+                        super::copycat::ID | super::fuel::TANK | super::fuel::PORT
+                    ) || block.kind == Kind::Bogey
                     {
                         block.id
                     } else {
@@ -228,6 +230,17 @@ pub(super) fn register(
         }
         for (properties, variant) in &variants {
             let name = selector(block.id, properties);
+            if block.id == super::fuel::PORT {
+                content.set_comparator_output(
+                    registry,
+                    &name,
+                    if property(properties, "connected").is_some() {
+                        15
+                    } else {
+                        0
+                    },
+                )?;
+            }
             let (collision, outline) = variant.shapes(block);
             content
                 .set_state_shapes(registry, &name, &collision, &outline, None)
@@ -370,10 +383,16 @@ pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<
         return super::semaphores::place(args, content);
     }
     let block = block_definition(id)?;
-    let face = if matches!(
-        id,
-        "railways:portable_fuel_interface" | "railways:smokestack_diesel"
-    ) {
+    let face = if id == super::fuel::PORT {
+        let (sin_yaw, cos_yaw) = args.yaw.to_radians().sin_cos();
+        let (sin_pitch, cos_pitch) = args.pitch.to_radians().sin_cos();
+        let look = [-sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch];
+        let axis = [0usize, 2, 1]
+            .into_iter()
+            .reduce(|a, b| if look[a].abs() >= look[b].abs() { a } else { b })?;
+        let face = [[4, 5], [0, 1], [2, 3]][axis][usize::from(look[axis] > 0.0)];
+        FACES[if args.sneak { face } else { face ^ 1 }]
+    } else if id == "railways:smokestack_diesel" {
         FACES.get(usize::from(args.face ^ 1)).copied()?
     } else {
         facing(args.face ^ 1, args.yaw)?

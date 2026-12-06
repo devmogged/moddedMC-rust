@@ -87,6 +87,10 @@ impl Dock {
         .then_some((self.target, self.distance * 0.5))
     }
 
+    pub(crate) fn fluid_port(&self) -> Option<crate::portable_interface::FluidPort> {
+        crate::portable_interface::fluid_port(self.state)
+    }
+
     pub(crate) fn keep_native_alive(&mut self, port: Pos) {
         if self.target == port && self.native && self.timer >= 4 {
             self.timer = TIMEOUT + 4;

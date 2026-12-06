@@ -1,5 +1,9 @@
 //! Declarative single-tank endpoints in Create's fluid pipe network.
-use crate::{InterfacePrefix, InterfaceUnavailable, abi};
+use crate::{
+    InterfacePrefix, InterfaceUnavailable, abi,
+    content::{ContentEvent, World},
+    interaction::{BlockUseResult, UseBlock},
+};
 
 pub const NAME: &str = "create:fluid_tanks";
 pub const VERSION: u32 = 1;
@@ -9,6 +13,9 @@ pub struct Table {
     pub size: usize,
     pub declare_state: unsafe extern "C" fn(abi::Str, u32, u8, abi::Str) -> bool,
     pub declare_multiblock: unsafe extern "C" fn(abi::Str, FluidFilter) -> bool,
+    pub declare_portable: unsafe extern "C" fn(abi::Str, abi::Str) -> bool,
+    pub use_multiblock: abi::UseBlockFn,
+    pub replaced_multiblock: abi::ContentReplaced,
 }
 
 /// Tests whether a fluid ID may enter the tank. The ID is borrowed for the call.
@@ -45,6 +52,54 @@ impl Tanks {
         };
         // SAFETY: the appended field is present and the caller owns the callback.
         unsafe { ((&raw const (*table).declare_multiblock).read())(id.into(), accepts) }
+    }
+
+    /// Declare a portable fluid interface which connects only to the given
+    /// mounted multiblock tank family.
+    pub fn declare_portable(self, id: &str, tank: &str) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, declare_portable)) else {
+            return false;
+        };
+        // SAFETY: the checked field exists and both strings are borrowed synchronously.
+        unsafe { ((&raw const (*table).declare_portable).read())(id.into(), tank.into()) }
+    }
+
+    pub fn require_multiblock_callbacks(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, replaced_multiblock))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:fluid_tanks.replaced_multiblock",
+                version: VERSION,
+            })
+    }
+
+    /// Forward a registered tank family's normal block use.
+    pub fn use_multiblock(self, context: &mut UseBlock<'_>) -> BlockUseResult {
+        let Some(table) = self.0.upto(std::mem::offset_of!(Table, use_multiblock)) else {
+            return BlockUseResult::Pass;
+        };
+        // SAFETY: forwarding the original block-use handles preserves their lifetime.
+        match unsafe { context.forward((&raw const (*table).use_multiblock).read()) } {
+            abi::USE_SUCCESS => BlockUseResult::Success,
+            abi::USE_FAIL => BlockUseResult::Fail,
+            abi::USE_CONSUME => BlockUseResult::Consume,
+            abi::USE_TRY_EMPTY_HAND => BlockUseResult::TryEmptyHand,
+            _ => BlockUseResult::Pass,
+        }
+    }
+
+    /// Forward the pre-removal notification before the engine clears the old block entity.
+    pub fn replaced_multiblock(self, world: World<'_>, event: &ContentEvent) {
+        if let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, replaced_multiblock))
+        {
+            // SAFETY: the event and world are borrowed synchronously.
+            unsafe {
+                ((&raw const (*table).replaced_multiblock).read())(world.raw(), &raw const *event)
+            }
+        }
     }
 
     /// Declare an exact state during registration. `field` is an NBT path

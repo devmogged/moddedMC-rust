@@ -17,6 +17,7 @@ use crate::{
     CONTENT,
     contraption::{Blocks, StructureBlockInfo, StructureTransform},
     kinetics::{FACES, offset},
+    portable_interface::FluidPort,
 };
 
 type Tag = HashMap<String, Value>;
@@ -72,11 +73,12 @@ fn tanks(blocks: &Blocks) -> impl Iterator<Item = &StructureBlockInfo> {
 
 pub(crate) fn first_fluid(blocks: &Blocks) -> Option<FluidStack> {
     // Train.tickOccupiedObservers repeatedly simulates the same one-millibucket drain.
-    find_fluid(blocks, |_| true)
+    find_fluid(blocks, FluidPort::Standard, |_| true)
 }
 
 pub(super) fn find_fluid(
     blocks: &Blocks,
+    port: FluidPort,
     accepts: impl Fn(&FluidStack) -> bool,
 ) -> Option<FluidStack> {
     tanks(blocks).find_map(|block| {
@@ -84,10 +86,11 @@ pub(super) fn find_fluid(
         if tag.contains_key("Controller") {
             return None;
         }
-        from_tag(tag)?
-            .fluid()
-            .filter(|fluid| accepts(fluid))
-            .cloned()
+        let tank = from_tag(tag)?;
+        if !port.accepts(tank.family()) {
+            return None;
+        }
+        tank.fluid().filter(|fluid| accepts(fluid)).cloned()
     })
 }
 
