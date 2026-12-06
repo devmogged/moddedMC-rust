@@ -8,6 +8,7 @@ mod neodymium;
 mod plants;
 mod spire;
 mod static_materials;
+mod sweets;
 mod worldgen;
 
 use std::sync::OnceLock;
@@ -51,6 +52,7 @@ impl Mod for AlexsCaves {
         interaction::require()?.require_extension(InteractionExtension::Redstone)?;
         magnet::require(content)?;
         discovery::require(content)?;
+        sweets::require()?;
         items::require_defaults()?;
         items::require()?.require_crafting_remainder()?;
         items::require_block_defaults()?;
@@ -81,6 +83,7 @@ impl Mod for AlexsCaves {
         catalog::register(content, physics, light, items, registry)?;
         plants::register(content, physics, registry)?;
         static_materials::register(items, registry)?;
+        sweets::register(registry)?;
         content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;

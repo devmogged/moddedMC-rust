@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CCC",
+    "CAC",
+    "CCC"
+  ],
+  "key": {
+    "A": "minecraft:apple",
+    "C": "alexscaves:caramel"
+  },
+  "result": {
+    "id": "alexscaves:caramel_apple"
+  }
+}

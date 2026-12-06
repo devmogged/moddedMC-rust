@@ -212,7 +212,7 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
     Ok(())
 }
 
-fn register_item(
+pub(crate) fn register_item(
     defaults: ItemDefaults,
     registry: &mut Registry<'_>,
     path: &str,
