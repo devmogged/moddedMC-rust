@@ -12,8 +12,7 @@ use pumpkin_data::{
         AttributeModifiersImpl, BundleContentsImpl, ContainerImpl, CustomDataImpl, DamageImpl,
         EnchantmentsImpl, FireworkExplosionImpl, FireworksImpl, JukeboxPlayableImpl, LockImpl,
         Operation, PotionContentsImpl, StatusEffectInstance, StoredEnchantmentsImpl, TrimImpl,
-        VillagerVariantImpl, WritableBookContentImpl, WrittenBookContentImpl, attribute_from_name,
-        slot_from_name,
+        VillagerVariantImpl, WritableBookContentImpl, WrittenBookContentImpl, slot_from_name,
     },
     item_stack::ItemStack,
     potion::Potion,
@@ -325,8 +324,8 @@ impl Matcher<'_> {
                                             == Some(modifier.operation)
                                     }
                                     "slot" => {
-                                        value.extract_string().and_then(slot_from_name)
-                                            == Some(modifier.slot)
+                                        value.extract_string().and_then(slot_from_name).as_ref()
+                                            == Some(&modifier.slot)
                                     }
                                     _ => false,
                                 })

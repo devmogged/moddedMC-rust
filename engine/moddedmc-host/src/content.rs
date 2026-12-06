@@ -3158,32 +3158,6 @@ unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16
     block.mining_experience = Some(Experience { experience });
     code::OK
 }
-unsafe extern "C" fn set_falling_with_entity(
-    reg: Reg,
-    id: Str,
-    enabled: bool,
-    callback: abi::FallingLandingFn,
-) -> i32 {
-    // SAFETY: registration and the identifier are borrowed for the call.
-    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
-        return code::INVALID_DEFINITION;
-    };
-    if block.entity.is_empty() {
-        return code::INVALID_DEFINITION;
-    }
-    if block.falling || block.falling_landing.is_some() {
-        return code::DUPLICATE_ID;
-    }
-    block.falling = enabled;
-    block.falling_landing = Some(callback);
-    code::OK
-}
-
-pub fn falling_landing(state: BlockStateId) -> Option<(&'static str, abi::FallingLandingFn)> {
-    let block = runtime_block(state.to_block().id)?;
-    Some((crate::module(block.owner)?.id, block.falling_landing?))
-}
 
 unsafe extern "C" fn on_piston_connection_policy(
     reg: Reg,
@@ -6560,13 +6534,15 @@ unsafe extern "C" fn convert_populated(
     let (Some(world), Some(runtime)) = (unsafe { world(raw) }, RUNTIME.get()) else {
         return -1;
     };
-    if !(1..=128).contains(&owner.len) {
+    if !(1..=128).contains(&owner.len) || owner.ptr.is_null() {
         return -1;
     }
+    // SAFETY: the borrowed owner descriptor has a checked pointer and length.
     let owner = unsafe { owner.str() };
-    if !runtime.conversion.contains_key(owner) {
+    let Some(owner_index) = conversion_owner(runtime, owner) else {
         return -1;
-    }
+    };
+    // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     let positions = if let Some((lo, hi)) = bounds
         && lo == hi
@@ -6577,14 +6553,22 @@ unsafe extern "C" fn convert_populated(
     };
     let count = positions
         .into_iter()
-        .filter(|pos| populated_at(world, owner, *pos, callback))
+        .filter(|pos| populated_at(world, owner_index, *pos, callback))
         .count();
     i32::try_from(count).unwrap_or(i32::MAX)
 }
 
+fn conversion_owner(runtime: &Runtime, owner: &str) -> Option<usize> {
+    runtime
+        .conversion
+        .keys()
+        .copied()
+        .find(|&index| crate::module(index).is_some_and(|native| native.id == owner))
+}
+
 fn populated_at(
     world: &World,
-    owner: &str,
+    owner: usize,
     pos: BlockPos,
     callback: abi::ContainerConversionFn,
 ) -> bool {
@@ -6632,9 +6616,10 @@ unsafe extern "C" fn queue_populated(
     }
     // SAFETY: both descriptors are checked or nullable and copied for the job.
     let owner = unsafe { owner.str() };
-    if !runtime.conversion.contains_key(owner) {
+    let Some(owner_index) = conversion_owner(runtime, owner) else {
         return false;
-    }
+    };
+    // SAFETY: a non-null bounds pointer refers to two borrowed positions.
     let bounds = unsafe { bounds.as_ref() }.map(|[lo, hi]| (block_pos(*lo), block_pos(*hi)));
     static JOB: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let Ok(permit) = JOB.try_acquire() else {
@@ -6647,7 +6632,7 @@ unsafe extern "C" fn queue_populated(
         let mut converted = 0usize;
         for pos in container_conversion::loaded_positions(&world, bounds) {
             if stop.is_cancelled() { return; }
-            converted += usize::from(populated_at(&world, &owner, pos, callback));
+            converted += usize::from(populated_at(&world, owner_index, pos, callback));
             tokio::task::yield_now().await;
         }
         let chunks = match world.level.saved_chunk_positions().await {
@@ -6688,7 +6673,7 @@ unsafe extern "C" fn queue_populated(
                 }
             }
             for pos in positions {
-                converted += usize::from(populated_at(&world, &owner, pos, callback));
+                converted += usize::from(populated_at(&world, owner_index, pos, callback));
             }
             tokio::task::yield_now().await;
         }
