@@ -136,6 +136,14 @@ pub(super) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     Some(create_fluid_tanks::require().ok()?.use_multiblock(context))
 }
 
+pub(super) fn events(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if !events.is_empty()
+        && let Ok(tanks) = create_fluid_tanks::require()
+    {
+        tanks.events(world, time, events);
+    }
+}
+
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
     if is_tank_state(event.previous)
         && let Ok(tanks) = create_fluid_tanks::require()

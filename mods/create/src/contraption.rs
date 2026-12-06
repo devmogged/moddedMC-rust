@@ -185,6 +185,7 @@ impl BlockMovementChecks {
             || crate::flywheel::moving_model(&entry.name).is_some()
             || crate::addon_mounted_energy::interface(&entry.name)
             || crate::portable_interface::is_interface(&entry.name)
+            || tank_runtime::is_tank_id(&entry.name)
             || entry.name == crate::contraption_controls::ID
             || entry.name == crate::depot::ID
             || seat::is_seat(&entry.name)
@@ -214,8 +215,6 @@ impl BlockMovementChecks {
                     | harvester::ID
                     | plough::ID
                     | controls::ID
-                    | tank_runtime::ID
-                    | tank_runtime::CREATIVE_ID
                     | PIPE
                     | GLASS_PIPE
                     | ENCASED_PIPE

@@ -89,7 +89,42 @@ static TABLE: Table = Table {
     declare_portable,
     use_multiblock,
     replaced_multiblock,
+    multiblock_events,
 };
+
+unsafe extern "C" fn multiblock_events(
+    world: abi::WorldRef,
+    tick: u64,
+    events: *const abi::ContentEvent,
+    count: usize,
+) {
+    if count == 0 || events.is_null() {
+        return;
+    }
+    let _ = catch_unwind(|| {
+        // SAFETY: the add-on forwards its live host world and content event slice.
+        unsafe {
+            let events = std::slice::from_raw_parts(events, count);
+            services::with_borrowed_world(world, |world| {
+                crate::with_world(world, |kinetics| {
+                    for event in events.iter().filter(|event| {
+                        [event.state, event.previous]
+                            .into_iter()
+                            .any(|state| crate::portable_interface::fluid_port(state).is_some())
+                    }) {
+                        kinetics.portable_interfaces.event(world, event);
+                    }
+                    if events.iter().any(|event| {
+                        super::runtime::is_tank(event.state)
+                            || super::runtime::is_tank(event.previous)
+                    }) {
+                        kinetics.fluid_tanks.tick(world, tick, events);
+                    }
+                });
+            });
+        }
+    });
+}
 
 unsafe extern "C" fn use_multiblock(
     world: abi::WorldRef,

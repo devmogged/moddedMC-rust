@@ -16,6 +16,7 @@ pub struct Table {
     pub declare_portable: unsafe extern "C" fn(abi::Str, abi::Str) -> bool,
     pub use_multiblock: abi::UseBlockFn,
     pub replaced_multiblock: abi::ContentReplaced,
+    pub multiblock_events: abi::ContentTick,
 }
 
 /// Tests whether a fluid ID may enter the tank. The ID is borrowed for the call.
@@ -66,10 +67,10 @@ impl Tanks {
 
     pub fn require_multiblock_callbacks(self) -> Result<(), InterfaceUnavailable> {
         self.0
-            .upto(std::mem::offset_of!(Table, replaced_multiblock))
+            .upto(std::mem::offset_of!(Table, multiblock_events))
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
-                name: "create:fluid_tanks.replaced_multiblock",
+                name: "create:fluid_tanks.multiblock_events",
                 version: VERSION,
             })
     }
@@ -98,6 +99,16 @@ impl Tanks {
             // SAFETY: the event and world are borrowed synchronously.
             unsafe {
                 ((&raw const (*table).replaced_multiblock).read())(world.raw(), &raw const *event)
+            }
+        }
+    }
+
+    /// Forward the owning add-on's content tick events for tanks and portable interfaces.
+    pub fn events(self, world: World<'_>, tick: u64, events: &[ContentEvent]) {
+        if let Some(table) = self.0.upto(std::mem::offset_of!(Table, multiblock_events)) {
+            // SAFETY: the checked provider borrows the world and events synchronously.
+            unsafe {
+                world.forward_events(tick, events, (&raw const (*table).multiblock_events).read())
             }
         }
     }

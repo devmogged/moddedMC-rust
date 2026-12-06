@@ -226,6 +226,7 @@ fn set_track_properties(
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     boilers::tick(world, events);
     smokestacks::events(world, events);
+    fuel::events(world, time, events);
     semaphores::events(world, time, events);
     if let Some(doors) = animated_doors::SERVICE.get() {
         doors.events(world, time, events);

@@ -1,0 +1,45 @@
+# Distinguish stationary dyed smoke from smoke emitted only after a body moves.
+seed 20261126
+area -8 145 -8 8 159 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -7 149 -7 7 158 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:smooth_stone
+cmd setblock -3 149 1 railways:smokestack_long[axis=z,part=single,enabled=true]
+cmd data merge block -3 149 1 {color:14}
+cmd setblock -1 149 2 create:metal_girder
+cmd setblock -1 150 2 railways:semaphore[facing=north]
+cmd setblock -1 151 2 create:metal_girder
+cmd setblock -1 152 2 railways:semaphore[facing=north]
+cmd setblock 3 149 2 railways:portable_fuel_interface[facing=north]
+cmd setblock 4 149 2 railways:fuel_tank
+cmd setblock 4 150 2 railways:fuel_tank
+
+cmd setblock 2 149 0 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 2 149 0 0
+tick 10
+cmd setblock 2 150 0 create:mechanical_bearing[facing=up]
+cmd setblock 2 151 0 minecraft:slime_block
+cmd setblock 3 151 0 railways:smokestack_caboosestyle[facing=north,enabled=true]
+cmd data merge block 3 151 0 {isSoul:1b}
+
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":7}
+client wait_chunks
+client-step 100 assert_particle {"id":"railways:stack_puff/medium/red","timeout_ms":20000}
+client assert_item_displays {"pos":[3,149,2],"model":"railways:moddedmc/parts/portable_fuel_interface/top","count":1}
+client screenshot {"name":"railways-hardware-stationary","hide_hud":true}
+
+cmd kinetics 2 149 0 24
+tick 30
+cmd execute if block 3 151 0 minecraft:air
+expect Test passed
+client-step 100 assert_particle {"id":"railways:stack_puff/medium/soul","timeout_ms":20000}
+client screenshot {"name":"railways-hardware-mounted","hide_hud":true}
+client assert_no_render_errors
+stop
