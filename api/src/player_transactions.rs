@@ -525,6 +525,14 @@ mod archive_cell_layout {
     }
 
     #[test]
+    fn v5_preserves_the_complete_v4_table() {
+        assert_eq!(
+            std::mem::offset_of!(crate::abi::ArchiveItemTransferV5, compare_placement),
+            std::mem::size_of::<crate::abi::ArchiveItemTransferV4>(),
+        );
+    }
+
+    #[test]
     fn v4_preserves_the_complete_v3_table() {
         assert_eq!(
             std::mem::offset_of!(crate::abi::ArchiveItemTransferV4, compare_with_delay),

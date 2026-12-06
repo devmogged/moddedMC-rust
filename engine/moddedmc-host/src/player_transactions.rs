@@ -1944,16 +1944,26 @@ pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     if (a.is_empty() && b.is_empty()) || a.are_equal(b) {
         return true;
     }
-    if a.item_count != b.item_count
-        || a.item != b.item
-        || a.patch.len() != b.patch.len()
-        || !a.patch.iter().any(|(id, data)| {
-            matches!(
-                id,
-                DataComponent::Enchantments | DataComponent::StoredEnchantments
-            ) && data.is_some()
-        })
+    if a.item_count != b.item_count || a.item != b.item || a.patch.len() != b.patch.len() {
+        return false;
+    }
+    // Container components deliberately do not implement native stack equality.
+    // Exact transaction preimages compare their full recursive saved image.
+    if a.patch
+        .iter()
+        .any(|(id, data)| *id == DataComponent::Container && data.is_some())
     {
+        return a.to_nbt().zip(b.to_nbt()).is_some_and(|(a, b)| {
+            pumpkin_nbt::Nbt::from(a).write_canonical()
+                == pumpkin_nbt::Nbt::from(b).write_canonical()
+        });
+    }
+    if !a.patch.iter().any(|(id, data)| {
+        matches!(
+            id,
+            DataComponent::Enchantments | DataComponent::StoredEnchantments
+        ) && data.is_some()
+    }) {
         return false;
     }
 
@@ -1964,6 +1974,25 @@ pub fn same(a: &ItemStack, b: &ItemStack) -> bool {
     sort_enchantments(&mut a);
     sort_enchantments(&mut b);
     a.are_equal(&b)
+}
+
+#[test]
+fn container_stack_comparison_preserves_nested_item_count_and_slot() {
+    use pumpkin_data::{data_component_impl::ContainerImpl, item::Item};
+    let mut stack = ItemStack::new(1, &Item::IRON_PICKAXE);
+    stack.set_data_component(ContainerImpl {
+        items: vec![(0, ItemStack::new(4, &Item::STONE))],
+    });
+    let mut changed = stack.clone();
+    assert!(same(&stack, &changed));
+    changed.set_data_component(ContainerImpl {
+        items: vec![(1, ItemStack::new(4, &Item::STONE))],
+    });
+    assert!(!same(&stack, &changed));
+    changed.set_data_component(ContainerImpl {
+        items: vec![(0, ItemStack::new(3, &Item::STONE))],
+    });
+    assert!(!same(&stack, &changed));
 }
 
 fn sort_enchantments(stack: &mut ItemStack) {

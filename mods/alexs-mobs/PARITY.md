@@ -414,7 +414,18 @@ Native staged item use replaces ad-hoc charging state for Stink Ray, Vine Lasso 
 
 The existing Maraca statistic, Fish Oil crafting remainder and Mosquito Repellent Stew registration are retained from main. Native staged use still dispatches the stew effect only on completed consumption. Tiger's Blessing now rallies nearby adult living tigers when a blessed player attacks a non-allied non-tiger living target; the source asymmetric AABB coordinates are intentionally retained.
 
-Audit covered the released custom item classes, armor, bucket and food registrations and ServerEvents effect paths. Existing armor hooks and defaults were not duplicated. Global targeting veto, shield active-use retaliation, Ghostly Pickaxe harvesting/storage, custom brewing and remaining potion effects, source-fluid bottle raycasts, portal/void-item lifecycle and original client presentation remain incomplete. Regression tests cover held fire cadence/capacity, lasso swing cadence, stew completion and Tiger's Blessing search bounds; the crate's 448 tests and Clippy passed locally. Live verification remains pending.
+Audit covered the released custom item classes, armor, bucket and food registrations and ServerEvents effect paths. Existing armor hooks and defaults were not duplicated. Global targeting veto, shield active-use retaliation, custom brewing and remaining potion effects, source-fluid bottle raycasts, portal/void-item lifecycle and original client presentation remain incomplete. Regression tests cover held fire cadence/capacity, lasso swing cadence, stew completion and Tiger's Blessing search bounds; the crate's 448 tests and Clippy passed locally. Live verification remains pending.
+
+Ghostly Pickaxe (1.22.9): a full main inventory receives compatible native
+harvest drops first, then the nine-slot pickaxe storage receives the
+remainder. A single exact inventory comparison commits the receive before
+the host suppresses those counts. Unstored loot and XP take their native
+paths. Stored stacks return to accessible main slots every third tick and
+spill on player-slot durability break or damaging destruction of the
+dropped pickaxe. The native container component preserves full stack
+components. Native harvest eligibility applies, including the iron-tier
+restriction, and the original tool-specific tooltip and live validation
+remain pending.
 
 Capuchin head tilt: a 15-tick transient presentation starts on the release idle 1-in-300 roll or the close temptation 1-in-14 roll; it blocks new idle sitting and scratch until it ends. The two-block step height and in-wall damage immunity match EntityCapuchinMonkey.java:59–61,135–141,217–221,255–261,271–274,432–434. Original animation assets and callback ordering remain provisional. Unit regression added; CI/live verification pending.
 

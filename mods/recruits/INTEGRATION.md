@@ -849,7 +849,8 @@ error outputs to prime rather than assuming absent gates are code failures.
   Right-click ray interception, vanilla block tags and known container IDs
   identify interactive targets. The non-player placement policy checks the same
   claim flag, with a living source's team where present. It covers detached
-  native block items, falling blocks, snow golems and turtle eggs.
+  native block items, falling blocks, snow golems, turtle eggs, frogspawn,
+  enderman placement and villager planting.
   Arbitrary container detection remains limited; ray interception can also handle a hit resolved
   from an air-use packet. Bucket hits require membership independently of
   interaction flags; native fluid-inclusive ray targets and operator bypass

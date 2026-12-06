@@ -2,6 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeMap,
     ptr,
     sync::{Arc, Mutex, OnceLock},
 };
@@ -93,6 +94,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     on_recipe_permission,
     on_recipe_dropped,
     on_entity_block_placement,
+    on_player_mined_loot,
 };
 
 fn timed_use_matches(
@@ -145,6 +147,7 @@ fn timed_use_stages_track_elapsed_and_reject_replaced_hands() {
 #[derive(Default)]
 pub struct PreActions {
     mine: Option<abi::PreMineFn>,
+    mined_loot: Option<(String, abi::PlayerMinedLootFn)>,
     attack: Option<abi::PreAttackFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
@@ -156,6 +159,8 @@ pub struct PreActions {
     recipe_permission: Option<abi::RecipePermissionFn>,
     recipe_dropped: Option<abi::RecipeDroppedFn>,
 }
+
+static MINED_LOOT: Mutex<BTreeMap<String, abi::PlayerMinedLootFn>> = Mutex::new(BTreeMap::new());
 
 static ENTITY_BLOCK_PLACEMENTS: Mutex<Vec<abi::EntityBlockPlacementFn>> = Mutex::new(Vec::new());
 static GLOBAL_BLOCK_PERMISSIONS: Mutex<Vec<abi::GlobalBlockPermissionFn>> = Mutex::new(Vec::new());
@@ -314,6 +319,98 @@ fn gather_explosion_resistance(world: &World) -> Vec<(BlockPos, f32)> {
         };
     }
     output
+}
+
+unsafe extern "C" fn on_player_mined_loot(
+    reg: abi::Reg,
+    tool: Str,
+    callback: abi::PlayerMinedLootFn,
+) -> i32 {
+    if tool.len == 0 || tool.len > 255 || tool.ptr.is_null() {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: the tool ID and staging are borrowed for this registration.
+    let Ok(tool) = std::str::from_utf8(unsafe { tool.bytes() }) else {
+        return abi::code::INVALID_DEFINITION;
+    };
+    let Some((namespace, name)) = tool.split_once(':') else {
+        return abi::code::INVALID_DEFINITION;
+    };
+    if namespace.is_empty() || name.is_empty() {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration remains active during this call.
+    let slot = &mut unsafe { crate::native::staging(reg) }
+        .pre_actions
+        .mined_loot;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some((
+        tool.strip_prefix("minecraft:").unwrap_or(tool).to_owned(),
+        callback,
+    ));
+    abi::code::OK
+}
+
+fn intercepts_mined_loot(tool: &ItemStack) -> bool {
+    crate::lock(&MINED_LOOT).contains_key(tool.item.registry_key)
+}
+
+fn dispatch_mined_loot(
+    world: &World,
+    player: &Player,
+    position: BlockPos,
+    state: BlockStateId,
+    tool: &ItemStack,
+    drops: &mut [ItemStack],
+) {
+    let Some(callback) = crate::lock(&MINED_LOOT)
+        .get(tool.item.registry_key)
+        .copied()
+    else {
+        return;
+    };
+    let encode = |stack: &ItemStack| {
+        stack
+            .to_nbt()
+            .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical())
+            .filter(|saved| saved.len() <= abi::MAX_STACK_BYTES)
+    };
+    let Some(tool) = encode(tool) else { return };
+    let Some(saved) = drops.iter().map(encode).collect::<Option<Vec<_>>>() else {
+        return;
+    };
+    let raw: Vec<_> = saved.iter().map(|stack| Str::new(stack)).collect();
+    let mut consumed = vec![0; raw.len()];
+    let player: &dyn EntityBase = player;
+    // SAFETY: world, player and stack descriptors stay live and consumed is disjoint.
+    let accepted = unsafe {
+        callback(
+            ptr::from_ref(world).cast(),
+            ptr::from_ref(&player).cast(),
+            abi::Pos {
+                x: position.0.x,
+                y: position.0.y,
+                z: position.0.z,
+            },
+            state.as_u32(),
+            Str::new(&tool),
+            raw.as_ptr(),
+            consumed.as_mut_ptr(),
+            raw.len(),
+        )
+    };
+    if accepted
+        && drops
+            .iter()
+            .zip(&consumed)
+            .all(|(stack, &count)| count <= stack.item_count)
+    {
+        for (stack, count) in drops.iter_mut().zip(consumed) {
+            stack.set_count(stack.item_count - count);
+        }
+    }
 }
 
 unsafe extern "C" fn on_entity_block_placement(
@@ -596,6 +693,23 @@ fn register_recipe_actions(actions: &PreActions) {
 
 pub fn register_pre_actions(actions: &PreActions) {
     register_recipe_actions(actions);
+    if let Some((tool, callback)) = &actions.mined_loot {
+        let mut callbacks = crate::lock(&MINED_LOOT);
+        if callbacks.is_empty()
+            && !pumpkin_core::block::install_player_mined_loot(
+                intercepts_mined_loot,
+                dispatch_mined_loot,
+            )
+        {
+            tracing::error!("moddedmc: player mined loot hook is already installed");
+        } else if let std::collections::btree_map::Entry::Vacant(entry) =
+            callbacks.entry(tool.clone())
+        {
+            entry.insert(*callback);
+        } else {
+            tracing::warn!(%tool, "moddedmc: duplicate player mined loot hook");
+        }
+    }
     if let Some(callback) = actions.explosion_resistance {
         let mut callbacks = crate::lock(&EXPLOSION_RESISTANCE_CALLBACKS);
         if callbacks.is_empty()
