@@ -3,7 +3,7 @@ use crate::{
     API, Interfaces, LIVE, SHIP_ACTION_LOCK,
     ammo::Ammo,
     audio, config, dockyard,
-    ship::{SAIL_COLORS, Ship, profile},
+    ship::{SAIL_COLORS, Ship},
     supplies,
 };
 use moddedmc_api::{

@@ -1,0 +1,93 @@
+# Wreck removal owns one exact cargo stack across rollback, replay and retirement.
+mods target\mods\small-ships.mmc
+start
+cmd gamerule minecraft:entity_drops true
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if loaded 1016 298 1016 if loaded 1035 298 1016 if loaded 1016 298 1035 if loaded 1035 298 1035 if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await-cmd 30 ^Test passed$ && execute if block 1016 298 1016 minecraft:stone if block 1035 298 1016 minecraft:stone if block 1016 298 1035 minecraft:stone if block 1035 298 1035 minecraft:stone
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+cmd item replace entity captain hotbar.0 with smallships:oak_galley 1
+await 15 Replaced a slot on captain with \[oak galley\]
+await-cmd 15 Found 1 matching item && clear captain smallships:oak_galley 0
+wait 3
+bot hotbar 0
+bot expect slot 36 minecraft:oak_boat 1
+await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:oak_galley 0
+wait 1
+bot expect entity minecraft:interaction near 1025.5 299.4 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+cmd tag @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1] add wreck_probe
+await 15 Added tag 'wreck_probe'
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+cmd item replace entity captain hotbar.0 with minecraft:diamond[minecraft:custom_data={small_ships_manifest:1b}] 7
+await 15 Replaced a slot on captain with
+bot input sneak
+wait 1
+bot use-entity interaction 1025.5 299.99 1024.3 main
+wait 1
+bot input none
+bot expect slot 81 minecraft:diamond 7
+await 15 \[bot\] expect inventory ok slot 81 diamond 7
+bot inventory-click 81 shift-left
+await-cmd 15 No items were found on player captain && clear captain minecraft:diamond 0
+bot inventory-close
+# Sink the ship first. A reload restarts the released 200-tick wreck grace period.
+cmd damage @e[type=minecraft:interaction,tag=wreck_probe,limit=1] 100 minecraft:generic
+cmd tick sprint 750t
+await 90 \[bot\].*commands.tick.sprint.report
+bot quit
+stop
+start-crash host_before_transfer_commit
+botstart captain
+await 15 \[bot\] joined as captain
+await-cmd 30 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:interaction,tag=wreck_probe,limit=1]
+cmd tick sprint 225t
+await 90 \[bot\].*commands.tick.sprint.report
+cmd damage @e[type=minecraft:interaction,tag=wreck_probe,limit=1] 100 minecraft:generic
+await-crash
+expect injected process termination at host_before_transfer_commit
+# The pre-decision checkpoint retains the wreck's pending removal and hold.
+start-crash host_after_transfer_commit
+await-crash
+expect injected process termination at host_after_transfer_commit
+recover-crash host_before_transfer_retirement
+await-crash
+expect injected process termination at host_before_transfer_retirement
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1025 300 1024 unless entity @e[type=minecraft:interaction,tag=wreck_probe]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{small_ships_manifest:1b}}}}]
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"smallships:oak_galley"}}]
+stop
+start
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{small_ships_manifest:1b}}}}]
+await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,tag=wreck_probe]
+stop

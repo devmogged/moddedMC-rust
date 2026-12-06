@@ -73,6 +73,7 @@ struct Interfaces {
     block_outputs: moddedmc_api::block_output::BlockOutputs,
     hull_discard: moddedmc_api::block_output::ArchiveDiscard,
     hull_drops: moddedmc_api::block_output::ArchiveDrops,
+    actor_archive: moddedmc_api::native_entity::JournaledData,
     saved_data: moddedmc_api::saved_data::SavedData,
     displays: BlockDisplays,
     item_displays: stacks::Displays,
@@ -246,6 +247,7 @@ impl Mod for SmallShips {
             block_outputs: moddedmc_api::block_output::require()?,
             hull_discard: moddedmc_api::block_output::require_archive_discard()?,
             hull_drops: moddedmc_api::block_output::require_archive_drops()?,
+            actor_archive: actors.require_journaled_data()?,
             saved_data: moddedmc_api::saved_data::require()?,
             displays: block_displays::require()?,
             item_displays: stacks::require_displays()?,
@@ -1269,7 +1271,15 @@ fn actor_event(event: Event<'_>) -> bool {
                             })
                         })
                     {
-                        player.action_bar(&wind.helm_message(ship.yaw));
+                        let text = wind.helm_message(ship.yaw);
+                        if !cannon_controls::PRESENTATION
+                            .get()
+                            .is_some_and(|presentation| {
+                                presentation.set_mount_hint(&player, id, 34, &text)
+                            })
+                        {
+                            player.action_bar(&text);
+                        }
                     }
                 });
             }

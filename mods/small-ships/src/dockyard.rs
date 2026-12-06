@@ -326,12 +326,14 @@ fn mark_removed(fields: Compound, removed: &RemovedTarget) -> Option<Vec<u8>> {
 
 #[derive(Default, Serialize, Deserialize)]
 struct RemovalArchive {
+    #[serde(default)]
+    revision: i64,
     targets: HashSet<RemovedTarget>,
-    drops: Vec<WreckDrops>,
+    drops: Vec<PendingDrops>,
 }
 
 #[derive(Serialize, Deserialize)]
-struct WreckDrops {
+struct PendingDrops {
     dimension: String,
     position: [f64; 3],
     stacks: Vec<fastnbt::ByteArray>,
@@ -355,7 +357,7 @@ impl RemovalArchive {
 
     fn add_drops(&mut self, dimension: &str, position: [f64; 3], stacks: Vec<Vec<u8>>) {
         if !stacks.is_empty() {
-            self.drops.push(WreckDrops {
+            self.drops.push(PendingDrops {
                 dimension: dimension.into(),
                 position,
                 stacks: stacks
@@ -462,8 +464,12 @@ fn plan_hull_discard(
             yard: claim.yard,
         });
     }
+    let ship = service_target(expected_payload, true)?;
+    let [x, y, z] = position;
+    if let Some(stack) = ship.banner_return {
+        archive.add_drops(dimension, [x, y + 4., z], vec![stack]);
+    }
     if drops {
-        let ship = service_target(expected_payload, true)?;
         archive.add_drops(dimension, position, cargo::wreck_stacks(data, ship.kind)?);
         let mut guns: crate::ammo::CannonData = match data.get(crate::CANNON_DATA) {
             Some(saved) => fastnbt::from_bytes(&fastnbt::to_bytes(saved).ok()?).ok()?,
@@ -477,17 +483,49 @@ fn plan_hull_discard(
             ("count".into(), Value::Int(1)),
         ]))
         .ok()?;
-        let [x, y, z] = position;
         archive.add_drops(
             dimension,
             [x, y + 4., z],
             vec![cannon; usize::from(guns.installed)],
         );
     }
+    // The host requires a changed archive even for an empty creative discard.
+    archive.revision = archive.revision.wrapping_add(1);
     Some(archive)
 }
 
-fn publish_wreck_drops(world: World<'_>, dimension: &str) -> Option<()> {
+pub(crate) fn archive_banner_return(
+    world: World<'_>,
+    actor: Entity<'_>,
+    expected: &[u8],
+    replacement: &[u8],
+    stack: Vec<u8>,
+) -> Option<bool> {
+    let api = API.get()?;
+    let key = *REMOVALS_KEY.get()?;
+    let uuid = api.mobs.uuid(actor)?;
+    let [x, y, z] = actor.view()?.position;
+    let _archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
+    let before = api.saved_data.read(&world, key);
+    let mut archive = RemovalArchive::read(before.as_deref())?;
+    archive.add_drops(world.dimension_id()?, [x, y + 4., z], vec![stack]);
+    Some(api.actor_archive.set_data(
+        world,
+        actor,
+        uuid,
+        PayloadEdit {
+            expected,
+            replacement,
+        },
+        ArchiveEdit {
+            key,
+            expected: before.as_deref(),
+            replacement: &archive.encode()?,
+        },
+    ))
+}
+
+fn publish_pending_drops(world: World<'_>, dimension: &str) -> Option<()> {
     let api = API.get()?;
     let key = *REMOVALS_KEY.get()?;
     let _archive_guard = UNCOMMITTED_REMOVALS.lock().unwrap();
@@ -1600,7 +1638,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let _ = persist_removals(world, &mut uncommitted);
     }
     if time.is_multiple_of(5) {
-        let _ = publish_wreck_drops(world, dimension);
+        let _ = publish_pending_drops(world, dimension);
     }
     let yards = {
         let mut all = YARDS.lock().unwrap();
@@ -3575,7 +3613,7 @@ mod tests {
 
         // The saved marker is sufficient with an absent or unreadable archive.
         for archive in [None, Some(b"invalid archive".as_slice())] {
-            let mut records = removal_records(archive);
+            let mut records = RemovalArchive::read(archive).map(|archive| archive.targets);
             let unmarked = fastnbt::from_bytes(&image(&pending)).unwrap();
             let job = service_job(&unmarked).unwrap();
             assert!(
@@ -3824,6 +3862,17 @@ mod tests {
         .unwrap();
         assert!(discard.drops.is_empty());
         assert_eq!(discard.targets.len(), 1);
+        let before = discard.encode().unwrap();
+        let again = plan_hull_discard(
+            discard,
+            &save,
+            &payload,
+            target,
+            (dimension, position),
+            false,
+        )
+        .unwrap();
+        assert_ne!(again.encode().unwrap(), before);
     }
 
     #[test]

@@ -65,7 +65,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   vertical movement before horizontal movement, as in the inherited boat. Lava contact uses the carrier's fluid scan, hurts the hull
   once per tick through normal damage and leaves a saved 15-second fire timer.
   Rain exposure at the carrier clears the remaining fire timer through the
-  native biome and shelter checks. Locked or towed water drift remains open.
+  native biome and shelter checks. A locked or towed hull receives passive
+  current before the boat drag and can slide with the flow. Live water drift
+  checks for those two states remain.
   Propulsion, swim audio and wake particles use the contracted carrier contact.
   Propulsion and rudder input now require loaded water contact at the
   waterline, and are suspended while dry, towed or locked for dockyard work.
@@ -147,7 +149,9 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   dockyard installation use it. A previously fitted shield remains removable
   if its tag membership changes. Stock item displays attach the exact saved
   shields to their Drakkar anchors and the saved sail banner to deployed canvas.
-  Optional rig-specific layers, cloth animation and real-client checks remain.
+  The companion also renders their vanilla banner patterns on segmented mast
+  cloth and reefed sail panels. Hull-specific release canvas placement and
+  real-client checks remain.
   Field fitting also permits unlocked wrecks as in Ship.java:1225-1238.
   The next actor tick compares the saved shield record and physical hand
   slot together through the actor transaction, rejecting a changed slot,
@@ -282,12 +286,15 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   The host sends the configured vanilla boat factor to the controlling
   companion, which scales the native oar acceleration. The short boat-identity
   lease expires after dismount or disabling slowdown. Real-client speed
-  measurements remain pending. The helm's action bar shows wind strength,
-  its compass source and its relation to the bow. Cannon aim takes priority.
+  measurements remain pending. The companion's mounted HUD shows wind
+  strength, compass direction and its relation to the bow. Cannon aim takes
+  priority. Older hosts use the action bar.
   Onboard companion clients receive directional wind streaks at the released
-  strength-dependent rate, speed, and spawn radius. Staff banner displays turn
-  with world wind. The pack uses an independently made streak sprite. Exact
-  segmented cloth motion and licensed hull and sail visuals still need checks.
+  strength-dependent rate, speed, and spawn radius. The pack uses an
+  independently made streak sprite. Staff flags bend with wind and rain, and
+  the sail overlay exposes one cloth row per reefing stage. The companion's
+  131 existing tests and two new cloth tests passed. Real-client presentation
+  and licensed hull and sail visuals still need checks.
 - [ ] Verify fresh artifacts with the affected ship scenarios and companion
   client checks. Unit, scenario, restart and client evidence are tracked
   separately.
@@ -300,12 +307,14 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    Wreck expiry, breaking up a wreck and creative hull discard now persist
    removal intent. The host journals hull removal together with the matching
    dockyard claim and exact held cargo and cannon outputs in a save-global
-   archive. Each output batch is published together with its retirement from
-   the archive. A rejected decision leaves the hull and its cargo available
+   archive. Replaced staff banners use the same durable output archive.
+   Each output batch is published together with its retirement from the
+   archive. A rejected decision leaves the hull and its cargo available
    for retry. Existing dockyard removal records still load. A focused fixture
    covers an exact component-bearing hold larger than one native drop batch,
-   claim preservation, stale payload rejection and creative discard. Live
-   crash verification is still required.
+   claim preservation, stale payload rejection and creative discard.
+   `tests/scenarios/w1-small-ships-wreck-crash.txt` adds the live rollback,
+   replay and double-restart checks. Its execution remains pending.
 3. Exercise Recruits captain route orders and broadside fire with both mods.
    Recruits needs its pending native mob transaction and replacement support
    before this runs on the same server.
@@ -318,8 +327,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
    datapack. Paid add-on hull construction has the earlier evidence below.
 6. Verify cabin and canvas presentation, stock boat slowdown, private wind
    particles and fitting anchors. Exact release meshes and textures require
-   licensed assets. Segmented cloth remains open. The stock pack now sends the
-   same ship camera profile as the optional release rig, including the 5–20
+   licensed assets. The staff flag and reefed sail panels use segmented cloth.
+   The stock pack sends the same ship camera profile as the optional release rig, including the 5–20
    zoom range and helm-only perspective change. This needs a live client check.
 7. Rebuild the integrated pack, record artifact hashes, and run the relevant
    bot and Java scenarios against that pack. Earlier results below belong to

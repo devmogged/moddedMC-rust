@@ -41,7 +41,7 @@ pub(crate) fn valid_bytes(bytes: &[u8]) -> bool {
 
 // Ship.java:1225-1238 and Bannerable.java:37-48 allow fitting on wrecks.
 fn fit_saved_banner(ship: &mut Ship, fitted: Banner) -> Result<(), UseResult> {
-    if !ship.valid() {
+    if !ship.valid() || ship.removal.is_some() {
         return Err(UseResult::Pass);
     }
     if ship.banner_return.is_some() {
@@ -119,31 +119,35 @@ pub(crate) fn fit(api: &Interfaces, ctx: &UseMob<'_>, actor: Entity<'_>) -> UseR
     UseResult::Success
 }
 
-// Return the replaced banner only after the hand/actor edit commits. A failed
-// item spawn leaves the return pending; further fitting is blocked until paid.
+// A rejected transfer leaves the old banner pending on the hull.
 pub(crate) fn return_previous(
     api: &Interfaces,
     world: World<'_>,
     actor: Entity<'_>,
     ship: &mut Ship,
 ) {
-    let Some(bytes) = ship.banner_return.take() else {
+    if ship.banner_return.is_none() {
+        return;
+    }
+    let Some(expected) = api.actors.data(actor) else {
         return;
     };
-    let spawned = actor.view().and_then(|view| {
-        let [x, y, z] = view.position;
-        api.stacks
-            .spawn(world, [x, y + 4., z], [0., 0.1, 0.], &bytes)
-    });
-    if let Some(id) = spawned {
-        if serde_json::to_vec(ship).is_ok_and(|payload| api.actors.set_data(actor, &payload)) {
-            return;
-        }
-        // shortcut: the item spawn and pending-return clear are not a durable
-        // transaction; upgrade when actor-to-world transfers support it.
-        api.entities.with_entity(world, id, |item| item.discard());
+    let Ok(mut replacement) = serde_json::from_slice::<Ship>(&expected) else {
+        return;
+    };
+    if !replacement.valid() || replacement.banner_return != ship.banner_return {
+        return;
     }
-    ship.banner_return = Some(bytes);
+    let Some(stack) = replacement.banner_return.take() else {
+        return;
+    };
+    let Ok(bytes) = serde_json::to_vec(&replacement) else {
+        return;
+    };
+    if crate::dockyard::archive_banner_return(world, actor, &expected, &bytes, stack) == Some(true)
+    {
+        ship.banner_return = None;
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -221,12 +225,12 @@ impl LiveBanner {
             wind: (wind.strength.clamp(0., 1.) * 20.).round() as u8,
             rain: world.weather_state().is_some_and(|weather| weather.raining),
         };
-        self.show(
+        self.show_fitting(
             displays,
             world,
             Some(stack),
             fitting_frame(ship, position, [0., 3.5, 0.], local_yaw, 1.),
-            cloth,
+            Some(cloth),
         );
     }
 
@@ -247,29 +251,41 @@ impl LiveBanner {
             0.,
             0.28 + stage * 0.12,
         );
-        self.show(
+        self.show_fitting(
             displays,
             world,
             ship.sail_banner.as_deref().filter(|_| visible),
             frame,
-            Cloth::Sail(ship.sail),
+            Some(Cloth::Sail(ship.sail)),
         );
     }
 
-    fn show(
+    pub(crate) fn show(
         &mut self,
         displays: Displays,
         world: World<'_>,
         stack: Option<&[u8]>,
         frame: ItemDisplay,
-        cloth: Cloth,
+    ) {
+        self.show_fitting(displays, world, stack, frame, None);
+    }
+
+    fn show_fitting(
+        &mut self,
+        displays: Displays,
+        world: World<'_>,
+        stack: Option<&[u8]>,
+        frame: ItemDisplay,
+        cloth: Option<Cloth>,
     ) {
         let Some(stack) = stack else {
             self.remove(displays, world);
             return;
         };
-        let changed = self.stack.as_deref() != Some(stack) || self.cloth != Some(cloth);
-        let mut wire = changed.then(|| display_stack(stack, cloth)).flatten();
+        let changed = self.stack.as_deref() != Some(stack) || self.cloth != cloth;
+        let mut wire = cloth
+            .filter(|_| changed)
+            .and_then(|cloth| display_stack(stack, cloth));
         if let Some(id) = self.id {
             let updated = self.frame == Some(frame) || displays.update(world, id, &frame);
             let item = !changed || displays.set_item(world, id, wire.as_deref().unwrap_or(stack));
@@ -277,20 +293,20 @@ impl LiveBanner {
                 self.frame = Some(frame);
                 if changed {
                     self.stack = Some(stack.to_vec());
-                    self.cloth = Some(cloth);
+                    self.cloth = cloth;
                 }
                 return;
             }
             self.remove(displays, world);
         }
         if !changed {
-            wire = display_stack(stack, cloth);
+            wire = cloth.and_then(|cloth| display_stack(stack, cloth));
         }
         self.id = displays.spawn_item(world, wire.as_deref().unwrap_or(stack), &frame);
         if self.id.is_some() {
             self.stack = Some(stack.to_vec());
             self.frame = Some(frame);
-            self.cloth = Some(cloth);
+            self.cloth = cloth;
         }
     }
 }
