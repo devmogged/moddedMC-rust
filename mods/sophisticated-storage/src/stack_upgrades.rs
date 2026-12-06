@@ -15,6 +15,15 @@ use crate::{
 
 const INSTALLED: &str = "UpgradeItems";
 const STACK_UPGRADE_LIMIT: usize = 2;
+const OMEGA_ITEM: &str = "sophisticatedstorage:stack_upgrade_omega_tier";
+
+fn upgrade_limit(storage: &Storage) -> usize {
+    if storage.is_limited() {
+        storage.upgrade_slots
+    } else {
+        storage.menu_upgrades().min(STACK_UPGRADE_LIMIT)
+    }
+}
 const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
 type Upgrade = (&'static str, &'static str, &'static str, f64);
 const STACK_TIERS: &[Upgrade] = &[
@@ -100,6 +109,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         },
         &base,
     )?;
+    items.add_item(
+        reg,
+        &Item {
+            id: OMEGA_ITEM,
+            display_name: "Stack Upgrade Omega Tier",
+            carrier: "minecraft:paper",
+            model: "minecraft:item/nether_star",
+        },
+    )?;
     for &(id, display_name, model, _) in DOWNGRADES {
         items.add_item(
             reg,
@@ -148,6 +166,9 @@ fn item_id(stack: &Compound) -> Option<&str> {
 
 fn factor(stack: &Compound) -> Option<f64> {
     let id = item_id(stack)?;
+    if id == OMEGA_ITEM {
+        return Some(f64::from(i32::MAX));
+    }
     let (tiers, path) = id.strip_prefix(STACK_PREFIX).map_or_else(
         || Some((DOWNGRADES, id.strip_prefix("sophisticatedstorage:")?)),
         |path| Some((STACK_TIERS, path)),
@@ -235,12 +256,9 @@ fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
 }
 
 pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
-    if !storage.is_limited() {
-        return storage.multiplier * 64;
-    }
     let factors = installed(data)
         .iter()
-        .take(storage.upgrade_slots.min(STACK_UPGRADE_LIMIT))
+        .take(upgrade_limit(storage))
         .filter_map(|upgrade| match upgrade {
             Value::Compound(stack) => factor(stack),
             _ => None,
@@ -259,6 +277,10 @@ fn fits(inventory: &Inventory, base_limit: u32) -> bool {
 
 pub(crate) fn accepts(bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().and_then(factor).is_some()
+}
+
+pub(crate) fn has_installed(data: &Compound) -> bool {
+    !installed(data).is_empty()
 }
 
 pub(crate) fn menu_stacks(data: &Compound, output: &mut [Option<Vec<u8>>]) -> Option<()> {
@@ -300,7 +322,7 @@ pub(crate) fn change_menu<'a>(
             factor(stack)
         })
         .collect::<Option<Vec<_>>>()?;
-    if changes.len() > STACK_UPGRADE_LIMIT
+    if changes.len() > upgrade_limit(storage)
         || !fits(inventory, capacity(storage, changes.into_iter()))
     {
         return None;
@@ -315,7 +337,7 @@ pub(crate) fn apply(
     snapshot: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
     if !event.with_item
-        || !storage.is_limited()
+        || storage.menu_upgrades() == 0
         || event.face != Direction::read(event.state)?.front
     {
         return None;
@@ -331,10 +353,7 @@ pub(crate) fn apply(
     let success = || {
         let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
         let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
-        let available = storage
-            .upgrade_slots
-            .min(STACK_UPGRADE_LIMIT)
-            .saturating_sub(upgrades.iter().flatten().count());
+        let available = upgrade_limit(storage).saturating_sub(upgrades.iter().flatten().count());
         let max_add = if event.sneaking {
             available.min(count as usize)
         } else {

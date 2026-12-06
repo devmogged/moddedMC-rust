@@ -1,0 +1,48 @@
+# Install a barrel upgrade and use the visible upgrade slot in the real client.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond 64
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect Found no elements matching Inventory
+client-step 12 use {"ticks":1}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Stack Upgrade Tier 1"}
+client-step 12 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:128}]}
+expect Test passed
+client screenshot {"name":"storage-barrel-stack-upgrade"}
+client-step 12 slot_click {"slot":27,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]}
+expect Test passed
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd clear TestClient minecraft:diamond 0
+expect Found 128 matching item
+client-step 12 slot_click {"slot":27,"button":0,"mode":"quick_move"}
+cmd data get block 0 149 0 UpgradeItems[0]
+expect Found no elements matching UpgradeItems
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1",count:1}]
+expect Test passed
+client assert_no_render_errors
+stop

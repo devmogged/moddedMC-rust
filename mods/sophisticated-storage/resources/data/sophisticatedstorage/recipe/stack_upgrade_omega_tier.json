@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "S": "sophisticatedstorage:stack_upgrade_tier_5"
+  },
+  "pattern": ["SSS", "SSS", "SSS"],
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_omega_tier"
+  }
+}
