@@ -19,6 +19,30 @@ spawn-predicate metadata. Fractured Apostle *does* have original drops
 (0–2 Books and 0–4 Paper); previous contradictory notes were corrected.
 The original JAR and extracted Java stay in ignored local cache.
 
+## Soul Candle
+
+The 2.2.4 NeoForge release's `ModBlocks`, `SoulCandleBlock` and
+`AbstractSoulCandleBlock` bytecode define a plain block item, 16 block states,
+candle material, center support for placement, and light level three per lit
+candle. The port uses the released recipe, loot and candle tag. The four-candle
+block drops one item. Count, waterlogging and lit status live in block state.
+The release's collision and selection boxes are registered explicitly for the
+server and companion. The unit test checks all 16 state selectors, physical
+templates, models and bounds. `legendary-monsters-soul-candle.txt` covers
+survival crafting, stacking, flint and steel, bucket extinguishing, wet
+ignition refusal, loot and a graceful restart. Runtime coverage is pending.
+
+The released class defines the legacy `use` signature while NeoForge 1.21.1
+dispatches through `useItemOn` and `useWithoutItem`. It inherits its explosion
+handling from `Block`. On a host that supports the candle opt-out tags, the
+Soul Candle stays lit through empty-hand use and wind-charge gusts.
+`legendary-monsters-soul-candle-extinguish-parity.txt` checks both cases with
+vanilla candle controls and verifies that water still puts out the Soul
+Candle. Runtime coverage is pending. The cyan candle models are vanilla
+baselines. The companion fixture `tests/client/legendary-monsters-soul-candle.txt`
+covers model resolution and selection geometry. The release's blue flame,
+wick smoke placement and ambient sound remain pending client work.
+
 ## Generic natural spawning required in host/Pumpkin
 
 Both NeoForge modifiers are already packaged under

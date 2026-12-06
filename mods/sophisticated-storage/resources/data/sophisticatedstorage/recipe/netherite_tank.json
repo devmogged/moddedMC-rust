@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "sophisticatedstorage:diamond_tank",
+    "#c:ingots/netherite"
+  ],
+  "result": {
+    "id": "sophisticatedstorage:netherite_tank"
+  }
+}

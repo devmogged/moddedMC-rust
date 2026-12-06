@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use crate::rules::LifetimePolicy;
+use crate::rules::{AccessPolicy, LifetimePolicy};
 
 const PATH: &str = "config/corpse-synced.toml";
 const DAY_MILLIS: i64 = 86_400_000;
@@ -13,8 +13,11 @@ const DAY_MILLIS: i64 = 86_400_000;
 #[derive(Clone, Copy)]
 pub struct Settings {
     pub life: LifetimePolicy,
+    pub access: AccessPolicy,
     pub show_equipment: bool,
+    pub lie_on_face: bool,
     pub fall_into_void: bool,
+    pub lava_damage: bool,
     pub history_days: i32,
 }
 
@@ -22,8 +25,14 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             life: LifetimePolicy::default(),
+            access: AccessPolicy {
+                only_owner: false,
+                skeleton_public: false,
+            },
             show_equipment: true,
+            lie_on_face: false,
             fall_into_void: false,
+            lava_damage: false,
             history_days: -1,
         }
     }
@@ -97,14 +106,10 @@ impl Settings {
                 self.life.force_despawn_after =
                     u32::try_from(bounded(-1)?).ok().filter(|&ticks| ticks > 0)
             }
-            ("corpse", "lie_on_face" | "lava_damage")
-            | ("corpse.access", "only_owner" | "skeleton") => {
-                if value.parse::<bool>().ok()? {
-                    moddedmc_api::warn(&format!(
-                        "Corpse setting {section}.{key} is pending on this server."
-                    ));
-                }
-            }
+            ("corpse.access", "only_owner") => self.access.only_owner = value.parse().ok()?,
+            ("corpse.access", "skeleton") => self.access.skeleton_public = value.parse().ok()?,
+            ("corpse", "lava_damage") => self.lava_damage = value.parse().ok()?,
+            ("corpse", "lie_on_face") => self.lie_on_face = value.parse().ok()?,
             _ => return None,
         }
         Some(())

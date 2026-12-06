@@ -282,9 +282,16 @@ fn hurt(
         platypus::poison(world, mob);
         return;
     }
-    if mobs::require().ok().and_then(|m| m.kind(mob)) == Some(seal::KIND) {
-        seal::hurt(world, mob);
-        return;
+    match mobs::require().ok().and_then(|m| m.kind(mob)) {
+        Some(seal::KIND) => {
+            seal::hurt(world, mob);
+            return;
+        }
+        Some(mungus::KIND) => {
+            mungus::hurt(world, mob, final_damage);
+            return;
+        }
+        _ => {}
     }
     insects::roach_hurt(mob);
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(health), Some(view), Some(now)) = (
@@ -669,6 +676,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if key == pack3_capuchin_combat::MELEE {
         return pack3_capuchin_combat::goal(phase, world, mob);
+    }
+    if key == pack3_capuchin_combat::BALLOON {
+        return pack3_capuchin_combat::balloon_goal(phase, world, mob);
     }
     if key == pack3_capuchin::FOLLOW {
         return pack3_capuchin::follow(phase, world, mob);
@@ -1629,6 +1639,32 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    pub(super) fn assert_custom_repair_tag(repairable: &fastnbt::Value, ingredient: &str) {
+        use fastnbt::Value;
+
+        let tag = format!("{ingredient}_repair");
+        assert_eq!(
+            *repairable,
+            Value::Compound(MobNbt::from([(
+                "items".into(),
+                Value::String(format!("#alexsmobs:{tag}")),
+            )])),
+            "{ingredient} needs a tag that can be decoded before custom items are registered",
+        );
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/data/alexsmobs/tags/item")
+            .join(format!("{tag}.json"));
+        let definition = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&definition).unwrap(),
+            serde_json::json!({"values": [format!("alexsmobs:{ingredient}")]}),
+            "{} must contain the original repair ingredient",
+            path.display(),
+        );
+    }
+
     #[test]
     fn goal_keys_are_unique_across_packs() {
         let keys = [
@@ -1666,6 +1702,7 @@ mod tests {
             pack3_looker::CHARGE,
             pack3_capuchin::FOLLOW,
             pack3_capuchin_combat::MELEE,
+            pack3_capuchin_combat::BALLOON,
             pack3_defense::DEFEND,
             pack3_defense::ASSIST,
             pack6a_combat::TARGET,

@@ -1,0 +1,104 @@
+# Client-local ghost breathing, activation, cue projection, clear and lease expiry.
+seed 12062026
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+client join
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":15}
+client wait_chunks
+# These fixture commands need a player, and leases renew while the server ticks.
+live 120000
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_show"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":10}
+expect private mesh command 1 passed=true
+client assert_placement_presentation {"visible":true,"frame":0,"minimum_activation":10,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client screenshot {"name":"placement-north"}
+client set_hud_hidden {"hidden":true}
+client assert_placement_presentation {"visible":false,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client set_hud_hidden {"hidden":false}
+client wait_ticks {"ticks":1}
+client assert_placement_presentation {"visible":true,"frame":0,"minimum_activation":10,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+# Turn away while staying in place: the cue follows actual partial-tick view projection.
+client camera {"pos":[0.5,150,5.5],"yaw":0,"pitch":15}
+client wait_ticks {"ticks":24}
+client assert_placement_presentation {"visible":true,"frame":8,"minimum_activation":10,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_retarget"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":24}
+expect private mesh command 4 passed=true
+client assert_placement_presentation {"visible":true,"frame":10,"minimum_activation":10,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client screenshot {"name":"placement-retargeted"}
+# Invalid target fades by two activation ticks; a new target reuses the same lease.
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_invalid"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":2}
+client assert_placement_presentation {"visible":true,"minimum_activation":2,"maximum_activation":8,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+expect private mesh command 5 passed=true
+client wait_ticks {"ticks":4}
+client assert_placement_presentation {"visible":false,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_retarget"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":10}
+expect private mesh command 4 passed=true
+client assert_placement_presentation {"visible":true,"frame":10,"minimum_activation":10,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+# Sneaking clears immediately; stopping refreshes expires the lease below.
+client sneak {"ticks":1,"phase":"hold"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_sneak"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":1}
+expect private mesh command 6 passed=true
+client assert_placement_presentation {"visible":false}
+client sneak {"ticks":1,"phase":"release"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_retarget"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":10}
+expect private mesh command 4 passed=true
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+# Constant mode keeps the release opacity multiplier while retaining activation fade.
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_constant"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":40}
+expect private mesh command 7 passed=true
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":false,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_place_retarget"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":10}
+expect private mesh command 4 passed=true
+client assert_placement_presentation {"visible":true,"minimum_activation":10,"periodic":true,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_clear"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":1}
+expect private mesh command 2 passed=true
+client assert_placement_presentation {"visible":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_show"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":2}
+expect private mesh command 1 passed=true
+client assert_placement_presentation {"visible":true,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/abi_mesh_expire"}
+client screen_key {"key":"enter"}
+client wait_ticks {"ticks":10}
+expect private mesh command 3 passed=true
+client assert_placement_presentation {"visible":false,"require_mesh_alpha":true,"mesh_key":"abi_outline:private"}
+freeze
+client assert_no_render_errors
+client disconnect
+stop

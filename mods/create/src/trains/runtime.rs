@@ -7,16 +7,30 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{Block, Content, Placement, ShapeBox, State, World},
 };
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+use moddedmc_api::services::create_tracks::StandardTrack;
 
 const ID: &str = "create:track";
+pub(super) const ANDESITE: &str = "create:andesite";
+pub(super) const BASE: usize = 0;
+
+struct TrackDefinition {
+    id: String,
+    material: String,
+}
+
+static ADDONS: Mutex<Vec<TrackDefinition>> = Mutex::new(Vec::new());
 const SHAPE_FLAT: [ShapeBox; 1] = [ShapeBox {
     min: [0, 0, 0],
     max: [16, 2, 16],
 }];
 // TrackBlock.getCollisionShape returns Shapes.empty() for ascending tracks.
-const SHAPE_SLOPE: [ShapeBox; 0] = [];
-const ALL_SHAPES: [TrackShape; 19] = [
+const SHAPE_EMPTY: [ShapeBox; 0] = [];
+pub(super) const ALL_SHAPES: [TrackShape; 19] = [
     TrackShape::ZOrtho, // Java TrackBlock's defaultState is ZO.
     TrackShape::XOrtho,
     TrackShape::PositiveDiagonal,
@@ -47,8 +61,11 @@ struct TrackState {
 
 #[derive(Default)]
 struct TrackStates {
-    by_id: HashMap<u32, TrackState>,
-    by_properties: HashMap<TrackState, u32>,
+    by_id: HashMap<u32, (usize, TrackState)>,
+    by_properties: HashMap<(usize, TrackState), u32>,
+    by_item: HashMap<String, usize>,
+    by_material: HashMap<String, usize>,
+    definitions: Vec<TrackDefinition>,
 }
 static STATE_IDS: OnceLock<TrackStates> = OnceLock::new();
 
@@ -56,9 +73,8 @@ fn model(shape: TrackShape) -> (&'static str, i16) {
     use TrackShape as T;
     match shape {
         T::None => ("minecraft:block/air", 0),
-        // The straight JSON models are elongated along the opposite named axis.
-        T::ZOrtho => ("create:block/track/x_ortho", 0),
-        T::XOrtho => ("create:block/track/z_ortho", 0),
+        T::ZOrtho => ("create:block/track/z_ortho", 0),
+        T::XOrtho => ("create:block/track/x_ortho", 0),
         T::PositiveDiagonal => ("create:block/track/diag", 0),
         T::NegativeDiagonal => ("create:block/track/diag_2", 0),
         T::AscendingNorth => ("create:block/track/ascending", 180),
@@ -103,46 +119,121 @@ pub(crate) fn register(
     content: &Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    register_block(
+        *content,
+        registry,
+        &StandardTrack {
+            id: ID,
+            name: "Train Track",
+            material: ANDESITE,
+            model_prefix: "create:block/track/",
+            item_model: "create:item/track",
+        },
+        true,
+    )
+}
+
+pub(super) fn register_addon(
+    content: Content,
+    registry: &mut Registry<'_>,
+    track: &StandardTrack<'_>,
+    has_collision: bool,
+) -> Result<(), RegistrationError> {
+    if track.id.is_empty()
+        || track.material.is_empty()
+        || track.name.is_empty()
+        || track.model_prefix.is_empty()
+        || track.item_model.is_empty()
+    {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    let mut addons = ADDONS.lock().unwrap_or_else(PoisonError::into_inner);
+    if STATE_IDS.get().is_some()
+        || track.id == ID
+        || track.material == ANDESITE
+        || addons
+            .iter()
+            .any(|entry| entry.id == track.id || entry.material == track.material)
+    {
+        return Err(RegistrationError::DuplicateId);
+    }
+    register_block(content, registry, track, has_collision)?;
+    addons.push(TrackDefinition {
+        id: track.id.to_owned(),
+        material: track.material.to_owned(),
+    });
+    Ok(())
+}
+
+fn register_block(
+    content: Content,
+    registry: &mut Registry<'_>,
+    track: &StandardTrack<'_>,
+    has_collision: bool,
+) -> Result<(), RegistrationError> {
     let rows = variants();
     let props: Vec<_> = rows.iter().copied().map(properties).collect();
+    let models: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let (path, y) = model(row.shape);
+            let path = path.strip_prefix("create:block/track/").map_or_else(
+                || path.to_owned(),
+                |suffix| format!("{}{suffix}", track.model_prefix),
+            );
+            (path, y)
+        })
+        .collect();
     let states: Vec<_> = rows
         .iter()
         .zip(&props)
-        .map(|(row, properties)| {
-            let (model, y) = model(row.shape);
-            State {
-                properties,
-                physical: "minecraft:rail",
-                model,
-                rotating_model: "",
-                x: 0,
-                y,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: if matches!(
+        .zip(&models)
+        .map(|((row, properties), (model, y))| State {
+            properties,
+            physical: "minecraft:rail",
+            model,
+            rotating_model: "",
+            x: 0,
+            y: *y,
+            orientation: [0.0, 0.0, 0.0, 1.0],
+            shape: if !has_collision
+                || matches!(
                     row.shape,
                     TrackShape::AscendingNorth
                         | TrackShape::AscendingSouth
                         | TrackShape::AscendingEast
                         | TrackShape::AscendingWest
                 ) {
-                    &SHAPE_SLOPE
-                } else {
-                    &SHAPE_FLAT
-                },
-            }
+                &SHAPE_EMPTY
+            } else {
+                &SHAPE_FLAT
+            },
         })
         .collect();
     content.add_block(
         registry,
         &Block {
-            id: ID,
-            display_name: "Train Track",
-            entity: ID,
-            item_model: "create:item/track",
+            id: track.id,
+            display_name: track.name,
+            entity: track.id,
+            item_model: track.item_model,
             states: &states,
         },
         Some(super::super::placed_state),
-    )
+    )?;
+    if !has_collision {
+        for (row, properties) in rows.iter().zip(&props) {
+            let outline = super::track_outline::outline(row.shape);
+            content.set_state_shapes(
+                registry,
+                &format!("{}[{properties}]", track.id),
+                &[],
+                &outline,
+                None,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// The original track state shape and HAS_BE (turn) property.
@@ -150,28 +241,44 @@ pub(super) fn track_state(content: Content, state: u32) -> Option<(TrackShape, b
     states(content)
         .by_id
         .get(&state)
-        .map(|row| (row.shape, row.has_be))
+        .map(|(_, row)| (row.shape, row.has_be))
+}
+
+pub(super) fn state_track(content: Content, state: u32) -> Option<usize> {
+    states(content).by_id.get(&state).map(|(track, _)| *track)
+}
+
+pub(super) fn item_track(content: Content, item: &str) -> Option<usize> {
+    states(content).by_item.get(item).copied()
+}
+
+pub(super) fn material_track(content: Content, material: &str) -> Option<usize> {
+    states(content).by_material.get(material).copied()
+}
+
+pub(super) fn material(content: Content, track: usize) -> &'static str {
+    &states(content).definitions[track].material
 }
 
 /// A track state whose blockstate properties have already been registered.
-pub(super) fn rail_state(content: Content, shape: TrackShape, wet: bool) -> Option<u32> {
-    rail_state_with_turn(content, shape, wet, false)
-}
-
-pub(super) fn rail_state_with_turn(
+pub(super) fn rail_state(
     content: Content,
+    track: usize,
     shape: TrackShape,
     wet: bool,
     has_be: bool,
 ) -> Option<u32> {
     states(content)
         .by_properties
-        .get(&TrackState { shape, has_be, wet })
+        .get(&(track, TrackState { shape, has_be, wet }))
         .copied()
 }
 
 pub(super) fn track_waterlogged(content: Content, state: u32) -> bool {
-    states(content).by_id.get(&state).is_some_and(|row| row.wet)
+    states(content)
+        .by_id
+        .get(&state)
+        .is_some_and(|(_, row)| row.wet)
 }
 
 /// TrackBlockItem.getPlacementState for an item used on non-track terrain.
@@ -179,13 +286,14 @@ pub(super) fn track_waterlogged(content: Content, state: u32) -> bool {
 /// choose the same orientation, slope and waterlogged state.
 pub(super) fn placed_item_target(
     content: Content,
+    track: usize,
     world: World<'_>,
     pos: Pos,
     face: u8,
     yaw: f32,
     pitch: f32,
 ) -> Option<u32> {
-    let default = rail_state(content, TrackShape::ZOrtho, false)?;
+    let default = rail_state(content, track, TrackShape::ZOrtho, false, false)?;
     placed_state(
         &Placement {
             world,
@@ -202,20 +310,37 @@ pub(super) fn placed_item_target(
 
 /// Read-only diagnostic for a track state; used by the WS-3 bot scenario.
 pub(crate) fn describe_state(content: Content, state: u32) -> Option<String> {
-    states(content)
+    let states = states(content);
+    states
         .by_id
         .get(&state)
-        .map(|row| format!("{ID}[{}]", properties(*row)))
+        .map(|(track, row)| format!("{}[{}]", states.definitions[*track].id, properties(*row)))
 }
 
 fn states(content: Content) -> &'static TrackStates {
     STATE_IDS.get_or_init(|| {
         let mut result = TrackStates::default();
-        for row in variants() {
-            let selector = format!("{ID}[{}]", properties(row));
-            if let Some(state) = content.state(&selector) {
-                result.by_id.insert(state, row);
-                result.by_properties.insert(row, state);
+        result.definitions.push(TrackDefinition {
+            id: ID.into(),
+            material: ANDESITE.into(),
+        });
+        result
+            .definitions
+            .append(&mut ADDONS.lock().unwrap_or_else(PoisonError::into_inner));
+        let rows = variants();
+        for (track, definition) in result.definitions.iter().enumerate() {
+            for &row in &rows {
+                let selector = format!("{}[{}]", definition.id, properties(row));
+                if let Some(state) = content.state(&selector) {
+                    result.by_id.insert(state, (track, row));
+                    result.by_properties.insert((track, row), state);
+                }
+            }
+            if result.by_properties.contains_key(&(track, rows[0])) {
+                result.by_item.insert(definition.id.clone(), track);
+                result
+                    .by_material
+                    .insert(definition.material.clone(), track);
             }
         }
         result
@@ -225,7 +350,7 @@ fn states(content: Content) -> &'static TrackStates {
 /// Called by Create's shared placement callback only for track states.
 /// All other blocks return None to let the existing kinetic callback run.
 pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32> {
-    states(content).by_id.get(&args.state)?;
+    let track = state_track(content, args.state)?;
     let (sin_yaw, cos_yaw) = args.yaw.to_radians().sin_cos();
     let cos_pitch = args.pitch.to_radians().cos();
     let look = Vec3 {
@@ -268,14 +393,7 @@ pub(crate) fn placed_state(args: &Placement<'_>, content: Content) -> Option<u32
     }
     let wet = content.state("minecraft:water") == Some(placed[0]);
 
-    states(content)
-        .by_properties
-        .get(&TrackState {
-            shape,
-            has_be: false,
-            wet,
-        })
-        .copied()
+    rail_state(content, track, shape, wet, false)
 }
 
 #[cfg(test)]
@@ -319,9 +437,10 @@ mod tests {
             model(TrackShape::CrossNegativeZ),
             ("create:block/track/cross_d2_zo", 0)
         );
-        assert_eq!(model(TrackShape::XOrtho), ("create:block/track/z_ortho", 0));
+        assert_eq!(model(TrackShape::XOrtho), ("create:block/track/x_ortho", 0));
+        assert_eq!(model(TrackShape::ZOrtho), ("create:block/track/z_ortho", 0));
         assert_eq!(model(TrackShape::None), ("minecraft:block/air", 0));
         assert_eq!(SHAPE_FLAT[0].max, [16, 2, 16]);
-        assert!(SHAPE_SLOPE.is_empty());
+        assert!(SHAPE_EMPTY.is_empty());
     }
 }

@@ -6,8 +6,11 @@ use std::{
 
 pub const NATURE: &str = "naturescompass:naturescompass";
 pub const EXPLORER: &str = "explorerscompass:explorerscompass";
-pub const MAX_NEXT_BIOME: usize = 25;
-pub const MAX_NEXT_STRUCTURE: usize = 100;
+pub const MAX_NEXT: usize = 10_000;
+const LEGACY_DATA_LIMIT: usize = 1024;
+const LONG_HISTORY: u8 = 0x40;
+/// MCc3 stores wear after the four-byte header, nonce and status.
+pub const WEAR_OFFSET: u16 = 4 + 16 + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -74,13 +77,6 @@ impl State {
             self.wear + 1
         }
     }
-    pub fn limit(item: &str) -> usize {
-        if item == NATURE {
-            MAX_NEXT_BIOME
-        } else {
-            MAX_NEXT_STRUCTURE
-        }
-    }
 
     /// A searching stack is durable, but its worker is tied to a live
     /// player and world. Recover a lost worker as a failed search. Rotate
@@ -123,7 +119,7 @@ impl State {
                 && path.bytes().all(|c| common(c) || c == b'/')
         }
         if !matches!(item, NATURE | EXPLORER)
-            || self.previous.len() > Self::limit(item) + 1
+            || self.previous.len() > MAX_NEXT + 1
             || (item == NATURE && self.is_group)
             || self.wear > 10_000
         {
@@ -163,9 +159,21 @@ impl State {
         // components are bounded to ±16) and a group flag in the status byte.
         // MCc3 stores wear as a u16 and uses the same compact XYZ layout
         // as MCc2 for Explorer. Keep old versions for pristine stacks.
-        let worn = self.wear != 0;
-        let extended =
-            item == EXPLORER && (worn || self.is_group || self.previous.iter().any(|p| p.y != 0));
+        let mut extended = item == EXPLORER
+            && (self.wear != 0 || self.is_group || self.previous.iter().any(|p| p.y != 0));
+        let coordinates = if item == NATURE {
+            12
+        } else if extended {
+            9
+        } else {
+            8
+        };
+        let estimated =
+            28 + self.target.len() + self.dimension.len() + coordinates * self.previous.len();
+        let long_history =
+            self.previous.len() > usize::from(u8::MAX) || estimated > LEGACY_DATA_LIMIT;
+        let worn = self.wear != 0 || long_history;
+        extended |= long_history && item == EXPLORER;
         let mut out = Vec::new();
         out.extend_from_slice(if worn {
             b"MCc3"
@@ -181,15 +189,22 @@ impl State {
             Status::Found => 2,
             Status::Failed => 3,
         };
-        out.push(status | if self.is_group { 0x80 } else { 0 });
+        let group = if self.is_group { 0x80 } else { 0 };
+        let length_flag = if long_history { LONG_HISTORY } else { 0 };
+        out.push(status | group | length_flag);
         if worn {
+            debug_assert_eq!(out.len(), usize::from(WEAR_OFFSET));
             out.extend_from_slice(&self.wear.to_le_bytes());
         }
         for s in [&self.target, &self.dimension] {
             out.extend_from_slice(&u16::try_from(s.len()).ok()?.to_le_bytes());
             out.extend_from_slice(s.as_bytes());
         }
-        out.push(u8::try_from(self.previous.len()).ok()?);
+        if long_history {
+            out.extend_from_slice(&u16::try_from(self.previous.len()).ok()?.to_le_bytes());
+        } else {
+            out.push(u8::try_from(self.previous.len()).ok()?);
+        }
         for p in &self.previous {
             out.extend_from_slice(&p.x.to_le_bytes());
             if item == NATURE {
@@ -232,7 +247,11 @@ impl State {
         if is_group && !extended {
             return None;
         }
-        let status = match status_byte & 0x7f {
+        let long_history = status_byte & LONG_HISTORY != 0;
+        if long_history && !worn {
+            return None;
+        }
+        let status = match status_byte & 0x3f {
             0 => Status::Idle,
             1 => Status::Searching,
             2 => Status::Found,
@@ -241,7 +260,7 @@ impl State {
         };
         let wear = if worn {
             let wear = u16::from_le_bytes(take(&mut data, 2)?.try_into().ok()?);
-            if !(1..=10_000).contains(&wear) {
+            if wear > 10_000 || (wear == 0 && !long_history) {
                 return None;
             }
             wear
@@ -250,8 +269,12 @@ impl State {
         };
         let target = string(&mut data)?;
         let dimension = string(&mut data)?;
-        let n = take(&mut data, 1)?[0] as usize;
-        if n > Self::limit(item) + 1 {
+        let n = if long_history {
+            usize::from(u16::from_le_bytes(take(&mut data, 2)?.try_into().ok()?))
+        } else {
+            usize::from(take(&mut data, 1)?[0])
+        };
+        if n > MAX_NEXT + 1 {
             return None;
         }
         let mut previous = Vec::with_capacity(n);
@@ -290,6 +313,38 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn maximum_history_preserves_all_coordinates_and_gauge_bytes() {
+        for item in [NATURE, EXPLORER] {
+            let mut state = State::blank();
+            state.status = Status::Found;
+            state.target = if item == NATURE {
+                "minecraft:plains"
+            } else {
+                "minecraft:stronghold"
+            }
+            .into();
+            state.dimension = "minecraft:overworld".into();
+            state.previous = (0..=10_000)
+                .map(|i| Pos {
+                    x: -30_000_000 + 4 * i,
+                    y: if item == NATURE { -40 + i % 90 } else { 0 },
+                    z: 30_000_000 - 7 * i,
+                })
+                .collect();
+            for wear in [0, 9, 10_000] {
+                state.wear = wear;
+                let encoded = state.encode(item).unwrap();
+                assert!(encoded.len() > LEGACY_DATA_LIMIT);
+                assert_eq!(&encoded[..4], b"MCc3");
+                let offset = usize::from(WEAR_OFFSET);
+                assert_eq!(&encoded[offset..offset + 2], &wear.to_le_bytes());
+                assert_eq!(State::decode(item, &encoded), Some(state.clone()));
+                assert_eq!(State::decode(item, &encoded[..encoded.len() - 1]), None);
+            }
+        }
+    }
+
     #[test]
     fn wear_is_persistent_across_reset_failure_and_history_migration() {
         for item in [NATURE, EXPLORER] {

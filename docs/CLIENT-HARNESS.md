@@ -35,10 +35,18 @@ parent environment after spawn. Do not print it. A launcher exit before readines
 is BLOCKED with captured logs. Default startup deadline 180 seconds, configurable
 by the harness for cold downloads. B owns the slot even for reference runs;
 manual driving must acquire the same slot or coordinate before launching.
+With `MMC_CLIENT_WAIT=block` the harness waits for the slot instead of reporting
+BLOCKED; start such runs in the background and keep working while they queue.
 Normal shutdown requests `shutdown`, waits for exit, then terminates only owned
 PIDs if needed. `RunDir/game/logs/latest.log`, `game/crash-reports/`,
 `RunDir/screenshots/` and launcher logs are run artifacts. The harness retains
 the last three completed runs per scenario. No golden images or game files in git.
+
+Use `config-file <source> <dest>` before `start` to give the isolated server a
+configuration fixture. The source resolves under `tests/`, and the destination
+is relative to the run's `server/config/`. Restarts reuse that copy. See
+[the scenario syntax](HARNESS.md#running-a-subject-client-scenario) for the
+shared `world-file` and `config-file` bounds.
 
 ## Wire format
 
@@ -112,9 +120,10 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`) | actual action/ticks; through normal client input. Hold preserves the mapping across steps until release or disconnect. |
 | `hotbar_select` | `slot` (0–8) | selected slot |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
+| `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
 | `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
 | `close_screen` | none | screen=null |
-| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `include_damage`, `include_experience` (booleans) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack; `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `include_damage`, `include_experience` (booleans), `expected_class` (class name or null) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack; `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
 | `screen_key` | `key` (`tab`, `enter`, `select_all`) | dispatches to the active screen and returns its current class and title |
 | `screen_click` | `dx` and `dy` in GUI pixels from screen center | dispatches a left click to the current screen and reports `handled` |
 | `screen_move` | `dx` and `dy` in GUI pixels from screen center | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; returns current screen |
@@ -129,6 +138,8 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
 | `assert_fluid_boxes` | `pos`, `count`, optional `sprites`, `height`, `widths`, `min_sky_light` | active companion fluid frame, resolved animated atlas sprites, local volume dimensions and extracted skylight; excludes vanilla carrier fallback |
 | `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks; zero requires both mesh and matching carrier absence in a loaded chunk |
+| `assert_placement_presentation` | required `visible`, optional `frame` (0–15), `minimum_activation`/`maximum_activation` (0–10), `alpha_tolerance` (0–0.1), `periodic`, `require_mesh_alpha`, `mesh_key` | completed HUD extraction's local placement cue plus the last submitted private-mesh vertex alpha; checks both against the client wall-clock formula and supplied opacity, and can assert constant or periodic opacity mode and a specific mesh key |
+| `set_hud_hidden` | `hidden` boolean | toggles the isolated test client's HUD capture suppression |
 | `assert_renderer` | `entity` (UUID string or numeric runtime ID), optional `expected` (renderer class/resource ID) | resolved entity/renderer, missing=false; vanilla carrier alone is not custom renderer proof |
 | `entity_presentation` | `entity` (UUID or runtime ID), optional `expected` (object of exact fields), `ranges` (object of inclusive numeric [min,max] pairs) | waits for a completed world frame submitting the requested living entity; actual renderer/model/texture, custom pose, elapsed/duration ticks, animation and keyframe progress, body visibility, hurt overlay, invoked render layers and hidden parts |
 | `entity_bounds` | `entity` (UUID or runtime ID), optional `expected`, `ranges` as above | live client world-space `bounds` and interpolated main `outline_bounds` (each `min`/`max` XYZ), width, height, depth, eye_height, pick_radius, pickable, runtime_id, pos and debug_hitboxes |

@@ -1,0 +1,54 @@
+# Two players collide different shots, then only the shooter earns the player-hit advancement.
+mods target/mods/create.mmc
+start
+cmd tick freeze
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 0 0 15 63
+await-cmd 20 ^Test passed && execute if loaded 8 150 4 if loaded 9 150 52
+cmd fill 1 149 1 15 157 60 minecraft:air
+cmd fill 1 149 1 15 149 60 minecraft:smooth_stone
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+botstart Rival
+await 30 ^\[bot\] joined as Rival
+cmd gamemode survival Gunner
+cmd gamemode survival Rival
+cmd tp Gunner 8.5 150 4.5 0 -6
+cmd tp Rival 9.25 150 52.5 180 -6
+cmd item replace entity Gunner hotbar.0 with create:potato_cannon
+cmd item replace entity Gunner hotbar.1 with minecraft:potato 2
+cmd item replace entity Rival hotbar.0 with create:potato_cannon
+cmd item replace entity Rival hotbar.1 with minecraft:baked_potato 2
+await-cmd 5 ^Test passed && execute if entity @a[name=Gunner,advancements={create:potato_cannon_collide=false}] if entity @a[name=Rival,advancements={create:potato_cannon_collide=false}]
+wait 0.5
+botselect Gunner
+bot use-item main
+botselect Rival
+bot use-item main
+wait 0.2
+cmd tick step 2
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:interaction]
+cmd tick step 13
+await-cmd 8 ^Test passed && execute unless entity @e[type=minecraft:interaction] if entity @a[name=Gunner,advancements={create:potato_cannon_collide=true}] if entity @a[name=Rival,advancements={create:potato_cannon_collide=true}]
+await-cmd 5 ^Test passed && execute if entity @a[name=Gunner,advancements={create:potato_cannon=false}] if entity @a[name=Rival,advancements={create:potato_cannon=false}]
+cmd tick step 15
+cmd tp Gunner 8.5 150 4.5 0 -3
+cmd tp Rival 8.5 150 20.5
+botselect Gunner
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 13
+await-cmd 8 data: 15(?:\.0)?f$ && data get entity Rival Health
+await-cmd 8 ^Test passed && execute if entity @a[name=Gunner,advancements={create:potato_cannon=true}] if entity @a[name=Rival,advancements={create:potato_cannon=false}]
+stop
+start
+cmd tick freeze
+botstart Gunner
+await 30 ^\[bot\] joined as Gunner
+botstart Rival
+await 30 ^\[bot\] joined as Rival
+await-cmd 10 ^Test passed && execute if entity @a[name=Gunner,advancements={create:potato_cannon=true,create:potato_cannon_collide=true}] if entity @a[name=Rival,advancements={create:potato_cannon=false,create:potato_cannon_collide=true}]
+stop

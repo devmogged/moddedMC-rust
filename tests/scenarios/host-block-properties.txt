@@ -35,6 +35,10 @@ cmd setblock 3002 299 3009 abi_properties:eternal
 cmd setblock 3002 300 3009 minecraft:fire
 cmd setblock 3003 300 3009 abi_properties:fuel
 cmd setblock 3001 300 3009 abi_properties:fireproof
+cmd data get block 3001 300 3009
+await 5 The target block is not a block entity
+cmd data get block 3000 299 3000 id
+await 5 block data: .*abi_properties:lamp
 cmd setblock 3008 299 3009 minecraft:netherrack
 cmd setblock 3008 300 3009 minecraft:fire
 cmd setblock 3008 299 3005 minecraft:netherrack
@@ -64,6 +68,13 @@ await-cmd 15 Test passed && execute if block 3007 301 3020 minecraft:fire
 cmd gamerule minecraft:random_tick_speed 3
 await-cmd 5 Test passed && execute if block 3013 301 3020 minecraft:air
 await-cmd 5 Test passed && execute if block 3013 300 3020 abi_properties:fireproof
+# Remove the support while frozen and let the scheduled fall resume after restart.
+cmd setblock 3009 306 3004 minecraft:stone
+cmd setblock 3009 307 3004 abi_properties:falling[stage=1]
+await-cmd 5 Test passed && execute if block 3009 307 3004 abi_properties:falling[stage=1]
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 3009 306 3004 minecraft:air
 stop
 start
 botstart tester
@@ -77,5 +88,8 @@ await-cmd 5 block data: 16000s?$ && data get block 3003 300 3005 lit_total_time
 await-cmd 5 Test passed && execute if block 3002 300 3009 minecraft:fire
 await-cmd 5 Test passed && execute if block 3008 300 3009 minecraft:fire
 await-cmd 5 Test passed && execute if block 3001 300 3009 abi_properties:fireproof
+cmd data get block 3001 300 3009
+await 5 The target block is not a block entity
+await-cmd 20 Test passed && execute if block 3009 300 3004 abi_properties:falling[stage=1] if block 3009 307 3004 minecraft:air
 reject (?i)panicked|trapped|failed to register
 stop

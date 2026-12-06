@@ -34,7 +34,8 @@ param(
     [long]$Seed,
     [string]$Exe = 'engine\target\pack\pack-dev.exe',
     [string]$BotExe = 'engine\target\pack\moddedmc-bot.exe',
-    [string]$ExeArgs = ''   # e.g. the Fabric oracle: -Exe <java> -ExeArgs '-jar fabric-server-launch.jar nogui'
+    [string]$ExeArgs = '',  # e.g. the Fabric oracle: -Exe <java> -ExeArgs '-jar fabric-server-launch.jar nogui'
+    [switch]$NoCache        # rerun even if this exact experiment already passed (see Get-ScenarioKey)
 )
 $ErrorActionPreference = 'Stop'
 
@@ -74,14 +75,57 @@ $RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
 # The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
 $runRoot = [IO.Path]::GetFullPath((Join-Path $root 'run')).TrimEnd('\') + '\'
 if (-not $RunDir.StartsWith($runRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "RunDir must be a folder under $runRoot" }
+$startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
 if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $RunDir 'mods') | Out-Null
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 # A worktree's cache/ has no release jars, so point the host at the main checkout's (#59).
+$mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
 if (-not $env:MODDEDMC_ASSET_JARS) {
-    $mainCache = Join-Path (Split-Path (git -C $root rev-parse --path-format=absolute --git-common-dir) -Parent) 'cache'
     $jars = @(Get-ChildItem $mainCache -Filter '*.jar' -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
     if ($jars) { $env:MODDEDMC_ASSET_JARS = $jars -join [IO.Path]::PathSeparator }
+}
+
+# A passing run is remembered under a hash of everything it read: binaries, the scenario, the mods and
+# datapacks it copies, the checkout's tree and uncommitted changes. Agents reran unchanged experiments
+# about 180 times in one night; an identical rerun now returns the earlier pass. Only runs that start
+# from an empty run dir are cached, since a kept world is an input this key does not cover.
+function Get-ScenarioKey {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $parts = [Collections.Generic.List[string]]::new()
+    $fileHash = { param($p) if (Test-Path -LiteralPath $p -PathType Leaf) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { 'missing' } }
+    $repoPath = { param($p) if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $root $p } }
+    $parts.Add("exe $(& $fileHash (& $repoPath $Exe)) $ExeArgs seed $Seed")
+    $parts.Add("bot $(& $fileHash (& $repoPath $BotExe))")
+    $parts.Add("scenario $(& $fileHash $Scenario)")
+    foreach ($line in Get-Content -LiteralPath $Scenario) {
+        $words = -split $line
+        if ($words.Count -lt 2 -or $words[0] -notin 'mods', 'datapack') { continue }
+        $paths = if ($words[0] -eq 'mods') { $words[1..($words.Count - 1)] } else { @($words[1]) }
+        foreach ($path in $paths) {
+            foreach ($f in @(Get-ChildItem -Path (Join-Path $root $path) -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName)) {
+                $parts.Add("$($f.FullName.Substring($root.Length)) $(& $fileHash $f.FullName)")
+            }
+        }
+    }
+    $parts.Add("tree $(git -C $root rev-parse 'HEAD^{tree}') dirty $((git -C $root status --porcelain=v1 --untracked-files=all) -join ';') $((git -C $root diff HEAD) -join "`n")")
+    $parts.Add("jars $env:MODDEDMC_ASSET_JARS")
+    -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($parts -join "`n")) | ForEach-Object { $_.ToString('x2') })
+}
+$cacheFile = $null
+if ($startsEmpty -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off') {
+    $cacheFile = Join-Path $mainCache "scenario-results\$(Get-ScenarioKey).json"
+    if (Test-Path -LiteralPath $cacheFile) {
+        $hit = Get-Content -LiteralPath $cacheFile -Raw | ConvertFrom-Json
+        Write-Host "all checks passed (cached: identical inputs passed at $($hit.passed), log $($hit.log); -NoCache reruns)" -ForegroundColor Green
+        exit 0
+    }
+}
+function Save-ScenarioPass([string]$LogPath) {
+    if (-not $cacheFile) { return }
+    New-Item -ItemType Directory -Force (Split-Path $cacheFile) | Out-Null
+    @{ passed = (Get-Date).ToUniversalTime().ToString('o'); scenario = $Scenario; log = $LogPath } | ConvertTo-Json -Compress |
+        Set-Content -LiteralPath $cacheFile -Encoding utf8
 }
 
 $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
@@ -381,6 +425,7 @@ foreach ($command in (Get-UnacknowledgedBotExpects $botExpects.ToArray() $script
     $failures++
 }
 if ($failures) { Write-Host "$failures check(s) failed; log: $RunDir\scenario.log" -ForegroundColor Red; exit 1 }
-if ($Keep) { Write-Host "all checks passed; log: $RunDir\scenario.log" -ForegroundColor Green; exit 0 }
+if ($Keep) { Save-ScenarioPass "$RunDir\scenario.log"; Write-Host "all checks passed; log: $RunDir\scenario.log" -ForegroundColor Green; exit 0 }
+Save-ScenarioPass '(run dir removed after passing)'
 Remove-Item -Recurse -Force $RunDir
 Write-Host "all checks passed; removed $RunDir (pass -Keep to keep it)" -ForegroundColor Green

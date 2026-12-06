@@ -1,0 +1,43 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/shulker_box",
+    "shell": "minecraft:block/shulker_box"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 7, 16],
+      "faces": {
+        "down":  { "texture": "#shell", "cullface": "down" },
+        "up":    { "texture": "#shell" },
+        "north": { "texture": "#shell", "uv": [0, 9, 16, 16] },
+        "east":  { "texture": "#shell", "uv": [0, 9, 16, 16] },
+        "south": { "texture": "#shell", "uv": [0, 9, 16, 16] },
+        "west":  { "texture": "#shell", "uv": [0, 9, 16, 16] }
+      }
+    },
+    {
+      "from": [1, 7, 1],
+      "to": [15, 8, 15],
+      "faces": {
+        "north": { "texture": "#shell", "uv": [1, 8, 15, 9] },
+        "east":  { "texture": "#shell", "uv": [1, 8, 15, 9] },
+        "south": { "texture": "#shell", "uv": [1, 8, 15, 9] },
+        "west":  { "texture": "#shell", "uv": [1, 8, 15, 9] }
+      }
+    },
+    {
+      "from": [0, 8, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "down":  { "texture": "#shell" },
+        "up":    { "texture": "#shell", "cullface": "up" },
+        "north": { "texture": "#shell", "uv": [0, 0, 16, 8] },
+        "east":  { "texture": "#shell", "uv": [0, 0, 16, 8] },
+        "south": { "texture": "#shell", "uv": [0, 0, 16, 8] },
+        "west":  { "texture": "#shell", "uv": [0, 0, 16, 8] }
+      }
+    }
+  ]
+}

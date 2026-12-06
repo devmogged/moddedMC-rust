@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " EI",
+    " SR",
+    "S  "
+  ],
+  "key": {
+    "E": "#c:ender_pearls",
+    "I": "#c:ingots/iron",
+    "R": "minecraft:redstone_torch",
+    "S": "#c:rods/wooden"
+  },
+  "result": {
+    "id": "sophisticatedstorage:storage_tool"
+  }
+}

@@ -15,9 +15,120 @@ pub struct MultiEntityArchiveCas(&'static abi::MultiEntityCasV1Archive);
 #[derive(Clone, Copy)]
 pub struct MultiEntityPlayerCas(&'static abi::MultiEntityCasV2);
 
+#[derive(Clone, Copy)]
+pub struct MultiCellPlayerPlacement(&'static abi::MultiEntityCasV2Placement);
+
+#[derive(Clone, Copy)]
+pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
+
 pub fn require_player() -> Result<MultiEntityPlayerCas, InterfaceUnavailable> {
     // SAFETY: this is the complete published v2 table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiEntityPlayerCas)
+}
+
+pub fn require_player_placement() -> Result<MultiCellPlayerPlacement, InterfaceUnavailable> {
+    // SAFETY: request the complete append-only placement table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerPlacement)
+}
+
+pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, InterfaceUnavailable> {
+    // SAFETY: request the complete append-only replacement table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerReplacement)
+}
+
+impl MultiCellPlayerPlacement {
+    /// Place a complete plan into loaded replaceable cells and commit exact slot and archive changes.
+    /// The caller chooses the target cells and owns all gameplay checks and item accounting.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        if cells
+            .iter()
+            .any(|cell| cell.incarnation != 0 || cell.expected.is_some())
+        {
+            return false;
+        }
+        compare_player_states(self.0.place_player, world, player, slots, cells, archive)
+    }
+}
+
+impl MultiCellPlayerReplacement {
+    /// Replace existing custom blocks and their block entities with one exact journal decision.
+    /// The caller supplies complete block-entity preimages and owns the item accounting.
+    pub fn replace(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        if cells.iter().any(|cell| {
+            cell.incarnation == 0 || cell.expected.is_none() || cell.state == cell.replacement_state
+        }) {
+            return false;
+        }
+        compare_player_states(self.0.replace_player, world, player, slots, cells, archive)
+    }
+}
+
+fn compare_player_states(
+    compare: abi::PlayerCellStateCompare,
+    world: World<'_>,
+    player: crate::entities::Entity<'_>,
+    slots: &[crate::player_transactions::SlotEdit<'_>],
+    cells: &[crate::block_output::CellEdit<'_>],
+    archive: Option<crate::block_output::ArchiveEdit<'_>>,
+) -> bool {
+    if !(1..=41).contains(&slots.len())
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+    {
+        return false;
+    }
+    let slots = slots
+        .iter()
+        .map(|slot| abi::PlayerSlotEdit {
+            slot: slot.slot,
+            expected: abi::Str::new(slot.expected),
+            replacement: abi::Str::new(slot.replacement),
+        })
+        .collect::<Vec<_>>();
+    let cells = cells
+        .iter()
+        .map(|cell| abi::OutputCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        })
+        .collect::<Vec<_>>();
+    let archive = archive.map(|archive| abi::OutputArchiveEdit {
+        key: archive.key.0,
+        expected_present: archive.expected.is_some(),
+        expected: abi::Str::new(archive.expected.unwrap_or_default()),
+        replacement: abi::Str::new(archive.replacement),
+    });
+    // SAFETY: the world, player and all descriptors are borrowed for the synchronous call.
+    unsafe {
+        compare(
+            world.raw(),
+            player.raw(),
+            slots.as_ptr(),
+            slots.len(),
+            cells.as_ptr(),
+            cells.len(),
+            archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+        )
+    }
 }
 
 impl MultiEntityPlayerCas {

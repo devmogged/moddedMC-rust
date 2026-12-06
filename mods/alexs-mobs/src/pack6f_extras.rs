@@ -18,7 +18,7 @@ fn shield_defaults() -> Result<Vec<u8>, RegistrationError> {
         "minecraft:repairable".into(),
         Value::Compound(super::MobNbt::from([(
             "items".into(),
-            Value::String("alexsmobs:serrated_shark_tooth".into()),
+            Value::String("#alexsmobs:serrated_shark_tooth_repair".into()),
         )])),
     );
     fastnbt::to_bytes(&super::MobNbt::from([
@@ -277,13 +277,7 @@ mod tests {
             panic!("components")
         };
         assert_eq!(c["minecraft:max_damage"], Value::Int(400));
-        assert_eq!(
-            c["minecraft:repairable"],
-            Value::Compound(super::super::MobNbt::from([(
-                "items".into(),
-                Value::String("alexsmobs:serrated_shark_tooth".into())
-            )]))
-        );
+        crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "serrated_shark_tooth");
         let recipe: serde_json::Value = serde_json::from_str(include_str!(
             "../resources/data/alexsmobs/recipe/shield_of_the_deep.json"
         ))

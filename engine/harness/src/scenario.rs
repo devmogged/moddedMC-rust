@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Component, Path, PathBuf},
 };
 
 use glob::Pattern;
@@ -68,22 +68,23 @@ pub struct Allow {
     pub line: usize,
 }
 
-/// A file copied into the isolated world before the server first starts.
-pub struct WorldFile {
+/// A file copied into the isolated server before it first starts.
+pub struct ServerFixture {
     /// Relative to the scenario file until the runner resolves it.
     pub source: PathBuf,
-    /// Relative to the world directory.
+    pub root: &'static str,
+    /// Relative to the fixture's world or config directory.
     pub dest: PathBuf,
 }
 
-const MAX_WORLD_FILES: usize = 16;
+const MAX_SERVER_FIXTURES: usize = 16;
 
 pub struct Scenario {
     pub seed: i64,
     pub area: Area,
     pub properties: BTreeMap<String, String>,
     pub ids: BTreeMap<String, String>,
-    pub world_files: Vec<WorldFile>,
+    pub server_fixtures: Vec<ServerFixture>,
     pub steps: Vec<Step>,
     pub allows: Vec<Allow>,
 }
@@ -95,7 +96,7 @@ struct Parser {
     area: Option<Area>,
     properties: BTreeMap<String, String>,
     ids: BTreeMap<String, String>,
-    world_files: Vec<WorldFile>,
+    server_fixtures: Vec<ServerFixture>,
     explicit_rules: bool,
     started: bool,
     stopped: bool,
@@ -145,7 +146,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
         area: parser.area.ok_or("scenario requires an area")?,
         properties: parser.properties,
         ids: parser.ids,
-        world_files: parser.world_files,
+        server_fixtures: parser.server_fixtures,
         steps: parser.steps,
         allows: parser.allows,
     })
@@ -263,21 +264,42 @@ impl Parser {
                 }
                 self.ids.insert(subject.into(), reference.into());
             }
-            "world-file" if self.client_mode => {
+            "world-file" | "config-file" if self.client_mode => {
+                let root = if verb == "world-file" {
+                    "world"
+                } else {
+                    "config"
+                };
                 let (source, dest) = split(rest);
-                let dest = relative_path(dest).ok_or(
-                    "world-file requires a source and a relative destination inside the world",
-                )?;
-                if source.is_empty()
-                    || self.world_files.len() == MAX_WORLD_FILES
-                    || self.world_files.iter().any(|file| file.dest == dest)
+                let dest = relative_path(dest).ok_or_else(|| {
+                    format!("{verb} requires a relative destination inside {root}")
+                })?;
+                let source = Path::new(source);
+                if source.as_os_str().is_empty()
+                    || source.has_root()
+                    || matches!(source.components().next(), Some(Component::Prefix(_)))
                 {
+                    return Err(format!("{verb} requires a relative source inside tests/"));
+                }
+                if self.server_fixtures.iter().any(|file| {
+                    file.root == root
+                        && (file.dest == dest
+                            || cfg!(windows)
+                                && file.dest.as_os_str().eq_ignore_ascii_case(dest.as_os_str()))
+                }) {
                     return Err(format!(
-                        "world-file needs a source, a unique destination and at most {MAX_WORLD_FILES} files"
+                        "{verb} has a duplicate destination: {}",
+                        dest.display()
                     ));
                 }
-                self.world_files.push(WorldFile {
+                if self.server_fixtures.len() == MAX_SERVER_FIXTURES {
+                    return Err(format!(
+                        "a scenario may stage at most {MAX_SERVER_FIXTURES} fixture files"
+                    ));
+                }
+                self.server_fixtures.push(ServerFixture {
                     source: source.into(),
+                    root,
                     dest,
                 });
             }
@@ -390,7 +412,10 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
     let hand = |value| matches!(value, "main" | "off");
     let hotbar = |value: &str| value.parse::<u8>().is_ok_and(|slot| slot <= 8);
     match (verb, args.as_slice()) {
-        ("await-teleport" | "inventory-close" | "release-item" | "particles-clear", [])
+        (
+            "await-teleport" | "inventory-close" | "release-item" | "particles-clear" | "respawn",
+            [],
+        )
         | ("physics", ["off" | "manual"])
         | ("fly", ["on" | "off"])
         | ("input", ["none"])
@@ -424,6 +449,9 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
         }
         ("attack", [entity, position @ ..]) => {
             pumpkin_data::entity::EntityType::from_name(entity).is_some() && coords(position)
+        }
+        ("attack-dragon-part", [part, position @ ..]) => {
+            part.parse::<u8>().is_ok_and(|part| (1..=8).contains(&part)) && coords(position)
         }
         ("interact", [entity, x, y, z, which]) => {
             pumpkin_data::entity::EntityType::from_name(entity).is_some()
@@ -651,8 +679,7 @@ fn relative_path(text: &str) -> Option<PathBuf> {
         .iter()
         .all(|part| {
             !part.is_empty()
-                && *part != "."
-                && *part != ".."
+                && !part.ends_with('.')
                 && part
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
@@ -696,7 +723,7 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod client_tests {
-    use super::{Action, parse, parse_client};
+    use super::{Action, MAX_SERVER_FIXTURES, parse, parse_client};
 
     #[test]
     fn player_persistence_is_a_boolean_property() {
@@ -788,7 +815,7 @@ mod client_tests {
     }
 
     #[test]
-    fn world_files_stay_inside_the_world() {
+    fn server_fixtures_stay_inside_their_directory() {
         let scenario = |line: &str| {
             format!(
                 "{line}\narea 0 -64 0 0 319 0\nstart\nclient join\nclient assert_model {{\"pos\":[0,64,0],\"expected\":\"minecraft:block/stone\"}}\nstop\n"
@@ -797,19 +824,71 @@ mod client_tests {
         let parsed = parse_client(&scenario(
             "world-file ../fixtures/seed.dat moddedmc/registry.dat",
         ));
-        assert!(parsed.is_ok_and(|s| s.world_files[0].dest.ends_with("registry.dat")));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.server_fixtures[0];
+            fixture.root == "world" && fixture.dest.ends_with("registry.dat")
+        }));
+        let parsed = parse_client(&scenario(
+            "config-file ../fixtures/settings.toml port/settings.toml",
+        ));
+        assert!(parsed.is_ok_and(|s| {
+            let fixture = &s.server_fixtures[0];
+            fixture.root == "config" && fixture.dest.ends_with("port/settings.toml")
+        }));
         for dest in [
             "../registry.dat",
             "/registry.dat",
+            "C:/registry.dat",
+            "moddedmc/../registry.dat",
             "moddedmc//registry.dat",
+            "moddedmc./registry.dat",
             "a\\b",
         ] {
-            let source = scenario(&format!("world-file ../fixtures/seed.dat {dest}"));
-            assert!(parse_client(&source).is_err(), "{dest} must be rejected");
+            for verb in ["world-file", "config-file"] {
+                let source = scenario(&format!("{verb} ../fixtures/seed.dat {dest}"));
+                assert!(parse_client(&source).is_err(), "{dest} must be rejected");
+            }
         }
         let headless = "area 0 -64 0 0 319 0\nstart\nprobe time query gametime\nstop\n";
         assert!(parse(headless).is_ok());
-        let headless = format!("world-file ../fixtures/seed.dat registry.dat\n{headless}");
-        assert!(parse(&headless).is_err(), "world-file is client-only");
+        for verb in ["world-file", "config-file"] {
+            let headless = format!("{verb} ../fixtures/seed.dat registry.dat\n{headless}");
+            assert!(parse(&headless).is_err(), "{verb} is client-only");
+        }
+    }
+
+    #[test]
+    fn fixture_directives_require_unique_destinations_and_share_the_file_limit() {
+        let tail = "area 0 -64 0 0 319 0\nstart\nprobe time query gametime\nstop\n";
+        for bad in [
+            "config-file",
+            "config-file settings.toml",
+            "config-file settings.toml probe.toml extra",
+            "config-file /settings.toml probe.toml",
+            "config-file a.toml probe.toml\nconfig-file b.toml probe.toml",
+        ] {
+            assert!(parse_client(&format!("{bad}\n{tail}")).is_err(), "{bad}");
+        }
+        assert!(
+            parse_client(&tail.replace("start\n", "start\nconfig-file a.toml a.toml\n")).is_err()
+        );
+        #[cfg(windows)]
+        for bad in [
+            "config-file C:settings.toml probe.toml",
+            "config-file a.toml Probe.toml\nconfig-file b.toml probe.toml",
+        ] {
+            assert!(parse_client(&format!("{bad}\n{tail}")).is_err(), "{bad}");
+        }
+
+        let mut setup = String::new();
+        for i in 0..MAX_SERVER_FIXTURES / 2 {
+            use std::fmt::Write as _;
+            let _ = writeln!(
+                setup,
+                "world-file a.toml {i}.toml\nconfig-file a.toml {i}.toml"
+            );
+        }
+        assert!(parse_client(&format!("{setup}{tail}")).is_ok());
+        assert!(parse_client(&format!("{setup}config-file a.toml extra.toml\n{tail}")).is_err());
     }
 }

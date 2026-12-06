@@ -1,0 +1,72 @@
+# Craft a filled red vanilla shulker into Sophisticated Storage and check its contents after restart.
+mods target\mods\sophisticated-storage.mmc
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart alice
+await 10 \[bot\] joined as alice
+cmd difficulty peaceful
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 3
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+await 5 Successfully filled
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd tp alice 1025.5 100 1023.5
+cmd gamemode survival alice
+cmd setblock 1024 100 1025 minecraft:crafting_table
+cmd item replace entity alice hotbar.0 with minecraft:red_shulker_box[minecraft:container=[{slot:9,item:{id:"minecraft:diamond",count:62,components:{"minecraft:custom_data":{converted:1}}}},{slot:14,item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{converted:1}}}},{slot:26,item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{converted:2}}}}]]
+cmd item replace entity alice hotbar.1 with minecraft:lever
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"minecraft:red_shulker_box",components:{"minecraft:container":[{slot:26,item:{id:"minecraft:diamond",count:4}}]}}]
+bot use 1024 100 1025 north
+wait 2
+bot expect slot 38 minecraft:lever 1
+await 5 expect inventory ok slot 38 lever 1
+bot inventory-click 37 left
+wait 1
+bot inventory-click 1 left
+wait 1
+bot inventory-click 38 left
+wait 1
+bot inventory-click 2 left
+wait 1
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:8b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:shulker_box",color:"red",Items:[{Slot:0b,count:64},{Slot:1b,count:3},{Slot:2b,count:4}]}}}}]
+bot hotbar 8
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {id:"sophisticatedstorage:shulker_box",color:"red"}
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+await 10 moddedmc: loaded sophisticated-storage
+botstart bob
+await 10 \[bot\] joined as bob
+cmd tp bob 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+wait 2
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {color:"red",Items:[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{converted:1}}},{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{converted:1}}},{Slot:2b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{converted:2}}}]}
+bot use 1025 100 1025 north
+wait 1
+bot expect slot 0 minecraft:diamond 64
+await 5 expect inventory ok slot 0 diamond 64
+bot expect slot 1 minecraft:diamond 3
+await 5 expect inventory ok slot 1 diamond 3
+bot expect slot 2 minecraft:diamond 4
+await 5 expect inventory ok slot 2 diamond 4
+bot inventory-click 0 shift-left
+wait 1
+bot inventory-click 1 shift-left
+wait 1
+bot inventory-click 2 shift-left
+wait 1
+bot inventory-close
+await-cmd 5 ^Test passed$ && execute if data entity bob {Inventory:[{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{converted:1}}},{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{converted:1}}},{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{converted:2}}}]}
+cmd clear bob minecraft:diamond 0
+await 5 Found 71 matching item
+reject \[bot\] error:|panicked
+bot quit
+stop

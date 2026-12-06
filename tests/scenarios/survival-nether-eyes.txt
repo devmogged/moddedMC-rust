@@ -1,0 +1,59 @@
+# Seed 12345. Check Fortress location, player-credited loot and survival crafting through restart.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether positioned 0 64 0 run locate structure minecraft:fortress
+await 30 The nearest minecraft:fortress is at \[112, ~, 672\]
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd execute in minecraft:the_nether run tp survivor 112.5 90 672.5
+await 30 \[bot\] teleported to .*112\.5.*90\.0.*672\.5
+await-cmd 30 Test passed && execute in minecraft:the_nether if loaded 112 90 672
+cmd execute in minecraft:the_nether run fill 108 89 668 120 89 678 minecraft:obsidian
+cmd execute in minecraft:the_nether run fill 108 90 668 120 96 678 minecraft:air
+cmd item replace entity survivor hotbar.0 with minecraft:netherite_sword[minecraft:enchantments={"minecraft:looting":3}]
+cmd execute in minecraft:the_nether run summon minecraft:blaze 110.5 90 674.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:blaze 111.5 90 674.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:blaze 112.5 90 674.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:blaze 113.5 90 674.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:blaze 114.5 90 674.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:enderman 110.5 90 676.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:enderman 111.5 90 676.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:enderman 112.5 90 676.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:enderman 113.5 90 676.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether run summon minecraft:enderman 114.5 90 676.5 {Tags:["progression_loot"],NoAI:1b}
+cmd execute in minecraft:the_nether as @e[type=minecraft:blaze,tag=progression_loot] run damage @s 40 minecraft:player_attack by survivor
+await-cmd 30 Test passed && execute in minecraft:the_nether positioned 112 90 674 if entity @e[type=minecraft:item,distance=..16,nbt={Item:{id:"minecraft:blaze_rod"}}]
+cmd execute in minecraft:the_nether positioned 112 90 674 run tp @e[type=minecraft:item,distance=..16,nbt={Item:{id:"minecraft:blaze_rod"}}] survivor
+await-cmd 20 Found [1-9][0-9]* matching item && clear survivor minecraft:blaze_rod 0
+cmd execute in minecraft:the_nether as @e[type=minecraft:enderman,tag=progression_loot] run damage @s 80 minecraft:player_attack by survivor
+await-cmd 30 Test passed && execute in minecraft:the_nether positioned 112 90 676 if entity @e[type=minecraft:item,distance=..16,nbt={Item:{id:"minecraft:ender_pearl"}}]
+cmd execute in minecraft:the_nether positioned 112 90 676 run tp @e[type=minecraft:item,distance=..16,nbt={Item:{id:"minecraft:ender_pearl"}}] survivor
+await-cmd 20 Found [1-9][0-9]* matching item && clear survivor minecraft:ender_pearl 0
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 37 left
+bot inventory-click 0 left
+bot inventory-click 40 left
+await 15 \[bot\] did: inventory-click 40 left
+await-cmd 15 Found 2 matching item && clear survivor minecraft:blaze_powder 0
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 38 left
+bot inventory-click 40 left
+bot inventory-click 2 right
+bot inventory-click 40 left
+bot inventory-click 0 left
+bot inventory-click 41 left
+await 15 \[bot\] did: inventory-click 41 left
+await-cmd 15 Found 1 matching item && clear survivor minecraft:ender_eye 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+await-cmd 15 Found 1 matching item && clear survivor minecraft:ender_eye 0
+bot quit
+stop

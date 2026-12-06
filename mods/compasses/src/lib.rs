@@ -5,19 +5,22 @@ pub mod biome_spiral;
 mod config;
 pub mod global_catalog;
 pub mod group_search;
+mod hud;
 mod state;
 pub mod structure_search;
 pub mod teleport;
 
 use moddedmc_api::{
     InterfaceUnavailable, Menu, MenuButton, Mod, Player, Pos, RegistrationError, Registry,
+    chunks::{self, ChunkTickets},
     content::{self, Content, World, WorldExtension},
     entities::{self, Entities, EntitiesExtension},
     interaction::{
         self, Interaction, InteractionExtension, PlayerStackData, PlayerStackDataDebit, UseItem,
         UseResult,
     },
-    items::{self, Item, ItemDefaults},
+    items::{self, Item, ItemDefaults, ItemWearGauge},
+    lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     tags::{self, Tags},
     worldgen_lookup::{self, Lookup, RegistryLookup, StructureGroups, Structures, WorldgenLookup},
@@ -41,6 +44,8 @@ struct Host {
     groups: Option<StructureGroups>,
     tags: Tags,
     modes: Option<Mobs>,
+    travel: Option<ChunkTickets>,
+    lifecycle: Option<Lifecycle>,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 static CONFIG: OnceLock<(config::Options, config::Options)> = OnceLock::new();
@@ -265,6 +270,7 @@ impl Selection {
             }
             (MenuPage::Targets(_), "groups") => index == 0 && !self.offered_groups.is_empty(),
             (MenuPage::Targets(_), "next") => index == 0 && self.can_next(),
+            (_, "teleport") => index == 0 && self.state.tracker().is_some(),
             (MenuPage::Groups(page), "gpick") => {
                 MenuPage::contains(page, index, self.offered_groups.len())
             }
@@ -335,6 +341,7 @@ struct Runtime {
     // even when it intentionally does not open a replacement dialog.
     navigation: HashMap<String, (u128, u64)>,
     jobs: Vec<Job>,
+    teleports: HashMap<String, teleport::Pending>,
     in_flight: HashSet<(i32, u128)>,
 }
 
@@ -538,6 +545,9 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
             action: format!("compasses:next/{nonce:x}/0"),
         });
     }
+    if teleport::offered(player, selection) {
+        buttons.push(teleport::button(nonce));
+    }
     let mut body = match selection.state.status {
         Status::Found => selection
             .state
@@ -629,6 +639,9 @@ fn open_group_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         tooltip: String::new(),
         action: format!("compasses:page/{nonce:x}/0"),
     });
+    if teleport::offered(player, selection) {
+        buttons.push(teleport::button(nonce));
+    }
     let mut body = "Select a structure set to search all its members.".to_owned();
     if let Some(wear) = wear_message(selection.item, &selection.state) {
         body.push(' ');
@@ -1034,6 +1047,8 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
+    hud::tick(host, world, dimension, time);
+    teleport::tick(host, world, dimension);
     // Cap total work per world tick, not per player; rotate pending jobs for fairness.
     let jobs = with_runtime(|rt| {
         rt.menus.retain(|_, menu| menu.expires >= time);
@@ -1191,6 +1206,10 @@ impl Mod for Compasses {
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         let interaction = interaction::require()?;
+        interaction::require_stack_data_capacity(
+            moddedmc_api::abi::MAX_STACK_DATA,
+            moddedmc_api::abi::MAX_STACK_BYTES,
+        )?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         interaction.require_extension(InteractionExtension::HeldTracker)?;
         let _ = HOST.set(Host {
@@ -1205,9 +1224,14 @@ impl Mod for Compasses {
             structures: worldgen_lookup::require_structures()?,
             groups: worldgen_lookup::require_groups().ok(),
             tags: tags::require()?,
+            travel: content
+                .require_extension(WorldExtension::LoadedSafeLandingNear)
+                .ok()
+                .and_then(|()| chunks::require_tickets("compasses").ok()),
             modes: mobs::require()
                 .ok()
                 .filter(|m| m.require_extension(MobsExtension::Taming).is_ok()),
+            lifecycle: lifecycle::require().ok(),
         });
         Ok(())
     }
@@ -1220,6 +1244,7 @@ impl Mod for Compasses {
                 nature,
                 host.modes.is_some(),
                 host.debit.is_some(),
+                host.travel.is_some(),
             )
             .map_err(|error| {
                 moddedmc_api::error(&format!("Invalid compass configuration: {error}"));
@@ -1255,6 +1280,25 @@ impl Mod for Compasses {
                 &defaults,
             )?;
         }
+        if let Ok(items) = items::require()
+            && items.supports_item_wear_gauge()
+        {
+            for id in [NATURE, EXPLORER] {
+                let capacity = options(id).map_or(0, |config| config.costs.durability);
+                if capacity != 0 {
+                    items.item_wear_gauge(
+                        registry,
+                        id,
+                        &ItemWearGauge {
+                            data_key: "moddedmc:data",
+                            prefix: "MCc3",
+                            offset: state::WEAR_OFFSET,
+                            capacity: i32::from(capacity),
+                        },
+                    )?;
+                }
+            }
+        }
         host.interaction.on_use_item(registry, use_item)?;
         host.content.on_tick(registry, tick)?;
         Ok(())
@@ -1288,6 +1332,10 @@ impl Mod for Compasses {
         let Some(mut selection) = selection else {
             return;
         };
+        if kind == "teleport" {
+            teleport::request(&player, selection);
+            return;
+        }
         if kind == "page" || kind == "groups" {
             let valid = HOST
                 .get()
@@ -1658,6 +1706,7 @@ mod dialog_tests {
             step: 1,
             display_coordinates: true,
             costs: config::SearchCosts::default(),
+            allow_teleport: false,
         };
         let ids = [
             "test:z",

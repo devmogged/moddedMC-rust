@@ -282,6 +282,16 @@ impl Server {
             .local_addr()
             .map_err(|error| error.to_string())?
             .port();
+        #[cfg(windows)]
+        if requested_port.is_some()
+            && matches!(program, ServerProgram::Pumpkin(_))
+            && scenario
+                .properties
+                .get("save-player-data")
+                .is_some_and(|value| value == "true")
+        {
+            check_client_player_save(&dir)?;
+        }
         fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let advertised_java = match program {
             ServerProgram::Vanilla(_) => Some("26.3"),
@@ -301,18 +311,20 @@ impl Server {
         if let Some(mods) = subject_mods {
             oracle::stage_subject_mods(mods, &dir)?;
         }
-        for file in &scenario.world_files {
-            let target = dir.join("world").join(&file.dest);
+        for file in &scenario.server_fixtures {
+            let target = dir.join(file.root).join(&file.dest);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
             }
-            fs::copy(&file.source, &target).map_err(|e| {
-                format!(
-                    "staging world-file {} at {}: {e}",
-                    file.source.display(),
-                    target.display()
-                )
-            })?;
+            File::open(&file.source)
+                .and_then(|mut source| io::copy(&mut source, &mut File::create_new(&target)?))
+                .map_err(|e| {
+                    format!(
+                        "staging server fixture {} at {}: {e}",
+                        file.source.display(),
+                        target.display()
+                    )
+                })?;
         }
         let pack_socket =
             if requested_port.is_some() && matches!(program, ServerProgram::Pumpkin(_)) {
@@ -360,6 +372,10 @@ impl Server {
         if matches!(program, ServerProgram::Pumpkin(_)) {
             // Console freeze can arrive after the ticker has already admitted a game tick.
             command.env("MODDEDMC_HARNESS_START_FROZEN", "1");
+            if !isolated_client && std::env::var_os("MODDEDMC_PACK_BIND").is_none() {
+                // The OS only assigns the game port. Its neighbor may already be in use.
+                command.env("MODDEDMC_PACK_BIND", "127.0.0.1:0");
+            }
         }
         if isolated_client {
             command
@@ -655,6 +671,35 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     }
 }
 
+#[cfg(windows)]
+fn check_client_player_save(server: &Path) -> Result<(), String> {
+    use std::{
+        os::windows::ffi::OsStrExt as _,
+        path::{Component, Prefix},
+    };
+
+    // Pumpkin passes a path relative to the server's working directory to MoveFileExW.
+    // That path is subject to MAX_PATH even when the harness can use extended paths.
+    const MAX_PATH_UNITS: usize = 259; // The terminating NUL takes the last unit.
+    let destination = server.join("world\\players\\data\\00000000-0000-0000-0000-000000000000.dat");
+    let prefix_units = match destination.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::VerbatimDisk(_) => 4,
+            Prefix::VerbatimUNC(_, _) => 6,
+            _ => 0,
+        },
+        _ => 0,
+    };
+    let units = destination.as_os_str().encode_wide().count() - prefix_units;
+    if units > MAX_PATH_UNITS {
+        return Err(format!(
+            "Windows player-save path is too long ({units} UTF-16 units, limit {MAX_PATH_UNITS}): {}. Use a shorter --run-root.",
+            destination.display()
+        ));
+    }
+    Ok(())
+}
+
 fn configure(
     scenario: &Scenario,
     dir: &Path,
@@ -730,8 +775,120 @@ fn upper_first(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{configure, feedback};
+    use super::{Path, PathBuf, STORAGE, Server, ServerProgram, configure, feedback, fs, io};
     use crate::scenario::parse_client;
+
+    #[cfg(windows)]
+    #[test]
+    fn client_player_save_preflight_checks_the_windows_path_limit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::check_client_player_save;
+        use std::path::Path;
+
+        let parent = "x".repeat(192);
+        check_client_player_save(&Path::new(r"C:\").join(&parent).join("abc"))?;
+        let deep = Path::new(r"\\?\C:\").join(&parent).join("ab\u{1f331}");
+        let result = check_client_player_save(&deep);
+        assert!(matches!(result, Err(error)
+            if error.contains("260 UTF-16 units, limit 259")
+                && error.contains("00000000-0000-0000-0000-000000000000.dat")
+                && error.contains("--run-root")));
+        Ok(())
+    }
+
+    #[test]
+    fn config_fixture_is_staged_before_boot_and_survives_restart_only_in_its_run()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let fixture = temp.path().join("fixture.toml");
+        let contents = "marker = 42\n";
+        fs::write(&fixture, contents)?;
+        let mut scenario = parse_client(
+            "area 0 -64 0 0 319 0\nconfig-file fixture.toml probe/settings.toml\nstart\nprobe time query gametime\nrestart\nstop\n",
+        )?;
+        scenario.server_fixtures[0].source = fixture.clone();
+        let program = ServerProgram::Pumpkin(fixture_server_launcher(temp.path())?);
+        let first = temp.path().join("first");
+        let server = Server::start(&program, &scenario, first.clone(), None)?;
+        assert!(
+            server
+                .history
+                .iter()
+                .any(|line| line == "fixture: marker = 42")
+        );
+        fs::write(first.join("config/probe/settings.toml"), "marker = 43\n")?;
+        let mut server = server.restart_client(&program, 1)?;
+        assert!(
+            server
+                .history
+                .iter()
+                .any(|line| line == "fixture: marker = 43")
+        );
+        server.request_stop()?;
+        server.finish_stop()?;
+
+        let mut second = Server::start(&program, &scenario, temp.path().join("second"), None)?;
+        assert!(
+            second
+                .history
+                .iter()
+                .any(|line| line == "fixture: marker = 42")
+        );
+        second.request_stop()?;
+        second.finish_stop()?;
+        assert_eq!(
+            fs::read_to_string(first.join("config/probe/settings.toml"))?,
+            "marker = 43\n"
+        );
+        assert_eq!(fs::read_to_string(fixture)?, contents);
+        Ok(())
+    }
+
+    fn fixture_server_launcher(dir: &Path) -> io::Result<PathBuf> {
+        let exe = std::env::current_exe()?;
+        let args = "--exact process::tests::fixture_test_server --ignored --nocapture --quiet";
+        #[cfg(windows)]
+        {
+            let path = dir.join("server.cmd");
+            let exe = exe.display().to_string().replace('%', "%%");
+            fs::write(&path, format!("@\"{exe}\" {args}\r\n"))?;
+            Ok(path)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let path = dir.join("server.sh");
+            let exe = exe.display().to_string().replace('\'', "'\\''");
+            fs::write(&path, format!("#!/bin/sh\nexec '{exe}' {args}\n"))?;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+            Ok(path)
+        }
+    }
+
+    #[test]
+    #[ignore = "spawned by the config fixture lifecycle test"]
+    #[expect(clippy::print_stdout, reason = "simulated server console")]
+    fn fixture_test_server() -> io::Result<()> {
+        let fixture = fs::read_to_string("config/probe/settings.toml")?;
+        println!("fixture: {}", fixture.trim());
+        println!("Java Minecraft (Protocol 777)");
+        println!("Started server; took 0s");
+        for command in io::stdin().lines() {
+            match command?.as_str() {
+                "tick freeze" | "tick query" => println!("The game is frozen"),
+                "time query gametime" => println!("The game time is 0 tick(s)"),
+                "stop" => break,
+                command => {
+                    if let Some(marker) =
+                        command.strip_prefix(&format!("data get storage {STORAGE} "))
+                    {
+                        println!("Found no elements matching {marker}");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn isolated_player_save_config_preserves_default_and_honors_opt_in()

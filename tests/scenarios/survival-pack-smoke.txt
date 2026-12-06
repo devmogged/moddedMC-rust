@@ -1,0 +1,23 @@
+# Load the staged BUJA mods before start, then check a fresh Survival join and a persistent item.
+start
+botstart survivor
+await 45 \[bot\] joined as survivor
+bot physics manual
+cmd tp survivor 0.5 151 0.5
+await 20 \[bot\] teleported to .*0\.5.*151\.0.*0\.5
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd setblock 0 150 0 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if block 0 150 0 minecraft:stone
+cmd item replace entity survivor hotbar.0 with minecraft:wooden_pickaxe
+await-cmd 10 Found 1 matching item && clear survivor minecraft:wooden_pickaxe 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 45 \[bot\] joined as survivor
+bot expect slot 36 minecraft:wooden_pickaxe 1
+await-cmd 30 ^Test passed$ && execute if block 0 150 0 minecraft:stone
+bot quit
+stop

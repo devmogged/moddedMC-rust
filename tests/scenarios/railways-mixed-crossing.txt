@@ -1,0 +1,82 @@
+# Connect across an existing perpendicular rail, save and restore both routes.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2260.5 101 2259.5
+await-cmd 30 ^Test passed && execute if loaded 2255 99 2255 if loaded 2265 107 2265
+cmd fill 2252 99 2252 2268 99 2268 minecraft:stone
+cmd fill 2252 100 2252 2268 107 2268 minecraft:air
+cmd fill 2256 100 2260 2264 100 2260 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2260 100 2256 railways:track_oak[shape=zo,turn=false,waterlogged=false]
+cmd setblock 2260 100 2264 railways:track_oak[shape=zo,turn=false,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:track_oak 6
+await 8 Replaced a slot on tester
+cmd tp tester 2260.5 100 2253.5 0 40
+await 10 \[bot\] teleported to .*2260\.5.*2253\.5
+bot use 2260 100 2256
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2260.5 100 2267.5 180 40
+await 10 \[bot\] teleported to .*2260\.5.*2267\.5
+bot use 2260 100 2264
+await-cmd 12 ^Test passed && execute if block 2260 100 2260 railways:generic_crossing[shape=cr_o]
+await-cmd 8 block data: "railways:oak"$ && data get block 2260 100 2260 PrimaryMaterial
+await-cmd 8 block data: "create:andesite"$ && data get block 2260 100 2260 SecondaryMaterial
+await-cmd 8 No items were found && clear tester railways:track_oak 0
+await-cmd 8 Create railway: Graphs=2 && railway 2260 100 2260
+cmd save-all flush
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 block data: "railways:oak"$ && data get block 2260 100 2260 PrimaryMaterial
+await-cmd 8 block data: "create:andesite"$ && data get block 2260 100 2260 SecondaryMaterial
+await-cmd 12 Create railway: Graphs=2 && railway 2260 100 2260
+await-cmd 8 ^Test passed && execute positioned 2260.5 100.5 2260.5 if entity @e[type=minecraft:item_display,distance=..0.15,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/crossing/oak/zo"}}}]
+await-cmd 8 ^Test passed && execute positioned 2260.5 100.5 2260.5 if entity @e[type=minecraft:item_display,distance=..0.15,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/crossing/andesite/xo"}}}]
+cmd tp tester 2260.5 100 2262.5 180 33
+await 10 \[bot\] teleported to .*2260\.5.*2262\.5
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+await 8 Replaced a slot on tester
+bot dig start 2260 100 2260 up
+wait 1
+bot dig finish
+await-cmd 8 ^Test passed && execute if block 2260 100 2260 minecraft:air
+cmd tp tester 2260.5 100.1 2260.5
+await-cmd 10 Found 1 matching item && clear tester railways:track_oak 0
+await-cmd 10 Found 1 matching item && clear tester create:track 0
+
+# The wrench leaves a crossing in place until sneaked, then returns both pieces.
+cmd clear tester railways:track_oak
+cmd clear tester create:track
+cmd setblock 2260 100 2260 railways:generic_crossing[shape=cr_o]
+cmd data merge block 2260 100 2260 {PrimaryMaterial:"railways:oak",SecondaryMaterial:"create:andesite"}
+cmd tp tester 2260.5 100 2262.5 180 33
+await 10 \[bot\] teleported to .*2260\.5.*2262\.5
+cmd item replace entity tester weapon.mainhand with create:wrench
+await 8 Replaced a slot on tester
+bot use 2260 100 2260 up
+await-cmd 8 ^Test passed && execute if block 2260 100 2260 railways:generic_crossing[shape=cr_o]
+bot input sneak
+bot use 2260 100 2260 up
+await-cmd 8 ^Test passed && execute if block 2260 100 2260 minecraft:air
+bot input none
+await-cmd 8 Found 1 matching item && clear tester railways:track_oak 0
+await-cmd 8 Found 1 matching item && clear tester create:track 0
+
+# Creative mining does not put either piece in the world.
+cmd setblock 2260 100 2260 railways:generic_crossing[shape=cr_o]
+cmd data merge block 2260 100 2260 {PrimaryMaterial:"railways:oak",SecondaryMaterial:"create:andesite"}
+cmd gamemode creative tester
+cmd item replace entity tester weapon.mainhand with minecraft:air
+await 8 Replaced a slot on tester
+bot dig start 2260 100 2260 up
+await-cmd 8 ^Test passed && execute if block 2260 100 2260 minecraft:air
+await-cmd 8 ^Test passed && execute positioned 2260.5 100.5 2260.5 unless entity @e[type=minecraft:item,distance=..2]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

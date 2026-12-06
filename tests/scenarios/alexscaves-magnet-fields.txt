@@ -1,0 +1,46 @@
+# Freeze the world so the same magnetic field is sampled for a fixed number of ticks.
+mods target\mods\alexscaves.mmc
+start
+await 20 registered content block alexscaves:azure_magnet
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1045 1031
+await-cmd 20 Test passed && execute if loaded 1036 105 1027
+cmd fill 1020 104 1020 1045 104 1031 minecraft:stone
+cmd fill 1020 105 1020 1045 108 1031 minecraft:air
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 1025 105 1025 alexscaves:azure_magnet[facing=east,powered=false]
+cmd setblock 1030 105 1027 alexscaves:scarlet_magnet[facing=east,powered=false]
+cmd summon minecraft:item 1028.5 105.5 1025.5 {Item:{id:"minecraft:iron_ingot",count:1},Tags:["azure_iron","magnet_fixture"]}
+cmd summon minecraft:item 1028.5 105.5 1025.5 {Item:{id:"minecraft:apple",count:1},Tags:["azure_apple","magnet_fixture"]}
+cmd summon minecraft:item 1028.5 105.5 1026.5 {Item:{id:"minecraft:iron_ingot",count:1},Tags:["outside_field","magnet_fixture"]}
+cmd summon minecraft:item 1036.5 105.5 1027.5 {Item:{id:"minecraft:iron_ingot",count:1},Tags:["scarlet_iron","magnet_fixture"]}
+
+cmd tick step 15
+wait 2
+await-cmd 5 Test passed && execute if entity @e[tag=azure_iron,x=1028,y=105,z=1025,dx=0,dy=0,dz=0]
+await-cmd 5 Test passed && execute if entity @e[tag=scarlet_iron,x=1036,y=105,z=1027,dx=0,dy=0,dz=0]
+
+cmd setblock 1024 105 1025 minecraft:redstone_block
+cmd setblock 1029 105 1027 minecraft:redstone_block
+cmd tick step 15
+wait 2
+await-cmd 5 Test passed && execute if block 1025 105 1025 alexscaves:azure_magnet[facing=east,powered=true]
+await-cmd 5 Test passed && execute if block 1030 105 1027 alexscaves:scarlet_magnet[facing=east,powered=true]
+await-cmd 5 Test passed && execute if entity @e[tag=azure_iron,x=1031,y=105,z=1025,dx=7,dy=0,dz=0]
+await-cmd 5 Test passed && execute if entity @e[tag=azure_apple,x=1028,y=105,z=1025,dx=0,dy=0,dz=0]
+await-cmd 5 Test passed && execute if entity @e[tag=outside_field,x=1028,y=105,z=1026,dx=0,dy=0,dz=0]
+await-cmd 5 Test passed && execute if entity @e[tag=scarlet_iron,x=1030,y=105,z=1027,dx=4,dy=0,dz=0]
+
+cmd kill @e[tag=magnet_fixture]
+stop
+start
+await-cmd 20 Test passed && execute if block 1025 105 1025 alexscaves:azure_magnet[facing=east,powered=true]
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:item 1028.5 105.5 1025.5 {Item:{id:"minecraft:iron_ingot",count:1},Tags:["reloaded_iron"]}
+cmd tick step 15
+wait 2
+await-cmd 5 Test passed && execute if entity @e[tag=reloaded_iron,x=1031,y=105,z=1025,dx=7,dy=0,dz=0]
+reject panicked|Failed to drop
+stop

@@ -10,6 +10,23 @@ use crate::{
 
 pub use abi::MAX_STACK_DATA;
 
+/// Require the maximum opaque bytes and serialized NBT needed by a mod's stacks.
+pub fn require_stack_data_capacity(
+    mod_bytes: usize,
+    saved_stack_bytes: usize,
+) -> Result<(), InterfaceUnavailable> {
+    // SAFETY: this is the complete named capacity table.
+    let limits: &abi::StackDataCapacityV1 =
+        unsafe { crate::require_interface(abi::STACK_DATA_CAPACITY, 1) }?;
+    if limits.mod_bytes < mod_bytes || limits.saved_stack_bytes < saved_stack_bytes {
+        return Err(InterfaceUnavailable {
+            name: abi::STACK_DATA_CAPACITY,
+            version: 1,
+        });
+    }
+    Ok(())
+}
+
 /// Synchronous native food consumption (without consuming a held item).
 #[derive(Clone, Copy)]
 pub struct PlayerFood(&'static abi::PlayerFoodV1);
@@ -405,6 +422,7 @@ pub enum InteractionExtension {
     /// Global player start-dig and direct attack observers.
     PreActions,
     HandBlockTransaction,
+    HandBlockStateTransaction,
     HandEntityTransaction,
     HandArchiveTransaction,
     /// `Interaction::on_use_living`.
@@ -420,6 +438,91 @@ pub enum InteractionExtension {
     GlobalBlockPermission,
     ExplosionBlocks,
     ItemUseControl,
+    RecipeTaken,
+    ExplosionResistance,
+    RecipePermission,
+    RecipeDropped,
+}
+
+pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
+static RECIPE_DROPPED: OnceLock<RecipeDroppedCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_dropped(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    item: abi::EntityRef,
+    result: abi::Str,
+) {
+    guard("recipe dropped", (), || {
+        if let (Some(callback), Some(world), Some(player), Some(item)) = (
+            RECIPE_DROPPED.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+            Entity::borrowed(item),
+        ) {
+            // SAFETY: the host borrows the exact result for this callback.
+            callback(world, player, item, unsafe { result.bytes() });
+        }
+    });
+}
+
+pub type RecipePermissionCallback = fn(World<'_>, Entity<'_>, &[u8], &[u8]) -> bool;
+static RECIPE_PERMISSION: OnceLock<RecipePermissionCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_permission(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    input: abi::Str,
+    result: abi::Str,
+) -> bool {
+    guard("recipe permission", false, || {
+        let (Some(callback), Some(world), Some(player)) = (
+            RECIPE_PERMISSION.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) else {
+            return false;
+        };
+        // SAFETY: the host borrows both saved stacks for this callback.
+        callback(world, player, unsafe { input.bytes() }, unsafe {
+            result.bytes()
+        })
+    })
+}
+
+pub type RecipeTakenCallback = fn(World<'_>, Entity<'_>, &[u8]);
+static RECIPE_TAKEN: OnceLock<RecipeTakenCallback> = OnceLock::new();
+
+unsafe extern "C" fn recipe_taken(world: abi::WorldRef, player: abi::EntityRef, stack: abi::Str) {
+    guard("recipe taken", (), || {
+        if let (Some(callback), Some(world), Some(player)) = (
+            RECIPE_TAKEN.get(),
+            World::borrowed(world),
+            Entity::borrowed(player),
+        ) {
+            // SAFETY: the host borrows the saved result for this callback.
+            callback(world, player, unsafe { stack.bytes() });
+        }
+    });
+}
+
+pub type ExplosionResistanceCallback = fn(World<'_>) -> Vec<(Pos, f32)>;
+static EXPLOSION_RESISTANCE: OnceLock<ExplosionResistanceCallback> = OnceLock::new();
+
+unsafe extern "C" fn explosion_resistance(
+    world: abi::WorldRef,
+    ctx: *mut std::ffi::c_void,
+    put: unsafe extern "C" fn(*mut std::ffi::c_void, Pos, f32),
+) {
+    guard("explosion resistance", (), || {
+        if let (Some(callback), Some(world)) = (EXPLOSION_RESISTANCE.get(), World::borrowed(world))
+        {
+            for (position, resistance) in callback(world) {
+                // SAFETY: the host's sink and context are borrowed for this call.
+                unsafe { put(ctx, position, resistance) };
+            }
+        }
+    });
 }
 
 /// Global player block permission, including creative operator status.
@@ -1263,13 +1366,7 @@ impl UseBlock<'_> {
         {
             return false;
         }
-        let cell = abi::ContentEntityEdit {
-            position: self.position,
-            state: expected_entity.state,
-            incarnation: expected_entity.incarnation,
-            expected: abi::Str::new(&expected_entity.nbt),
-            replacement: abi::Str::new(replacement_entity),
-        };
+        let cell = self.block_edit(expected_entity, replacement_entity);
         // SAFETY: the appended field is size checked and all arguments are borrowed for this call.
         unsafe {
             ((&raw const (*self.api.ptr).compare_hand_block).read())(
@@ -1279,6 +1376,52 @@ impl UseBlock<'_> {
                 abi::Str::new(replacement_hand),
                 &cell,
             )
+        }
+    }
+
+    /// Journal a held-stack change and replace the clicked custom block and entity together.
+    /// Pass the full destination entity NBT, including its ID and coordinates.
+    pub fn compare_hand_block_state(
+        &self,
+        expected_hand: &[u8],
+        replacement_hand: &[u8],
+        expected_entity: &crate::content::EntitySnapshot,
+        destination: u32,
+        replacement_entity: &[u8],
+    ) -> bool {
+        if !self.with_item
+            || destination == expected_entity.state
+            || self.api.size
+                < std::mem::offset_of!(abi::InteractionV1, compare_hand_block_state)
+                    + size_of::<usize>()
+        {
+            return false;
+        }
+        let cell = self.block_edit(expected_entity, replacement_entity);
+        // SAFETY: the appended field is size checked and all arguments are borrowed for this call.
+        unsafe {
+            ((&raw const (*self.api.ptr).compare_hand_block_state).read())(
+                self.raw_player,
+                self.stack.raw,
+                abi::Str::new(expected_hand),
+                abi::Str::new(replacement_hand),
+                &cell,
+                destination,
+            )
+        }
+    }
+
+    fn block_edit(
+        &self,
+        expected_entity: &crate::content::EntitySnapshot,
+        replacement_entity: &[u8],
+    ) -> abi::ContentEntityEdit {
+        abi::ContentEntityEdit {
+            position: self.position,
+            state: expected_entity.state,
+            incarnation: expected_entity.incarnation,
+            expected: abi::Str::new(&expected_entity.nbt),
+            replacement: abi::Str::new(replacement_entity),
         }
     }
 
@@ -1725,6 +1868,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, compare_hand_block),
                 "moddedmc:interaction.compare_hand_block",
             ),
+            InteractionExtension::HandBlockStateTransaction => (
+                std::mem::offset_of!(abi::InteractionV1, compare_hand_block_state),
+                "moddedmc:interaction.compare_hand_block_state",
+            ),
             InteractionExtension::HandEntityTransaction => (
                 std::mem::offset_of!(abi::InteractionV1, compare_hand_entity),
                 "moddedmc:interaction.compare_hand_entity",
@@ -1768,6 +1915,22 @@ impl Interaction {
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
                 "moddedmc:interaction.explosion_blocks",
+            ),
+            InteractionExtension::RecipeTaken => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_taken),
+                "moddedmc:interaction.recipe_taken",
+            ),
+            InteractionExtension::ExplosionResistance => (
+                std::mem::offset_of!(abi::InteractionV1, on_explosion_resistance),
+                "moddedmc:interaction.explosion_resistance",
+            ),
+            InteractionExtension::RecipePermission => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_permission),
+                "moddedmc:interaction.recipe_permission",
+            ),
+            InteractionExtension::RecipeDropped => (
+                std::mem::offset_of!(abi::InteractionV1, on_recipe_dropped),
+                "moddedmc:interaction.recipe_dropped",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2163,6 +2326,79 @@ impl Interaction {
         })
     }
 
+    /// Observe a taken recipe result after the Java inventory screen is unlocked.
+    pub fn on_recipe_taken(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipeTakenCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipeTaken)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_TAKEN
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_taken).read())(reg.reg, recipe_taken)
+        })
+    }
+
+    /// Observe a thrown crafting or smithing result and its exact spawned item entity.
+    /// Called after the native screen is unlocked.
+    pub fn on_recipe_dropped(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipeDroppedCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipeDropped)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_DROPPED
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_dropped).read())(reg.reg, recipe_dropped)
+        })
+    }
+
+    /// Register a read-only admission callback for every nonempty recipe input.
+    /// False denies taking a crafting or smithing result.
+    pub fn on_recipe_permission(
+        self,
+        reg: &mut Registry<'_>,
+        callback: RecipePermissionCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::RecipePermission)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        RECIPE_PERMISSION
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_recipe_permission).read())(reg.reg, recipe_permission)
+        })
+    }
+
+    /// Supply additional finite, nonnegative resistance before each explosion.
+    pub fn on_explosion_resistance(
+        self,
+        reg: &mut Registry<'_>,
+        callback: ExplosionResistanceCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::ExplosionResistance)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        EXPLOSION_RESISTANCE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table size was checked and the trampoline is static.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_explosion_resistance).read())(
+                reg.reg,
+                explosion_resistance,
+            )
+        })
+    }
+
     /// Register one global start-dig handler. True prevents native mining.
     pub fn on_block_attack_start(
         self,
@@ -2300,6 +2536,21 @@ unsafe extern "C" fn pre_use_on_block(
     unsafe { dispatch_use(PRE_USE.get(), world, player, stack, context) }
 }
 
+/// Dispatch an unchanged interaction borrowed from another mod's synchronous callback.
+///
+/// # Safety
+/// All handles and the context must come from the current host item use callback.
+pub unsafe fn dispatch_borrowed_use(
+    callback: Use,
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    context: *const abi::UseOnBlock,
+) -> i32 {
+    // SAFETY: the caller supplies live host handles and a borrowed context.
+    unsafe { dispatch_use(Some(&callback), world, player, stack, context) }
+}
+
 unsafe fn dispatch_use(
     callback: Option<&Use>,
     world: abi::WorldRef,
@@ -2345,6 +2596,32 @@ unsafe fn dispatch_use(
 }
 
 impl UseOnBlock<'_> {
+    pub(crate) fn forward(&mut self, callback: abi::UseOnBlockFn) -> UseResult {
+        let context = abi::UseOnBlock {
+            item: self.item.into(),
+            position: self.position,
+            face: self.face,
+            hit: self.hit,
+            sneaking: self.sneaking,
+            creative: self.creative,
+        };
+        // SAFETY: the service borrows this live context and its handles for the call.
+        match unsafe {
+            callback(
+                self.world.as_raw(),
+                self.raw_player,
+                self.stack.raw(),
+                &raw const context,
+            )
+        } {
+            abi::USE_PASS => UseResult::Pass,
+            abi::USE_SUCCESS => UseResult::Success,
+            abi::USE_CONSUME => UseResult::Consume,
+            abi::USE_SKIP_BLOCK_USE => UseResult::SkipBlockUse,
+            _ => UseResult::Fail,
+        }
+    }
+
     /// Show a status message to this player. Older hosts omit the message.
     pub fn action_bar(&self, text: &str) {
         action_bar(self.api, self.raw_player, text);
@@ -2449,15 +2726,16 @@ impl Stack<'_> {
 
     /// The mod data stored on this stack, if any.
     pub fn data(&self) -> Option<Vec<u8>> {
-        let mut out = vec![0; MAX_STACK_DATA];
-        // SAFETY: the stack is live and `out` has the capacity passed.
-        let len = unsafe {
-            ((&raw const (*self.api.ptr).stack_data).read())(self.raw, out.as_mut_ptr(), out.len())
-        };
-        (len != usize::MAX && len <= out.len()).then(|| {
-            out.truncate(len);
-            out
-        })
+        // SAFETY: a null output queries the length of the borrowed stack data.
+        let read = unsafe { (&raw const (*self.api.ptr).stack_data).read() };
+        // SAFETY: the stack remains borrowed for both calls.
+        let len = unsafe { read(self.raw, std::ptr::null_mut(), 0) };
+        if len > MAX_STACK_DATA {
+            return None;
+        }
+        let mut out = vec![0; len];
+        // SAFETY: the stack and exactly len writable output bytes are borrowed.
+        (unsafe { read(self.raw, out.as_mut_ptr(), len) } == len).then_some(out)
     }
 
     /// Replace the stack's mod data; empty removes it.

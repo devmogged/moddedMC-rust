@@ -1,0 +1,94 @@
+# Verify exact forced expiry across host_before_drop_entity_persist.
+# Before the run, copy tests/fixtures/corpse-expiry/corpse-synced.toml into
+# <RunDir>/config/corpse-synced.toml. Omit -Fresh so the runner retains it.
+mods target/mods/corpse.mmc
+start
+expect moddedmc: loaded corpse
+botstart owner
+await 30 \[bot\] joined as owner
+cmd gamemode spectator owner
+cmd tp owner 1025.5 300 1025.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+cmd fill 1024 299 1024 1031 299 1031 minecraft:quartz_block
+await 15 Successfully filled 64 block
+cmd gamerule minecraft:keep_inventory false
+cmd gamemode survival owner
+cmd tp owner 1025.5 300 1025.5
+cmd item replace entity owner hotbar.0 with minecraft:diamond[minecraft:custom_name="Saved diamonds",minecraft:custom_data={CorpseExpiry:71}] 3
+cmd item replace entity owner armor.head with minecraft:diamond_helmet[minecraft:damage=37,minecraft:custom_data={CorpseExpiry:72}]
+cmd item replace entity owner weapon.offhand with minecraft:shield[minecraft:damage=11,minecraft:custom_data={CorpseExpiry:73}]
+cmd kill owner
+await-cmd 12 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+cmd data get entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2,limit=1] Pos[1]
+await 10 following entity data: 300d$
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start-crash host_before_drop_entity_persist
+expect moddedmc: loaded corpse
+cmd tick freeze
+botstart witness
+await 30 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 1025.5 300 1028.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+cmd tick rate 100
+cmd tick step 270
+await-crash 30
+expect injected process termination at host_before_drop_entity_persist
+start
+expect moddedmc: loaded corpse
+cmd tick freeze
+botstart witness
+await 30 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 1025.5 300 1028.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+cmd tick rate 100
+cmd tick step 10
+await-cmd 15 ^Test passed$ && execute if loaded 1025 300 1025 unless entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2]
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}}]
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}}]
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}}]
+await-cmd 15 following entity data: 37$ && data get entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,limit=1,nbt={Item:{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}}] Item.components."minecraft:damage"
+await-cmd 15 following entity data: 11$ && data get entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,limit=1,nbt={Item:{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}}] Item.components."minecraft:damage"
+cmd gamemode survival witness
+cmd tp witness 1025.5 300 1025.5
+cmd tick unfreeze
+await-cmd 15 following entity data: 71$ && data get entity witness Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 following entity data: 72$ && data get entity witness Inventory[{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 following entity data: 73$ && data get entity witness Inventory[{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 ^Test passed$ && execute if loaded 1025 300 1025 unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}}] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}}] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}}]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+expect moddedmc: loaded corpse
+cmd tick freeze
+botstart witness
+await 30 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 1025.5 300 1028.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+await-cmd 15 following entity data: 71$ && data get entity witness Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 following entity data: 72$ && data get entity witness Inventory[{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 following entity data: 73$ && data get entity witness Inventory[{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 ^Test passed$ && execute if loaded 1025 300 1025 unless entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}}] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}}] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}}]
+bot quit
+stop
+start
+expect moddedmc: loaded corpse
+cmd tick freeze
+botstart witness
+await 30 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 1025.5 300 1028.5
+await-cmd 30 ^Test passed && execute if loaded 1025 300 1025
+await-cmd 15 following entity data: 71$ && data get entity witness Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 following entity data: 72$ && data get entity witness Inventory[{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 following entity data: 73$ && data get entity witness Inventory[{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}].components."minecraft:custom_data".CorpseExpiry
+await-cmd 15 ^Test passed$ && execute if loaded 1025 300 1025 unless entity @e[type=minecraft:interaction,x=1025.5,y=300,z=1025.5,distance=..2] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CorpseExpiry:71}}}}] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:diamond_helmet",count:1,components:{"minecraft:custom_data":{CorpseExpiry:72}}}}] unless entity @e[type=minecraft:item,x=1025.5,y=300,z=1025.5,distance=..4,nbt={Item:{id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{CorpseExpiry:73}}}}]
+bot quit
+stop

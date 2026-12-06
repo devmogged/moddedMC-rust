@@ -1,9 +1,7 @@
 # Compass server settings
 
 The native port reads separate JSON files under `config/compasses/` when
-the mod registers. Missing files use the original search defaults, except
-for unsupported teleport (disabled). Invalid
-JSON, unsupported keys, and out-of-range values reject registration with an
+the mod registers. Missing files use the release defaults. Invalid JSON, unsupported keys, and out-of-range values reject registration with an
 explicit log message. Restart the server after changing these files.
 
 `naturescompass.json`:
@@ -50,11 +48,10 @@ Patterns support lowercase resource-ID characters and the documented
 wildcards; arbitrary Java-regex syntax is rejected explicitly rather than
 silently misinterpreted.
 
-Set `maxNextSearches` to zero to disable find-next. The port currently accepts
-0–25 for Nature and 0–100 for Explorer; the upstream upper bound of 10,000
-cannot be represented in the existing bounded item-state ABI. A very long
-custom identifier can reduce the available history further; the search
-rejects before starting rather than losing a result.
+Both compasses accept `maxNextSearches` from 0 through 10,000. Zero disables
+find-next. The defaults are 25 for Nature and 100 for Explorer.
+The mod checks the host's stack data capacity when the configured history
+can exceed the legacy 1 KiB limit.
 
 Nature's biome-size multiplier is 4, as in upstream 3.3.1. The two modifiers
 accept 0–1,000,000. A zero radius or sample-space modifier disables search.
@@ -82,20 +79,12 @@ inconsistent status/history, and coordinates outside the host's supported
 tracker bounds are rejected. An invalid terminal worldgen result is
 converted to a failed search, not a false success.
 
-Both upstream compass needle implementations fall back to the respawn
-position when not found. The shared host now implements the stock 26.3
-component-presence condition in source, choosing the spawn needle when
-the lodestone component is absent and the lodestone needle otherwise.
-Clearing a target removes the component atomically with the saved data.
-The coordinated host build and strict component-presence wire checks
-passed (negative, same-item, extended interrupted, extended dimension).
-Actual graphical needle verification remains pending.
-The client wire serializer overwrites the item-model component with the
-registered custom item ID, because the reverse serializer uses that ID to
-restore the mod item. A per-stack model override cannot implement the
-fallback without breaking that identity contract. The native port therefore
-does not write a synthetic spawn target or pretend a cleared tracker is
-a found location.
+Both compass models use the vanilla spawn needle while idle and switch to
+the lodestone needle when the exact saved tracker is present. Clearing a
+target removes the component with the saved search data. The stack keeps
+its registered item-model ID so the host can still resolve it during
+inventory actions. The tracking client scenario checks both search menus,
+the found tracker across a restart, and the wear bars when durability is enabled.
 
 Dialogs use short-lived, single-use page tokens independently of the
 durable stack nonce used for inventory compare-and-replace. Navigation
@@ -111,8 +100,25 @@ worker's completed sample count and rounded search radius (500 blocks
 for Nature, 250 for Explorer random-spread). Ring searches omit radius,
 as in the original ring worker. A concurrent in-flight probe may report
 only the target. No per-tick network updates or inventory writes are
-performed just to display progress; this is a stock-client adaptation
-of the original modded HUD.
+performed just to display progress.
+
+The companion draws tracking over the world. Set per-mod preferences in
+`config/moddedmc-held-item-hud.properties` in the client instance, using
+`naturescompass` or `explorerscompass` as the key prefix. Restart the client
+after editing the file.
+
+```properties
+naturescompass.overlaySide=LEFT
+naturescompass.overlayLineOffset=1
+naturescompass.displayWithChatOpen=true
+naturescompass.fixBiomeNames=true
+explorerscompass.overlaySide=LEFT
+explorerscompass.overlayLineOffset=1
+explorerscompass.displayWithChatOpen=true
+explorerscompass.translateStructureNames=true
+```
+
+Use `LEFT` or `RIGHT` and a line offset from 0 through 50.
 
 These are native-port settings, not drop-in NeoForge TOML files.
 Durability accepts 0–10,000 successful searches. Zero disables wear.
@@ -122,10 +128,8 @@ Failures, canceled jobs, creative successes, and sneak-reset do not
 consume or restore wear. A broken compass remains in inventory but
 cannot start a search; the shipped shapeless recipe (mod compass plus
 one vanilla compass) produces a fresh compass with no history or wear.
-The native stock-client presentation reports remaining uses in the
-dialog and on successful search. It does not yet project a graphical
-vanilla durability bar; the original mod uses its own custom damage
-component rather than vanilla tool breakage.
+The Fabric companion displays the custom wear count in the item bar. The
+dialog and successful search also show remaining uses.
 
 XP charging uses the shared exact-stack and XP-level transaction introduced
 by #51. Costs accept 0–3 levels, including explicit zero-cost overrides.
@@ -133,12 +137,15 @@ A search charges at admission, even when the search later fails; creative
 players are exempt and navigation/reset are free. Insufficient levels or
 stale stack identity leave the original stack, tracker, XP and wear unchanged.
 Positive costs reject registration only if the host lacks the debit extension.
-Permission-checked teleport remains unsupported and enabling it rejects
-registration with a field-specific error. The parsed XP policy uses declaration order for
+The parsed XP policy uses declaration order for
 overlapping distinct globs and the last value for repeated identical
 patterns; Java's HashMap iteration order is unspecified.
-The upstream `allowTeleport` default is true; the native default remains
-disabled until a permission-checked host action exists.
+Teleport defaults to enabled when the host supports permission-checked landing.
+Set `allowTeleport` to false to disable the menu action. Listed operators can
+teleport with either compass. Nature's Compass also honors its explicit named
+permission. The server rechecks the held stack and permission when it moves the
+player. Travel stays in the saved target dimension and requires a loaded, dry
+standing position near that dimension's sea level.
 The stock-client dialog lists the global filtered registry in canonical ID
 order with generating-dimension tooltips. Targets outside the active dimension
 or without locatable placements are visible but cannot start a search or

@@ -16,11 +16,11 @@ cmd item replace entity @e[tag=shield_probe,limit=1] weapon.mainhand with minecr
 cmd item replace entity @e[tag=shield_probe,limit=1] weapon.offhand with minecraft:air
 await-cmd 8 Speed for entity Zombie is 1(?:\.0+)?$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
 cmd item replace entity @e[tag=shield_probe,limit=1] weapon.mainhand with magistuarmory:wood_pavese
-await-cmd 8 Speed for entity Zombie is 0\.85 && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+await-cmd 8 Speed for entity Zombie is 0\.(?:85|8499999940395355)$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
 cmd item replace entity @e[tag=shield_probe,limit=1] weapon.mainhand with magistuarmory:diamond_rondache
 await-cmd 8 Speed for entity Zombie is 1(?:\.0+)?$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
 cmd item replace entity @e[tag=shield_probe,limit=1] weapon.offhand with magistuarmory:wood_pavese
-await-cmd 8 Speed for entity Zombie is 0\.85 && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
+await-cmd 8 Speed for entity Zombie is 0\.(?:85|8499999940395355)$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
 cmd item replace entity @e[tag=shield_probe,limit=1] weapon.offhand with minecraft:air
 await-cmd 8 Speed for entity Zombie is 1(?:\.0+)?$ && attribute @e[tag=shield_probe,limit=1] minecraft:movement_speed get
 reject (?i)panicked|\[bot\] error

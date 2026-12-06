@@ -1,0 +1,101 @@
+# Legendary Monsters 2.2.4 Soul Candle crafting, native state transitions and restart.
+mods target/mods/legendary-monsters.mmc
+start
+expect registered content block legendary_monsters:soul_candle \(16 states\)
+botstart chandler
+await 10 \[bot\] joined as chandler
+cmd difficulty peaceful
+cmd gamemode creative chandler
+cmd tp chandler 1025.5 105 1023.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 soul-candle-chunks-ready && execute if loaded 1022 104 1022 if loaded 1029 109 1029 run say soul-candle-chunks-ready
+cmd fill 1022 105 1022 1029 109 1029 minecraft:air
+cmd fill 1022 104 1022 1029 104 1029 minecraft:stone
+cmd setblock 1025 105 1024 minecraft:crafting_table
+# Contain the waterlogged candle's fluid updates during the restart check.
+cmd setblock 1023 105 1026 minecraft:stone
+cmd setblock 1025 105 1026 minecraft:stone
+cmd setblock 1024 105 1025 minecraft:stone
+cmd setblock 1024 105 1027 minecraft:stone
+cmd gamemode survival chandler
+cmd clear chandler
+cmd item replace entity chandler hotbar.0 with minecraft:string
+cmd item replace entity chandler hotbar.1 with minecraft:honeycomb
+cmd item replace entity chandler hotbar.2 with minecraft:soul_sand
+bot hotbar 0
+wait 0.5
+bot use 1025 105 1024
+wait 1
+# Shaped source recipe occupies one column of the crafting grid.
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 4 left
+bot inventory-click 39 left
+bot inventory-click 7 left
+wait 0.5
+bot inventory-click 0 left
+bot inventory-click 37 left
+bot inventory-close
+await-cmd 5 soul-candle-crafted && execute if data entity chandler Inventory[{Slot:0b,id:"legendary_monsters:soul_candle",count:1}] unless data entity chandler Inventory[{Slot:1b}] unless data entity chandler Inventory[{Slot:2b}] run say soul-candle-crafted
+
+bot place 1026 104 1026 up
+await-cmd 8 soul-candle-dry-single && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=false] if block 1026 105 1026 #minecraft:candles run say soul-candle-dry-single
+await-cmd 5 soul-candle-placed-consumed && execute unless data entity chandler Inventory[{id:"legendary_monsters:soul_candle"}] run say soul-candle-placed-consumed
+cmd item replace entity chandler hotbar.0 with minecraft:flint_and_steel
+wait 0.5
+bot use 1026 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-lit-single && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false] run say soul-candle-lit-single
+
+# Adding candles preserves the lit state and stops at four.
+cmd item replace entity chandler hotbar.0 with legendary_monsters:soul_candle 4
+wait 0.5
+bot place 1026 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-lit-pair && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=2,lit=true,waterlogged=false] run say soul-candle-lit-pair
+bot place 1026 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-lit-trio && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=3,lit=true,waterlogged=false] run say soul-candle-lit-trio
+bot place 1026 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-lit-four && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=4,lit=true,waterlogged=false] run say soul-candle-lit-four
+bot place 1026 105 1026 up main 0.5 0.625 0.5
+wait 0.5
+await-cmd 8 soul-candle-stack-cap && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=4,lit=true,waterlogged=false] if block 1026 106 1026 minecraft:air if data entity chandler Inventory[{Slot:0b,id:"legendary_monsters:soul_candle",count:1}] run say soul-candle-stack-cap
+
+# Waterlogging an already lit candle extinguishes it and blocks re-ignition.
+bot place 1024 104 1026 up
+await-cmd 8 soul-candle-second-dry && execute if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=false] run say soul-candle-second-dry
+cmd item replace entity chandler hotbar.0 with minecraft:flint_and_steel
+wait 0.5
+bot use 1024 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-second-lit && execute if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false] run say soul-candle-second-lit
+cmd item replace entity chandler hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot use 1024 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-waterlogged && execute if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] if data entity chandler Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say soul-candle-waterlogged
+cmd item replace entity chandler hotbar.0 with minecraft:flint_and_steel
+wait 0.5
+bot use 1024 105 1026 up main 0.5 0.625 0.5
+wait 0.5
+await-cmd 8 soul-candle-wet-refuses-ignition && execute if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] run say soul-candle-wet-refuses-ignition
+
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart chandler
+await 10 \[bot\] joined as chandler
+cmd tp chandler 1025.5 105 1023.5 0 0
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 15 soul-candle-restored && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=4,lit=true,waterlogged=false] if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] run say soul-candle-restored
+bot hotbar 0
+cmd item replace entity chandler hotbar.0 with minecraft:water_bucket
+wait 0.5
+bot use 1026 105 1026 up main 0.5 0.625 0.5
+await-cmd 8 soul-candle-extinguished && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=4,lit=false,waterlogged=true] run say soul-candle-extinguished
+# The source table drops exactly one Soul Candle from a four-candle block.
+cmd clear chandler
+cmd loot give chandler mine 1026 105 1026
+await-cmd 5 soul-candle-drop && execute if data entity chandler Inventory[{Slot:0b,id:"legendary_monsters:soul_candle",count:1}] run say soul-candle-drop
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

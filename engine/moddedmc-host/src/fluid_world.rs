@@ -30,12 +30,9 @@ pub static MIXED_FLUID_TRANSFER: abi::MixedFluidTransferV1 = abi::MixedFluidTran
     compare: compare_mixed,
 };
 
-fn plan_provider(block: &str) -> Option<&'static PlanTable> {
-    let (namespace, _) = block.split_once(':')?;
-    if namespace == "minecraft" || namespace == "moddedmc" {
-        return None;
-    }
-    let raw = crate::services::lookup(&format!("{namespace}:fluid_transfer_plan"), PLAN_VERSION);
+fn plan_provider(block: &Block) -> Option<&'static PlanTable> {
+    let owner = crate::content::block_owner(block)?;
+    let raw = crate::services::lookup(&format!("{owner}:fluid_transfer_plan"), PLAN_VERSION);
     // SAFETY: published service tables have an immutable readable size header.
     if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<PlanTable>() {
         return None;
@@ -178,7 +175,7 @@ unsafe extern "C" fn compare_mixed(
     if incarnation == 0 || expected_entity.len == 0 {
         return false;
     }
-    let Some(table) = plan_provider(state.to_block().name) else {
+    let Some(table) = plan_provider(state.to_block()) else {
         return false;
     };
     let mut plan = crate::containers::PlannedEntity::default();
@@ -226,15 +223,8 @@ const LAVA: &str = "minecraft:lava";
 const BUCKET: u32 = 1000;
 const LEVELS: [u32; 4] = [0, 333, 666, BUCKET];
 
-/// A provider belongs to the namespace of the loaded block. The existing
-/// service registry validates publication ownership and commits it only after
-/// successful mod registration.
-fn provider(block: &str) -> Option<&'static Table> {
-    let (namespace, _) = block.split_once(':')?;
-    if namespace == "minecraft" || namespace == "moddedmc" {
-        return None;
-    }
-    let raw = crate::services::lookup(&format!("{namespace}:fluid_handlers"), 1);
+fn provider(owner: &str) -> Option<&'static Table> {
+    let raw = crate::services::lookup(&format!("{owner}:fluid_handlers"), 1);
     // SAFETY: registered service tables are immutable, process-lifetime C
     // tables with a readable size header; the name identifies this layout.
     if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<Table>() {
@@ -374,19 +364,22 @@ unsafe extern "C" fn query_tanks(
         unsafe { visit(ctx, Str::from(id), amount, BUCKET) };
         return true;
     }
+    let Some(owner) = crate::content::block_owner(state.to_block()) else {
+        return false;
+    };
     // SAFETY: the loaded block and all borrowed callback arguments are live.
-    unsafe { query_provider(state.to_block().name, raw, pos, face, ctx, visit) }
+    unsafe { query_provider(owner, raw, pos, face, ctx, visit) }
 }
 
 unsafe fn query_provider(
-    block: &str,
+    owner: &str,
     raw: WorldRef,
     pos: Pos,
     face: u8,
     ctx: *mut c_void,
     visit: TankVisit,
 ) -> bool {
-    provider(block).is_some_and(|table| {
+    provider(owner).is_some_and(|table| {
         // SAFETY: all arguments are forwarded for the synchronous provider call.
         unsafe { (table.query)(raw, pos, face, ctx, visit) }
     })
@@ -430,24 +423,16 @@ unsafe extern "C" fn transfer_fluid(
             commit_vanilla(&world, pos, state, next, accepted)
         });
     }
+    let Some(owner) = crate::content::block_owner(state.to_block()) else {
+        return 0;
+    };
     // SAFETY: the loaded block and all borrowed callback arguments are live.
-    unsafe {
-        transfer_provider(
-            state.to_block().name,
-            raw,
-            pos,
-            face,
-            fluid,
-            requested,
-            insert,
-            simulate,
-        )
-    }
+    unsafe { transfer_provider(owner, raw, pos, face, fluid, requested, insert, simulate) }
 }
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn transfer_provider(
-    block: &str,
+    owner: &str,
     raw: WorldRef,
     pos: Pos,
     face: u8,
@@ -456,7 +441,7 @@ unsafe fn transfer_provider(
     insert: bool,
     simulate: bool,
 ) -> u32 {
-    provider(block).map_or(0, |table| {
+    provider(owner).map_or(0, |table| {
         // SAFETY: all arguments are forwarded for the synchronous provider call.
         let accepted =
             unsafe { (table.transfer)(raw, pos, face, fluid, requested, insert, simulate) };
@@ -1085,44 +1070,44 @@ mod handler_tests {
             table: (&raw const TEST_TABLE) as usize,
         }]);
         let pos = Pos::default();
-        let block = "fluid_test:tank";
+        let owner = "fluid_test";
         let raw = std::ptr::null();
         let mut tank = (String::new(), 0u32, 0u32);
         let ctx = (&raw mut tank).cast();
         // SAFETY: the test provider ignores the world and all other arguments are live.
         unsafe {
-            assert!(!query_provider(block, raw, pos, 0, ctx, collect_test));
-            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert!(!query_provider(owner, raw, pos, 0, ctx, collect_test));
+            assert!(query_provider(owner, raw, pos, 1, ctx, collect_test));
             assert_eq!(tank, (String::new(), 0, 2000));
             assert_eq!(
-                transfer_provider(block, raw, pos, 1, Str::from(OIL), 3000, true, true),
+                transfer_provider(owner, raw, pos, 1, Str::from(OIL), 3000, true, true),
                 2000
             );
             assert_eq!(*crate::lock(&MOD_TANK), 0);
             assert_eq!(
-                transfer_provider(block, raw, pos, 1, Str::from(OIL), 3000, true, false),
+                transfer_provider(owner, raw, pos, 1, Str::from(OIL), 3000, true, false),
                 2000
             );
-            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert!(query_provider(owner, raw, pos, 1, ctx, collect_test));
             assert_eq!(tank, (OIL.into(), 2000, 2000));
             assert_eq!(
-                transfer_provider(block, raw, pos, 0, Str::from(OIL), 500, false, false),
+                transfer_provider(owner, raw, pos, 0, Str::from(OIL), 500, false, false),
                 0
             );
             assert_eq!(
-                transfer_provider(block, raw, pos, 1, Str::from(WATER), 500, false, false),
+                transfer_provider(owner, raw, pos, 1, Str::from(WATER), 500, false, false),
                 0
             );
             assert_eq!(
-                transfer_provider(block, raw, pos, 1, Str::from(OIL), 500, false, true),
+                transfer_provider(owner, raw, pos, 1, Str::from(OIL), 500, false, true),
                 500
             );
             assert_eq!(*crate::lock(&MOD_TANK), 2000);
             assert_eq!(
-                transfer_provider(block, raw, pos, 1, Str::from(OIL), 500, false, false),
+                transfer_provider(owner, raw, pos, 1, Str::from(OIL), 500, false, false),
                 500
             );
-            assert!(query_provider(block, raw, pos, 1, ctx, collect_test));
+            assert!(query_provider(owner, raw, pos, 1, ctx, collect_test));
             assert_eq!(tank, (OIL.into(), 1500, 2000));
         }
     }

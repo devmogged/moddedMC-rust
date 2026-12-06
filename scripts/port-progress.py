@@ -12,16 +12,17 @@ progress-chart branch, which the README shows.
 """
 import json
 import re
+import subprocess
 import sys
-import urllib.request
 import zipfile
 from html import escape
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # BACKLOG name, Modrinth slug (None when not on Modrinth),
 # version from docs/BUJA.md (None: latest), mod id, crate in mods/ (None: no crate yet)
 PORTS = [
-    ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", None),
+    ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", "alexscaves"),
     ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
     ("Chunky", "chunky", "1.5.66", "chunky", "chunky"),
     ("Corpse", "corpse", "neoforge-1.1.22+26.3", "corpse", "corpse"),
@@ -52,7 +53,7 @@ PORTS = [
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
     ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
     ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
-    ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", None),
+    ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", "railways"),
     ("Waystones", "waystones", "26.3.0.3+neoforge-26.3", "waystones", None),
     ("Saints Dragons", "saints-dragons", "0.9.88", "saintsdragons", "saints-dragons"),
 ]
@@ -60,7 +61,17 @@ JARS = Path("cache/port-jars")
 
 
 def jar_for(slug, version):
-    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "moddedmc-port-progress"}), timeout=60).read()
+    def get(url):
+        with TemporaryDirectory() as directory:
+            output = Path(directory, "download")
+            subprocess.run([
+                "curl", "--ipv4", "--fail", "--silent", "--show-error", "--location",
+                "--connect-timeout", "15", "--max-time", "180",
+                "--retry", "2", "--retry-all-errors", "--user-agent", "moddedmc-port-progress",
+                "--output", str(output), url,
+            ], check=True)
+            return output.read_bytes()
+
     versions = json.loads(get(f"https://api.modrinth.com/v2/project/{slug}/version"))
     v = next((v for v in versions if v["version_number"] == version), versions[0])
     f = next((f for f in v["files"] if f["primary"]), v["files"][0])
@@ -118,7 +129,8 @@ def port_has(crate):
 
 def statuses():
     text = Path("docs/BACKLOG.md").read_text(encoding="utf-8")
-    rows = {m[1].strip(): m[2].strip().split()[0] for m in re.finditer(r"^\|([^|]+)\|[^|]+\|([^|]+)\|", text, re.M)}
+    # The status cell is prose ("doing (#34)", "in progress"): anything not done or todo is doing.
+    rows = {m[1].strip(): next((s for s in ("done", "todo") if m[2].strip().startswith(s)), "doing") for m in re.finditer(r"^\|([^|]+)\|[^|]+\|([^|]+)\|", text, re.M)}
     rows["Saints Dragons"] = re.search(r"^Saints Dragons \(.*?\): [^,]+, (\w+)", text, re.M)[1]
     return rows
 

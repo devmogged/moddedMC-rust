@@ -1,0 +1,17 @@
+{
+    "type":  "minecraft:crafting_shaped",
+    "category":  "misc",
+    "pattern":  [
+                    " S",
+                    "LC",
+                    " S"
+                ],
+    "key":  {
+                "S":  "minecraft:shulker_shell",
+                "L":  "minecraft:lever",
+                "C":  "minecraft:chest"
+            },
+    "result":  {
+                   "id":  "sophisticatedstorage:shulker_box"
+               }
+}

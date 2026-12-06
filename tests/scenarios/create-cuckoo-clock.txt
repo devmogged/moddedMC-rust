@@ -1,0 +1,38 @@
+# Drive the clock from its rear shaft, read both display sources, and reload.
+mods target/mods/create.mmc
+start
+expect registered content block create:cuckoo_clock \(4 states\)
+cmd gamerule minecraft:advance_time false
+cmd time set 6170
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 8 151 8
+cmd fill 4 150 4 14 154 14 minecraft:air
+cmd fill 4 150 4 14 150 14 minecraft:smooth_stone
+cmd setblock 7 151 8 create:creative_motor[facing=east]
+cmd setblock 8 151 8 create:cuckoo_clock[facing=east]
+cmd setblock 8 152 8 create:display_link[facing=up,powered=false]
+cmd setblock 8 151 12 minecraft:oak_sign
+await-cmd 12 ^create:cuckoo_clock.* Speed=16 Stress=16 && kinetics 8 151 8
+cmd data merge block 8 152 8 {TargetOffset:[I;0,-1,4],TargetLine:0,Source:{Id:"create:time_of_day",Cycle:0}}
+await-cmd 12 following block data: .*12:10 pm && data get block 8 151 12 front_text.messages[0]
+cmd time set 13170
+cmd data modify block 8 152 8 Source.Cycle set value 1
+await-cmd 12 following block data: .*19:10 && data get block 8 151 12 front_text.messages[0]
+cmd data modify block 8 152 8 Source set value {Id:"create:stop_watch"}
+await-cmd 12 following block data: [0-9]+L && data get block 8 152 8 Source.StartTime
+await-cmd 8 following block data: .* 0:0[1-8] && data get block 8 151 12 front_text.messages[0]
+# Cross eight seconds on the real stopwatch before restarting.
+await-cmd 15 following block data: .* 0:0[89] && data get block 8 151 12 front_text.messages[0]
+stop
+start
+await-cmd 12 ^create:cuckoo_clock.* Speed=16 Stress=16 && kinetics 8 151 8
+await-cmd 8 following block data: [1-9][0-9]*L$ && data get block 8 152 8 Source.StartTime
+await-cmd 3 following block data: .* 0:(?:0[89]|[1-5][0-9]) && data get block 8 151 12 front_text.messages[0]
+cmd setblock 9 152 8 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if block 8 152 8 create:display_link[powered=true]
+cmd setblock 9 152 8 minecraft:air
+await-cmd 10 following block data: .* 0:00 && data get block 8 151 12 front_text.messages[0]
+await-cmd 8 following block data: [1-9][0-9]+L$ && data get block 8 152 8 Source.StartTime
+cmd kinetics 7 151 8 0
+await-cmd 10 following block data: .*--:-- && data get block 8 151 12 front_text.messages[0]
+stop

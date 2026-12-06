@@ -4,6 +4,8 @@ use pumpkin_data::{
     biome::Biome,
     structures::{Structure, StructureKeys, StructurePlacementType, StructureSet},
 };
+use pumpkin_nbt::compound::NbtCompound;
+use pumpkin_util::math::vector2::Vector2;
 use pumpkin_world::{
     biome::BiomeSupplier,
     generation::{
@@ -17,9 +19,11 @@ use pumpkin_world::{
     },
 };
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    sync::{Arc, LazyLock, Mutex},
 };
+use tokio::sync::Semaphore;
+use uuid::Uuid;
 
 pub static LOOKUP: abi::WorldgenLookupRegistry = abi::WorldgenLookupRegistry {
     base: abi::WorldgenLookupV1 {
@@ -353,6 +357,123 @@ unsafe extern "C" fn ring_chunks(raw: WorldRef, placement: u32, out: Sink) -> i3
     }
 }
 
+const SAVED_START_LIMIT: usize = 4096;
+const SAVED_START_CONCURRENCY: usize = 16;
+type ChunkKey = (Uuid, i32, i32);
+
+#[derive(Default)]
+struct SavedStarts {
+    ready: HashMap<ChunkKey, ChunkStarts>,
+    order: VecDeque<ChunkKey>,
+    pending: BTreeSet<ChunkKey>,
+}
+
+enum ChunkStarts {
+    Known(Vec<StructureKeys>),
+    Unrecorded,
+    ReadFailed,
+}
+
+#[derive(Clone, Copy)]
+enum SavedStart {
+    Pending,
+    Found,
+    Absent,
+    Unrecorded,
+    ReadFailed,
+}
+
+static SAVED_STARTS: LazyLock<Mutex<SavedStarts>> = LazyLock::new(Mutex::default);
+static SAVED_START_IO: Semaphore = Semaphore::const_new(SAVED_START_CONCURRENCY);
+
+fn imported_starts(tags: &NbtCompound, x: i32, z: i32) -> Option<Vec<StructureKeys>> {
+    let structures = tags
+        .get_compound("structures")
+        .or_else(|| tags.get_compound("Structures"))?;
+    let starts = structures
+        .get_compound("starts")
+        .or_else(|| structures.get_compound("Starts"))?;
+    Some(
+        starts
+            .child_tags
+            .keys()
+            .filter_map(|name| {
+                let key = StructureKeys::from_name(name)?;
+                let start = starts.get_compound(name)?;
+                let registered = StructureKeys::from_name(start.get_string("id")?)?;
+                (registered == key
+                    && start.get_int("ChunkX") == Some(x)
+                    && start.get_int("ChunkZ") == Some(z)
+                    && start
+                        .get_list("Children")
+                        .is_some_and(|children| !children.is_empty()))
+                .then_some(key)
+            })
+            .collect(),
+    )
+}
+
+fn saved_start(
+    world: &pumpkin_core::world::World,
+    key: StructureKeys,
+    x: i32,
+    z: i32,
+) -> SavedStart {
+    let index = (world.uuid, x, z);
+    let mut cache = crate::lock(&SAVED_STARTS);
+    if let Some(result) = cache.ready.get(&index) {
+        return match result {
+            ChunkStarts::Known(starts) if starts.contains(&key) => SavedStart::Found,
+            ChunkStarts::Known(_) => SavedStart::Absent,
+            ChunkStarts::Unrecorded => SavedStart::Unrecorded,
+            ChunkStarts::ReadFailed => {
+                cache.ready.remove(&index);
+                cache.order.retain(|key| *key != index);
+                SavedStart::ReadFailed
+            }
+        };
+    }
+    if cache.pending.contains(&index) {
+        return SavedStart::Pending;
+    }
+    let (Some(server), Some(world)) = (world.server.upgrade(), crate::content::shared(world))
+    else {
+        return SavedStart::ReadFailed;
+    };
+    let Ok(permit) = SAVED_START_IO.try_acquire() else {
+        return SavedStart::Pending;
+    };
+    cache.pending.insert(index);
+    drop(cache);
+    server.spawn_task(async move {
+        let _permit = permit;
+        let starts = match world
+            .level
+            .read_chunk_snapshot(Vector2::new(x, z), |chunk, _| {
+                imported_starts(&crate::lock(&chunk.preserved_tags), x, z)
+            })
+            .await
+        {
+            Ok(Some(Some(starts))) => ChunkStarts::Known(starts),
+            Ok(Some(None) | None) => ChunkStarts::Unrecorded,
+            Err(error) => {
+                tracing::warn!(?error, x, z, "could not read saved structure starts");
+                ChunkStarts::ReadFailed
+            }
+        };
+        let mut cache = crate::lock(&SAVED_STARTS);
+        cache.pending.remove(&index);
+        if cache.ready.len() == SAVED_START_LIMIT
+            && let Some(old) = cache.order.pop_front()
+        {
+            cache.ready.remove(&old);
+        }
+        cache.order.push_back(index);
+        cache.ready.insert(index, starts);
+    });
+    SavedStart::Pending
+}
+
 unsafe extern "C" fn structure_start(
     raw: WorldRef,
     placement: u32,
@@ -394,8 +515,12 @@ unsafe extern "C" fn structure_start(
             RingLayout::Ready(_) => {}
         }
     }
-    if structure_start_at(generator, set, x, z) != Some(key) {
-        return 0;
+    match saved_start(world, key, x, z) {
+        SavedStart::Pending => return 2,
+        SavedStart::ReadFailed => return -1,
+        SavedStart::Found => {}
+        SavedStart::Unrecorded if structure_start_at(generator, set, x, z) == Some(key) => {}
+        SavedStart::Absent | SavedStart::Unrecorded => return 0,
     }
     let pos = locate_pos(&set.placement, x, z);
     *out = Pos {

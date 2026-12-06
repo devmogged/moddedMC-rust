@@ -31,6 +31,30 @@ pub fn require_block_defaults() -> Result<BlockItemDefaults, InterfaceUnavailabl
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(BlockItemDefaults)
 }
 
+#[derive(Clone, Copy)]
+pub struct ItemDefaultsWithRemovals(&'static abi::ItemDefaultsV1Removals);
+
+pub fn require_defaults_with_removals() -> Result<ItemDefaultsWithRemovals, InterfaceUnavailable> {
+    // SAFETY: the appended table is required in full.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaultsWithRemovals)
+}
+
+impl ItemDefaultsWithRemovals {
+    /// Register a standalone item with explicit default overrides and removals.
+    pub fn add_item(
+        self,
+        reg: &mut Registry<'_>,
+        item: &Item<'_>,
+        defaults: &[u8],
+    ) -> Result<(), RegistrationError> {
+        let def = item.definition();
+        // SAFETY: the definition and bytes are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.add_item_with_removals)(reg.reg, &def, abi::Str::new(defaults))
+        })
+    }
+}
+
 impl BlockItemDefaults {
     /// Override components of an already-staged owned block item using a one-count
     /// paper stack's explicit named-root NBT components. Duplicate calls fail.
@@ -145,6 +169,14 @@ pub struct ItemGauge<'a> {
     pub unit: &'a str,
 }
 
+/// Display an unsigned little-endian wear value from synchronized custom data.
+pub struct ItemWearGauge<'a> {
+    pub data_key: &'a str,
+    pub prefix: &'a str,
+    pub capacity: i32,
+    pub offset: u16,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -222,6 +254,35 @@ impl Items {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).item_gauge).read())(reg.reg, s(item), &definition)
         })
+    }
+
+    /// Register a native-style visual wear bar backed by a versioned byte array.
+    pub fn item_wear_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemWearGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemWearGaugeDefinition {
+            data_key: s(gauge.data_key),
+            prefix: s(gauge.prefix),
+            capacity: gauge.capacity,
+            offset: gauge.offset,
+        };
+        // SAFETY: the field is size-checked and the definition is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_wear_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    pub fn supports_item_wear_gauge(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_wear_gauge))
+            .is_some()
     }
 
     pub fn require_crafting_remainder(self) -> Result<(), InterfaceUnavailable> {

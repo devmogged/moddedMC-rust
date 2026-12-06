@@ -93,17 +93,6 @@ fn roll_bound(count: usize, chance: f64) -> usize {
     (count as f64 / chance).min(f64::from(i32::MAX)) as usize
 }
 
-fn sample(random: &mut SpawnRandom<'_>, bound: usize) -> usize {
-    let bound = bound as u64;
-    let threshold = bound.wrapping_neg() % bound;
-    loop {
-        let value = random.next_u64();
-        if value >= threshold {
-            return (value % bound) as usize;
-        }
-    }
-}
-
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let equipment = equipment::require()?;
     equipment.require_vanilla_spawn()?;
@@ -111,6 +100,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     content.require_extension(WorldExtension::MobWorldQueries)?;
     content.require_extension(WorldExtension::Dimension)?;
+    content.require_extension(WorldExtension::Random)?;
     let path = moddedmc_api::data_dir().join("mobs_equipment.txt");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -168,7 +158,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
+fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, _random: SpawnRandom<'_>) {
     if matches!(
         reason,
         vanilla_spawn_reason::LOAD | vanilla_spawn_reason::DIMENSION_TRAVEL
@@ -190,7 +180,10 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, mut random: Spawn
     if matching.is_empty() {
         return;
     }
-    let pool = matching[sample(&mut random, matching.len())];
+    let Some(index) = world.random_int(matching.len() as i32) else {
+        return;
+    };
+    let pool = matching[index as usize];
     let Ok(equipment) = equipment::require() else {
         return;
     };
@@ -202,8 +195,9 @@ fn equip_spawn(world: World<'_>, mob: Entity<'_>, reason: u32, mut random: Spawn
         };
         let bound = roll_bound(items.len(), chance);
         let Some(item) = (bound > 0)
-            .then(|| sample(&mut random, bound))
-            .and_then(|index| items.get(index))
+            .then(|| world.random_int(bound as i32))
+            .flatten()
+            .and_then(|index| items.get(index as usize))
         else {
             if config.override_equipment {
                 equipment.set_living_equipment(mob, slot, None, false);

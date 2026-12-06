@@ -471,31 +471,31 @@ fn record_metrics(metrics: &mut Metrics, command: &str, reply: &Reply) {
     }
 }
 
-const MAX_WORLD_FILE_BYTES: u64 = 64 << 20;
+const MAX_SERVER_FIXTURE_BYTES: u64 = 64 << 20;
 
-/// Fixtures may only come from the directory above the scenario's (the repository's `tests/`).
-fn resolve_world_files(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
-    if scenario.world_files.is_empty() {
+fn resolve_server_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
+    if scenario.server_fixtures.is_empty() {
         return Ok(());
     }
     let canonical = |path: &Path| {
         path.canonicalize()
             .map_err(|error| format!("{}: {error}", path.display()))
     };
-    let scenario_dir = canonical(path)?
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or("scenario has no directory")?;
+    let path = canonical(path)?;
+    let scenario_dir = path.parent().ok_or("scenario has no directory")?;
     let root = scenario_dir
-        .parent()
-        .ok_or("world-file needs the scenario inside a tests directory")?;
-    for file in &mut scenario.world_files {
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "tests"))
+        .ok_or("server fixture needs the scenario inside a tests directory")?;
+    for file in &mut scenario.server_fixtures {
         let source = canonical(&scenario_dir.join(&file.source))?;
         let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
-        if !source.starts_with(root) || !metadata.is_file() || metadata.len() > MAX_WORLD_FILE_BYTES
+        if !source.starts_with(root)
+            || !metadata.is_file()
+            || metadata.len() > MAX_SERVER_FIXTURE_BYTES
         {
             return Err(format!(
-                "world-file {} must be a file of at most 64 MiB under {}",
+                "server fixture {} must be a file of at most 64 MiB under {}",
                 file.source.display(),
                 root.display()
             ));
@@ -508,7 +508,7 @@ fn resolve_world_files(path: &Path, scenario: &mut Scenario) -> Result<(), Strin
 pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
-    resolve_world_files(path, &mut scenario)?;
+    resolve_server_fixtures(path, &mut scenario)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
@@ -666,5 +666,48 @@ mod id_tests {
             args,
             json!({"expected":"create:original", "create:native":["create:original", "create:native_extra", 2]})
         );
+    }
+}
+
+#[cfg(test)]
+mod fixture_tests {
+    use super::*;
+
+    #[test]
+    fn fixtures_resolve_under_tests_from_nested_scenarios() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = tempfile::tempdir()?;
+        let tests = temp.path().join("tests");
+        let scenario_dir = tests.join("client/nested");
+        fs::create_dir_all(&scenario_dir)?;
+        let path = scenario_dir.join("scenario.txt");
+        fs::write(&path, "")?;
+        fs::write(temp.path().join("outside.toml"), "")?;
+        let fixture = tests.join("fixture.toml");
+        let fixture_file = fs::File::create(&fixture)?;
+        fixture_file.set_len(MAX_SERVER_FIXTURE_BYTES)?;
+        let parse = |source| {
+            scenario::parse_client(&format!(
+                "area 0 -64 0 0 319 0\nconfig-file {source} probe.toml\nstart\nprobe time query gametime\nstop\n"
+            ))
+        };
+
+        let mut scenario = parse("../../fixture.toml")?;
+        resolve_server_fixtures(&path, &mut scenario)?;
+        assert_eq!(scenario.server_fixtures[0].source, fixture.canonicalize()?);
+
+        fixture_file.set_len(MAX_SERVER_FIXTURE_BYTES + 1)?;
+        for rejected in ["../../fixture.toml", "../../../outside.toml", ".."] {
+            let error = resolve_server_fixtures(&path, &mut parse(rejected)?).err();
+            assert!(
+                error.is_some_and(|error| error.contains("file of at most 64 MiB")),
+                "{rejected}"
+            );
+        }
+
+        let outside_scenario = temp.path().join("outside.txt");
+        fs::write(&outside_scenario, "")?;
+        assert!(resolve_server_fixtures(&outside_scenario, &mut parse("outside.toml")?).is_err());
+        Ok(())
     }
 }

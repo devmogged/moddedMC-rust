@@ -353,7 +353,23 @@ impl Actor<'_> {
         let Some(table) = VISUALS.get() else {
             return false;
         };
-        let request = abi::NativeEntityVisual {
+        let request = Self::visual_request(visual);
+        // SAFETY: the actor and visual data are borrowed during this call.
+        unsafe { (table.show_sleeping)(self.raw, &raw const request) }
+    }
+
+    /// Show a horizontal model while retaining the actor's own collision and identity.
+    pub fn show_horizontal(self, visual: &SleepingVisual<'_>, face_down: bool) -> bool {
+        let Some(table) = HORIZONTAL_VISUAL.get() else {
+            return false;
+        };
+        let request = Self::visual_request(visual);
+        // SAFETY: the actor and visual data are borrowed during this call.
+        unsafe { (table.show_horizontal)(self.raw, &raw const request, face_down) }
+    }
+
+    fn visual_request(visual: &SleepingVisual<'_>) -> abi::NativeEntityVisual {
+        abi::NativeEntityVisual {
             model: match visual.model {
                 Model::Player => abi::ACTOR_VISUAL_PLAYER,
                 Model::Skeleton => abi::ACTOR_VISUAL_SKELETON,
@@ -364,9 +380,7 @@ impl Actor<'_> {
             equipment: visual
                 .equipment
                 .map(|item| item.map_or(abi::Str::EMPTY, abi::Str::new)),
-        };
-        // SAFETY: the actor and the borrowed visual settings live for the call.
-        unsafe { (table.show_sleeping)(self.raw, &raw const request) }
+        }
     }
 }
 
@@ -381,11 +395,14 @@ pub type OnEvent = fn(Event<'_>) -> bool;
 static CALLBACK: OnceLock<OnEvent> = OnceLock::new();
 static TABLE: OnceLock<&'static abi::NativeEntitiesV1> = OnceLock::new();
 static VISUALS: OnceLock<&'static abi::NativeEntitiesV1Visual> = OnceLock::new();
+static HORIZONTAL_VISUAL: OnceLock<&'static abi::NativeEntitiesV1HorizontalVisual> =
+    OnceLock::new();
 static SEATS: OnceLock<&'static abi::NativeEntitiesV1Seats> = OnceLock::new();
 static COMBAT: OnceLock<&'static abi::NativeEntitiesV1Combat> = OnceLock::new();
 static DAMAGE_DETAILS: OnceLock<&'static abi::NativeEntitiesV1DamageDetails> = OnceLock::new();
 static DAMAGE_REGION: OnceLock<&'static abi::NativeEntitiesV1DamageRegion> = OnceLock::new();
 static JOURNALED_SPAWN: OnceLock<&'static abi::NativeEntitiesV1JournaledSpawn> = OnceLock::new();
+static PLAYER_SPAWN: OnceLock<&'static abi::NativeEntitiesV1PlayerSpawn> = OnceLock::new();
 static ITEM_SPAWN: OnceLock<&'static abi::NativeEntitiesV1ItemSpawn> = OnceLock::new();
 static RIDING: OnceLock<&'static abi::NativeEntitiesV1Riding> = OnceLock::new();
 
@@ -656,6 +673,60 @@ impl Actors {
         Ok(())
     }
 
+    /// Require the appended spawn operation for exact player slot replacements.
+    pub fn require_player_journaled_spawn(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this is the published extension for guarded player-to-actor publication.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = PLAYER_SPAWN.set(table);
+        Ok(())
+    }
+
+    /// Compare and replace exact player slots and publish a persistent actor as one transaction.
+    /// The mod accounts for the actor's payload and every item removed. Success may precede
+    /// the actor's Loaded event. Call from the world tick outside borrowed item-use callbacks.
+    pub fn spawn_player_journaled(
+        self,
+        world: &World<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        player: Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+    ) -> bool {
+        let Some(table) = PLAYER_SPAWN.get() else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 41 {
+            return false;
+        }
+        let spawn = abi::NativeEntitySpawn {
+            world: world.raw(),
+            kind: kind.0,
+            uuid: settings.uuid,
+            position: abi::Vec3(settings.position),
+            width: settings.width,
+            height: settings.height,
+            physics: settings.physics,
+            data: abi::Str::new(settings.data),
+        };
+        let edits: Vec<_> = slots
+            .iter()
+            .map(|edit| abi::PlayerSlotEdit {
+                slot: edit.slot,
+                expected: abi::Str::new(edit.expected),
+                replacement: abi::Str::new(edit.replacement),
+            })
+            .collect();
+        // SAFETY: the request, actor, player and slot images are borrowed for this call.
+        unsafe {
+            (table.spawn_player_journaled)(
+                &raw const spawn,
+                player.raw(),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
+
     /// Debit one persistent inventory and publish an actor with the supplied
     /// nonempty payload. The mod accounts for the items in that payload.
     /// On success the actor may appear asynchronously; do not spawn it again
@@ -801,6 +872,14 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = VISUALS.set(table);
         Ok(())
+    }
+
+    /// Require the companion's horizontal actor visual projection.
+    pub fn require_horizontal_visual(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the extension preserves the native entities table prefix.
+        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
+        let _ = HORIZONTAL_VISUAL.set(table);
+        self.require_visual()
     }
 
     /// Require native actor damage and projectile admission.

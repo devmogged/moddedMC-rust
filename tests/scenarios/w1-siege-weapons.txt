@@ -73,5 +73,50 @@ bot use-item main
 await 15 Siege vehicle placed
 await-cmd 15 Found 0 matching items|No items were found && clear tester siegeweapons:ballista_item 0
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1032.5,y=302,z=1032.5,distance=..5]
+# Floor ignition: a supported snow-tagged full block changes to fire, but a
+# supported, replaceable non-snow obstruction must keep its original state.
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
+cmd tp tester 1042.5 302 1029.5 -90 40
+await 15 \[bot\] teleported to .*1042\.5.*302\.0.*1029\.5
+cmd forceload add 1040 1024
+await 15 Marked chunk \[65, 64\]
+await-cmd 60 ^Test passed$ && execute if loaded 1040 299 1024 if loaded 1050 309 1035
+cmd fill 1040 299 1024 1050 299 1035 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1040 300 1024 1050 309 1035 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Prevent the MOB explosion from destroying the probes. Stone encloses both
+# cells so adjacent fire cannot burn the grass or replace either probe indirectly.
+cmd gamerule minecraft:mob_griefing false
+await 15 Game rule mob_griefing is now set to false
+cmd fill 1043 303 1032 1047 305 1034 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1045 306 1033 1045 308 1033 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd setblock 1044 303 1033 minecraft:dirt
+cmd setblock 1046 303 1033 minecraft:dirt
+cmd setblock 1044 304 1033 minecraft:snow_block
+cmd setblock 1046 304 1033 minecraft:short_grass
+await-cmd 15 ^Test passed$ && execute if block 1044 303 1033 minecraft:dirt if block 1046 303 1033 minecraft:dirt if block 1044 304 1033 minecraft:snow_block if block 1044 304 1033 #minecraft:snow unless block 1044 304 1033 #minecraft:replaceable if block 1046 304 1033 minecraft:short_grass unless block 1046 304 1033 #minecraft:snow if block 1046 304 1033 #minecraft:replaceable
+# The catapult is placed facing south (placement yaw + 90); the raised stone
+# fixture intercepts the level catapult's upward shot within ignition radius.
+cmd tp tester 1042.5 300 1029.5 -90 40
+await 15 \[bot\] teleported to .*1042\.5.*300\.0.*1029\.5
+bot hotbar 0
+cmd item replace entity tester weapon.mainhand with siegeweapons:catapult_item 1
+await 15 Replaced a slot on tester with \[Catapult\]
+bot use 1045 299 1029 up
+await 15 Siege vehicle placed
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:interaction,x=1045.5,y=300,z=1029.5,distance=..0.5]
+cmd item replace entity tester weapon.mainhand with siegeweapons:fire_pot_item 1
+await 15 Replaced a slot on tester with \[Fire Pot\]
+bot use-entity interaction 1045.5 300 1029.5 main
+await-cmd 15 No items were found|Found 0 matching items && clear tester siegeweapons:fire_pot_item 0
+bot use-entity interaction 1045.5 300 1029.5 main
+await 15 Mounted\.
+bot input jump
+await-cmd 30 ^Test passed$ && execute if block 1044 304 1033 minecraft:fire if block 1046 304 1033 minecraft:short_grass if block 1044 303 1033 minecraft:dirt if block 1046 303 1033 minecraft:dirt
+bot input none
 bot quit
 stop

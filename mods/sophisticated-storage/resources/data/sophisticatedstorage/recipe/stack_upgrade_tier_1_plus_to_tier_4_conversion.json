@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DDD",
+    "DSD",
+    "BDB"
+  ],
+  "key": {
+    "D": "minecraft:diamond",
+    "B": "minecraft:diamond_block",
+    "S": "sophisticatedstorage:stack_upgrade_tier_1_plus_to_tier_3_conversion"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_1_plus_to_tier_4_conversion",
+    "count": 1
+  }
+}

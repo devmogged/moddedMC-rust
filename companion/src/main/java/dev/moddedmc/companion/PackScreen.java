@@ -111,11 +111,16 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         blit(graphics, leftPos, topPos, 0, 0, layout.width(), layout.height(), 0xffffffff);
         var state = state();
         for (var layer : layout.layers()) {
+            if (layer.emptySlot() != null && menu.slots.get(layer.emptySlot()).hasItem()) continue;
             if (layer.visibleWhen() != null && state.getIntOr(layer.visibleWhen(), 0) == 0) continue;
-            int fill = layer.fill() == null ? layer.height() : Math.clamp(state.getIntOr(layer.fill(), 0), 0, layer.height());
-            int offset = layer.height() - fill;
-            if (fill != 0) blit(graphics, leftPos + layer.x(), topPos + layer.y() + offset,
-                    layer.u(), layer.v() + offset, layer.width(), fill, 0xffffffff);
+            int limit = layer.horizontal() ? layer.width() : layer.height();
+            int fill = layer.fill() == null ? limit : Math.clamp(state.getIntOr(layer.fill(), 0), 0, limit);
+            if (fill == 0) continue;
+            int width = layer.horizontal() ? fill : layer.width();
+            int height = layer.horizontal() ? layer.height() : fill;
+            int offset = layer.height() - height;
+            blit(graphics, leftPos + layer.x(), topPos + layer.y() + offset,
+                    layer.u(), layer.v() + offset, width, height, 0xffffffff);
         }
         if (layout.preview() != null) extractPreview(graphics, state, mx, my, partialTick);
     }

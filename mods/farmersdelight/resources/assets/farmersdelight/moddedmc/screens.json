@@ -1,0 +1,110 @@
+{
+  "cooking_pot": {
+    "version": 1,
+    "title": "Cooking Pot",
+    "width": 176,
+    "height": 166,
+    "texture": "textures/gui/cooking_pot.png",
+    "textureWidth": 256,
+    "textureHeight": 256,
+    "containerSlots": 18,
+    "stateSlot": 9,
+    "slots": [
+      {
+        "index": 0,
+        "x": 30,
+        "y": 17
+      },
+      {
+        "index": 1,
+        "x": 48,
+        "y": 17
+      },
+      {
+        "index": 2,
+        "x": 66,
+        "y": 17
+      },
+      {
+        "index": 3,
+        "x": 30,
+        "y": 35
+      },
+      {
+        "index": 4,
+        "x": 48,
+        "y": 35
+      },
+      {
+        "index": 5,
+        "x": 66,
+        "y": 35
+      },
+      {
+        "index": 6,
+        "x": 124,
+        "y": 26
+      },
+      {
+        "index": 7,
+        "x": 92,
+        "y": 55
+      },
+      {
+        "index": 8,
+        "x": 124,
+        "y": 55
+      }
+    ],
+    "inventory": {
+      "x": 8,
+      "y": 84,
+      "hotbarY": 142
+    },
+    "layers": [
+      {
+        "x": 47,
+        "y": 55,
+        "u": 176,
+        "v": 0,
+        "width": 17,
+        "height": 15,
+        "visibleWhen": "heated"
+      },
+      {
+        "x": 89,
+        "y": 25,
+        "u": 176,
+        "v": 15,
+        "width": 25,
+        "height": 17,
+        "fill": "progress",
+        "horizontal": true
+      },
+      {
+        "x": 92,
+        "y": 55,
+        "u": 208,
+        "v": 0,
+        "width": 16,
+        "height": 16,
+        "emptySlot": 7
+      }
+    ],
+    "buttons": [],
+    "labels": [
+      {
+        "x": 28,
+        "y": 6,
+        "color": -12566464,
+        "text": "Cooking Pot"
+      },
+      {
+        "x": 8,
+        "y": 72,
+        "color": -12566464,
+        "text": "Inventory"
+      }
+    ]
+  }
+}

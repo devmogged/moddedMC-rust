@@ -1,0 +1,34 @@
+# Inspect the released cube, pillar, smokebox and hazard stripe models.
+seed 20261126
+area 1 147 1 16 157 16
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 5 151 8 railways:riveted_locometal
+cmd setblock 6 151 8 railways:riveted_locometal
+cmd setblock 8 151 8 railways:granite_locometal_pillar[axis=x]
+cmd setblock 10 151 8 railways:red_wrapped_locometal_smokebox[facing=east]
+cmd setblock 12 151 8 railways:vermilion_hazard_stripes_chevron_on_white[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,151,12.5],"yaw":180,"pitch":8}
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[5,151,8],"model":"railways:moddedmc/display/riveted_locometal/0","count":1}
+client assert_item_displays {"pos":[6,151,8],"model":"railways:moddedmc/display/riveted_locometal/0","count":1}
+client assert_item_displays {"pos":[8,151,8],"model":"railways:moddedmc/display/granite_locometal_pillar/1","count":1}
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/red_wrapped_locometal_smokebox/5","count":1}
+client assert_item_displays {"pos":[12,151,8],"model":"railways:moddedmc/display/vermilion_hazard_stripes_chevron_on_white/0","count":1}
+client screenshot {"name":"locometal-styles","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 20 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[10,151,8],"model":"railways:moddedmc/display/red_wrapped_locometal_smokebox/5","count":1}
+client assert_item_displays {"pos":[12,151,8],"model":"railways:moddedmc/display/vermilion_hazard_stripes_chevron_on_white/0","count":1}
+client assert_no_render_errors
+stop

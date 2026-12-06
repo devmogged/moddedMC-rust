@@ -30,6 +30,7 @@ pub struct Options {
     pub radius: i32,
     pub step: i32,
     pub display_coordinates: bool,
+    pub allow_teleport: bool,
     pub costs: SearchCosts,
 }
 
@@ -159,7 +160,7 @@ impl Options {
         nature: bool,
         durable_state: bool,
     ) -> Result<Self, &'static str> {
-        Self::parse_with_capabilities(raw, nature, durable_state, false)
+        Self::parse_with_capabilities(raw, nature, durable_state, false, false)
     }
 
     fn parse_with_capabilities(
@@ -167,14 +168,15 @@ impl Options {
         nature: bool,
         durable_state: bool,
         atomic_xp: bool,
+        teleport: bool,
     ) -> Result<Self, &'static str> {
-        if raw.allow_teleport == Some(true) {
+        if raw.allow_teleport == Some(true) && !teleport {
             return Err("allowTeleport=true requires permission-checked teleport support");
         }
         let costs = SearchCosts::parse(&raw, nature)?;
         costs.require_supported(durable_state, atomic_xp)?;
-        let limit = if nature { 25 } else { 100 };
-        let max_next = raw.max_next_searches.unwrap_or(limit);
+        let default_next = if nature { 25 } else { 100 };
+        let max_next = raw.max_next_searches.unwrap_or(default_next);
         let max_samples = raw
             .max_samples
             .unwrap_or(if nature { 50_000 } else { 100_000 });
@@ -204,7 +206,9 @@ impl Options {
         if !(0..=1_000_000).contains(&step) {
             return Err("sampleSpaceModifier must be 0..=1000000");
         }
-        if max_next > limit || max_samples > if nature { 1_000_000 } else { 100_000_000 } {
+        if max_next > crate::state::MAX_NEXT
+            || max_samples > if nature { 1_000_000 } else { 100_000_000 }
+        {
             return Err("search limits exceed supported range");
         }
         let blacklist = if nature {
@@ -222,6 +226,7 @@ impl Options {
             radius,
             step: step * 4,
             display_coordinates: raw.display_coordinates.unwrap_or(true),
+            allow_teleport: teleport && raw.allow_teleport.unwrap_or(true),
             costs,
         })
     }
@@ -231,6 +236,7 @@ impl Options {
         nature: bool,
         durable_state: bool,
         atomic_xp: bool,
+        teleport: bool,
     ) -> Result<Self, String> {
         let path = dir.join(if nature {
             "naturescompass.json"
@@ -244,7 +250,7 @@ impl Options {
             Err(e) if e.kind() == ErrorKind::NotFound => FileOptions::default(),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        Self::parse_with_capabilities(raw, nature, durable_state, atomic_xp)
+        Self::parse_with_capabilities(raw, nature, durable_state, atomic_xp, teleport)
             .map_err(|e| format!("{}: {e}", path.display()))
     }
 
@@ -326,7 +332,7 @@ mod tests {
         assert!(!glob(b"test:a.b", b"test:axb"));
     }
     #[test]
-    fn settings_default_and_reject_unrepresentable_history() {
+    fn settings_accept_upstream_history_bounds() {
         let n = Options::parse(FileOptions::default(), true).unwrap();
         let e = Options::parse(FileOptions::default(), false).unwrap();
         assert_eq!(
@@ -340,8 +346,12 @@ mod tests {
         assert_eq!(e.max_next, 0);
         assert!(e.blocked("test:member_a"));
         assert!(!e.blocked("minecraft:stronghold"));
-        let raw = serde_json::from_str(r#"{"maxNextSearches":101}"#).unwrap();
-        assert!(Options::parse(raw, false).is_err());
+        for nature in [true, false] {
+            let raw = serde_json::from_str(r#"{"maxNextSearches":10000}"#).unwrap();
+            assert_eq!(Options::parse(raw, nature).unwrap().max_next, 10_000);
+            let raw = serde_json::from_str(r#"{"maxNextSearches":10001}"#).unwrap();
+            assert!(Options::parse(raw, nature).is_err());
+        }
     }
 
     #[test]
@@ -447,17 +457,18 @@ mod tests {
             );
             let raw: FileOptions = serde_json::from_str(&json).unwrap();
             assert_eq!(
-                Options::parse_with_capabilities(raw, nature, true, false).err(),
+                Options::parse_with_capabilities(raw, nature, true, false, false).err(),
                 Some("nonzero defaultXpLevels requires atomic XP charging")
             );
             let raw: FileOptions = serde_json::from_str(&json).unwrap();
-            let supported = Options::parse_with_capabilities(raw, nature, true, true).unwrap();
+            let supported =
+                Options::parse_with_capabilities(raw, nature, true, true, false).unwrap();
             assert_eq!(supported.costs.durability, 4);
             assert_eq!(supported.costs.xp_for("test:paid"), 3);
             assert_eq!(supported.costs.xp_for("test:free"), 0);
             let raw: FileOptions = serde_json::from_str(&json).unwrap();
             assert_eq!(
-                Options::parse_with_capabilities(raw, nature, false, true).err(),
+                Options::parse_with_capabilities(raw, nature, false, true, false).err(),
                 Some("nonzero compassDurability requires player mode and atomic stack state")
             );
         }
