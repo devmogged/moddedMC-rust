@@ -127,6 +127,9 @@ if ($Workload -like 'create-*') {
     }
     $setup.Add('say perf-fixture-ready')
     $lines.Add('measure 60')
+    if ($Workload -eq 'tnt') {
+        $lines.Add('await-cmd 10 Test passed && execute unless entity @e[type=minecraft:tnt,tag=perf_load]')
+    }
 }
 $lines.Add('stop')
 

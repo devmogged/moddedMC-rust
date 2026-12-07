@@ -88,18 +88,18 @@ impl EventRwHandler<ServerTickEndEvent> for StatsHandler {
         samples.push(event.duration_nanos);
         if samples.len() >= self.window {
             samples.sort_unstable();
-            let ms = |q: f64| {
-                let i = ((samples.len() - 1) as f64 * q).round() as usize;
+            let ms = |percentile: usize| {
+                let i = (samples.len() * percentile / 100).min(samples.len() - 1);
                 samples[i] as f64 / 1e6
             };
             let mean = samples.iter().sum::<i64>() as f64 / samples.len() as f64 / 1e6;
             tracing::info!(
                 "tick-stats ticks={} mean_ms={mean:.3} p50_ms={:.3} p95_ms={:.3} p99_ms={:.3} max_ms={:.3}",
                 samples.len(),
-                ms(0.5),
-                ms(0.95),
-                ms(0.99),
-                ms(1.0)
+                ms(50),
+                ms(95),
+                ms(99),
+                ms(100)
             );
             let per_tick = |ns: &AtomicU64| ns.swap(0, Relaxed) as f64 / samples.len() as f64 / 1e6;
             let loaded_chunks: usize = server
