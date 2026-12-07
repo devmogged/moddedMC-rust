@@ -49,12 +49,24 @@ struct ChoiceView {
 #[derive(Deserialize)]
 struct SavedItemId {
     id: String,
+    #[serde(default = "one")]
+    count: i32,
+}
+
+const fn one() -> i32 {
+    1
 }
 
 fn result_label(recipe: &RecipeMatch) -> String {
     let item = fastnbt::from_bytes::<SavedItemId>(&recipe.result)
         .ok()
-        .map(|saved| saved.id)
+        .map(|saved| {
+            if saved.count > 1 {
+                format!("{} x {}", saved.count, saved.id)
+            } else {
+                saved.id
+            }
+        })
         .unwrap_or_else(|| "<unknown result>".into());
     match &recipe.id {
         Some(id) => format!("{item} ({id})"),
@@ -165,6 +177,7 @@ impl Mod for Polymorph {
         let commands = commands::require()?;
         commands.require_branches()?;
         crafting.require_recipe_catalog()?;
+        crafting.require_menu_selection()?;
         if !crafting.supports_player_selection() {
             return Err(InterfaceUnavailable {
                 name: "moddedmc:crafting.select_recipe",
@@ -402,6 +415,30 @@ mod tests {
             result_label(&choice),
             "minecraft:stick (minecraft:crafting_shapeless)"
         );
+    }
+
+    #[test]
+    fn result_label_distinguishes_different_stack_counts() {
+        let result = fastnbt::to_bytes(&SavedItemCountForTest {
+            id: "minecraft:stick",
+            count: 4,
+        })
+        .unwrap();
+        let recipe = RecipeMatch {
+            result,
+            id: Some("test:four_sticks".into()),
+            serializer: "minecraft:crafting_shapeless".into(),
+        };
+        assert_eq!(
+            result_label(&recipe),
+            "4 x minecraft:stick (test:four_sticks)"
+        );
+    }
+
+    #[derive(serde::Serialize)]
+    struct SavedItemCountForTest<'a> {
+        id: &'a str,
+        count: i32,
     }
 
     #[derive(serde::Serialize)]

@@ -152,3 +152,9 @@ For any reproduction, stage the fixture under a **fresh**
 run/<unique> -Port 26180 -Seed 42 -Keep` **sequentially**. The runner itself
 does not build the engine or package the mod. Never overwrite retained failure
 logs or previously verified run worlds.
+
+The native chooser and list display the saved stack quantity when a recipe
+produces multiple items, distinguishing recipes that produce the same item
+in different amounts. Startup requires the full menu-selection ABI tail
+(including menu context and ID transfer), so hosts missing those operations
+cannot silently register a nonworking chooser.
