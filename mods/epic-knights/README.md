@@ -65,9 +65,10 @@ recipes or additional equipment.
   Wooden melee weapons keep their wooden sword model and release stats but
   use a non-fuel sword carrier; the release does not register them as furnace
   fuel (MedievalWeaponItem.java:46-48; ItemsSupply.java:29).
-  Weapon lore records release weight, two-handed level, and reach, and labels
-  piercing, silver bonus, block limit, laceration,
-  dismount and ranged draw/velocity properties as release values.
+  Weapon and shield lore follows the release's English trait descriptions,
+  order and colors, including the pavise placement hint and two-handed warnings.
+  The ranged weapons retain their native draw/velocity profiles without extra
+  non-release lore.
   Armor uses per-slot source defense,
   toughness, knockback resistance and durability. Humanoid armor modifiers use
   vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
@@ -239,8 +240,9 @@ recipes or additional equipment.
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
   returns a one-use medieval bag containing the original equipment, recovered
-  banner and decorations; using the bag returns contents to the player or
-  drops overflow, skipping empty container stacks as in the release
+  banner and decorations; using the bag empties the used hand before returning
+  contents in saved slot order or dropping overflow, skipping empty container
+  stacks as in the release
   (MedievalBagItem.java:35-38). The bag displays the release's blue italic opening hint
   (MedievalBagItem.java:43-48; en_us.json:414).
   All 18 release pattern items and their local recipes,
@@ -253,8 +255,11 @@ recipes or additional equipment.
   and use a stock banner-pattern icon rather than ordinary paper
   (en_us.json:568-585; ModItems.java:207-224). Placed pavises persist the
   shield stack including paint, pattern, enchantment and damage components.
-  Placement honors a saved block-state rotation, plays the wood placement
-  sound, and registers the lower half's standing-banner support requirement.
+  Placement uses the native replaceability of the lower cell, requires ordinary
+  air or water in the upper cell, and checks the initial lower collision before
+  applying the saved block-state rotation to both halves (PaviseItem.java:77-153,
+  177-197). It plays the wood placement sound and registers the lower half's
+  standing-banner support requirement.
   Their transient item displays are rebuilt on chunk load. The local resource
   preparation generates a tilted pavise plate, supports and material textures
   with ordered, dye-tinted heraldry (up to 17 patterns) using stock item models.
@@ -358,7 +363,9 @@ recipes or additional equipment.
 3. Crafting and heraldry. Run `w1-epic-knights-smithing`. Use a custom pattern
    in the loom, place the banner and apply it to compatible gear. Attach and
    remove decorations on native and vanilla armor, then open the recovery bag
-   with a full inventory. Compare dyed armor and barding with the release.
+   with a full inventory (`epic-knights-recovery-bag` exercises the released
+   insertion order, overflow, damage preservation and offhand use).
+   Compare dyed armor and barding with the release.
 4. Trades, loot and spawns. With the full local pack loaded, collect matching
    vanilla chest loot, check the new shepherd and wandering trader offers,
    then sample custom mob equipment on Hard. Restart and check that saved
