@@ -35,7 +35,11 @@ fn namespace(id: &str) -> &str {
 }
 
 fn qualify(id: &str) -> String {
-    if id.contains(':') { id.to_owned() } else { format!("minecraft:{id}") }
+    if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    }
 }
 
 fn target(value: &Value, kind: Kind) -> Option<Target> {
@@ -90,11 +94,17 @@ impl Registry {
         if value.get("disabled").and_then(Value::as_bool) == Some(true) {
             return;
         }
-        let Some(entries) = value.get(key).and_then(Value::as_array) else { return };
+        let Some(entries) = value.get(key).and_then(Value::as_array) else {
+            return;
+        };
         for entry in entries.iter().filter_map(Value::as_object) {
             if entry.len() == 1 {
-                let Some((name, tools)) = entry.iter().next() else { continue };
-                let Some(tools) = tools.as_array() else { continue };
+                let Some((name, tools)) = entry.iter().next() else {
+                    continue;
+                };
+                let Some(tools) = tools.as_array() else {
+                    continue;
+                };
                 let target = if name.contains(':') {
                     Target::Exact(name.clone())
                 } else {
@@ -117,24 +127,26 @@ impl Registry {
 
     fn matches(
         &self,
-        kind: Kind,
-        object: &str,
+        target_object: (Kind, &str),
         item: &str,
         max_count: u32,
         predicate: impl Fn(&str) -> bool,
         tag: impl Fn(&str) -> bool,
         no_components: bool,
     ) -> bool {
+        let (kind, object) = target_object;
         self.rules.iter().any(|(rule_kind, target, tools)| {
-            *rule_kind == kind && match target {
-                Target::Exact(id) => id == object,
-                Target::Namespace(id) => id == namespace(object),
-                Target::Predicate(name) => predicate(name),
-            } && tools.iter().any(|tool| match tool {
-                Tool::Exact(id) => id == item,
-                Tool::Tag(id) => tag(id),
-                Tool::NoComponents(id) => id == item && no_components,
-            })
+            *rule_kind == kind
+                && match target {
+                    Target::Exact(id) => id == object,
+                    Target::Namespace(id) => id == namespace(object),
+                    Target::Predicate(name) => predicate(name),
+                }
+                && tools.iter().any(|tool| match tool {
+                    Tool::Exact(id) => id == item,
+                    Tool::Tag(id) => tag(id),
+                    Tool::NoComponents(id) => id == item && no_components,
+                })
         }) || (namespace(object) != "minecraft"
             && namespace(object) == namespace(item)
             && max_count == 1
@@ -143,10 +155,13 @@ impl Registry {
 }
 
 fn default_entity_rules(registry: &mut Registry) {
-    registry.read(&serde_json::json!({"entity_tools": [
-        {"minecraft:cow": ["minecraft:bucket"]},
-        {"entities": [{"type": "animal"}], "tools": ["minecraft:lead"]}
-    ]}), Kind::Entity);
+    registry.read(
+        &serde_json::json!({"entity_tools": [
+            {"minecraft:cow": ["minecraft:bucket"]},
+            {"entities": [{"type": "animal"}], "tools": ["minecraft:lead"]}
+        ]}),
+        Kind::Entity,
+    );
 }
 
 static MAPPINGS: LazyLock<Mutex<(u64, Registry)>> = LazyLock::new(|| {
@@ -156,19 +171,26 @@ static MAPPINGS: LazyLock<Mutex<(u64, Registry)>> = LazyLock::new(|| {
 });
 
 fn refresh(registry: &mut (u64, Registry)) {
-    let Ok(resources) = moddedmc_api::resources::require() else { return };
+    let Ok(resources) = moddedmc_api::resources::require() else {
+        return;
+    };
     let generation = resources.generation();
     if generation == 0 || registry.0 == generation {
         return;
     }
-    let Some(ids) = resources.list("registry") else { return };
+    let Some(ids) = resources.list("registry") else {
+        return;
+    };
     let mut next = Registry::default();
     let mut release_entities = false;
     for id in ids {
         if !id.ends_with(".json") {
             continue;
         }
-        let Some(value) = resources.read(&id).and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) else {
+        let Some(value) = resources
+            .read(&id)
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        else {
             continue;
         };
         if let Some(required) = value.get("mod").and_then(Value::as_str)
@@ -180,9 +202,15 @@ fn refresh(registry: &mut (u64, Registry)) {
             release_entities = true;
         }
         // Compatibility with both the filename loader and explicit type.
-        let kind = value.get("type").and_then(Value::as_str).unwrap_or_else(|| {
-            id.rsplit('/').next().unwrap_or(&id).trim_end_matches(".json")
-        });
+        let kind = value
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| {
+                id.rsplit('/')
+                    .next()
+                    .unwrap_or(&id)
+                    .trim_end_matches(".json")
+            });
         match kind {
             "block_tools" => next.read(&value, Kind::Block),
             "entity_tools" => next.read(&value, Kind::Entity),
@@ -202,13 +230,24 @@ pub(super) fn matches(
     raw: &[u8],
     predicate: impl Fn(&str) -> bool,
 ) -> bool {
-    let Some(item) = item_id(raw) else { return false };
-    let Some(info) = host.stacks.info(raw) else { return false };
-    let Ok(mut registry) = MAPPINGS.lock() else { return false };
+    let Some(item) = item_id(raw) else {
+        return false;
+    };
+    let Some(info) = host.stacks.info(raw) else {
+        return false;
+    };
+    let Ok(mut registry) = MAPPINGS.lock() else {
+        return false;
+    };
     refresh(&mut registry);
-    registry.1.matches(kind, object, &item, info.max_count, predicate,
+    registry.1.matches(
+        (kind, object),
+        &item,
+        info.max_count,
+        predicate,
         |tag| host.tags.contains("item", tag, &item),
-        host.stacks.components_empty(raw) == Some(true))
+        host.stacks.components_empty(raw) == Some(true),
+    )
 }
 
 #[cfg(test)]
@@ -219,23 +258,95 @@ mod tests {
     fn release_mapping_supports_exact_namespace_and_context_predicates() {
         let mut registry = Registry::default();
         default_entity_rules(&mut registry);
-        registry.read(&serde_json::json!({"block_tools": [
-            {"example:machine": ["example:wrench"]},
-            {"another": ["minecraft:stick"]},
-            {"blocks": [{"type": "rail"}], "tools": [{"type": "tag", "tag": "example:tools"}]}
-        ]}), Kind::Block);
+        registry.read(
+            &serde_json::json!({"block_tools": [
+                {"example:machine": ["example:wrench"]},
+                {"another": ["minecraft:stick"]},
+                {"blocks": [{"type": "rail"}], "tools": [{"type": "tag", "tag": "example:tools"}]}
+            ]}),
+            Kind::Block,
+        );
         let matches = |kind, object, item, max_count, predicate, tag| {
-            registry.matches(kind, object, item, max_count, |name| name == predicate,
-                |name| name == tag, false)
+            registry.matches(
+                (kind, object),
+                item,
+                max_count,
+                |name| name == predicate,
+                |name| name == tag,
+                false,
+            )
         };
-        assert!(matches(Kind::Entity, "minecraft:cow", "minecraft:bucket", 16, "", ""));
-        assert!(matches(Kind::Entity, "minecraft:pig", "minecraft:lead", 64, "animal", ""));
-        assert!(!matches(Kind::Entity, "minecraft:zombie", "minecraft:lead", 64, "", ""));
-        assert!(matches(Kind::Block, "example:machine", "example:wrench", 1, "", ""));
-        assert!(!matches(Kind::Block, "example:other", "example:wrench", 1, "", ""));
-        assert!(matches(Kind::Block, "another:machine", "minecraft:stick", 64, "", ""));
-        assert!(matches(Kind::Block, "minecraft:rail", "example:hammer", 1, "rail", "example:tools"));
-        assert!(matches(Kind::Block, "unknown:machine", "unknown:tool", 1, "", ""));
-        assert!(!matches(Kind::Block, "unknown:machine", "unknown:tool", 64, "", ""));
+        assert!(matches(
+            Kind::Entity,
+            "minecraft:cow",
+            "minecraft:bucket",
+            16,
+            "",
+            ""
+        ));
+        assert!(matches(
+            Kind::Entity,
+            "minecraft:pig",
+            "minecraft:lead",
+            64,
+            "animal",
+            ""
+        ));
+        assert!(!matches(
+            Kind::Entity,
+            "minecraft:zombie",
+            "minecraft:lead",
+            64,
+            "",
+            ""
+        ));
+        assert!(matches(
+            Kind::Block,
+            "example:machine",
+            "example:wrench",
+            1,
+            "",
+            ""
+        ));
+        assert!(!matches(
+            Kind::Block,
+            "example:other",
+            "example:wrench",
+            1,
+            "",
+            ""
+        ));
+        assert!(matches(
+            Kind::Block,
+            "another:machine",
+            "minecraft:stick",
+            64,
+            "",
+            ""
+        ));
+        assert!(matches(
+            Kind::Block,
+            "minecraft:rail",
+            "example:hammer",
+            1,
+            "rail",
+            "example:tools"
+        ));
+        assert!(matches(
+            Kind::Block,
+            "unknown:machine",
+            "unknown:tool",
+            1,
+            "",
+            ""
+        ));
+        assert!(!matches(
+            Kind::Block,
+            "unknown:machine",
+            "unknown:tool",
+            64,
+            "",
+            ""
+        ));
     }
 }
