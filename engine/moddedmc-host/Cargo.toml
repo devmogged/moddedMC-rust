@@ -32,6 +32,7 @@ uuid.workspace = true
 serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
+rayon = { version = "1.12", default-features = false }
 
 [lints]
 workspace = true
