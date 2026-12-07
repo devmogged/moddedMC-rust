@@ -231,13 +231,19 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
         ));
     }
     let name = format!("{PLATFORM}-{ARCH}.{EXT}");
-    let mut library = Vec::new();
-    zip.by_name(&name)
-        .map_err(|_| format!("has no build for this platform ({name})"))?
-        .read_to_end(&mut library)
-        .map_err(|e| e.to_string())?;
-    fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-    fs::write(&out, library).map_err(|e| e.to_string())?;
+    {
+        let mut library = zip
+            .by_name(&name)
+            .map_err(|_| format!("has no build for this platform ({name})"))?;
+        fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+        let mut temp = tempfile::Builder::new()
+            .make_in(cache, |path| {
+                fs::File::options().write(true).create_new(true).open(path)
+            })
+            .map_err(|e| e.to_string())?;
+        std::io::copy(&mut library, &mut temp).map_err(|e| e.to_string())?;
+        temp.persist(&out).map_err(|e| e.to_string())?
+    };
     extract_resources(&mut zip, &pack)?;
     Ok((out, Some(pack)))
 }
@@ -252,6 +258,7 @@ fn extract_resources<R: Read + std::io::Seek>(
     if pack.exists() {
         fs::remove_dir_all(pack).map_err(|e| e.to_string())?;
     }
+    let mut last_directory = PathBuf::new();
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|e| e.to_string())?;
         let Some(relative) = entry.enclosed_name() else {
@@ -266,8 +273,12 @@ fn extract_resources<R: Read + std::io::Seek>(
             continue;
         }
         let target = pack.join(relative);
-        if let Some(parent) = target.parent() {
+        if let Some(parent) = target.parent()
+            && parent != last_directory
+        {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            last_directory.clear();
+            last_directory.push(parent);
         }
         let mut file = fs::File::create(&target).map_err(|e| e.to_string())?;
         std::io::copy(&mut entry, &mut file).map_err(|e| e.to_string())?;

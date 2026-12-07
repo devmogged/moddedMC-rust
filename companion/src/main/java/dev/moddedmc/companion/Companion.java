@@ -338,6 +338,11 @@ public final class Companion implements ClientModInitializer {
         LOGGER.info("Loaded verified moddedMC fallback ZIP {}", zipSha1);
     }
 
+    public static boolean isFallbackZip(String sha1) {
+        var current = session;
+        return current != null && current.offer.manifest() == null && current.offer.zipSha1().equals(sha1);
+    }
+
     private static void loadCatalogs(Session current, Path local) {
         current.creativeCatalog = CreativeCatalog.load(local);
         current.scaffolding = ScaffoldingCatalog.load(local);

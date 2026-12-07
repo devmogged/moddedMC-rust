@@ -3,10 +3,11 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
-    io::{self, Cursor, Read, Write},
+    io::{self, BufReader, Read, Seek, Write},
     net::{SocketAddr, TcpListener},
-    path::PathBuf,
+    path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
+    time::Instant,
 };
 
 use axum::{Router, extract::Path, http::StatusCode, routing::get};
@@ -19,14 +20,15 @@ use pumpkin_protocol::{
     VarInt, codec::item_stack_seralizer::ItemStackSerializer, ser::NetworkWriteExt,
 };
 use serde_json::{Value, json};
-use sha1::{Digest, Sha1};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::content_walls::{self, WallSelector};
 use crate::{content_multipart, content_panes};
 
 mod advancements;
+mod archive;
+mod download;
 mod jukebox;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
@@ -42,7 +44,74 @@ const MAX_ITEM_DEFINITION_NODES: usize = 80;
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
 /// Loaded mod resources, with shipped `assets/` checked before local jars.
-static ASSET_ROOTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
+    all: Vec::new(),
+    by_namespace: BTreeMap::new(),
+});
+
+#[derive(Default)]
+struct AssetRoots {
+    all: Vec<PathBuf>,
+    by_namespace: BTreeMap<String, Vec<PathBuf>>,
+}
+
+impl AssetRoots {
+    fn push(&mut self, root: PathBuf) {
+        self.all.push(root);
+        self.by_namespace.clear();
+    }
+
+    #[cfg(test)]
+    fn remove(&mut self, root: &FilePath) {
+        self.all.retain(|path| path != root);
+        self.by_namespace.clear();
+    }
+
+    fn find(&mut self, path: &str) -> Option<PathBuf> {
+        let roots: &[PathBuf] = if let Some((namespace, _)) = path
+            .strip_prefix("assets/")
+            .and_then(|path| path.split_once('/'))
+        {
+            self.by_namespace
+                .entry(namespace.to_owned())
+                .or_insert_with(|| {
+                    let directory = FilePath::new("assets").join(namespace);
+                    self.all
+                        .iter()
+                        .filter(|root| root.join(&directory).is_dir())
+                        .cloned()
+                        .collect()
+                })
+        } else {
+            &self.all
+        };
+        roots
+            .iter()
+            .map(|root| root.join(path))
+            .find(|file| file.is_file())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn asset_namespace_index_updates_when_sources_change() -> io::Result<()> {
+    let first = tempfile::tempdir()?;
+    let second = tempfile::tempdir()?;
+    let asset = "assets/example/models/block.json";
+    let mut roots = AssetRoots::default();
+    roots.push(first.path().to_owned());
+    assert!(roots.find(asset).is_none());
+
+    for root in [first.path(), second.path()] {
+        fs::create_dir_all(root.join("assets/example/models"))?;
+        fs::write(root.join(asset), b"{}")?;
+    }
+    roots.push(second.path().to_owned());
+    assert_eq!(roots.find(asset), Some(first.path().join(asset)));
+    roots.remove(first.path());
+    assert_eq!(roots.find(asset), Some(second.path().join(asset)));
+    Ok(())
+}
 
 pub fn add_asset_root(root: PathBuf) {
     crate::text_localization::add_languages(&root);
@@ -571,7 +640,7 @@ fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
 #[cfg(test)]
 mod mesh_tests {
     use super::{Pack, mesh_textures};
-    use std::io::{self, Cursor, Read};
+    use std::io::{self, Read};
     use zip::ZipArchive;
 
     #[test]
@@ -623,7 +692,7 @@ mod mesh_tests {
         let mut pack = Pack::default();
         pack.mesh_bytes(descriptor.to_owned(), bytes.to_vec());
         assert!(!pack.missing);
-        let mut archive = ZipArchive::new(Cursor::new(pack.zip()?))?;
+        let mut archive = ZipArchive::new(pack.write_zip(io::Cursor::new(Vec::new()))?)?;
         let mut encoded = Vec::new();
         archive.by_name(descriptor)?.read_to_end(&mut encoded)?;
         assert_eq!(encoded.as_slice(), bytes);
@@ -638,6 +707,7 @@ pub fn configure(
     items: &[ItemAssets],
     fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
+    let started = Instant::now();
     let mut pack = Pack::default();
     pack.action_assets();
     pack.mob_assets();
@@ -646,6 +716,7 @@ pub fn configure(
     let roots = ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
+        .all
         .clone();
     pack.jukebox_assets(&roots)?;
     for fluid in fluids {
@@ -654,13 +725,19 @@ pub fn configure(
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
+    let preparation = started.elapsed();
+    let started_build = Instant::now();
     let (pack, display_models) = build_pack(pack, blocks, items)?;
-    let bytes = pack.zip()?;
-    let zip_sha1: [u8; 20] = Sha1::digest(&bytes).into();
-    let pack_version = hex(&Sha256::digest(&bytes));
+    let build = started_build.elapsed();
+    let started_archive = Instant::now();
+    let cache = FilePath::new("cache/moddedmc");
+    fs::create_dir_all(cache)?;
+    let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
+    let zip_sha1 = resource.sha1;
+    let pack_version = hex(&resource.sha256);
     let hash = hex(&zip_sha1);
-    fs::create_dir_all("cache/moddedmc")?;
-    fs::write(format!("cache/moddedmc/resource-pack-{hash}.zip"), &bytes)?;
+    let zip_path = resource.path(cache);
+    let archive = started_archive.elapsed();
 
     let default_bind = SocketAddr::new(
         address.ip(),
@@ -676,10 +753,9 @@ pub fn configure(
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let path = format!("/resource-pack-{hash}.zip");
-    let zip = Bytes::from(bytes);
     let mut app = Router::new().route(
         &path,
-        get(move || async move { ([("content-type", "application/zip")], zip) }),
+        download::route(zip_path, resource.size, resource.sha256),
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
@@ -721,6 +797,14 @@ pub fn configure(
         "moddedmc: serving resource pack on port {port} (SHA-1 {})",
         config.sha1
     );
+    tracing::info!(
+        preparation_ms = preparation.as_millis(),
+        build_ms = build.as_millis(),
+        archive_ms = archive.as_millis(),
+        reused,
+        total_ms = started.elapsed().as_millis(),
+        "moddedmc: resource pack timing"
+    );
     Ok(display_models)
 }
 
@@ -749,11 +833,13 @@ fn build_pack(
     pack.fallback_models()?;
     pack.custom_effect_assets();
 
-    let mut carrier_variants = CarrierVariants::new();
+    let mut carrier_variants = BTreeMap::new();
+    let mut variant_keys = HashMap::new();
     let mut display_models = HashMap::new();
     let mut item_tints = BTreeMap::new();
     let mut display_visibility = BTreeMap::new();
     let mut reveal_catalogs = HashMap::new();
+    let mut overlay_sources = HashMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -867,7 +953,7 @@ fn build_pack(
             }
             let carrier = state.id.vanilla_view();
             let carrier_block = carrier.to_block();
-            let Some(key) = block_variant(carrier_block, carrier) else {
+            let Some(key) = cached_variant(&mut variant_keys, carrier) else {
                 continue;
             };
             let model = if assets.model.is_empty() {
@@ -897,7 +983,7 @@ fn build_pack(
             };
             if !display_model.is_empty() {
                 if let Some(carrier) = assets.block_display_carrier
-                    && let Some(key) = block_variant(carrier.to_block(), carrier)
+                    && let Some(key) = cached_variant(&mut variant_keys, carrier)
                 {
                     let carrier_display_model = pack.model(if assets.overflow_body.is_empty() {
                         display_model
@@ -919,11 +1005,19 @@ fn build_pack(
                         assets,
                     );
                 }
-                let model_id = format!("{namespace}:moddedmc/display/{path}/{index}");
+                let item = format!("moddedmc/display/{path}/{index}");
+                let model_id = format!("{namespace}:{item}");
                 if let Some(items) = reveal {
                     display_visibility.insert(model_id.clone(), items.clone());
                 }
-                let item_path = overlay_item_path(&mut pack, namespace, path, index);
+                if *overlay_sources
+                    .entry(namespace)
+                    .or_insert_with(|| has_overlay_descriptors(namespace))
+                {
+                    pack.rig(namespace, &item);
+                    pack.mesh(namespace, &item);
+                }
+                let item_path = format!("assets/{namespace}/items/{item}.json");
                 let position_tint = !block.model_tints.is_empty();
                 if position_tint {
                     item_tints.insert(model_id.clone(), &block.model_tints);
@@ -1069,11 +1163,12 @@ fn block_sound_profiles(
     Ok(json!({"states": direct, "displays": displays}))
 }
 
-fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {
-    let id = format!("moddedmc/display/{path}/{index}");
-    pack.rig(namespace, &id);
-    pack.mesh(namespace, &id);
-    format!("assets/{namespace}/items/{id}.json")
+fn has_overlay_descriptors(namespace: &str) -> bool {
+    let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    ["rigs", "meshes"].iter().any(|kind| {
+        let directory = format!("assets/{namespace}/moddedmc/{kind}/moddedmc/display");
+        roots.all.iter().any(|root| root.join(&directory).is_dir())
+    })
 }
 
 fn extend_pane_overlays(
@@ -1265,17 +1360,74 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
-    jars: HashMap<String, Option<ZipArchive<File>>>,
+    jars: HashMap<String, Option<AssetJar>>,
+    jar_namespaces: HashMap<PathBuf, HashSet<String>>,
     missing: bool,
     visited: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
 }
 
-type CarrierVariants = BTreeMap<&'static str, BTreeMap<String, Value>>;
+type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, &'a StateAssets)>;
+
+fn cached_variant(
+    keys: &mut HashMap<BlockStateId, Option<Arc<str>>>,
+    state: BlockStateId,
+) -> Option<Arc<str>> {
+    keys.entry(state)
+        .or_insert_with(|| block_variant(state.to_block(), state).map(Arc::from))
+        .clone()
+}
 
 type ShapeBoxes = Vec<[f64; 6]>;
 const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+const MAX_SHAPE_BOXES: usize = 32;
+
+#[derive(Clone, Default, Eq, Hash, PartialEq)]
+struct ShapeKey {
+    outline: Vec<[u64; 6]>,
+    collision: Vec<[u64; 6]>,
+}
+
+impl ShapeKey {
+    fn read(&mut self, state: &BlockState) -> bool {
+        let bits = |b: pumpkin_util::math::boundingbox::BoundingBox| {
+            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
+        };
+        self.outline.clear();
+        self.collision.clear();
+        self.outline.extend(
+            state
+                .get_block_selection_shapes()
+                .take(MAX_SHAPE_BOXES + 1)
+                .map(bits),
+        );
+        self.collision.extend(
+            state
+                .get_block_collision_shapes()
+                .take(MAX_SHAPE_BOXES + 1)
+                .map(bits),
+        );
+        self.outline.len() <= MAX_SHAPE_BOXES && self.collision.len() <= MAX_SHAPE_BOXES
+    }
+
+    fn catalog_entry(&self) -> Option<Value> {
+        let boxes = |bits: &[[u64; 6]]| {
+            bits.iter()
+                .map(|b| b.map(f64::from_bits))
+                .collect::<ShapeBoxes>()
+        };
+        let outline = boxes(&self.outline);
+        let collision = boxes(&self.collision);
+        // The fallback matches when both shapes are full cubes.
+        (outline.iter().chain(&collision).all(|b| {
+            b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
+                && (0..3).all(|i| b[i] < b[i + 3])
+        }) && (outline.as_slice() != [FULL_CARRIER_BOX]
+            || collision.as_slice() != [FULL_CARRIER_BOX]))
+        .then(|| json!({ "outline": outline, "collision": collision }))
+    }
+}
 
 #[derive(Debug, PartialEq, serde::Serialize)]
 struct ExplicitCarrierShape {
@@ -1393,22 +1545,17 @@ impl ModelFace {
     }
 }
 
-fn record_carrier_model(
-    variants: &mut CarrierVariants,
+fn record_carrier_model<'a>(
+    variants: &mut BTreeMap<&'static str, CarrierModels<'a>>,
     block: &Block,
-    key: String,
-    model: &str,
-    assets: &StateAssets,
+    key: Arc<str>,
+    model: &'a str,
+    assets: &'a StateAssets,
 ) {
-    variants.entry(block.name).or_default().insert(
-        key,
-        json!({
-            "model": model,
-            "x": assets.x.rem_euclid(360),
-            "y": assets.y.rem_euclid(360),
-            "uvlock": assets.uvlock,
-        }),
-    );
+    variants
+        .entry(block.name)
+        .or_default()
+        .insert(key, (model, assets));
 }
 
 // Older cuboid models sometimes place a face UV rectangle partly outside its
@@ -1880,11 +2027,21 @@ impl Pack {
         Ok(arm_prefix)
     }
 
-    fn carrier_variants(
-        &mut self,
-        block: &Block,
-        mut variants: BTreeMap<String, Value>,
-    ) -> io::Result<()> {
+    fn carrier_variants(&mut self, block: &Block, models: CarrierModels<'_>) -> io::Result<()> {
+        let mut variants: BTreeMap<_, _> = models
+            .into_iter()
+            .map(|(key, (model, assets))| {
+                (
+                    key.to_string(),
+                    json!({
+                        "model": model,
+                        "x": assets.x.rem_euclid(360),
+                        "y": assets.y.rem_euclid(360),
+                        "uvlock": assets.uvlock,
+                    }),
+                )
+            })
+            .collect();
         for state in block.states {
             if let Some(key) = block_variant(block, state.id) {
                 variants
@@ -3462,27 +3619,6 @@ impl Pack {
         Ok(())
     }
 
-    fn logical_block_shape(state: &BlockState) -> Option<Value> {
-        let outline: ShapeBoxes = state
-            .get_block_selection_shapes()
-            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-            .collect();
-        let collision: ShapeBoxes = state
-            .get_block_collision_shapes()
-            .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
-            .collect();
-        // The fallback matches when both shapes are full cubes.
-        (outline.len() <= 32
-            && collision.len() <= 32
-            && outline.iter().chain(&collision).all(|b| {
-                b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
-                    && (0..3).all(|i| b[i] < b[i + 3])
-            })
-            && (outline.as_slice() != [FULL_CARRIER_BOX]
-                || collision.as_slice() != [FULL_CARRIER_BOX]))
-        .then(|| json!({ "outline": outline, "collision": collision }))
-    }
-
     /// Partial-cube blocks drawn on a full-cube carrier: the companion uses these boxes so the
     /// carrier neither hides neighboring faces nor blocks light or movement beyond the real shape.
     fn carrier_shapes(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
@@ -3492,7 +3628,8 @@ impl Pack {
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
         let mut logical_shapes = Vec::new();
-        let mut logical_shape_indices = BTreeMap::new();
+        let mut logical_shape_indices = HashMap::new();
+        let mut shape_key = ShapeKey::default();
         let mut liquids = Vec::new();
         for (block, assets) in blocks
             .iter()
@@ -3532,14 +3669,21 @@ impl Pack {
                     shapes.record_explicit(entry.carrier.as_u16(), explicit);
                     shapes.record(entry.carrier.as_u16(), collision);
                 }
-                if let Some(shape) = Self::logical_block_shape(state) {
-                    let index = *logical_shape_indices
-                        .entry(serde_json::to_string(&shape)?)
-                        .or_insert_with(|| {
-                            let index = logical_shapes.len();
-                            logical_shapes.push(shape);
-                            index
-                        });
+                if !shape_key.read(state) {
+                    continue;
+                }
+                let index = if let Some(&index) = logical_shape_indices.get(&shape_key) {
+                    index
+                } else {
+                    let index = shape_key.catalog_entry().map(|shape| {
+                        let index = logical_shapes.len();
+                        logical_shapes.push(shape);
+                        index
+                    });
+                    logical_shape_indices.insert(shape_key.clone(), index);
+                    index
+                };
+                if let Some(index) = index {
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -3871,10 +4015,10 @@ impl Pack {
         self.read_jar_asset(namespace, path)
     }
 
-    fn jar(&mut self, namespace: &str) -> Option<&mut ZipArchive<File>> {
+    fn jar(&mut self, namespace: &str) -> Option<&mut AssetJar> {
         self.jars
             .entry(namespace.to_owned())
-            .or_insert_with(|| open_jar(namespace))
+            .or_insert_with(|| open_jar(namespace, &mut self.jar_namespaces))
             .as_mut()
     }
 
@@ -3888,8 +4032,8 @@ impl Pack {
         (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
     }
 
-    fn zip(&self) -> io::Result<Vec<u8>> {
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    fn write_zip<W: Write + Seek>(&self, writer: W) -> io::Result<W> {
+        let mut zip = ZipWriter::new(writer);
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (name, bytes) in &self.files {
@@ -3904,7 +4048,7 @@ impl Pack {
             zip.start_file(name, options)?;
             zip.write_all(bytes)?;
         }
-        Ok(zip.finish()?.into_inner())
+        Ok(zip.finish()?)
     }
 
     fn catalog(self, version: &str) -> io::Result<Option<CatalogFiles>> {
@@ -4011,6 +4155,7 @@ fn display_asset_namespaces() -> BTreeSet<String> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
+        .all
         .iter()
         .flat_map(|root| fs::read_dir(root.join("assets")).into_iter().flatten())
         .filter_map(Result::ok)
@@ -4024,9 +4169,7 @@ fn shipped_asset(path: &str) -> Option<PathBuf> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .map(|root| root.join(path))
-        .find(|file| file.is_file())
+        .find(path)
 }
 
 fn sound_id(id: &str) -> Option<(&str, &str)> {
@@ -4053,6 +4196,7 @@ fn shipped_languages(directory: &str) -> BTreeSet<String> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
+        .all
         .iter()
         .flat_map(|root| fs::read_dir(root.join(directory)).into_iter().flatten())
         .filter_map(Result::ok)
@@ -4079,7 +4223,12 @@ pub fn read_shipped_asset(file: &std::path::Path) -> Option<Vec<u8>> {
         .flatten()
 }
 
-fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
+type AssetJar = ZipArchive<BufReader<File>>;
+
+fn open_jar(
+    namespace: &str,
+    namespaces: &mut HashMap<PathBuf, HashSet<String>>,
+) -> Option<AssetJar> {
     let mut candidates: Vec<PathBuf> = std::env::var_os("MODDEDMC_ASSET_JARS")
         .into_iter()
         .flat_map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
@@ -4115,19 +4264,41 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
         jars.sort();
         candidates.extend(jars.into_iter().rev());
     }
-    let prefix = format!("assets/{namespace}/");
+    select_jar(namespace, candidates, namespaces)
+}
+
+fn select_jar(
+    namespace: &str,
+    candidates: Vec<PathBuf>,
+    namespaces: &mut HashMap<PathBuf, HashSet<String>>,
+) -> Option<AssetJar> {
     for path in candidates {
-        if let Some(mut zip) = File::open(&path)
-            .ok()
-            .and_then(|file| ZipArchive::new(file).ok())
-            && zip
-                .file_names()
-                .flatten()
-                .any(|name| name.starts_with(&prefix))
+        if namespaces
+            .get(&path)
+            .is_some_and(|known| !known.contains(namespace))
         {
-            if namespace == "minecraft" && !matching_client_assets(&mut zip) {
-                continue;
+            continue;
+        }
+        let Some(mut zip) = File::open(&path)
+            .ok()
+            .and_then(|file| AssetJar::new(BufReader::new(file)).ok())
+        else {
+            continue;
+        };
+        let known = namespaces.entry(path.clone()).or_insert_with(|| {
+            let mut known = HashSet::new();
+            for name in zip.file_names().flatten() {
+                if let Some((ns, _)) = name.strip_prefix("assets/").and_then(|p| p.split_once('/'))
+                    && !known.contains(ns)
+                {
+                    known.insert(ns.to_owned());
+                }
             }
+            known
+        });
+        if known.contains(namespace)
+            && (namespace != "minecraft" || matching_client_assets(&mut zip))
+        {
             tracing::info!("moddedmc: using local {} resource assets", path.display());
             return Some(zip);
         }
@@ -4135,7 +4306,7 @@ fn open_jar(namespace: &str) -> Option<ZipArchive<File>> {
     None
 }
 
-fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
+fn matching_client_assets(zip: &mut AssetJar) -> bool {
     if zip
         .by_name("assets/minecraft/models/block/template_glass_pane_post.json")
         .is_err()
@@ -4153,6 +4324,42 @@ fn matching_client_assets(zip: &mut ZipArchive<File>) -> bool {
         version["protocol_version"].as_i64()
             == Some(i64::from(CURRENT_MC_VERSION.protocol_version()))
     })
+}
+
+#[test]
+fn jar_namespace_index_keeps_search_order_and_client_version_check() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let first = temp.path().join("first.jar");
+    let second = temp.path().join("second.jar");
+    for path in [&first, &second] {
+        let mut pack = Pack::default();
+        pack.files
+            .insert("assets/shared/example".into(), Vec::new());
+        pack.files
+            .insert("assets/minecraft/example".into(), Vec::new());
+        if path == &first {
+            pack.files.insert("first".into(), Vec::new());
+        } else {
+            pack.files
+                .insert("assets/second/example".into(), Vec::new());
+            pack.files.insert(
+                "assets/minecraft/models/block/template_glass_pane_post.json".into(),
+                Vec::new(),
+            );
+            pack.json(
+                "version.json",
+                &json!({"protocol_version": CURRENT_MC_VERSION.protocol_version()}),
+            )?;
+        }
+        pack.write_zip(File::create(path)?)?;
+    }
+    let mut namespaces = HashMap::new();
+    let mut find = |name| select_jar(name, vec![first.clone(), second.clone()], &mut namespaces);
+    assert!(find("missing").is_none());
+    assert!(find("shared").is_some_and(|mut jar| jar.by_name("first").is_ok()));
+    assert!(find("second").is_some());
+    assert!(find("minecraft").is_some_and(|mut jar| jar.by_name("version.json").is_ok()));
+    Ok(())
 }
 
 // Solid 16x16 fallback sprites preserve the block atlas's four mip levels.
@@ -4358,7 +4565,7 @@ mod item_definition_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(root)?;
         result?;
         assert_eq!(
@@ -4460,6 +4667,29 @@ mod stock_carrier_model_tests {
         stock_carrier_model,
     };
     use pumpkin_data::block_properties::{Half, HorizontalFacing, OakTrapdoorLikeProperties};
+
+    #[test]
+    fn shape_catalog_keeps_selection_separate_from_collision_between_states() {
+        let mut key = super::ShapeKey::default();
+        assert!(key.read(Block::TORCH.default_state));
+        let torch = key.catalog_entry().unwrap_or_default();
+        assert_eq!(torch["collision"], serde_json::json!([]));
+        assert!(
+            torch["outline"]
+                .as_array()
+                .is_some_and(|boxes| !boxes.is_empty())
+        );
+
+        assert!(key.read(Block::AIR.default_state));
+        assert_eq!(
+            key.catalog_entry(),
+            Some(serde_json::json!({"outline": [], "collision": []}))
+        );
+        assert!(key.read(Block::STONE.default_state));
+        assert_eq!(key.catalog_entry(), None);
+        assert!(key.read(Block::TORCH.default_state));
+        assert_eq!(key.catalog_entry(), Some(torch));
+    }
 
     #[test]
     fn unused_copper_trapdoor_carriers_keep_vanilla_models() -> std::io::Result<()> {
@@ -4793,7 +5023,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(&root)?;
         assert_eq!(result, id);
         let parent: super::Value =
@@ -4851,7 +5081,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(&root)?;
         result?;
         assert_eq!(
@@ -4966,7 +5196,7 @@ mod sound_volume_tests {
         )?;
         fs::create_dir_all(root.join(format!("{prefix}/moddedmc")))?;
         let archive = root.join("release.jar");
-        fs::write(&archive, release.zip()?)?;
+        release.write_zip(fs::File::create(&archive)?)?;
         fs::write(
             root.join(format!("{prefix}/moddedmc/local_client_assets.json")),
             serde_json::to_vec(&super::json!({
@@ -4983,14 +5213,16 @@ mod sound_volume_tests {
         pack.add_atlas_sprites("chests", vec!["other:entity/chest/custom".into()])?;
         pack.jars.insert(
             namespace.clone(),
-            Some(super::ZipArchive::new(fs::File::open(archive)?)?),
+            Some(super::AssetJar::new(std::io::BufReader::new(
+                fs::File::open(archive)?,
+            ))?),
         );
         add_asset_root(root.clone());
         pack.local_client_assets(&namespace);
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
@@ -5051,7 +5283,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(&root)?;
         result?;
         assert!(
@@ -5094,7 +5326,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_file(root.join(&config))?;
         fs::remove_file(root.join(&texture))?;
         fs::remove_dir(root.join(format!("{prefix}/moddedmc")))?;
@@ -5134,7 +5366,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_file(&file)?;
         fs::remove_dir(directory)?;
         fs::remove_dir(root.join("assets").join(&namespace))?;

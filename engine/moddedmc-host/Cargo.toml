@@ -19,9 +19,11 @@ moddedmc-api.workspace = true
 pumpkin-protocol.workspace = true
 pumpkin-world.workspace = true
 tracing.workspace = true
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["fs", "rt"] }
+tokio-util = { version = "0.7", features = ["io"] }
 libloading.workspace = true
 zip.workspace = true
+flate2 = "1"
 sha2.workspace = true
 sha1 = { version = "=0.11.0", default-features = false, features = ["oid"] }
 bytes.workspace = true
@@ -29,6 +31,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 uuid.workspace = true
 serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
+tempfile = "3"
 
 [lints]
 workspace = true

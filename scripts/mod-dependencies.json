@@ -1,5 +1,7 @@
 {
   "create-central-kitchen": ["create", "farmersdelight"],
+  "create-enchantment-industry": ["create"],
+  "create-more-recipes": ["create"],
   "create-new-age": ["create"],
   "railways": ["create"]
 }

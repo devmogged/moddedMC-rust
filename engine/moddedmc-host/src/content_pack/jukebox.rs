@@ -156,11 +156,11 @@ pub(super) fn translation_keys<'a>(text: &'a Value, keys: &mut HashSet<&'a str>)
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{io::Cursor, path::Path};
 
     use super::super::{
-        ASSET_ROOTS, Cursor, File, ItemAssets, Pack, PoisonError, Read, SimpleFileOptions, Value,
-        Write, ZipArchive, ZipWriter, add_asset_root, fs, json,
+        ASSET_ROOTS, File, ItemAssets, Pack, PoisonError, Read, SimpleFileOptions, Value, Write,
+        ZipArchive, ZipWriter, add_asset_root, fs, json,
     };
 
     #[test]
@@ -207,8 +207,10 @@ mod tests {
 
         let mut pack = Pack::default();
         for namespace in ["disc_fixture", "disc_audio"] {
-            pack.jars
-                .insert(namespace.into(), Some(ZipArchive::new(File::open(&jar)?)?));
+            pack.jars.insert(
+                namespace.into(),
+                Some(ZipArchive::new(std::io::BufReader::new(File::open(&jar)?))?),
+            );
         }
         add_asset_root(root.clone());
         let result = pack
@@ -224,13 +226,13 @@ mod tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
-        let bytes = pack.zip()?;
+            .remove(&root);
+        let encoded = pack.write_zip(Cursor::new(Vec::new()))?;
         drop(pack);
         fs::remove_dir_all(root)?;
         result?;
 
-        let mut zip = ZipArchive::new(Cursor::new(bytes))?;
+        let mut zip = ZipArchive::new(encoded)?;
         let mut json_file = |path: &str| -> Result<Value, Box<dyn std::error::Error>> {
             Ok(serde_json::from_reader(zip.by_name(path)?)?)
         };
