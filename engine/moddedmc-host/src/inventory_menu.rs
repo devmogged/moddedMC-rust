@@ -1084,6 +1084,7 @@ mod registration_tests {
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),
+            physical_states: std::collections::HashMap::new(),
             mobs: Vec::new(),
             mob_ai: std::collections::BTreeMap::default(),
             criterion_triggers: Vec::new(),
