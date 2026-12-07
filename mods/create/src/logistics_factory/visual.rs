@@ -160,13 +160,13 @@ impl PanelVisual {
         let (body_pose, filter_pose) = poses(pos, state, slot, self.filter_block);
         if changed || refresh || self.body.entity_id().is_none() {
             self.body
-                .show(world, &format!("{PREFIX}{}", look.body()), &body_pose);
+                .show_exterior(world, &format!("{PREFIX}{}", look.body()), &body_pose);
         }
         if active {
             if changed || refresh || self.bulb.entity_id().is_none() {
                 let name = if look.red { "bulb_red" } else { "bulb_light" };
                 self.bulb
-                    .show(world, &format!("{PREFIX}{name}"), &body_pose);
+                    .show_exterior(world, &format!("{PREFIX}{name}"), &body_pose);
             }
         } else {
             self.bulb.clear(world);

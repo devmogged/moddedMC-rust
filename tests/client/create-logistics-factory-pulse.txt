@@ -34,8 +34,12 @@ cmd data get block 3124 100 3125 bottom_left.TargetedBy
 expect following block data:.*3120, 100, 3125.*3122, 100, 3125
 client join
 client wait_resource_pack
-client camera {"pos":[3122.5,100,3132.5],"yaw":180,"pitch":9}
+client camera {"pos":[3122.5,102,3129.5],"yaw":180,"pitch":42}
 client wait_chunks
+tick 20
+client assert_item_displays {"pos":[3120,100,3125],"model":"create:moddedmc/parts/logistics/factory/panel","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[3122,100,3125],"model":"create:moddedmc/parts/logistics/factory/panel","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[3124,100,3125],"model":"create:moddedmc/parts/logistics/factory/panel_with_bulb","count":1,"min_sky_light":14}
 client screenshot {"name":"factory-paths-idle","hide_hud":true}
 cmd data merge block 3124 100 3125 {bottom_left:{Timer:0}}
 tick 1
