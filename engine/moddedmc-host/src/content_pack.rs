@@ -7,6 +7,7 @@ use std::{
     net::{SocketAddr, TcpListener},
     path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
+    time::Instant,
 };
 
 use axum::{Router, body::Body, extract::Path, http::StatusCode, routing::get};
@@ -43,7 +44,74 @@ const MAX_ITEM_DEFINITION_NODES: usize = 80;
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
 /// Loaded mod resources, with shipped `assets/` checked before local jars.
-static ASSET_ROOTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
+    all: Vec::new(),
+    by_namespace: BTreeMap::new(),
+});
+
+#[derive(Default)]
+struct AssetRoots {
+    all: Vec<PathBuf>,
+    by_namespace: BTreeMap<String, Vec<PathBuf>>,
+}
+
+impl AssetRoots {
+    fn push(&mut self, root: PathBuf) {
+        self.all.push(root);
+        self.by_namespace.clear();
+    }
+
+    #[cfg(test)]
+    fn remove(&mut self, root: &FilePath) {
+        self.all.retain(|path| path != root);
+        self.by_namespace.clear();
+    }
+
+    fn find(&mut self, path: &str) -> Option<PathBuf> {
+        let roots: &[PathBuf] = if let Some((namespace, _)) = path
+            .strip_prefix("assets/")
+            .and_then(|path| path.split_once('/'))
+        {
+            self.by_namespace
+                .entry(namespace.to_owned())
+                .or_insert_with(|| {
+                    let directory = FilePath::new("assets").join(namespace);
+                    self.all
+                        .iter()
+                        .filter(|root| root.join(&directory).is_dir())
+                        .cloned()
+                        .collect()
+                })
+        } else {
+            &self.all
+        };
+        roots
+            .iter()
+            .map(|root| root.join(path))
+            .find(|file| file.is_file())
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn asset_namespace_index_updates_when_sources_change() -> io::Result<()> {
+    let first = tempfile::tempdir()?;
+    let second = tempfile::tempdir()?;
+    let asset = "assets/example/models/block.json";
+    let mut roots = AssetRoots::default();
+    roots.push(first.path().to_owned());
+    assert!(roots.find(asset).is_none());
+
+    for root in [first.path(), second.path()] {
+        fs::create_dir_all(root.join("assets/example/models"))?;
+        fs::write(root.join(asset), b"{}")?;
+    }
+    roots.push(second.path().to_owned());
+    assert_eq!(roots.find(asset), Some(first.path().join(asset)));
+    roots.remove(first.path());
+    assert_eq!(roots.find(asset), Some(second.path().join(asset)));
+    Ok(())
+}
 
 pub fn add_asset_root(root: PathBuf) {
     crate::text_localization::add_languages(&root);
@@ -639,6 +707,7 @@ pub fn configure(
     items: &[ItemAssets],
     fluids: &[FluidAssets<'_>],
 ) -> io::Result<HashMap<u32, OverlayModel>> {
+    let started = Instant::now();
     let mut pack = Pack::default();
     pack.action_assets();
     pack.mob_assets();
@@ -647,6 +716,7 @@ pub fn configure(
     let roots = ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
+        .all
         .clone();
     pack.jukebox_assets(&roots)?;
     for fluid in fluids {
@@ -655,7 +725,11 @@ pub fn configure(
     if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
         return Ok(HashMap::new());
     }
+    let preparation = started.elapsed();
+    let started_build = Instant::now();
     let (pack, display_models) = build_pack(pack, blocks, items)?;
+    let build = started_build.elapsed();
+    let started_archive = Instant::now();
     let cache = FilePath::new("cache/moddedmc");
     fs::create_dir_all(cache)?;
     let mut archive = tempfile::NamedTempFile::new_in(cache)?;
@@ -685,6 +759,7 @@ pub fn configure(
     let hash = hex(&zip_sha1);
     let zip_path = cache.join(format!("resource-pack-{hash}.zip"));
     archive.persist(&zip_path).map_err(|error| error.error)?;
+    let archive = started_archive.elapsed();
 
     let default_bind = SocketAddr::new(
         address.ip(),
@@ -755,6 +830,13 @@ pub fn configure(
     tracing::info!(
         "moddedmc: serving resource pack on port {port} (SHA-1 {})",
         config.sha1
+    );
+    tracing::info!(
+        preparation_ms = preparation.as_millis(),
+        build_ms = build.as_millis(),
+        archive_ms = archive.as_millis(),
+        total_ms = started.elapsed().as_millis(),
+        "moddedmc: resource pack timing"
     );
     Ok(display_models)
 }
@@ -4046,6 +4128,7 @@ fn display_asset_namespaces() -> BTreeSet<String> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
+        .all
         .iter()
         .flat_map(|root| fs::read_dir(root.join("assets")).into_iter().flatten())
         .filter_map(Result::ok)
@@ -4059,9 +4142,7 @@ fn shipped_asset(path: &str) -> Option<PathBuf> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .map(|root| root.join(path))
-        .find(|file| file.is_file())
+        .find(path)
 }
 
 fn sound_id(id: &str) -> Option<(&str, &str)> {
@@ -4088,6 +4169,7 @@ fn shipped_languages(directory: &str) -> BTreeSet<String> {
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
+        .all
         .iter()
         .flat_map(|root| fs::read_dir(root.join(directory)).into_iter().flatten())
         .filter_map(Result::ok)
@@ -4393,7 +4475,7 @@ mod item_definition_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(root)?;
         result?;
         assert_eq!(
@@ -4828,7 +4910,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(&root)?;
         assert_eq!(result, id);
         let parent: super::Value =
@@ -4886,7 +4968,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(&root)?;
         result?;
         assert_eq!(
@@ -5025,7 +5107,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         pack.jars.clear();
         fs::remove_dir_all(root)?;
         assert_eq!(pack.files[&texture], super::TRANSPARENT_PNG);
@@ -5086,7 +5168,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_dir_all(&root)?;
         result?;
         assert!(
@@ -5129,7 +5211,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_file(root.join(&config))?;
         fs::remove_file(root.join(&texture))?;
         fs::remove_dir(root.join(format!("{prefix}/moddedmc")))?;
@@ -5169,7 +5251,7 @@ mod sound_volume_tests {
         ASSET_ROOTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .retain(|path| path != &root);
+            .remove(&root);
         fs::remove_file(&file)?;
         fs::remove_dir(directory)?;
         fs::remove_dir(root.join("assets").join(&namespace))?;
