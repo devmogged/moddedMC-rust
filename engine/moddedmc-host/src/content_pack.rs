@@ -871,6 +871,7 @@ fn build_pack(
     let mut item_tints = BTreeMap::new();
     let mut display_visibility = BTreeMap::new();
     let mut reveal_catalogs = HashMap::new();
+    let mut overlay_sources = HashMap::new();
     pack.standalone_items(items)?;
     for block in blocks {
         let Some(registered) = Block::from_name(&block.id) else {
@@ -1036,11 +1037,19 @@ fn build_pack(
                         assets,
                     );
                 }
-                let model_id = format!("{namespace}:moddedmc/display/{path}/{index}");
+                let item = format!("moddedmc/display/{path}/{index}");
+                let model_id = format!("{namespace}:{item}");
                 if let Some(items) = reveal {
                     display_visibility.insert(model_id.clone(), items.clone());
                 }
-                let item_path = overlay_item_path(&mut pack, namespace, path, index);
+                if *overlay_sources
+                    .entry(namespace)
+                    .or_insert_with(|| has_overlay_descriptors(namespace))
+                {
+                    pack.rig(namespace, &item);
+                    pack.mesh(namespace, &item);
+                }
+                let item_path = format!("assets/{namespace}/items/{item}.json");
                 let position_tint = !block.model_tints.is_empty();
                 if position_tint {
                     item_tints.insert(model_id.clone(), &block.model_tints);
@@ -1186,11 +1195,12 @@ fn block_sound_profiles(
     Ok(json!({"states": direct, "displays": displays}))
 }
 
-fn overlay_item_path(pack: &mut Pack, namespace: &str, path: &str, index: usize) -> String {
-    let id = format!("moddedmc/display/{path}/{index}");
-    pack.rig(namespace, &id);
-    pack.mesh(namespace, &id);
-    format!("assets/{namespace}/items/{id}.json")
+fn has_overlay_descriptors(namespace: &str) -> bool {
+    let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    ["rigs", "meshes"].iter().any(|kind| {
+        let directory = format!("assets/{namespace}/moddedmc/{kind}/moddedmc/display");
+        roots.all.iter().any(|root| root.join(&directory).is_dir())
+    })
 }
 
 fn extend_pane_overlays(
