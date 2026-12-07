@@ -8052,6 +8052,7 @@ pub struct MobLifecycleV1MonsterCategory {
     pub monster_category: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
+/// Active native navigation waypoint and requested movement speed for this tick.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MobMoveTarget {
@@ -8062,6 +8063,7 @@ pub struct MobMoveTarget {
 /// The waypoint is null when navigation supplies no movement target this tick.
 pub type MobMoveControlFn = unsafe extern "C" fn(WorldRef, EntityRef, *const MobMoveTarget) -> bool;
 
+/// Append-only lifecycle extension for custom movement steering and experience rewards.
 #[repr(C)]
 pub struct MobLifecycleV1Control {
     pub base: MobLifecycleV1MonsterCategory,
