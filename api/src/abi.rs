@@ -7091,6 +7091,8 @@ pub struct MobsV1 {
     pub cycle_current_villager_offers: unsafe extern "C" fn(EntityRef) -> bool,
     /// Sum positive biome spawn weights, optionally excluding a namespace.
     pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
+    /// Remember a living attacker at the current game time.
+    pub remember_attacker: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -7941,8 +7943,12 @@ mod mobs_layout {
             offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
         );
         assert_eq!(
-            size_of::<MobsV1>(),
+            offset_of!(MobsV1, remember_attacker),
             offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
+        );
+        assert_eq!(
+            size_of::<MobsV1>(),
+            offset_of!(MobsV1, remember_attacker) + size_of::<usize>()
         );
         assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
         assert_eq!(offset_of!(ControlledProjectileContact, block), 36);

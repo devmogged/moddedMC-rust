@@ -1243,6 +1243,9 @@ Volitans reactive evasion uses explicit flight state, actual water contact, tami
    Blast filters include the native alliance check used by DragonEntity.isAlly.
    Volitans poison orbs end trail emission on the impact tick. Ignivorus ignites
    terrain before resolving combat learning for the shot.
+   Accepted dragon damage now records the living causing entity, direct living entity, or
+   direct projectile's resolved living owner in that order, independently of native anger flags;
+   a player attacker also receives the encounter advancement (DragonEntity.java:1377–1394).
    Remaining server work includes exact incoming projectile pre/post-hit handling, unresolved owner references,
    and some ability-stat overrides. Fissures and ordinary cracks use their separate released growth and fade curves. Other impact layers
    still need visual parity and the decals need a live-client check.
