@@ -430,18 +430,12 @@ fn deposit_slot(
     let Some(api) = containers::require_item_plans().ok() else {
         return Some(0);
     };
-    let Some(simulated) = destination.insert_stacked(&offer, true) else {
+    let Some((planned, replacement)) =
+        plan_provider_deposit(&offer, |stack| api.insert(destination, &cell, stack))
+    else {
         return Some(0);
     };
-    let planned = transfers::deposit_accepted(&offer, &simulated, &host.stacks)?;
-    if planned == 0 {
-        return Some(0);
-    }
     let debit = transfers::deposit_debit(bag, slot, planned)?;
-    let offered = processing::with_amount(&offer, planned)?;
-    let Some(replacement) = api.insert(destination, &cell, &offered) else {
-        return Some(0);
-    };
     store.bags.insert(storage_id, debit);
     if transfers::commit_using(
         world,
@@ -469,6 +463,34 @@ fn deposit_slot(
         return None;
     }
     Some(planned)
+}
+
+/// The pure host planner evaluates a prefix of one-item insertions against
+/// the same cell preimage. A rejected prefix cannot become accepted by
+/// appending more items. Prefer the full offer, then search for the largest
+/// accepted prefix without invoking legacy live simulation or mutation.
+fn plan_provider_deposit(
+    offer: &[u8],
+    mut plan: impl FnMut(&[u8]) -> Option<Vec<u8>>,
+) -> Option<(u32, Vec<u8>)> {
+    let count = u32::try_from(stack_count(offer)?).ok()?;
+    if let Some(replacement) = plan(offer) {
+        return Some((count, replacement));
+    }
+    let mut low = 0;
+    let mut high = count.checked_sub(1)?;
+    let mut best = None;
+    while low < high {
+        let mid = low + (high - low).div_ceil(2);
+        let stack = processing::with_amount(offer, mid)?;
+        if let Some(replacement) = plan(&stack) {
+            low = mid;
+            best = Some((mid, replacement));
+        } else {
+            high = mid - 1;
+        }
+    }
+    best
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -672,6 +694,26 @@ pub(super) fn tick(world: World<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn provider_deposit_uses_the_largest_exact_accepted_prefix() {
+        let offer = processing::with_amount(&marker("minecraft:diamond").unwrap(), 64).unwrap();
+        for capacity in 0..=64 {
+            let mut calls = 0;
+            let result = plan_provider_deposit(&offer, |stack| {
+                calls += 1;
+                let count = u32::try_from(stack_count(stack)?).ok()?;
+                (count <= capacity).then(|| stack.to_vec())
+            });
+            assert_eq!(
+                result.as_ref().map(|(count, _)| *count),
+                (capacity != 0).then_some(capacity)
+            );
+            if let Some((count, replacement)) = result {
+                assert_eq!(stack_count(&replacement), Some(count as i32));
+            }
+            assert!(calls <= 7);
+        }
+    }
     #[test]
     fn inventory_action_uses_worn_first_and_does_not_skip_a_fresh_carrier() {
         let backpack = marker("sophisticatedbackpacks:backpack").unwrap();
