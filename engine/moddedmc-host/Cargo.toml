@@ -5,6 +5,9 @@ description = "moddedMC-rust content host: loads mods from mods/ through the sta
 edition.workspace = true
 license = "GPL-3.0-only"
 
+[features]
+perf-allocations = []
+
 [dependencies]
 pumpkin-core.workspace = true
 pumpkin-config = { path = "../pumpkin/crates/pumpkin-config", default-features = false }

@@ -2119,7 +2119,6 @@ name = "moddedmc-bot"
 version = "0.1.0"
 dependencies = [
  "bytes",
- "pumpkin-core",
  "pumpkin-data",
  "pumpkin-nbt",
  "pumpkin-protocol",
