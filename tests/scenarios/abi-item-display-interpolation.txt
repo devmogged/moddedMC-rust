@@ -1,0 +1,28 @@
+# Requires the ABI native-entity fixture packed with the interpolation suffix.
+mods target\mods\abi-native-entity.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 12 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd forceload add 0 0
+cmd tp tester 0.5 150 0.5
+wait 2
+bot cmd abi_item_display_spawn
+await 8 abi_item_display spawned
+bot cmd abi_item_display_update
+await 8 abi_item_display update=true invalid=false
+await-cmd 8 following entity data: 2$ && data get entity @e[type=minecraft:item_display,limit=1] interpolation_duration
+await-cmd 8 following entity data: 1$ && data get entity @e[type=minecraft:item_display,limit=1] teleport_duration
+cmd execute in minecraft:the_nether run tp tester 0.5 100 0.5
+wait 3
+bot cmd abi_item_display_update
+await 8 abi_item_display update=false invalid=false
+cmd execute in minecraft:overworld run tp tester 0.5 150 0.5
+wait 3
+bot cmd abi_item_display_update
+await 8 abi_item_display update=true invalid=false
+bot cmd abi_item_display_remove
+await 8 abi_item_display stale=false
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

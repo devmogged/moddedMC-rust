@@ -1199,6 +1199,23 @@ impl ItemBillboards {
 }
 
 #[derive(Clone, Copy)]
+pub struct ItemInterpolation(&'static abi::DisplaysV1ItemInterpolation);
+
+pub fn require_item_interpolation() -> Result<ItemInterpolation, InterfaceUnavailable> {
+    // SAFETY: the extension is a size-checked suffix of the published v1 table.
+    unsafe { require_interface(abi::DISPLAYS, 1) }.map(ItemInterpolation)
+}
+
+impl ItemInterpolation {
+    /// Update a live item display in this world and start a fresh transform blend.
+    /// `duration` is independent of the position interpolation in `display`.
+    pub fn update(self, world: World<'_>, id: i32, display: &ItemDisplay, duration: i32) -> bool {
+        // SAFETY: world and display are borrowed for the call; the suffix is present.
+        unsafe { (self.0.update_item_interpolated)(world.raw(), id, display, duration) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct TextDisplays(&'static abi::DisplaysV1Text);
 
 pub fn require_text_displays() -> Result<TextDisplays, InterfaceUnavailable> {
