@@ -158,7 +158,7 @@ $oldBotFlags = $env:MODDEDMC_BOT_COMPANION_FLAGS
 try {
     $env:MODDEDMC_TICK_STATS = '100'
     $env:MODDEDMC_BOT_BENCH = '1'
-    if ($Companion) { $env:MODDEDMC_BOT_COMPANION_FLAGS = '127' }
+    if ($Companion) { $env:MODDEDMC_BOT_COMPANION_FLAGS = '255' }
     if ($BotExe) {
         $manifest.bot_companion_flags = if ($env:MODDEDMC_BOT_COMPANION_FLAGS) {
             [uint32]$env:MODDEDMC_BOT_COMPANION_FLAGS
