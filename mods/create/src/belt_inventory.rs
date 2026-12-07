@@ -3,25 +3,28 @@
 //!
 //! Items are drawn with item displays, since a stock client has no belt renderer.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU64, Ordering},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos,
+    InterfaceUnavailable, Pos,
     content::World,
     effects::SOUND_PLAYERS,
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
-    stacks::{Displays, ItemDisplay, ItemStacks},
+    stacks::{self, Displays, ItemBillboards, ItemDisplay, ItemStacks},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DISPLAYS, EFFECTS, STACKS,
+    DISPLAYS, EFFECTS, STACKS, TAGS,
     belt_movement::{SPEED_DIVISOR, can_transport_objects, normalize},
     fan::{self, FanProcessingType, TransportedFanProcessing},
     kinetics::{Belt, FACES, Kind, Kinetics, Slope, face_axis, positive},
-    processing_recipes::RecipeBook,
+    processing_recipes::{RecipeBook, item_id},
 };
 
 /// `BeltInventory.tick`'s `spacing`.
@@ -30,6 +33,15 @@ const SPACING: f32 = 1.0;
 const UP: u8 = 1;
 /// `ItemDisplayContext.FIXED`, which `BeltRenderer` draws items with.
 const FIXED: u8 = 8;
+const FIXED_BILLBOARD: u8 = 0;
+const VERTICAL_BILLBOARD: u8 = 1;
+const UPRIGHT_ANGLE: i32 = 180;
+static BILLBOARDS: OnceLock<ItemBillboards> = OnceLock::new();
+
+pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
+    let _ = BILLBOARDS.set(stacks::require_item_billboards()?);
+    Ok(())
+}
 /// Ticks a display takes to reach each new position.
 const DISPLAY_INTERPOLATION: i32 = 2;
 /// Save moving items' positions this often even when nothing else changed.
@@ -66,7 +78,7 @@ pub struct TransportedItemStack {
     pub fan_processing: Option<TransportedFanProcessing>,
     /// The item display drawing this stack, and what it was last told.
     #[serde(skip)]
-    display: Option<(i32, ItemDisplay)>,
+    display: Option<(i32, ItemDisplay, u8)>,
     /// The item places a block, which `BeltRenderer` draws standing rather than lying flat.
     #[serde(skip)]
     block: Option<bool>,
@@ -115,10 +127,9 @@ pub fn with_count(item: &Value, count: i32) -> Value {
 }
 
 impl TransportedItemStack {
-    /// `new TransportedItemStack(stack)`. Upright items (fluid containers and the
-    /// `create:upright_on_belt` tag) aren't known to the port, so every item gets a random angle.
+    /// `new TransportedItemStack(stack)`.
     pub fn new(item: Value) -> Self {
-        let angle = next_int(360);
+        let angle = initial_angle(&item);
         let offset = target_side_offset(angle);
         Self {
             item,
@@ -159,7 +170,7 @@ impl TransportedItemStack {
     pub(crate) fn replace_item(&mut self, world: World<'_>, value: Value) {
         self.item = value;
         self.block = None;
-        if let (Some((id, _)), Some(&displays), Some(bytes)) =
+        if let (Some((id, _, _)), Some(&displays), Some(bytes)) =
             (self.display, DISPLAYS.get(), self.bytes())
             && !displays.set_item(world, id, &bytes)
         {
@@ -173,7 +184,8 @@ impl TransportedItemStack {
 
     pub fn similar(&self, item: Value) -> Self {
         let mut output = self.copy_with_item(item);
-        output.angle = next_int(360);
+        output.angle = initial_angle(&output.item);
+        output.offset = target_side_offset(output.angle);
         output
     }
 
@@ -183,6 +195,28 @@ impl TransportedItemStack {
         output.block = None;
         output.clear_display();
         output
+    }
+}
+
+fn item_is_upright(item: &Value) -> bool {
+    let Some(id) = item_id(item) else {
+        return false;
+    };
+    let tagged = |tag| {
+        TAGS.get()
+            .is_some_and(|tags| tags.contains("item", tag, id))
+    };
+    !tagged("create:not_upright_on_belt")
+        && (tagged("create:upright_on_belt") || crate::fluids::basin_tanks::is_container(item))
+}
+
+fn initial_angle(item: &Value) -> i32 {
+    if item_id(item).is_some_and(crate::logistics_package::is_package) {
+        next_int(4) * 90 + next_int(20) - 10
+    } else if item_is_upright(item) {
+        UPRIGHT_ANGLE
+    } else {
+        next_int(360)
     }
 }
 
@@ -551,7 +585,14 @@ impl BeltInventory {
                 }
             }
             item.pos += limited;
-            let diff_to_middle = target_side_offset(item.angle) - item.offset;
+            let angle = if item_is_upright(&item.item)
+                && !item_id(&item.item).is_some_and(crate::logistics_package::is_package)
+            {
+                UPRIGHT_ANGLE
+            } else {
+                item.angle
+            };
+            let diff_to_middle = target_side_offset(angle) - item.offset;
             item.offset += (diff_to_middle * limited.abs() * 6.0)
                 .clamp(-diff_to_middle.abs(), diff_to_middle.abs());
             current = Some(item.pos);
@@ -1097,7 +1138,7 @@ pub fn remove_displays(world: World<'_>, inventory: &BeltInventory) {
 }
 
 pub fn remove_display(world: World<'_>, item: &TransportedItemStack) {
-    if let (Some(&displays), Some((id, _))) = (DISPLAYS.get(), item.display) {
+    if let (Some(&displays), Some((id, _, _))) = (DISPLAYS.get(), item.display) {
         displays.remove(world, id);
     }
 }
@@ -1165,7 +1206,12 @@ pub fn entity_inside(kinetics: &mut Kinetics, pos: Pos, entity: Entity<'_>, moti
 }
 
 /// Where `BeltRenderer.renderItem` draws a stack, as an item display.
-fn display_for(chain: Chain, item: &TransportedItemStack, block: bool) -> ItemDisplay {
+fn display_for(
+    chain: Chain,
+    item: &TransportedItemStack,
+    block: bool,
+    upright: bool,
+) -> ItemDisplay {
     let [dx, _, dz] = FACES[usize::from(chain.belt.facing)].map(f64::from);
     let offset = item.pos;
     let vertical = if offset < 0.5 {
@@ -1185,7 +1231,12 @@ fn display_for(chain: Chain, item: &TransportedItemStack, block: bool) -> ItemDi
     } else {
         position[2] -= f64::from(item.offset);
     }
-    item_display(position, item.angle, block)
+    if upright {
+        position[1] += 3. / 32.;
+        item_display(position, UPRIGHT_ANGLE, true)
+    } else {
+        item_display(position, item.angle, block)
+    }
 }
 
 pub fn item_display(mut position: [f64; 3], angle: i32, block: bool) -> ItemDisplay {
@@ -1213,16 +1264,39 @@ pub fn render_stack(
     item: &mut TransportedItemStack,
     shown: ItemDisplay,
 ) {
+    render_stack_pose(world, displays, item, shown, FIXED_BILLBOARD);
+}
+
+fn render_stack_pose(
+    world: World<'_>,
+    displays: Displays,
+    item: &mut TransportedItemStack,
+    shown: ItemDisplay,
+    billboard: u8,
+) {
+    let set_billboard = |id| {
+        if let Some(billboards) = BILLBOARDS.get() {
+            billboards.set(world, id, billboard);
+        }
+    };
     match item.display {
-        Some((_, last)) if last == shown => {}
-        Some((id, _)) if displays.update(world, id, &shown) => {
-            item.display = Some((id, shown));
+        Some((_, last, mode)) if last == shown && mode == billboard => {}
+        Some((id, _, mode)) if displays.update(world, id, &shown) => {
+            if mode != billboard {
+                set_billboard(id);
+            }
+            item.display = Some((id, shown, billboard));
         }
         _ => {
             item.display = item
                 .bytes()
                 .and_then(|bytes| displays.spawn_item(world, &bytes, &shown))
-                .map(|id| (id, shown));
+                .map(|id| {
+                    if billboard != FIXED_BILLBOARD {
+                        set_billboard(id);
+                    }
+                    (id, shown, billboard)
+                });
         }
     }
 }
@@ -1252,8 +1326,14 @@ pub fn render(
 ) {
     for item in &mut inventory.items {
         let block = item.places_block(stacks);
-        let shown = display_for(chain, item, block);
-        render_stack(world, displays, item, transform(shown));
+        let upright = item_is_upright(&item.item);
+        let shown = display_for(chain, item, block, upright);
+        let billboard = if upright {
+            VERTICAL_BILLBOARD
+        } else {
+            FIXED_BILLBOARD
+        };
+        render_stack_pose(world, displays, item, transform(shown), billboard);
     }
 }
 

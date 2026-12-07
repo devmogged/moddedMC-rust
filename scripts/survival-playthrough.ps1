@@ -125,6 +125,7 @@ try {
             $argsForRestart = @('-NoProfile', '-File', 'scripts/scenario.ps1', '-Scenario', $stagedScenario,
                 '-RunDir', "$runRelative/$name", '-Port', $RestartPort, '-Seed', 12345,
                 '-Exe', $subjectPath, '-BotExe', $botPath)
+            if ($packages.Count) { $argsForRestart += '-Compression' }
             if ($name -eq 'raid-victory') {
                 $raidData = Join-Path $runRoot "$name/world/dimensions/minecraft/overworld/data/minecraft"
                 New-Item -ItemType Directory -Path $raidData -Force | Out-Null

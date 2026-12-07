@@ -1,5 +1,5 @@
 {
-  "type": "create:cutting",
+  "type": "create_central_kitchen:strip_sawing",
   "ingredients": [
     {
       "item": "quark:ancient_wood"

@@ -1,0 +1,7 @@
+{
+  "recipes": {
+    "addTreeBarkToSawingRecipes": false,
+    "convertCuttingBoardRecipesToSawingRecipes": false,
+    "convertCuttingBoardRecipesToDeployingRecipes": false
+  }
+}

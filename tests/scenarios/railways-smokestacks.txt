@@ -1,0 +1,53 @@
+# Survival extension, smoke color and redstone state survive a restart.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 30 ^Test passed && execute if loaded 2300 99 2300 if loaded 2322 106 2322
+cmd fill 2300 99 2300 2322 99 2322 minecraft:stone
+cmd fill 2300 100 2300 2322 106 2322 minecraft:air
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with railways:smokestack_long_iron_cap_steel 2
+await 8 Replaced a slot on tester
+bot use 2309 99 2317 up
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[part=single,style=iron_cap_steel,enabled=true,powered=false,waterlogged=false]
+bot use 2309 100 2317 south
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[part=double,style=iron_cap_steel]
+bot use 2309 100 2317 south
+await-cmd 8 ^Test passed && execute if block 2309 101 2317 railways:smokestack_long_extension[part=single,style=iron_cap_steel]
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[part=segment]
+await-cmd 8 Found 1 matching item && clear tester railways:smokestack_long_iron_cap_steel 0
+cmd item replace entity tester weapon.mainhand with minecraft:red_dye 2
+await 8 Replaced a slot on tester
+bot use 2309 101 2317 south
+await-cmd 8 block data: 14$ && data get block 2309 100 2317 color
+await-cmd 8 Found 1 matching item && clear tester minecraft:red_dye 0
+cmd setblock 2310 100 2317 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[enabled=false,powered=true]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2309.5 100 2319.5 180 25
+await 10 \[bot\] teleported to .*2309\.5.*2319\.5
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[part=segment,enabled=false,powered=true]
+await-cmd 8 block data: 14$ && data get block 2309 100 2317 color
+cmd setblock 2310 100 2317 minecraft:air
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[enabled=true,powered=false]
+cmd setblock 2309 101 2317 minecraft:air
+await-cmd 8 ^Test passed && execute if block 2309 100 2317 railways:smokestack_long[part=double]
+cmd item replace entity tester weapon.mainhand with minecraft:soul_sand
+await 8 Replaced a slot on tester
+bot use 2309 100 2317 south
+await-cmd 8 block data: 1b$ && data get block 2309 100 2317 isSoul
+await-cmd 8 Found no elements matching color && data get block 2309 100 2317 color
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

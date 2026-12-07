@@ -1,20 +1,20 @@
 # Register every ordinary standard-gauge track and craft crimson track with its released gold rail recipe.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect registered content block railways:track_acacia \(76 states\)
-expect registered content block railways:track_bamboo \(76 states\)
-expect registered content block railways:track_birch \(76 states\)
-expect registered content block railways:track_blackstone \(76 states\)
-expect registered content block railways:track_cherry \(76 states\)
-expect registered content block railways:track_crimson \(76 states\)
-expect registered content block railways:track_dark_oak \(76 states\)
-expect registered content block railways:track_ender \(76 states\)
-expect registered content block railways:track_jungle \(76 states\)
-expect registered content block railways:track_mangrove \(76 states\)
-expect registered content block railways:track_oak \(76 states\)
-expect registered content block railways:track_spruce \(76 states\)
-expect registered content block railways:track_stripped_bamboo \(76 states\)
-expect registered content block railways:track_warped \(76 states\)
+expect registered content block railways:track_acacia \(128 states\)
+expect registered content block railways:track_bamboo \(128 states\)
+expect registered content block railways:track_birch \(128 states\)
+expect registered content block railways:track_blackstone \(128 states\)
+expect registered content block railways:track_cherry \(128 states\)
+expect registered content block railways:track_crimson \(128 states\)
+expect registered content block railways:track_dark_oak \(128 states\)
+expect registered content block railways:track_ender \(128 states\)
+expect registered content block railways:track_jungle \(128 states\)
+expect registered content block railways:track_mangrove \(128 states\)
+expect registered content block railways:track_oak \(128 states\)
+expect registered content block railways:track_spruce \(128 states\)
+expect registered content block railways:track_stripped_bamboo \(128 states\)
+expect registered content block railways:track_warped \(128 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful

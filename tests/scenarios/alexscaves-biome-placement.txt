@@ -1,0 +1,24 @@
+# Seed 12345 puts each of the six release biome offsets in a different rare cell.
+# Check generated chunks and their saved biomes, along with Toxic and Forlorn strata.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 7036 -2288
+cmd forceload add 6236 -4432
+cmd forceload add 2524 2224
+cmd forceload add 3424 2400
+cmd forceload add 10236 944
+cmd forceload add 2460 -6864
+await-cmd 90 Test passed && execute if loaded 7036 -32 -2288 if loaded 6236 -32 -4432 if loaded 2524 -32 2224 if loaded 3424 -32 2400 if loaded 10236 -32 944 if loaded 2460 -32 -6864
+await-cmd 10 Test passed && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if biome 6236 -32 -4432 alexscaves:primordial_caves if biome 2524 -32 2224 alexscaves:toxic_caves if biome 3424 -32 2400 alexscaves:abyssal_chasm if biome 10236 -32 944 alexscaves:forlorn_hollows if biome 2460 -32 -6864 alexscaves:candy_cavity
+await-cmd 10 Test passed && execute unless biome 7036 100 -2288 alexscaves:magnetic_caves unless biome 6236 100 -4432 alexscaves:primordial_caves unless biome 2524 100 2224 alexscaves:toxic_caves unless biome 3424 100 2400 alexscaves:abyssal_chasm unless biome 10236 100 944 alexscaves:forlorn_hollows unless biome 2460 100 -6864 alexscaves:candy_cavity
+cmd fill 2520 -48 2224 2527 -32 2231 minecraft:air replace alexscaves:radrock
+await 10 Successfully filled [1-9][0-9]* block
+cmd fill 10232 -48 944 10239 -32 951 minecraft:air replace alexscaves:guanostone
+await 10 Successfully filled [1-9][0-9]* block
+stop
+
+start
+await-cmd 90 Test passed && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if biome 6236 -32 -4432 alexscaves:primordial_caves if biome 2524 -32 2224 alexscaves:toxic_caves if biome 3424 -32 2400 alexscaves:abyssal_chasm if biome 10236 -32 944 alexscaves:forlorn_hollows if biome 2460 -32 -6864 alexscaves:candy_cavity
+reject (?i)failed to register|could not load biome|ordering cycle|panicked
+stop

@@ -340,10 +340,10 @@ pub fn is_burner(state: u32) -> bool {
     states().is_some_and(|states| states.contains_key(&state))
 }
 
-/// The native burner's head currently follows the block's facing.
-pub(crate) fn living_facing(state: u32) -> Option<u8> {
+/// The native burner's head follows the block's facing, with a smaller idle model.
+pub(crate) fn hat_pose(state: u32) -> Option<(u8, bool)> {
     let &(heat, facing) = states()?.get(&state)?;
-    (heat != Heat::None).then_some(facing)
+    (heat != Heat::None).then_some((facing, heat == Heat::Smouldering))
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]

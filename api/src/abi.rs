@@ -3548,7 +3548,7 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
-    /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
+    /// Before bone meal growth on vanilla blocks or the registering mod's blocks. True spends one item.
     pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
     /// Observe a player's start-dig action before the held tool is evaluated.
     pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
@@ -8497,6 +8497,14 @@ fn player_damage_v1_layout() {
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
+pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
+
+/// Bind a registered entity ID to a persistent native actor.
+#[repr(C)]
+pub struct NativeActorIdentityV1 {
+    pub size: usize,
+    pub bind: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
+}
 
 pub mod native_entity_phase {
     pub const LOADED: u8 = 0;

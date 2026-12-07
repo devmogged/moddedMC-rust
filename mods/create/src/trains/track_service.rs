@@ -4,7 +4,9 @@ use moddedmc_api::{
     RegistrationError, Registry, abi, interaction,
     services::{
         self,
-        create_tracks::{Gauge, NAME, StandardTrack, Table, TrainDispatch, VERSION},
+        create_tracks::{
+            FuelTicks, Gauge, NAME, PortableTrain, StandardTrack, Table, TrainDispatch, VERSION,
+        },
     },
 };
 
@@ -22,7 +24,95 @@ static TABLE: Table = Table {
     bind_operator,
     dispatch_train,
     add_bogey_sizes,
+    signal_aspect,
+    declare_liquid_fuel,
+    return_operator_schedules,
+    declare_portable_train,
+    use_portable_in_air,
+    declare_portable_train_sound,
 };
+
+unsafe extern "C" fn return_operator_schedules(
+    world: abi::WorldRef,
+    operator: abi::EntityRef,
+    recipient: *const [u8; 16],
+) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the SDK borrows the world, operator and optional UUID for this call.
+        unsafe {
+            services::with_borrowed_world(world, |world| {
+                services::with_borrowed_entity(operator, |operator| {
+                    super::station::return_operator_schedules(
+                        world,
+                        operator,
+                        recipient.as_ref().copied(),
+                    )
+                })
+                .unwrap_or(false)
+            })
+            .unwrap_or(false)
+        }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_portable_train_sound(item: abi::Str, sound: abi::Str) -> bool {
+    catch_unwind(|| {
+        if [item, sound]
+            .iter()
+            .any(|id| id.ptr.is_null() || !(3..=256).contains(&id.len))
+        {
+            return false;
+        }
+        // SAFETY: the add-on borrows both strings for registration only.
+        unsafe { super::portable::declare_sound(item.str(), sound.str()) }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_portable_train(train: *const PortableTrain) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the caller borrows a specification and its strings for this call.
+        unsafe {
+            train
+                .as_ref()
+                .is_some_and(|train| super::portable::declare(train))
+        }
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn declare_liquid_fuel(
+    family: abi::Str,
+    measure: u32,
+    require_fuel: bool,
+    ticks: FuelTicks,
+) -> bool {
+    catch_unwind(|| {
+        if family.ptr.is_null() || !(3..=256).contains(&family.len) {
+            return false;
+        }
+        // SAFETY: the add-on lends the family identifier only during registration.
+        let family = unsafe { family.str() };
+        super::fuel::declare(family, measure, require_fuel, ticks)
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn signal_aspect(raw: abi::WorldRef, position: moddedmc_api::Pos) -> u8 {
+    catch_unwind(|| {
+        // SAFETY: the caller supplies a world borrowed for this synchronous query.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                crate::with_world(world, |kinetics| {
+                    kinetics.signal_updates.aspect_at(position)
+                }) as u8
+            })
+        }
+        .unwrap_or(0)
+    })
+    .unwrap_or(0)
+}
 
 unsafe extern "C" fn bind_operator(
     raw: abi::WorldRef,
@@ -102,6 +192,7 @@ unsafe extern "C" fn add_bogey(id: abi::Str, gauge: u8, spacing: f64) -> bool {
             0 => Gauge::Standard,
             1 => Gauge::Narrow,
             2 => Gauge::Wide,
+            3 => Gauge::Monorail,
             _ => return false,
         };
         if id.ptr.is_null() || !(1..=256).contains(&id.len) || !(0.5..=8.0).contains(&spacing) {
@@ -118,16 +209,19 @@ unsafe extern "C" fn add_bogey_sizes(gauge: u8, small: abi::Str, large: abi::Str
         let gauge = match gauge {
             1 => Gauge::Narrow,
             2 => Gauge::Wide,
+            3 => Gauge::Monorail,
             _ => return false,
         };
-        if [small, large]
-            .iter()
-            .any(|id| id.ptr.is_null() || !(1..=256).contains(&id.len))
+        if small.ptr.is_null()
+            || !(1..=256).contains(&small.len)
+            || (gauge == Gauge::Monorail) != (large.len == 0)
+            || (large.len > 0 && (large.ptr.is_null() || large.len > 256))
         {
             return false;
         }
         // SAFETY: the caller lends each valid name through this synchronous call.
-        super::bogey::add_sizes(gauge, unsafe { [small.str(), large.str()] })
+        let (small, large) = unsafe { (small.str(), (large.len > 0).then(|| large.str())) };
+        super::bogey::add_sizes(gauge, small, large)
     })
     .unwrap_or(false)
 }
@@ -206,6 +300,7 @@ unsafe extern "C" fn register_gauged(
     let gauge = match gauge {
         1 => Gauge::Narrow,
         2 => Gauge::Wide,
+        3 => Gauge::Monorail,
         _ => return abi::code::INVALID_DEFINITION,
     };
     // SAFETY: forward the caller's registration and string borrows unchanged.
@@ -338,6 +433,35 @@ unsafe extern "C" fn use_item(
 ) -> i32 {
     // SAFETY: all parameters are the add-on's unchanged, synchronous host callback borrows.
     unsafe {
-        interaction::dispatch_borrowed_use(super::item::use_on_block, world, player, stack, context)
+        interaction::dispatch_borrowed_use(
+            |context| {
+                crate::CONTENT
+                    .get()
+                    .and_then(|&content| super::portable::use_on_block(context, content))
+                    .unwrap_or_else(|| super::item::use_on_block(context))
+            },
+            world,
+            player,
+            stack,
+            context,
+        )
+    }
+}
+
+unsafe extern "C" fn use_portable_in_air(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    stack: abi::StackRef,
+    other: abi::StackRef,
+    context: *const abi::ItemUseContext,
+) -> i32 {
+    // SAFETY: the add-on forwards the actor, hands, and context from the host callback.
+    unsafe {
+        interaction::dispatch_item_use(world, player, stack, other, context, |context| {
+            crate::CONTENT
+                .get()
+                .and_then(|&content| super::portable::use_item(context, content))
+                .unwrap_or(interaction::ItemUseResult::Pass)
+        })
     }
 }

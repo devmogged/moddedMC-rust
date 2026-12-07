@@ -65,6 +65,9 @@ const BALLISTA_BOLT: &str = "siegeweapons:ballista_projectile_item";
 const REPAIR_KIT: &str = "siegeweapons:repair_kit";
 const TRANSPORT_CART_ITEM: &str = "siegeweapons:transport_cart_item";
 const SMALL_HORSE_CART_ITEM: &str = "siegeweapons:small_horse_cart_item";
+const SMALL_HORSE_CART: &str = "siegeweapons:small_horse_cart";
+const SMALL_HORSE_CART_WIDTH: f32 = 2.5;
+const SMALL_HORSE_CART_HEIGHT: f32 = 1.5;
 const MACHINE_INDEX_KEY: &str = "machines";
 const MAX_MACHINES: usize = 4096;
 const MAX_ACTIVE_VISUALS: usize = 512;
@@ -98,6 +101,7 @@ struct Apis {
     mobs: Mobs,
     entities: Entities,
     actors: Actors,
+    actor_identity: native_entity::ActorIdentity,
     projectile_commands: NamedProjectileCommands,
     projectile_contact: projectile_world::ActorProjectileContact,
     actor_controls: native_entity::Controls,
@@ -164,6 +168,36 @@ struct ControlDisplay {
 }
 
 struct SiegeWeapons;
+
+struct HorseCartFactory;
+
+impl ProjectileFactory for HorseCartFactory {
+    fn default_payload(_: &str, _: [f64; 3]) -> Option<Vec<u8>> {
+        encode_actor(&ActorData::Cart(Cart::new(
+            CartKind::SmallHorse,
+            [0; 16],
+            0.,
+        )?))
+    }
+
+    fn summon_payload(_: &str, summon: Summon<'_>) -> Option<Vec<u8>> {
+        #[derive(Deserialize)]
+        struct Rotation {
+            #[serde(rename = "Rotation", default)]
+            rotation: Option<[f32; 2]>,
+        }
+        let yaw = fastnbt::from_bytes::<Rotation>(summon.nbt())
+            .ok()
+            .and_then(|data| data.rotation)
+            .map_or(0., |[yaw, _]| yaw);
+        let cart = Cart::new(
+            CartKind::SmallHorse,
+            summon.uuid("Owner").unwrap_or_default(),
+            yaw,
+        )?;
+        encode_actor(&ActorData::Cart(cart))
+    }
+}
 
 struct SiegeProjectileFactory;
 
@@ -298,6 +332,7 @@ impl Mod for SiegeWeapons {
             mobs,
             entities,
             actors,
+            actor_identity: native_entity::require_identity()?,
             projectile_commands: projectile_world::require_named_commands()?,
             projectile_contact: projectile_world::require_actor_contact()?,
             actor_controls: native_entity::require_controls()?,
@@ -328,6 +363,12 @@ impl Mod for SiegeWeapons {
         apis.lifecycle.on_config_reload(registry, config::reload)?;
         let actor_kind = apis.actors.register(registry, on_actor)?;
         apis.hoppers.register(registry, cart_inventory::hopper)?;
+        apis.projectile_commands.register::<HorseCartFactory>(
+            registry,
+            SMALL_HORSE_CART,
+            SMALL_HORSE_CART_WIDTH,
+            SMALL_HORSE_CART_HEIGHT,
+        )?;
         for ammo in Ammunition::ALL {
             apis.projectile_commands
                 .register::<SiegeProjectileFactory>(
@@ -919,6 +960,12 @@ fn on_actor(event: Event<'_>) -> bool {
                     true
                 }
                 ActorData::Cart(mut cart) => {
+                    if event.phase == Phase::Loaded && cart.kind == CartKind::SmallHorse {
+                        runtime
+                            .apis
+                            .actor_identity
+                            .bind(event.actor, SMALL_HORSE_CART, true);
+                    }
                     if !cart.validate() {
                         event.actor.entity.discard();
                         return true;
@@ -1168,7 +1215,12 @@ fn place_vehicle(
             (Some(WeaponKind::Ballista), None, width, height)
         }
         TRANSPORT_CART_ITEM => (None, Some(CartKind::Transport), 3.0, 3.0),
-        SMALL_HORSE_CART_ITEM => (None, Some(CartKind::SmallHorse), 2.5, 1.5),
+        SMALL_HORSE_CART_ITEM => (
+            None,
+            Some(CartKind::SmallHorse),
+            SMALL_HORSE_CART_WIDTH,
+            SMALL_HORSE_CART_HEIGHT,
+        ),
         _ => return false,
     };
     let Some(owner) = runtime.apis.mobs.uuid(player) else {

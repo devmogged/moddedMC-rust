@@ -4,11 +4,14 @@ use moddedmc_api::{
     content::{EntitySnapshot, World},
     interaction::{BlockUseResult, UseBlock},
     items::{self, Item},
+    multi_entity_cas,
+    player_transactions::SlotEdit,
 };
 
 use crate::{
     API, View,
     blocks::Storage,
+    double_chests::Container,
     filters,
     inventory::{Compound, Inventory, decode_stack, normalize, stack_limit},
     limited::Direction,
@@ -22,7 +25,7 @@ fn upgrade_limit(storage: &Storage) -> usize {
     if storage.is_limited() {
         storage.upgrade_slots
     } else {
-        storage.menu_upgrades().min(STACK_UPGRADE_LIMIT)
+        storage.upgrade_slots.min(STACK_UPGRADE_LIMIT)
     }
 }
 const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
@@ -259,11 +262,11 @@ fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
 pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
     let factors = installed(data)
         .iter()
-        .take(upgrade_limit(storage))
         .filter_map(|upgrade| match upgrade {
             Value::Compound(stack) => factor(stack),
             _ => None,
-        });
+        })
+        .take(upgrade_limit(storage));
     capacity(storage, factors)
 }
 
@@ -289,6 +292,12 @@ pub(crate) fn accepts(bytes: &[u8]) -> bool {
 
 pub(crate) fn has_installed(data: &Compound) -> bool {
     !installed(data).is_empty()
+}
+
+pub(crate) fn move_installed(from: &mut Compound, to: &mut Compound) {
+    if let Some(upgrades) = from.remove(INSTALLED) {
+        to.insert(INSTALLED.into(), upgrades);
+    }
 }
 
 pub(crate) fn menu_stacks(data: &Compound, output: &mut [Option<Vec<u8>>]) -> Option<()> {
@@ -347,7 +356,7 @@ pub(crate) fn apply(
     snapshot: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
     if !event.with_item
-        || storage.menu_upgrades() == 0
+        || storage.upgrade_slots == 0
         || event.face != Direction::read(event.state)?.front
     {
         return None;
@@ -357,6 +366,7 @@ pub(crate) fn apply(
     if !supported(&stack) {
         return None;
     }
+    let container = Container::from_snapshot(event.world, event.position, snapshot.clone())?;
     let held_factor = factor(&stack);
     let count = match stack.get("count") {
         Some(Value::Int(count)) if *count > 0 => *count,
@@ -364,7 +374,7 @@ pub(crate) fn apply(
     };
     stack.insert("count".into(), Value::Int(1));
     let success = || {
-        let mut inventory = Inventory::read(&snapshot.nbt, storage.slots)?;
+        let mut inventory = container.inventory()?;
         let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
         let available = upgrades.iter().filter(|slot| slot.is_none()).count();
         let available = if held_factor.is_some() {
@@ -403,14 +413,41 @@ pub(crate) fn apply(
         }
         let consume = applied as i32;
         write_slots(inventory.entity_data_mut(), upgrades);
-        let saved = inventory.encode()?;
         let remainder = crate::limited::remainder(&hand, count - consume)?;
-        Some(event.compare_hand_block(&hand, &remainder, snapshot, &saved))
+        if container.other.is_none() {
+            return Some(event.compare_hand_block(
+                &hand,
+                &remainder,
+                snapshot,
+                &inventory.encode()?,
+            ));
+        }
+        let player = event.player?;
+        let slot = if event.main_hand {
+            player.player_selected_slot()?
+        } else {
+            40
+        };
+        let transaction = multi_entity_cas::require_player().ok()?;
+        Some(container.commit_with(inventory, |participants| {
+            transaction.compare_player(
+                event.world,
+                player,
+                &[SlotEdit {
+                    slot,
+                    expected: &hand,
+                    replacement: &remainder,
+                }],
+                participants,
+                None,
+            )
+        }))
     };
     Some(if success() == Some(true) {
-        crate::hopper_upgrades::changed(event.world, event.position);
-        crate::magnets::changed(event.world, event.position);
-        event.world.update_comparator_output(event.position);
+        crate::hopper_upgrades::changed(event.world, container.position);
+        crate::magnets::changed(event.world, container.position);
+        container.update_comparators(event.world);
+        crate::pages::schedule_refresh(event.world, container.position);
         if storage.is_limited() {
             crate::limited_visual::changed(event.world, event.position);
         }

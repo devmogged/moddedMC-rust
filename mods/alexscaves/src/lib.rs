@@ -1,5 +1,6 @@
 mod abyssmarine;
 mod actor_catalog;
+mod ambersol;
 mod attached_plants;
 mod bone;
 mod candy_decor;
@@ -141,6 +142,7 @@ impl Mod for AlexsCaves {
         ores::register(content, physics, light, registry)?;
         catalog::register(content, physics, light, items, registry)?;
         abyssmarine::register(content, physics, registry)?;
+        ambersol::register(content, physics, light, registry)?;
         dinosaur_chops::register(content, physics, registry)?;
         candy_decor::register(content, physics, registry)?;
         candy_shapes::register(content, physics, light, registry)?;

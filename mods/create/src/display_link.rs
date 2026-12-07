@@ -2164,8 +2164,8 @@ impl Active {
                 .and_then(|primary| external_source(primary, &id, mode));
             let external_multi_line = external
                 .is_some_and(|provider| provider.flags & external_display_sources::MULTI_LINE != 0);
-            let boiler_source =
-                id == "create:boiler" && crate::fluids::runtime::is_tank(read(world, source_pos));
+            let boiler_source = id == "create:boiler"
+                && crate::fluids::runtime::is_boiler_tank(read(world, source_pos));
             let gauge_source = id == "create:gauge_status";
             if boiler_source
                 || gauge_source
