@@ -1,0 +1,87 @@
+use std::{
+    fs::File,
+    io::{self, BufWriter, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use axum::{
+    body::Body,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{MethodRouter, get},
+};
+use flate2::{Compression, write::GzEncoder};
+use tempfile::NamedTempFile;
+use tokio::sync::OnceCell;
+use tokio_util::io::ReaderStream;
+
+fn gzip_zip(path: &Path) -> io::Result<NamedTempFile> {
+    let mut source = File::open(path)?;
+    let mut output = NamedTempFile::new_in(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let mut gzip = GzEncoder::new(BufWriter::new(output.as_file_mut()), Compression::default());
+    io::copy(&mut source, &mut gzip)?;
+    gzip.finish()?.flush()?;
+    Ok(output)
+}
+
+pub(super) fn route(path: PathBuf, zip_size: u64) -> MethodRouter {
+    let compressed = Arc::new(OnceCell::new());
+    get(move |headers: HeaderMap| {
+        let path = path.clone();
+        let compressed = Arc::clone(&compressed);
+        async move {
+            // The companion explicitly requests gzip. Other clients use the original ZIP.
+            let accepts_gzip = headers
+                .get(header::ACCEPT_ENCODING)
+                .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"gzip"));
+            let mut selected = path.as_path();
+            if accepts_gzip {
+                let source = path.clone();
+                let result = compressed
+                    .get_or_try_init(|| async move {
+                        tokio::task::spawn_blocking(move || gzip_zip(&source)).await?
+                    })
+                    .await;
+                match result {
+                    Ok(file) => selected = file.path(),
+                    Err(error) => {
+                        tracing::warn!("moddedmc: cannot compress resource pack: {error}")
+                    }
+                }
+            }
+            let encoded = selected != path;
+            match serve(selected, encoded, zip_size).await {
+                Ok(response) => Ok(response),
+                Err(error) => {
+                    tracing::warn!("moddedmc: cannot serve resource pack: {error}");
+                    Err(StatusCode::INTERNAL_SERVER_ERROR)
+                }
+            }
+        }
+    })
+}
+
+async fn serve(path: &Path, gzip: bool, zip_size: u64) -> io::Result<Response> {
+    let file = tokio::fs::File::open(path).await?;
+    let size = file.metadata().await?.len();
+    let stream = ReaderStream::with_capacity(file, 64 * 1024);
+    let mut response = (
+        [
+            (header::CONTENT_TYPE, "application/zip".to_owned()),
+            (header::CONTENT_LENGTH, size.to_string()),
+            (header::VARY, "Accept-Encoding".to_owned()),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response();
+    if gzip {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        response
+            .headers_mut()
+            .insert("x-uncompressed-content-length", zip_size.into());
+    }
+    Ok(response)
+}

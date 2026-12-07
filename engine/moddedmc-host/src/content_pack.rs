@@ -10,7 +10,7 @@ use std::{
     time::Instant,
 };
 
-use axum::{Router, body::Body, extract::Path, http::StatusCode, routing::get};
+use axum::{Router, extract::Path, http::StatusCode, routing::get};
 use bytes::Bytes;
 use pumpkin_config::resource_pack::JavaResourcePackConfig;
 use pumpkin_data::{
@@ -21,7 +21,6 @@ use pumpkin_protocol::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio_util::io::ReaderStream;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::content_walls::{self, WallSelector};
@@ -29,6 +28,7 @@ use crate::{content_multipart, content_panes};
 
 mod advancements;
 mod archive;
+mod download;
 mod jukebox;
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
@@ -719,7 +719,6 @@ pub fn configure(
     let cache = FilePath::new("cache/moddedmc");
     fs::create_dir_all(cache)?;
     let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
-    let zip_size = resource.size;
     let zip_sha1 = resource.sha1;
     let pack_version = hex(&resource.sha256);
     let hash = hex(&zip_sha1);
@@ -740,22 +739,7 @@ pub fn configure(
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let path = format!("/resource-pack-{hash}.zip");
-    let mut app = Router::new().route(
-        &path,
-        get(move || async move {
-            let file = tokio::fs::File::open(zip_path).await.map_err(|error| {
-                tracing::warn!("moddedmc: cannot open the resource pack: {error}");
-                StatusCode::INTERNAL_SERVER_ERROR
-            })?;
-            Ok::<_, StatusCode>((
-                [
-                    ("content-type", "application/zip".to_owned()),
-                    ("content-length", zip_size.to_string()),
-                ],
-                Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024)),
-            ))
-        }),
-    );
+    let mut app = Router::new().route(&path, download::route(zip_path, resource.size));
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
     let offered_manifest = if let Some((manifest, blobs)) = pack.catalog(&pack_version)? {
