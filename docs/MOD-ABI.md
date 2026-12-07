@@ -1036,6 +1036,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | `moddedmc:displays` v1 extension | `spawn_text`, `update_text`, `set_text`, `remove_text` | Unsaved vanilla text displays, scoped to the loaded world and an opaque capability held by the spawning mod. Spawn and update require a loaded destination chunk. Literal UTF-8 text is limited to 4096 bytes, with an RGB color. The transform supports translation, unit quaternion, per-axis scale, interpolation and packed brightness (fullbright: `15 << 4 \| 15 << 20`). Billboard, line width, ARGB background, opacity, alignment and shadow/see-through/default-background flags are configurable. Stale or wrong-world handles return false; respawn after chunk unload. SDK: `stacks::require_text_displays()` checks the complete appended table. |
 | `moddedmc:displays` v1 extension | `set_item_billboard(world, id, mode)` | Appends to the text display table. Changes the vanilla billboard constraint of a live transient item display in the same world. Use 0 for fixed, 1 for vertical, 2 for horizontal, and 3 for center. Require `stacks::require_item_billboards()`. |
 | `moddedmc:displays` v1 extension | `update_item_interpolated(world, id, display, duration)` | Appends to the item billboard table. Updates a live same-world item display, setting transform interpolation duration (0–1200 ticks) independently from the existing position interpolation, and explicitly resends the zero-delay start metadata on each update. Invalid transforms, duration, stale IDs or another world return false. Require `stacks::require_item_interpolation()`; the previous table prefix and update behavior are unchanged. |
+| `moddedmc:displays` v1 extension | `spawn_item_transformed(world, stack, transform, context)` | Appends to the interpolation table. Spawns an unsaved item display in a loaded chunk using the complete `BlockDisplay` transform, including translation, per-axis scale, quaternion, interpolation and brightness. Returns its normal item display ID; remove with the existing display interface. Require `stacks::require_item_transforms()`. |
 | | Animated impact display metadata | An item display's existing `moddedmc:impact` custom-data compound supports optional `start_radius` (blocks, linearly interpolated to `size`) and `quadratic_fade` (nonzero selects full opacity minus squared lifetime progress and whole-tick frame selection). `flat` selects a horizontal textured quad. Existing fields and ABI layout remain unchanged. |
 | `moddedmc:mobs` v1 | `add_mob(reg, definition)` | Stage a mob type: its id, the vanilla living type that carries it (`minecraft:ravager`), and base attribute values set when it spawns (then saved like any attribute). Stock clients see the carrier. |
 | | `spawn(world, kind, position)` | Spawn a registered mob type, or a vanilla mob by id. Returns its entity id, or -1. A registered mob starts at full health for its `max_health` and drops the loot table `<namespace>:entities/<path>` of its id when it dies, not its carrier's; ship it in the mod's `data/`. |
@@ -2764,6 +2765,11 @@ Missing or empty effective tags hide the display. A literal rule for the same
 block remains the compatibility fallback for older companions; on companions
 that negotiate tag visibility, the tag rule supersedes that literal rule.
 
+Both catalogs also accept `moddedmc/parts/<name>` keys for an explicit
+generated display part in that namespace. The host emits the selector only
+for a declared part with a generated item definition; these rules do not
+change any block carrier. This supports viewer-local geometry spawned by mods.
+
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 
 Require the interface in `Mod::start` and use `Actors::register` to register
@@ -4441,6 +4447,13 @@ the provider rejects unknown bits or masks omitting the bogey's own gauge.
 A universal material admits every gauge, but scheduled routing still requires
 at least one gauge common to all bogeys of the train. Both SDK methods return
 `None` if the provider does not expose the appended entry, or `Some` with its result.
+
+`declare_curve_parts(material, tie, left, right)` optionally supplies three
+item model IDs for a previously registered track material. Create places the
+released-style tie and individually transformed rail partials along each
+Bezier interval using the full item display transform. Registration requires
+that host extension; absent or duplicate materials are rejected. The displays
+remain anchored at the primary endpoint and are removed with the curve.
 
 `register_gauged` appends narrow and wide track registration. The callback
 borrows the same material and model identifiers as `register`, then takes the

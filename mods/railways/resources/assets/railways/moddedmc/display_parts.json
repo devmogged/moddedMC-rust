@@ -1,4 +1,7 @@
 {
+  "phantom_curve/tie": {"obj":"create:models/block/track/tie.obj","textures":{"m_0":"railways:textures/block/track/phantom/standard_track_phantom.png","m_1":"railways:textures/block/track/phantom/standard_track_mip_phantom.png"}},
+  "phantom_curve/left": {"obj":"create:models/block/track/segment_left.obj","textures":{"m_0":"railways:textures/block/track/phantom/standard_track_phantom.png"}},
+  "phantom_curve/right": {"obj":"create:models/block/track/segment_right.obj","textures":{"m_0":"railways:textures/block/track/phantom/standard_track_phantom.png"}},
   "handcar/deck": "railways:block/handcar/deck",
   "handcar/axle": "railways:block/handcar/axle",
   "handcar/lever": "railways:block/handcar/lever",

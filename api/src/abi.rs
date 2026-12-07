@@ -4951,7 +4951,18 @@ pub struct DisplaysV1ItemInterpolation {
         unsafe extern "C" fn(WorldRef, i32, *const ItemDisplay, i32) -> bool,
 }
 
+/// Spawn an item display with the complete vanilla display transform.
+#[repr(C)]
+pub struct DisplaysV1ItemTransform {
+    pub base: DisplaysV1ItemInterpolation,
+    pub spawn_item_transformed: unsafe extern "C" fn(WorldRef, Str, *const BlockDisplay, u8) -> i32,
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(DisplaysV1ItemTransform, spawn_item_transformed)
+            == size_of::<DisplaysV1ItemInterpolation>()
+    );
     assert!(
         std::mem::offset_of!(DisplaysV1ItemInterpolation, update_item_interpolated)
             == size_of::<DisplaysV1ItemBillboard>()

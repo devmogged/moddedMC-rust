@@ -178,7 +178,7 @@ struct CrossingDisplays {
 
 struct CurveDisplays {
     curves: Vec<curve::CurveRecord>,
-    ids: Vec<i32>,
+    ids: Vec<visual::CurveDisplay>,
 }
 
 impl RailUpdates {

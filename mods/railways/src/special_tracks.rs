@@ -75,6 +75,15 @@ pub(super) fn register(
             if tracks.declare_universal_material(material) == Some(false) {
                 return Err(RegistrationError::InvalidDefinition);
             }
+            if tracks.declare_curve_parts(
+                material,
+                "railways:moddedmc/parts/phantom_curve/tie",
+                "railways:moddedmc/parts/phantom_curve/left",
+                "railways:moddedmc/parts/phantom_curve/right",
+            ) != Some(true)
+            {
+                return Err(RegistrationError::InvalidDefinition);
+            }
         }
         super::set_track_properties(content, physics, registry, id)?;
     }

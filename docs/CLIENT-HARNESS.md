@@ -140,7 +140,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_item_displays` | `pos`, `model` (item model resource ID), `count`, optional `min_sky_light` | exact count of matching extracted, non-missing item display models in the block cell, including zero after removal; optional minimum extracted skylight |
 | `assert_world_text` | `text` (exact text, 1–256 characters), `visible` boolean | observes matching text submitted to the world renderer in completed frames; HUD, inventory and chat text do not count |
 | `assert_fluid_boxes` | `pos`, `count`, optional `sprites`, `height`, `widths`, `min_sky_light` | active companion fluid frame, resolved animated atlas sprites, local volume dimensions and extracted skylight; excludes vanilla carrier fallback |
-| `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks; zero requires both mesh and matching carrier absence in a loaded chunk |
+| `assert_display_mesh` | `pos` (integer block coordinates), `model`, `count`, `layers` (required when count > 0: ordered objects with `texture`, `quads`, `full_bright`), optional `uv_ticks` (1–200), optional `carriers` (defaults to `count`) | exact active companion mesh submissions from completed world frames, including texture, quad count, actual packed light and UV offset per layer; optionally require UV movement on the same mesh across distinct client ticks; separately assert matching carrier count in a loaded chunk to distinguish hidden geometry from removal |
 | `assert_placement_presentation` | required `visible`, optional `frame` (0–15), `minimum_activation`/`maximum_activation` (0–10), `alpha_tolerance` (0–0.1), `periodic`, `require_mesh_alpha`, `mesh_key` | completed HUD extraction's local placement cue plus the last submitted private-mesh vertex alpha; checks both against the client wall-clock formula and supplied opacity, and can assert constant or periodic opacity mode and a specific mesh key |
 | `set_hud_hidden` | `hidden` boolean | toggles the isolated test client's HUD capture suppression |
 | `assert_private_mesh` | `key`, `count` (0 or 1), optional `expected` (nested object of exact submitted fields) | actual private geometry/light from completed world frames; includes texture, quads, packed light, origin, min/max sky/block light, paired strip consistency, varying light, and whether an intermediate frame was observed during the assertion |
@@ -175,8 +175,12 @@ containing texture, quads, full_bright, packed_light and UV offsets. When
 `observed_change`, requiring different client ticks and matching entity/layer
 identities. Run UV assertions in a bounded `live`/`freeze` window so the
 server's tick-freeze packet does not pause the display's animation clock.
-For count zero a matching carrier still present is a failure, even
-if off-screen or missing its custom mesh. An incompatible companion is BLOCKED.
+By default the matching carrier count must equal the submitted mesh count;
+for count zero a matching carrier still present is a failure. A scenario
+testing viewer-local visibility can explicitly supply `carriers` (from count
+through 512) to require present carriers with no submitted geometry. Keep the
+same camera for the positive and negative visibility assertions. An incompatible
+companion is BLOCKED.
 
 To exercise the probe independently of a port, build
 `tests/client/fixtures/model-probe/Cargo.toml`, pass the DLL to its

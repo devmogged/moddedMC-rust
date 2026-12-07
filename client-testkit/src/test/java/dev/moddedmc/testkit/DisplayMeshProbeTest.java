@@ -23,6 +23,8 @@ class DisplayMeshProbeTest {
             "{\"count\":0,\"carriers\":1,\"meshes\":{}}").getAsJsonObject();
         assertFalse(Testkit.meshMatches(fallback, 1, expected));
         assertFalse(Testkit.meshMatches(fallback, 0, null));
+        assertTrue(Testkit.meshMatches(fallback, 0, 1, null));
+        assertFalse(Testkit.meshMatches(fallback, 0, 2, null));
         fallback.addProperty("carriers", 0);
         assertTrue(Testkit.meshMatches(fallback, 0, null));
     }
