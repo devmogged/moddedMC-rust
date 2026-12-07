@@ -49,18 +49,25 @@ use uuid::Uuid;
 
 pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
+const HASHED_ASSETS: u32 = 1;
+const ZIP_ASSETS: u32 = 8;
 type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
 #[derive(Default)]
 pub struct Traffic {
     bytes: AtomicU64,
+    resource_pack_bytes: AtomicU64,
     play_frames: Mutex<BTreeMap<i32, (u64, u64)>>,
 }
 
 impl Traffic {
     pub fn bytes(&self) -> u64 {
         self.bytes.load(Relaxed)
+    }
+
+    pub fn resource_pack_bytes(&self) -> u64 {
+        self.resource_pack_bytes.load(Relaxed)
     }
 
     pub fn record_play_frame(&self, id: i32, start: u64) {
@@ -314,6 +321,11 @@ impl HeadlessBot {
             .and_then(|value| value.parse::<u16>().ok());
         // Default to the companion, but allow protocol probes and vanilla-client tests.
         let companion_version = companion_override.unwrap_or(1);
+        let companion_flags = match std::env::var("MODDEDMC_BOT_COMPANION_FLAGS") {
+            Ok(flags) => flags.parse::<u32>().map_err(|error| error.to_string())?,
+            Err(std::env::VarError::NotPresent) => HASHED_ASSETS,
+            Err(error) => return Err(error.to_string()),
+        };
         let mut challenged = false;
         let mut received_answer = false;
         loop {
@@ -329,10 +341,15 @@ impl HeadlessBot {
                 if data.get_str_borrowed().map_err(|error| error.to_string())? == COMPANION_CHANNEL
                 {
                     challenged = true;
-                    received_answer |= self.companion_message(data, companion_version).await?;
+                    received_answer |= self
+                        .companion_message(data, companion_version, companion_flags)
+                        .await?;
                 }
             } else if pkt.id == pack_id {
-                let uuid = download_pack(&pkt.payload, host).await?;
+                let (uuid, bytes) = download_pack(&pkt.payload, host).await?;
+                if let Some(traffic) = &self.traffic {
+                    traffic.resource_pack_bytes.fetch_add(bytes, Relaxed);
+                }
                 self.send_packet(&SConfigResourcePack {
                     uuid,
                     result: VarInt(0),
@@ -366,10 +383,15 @@ impl HeadlessBot {
         clippy::print_stdout,
         reason = "the bot reports configuration evidence to stdout"
     )]
-    async fn companion_message(&mut self, data: &[u8], version: u16) -> Result<bool, String> {
+    async fn companion_message(
+        &mut self,
+        data: &[u8],
+        version: u16,
+        requested: u32,
+    ) -> Result<bool, String> {
         if data.is_empty() {
             let mut hello = version.to_be_bytes().to_vec();
-            hello.extend_from_slice(&1u32.to_be_bytes());
+            hello.extend_from_slice(&requested.to_be_bytes());
             self.send_packet(&SPluginMessage {
                 channel: COMPANION_CHANNEL,
                 data: &hello,
@@ -377,19 +399,33 @@ impl HeadlessBot {
             .await?;
             return Ok(false);
         }
-        match data {
-            [0, 1, 0, 0, 0, 0] => println!("[bot] companion protocol 1, active capabilities 0"),
-            [0, 1, 0, 0, 0, 1, rest @ ..] if rest.len() == 52 && version == 1 => {
-                use std::fmt::Write as _;
-                let mut manifest = String::with_capacity(64);
-                for byte in &rest[..32] {
-                    let _ = write!(manifest, "{byte:02x}");
-                }
-                println!(
-                    "[bot] companion protocol 1, active capabilities 1, asset manifest {manifest}"
-                );
+        let &[0, 1, a, b, c, d, ref details @ ..] = data else {
+            return Err(format!("Unexpected companion answer {data:?}"));
+        };
+        let flags = u32::from_be_bytes([a, b, c, d]);
+        let expected_details = match flags & (HASHED_ASSETS | ZIP_ASSETS) {
+            0 => 0,
+            HASHED_ASSETS => 52,
+            ZIP_ASSETS => 20,
+            _ => return Err(format!("Conflicting companion asset capabilities {flags}")),
+        };
+        if (version != 1 && flags != 0)
+            || flags & !requested != 0
+            || details.len() != expected_details
+        {
+            return Err(format!("Unexpected companion answer {data:?}"));
+        }
+        if flags & HASHED_ASSETS != 0 {
+            use std::fmt::Write as _;
+            let mut manifest = String::with_capacity(64);
+            for byte in &details[..32] {
+                let _ = write!(manifest, "{byte:02x}");
             }
-            _ => return Err(format!("Unexpected companion answer {data:?}")),
+            println!(
+                "[bot] companion protocol 1, active capabilities {flags}, asset manifest {manifest}"
+            );
+        } else {
+            println!("[bot] companion protocol 1, active capabilities {flags}");
         }
         Ok(true)
     }
@@ -428,7 +464,7 @@ pub async fn send_framed_packet<P: ClientPacket + MultiVersionJavaPacket, W: Asy
     clippy::print_stdout,
     reason = "the bot reports to the scenario runner on stdout"
 )]
-async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
+async fn download_pack(mut payload: &[u8], host: &str) -> Result<(Uuid, u64), String> {
     use sha1::{Digest, Sha1};
     // Matches DownloadedPackSource's download limit in the Java client.
     const MAX_PACK_SIZE_BYTES: u64 = 250 * 1024 * 1024;
@@ -492,5 +528,5 @@ async fn download_pack(mut payload: &[u8], host: &str) -> Result<Uuid, String> {
         return Err("content resource pack SHA-1 mismatch".into());
     }
     println!("[bot] fetched content resource pack SHA-1 {hash}");
-    Ok(uuid)
+    Ok((uuid, MAX_PACK_SIZE_BYTES - remaining))
 }
