@@ -21,6 +21,18 @@ The `spawn-radius` differential checks the only dry landing column within radius
 
 Acceptance on the engine revision `fc6d4d4fe` is recorded in [#2465](https://github.com/devmogged/moddedMC-rust/issues/2465). The 31-mod natural start and restart passed, the Java spawn differential had zero differences, and the Nether scenario passed all three boots. The real-client spawn and Nether scenarios passed 31 and 80 steps respectively. The 30-mod crafting run passed all 88 preceding checks including both pack reloads, crafting and reconnect, but its final strict render check failed on unrelated Lootr, Recruits and Siege Weapons models ([#2471](https://github.com/devmogged/moddedMC-rust/issues/2471)). A no-mod control passed all 90 steps, including the strict render check; it used the same crafting fixture with only the two `wait_resource_pack` commands changed to `required: false`. The committed modded fixture still requires a pack and retains the strict render assertion.
 
+The native wall texture fix [#2494](https://github.com/devmogged/moddedMC-rust/pull/2494) and its source-built wall-package checks [#2479](https://github.com/devmogged/moddedMC-rust/issues/2479) are complete. With diagnostic item and wall art replacements, the original 30-mod crafting fixture passed 90/90, including strict render diagnostics. The separate [item icon regression](../tests/client/survival-pack-item-icons.txt), merged in [#2538](https://github.com/devmogged/moddedMC-rust/pull/2538), passed 149/149 with 28 verified package candidates and two diagnostic Lootr/Recruits archives. Both reloads had empty strict renderer error arrays, all 18 item icons were inspected before and after restart, and the logical item counts persisted. The exact diagnostic inputs, server hash and reports are recorded in #2471. These results establish the integration of the proposed presentation fixes; they do not accept the diagnostic archives as release packages.
+
+For the final #2465/#2471 check, stage the same 30-package set with the corrected source-built Lootr and Recruits packages replacing the diagnostic archives. Record the source revisions and SHA-256 hashes for the packages and server, verify all 30 mods load on both boots, and run both unmodified real-client scenarios against the same inputs. For example, using the `$harness` and `$binaries` from above, with a verified package directory and reserved client port:
+
+```powershell
+$mods = 'cache/buja/mods'
+& $harness client tests/client/survival-inventory-crafting.txt --subject "$binaries/pack-dev.exe" --subject-mods $mods --port 25651 --run-root run/cl --json
+& $harness client tests/client/survival-pack-item-icons.txt --subject "$binaries/pack-dev.exe" --subject-mods $mods --port 25651 --run-root run/cl --json
+```
+
+Require both reports to pass, inspect the crafting and item screenshots, and check the strict renderer assertions without changing their scope. The final source-built combined-pack acceptance remains open until this evidence is recorded on #2465 and #2471.
+
 The `generated-village` stage locates a plains village and verifies that a resident retains its home POI after restart. The `raid-victory` stage loads a small Java 26.3 raid checkpoint with two Easy waves completed. The bot defeats the last wave, including its Ravager, then verifies Hero of the Village before and after restart.
 
 The `raid-active-wave` stage restarts during the first Easy wave, checks that each original raider is restored once, then advances to wave two. [Tracking issue #2179](https://github.com/devmogged/moddedMC-rust/issues/2179)
