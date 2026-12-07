@@ -2441,7 +2441,7 @@ struct RuntimeBlock {
 }
 
 impl RuntimeBlock {
-    fn from_registration(owner: usize, block: &Registration) -> Self {
+    fn from_registration(owner: usize, block: &mut Registration) -> Self {
         Self {
             owner,
             slab: crate::content_slab::template(&block.states),
@@ -2457,7 +2457,7 @@ impl RuntimeBlock {
             pane: content_panes::has_pane_shape(&block.states),
             placement: block.placement,
             native_placement: block.native_placement,
-            sign_wall: block.sign_wall,
+            sign_wall: block.sign_wall.take(),
             random_tick: block.random_tick,
             active_entity_tick_end: block.active_entity_tick_end,
             scheduled_tick: block.scheduled_tick,
@@ -7013,7 +7013,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .collect();
     // Geometry classification uses the properties and shapes that move into the registry.
     let runtime_blocks: Vec<_> = blocks
-        .iter()
+        .iter_mut()
         .map(|(owner, block)| RuntimeBlock::from_registration(*owner, block))
         .collect();
     let registry = open_registry(path, &mut blocks, &item_definitions, &fluids)?;
