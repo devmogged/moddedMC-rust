@@ -2865,7 +2865,7 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
     }
 }
 
-fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
+const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
     use abi::MobNavigator::{
         Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
         Swimming,

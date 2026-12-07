@@ -155,7 +155,7 @@ fn dispatch_content<T>(call: impl FnOnce() -> T) -> T {
 
 /// A pure journaled receiver is safe to inspect from an entity tick without
 /// entering the serial content tick or invoking a legacy inventory callback.
-pub(crate) fn planned_receiver(
+pub fn planned_receiver(
     world: &World,
     position: Pos,
     face: u8,
@@ -178,10 +178,14 @@ pub(crate) fn planned_receiver(
     Some((state, direction, crate::content::item_insert_plan(block)?))
 }
 
+pub struct PlannedMobInsertion {
+    pub block_change: Option<pumpkin_core::world::BlockCellChange>,
+}
+
 /// Use the existing block and entity journal in one decision, never invoking
 /// the receiver's ordinary item-input callback from a mob's AI tick.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn insert_planned_from_mob(
+pub fn insert_planned_from_mob(
     world: &World,
     server: &pumpkin_core::server::Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
@@ -191,7 +195,7 @@ pub(crate) fn insert_planned_from_mob(
     offered: &ItemStack,
     source: Edit,
     other: &mut dyn Storage,
-) -> Option<Option<pumpkin_core::world::BlockCellChange>> {
+) -> Option<PlannedMobInsertion> {
     if offered.item_count != 1 || offered.is_empty() {
         return None;
     }
@@ -253,7 +257,9 @@ pub(crate) fn insert_planned_from_mob(
             }
         }
     })?;
-    Some(change)
+    Some(PlannedMobInsertion {
+        block_change: change,
+    })
 }
 
 impl ContentHandler {

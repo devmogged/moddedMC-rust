@@ -4386,6 +4386,7 @@ unsafe extern "C" fn compare_state_planned_insert(
     let expected = if expected.len == 0 {
         &[]
     } else {
+        // SAFETY: the nonempty expected buffer was checked above and is borrowed for this call.
         unsafe { expected.bytes() }
     };
     // SAFETY: the replacement buffer was checked above.
@@ -4425,7 +4426,7 @@ fn journal_state(
     let world = actor.world.load_full();
     let server = world.server.upgrade()?;
     let gate = world.try_entity_checkpoint()?;
-    let _mutation = actor.try_checkpoint_mutation()?;
+    let mutation = actor.try_checkpoint_mutation()?;
     if actor.is_removed()
         || !std::ptr::eq(world.as_ref(), actor.world.load().as_ref())
         || actor.get_vehicle().is_some()
@@ -4598,7 +4599,8 @@ fn journal_state(
                 &offered,
                 edit,
                 &mut storage,
-            )?;
+            )?
+            .block_change;
         }
         StateDebit::Archive {
             owner,
@@ -4623,7 +4625,7 @@ fn journal_state(
     }
     *saved = next;
     drop(saved);
-    drop(_mutation);
+    drop(mutation);
     drop(gate);
     if let Some(change) = block_change {
         change.publish(&world);
