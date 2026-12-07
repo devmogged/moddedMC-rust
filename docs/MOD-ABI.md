@@ -7620,3 +7620,8 @@ context and runs outside the native menu lock.
 transition and archive while fencing an unchanged content block entity.
 It admits a same-state plain cell as a guard. The caller chooses the
 states and owns the resource and gameplay checks.
+
+
+### Imported entity persistent data
+
+When loading entity NBT, the engine migrates top-level NeoForgeData and ForgeData compounds into native entity data under neoforge:persistent_data and forge:persistent_data respectively. Existing native data takes precedence. Entity::data exposes the full compound and subsequent native saves preserve it. Native item ports may declare item types that cannot be nested in containers using the live moddedmc:non_nestable_container_items item tag; consumers can check it with ItemStacks::in_tag.

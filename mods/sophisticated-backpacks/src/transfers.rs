@@ -32,7 +32,7 @@ fn ordinary(raw: &[u8]) -> bool {
 }
 
 fn admissible(raw: &[u8]) -> bool {
-    ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id))
+    ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id, raw))
 }
 
 pub(super) fn insert(
@@ -696,11 +696,26 @@ fn magnet_bounds(position: [f64; 3], range: u8) -> ([f64; 3], [f64; 3]) {
     )
 }
 
+fn persistent_marker(bytes: &[u8], marker: &str) -> bool {
+    fastnbt::from_bytes::<HashMap<String, Value>>(bytes).is_ok_and(|data| data.contains_key(marker))
+}
+
+fn legacy_remote_marker(entity: Entity<'_>, marker: &str) -> bool {
+    ["neoforge:persistent_data", "forge:persistent_data"]
+        .iter()
+        .any(|key| {
+            entity
+                .data(key)
+                .is_some_and(|data| persistent_marker(&data, marker))
+        })
+}
+
 fn remote_allowed(entity: Entity<'_>) -> bool {
     !entity.has_scoreboard_tag("PreventRemoteMovement")
         && entity
             .data("sophisticatedcore:prevent_remote_movement")
             .is_none()
+        && !legacy_remote_marker(entity, "PreventRemoteMovement")
 }
 
 fn machine_remote_allowed(entity: Entity<'_>) -> bool {
@@ -709,6 +724,20 @@ fn machine_remote_allowed(entity: Entity<'_>) -> bool {
         || entity
             .data("sophisticatedcore:allow_machine_remote_movement")
             .is_some()
+        || legacy_remote_marker(entity, "AllowMachineRemoteMovement")
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_magnet_marker_uses_presence_not_boolean_truth() {
+    let bytes = fastnbt::to_bytes(&HashMap::from([
+        ("PreventRemoteMovement".to_owned(), Value::Byte(0)),
+        ("Unrelated".to_owned(), Value::Int(42)),
+    ]))
+    .unwrap();
+    assert!(persistent_marker(&bytes, "PreventRemoteMovement"));
+    assert!(!persistent_marker(&bytes, "AllowMachineRemoteMovement"));
+    assert!(!persistent_marker(b"invalid", "PreventRemoteMovement"));
 }
 
 fn pickup_inner(

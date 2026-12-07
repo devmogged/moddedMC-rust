@@ -2160,7 +2160,7 @@ fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         let Some(id) = item_id(stack) else {
             return false;
         };
-        storage_config::allows(&id)
+        storage_config::allows(&id, stack)
             && (tier(&id).is_none() || (ctx.inception && carrier(stack).is_some()))
     }
 }
