@@ -1695,7 +1695,7 @@ fn show_map(player: &Player<'_>, world: World<'_>, at: [f64; 3], route: &Route, 
                 "name": route.name, "points": points, "waypoints": rows, "controls": controls,
                 "terrain": map_terrain(world, at, &route.points), "feedback": feedback,
                 "editing": true, "copy_help": "Click waypoint to copy",
-                "plot_help": "Click the map for X Z, then choose Add waypoint."
+                "plot_help": "Scroll to zoom; right-drag to pan; click, then Add waypoint."
             }
         })
         .to_string(),
@@ -1860,9 +1860,11 @@ fn map_terrain(world: World<'_>, at: [f64; 3], points: &[Waypoint]) -> serde_jso
     }
     let step = ((max_x - min_x + 16) / TERRAIN_WIDTH as i32 + 1)
         .max((max_z - min_z + 16) / TERRAIN_HEIGHT as i32 + 1)
-        .max(2);
-    let x0 = (min_x + max_x - step * TERRAIN_WIDTH as i32) / 2;
-    let z0 = (min_z + max_z - step * TERRAIN_HEIGHT as i32) / 2;
+        .clamp(2, 59_999_998 / TERRAIN_WIDTH.max(TERRAIN_HEIGHT) as i32);
+    let x0 = ((min_x + max_x - step * TERRAIN_WIDTH as i32) / 2)
+        .clamp(-29_999_999, 30_000_000 - step * TERRAIN_WIDTH as i32);
+    let z0 = ((min_z + max_z - step * TERRAIN_HEIGHT as i32) / 2)
+        .clamp(-29_999_999, 30_000_000 - step * TERRAIN_HEIGHT as i32);
     let columns: Vec<_> = (0..TERRAIN_HEIGHT as i32)
         .flat_map(|z| {
             (0..TERRAIN_WIDTH as i32)

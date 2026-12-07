@@ -895,7 +895,8 @@ The focused bed and arrow scenarios passed on the server built from
   A bounded surface search routes the hull around land and rejects unloaded
   water. The captain looks for visible enemies within 100 blocks of the helm
   and prioritizes the nearest occupied hostile Small Ships hull over land
-  targets. The original full-world map presentation remains open.
+  targets. The companion route map also supports client-side explored terrain
+  across the full coordinate range (see Patrol route map below).
 
 ## Named groups (Recruits 1.15.2)
 
@@ -1049,8 +1050,15 @@ wait seconds directly. Numbered edits replace, reorder and remove waypoints or
 change their wait time. The editor also supports renaming, clipboard segments
 and transfer to another player in the same world. The server accepts changes
 against the opened route revision and checks ownership on every action.
-The source's continuously explored map and exact terrain palette still need
-client presentation.
+The companion samples received chunks even when the map is closed and saves
+terrain colors and surface heights in independently checkpointed local regions,
+scoped to server address, player UUID and dimension. Scroll to zoom and
+right-drag to pan across the world. Previously visited terrain remains visible
+after disconnect and can supply explicit waypoint coordinates without loading
+server chunks. The original texture-derived palette and exact world-map HUD
+are not reproduced; this uses native block map colors and the initial server
+claim overlay. Replacing a world at the same server address may require
+clearing the corresponding local exploration cache.
 
 ### Legacy route files
 
