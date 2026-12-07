@@ -116,6 +116,28 @@ Both modded boots registered all 32 staged archives, with 13.15 s and 1.26 s res
 
 Waystones was excluded from that pair. Running its archive alone against the same executable produced `missing required interface moddedmc:player_pair_slots version 1` and the host rejected it. Raw run `moddedmc-20261207-140554-483`.
 
+With the same 32 archives and seed, the namespace index and canonical component order at `9e5fcfd629` took 32.37 s fresh and 29.80 s on restart. Both offered SHA-1 `3b9c54919c986448bf4ec81b13116ad4b761d94e`. All 98,995 names and all decoded creative entries matched the previous run. Server SHA-256 `2043eb3a8fdd344925f4a94975878929e7339cfbbac367724ca4fbb760bade4b`. Raw run `moddedmc-20261207-141350-181`.
+
+The candidate at `6bd4c4e9766e` skipped absent overlay descriptor directories and reused a verified ZIP on restart. The 32-archive pair took 22.99 s fresh and 18.87 s on restart and offered the same SHA-1. ZIP creation and verification took 2,262 ms fresh and verification took 148 ms on restart. Registration took 11.69 s fresh and 1.31 s on restart. Other builds were active on the machine during these diagnostic pairs. Server SHA-256 `db325a5e5faca166b35bc78a4568a576d01159a2e74e0f2bd7df25866b99e32a`. Raw run `moddedmc-20261207-141826-456`. A separate attempt with all 33 staged archives loaded 32 on both boots. Waystones now requires a larger `moddedmc:dimension_travel` table. Raw run `moddedmc-20261207-141913-277`.
+
+### Unmodified reference binaries
+
+The same Windows machine ran the published upstream Pumpkin 26.3 x64 release, our production candidate without archives, and the Mojang 26.3 server. All used the boot scenario, seed 20261126 and view and simulation distance 10. The two Rust binaries ran five pairs each in alternating order. Java ran one pair. Other builds shared the machine. Times below are measured from the process launch call.
+
+| Server | Fresh median (range) | Restart median (range) |
+| --- | ---: | ---: |
+| Upstream Pumpkin 0.2.2+26.3-26.60 | 57.89 ms (35.84–73.15) | 104.68 ms (100.10–120.16) |
+| Our candidate, empty mods directory | 97.43 ms (74.64–118.00) | 94.69 ms (40.00–101.75) |
+| Java 26.3 | 9.26 s | 7.05 s |
+
+Upstream release tag `eda69440e6369c5f8a05c3f69fc809c40dab93a6`, executable SHA-256 `9a0370da82dd156b88421e74bc87deebdb13601a79b67ef3de0b64e2baae876d`, verified against the published release digest. The Java run is `vanilla-20261207-142413-905`. The first Rust pair is `moddedmc-20261207-142406-689` (upstream) and `moddedmc-20261207-142410-641` (ours). The upstream internal timer reported 21, 22, 23, 25 and 32 ms on fresh boots (median 23 ms). Our internal timer reported 28, 61, 63, 87 and 92 ms (median 63 ms). Both passed a separate first-login scenario with a server-side player-position query. [Upstream release](https://github.com/Pumpkin-MC/Pumpkin/releases/tag/0.2.2%2B26.3-26.60)
+
+## Post-join production traffic
+
+The 32-archive server at `6bd4c4e9766e` (SHA-256 above) and bot `59f364d3eb823cc28825fb644e7876ddfbbca7624673ba1e3c267bfb4ab941bb` used seed 20261126 with view and simulation distances of 10. After the initial chunk stream, the stationary flags-255 bot received 850,067 bytes over 60.64 seconds (841,101 bytes/minute). Complete one-second buckets reached 16,973 bytes/s at p95 and 18,042 bytes/s at peak. The mob-presentation channel accounted for 676,291 bytes in 3,400 packets. Raw run `moddedmc-20261207-142554-508`.
+
+The flags-127 explorer downloaded 56,166,772 resource-pack bytes at join. After the warmup it received 62,823,469 play bytes over 600.04 seconds (6.28 MB/minute), with one-second p95 of 198,911 bytes and peak of 313,310 bytes. It ended at x=9724.91. The 8,073 chunk packets used 44,297,553 bytes. Logical shapes used 11,576,806 bytes and mob presentation used 2,110,832 bytes. The production process measured 446,095,360 bytes idle, 849,766,400 steady and 906,371,072 peak. It sustained 20.00 TPS. In 21 of the 119 complete timing windows p99 reached 50 ms. Raw run `moddedmc-20261207-142915-252`.
+
 ## Matched storage fixture
 
 `perf-world-edits.txt` created a fresh vanilla world seeded with `20261126`, force-loaded a 128×128-block area, placed a polished-andesite platform and stocked a barrel with 17 diamonds, and summoned a tagged armor stand. The same world was copied and converted with the pinned Rust binary's existing `--convert-world` command. Both versions retain 1,685 terrain records, 11 entity records and one POI record.
