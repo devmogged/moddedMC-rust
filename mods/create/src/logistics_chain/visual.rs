@@ -120,15 +120,17 @@ impl PackageVisual {
         };
         self.seen = true;
         let target = self.physics.tick(anchor, yaw);
-        self.body.show(
+        self.body.show_interpolated(
             world,
             &format!("{PREFIX}package/{name}"),
             &self.physics.transform(target, hook, false),
+            1,
         );
-        self.rigging.show(
+        self.rigging.show_interpolated(
             world,
             &format!("{PREFIX}rigging/{rigging}"),
             &self.physics.transform(target, hook, reversed),
+            1,
         );
     }
 
