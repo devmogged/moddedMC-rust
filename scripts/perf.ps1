@@ -15,6 +15,7 @@ param(
     [ValidateRange(3, 32)] [int]$ViewDistance = 10,
     [ValidateRange(3, 32)] [int]$SimulationDistance = 10,
     [ValidateRange(1, 1024)] [int]$MaxPlayers = 100,
+    [switch]$Companion,
     [switch]$Uncompressed
 )
 $ErrorActionPreference = 'Stop'
@@ -127,7 +128,8 @@ if ($vanilla) {
     if ($JavaHeap -notmatch '^\d+[MmGg]$') { throw '-JavaHeap requires a size such as 4G' }
     $manifest.jar = Get-Artifact $VanillaJar
     $argsForScenario.Vanilla = $true
-    $argsForScenario.ExeArgs = '-Xms256M -Xmx{0} -jar "{1}" nogui' -f $JavaHeap, $manifest.jar.path
+    $bundlerCache = Join-Path (Split-Path $manifest.jar.path -Parent) 'META-INF'
+    $argsForScenario.ExeArgs = '-Xms256M -Xmx{0} "-DbundlerRepoDir={1}" -jar "{2}" nogui' -f $JavaHeap, $bundlerCache, $manifest.jar.path
     $manifest.java_args = $argsForScenario.ExeArgs
 } else {
     $manifest.server_commit = $ServerCommit
@@ -140,14 +142,22 @@ if ($BotExe) {
 if ($HarnessExe) { $manifest.harness = Get-Artifact $HarnessExe }
 $oldTickStats = $env:MODDEDMC_TICK_STATS
 $oldBotBench = $env:MODDEDMC_BOT_BENCH
+$oldBotFlags = $env:MODDEDMC_BOT_COMPANION_FLAGS
 try {
     $env:MODDEDMC_TICK_STATS = '100'
     $env:MODDEDMC_BOT_BENCH = '1'
+    if ($Companion) { $env:MODDEDMC_BOT_COMPANION_FLAGS = '127' }
+    if ($BotExe) {
+        $manifest.bot_companion_flags = if ($env:MODDEDMC_BOT_COMPANION_FLAGS) {
+            [uint32]$env:MODDEDMC_BOT_COMPANION_FLAGS
+        } else { 1 }
+    }
     & (Join-Path $PSScriptRoot 'scenario.ps1') @argsForScenario
     if ($LASTEXITCODE -ne 0) { throw "Scenario failed. See $directory" }
 } finally {
     $env:MODDEDMC_TICK_STATS = $oldTickStats
     $env:MODDEDMC_BOT_BENCH = $oldBotBench
+    $env:MODDEDMC_BOT_COMPANION_FLAGS = $oldBotFlags
     $manifest.mods = @(Get-ChildItem -LiteralPath (Join-Path $directory 'mods') -File -Filter '*.mmc' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { Get-Artifact $_.FullName })
     $manifest.datapacks = @(Get-ChildItem -LiteralPath (Join-Path $directory 'world/datapacks') -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { Get-Artifact $_.FullName })
     $manifest.asset_jars = @($env:MODDEDMC_ASSET_JARS -split [IO.Path]::PathSeparator | Where-Object { $_ } | ForEach-Object { Get-Artifact $_ })
@@ -197,6 +207,11 @@ $summary = [ordered]@{
     allocation_windows = @($lines | ForEach-Object {
         if ($_ -match 'alloc-stats ticks=(\d+) requests=(\d+) requested_bytes=(\d+) live_bytes=(\d+)') {
             @{ ticks = [int]$Matches[1]; allocations_per_tick = [long]$Matches[2] / [int]$Matches[1]; requested_bytes = [long]$Matches[3]; live_bytes = [long]$Matches[4] }
+        }
+    })
+    allocation_stages = @($lines | ForEach-Object {
+        if ($_ -match 'alloc-stage name=([\w-]+) live_bytes=(\d+)') {
+            @{ name = $Matches[1]; live_bytes = [long]$Matches[2] }
         }
     })
     storage = $storage

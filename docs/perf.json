@@ -206,6 +206,32 @@
         ["Stock Java 26.3", 7.87, 623.10, 1416.38],
         ["Rust, 32 archives (incomplete)", 77.37, 785.44, 1800.95]
       ]
+    },
+    {
+      "id": "explore-view-distance-10",
+      "title": "One explorer at view distance 10",
+      "date": "2026-12-07",
+      "commit": "1772efebdf",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, one bot, ten minutes. Rust used 32 compatible BUJA archives, terrain carrier and registry changes, and allocation diagnostics. Both runs completed.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "Ready (s)", "Idle (MB)", "Steady (MB)", "Peak (MB)", "Play MB/min"],
+      "rows": [
+        ["Stock Java 26.3", 7.87, 623.10, 1412.55, 1416.38, 4.67],
+        ["Rust, 32 archives, diagnostics", 89.13, 474.92, 985.41, 1039.64, 5.08]
+      ]
+    },
+    {
+      "id": "toxic-caves-overlays",
+      "title": "Toxic Caves block overlays",
+      "date": "2026-12-07",
+      "commit": "0d6e84f2d8",
+      "setup": "Windows 11, i9-13900HX, seed 20261126, 32 archives, one bot at view distance 10. Each diagnostic run measured 30 seconds after arriving at the same point.",
+      "source": "docs/perf/BASELINE.md",
+      "columns": ["Run", "TPS", "Steady (MB)", "Peak (MB)"],
+      "rows": [
+        ["All tracked blocks scanned", 8.33, 1233.66, 1607.74],
+        ["Indexed rendered blocks", 17.52, 947.25, 1473.06]
+      ]
     }
   ]
 }
