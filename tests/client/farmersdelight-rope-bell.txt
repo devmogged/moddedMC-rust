@@ -18,6 +18,7 @@ client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
 client-step 30 wait_ticks {"ticks":30}
 client wait_chunks
 client look_at {"pos":[0.5,102.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,102,0]}}
 client-step 10 use {"ticks":1}
 client assert_sound {"id":"minecraft:block.bell.use"}
 client screenshot {"name":"rope-bell-ring","hide_hud":true}
@@ -29,6 +30,7 @@ client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":-18}
 client-step 30 wait_ticks {"ticks":30}
 client wait_chunks
 client look_at {"pos":[0.5,102.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,102,0]}}
 client-step 10 use {"ticks":1}
 client assert_sound {"id":"minecraft:block.bell.use"}
 client assert_no_render_errors
