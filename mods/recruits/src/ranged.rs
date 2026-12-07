@@ -595,10 +595,8 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
                                         if shot.burning { 100 } else { 0 },
                                     )
                                 });
-                                if accepted {
-                                    if let Some(projectiles) = ammo::PROJECTILES.get() {
-                                        let _ = projectiles.arrow_post_hurt(arrow, enemy);
-                                    }
+                                if accepted && let Some(projectiles) = ammo::PROJECTILES.get() {
+                                    let _ = projectiles.arrow_post_hurt(arrow, enemy);
                                 }
                                 (accepted
                                     && enemy.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0)
