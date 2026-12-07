@@ -14,6 +14,7 @@ await 20 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 1025.5 101 1022.5
 await Teleported tester
+await 15 \[bot\] teleported to .*1025\.5.*101\.0.*1022\.5
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1025.5,y=100,z=1025.5,distance=..0.05,nbt={item_display:"fixed",width:6f,transformation:{translation:[0.0f,0.5f,0.0f]}}]
 cmd item replace entity tester hotbar.0 with minecraft:oak_slab 2
 bot hotbar 0
@@ -39,9 +40,11 @@ botstart tester
 await 20 \[bot\] joined as tester
 cmd tp tester 1025.5 101 1022.5
 await Teleported tester
+await 15 \[bot\] teleported to .*1025\.5.*101\.0.*1022\.5
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1025.5,y=100,z=1025.5,distance=..0.05,nbt={item_display:"fixed",width:6f,transformation:{translation:[0.0f,1.0f,0.0f]}}]
 cmd item replace entity tester hotbar.1 with minecraft:air
 bot hotbar 1
+bot expect slot 37 minecraft:air 0
 bot use 1025 100 1025 north
 await-cmd 10 ^Found no elements matching RailwaysCasing$ && data get block 1025 100 1025 RailwaysCasing
 await-cmd 10 ^Test passed$ && execute if block 1023 100 1023 minecraft:air
