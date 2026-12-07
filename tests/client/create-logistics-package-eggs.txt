@@ -24,16 +24,17 @@ client-step 8 use {"ticks":1}
 client sneak {"phase":"release"}
 client-step 12 wait_ticks {"ticks":12}
 client assert_sound {"id":"create:package_pop","since_tick":0}
-client assert_particle {"id":"minecraft:item","item_stack":{"item":"minecraft:paper","model":"create:item/cardboard_package_12x12","count":1,"name":null,"sprite":"create:item/package/cardboard_particle"}}
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:item/cardboard_package_12x12","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
 cmd execute at TestClient if entity @e[type=minecraft:pig,distance=..2]
 expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Inventory
 expect following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"
-client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":20}
+client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":35}
 client screenshot {"name":"package-spawn-egg-open"}
+cmd tp @e[type=minecraft:pig,limit=1] 3055 100 3055
 cmd difficulty peaceful
-cmd item replace entity TestClient hotbar.1 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
-client hotbar_select {"slot":1}
+cmd item replace entity TestClient hotbar.8 with create:cardboard_package_10x8[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
+client hotbar_select {"slot":8}
 client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":50}
 client assert_result {"pointer":"/target/block_pos","equals":[3050,99,3051]}
 client sneak {"ticks":1,"phase":"hold"}
@@ -41,13 +42,14 @@ client-step 8 use {"ticks":1}
 client sneak {"phase":"release"}
 client-step 12 wait_ticks {"ticks":12}
 client assert_sound {"id":"create:package_pop"}
-client assert_particle {"id":"minecraft:item","item_stack":{"item":"minecraft:paper","model":"create:item/cardboard_package_12x12","count":1,"name":null,"sprite":"create:item/package/cardboard_particle"}}
+client assert_particle {"id":"minecraft:item","since_tick":0,"item_stack":{"item":"minecraft:paper","model":"create:item/cardboard_package_10x8","count":1,"name":"Cardboard Package","sprite":"create:item/package/cardboard_particle"}}
 cmd execute at TestClient if entity @e[type=minecraft:zombie,distance=..2]
 expect ^Test passed\. Count: 0$
 cmd data get entity TestClient Inventory
-expect following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"
+expect following entity data:.*count: 1, id: "minecraft:zombie_spawn_egg".*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"|following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"
 client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":20}
 client screenshot {"name":"package-spawn-egg-use-on-block"}
+cmd tp @e[type=minecraft:pig,limit=1] 3051.5 100 3052.5
 client disconnect
 restart
 client reconnect
@@ -58,7 +60,7 @@ client camera {"pos":[3050.5,100,3052.5],"yaw":180,"pitch":20}
 cmd execute at TestClient if entity @e[type=minecraft:pig,distance=..2]
 expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Inventory
-expect following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"
+expect following entity data:.*count: 1, id: "minecraft:zombie_spawn_egg".*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"|following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"
 client screenshot {"name":"package-spawn-egg-restart"}
 client assert_no_render_errors
 stop

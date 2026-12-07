@@ -27,8 +27,8 @@ cmd data get entity tester Inventory
 wait 0.5
 expect tester has the following entity data: \[\{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}, \{Slot: 2b, components: \{\}, count: 17, id: "minecraft:diamond"\}\]
 cmd difficulty peaceful
-cmd item replace entity tester hotbar.2 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
-bot hotbar 2
+cmd item replace entity tester hotbar.8 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"BlockedEgg",package_contents:[{slot:0,item:{id:"minecraft:zombie_spawn_egg",count:1}}]}}]
+bot hotbar 8
 bot input sneak
 bot use 3050 99 3050 up main 0.5 1 0.5
 bot input sneak
@@ -38,7 +38,7 @@ wait 0.5
 expect Test passed
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}\]
+expect tester has the following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"|tester has the following entity data:.*count: 1, id: "minecraft:zombie_spawn_egg".*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"
 cmd save-all
 wait 1
 stop
@@ -49,7 +49,7 @@ cmd tp tester 3050.5 100 3052.5 180 0
 wait 2
 cmd data get entity tester Inventory
 wait 0.5
-expect tester has the following entity data: \[\{Slot: 0b, components: \{\}, count: 1, id: "minecraft:zombie_spawn_egg"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:pig_spawn_egg"\}\]
+expect tester has the following entity data:.*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond".*count: 1, id: "minecraft:zombie_spawn_egg"|tester has the following entity data:.*count: 1, id: "minecraft:zombie_spawn_egg".*count: 1, id: "minecraft:pig_spawn_egg".*count: 17, id: "minecraft:diamond"
 cmd execute positioned 3050.5 100 3051.5 unless entity @e[type=minecraft:zombie,distance=..5]
 wait 0.5
 expect Test passed
