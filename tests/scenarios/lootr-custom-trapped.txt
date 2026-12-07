@@ -34,6 +34,7 @@ cmd setblock 1025 105 1026 minecraft:air
 cmd setblock 1025 105 1026 lootr:barrel
 cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest"}
 bot use 1025 105 1026
+wait 1
 bot expect slot 0 minecraft:wooden_sword 1
 await 5 expect inventory ok slot 0 wooden_sword 1
 await-cmd 5 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0]
@@ -42,6 +43,7 @@ cmd setblock 1025 105 1026 minecraft:air
 cmd setblock 1025 105 1026 lootr:barrel
 cmd data merge block 1025 105 1026 {LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7}]}
 bot use 1025 105 1026
+wait 1
 bot expect slot 0 minecraft:diamond 7
 await 5 expect inventory ok slot 0 diamond 7
 await-cmd 10 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=1]

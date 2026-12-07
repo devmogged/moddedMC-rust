@@ -237,7 +237,8 @@ The release names `perform_refresh_while_ticking`,
 `start_refresh_while_ticking`, and their decay equivalents are accepted
 alongside the original port keys. `randomise_seed` in this file overrides
 `randomise_seed.txt`; `pinned_team_resolver` accepts the built-in
-`minecraft:vanilla_default` resolver or the default selector.
+`minecraft:vanilla_default` resolver, a registered native provider's ID,
+or the default selector.
 
 The new source path supports opt-in no-drop decay with
 `replace_when_decayed=true` and requires the host's
@@ -846,16 +847,19 @@ table prefixes.
 9. **Companion.** The Java presentation captures showed the chest, changed
    claim marker, pot decoration, half-height claimed pot and sideways
    shulker lid. The server scenario recorded the opening lid pushing a pig.
-   The port uses vanilla geometry with independently authored gold/gray
-   claim coloring for chests, barrels and shulkers, plus claim particles.
+   The art-free package uses vanilla geometry with independently authored
+   gold/gray claim coloring for chests, barrels and shulkers, plus claim
+   particles. The optional authorized release-art package uses the original
+   unopened and opened chest, shulker, barrel and archaeology textures,
+   the separate broken-pot model and notification sprites.
    Barrels use the native open model and opener-count sound transitions.
    The shulker registers the full reach of its moving lid so movement
    searches can find it from beyond the anchor block.
    The resource pack includes 42 advancement title and description strings.
    The client announced **'X' Marks the Spot** when the first chest opened.
-   The original release artwork is not redistributed (its assets have a
-   separate all-rights-reserved license). Two-client visual acceptance of
-   the independently colored models remains open.
+   Original artwork is staged from the release JAR only during authorized
+   packaging. No original binary artwork is committed. Two-client visual
+   acceptance of the release-art package must be checked in-game.
 
 The scenario package after the entity-tag fix had SHA-256
 `669d2ee4da23b9b9f4a2f907ffda62b96ae9d4741b489c8ab0578327e524116f`.
@@ -873,6 +877,18 @@ The real-client statistics run used the same pack with the advancement
 catalog added to the package, SHA-256
 `dff661a619ca975901e65a05ee55b09f58609388d486d37f38703146c5215904`.
 The Lootr and SDK tests and the companion suite passed.
+
+#### Authorized release-art packaging
+
+With permission to use Lootr's release assets, run
+`scripts/pack-lootr.ps1 -Authorized -OutDir target/mods`. It stages the
+cached Fabric 1.25.42.124 JAR from `cache/corpus/` into an ignored
+`target/lootr-release-assets.zip`; pass `-ReleaseJar` for a different
+location. The staging script verifies the release ID/version and selects
+only the required PNGs, localization files and generated model descriptors.
+Normal `pack-mod.ps1 -Crate lootr` continues to work without those assets.
+The release JAR does not supply the two textures referenced by its trophy
+model, so the trophy retains the port's authored fallback.
 
 #### Client settings
 

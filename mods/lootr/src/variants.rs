@@ -272,6 +272,8 @@ pub(crate) fn register(
                     .trim_start_matches("minecraft:")
                     .trim_start_matches("waxed_")
             )
+        } else if variant.barrel() && cfg!(feature = "original-assets") {
+            "lootr:block/barrel_release".to_owned()
         } else {
             model.to_owned()
         };

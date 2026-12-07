@@ -30,6 +30,17 @@ impl Status {
         )
     }
 
+    fn notice_type(self) -> &'static str {
+        match self {
+            Self::DecayStart(_) => "decay.start",
+            Self::DecayOngoing(_) => "decay.ongoing",
+            Self::DecayComplete => "decay.complete",
+            Self::RefreshStart(_) => "refresh.start",
+            Self::RefreshOngoing(_) => "refresh.ongoing",
+            Self::RefreshComplete => "refresh.complete",
+        }
+    }
+
     fn message(self) -> String {
         match self {
             Self::DecayStart(s) => format!(
@@ -96,7 +107,7 @@ pub(crate) fn send(api: Lifecycle, player: Player<'_>, config: &Config, statuses
         let message = status.message();
         let color = if status.decay() { "red" } else { "blue" };
         // The insertion identifies this overlay without changing its visible text.
-        let tag = status.seconds();
+        let tag = format!("{}:{}", status.seconds(), status.notice_type());
         let component = if config.disable_message_styles {
             format!(r#"{{"text":"{message}","insertion":"lootr:notice:{tag}"}}"#)
         } else {
