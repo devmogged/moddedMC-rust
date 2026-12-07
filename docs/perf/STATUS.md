@@ -4,10 +4,23 @@
 
 | Target | Starting point | Current | Vanilla 26.3 reference |
 | --- | --- | --- | --- |
-| Full BUJA working set of 200–400 MB, one explorer for ten minutes at view distance 10 | Partial pack reached 1.60 GB peak by 355 seconds, with 28 of 33 staged archives loaded | Full-pack registration and completed route pending | Exploratory route passed its 15-second smoke case |
-| Wire traffic at 5–10% of starting traffic, by player and packet type | Packet instrumentation implemented, run pending | Baseline measurement in progress | Exploratory route pending |
-| World footprint at most 10% of matched Anvil, with lossless import/export | Existing Pump region format and `--convert-world`; semantic round-trip and matched size pending | Baseline measurement in progress | Four-chunk generation probe passed |
-| Sustain 20 TPS and p99 below 50 ms at 100× vanilla's load | Fixture smoke tests in progress | Baseline measurement in progress | Idle and four-chunk harness probes passed |
+| Full BUJA working set of 200–400 MB, one explorer for ten minutes at view distance 10 | 28 of 33 staged archives loaded. The route timed out after reaching 1.60 GB peak. | 32 archives with companion capabilities negotiated completed the route with 478 MB idle, 948 MB steady and 967 MB peak. Allocation diagnostics were enabled. | 732 MB idle, 1.69 GB steady, 1.70 GB peak over the full route |
+| Wire traffic at 5–10% of starting traffic, by player and packet type | The starting archive set failed to complete exploration. The first completed asset-only run recorded 5.08 MB/min. | 6.35 MB/min with companion capabilities negotiated. Chunk packets account for 70.0% and custom payloads account for 22.1%. | 4.44 MB/min over the full route, with 94.7% from chunk and light packets |
+| World footprint at most 10% of matched Anvil, with lossless import/export | 1.86 MB Pump, 23.7% of Anvil. Existing import/export lost the barrel block state on Java reload. | 2.44 MB lossless Pump import, 31.1% of Anvil. All 1,697 region records matched after export. Stock Java read the saved edits. | 7.85 MB, 1,685 terrain chunks with edits |
+| Sustain 20 TPS and p99 below 50 ms at 100× vanilla's load | Fixture smoke tests in progress | Companion exploration averaged 20.00 TPS. 40 of 119 p99 windows reached 50 ms. The indexed cave run rose from 8.33 to 18.92 TPS with steady RSS down 23%. Capacity sweeps are pending. | Exploration averaged 20.00 TPS. 10 of 119 p99 windows reached 50 ms. Idle and four-chunk probes passed. |
 | Chunk generation at 5× vanilla throughput | Matched sweep pending | Baseline measurement in progress | Four-chunk generation probe passed |
+| Render terrain out to a radius of 2,048 chunks | Pinned Pumpkin's chunk offset lookup stops at 32 chunks and Java client settings encode the distance in one signed byte | Newly requested. Verify with the official 26.3 client and shipped companion at the target radius while measuring server memory, traffic and TPS. | Stock Java chunk streaming is the near-distance reference |
 
-The `vanilla` preset is the default for comparisons. Report any `performance` preset separately and list the gameplay changes active in the run.
+Measurements so far use default gameplay behavior. Preset comparisons are pending.
+
+The network target applies during play after the initial connection and resource-pack download. Compare settled play, exploration and active factory traffic in bytes per player per minute. Track one-second p95 and peak rates alongside those averages.
+
+The extended render distance is separate from simulation distance and from the view-distance-10 benchmarks. A radius of 2,048 chunks reaches 32,768 blocks from the player and covers about 13.2 million chunk positions in a circle. Measure a distance-dependent terrain representation before considering full-detail chunk streaming at that radius.
+
+## Resume point
+
+The latest 32-archive cave run passed at seed 20261126 and view distance 10. It measured 948 MB steady and 1.42 GB peak RSS. The official client resolved radrock, underweed and amber. The official client matched the north-facing chiseled limestone display and observed its removal and re-creation after replacing the block. The pack-wide diagnostics step still reports missing model references. The host suite passed 381 tests and the bot passed 14, including the carrier and overlay regressions. Clippy and the engine spawn-cap regression are pending.
+
+The shared disk hold currently pauses local builds and runs. Once it clears, run the engine spawn-cap, wide-state and shape-packet regressions, then build the production server and bot. Compare the same ten-minute route with companion flags 127 and 255 to isolate the section snapshot encoding and record bytes per payload channel. Run `tests/client/alexscaves-limestone-overlay.txt` with the same 32 archives and the local Create and Alex's Caves release JARs to check placement and removal on the official client. Run the staged capacity matrix in `cache/perf/run-capacity-reference.ps1` separately from exploration. The 33rd archive, Waystones, still requires the private build's `moddedmc:player_pair_slots` interface.
+
+The standalone measurement branch is `sol/perf-harness`. Experimental server, companion and converter work remains on `sol/perf-baseline` and `sol/logical-mob-spawn-caps`. The engine changes need verification and merge before the public pack pointer moves.
