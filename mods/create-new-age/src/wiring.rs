@@ -9,6 +9,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
+    block_light,
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, Placement, ShapeBox, State, World,
         WorldExtension,
@@ -316,9 +317,6 @@ pub fn register(
             ["inert", "pull"].map(move |mode| format!("light_level={level},mode={mode}"))
         })
         .collect();
-    let light_physical: Vec<_> = (0..=15)
-        .map(|level| format!("minecraft:light[level={level},waterlogged=false]"))
-        .collect();
     let light_states: Vec<_> = light_properties
         .iter()
         .enumerate()
@@ -326,7 +324,8 @@ pub fn register(
             let level = i / 2;
             State {
                 properties,
-                physical: &light_physical[level],
+                // Keep the release's nonoccluding, nonreplaceable physics.
+                physical: "minecraft:glass",
                 model: match level {
                     0 => "create_new_age:street_light/unlit",
                     1..=5 => "create_new_age:street_light/lit_5",
@@ -353,14 +352,17 @@ pub fn register(
         None,
     )?;
     let exact_light_shape = light_shape();
-    for properties in &light_properties {
+    let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (index, properties) in light_properties.iter().enumerate() {
+        let selector = format!("{LIGHT}[{properties}]");
         content.set_state_shapes(
             registry,
-            &format!("{LIGHT}[{properties}]"),
+            &selector,
             &exact_light_shape,
             &exact_light_shape,
             None,
         )?;
+        light.set_emission(registry, &selector, (index / 2) as u8)?;
     }
     content.set_block_material(
         registry,

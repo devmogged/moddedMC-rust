@@ -1,0 +1,35 @@
+# Native placement must preserve the clicked machine and put dirt on its north side.
+mods target/mods/create.mmc target/mods/create-new-age.mmc
+start
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1000.5 100 998.5
+await-cmd 30 Test passed && execute if loaded 1000 100 1000
+cmd fill 997 99 996 1017 99 1003 minecraft:stone
+cmd fill 997 100 996 1017 105 1003 minecraft:air
+cmd setblock 1000 100 1000 create_new_age:heater[blaze=none]
+cmd data merge block 1000 100 1000 {heat:9000.0f}
+await-cmd 5 Test passed && execute if block 1000 100 1000 create_new_age:heater[blaze=seething]
+cmd item replace entity tester hotbar.0 with minecraft:dirt 4
+bot hotbar 0
+bot use 1000 100 1000 north
+await-cmd 5 Test passed && execute if block 1000 100 1000 create_new_age:heater[blaze=seething] if block 1000 100 999 minecraft:dirt
+cmd tp tester 1005.5 100 998.5
+cmd setblock 1005 100 1000 create_new_age:street_light[light_level=0,mode=inert]
+cmd data merge block 1005 100 1000 {energy:10000L,ScrollValue:15}
+await-cmd 5 Test passed && execute if block 1005 100 1000 create_new_age:street_light[light_level=15,mode=inert]
+bot use 1005 100 1000 north
+await-cmd 5 Test passed && execute if block 1005 100 1000 create_new_age:street_light if block 1005 100 999 minecraft:dirt
+cmd tp tester 1010.5 100 998.5
+cmd setblock 1010 100 1000 create:lit_blaze_burner[flame_type=regular]
+bot use 1010 100 1000 north
+await-cmd 5 Test passed && execute if block 1010 100 1000 create:lit_blaze_burner[flame_type=regular] if block 1010 100 999 minecraft:dirt
+cmd tp tester 1015.5 100 998.5
+cmd setblock 1015 100 1000 create:lit_blaze_burner[flame_type=soul]
+bot use 1015 100 1000 north
+await-cmd 5 Test passed && execute if block 1015 100 1000 create:lit_blaze_burner[flame_type=soul] if block 1015 100 999 minecraft:dirt
+cmd clear tester minecraft:dirt 0
+await 5 No items were found
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+stop
