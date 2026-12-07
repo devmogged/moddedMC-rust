@@ -96,7 +96,7 @@ final class RenderProbes {
             "renderer", identity, "carrier_renderer", carrier, "texture", texture, "missing", false);
     }
 
-    static JsonObject displayModel(Minecraft mc, BlockPos pos, String expected) {
+    static JsonObject displayModel(Minecraft mc, BlockPos pos, String expected, boolean edges) {
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof Display.ItemDisplay display) || !entity.blockPosition().equals(pos)) continue;
             var item = display.itemRenderState();
@@ -111,9 +111,28 @@ final class RenderProbes {
             var material = state.item.pickParticleMaterial(RandomSource.create(0));
             if (material == null || material.sprite().contents().name().toString().equals("minecraft:missingno"))
                 return null;
-            return Wire.object("model", id.toString(), "models", List.of(id.toString()),
+            var result = Wire.object("model", id.toString(), "models", List.of(id.toString()),
                 "entity", entity.getUUID().toString(), "particle_sprite", material.sprite().contents().name().toString(),
                 "missing", false);
+            if (edges && state.renderState != null && state.renderState.billboardConstraints() == Display.BillboardConstraints.FIXED) {
+                // Same transform order as Java's fixed item-display renderer,
+                // applied to the extracted baked item extents in block space.
+                var matrix = new org.joml.Matrix4f()
+                    .rotateYXZ((float) Math.toRadians(-state.entityYRot), (float) Math.toRadians(state.entityXRot), 0)
+                    .mul(state.renderState.transformation().get(state.interpolationProgress).getMatrix())
+                    .rotateY((float) Math.PI);
+                var bounds = new net.minecraft.world.phys.AABB.Builder();
+                state.item.visitExtents(extent -> bounds.include(new org.joml.Vector3f(extent).mulPosition(matrix)
+                    .add((float) (entity.getX() - pos.getX()), (float) (entity.getY() - pos.getY()),
+                        (float) (entity.getZ() - pos.getZ()))));
+                if (bounds.isDefined()) {
+                    var b = bounds.build();
+                    result.add("display_edges", Wire.object("north", b.minZ <= 0.01, "east", b.maxX >= 0.99,
+                        "south", b.maxZ >= 0.99, "west", b.minX <= 0.01));
+                    result.add("display_bounds", Wire.GSON.toJsonTree(List.of(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ)));
+                }
+            }
+            return result;
         }
         return null;
     }

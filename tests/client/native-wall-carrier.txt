@@ -20,8 +20,12 @@ cmd setblock 1 150 3 minecraft:barrier
 cmd setblock 0 150 2 minecraft:barrier
 cmd setblock 0 150 4 minecraft:barrier
 cmd setblock 0 150 3 alexscaves:galena_wall[waterlogged=true]
+cmd setblock -5 150 3 alexscaves:galena_wall
+cmd setblock -5 150 4 alexscaves:galena_brick_wall
 tick 20
 cmd execute if block -1 150 0 alexscaves:galena_brick_wall[east=tall,west=tall,up=false] if block 0 150 0 alexscaves:galena_wall[east=low,west=low,up=false] if block 0 150 3 alexscaves:galena_wall[waterlogged=true]
+expect ^Test passed$
+cmd execute if block -2 150 0 alexscaves:galena_wall[east=low,west=none] if block -5 150 3 alexscaves:galena_wall[south=low,north=none] if block -5 150 4 alexscaves:galena_brick_wall[north=low,south=none]
 expect ^Test passed$
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
@@ -29,7 +33,15 @@ cmd gamemode spectator TestClient
 client camera {"pos":[0.5,152,-5.5],"yaw":0,"pitch":17}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
-client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall"}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
+client assert_model {"pos":[-5,150,3],"expected":"alexscaves:moddedmc/wall/galena_wall","display_edges":true}
+client assert_result {"pointer":"/display_edges/south","equals":true}
+client assert_result {"pointer":"/display_edges/north","equals":false}
+client assert_model {"pos":[-5,150,4],"expected":"alexscaves:moddedmc/wall/galena_brick_wall","display_edges":true}
+client assert_result {"pointer":"/display_edges/north","equals":true}
+client assert_result {"pointer":"/display_edges/south","equals":false}
 client assert_model {"pos":[-1,150,0],"expected":"alexscaves:moddedmc/wall/galena_brick_wall"}
 client assert_model {"pos":[0,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall"}
 client screenshot {"name":"joined-walls-before-replacement","hide_hud":true}
@@ -83,7 +95,9 @@ tick 20
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[-2,150,0],"terrain_quads":true}
 client assert_result {"pointer":"/terrain_visible","equals":false}
-client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall"}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
 client screenshot {"name":"joined-walls-after-replacement","hide_hud":true}
 client disconnect
 restart
@@ -93,6 +107,9 @@ cmd gamemode spectator TestClient
 client camera {"pos":[0.5,152,-5.5],"yaw":0,"pitch":17}
 client wait_chunks
 client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:moddedmc/wall/galena_wall","display_edges":true}
+client assert_result {"pointer":"/display_edges/east","equals":true}
+client assert_result {"pointer":"/display_edges/west","equals":false}
 client assert_model {"pos":[-1,150,0],"terrain_quads":true}
 client assert_result {"pointer":"/terrain_visible","equals":false}
 client assert_model {"pos":[0,150,0],"terrain_quads":true}

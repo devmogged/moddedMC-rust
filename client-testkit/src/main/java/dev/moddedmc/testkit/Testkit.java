@@ -616,8 +616,13 @@ public final class Testkit implements FabricClientGameTest {
             if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
             if (a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
-                var display = RenderProbes.displayModel(mc, pos, expected);
-                if (display != null) return display;
+                boolean edges = bool(a, "display_edges", false);
+                var display = RenderProbes.displayModel(mc, pos, expected, edges);
+                if (display != null) {
+                    if (edges && !display.has("display_edges")) throw blocked("UNSUPPORTED", "Fixed display geometry unavailable");
+                    return display;
+                }
+                if (edges) throw fail("ASSERTION", "Expected fixed item display " + expected);
             }
             var state = mc.level.getBlockState(pos);
             var set = mc.getModelManager().getBlockStateModelSet();

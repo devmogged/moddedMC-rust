@@ -1053,7 +1053,9 @@ fn build_pack(
                     state.id.as_u32(),
                     OverlayModel {
                         id: id.clone(),
-                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        // Java's item-display renderer turns the baked item 180°
+                        // around Y. Wall parts are already in block coordinates.
+                        orientation: [0.0, 1.0, 0.0, 0.0],
                         bounded: true,
                         rescaled: false,
                         static_display: false,
