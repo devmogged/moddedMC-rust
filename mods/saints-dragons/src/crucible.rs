@@ -749,9 +749,10 @@ fn consume_shaped_input(
         return None;
     }
     if same_item(input, &remainder) {
-        let transfer = (limit - count(input)).max(0).min(count(&remainder));
+        let remainder_count = count(&remainder);
+        let transfer = (limit - count(input)).max(0).min(remainder_count);
         set_count(input, count(input) + transfer);
-        set_count(&mut remainder, count(&remainder) - transfer);
+        set_count(&mut remainder, remainder_count - transfer);
     }
     (!remainder.is_empty()).then_some(remainder)
 }
