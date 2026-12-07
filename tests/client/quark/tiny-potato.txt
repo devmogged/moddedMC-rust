@@ -78,6 +78,14 @@ client look_at {"pos":[0.5,150.18,0.39]}
 client-step 16 use {"ticks":1}
 cmd clear TestClient minecraft:diamond 0
 expect Found 1 matching item
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato[minecraft:custom_name="Bob"]
+client look_at {"pos":[0.5,150.18,0.39]}
+client-step 16 use {"ticks":1}
+client screenshot {"name":"tiny-potato-child-action-bar"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 16 use {"ticks":1}
+cmd clear TestClient quark:tiny_potato 0
+expect Found 1 matching item
 cmd setblock 2 150 0 minecraft:air
 tick 5
 client assert_item_displays {"pos":[2,150,0],"model":"quark:moddedmc/parts/tiny_potato/bob","count":0}

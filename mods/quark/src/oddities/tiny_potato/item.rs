@@ -45,6 +45,14 @@ pub(super) fn require(transactions: Transactions) -> Result<(), InterfaceUnavail
     Ok(())
 }
 
+pub(super) fn child_message(player: moddedmc_api::Player<'_>, relation: &str) {
+    if let Some(host) = HOST.get() {
+        let component = serde_json::json!({"translate": format!("quark.misc.my_{relation}")});
+        host.chat
+            .send_component(player, &component.to_string(), true);
+    }
+}
+
 fn compound(value: &Value) -> Option<&Compound> {
     if let Value::Compound(value) = value {
         Some(value)

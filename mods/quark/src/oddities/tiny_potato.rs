@@ -819,7 +819,9 @@ fn pat(event: &UseBlock<'_>, potato: &Potato) {
                 .unwrap_or_default();
             child_relation(&name)
         };
-        event.action_bar(&format!("Don't talk to me or my {relation} ever again."));
+        if let Some(player) = event.player.and_then(|entity| entity.as_player()) {
+            item::child_message(player, relation);
+        }
     }
 }
 
