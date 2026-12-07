@@ -1,0 +1,91 @@
+# Cabbage selection and lighting across all eight released age states.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 110 8 minecraft:air
+cmd setblock 0 100 0 minecraft:farmland[moisture=7]
+cmd setblock 0 101 0 farmersdelight:cabbages[age=0]
+cmd setblock 3 100 0 minecraft:farmland[moisture=7]
+cmd setblock 3 101 0 minecraft:wheat[age=7]
+cmd setblock 1 101 0 minecraft:glowstone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":10}
+client wait_chunks
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage0","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+client look_at {"pos":[0.5,101.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,101,0],"face":"up"}}
+client assert_result {"pointer":"/target/pos/1","equals":101.125}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":10}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=1]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage1","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=2]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage2","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=3]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage3","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=4]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage4","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=5]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage5","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=6]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage6","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+cmd setblock 0 101 0 farmersdelight:cabbages[age=7]
+client-step 15 wait_ticks {"ticks":12}
+client assert_model {"pos":[0,101,0],"expected":"farmersdelight:block/cabbages_stage7","lighting":true}
+client assert_result {"pointer":"/solid_render","equals":false}
+client assert_result {"pointer":"/light_dampening","equals":0}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+client assert_result {"pointer":"/block_light","equals":14}
+client screenshot {"name":"cabbage-daylight","hide_hud":true}
+client assert_model {"pos":[3,101,0],"lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":15}
+cmd time set midnight
+client-step 30 wait_ticks {"ticks":20}
+client screenshot {"name":"cabbage-block-light","hide_hud":true}
+cmd setblock 0 100 -3 minecraft:smooth_stone
+client camera {"pos":[0.5,101,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,101.6,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,101,0],"face":"up"}}
+client assert_result {"pointer":"/target/pos/1","equals":101.625}
+client assert_no_render_errors
+stop
