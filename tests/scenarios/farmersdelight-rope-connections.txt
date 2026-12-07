@@ -1,0 +1,44 @@
+# The released rope attaches to neighboring ropes, panes, walls and bells.
+mods target\mods\farmersdelight.mmc
+start
+expect registered content block farmersdelight:rope
+cmd forceload add 1024 1024
+botstart tester
+wait 4
+cmd gamemode spectator tester
+cmd tp tester 1025.5 300 1025.5
+wait 3
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+cmd fill 1024 300 1024 1030 306 1030 minecraft:air
+cmd setblock 1027 303 1025 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with farmersdelight:rope 4
+bot use 1027 303 1025 down
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[north=false,east=false,south=false,west=false,tied_to_bell=false,waterlogged=false]
+bot input sneak
+wait 0.25
+bot use 1027 302 1025 east
+bot input none
+await-cmd 5 Test passed && execute if block 1028 302 1025 farmersdelight:rope[west=true]
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[east=true]
+cmd clear tester farmersdelight:rope 0
+wait 0.5
+expect Found 2 matching item
+cmd setblock 1028 302 1025 minecraft:air
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[east=false]
+cmd setblock 1027 302 1024 minecraft:iron_bars
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[north=true]
+cmd setblock 1027 302 1024 minecraft:air
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[north=false]
+cmd setblock 1027 304 1025 minecraft:stone
+cmd setblock 1027 303 1025 minecraft:bell[attachment=ceiling,facing=north]
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[tied_to_bell=true]
+bot quit
+stop
+start
+expect registered content block farmersdelight:rope
+cmd forceload add 1024 1024
+await-cmd 10 Test passed && execute if block 1027 302 1025 farmersdelight:rope[tied_to_bell=true,north=false,east=false,south=false,west=false]
+cmd setblock 1027 303 1025 minecraft:air
+await-cmd 5 Test passed && execute if block 1027 302 1025 farmersdelight:rope[tied_to_bell=false]
+stop

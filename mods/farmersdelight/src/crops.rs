@@ -85,7 +85,7 @@ struct States {
     rice_supporting: [u32; 4],
     unripe_ropelogged_tomato: Option<u32>,
     farmland: [Option<u32>; 8],
-    rope: [Option<u32>; 2],
+    rope: [Option<u32>; 64],
     air: u32,
 }
 
@@ -135,10 +135,7 @@ fn states() -> Option<&'static States> {
             farmland: std::array::from_fn(|i| {
                 content.state(&format!("minecraft:farmland[moisture={i}]"))
             }),
-            rope: [
-                content.state("farmersdelight:rope[waterlogged=false]"),
-                content.state("farmersdelight:rope[waterlogged=true]"),
-            ],
+            rope: std::array::from_fn(|bits| content.state(&ropes::selector(bits))),
             air: content.state("minecraft:air").unwrap_or_default(),
         }
     }))
@@ -149,6 +146,8 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::DescribeState)?;
     content.require_extension(WorldExtension::CompareState)?;
+    content.require_multipart_model()?;
+    content.require_sneak_use()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -605,7 +604,7 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         if event.reason != moddedmc_api::abi::NEIGHBOR_CHANGED {
             continue;
         }
-        if ids.rope[1] == Some(event.state)
+        if ropes::waterlogged(event.state, ids)
             && at(world, event.position) == Some(event.state)
             && let Some(fluids) = FLUIDS.get()
         {
