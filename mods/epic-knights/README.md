@@ -65,9 +65,10 @@ recipes or additional equipment.
   Wooden melee weapons keep their wooden sword model and release stats but
   use a non-fuel sword carrier; the release does not register them as furnace
   fuel (MedievalWeaponItem.java:46-48; ItemsSupply.java:29).
-  Weapon lore records release weight, two-handed level, and reach, and labels
-  piercing, silver bonus, block limit, laceration,
-  dismount and ranged draw/velocity properties as release values.
+  Weapon and shield lore follows the release's English trait descriptions,
+  order and colors, including the pavise placement hint and two-handed warnings.
+  The ranged weapons retain their native draw/velocity profiles without extra
+  non-release lore.
   Armor uses per-slot source defense,
   toughness, knockback resistance and durability. Humanoid armor modifiers use
   vanilla slot identifiers (such as `minecraft:armor.helmet`) for each
@@ -239,8 +240,9 @@ recipes or additional equipment.
   first attachment adds a stock-client-visible decorated name without stacking
   the prefix on subsequent attachments. Crafting a decorated item alone
   returns a one-use medieval bag containing the original equipment, recovered
-  banner and decorations; using the bag returns contents to the player or
-  drops overflow, skipping empty container stacks as in the release
+  banner and decorations; using the bag empties the used hand before returning
+  contents in saved slot order or dropping overflow, skipping empty container
+  stacks as in the release
   (MedievalBagItem.java:35-38). The bag displays the release's blue italic opening hint
   (MedievalBagItem.java:43-48; en_us.json:414).
   All 18 release pattern items and their local recipes,

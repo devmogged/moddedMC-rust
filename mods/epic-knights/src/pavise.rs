@@ -672,11 +672,20 @@ mod tests {
     #[test]
     fn upper_placement_requires_ordinary_air_or_water() {
         assert!(upper_available("minecraft:air", "minecraft:empty"));
-        assert!(upper_available("minecraft:water[level=1]", "minecraft:water"));
-        assert!(upper_available("minecraft:oak_fence[waterlogged=true]", "minecraft:water"));
+        assert!(upper_available(
+            "minecraft:water[level=1]",
+            "minecraft:water"
+        ));
+        assert!(upper_available(
+            "minecraft:oak_fence[waterlogged=true]",
+            "minecraft:water"
+        ));
         assert!(!upper_available("minecraft:short_grass", "minecraft:empty"));
         assert!(!upper_available("minecraft:cave_air", "minecraft:empty"));
-        assert!(!upper_available("minecraft:lava[level=0]", "minecraft:lava"));
+        assert!(!upper_available(
+            "minecraft:lava[level=0]",
+            "minecraft:lava"
+        ));
     }
     #[test]
     fn pavise_display_keeps_order_and_does_not_change_saved_stack() {
