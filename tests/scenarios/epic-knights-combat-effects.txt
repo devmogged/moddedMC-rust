@@ -1,0 +1,38 @@
+# Two connected players exercise the offhand penalty and flamebladed attack hook.
+# Requires prepare-resources.py before packaging.
+mods target\mods\epic-knights.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 299 1027
+cmd fill 1024 299 1024 1030 299 1030 minecraft:stone
+await-cmd 8 Test passed && execute if block 1025 299 1027 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+botstart target
+await 30 \[bot\] joined as target
+cmd gamemode survival tester
+cmd gamemode survival target
+cmd tp tester 1025.5 300 1025.5 0 0
+cmd tp target 1029.5 300 1029.5 180 0
+cmd item replace entity tester hotbar.0 with magistuarmory:steel_pike
+await-cmd 8 Attack Damage for entity tester is 7\.4188 && attribute tester minecraft:attack_damage get
+cmd item replace entity tester weapon.offhand with minecraft:stick
+await-cmd 8 Attack Damage for entity tester is 5\.9924 && attribute tester minecraft:attack_damage get
+await-cmd 8 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."magistuarmory:two_handed_penalty"
+cmd item replace entity tester weapon.offhand with minecraft:air
+await-cmd 8 Attack Damage for entity tester is 7\.4188 && attribute tester minecraft:attack_damage get
+await-cmd 8 following entity data: 0$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."magistuarmory:two_handed_penalty"
+cmd item replace entity tester hotbar.0 with magistuarmory:iron_flamebladedsword
+await-cmd 8 following entity data: "magistuarmory:iron_flamebladedsword"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd difficulty normal
+cmd summon minecraft:husk 1025.5 300 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["knights_laceration"]}
+await-cmd 8 Max Health for entity Husk is 20(?:\.0+)?$ && attribute @e[tag=knights_laceration,limit=1] minecraft:max_health get
+botselect tester
+bot look 0 0
+bot attack husk 1025.5 300 1027.5
+await 5 \[bot\] did: attack husk 1025\.5 300 1027\.5
+await-cmd 10 Max Health for entity Husk is 14(?:\.0+)?$ && attribute @e[tag=knights_laceration,limit=1] minecraft:max_health get
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

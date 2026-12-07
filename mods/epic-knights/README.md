@@ -121,7 +121,6 @@ recipes or additional equipment.
   shield is held in either hand or player attack strength is below full.
   Native blocking duration follows the release: 500 / weapon weight or
   12000 times shield weight (including material bonus), truncated to ticks.
-  Live combat verification remains pending.
   Dyeable armor retains its release default color component. Standalone
   decorations have their original IDs, one-item stack limits and blue italic
   attachment-slot hints (ArmorDecorationItem.java:99-104; en_us.json:425-426),
@@ -143,7 +142,7 @@ recipes or additional equipment.
   red warning lines, clearing them on restoration.
   Both held weapon stacks on nonplayer living entities use the same penalty
   transition during the per-tick equipment scan, preserving other
-  components and native drop chances. Live multiplayer verification remains pending.
+  components and native drop chances.
   Incoming damage hooks implement release armor piercing, silver undead
   bonuses (taking precedence over piercing), halberd dismount and flameblade
   laceration for living causing entities, including mobs. Native mitigation
@@ -270,15 +269,16 @@ recipes or additional equipment.
 - The eight source loot tables are appended to their matching vanilla chests
   through native nested evaluation (same seeded random stream, weighted
   alternatives and variable rolls). The local resource preparation above
-  remains required; no original loot JSON is committed. Coordinator must
-  verify active datapacks and runtime loot.
+  remains required. The original loot JSON stays local.
   Disabled loot items become empty weighted entries during preparation, so
   disabling barding does not increase the chance of chainmail horse armor.
 - The release's 18 novice shepherd pattern offers and 14 common wandering
   trader decoration offers are appended through native merchant pools, with
   release emerald prices, use limits, experience and reputation discount.
-  Native offer sampling and existing saved offers are preserved; live merchant
-  verification remains pending.
+  Native offer sampling and existing saved offers are preserved. The
+  deterministic merchant scenario exposes both pools, verifies representative
+  release prices and limits alongside a vanilla control, and checks saved
+  offers after a server restart.
 - New zombies and skeletons in the Overworld, piglin brutes, zombified
   piglins and wither skeletons receive the release's default equipment pools
   on Hard difficulty. Each slot rolls separately, with half chance for
@@ -296,7 +296,11 @@ recipes or additional equipment.
   sampling, as in the release's registry lookup. Disabled items are omitted from new
   shepherd and wandering trader offers.
   One matching pool is selected uniformly per spawn. Restart to apply edits.
-  Live verification remains pending.
+  Pool matching accepts both vanilla resource-name spellings from the host
+  (`zombie` and `minecraft:zombie`), without matching foreign namespaces.
+  The [deterministic spawn scenario](../../tests/client/epic-knights-mob-equipment.txt)
+  checks the Hard-only gate and gear persistence; its fresh-package run remains
+  pending.
 - The native mod data directory's `general.txt` is created with the release
   defaults on first startup. It accepts the original general option names as
   key=value lines: monster equipment enablement, hard-only restriction, default
@@ -371,5 +375,45 @@ recipes or additional equipment.
 The local client pack supplies all 100 handheld shield definitions, 70
 humanoid armor models, 29 decoration definitions, surcoat and caparison
 overlays, and the laceration icon. The companion reads the synchronized
-equipment's saved banner colors, ordered patterns and decoration tags. Full
-server scenarios and real-client visual comparison remain pending.
+equipment's saved banner colors, ordered patterns and decoration tags.
+
+### Round 3 verification
+
+- Strict Clippy passed for `epic-knights` and `moddedmc-api`. All 108 mod and
+  168 SDK tests passed, along with the companion tests and 10 importer tests
+  with the local 26.3 release jar.
+- The Windows diagnostic server passed `w1-epic-knights`,
+  `epic-knights-jousting-decoration`, `epic-knights-living-heavy-shield`,
+  `epic-knights-lance-state`, `epic-knights-shield-resolution`, and
+  `epic-knights-pavise-lifecycle`. The pavise check preserved the saved
+  rotation, banner layers, and damage across restart and recovered the stack
+  by breaking the lower half. The shield scenario checked 9, 18, and 71 points
+  of accumulated wear and 12 remaining health after the overflow hit.
+  `epic-knights-chest-loot` generated chainmail horse armor alongside the
+  vanilla dungeon loot and verified that the generated chest survived restart.
+  `w1-epic-knights-smithing` consumed the three gilding inputs and returned
+  ceremonial boots. `epic-knights-combat-effects` checked the attack penalty
+  and its removal with two players connected. It also verified that a
+  flamebladed sword hit reduced a husk's maximum health from 20 to 14.
+  The mod archive SHA-256 was
+  `95f751363bc7ae1602ad794cd1cf4c74694709a8200bb5979c9aff654ce06dc3`.
+- The native Java 26.3 client captured the resting and blocking shield in
+  both hands, a ranseur parry, and worn heraldry and decorations. The render
+  diagnostics passed. The follow-up run with a clean disconnect passed in
+  full, including an explicit equip-settle interval before parrying. The
+  caparison now uses its own baked horse model and animation as in 10.18;
+  the updated native capture matches the released caparison silhouette and
+  heraldry placement, with the armor stand unchanged. The companion build
+  passed all 137 tests, including the local release model import.
+  The corresponding release capture used the same 40-tick equip settling
+  interval and matched the ranseur pose and caparison. The release diagnostics
+  reported six pre-existing missing sprite/texture references unrelated to
+  those captures; native diagnostics and shutdown passed (39/39 steps).
+- The native lance presentation passed 18/18 steps, including the held model
+  context, lowered and raised captures, the persisted raise flag after use,
+  render diagnostics and clean shutdown.
+- The diagnostic server passed `epic-knights-merchant-offers`, including
+  shepherd patterns, the three tested wandering trader decoration prices,
+  vanilla control offers and offer persistence after restart.
+- Exact-engine verification and the remaining gameplay acceptance checks are
+  still open.

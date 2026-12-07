@@ -1,0 +1,26 @@
+# Open vanilla dungeon loot with a fixed seed that also rolls the release's horse armor pool.
+# Requires the complete 10.18 local resources.
+mods target\mods\epic-knights.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1027 300 1025
+cmd setblock 1027 300 1025 minecraft:chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:11L}
+await-cmd 12 block data: "minecraft:chests/simple_dungeon"$ && data get block 1027 300 1025 LootTable
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1027.5 300 1027.5
+await-cmd 8 following entity data: 1027\.5d$ && data get entity tester Pos[0]
+bot use 1027 300 1025 south
+await-cmd 12 block data: .*magistuarmory:chainmail_horse_armor && data get block 1027 300 1025 Items
+await-cmd 8 block data: .*minecraft:rotten_flesh && data get block 1027 300 1025 Items
+await-cmd 8 Found no elements matching LootTable && data get block 1027 300 1025 LootTable
+bot inventory-close
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 30 block data: .*magistuarmory:chainmail_horse_armor && data get block 1027 300 1025 Items
+await-cmd 8 Found no elements matching LootTable && data get block 1027 300 1025 LootTable
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
