@@ -134,6 +134,53 @@ final class RenderProbes {
             "segments", sprites.size(), "sky_lights", skyLights);
     }
 
+    /** Sample the same live item display at three partial ticks, not three game ticks. */
+    static Map<String, List<List<Float>>> itemRotationSamples(Minecraft mc, Set<String> models) {
+        Map<String, List<List<Float>>> result = new TreeMap<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display)) continue;
+            var item = display.itemRenderState();
+            if (item == null) continue;
+            var model = item.itemStack().get(DataComponents.ITEM_MODEL);
+            if (model == null || !models.contains(model.toString())) continue;
+            List<List<Float>> samples = new ArrayList<>();
+            for (float partial : new float[] {0f, 0.5f, 1f}) {
+                var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, partial);
+                if (!(extracted instanceof ItemDisplayEntityRenderState state)
+                        || state.renderState == null || state.item.isEmpty() || hiddenDisplay(state)) break;
+                var q = state.renderState.transformation().get(state.interpolationProgress).leftRotation();
+                samples.add(List.of(q.x(), q.y(), q.z(), q.w()));
+            }
+            if (samples.size() == 3) {
+                // A second matching display is a duplicate, not extra interpolation evidence.
+                if (result.putIfAbsent(model.toString(), samples) != null)
+                    throw new IllegalStateException("Multiple item displays of " + model);
+            }
+        }
+        return result;
+    }
+
+    static boolean intermediateRotation(List<List<Float>> samples) {
+        if (samples.size() != 3) return false;
+        double first = quaternionAngle(samples.get(0), samples.get(1));
+        double second = quaternionAngle(samples.get(1), samples.get(2));
+        double total = quaternionAngle(samples.get(0), samples.get(2));
+        return first > 0.0005 && second > 0.0005
+            && Math.abs(first + second - total) < 0.001;
+    }
+
+    private static double quaternionAngle(List<Float> a, List<Float> b) {
+        double dot = 0, aa = 0, bb = 0;
+        for (int i = 0; i < 4; i++) {
+            double x = a.get(i), y = b.get(i);
+            dot += x * y;
+            aa += x * x;
+            bb += y * y;
+        }
+        if (!(aa > 0 && bb > 0)) return Double.NaN;
+        return 2 * Math.acos(Math.min(1, Math.abs(dot) / Math.sqrt(aa * bb)));
+    }
+
     static Map<String, List<Float>> rotations(Minecraft mc, BlockPos pos) {
         Map<String, List<Float>> result = new TreeMap<>();
         for (Entity entity : mc.level.entitiesForRendering()) {

@@ -49,7 +49,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_model", "assert_item_tint",
         "assert_item_context", "wait_resource_pack", "assert_sound", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_chat", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -696,6 +696,35 @@ public final class Testkit implements FabricClientGameTest {
                 throw fail("ASSERTION", "Insufficient display skylight: " + lights);
             return Wire.object("model", model, "count", count, "sky_lights", lights);
         });
+    }
+
+    private JsonObject assertItemDisplayInterpolation(Wire.Request r) {
+        requireConnected();
+        var values = r.args().getAsJsonArray("models");
+        if (values == null || values.isEmpty() || values.size() > 16)
+            throw new IllegalArgumentException("Expected 1 to 16 item model IDs");
+        Set<String> models = new TreeSet<>();
+        for (var value : values) {
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                    || !models.add(Identifier.parse(value.getAsString()).toString()))
+                throw new IllegalArgumentException("Expected distinct item model IDs");
+        }
+        int ticks = Wire.integer(r.args(), "ticks", 2, 200);
+        Map<String, Integer> counts = new TreeMap<>();
+        Map<String, List<List<Float>>> observed = new TreeMap<>();
+        for (int i = 0; i < ticks; i++) {
+            waitTicks(r, 1);
+            var samples = ctx.computeOnClient(mc -> RenderProbes.itemRotationSamples(mc, models));
+            samples.forEach((model, rotations) -> {
+                if (RenderProbes.intermediateRotation(rotations)) {
+                    counts.merge(model, 1, Integer::sum);
+                    observed.put(model, rotations);
+                }
+            });
+        }
+        if (models.stream().anyMatch(model -> counts.getOrDefault(model, 0) < 2))
+            throw fail("ASSERTION", "Expected partial-tick rotation on at least two client ticks per model; observed " + counts);
+        return Wire.object("interpolated_ticks", counts, "samples", observed);
     }
 
     private JsonObject assertDisplayMesh(Wire.Request r) {
@@ -1482,6 +1511,7 @@ public final class Testkit implements FabricClientGameTest {
             case "screenshot" -> screenshot(r);
             case "assert_model" -> model(a);
             case "assert_item_displays" -> assertItemDisplays(a);
+            case "assert_item_display_interpolation" -> assertItemDisplayInterpolation(r);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_placement_presentation" -> assertPlacementPresentation(r);
