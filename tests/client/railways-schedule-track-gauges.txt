@@ -1,0 +1,93 @@
+# Use a real client to schedule a train, reject narrow and wide tracks, and travel over Phantom Track.
+seed 20261126
+area 2434 99 2445 2459 108 2455
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 2434 100 2445 2459 108 2455 minecraft:air
+cmd fill 2434 99 2445 2459 99 2455 minecraft:smooth_stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client hotbar_select {"slot":0}
+client camera {"pos":[2440.5,100,2447.5],"yaw":90,"pitch":35}
+client look_at {"pos":[2439.5,100.1,2449.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2440.5,99.99,2450.5]}
+client-step 8 use {"ticks":1}
+cmd station 2440 100 2450
+expect Track Station targets 2439 100 2449 Connected
+cmd item replace entity TestClient hotbar.0 with create:track_station
+client camera {"pos":[2451.5,100,2447.5],"yaw":90,"pitch":35}
+client look_at {"pos":[2449.5,100.1,2449.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2451.5,99.99,2450.5]}
+client-step 8 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[2451.5,100.5,2450.5]}
+client-step 8 use {"ticks":1}
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[2450.5,100.1,2449.5]}
+client-step 8 use {"ticks":1}
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[2450.5,100,2451.5],"yaw":180,"pitch":10}
+client look_at {"pos":[2450.5,101.5,2449.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2450.5,102.5,2449.95]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[2451.5,100.5,2450.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client camera {"pos":[2440.5,100,2452.5],"yaw":180,"pitch":35}
+client look_at {"pos":[2440.5,100.5,2450.5]}
+client-step 8 use {"ticks":1}
+cmd fill 2443 100 2449 2445 100 2449 railways:track_oak_narrow[shape=xo,turn=false,waterlogged=false]
+tick 20
+client camera {"pos":[2451.5,100,2452.5],"yaw":180,"pitch":35}
+client look_at {"pos":[2451.5,100.5,2450.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+client screenshot {"name":"narrow-route-rejected"}
+cmd fill 2443 100 2449 2445 100 2449 railways:track_oak_wide[shape=xo,turn=false,waterlogged=false]
+tick 20
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+cmd station 2451 100 2450
+expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+client screenshot {"name":"wide-route-rejected"}
+cmd fill 2443 100 2449 2445 100 2449 railways:track_phantom[shape=xo,turn=false,waterlogged=false]
+tick 20
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+tick 120
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2440.5,100,2452.5],"yaw":180,"pitch":25}
+client wait_chunks
+tick 240
+cmd station 2440 100 2450
+expect Track Station targets 2439 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+client screenshot {"name":"universal-route-arrived"}
+client assert_no_render_errors
+stop
