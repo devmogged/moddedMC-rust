@@ -902,7 +902,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 {
                     return false;
                 }
-                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+                    || mob.view().is_some_and(|view| {
+                        let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+                        pack5::block_at(world, Pos { x, y, z })
+                            .is_some_and(|block| block == "minecraft:bubble_column")
+                    });
                 let default = || ai.random_ground_position(mob, 10, 7, false);
                 let target = if wet {
                     ai.sample_land_pos(mob, 25, 7, None).or_else(default)
@@ -1312,6 +1317,7 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::NavigationQueries)?;
         ai.require_idle_ticks()?;
         ai.require_extension(MobAiExtension::NavigatorSelection)?;
+        ai.require_extension(MobAiExtension::RuntimeNavigator)?;
         ai.require_native_panic_state()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
@@ -1577,6 +1583,7 @@ impl Mod for AlexsMobs {
             ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
         }
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
+        ai.configure_navigator(reg, pack5::SERPENT, MobNavigator::LiquidBreachingSwimmer)?;
         ai.configure_navigator(reg, "alexsmobs:hummingbird", MobNavigator::Flying)?;
         void_worm::register(reg)?;
         worm_parts::register(reg)?;

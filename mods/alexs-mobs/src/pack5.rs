@@ -1539,6 +1539,7 @@ fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         if state.victim.is_some() {
             ai.stop(mob);
+            mob.set_pitch(0.);
             let angle = f64::from(target_view.body_yaw - 45.).to_radians();
             let radius = -0.5 * width;
             motion(
@@ -2048,6 +2049,9 @@ pub(super) fn lifecycle_travel(
                 .state(mob)
                 .is_some_and(|bytes| AttackState::decode(&bytes).victim.is_some()) =>
         {
+            if let Ok(ai) = mob_ai::require() {
+                ai.stop(mob);
+            }
             Some([0.; 3])
         }
         KOMODO if !mobs.passengers(mob).is_empty() => Some([0.; 3]),
@@ -2470,7 +2474,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     for (key, priority, controls) in [
-        (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
+        // The release's AIMelee has no control flags, so it cannot suppress
+        // the independent shore goal when the target is on dry land.
+        (ANACONDA_MELEE, 2, 0),
         (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
         (
             super::anaconda_water::FIND_WATER,
