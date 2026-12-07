@@ -44,6 +44,12 @@ pub(super) static BLOCKS: &[BlockDef] = &[
         Variant { properties: "facing=south", model: "railways:block/portable_fuel_interface/block", x: 90, y: 180, shape: SHAPE_25 },
         Variant { properties: "facing=up", model: "railways:block/portable_fuel_interface/block", x: 0, y: 0, shape: SHAPE_25 },
         Variant { properties: "facing=west", model: "railways:block/portable_fuel_interface/block", x: 90, y: 270, shape: SHAPE_25 },
+        Variant { properties: "facing=north,connected=true", model: "railways:block/portable_fuel_interface/block", x: 90, y: 0, shape: SHAPE_25 },
+        Variant { properties: "facing=down,connected=true", model: "railways:block/portable_fuel_interface/block", x: 180, y: 0, shape: SHAPE_25 },
+        Variant { properties: "facing=east,connected=true", model: "railways:block/portable_fuel_interface/block", x: 90, y: 90, shape: SHAPE_25 },
+        Variant { properties: "facing=south,connected=true", model: "railways:block/portable_fuel_interface/block", x: 90, y: 180, shape: SHAPE_25 },
+        Variant { properties: "facing=up,connected=true", model: "railways:block/portable_fuel_interface/block", x: 0, y: 0, shape: SHAPE_25 },
+        Variant { properties: "facing=west,connected=true", model: "railways:block/portable_fuel_interface/block", x: 90, y: 270, shape: SHAPE_25 },
     ] },
     BlockDef { id: "railways:semaphore", name: "Semaphore", item: Some("railways:semaphore"), kind: Kind::Decoration, states: &[
         Variant { properties: "facing=north,flipped=false,full=false,upside_down=false", model: "railways:block/semaphore/block", x: 0, y: 0, shape: SHAPE_26 },

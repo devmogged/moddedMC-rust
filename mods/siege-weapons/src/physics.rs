@@ -58,12 +58,11 @@ impl Cart {
             custom_name: None,
             discard_without_drops: false,
         };
-        (owner != [0; 16] && yaw.is_finite()).then_some(cart)
+        yaw.is_finite().then_some(cart)
     }
 
     pub fn validate(&self) -> bool {
         self.version == STATE_VERSION
-            && self.owner != [0; 16]
             && self.health.is_finite()
             && (0.0..=self.max_health()).contains(&self.health)
             && self.speed.is_finite()

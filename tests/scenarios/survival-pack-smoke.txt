@@ -1,7 +1,9 @@
 # Load the staged BUJA mods before start, then check a fresh Survival join and a persistent item.
 start
 botstart survivor
-await 45 \[bot\] joined as survivor
+await 45 survivor joined the game$
+cmd tellraw survivor {"text":"Survival ready"}
+await 30 \[bot\] chat: .*Survival ready$
 bot physics manual
 cmd tp survivor 0.5 151 0.5
 await 20 \[bot\] teleported to .*0\.5.*151\.0.*0\.5
@@ -16,7 +18,9 @@ bot quit
 stop
 start
 botstart survivor
-await 45 \[bot\] joined as survivor
+await 45 survivor joined the game$
+cmd tellraw survivor {"text":"Survival restored"}
+await 30 \[bot\] chat: .*Survival restored$
 bot expect slot 36 minecraft:wooden_pickaxe 1
 await-cmd 30 ^Test passed$ && execute if block 0 150 0 minecraft:stone
 bot quit

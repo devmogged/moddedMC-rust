@@ -28,6 +28,11 @@ pub(super) fn coords(pos: Pos) -> [i32; 3] {
     [pos.x, pos.y, pos.z]
 }
 
+pub(super) fn front_from_yaw(axis: Vec3, yaw: f32) -> bool {
+    let (sin, cos) = yaw.to_radians().sin_cos();
+    -f64::from(sin) * axis.x + f64::from(cos) * axis.z < 0.0
+}
+
 pub(super) fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
     let mut state = [content::UNLOADED_STATE];
     (world.read(&[pos], &mut state) && state[0] != content::UNLOADED_STATE).then_some(state[0])
@@ -130,11 +135,10 @@ pub(super) fn use_target(
         let (Some(view), [axis]) = (player.view(), shape.axes()) else {
             return TargetUse::Handled(UseResult::Fail);
         };
-        let (sin, cos) = view.yaw.to_radians().sin_cos();
         let selected = Selection {
             dimension: dimension.to_owned(),
             target: coords(context.position),
-            front: (-f64::from(sin) * axis.x + f64::from(cos) * axis.z) < 0.0,
+            front: front_from_yaw(*axis, view.yaw),
             curve: None,
         };
         let Ok(graphs) = railway::read(&context.world) else {

@@ -1,0 +1,39 @@
+# Dye a headstock in Survival and verify the packaged whistle sound on the companion client.
+seed 20261126
+area 1 147 1 16 157 16
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 5 151 8 railways:copycat_headstock[facing=north,style=buffer,upside_down=false,waterlogged=false]
+cmd setblock 7 151 8 railways:conductor_whistle[color=blue]
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_planks
+client hotbar_select {"slot":0}
+client camera {"pos":[5.5,151,6.5],"yaw":0,"pitch":26}
+client wait_chunks
+client look_at {"pos":[5.5,151.3,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client-step 10 wait_ticks {"ticks":8}
+client-step 10 use {"ticks":1}
+cmd execute if data block 5 151 8 {Material:{Name:"minecraft:oak_planks"}}
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:red_dye
+client-step 12 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+cmd execute if data block 5 151 8 {Color:14} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:red_dye",count:1}]
+expect Test passed
+client assert_particle {"id":"minecraft:block","since_tick":0}
+client screenshot {"name":"railways-dyed-headstock","hide_hud":true}
+cmd playsound railways:conductor_whistle block TestClient 5 152 8 0.3 1
+client-step 20 assert_sound {"id":"railways:conductor_whistle","since_tick":0}
+client camera {"pos":[7.6,151,6.5],"yaw":0,"pitch":18}
+client assert_model {"pos":[7,151,8],"expected":"railways:block/hardware/conductor_whistle_blue"}
+client screenshot {"name":"railways-blue-whistle-flag","hide_hud":true}
+client assert_no_render_errors
+stop

@@ -1,0 +1,62 @@
+# Rotate a dyed headstock, then remove its material and recover the headstock after a reload.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+expect moddedmc: loaded railways
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 105 1031 minecraft:air
+cmd setblock 1025 100 1025 railways:copycat_headstock[facing=north,style=buffer,upside_down=false,waterlogged=false]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5 0 15
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks
+await 8 Replaced a slot on tester
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"}}
+await-cmd 10 No items were found && clear tester minecraft:oak_planks 0
+cmd item replace entity tester hotbar.0 with minecraft:red_dye
+await 8 Replaced a slot on tester
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Color:14} if data entity tester Inventory[{Slot:0b,id:"minecraft:red_dye",count:1}]
+cmd item replace entity tester hotbar.0 with create:wrench
+await 8 Replaced a slot on tester
+bot use 1025 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 railways:copycat_headstock[facing=east,style=buffer] if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"},Color:14}
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 railways:copycat_headstock[facing=east,style=buffer] if data block 1025 100 1025 {Material:{Name:"minecraft:oak_planks"},Color:14}
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1025 100 1025 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:oak_planks 0
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 railways:copycat_headstock[facing=east,style=buffer] if data block 1025 100 1025 {Color:14}
+await-cmd 10 Found no elements matching Material && data get block 1025 100 1025 Material
+bot use 1025 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester railways:copycat_headstock 0
+bot input none
+cmd setblock 1025 100 1025 railways:copycat_headstock[facing=north,style=buffer]
+cmd item replace entity tester hotbar.0 with minecraft:birch_planks[minecraft:custom_name={text:"Headstock grain"}]
+await 8 Replaced a slot on tester
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Material:{Name:"minecraft:birch_planks"}}
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await 8 Replaced a slot on tester with \[Diamond Pickaxe\]
+bot dig start 1025 100 1025 north
+wait 2
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"minecraft:birch_planks",count:1,components:{"minecraft:custom_name":"Headstock grain"}}}]
+reject (?i)panicked|trapped|\[bot\] error
+bot quit
+stop

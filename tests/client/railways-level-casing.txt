@@ -1,0 +1,40 @@
+# Show the selected material and the normal and alternate straight profiles after restart.
+seed 20261207
+area 1 147 1 16 158 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 157 15 minecraft:air
+cmd setblock 8 154 13 minecraft:smooth_stone
+cmd fill 3 151 5 6 151 5 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 3 151 9 6 151 9 railways:track_oak_narrow[shape=xo]
+cmd setblock 10 151 8 railways:track_create_andesite_wide[shape=cr_o]
+cmd data merge block 3 151 5 {RailwaysCasing:"minecraft:oak_slab"}
+cmd data merge block 4 151 5 {RailwaysCasing:"minecraft:oak_slab"}
+cmd data merge block 5 151 5 {RailwaysCasing:"minecraft:oak_slab"}
+cmd data merge block 6 151 5 {RailwaysCasing:"minecraft:oak_slab"}
+cmd data merge block 3 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
+cmd data merge block 4 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
+cmd data merge block 5 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
+cmd data merge block 6 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
+cmd data merge block 10 151 8 {RailwaysCasing:"minecraft:polished_andesite_slab"}
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,155,13.5],"yaw":180,"pitch":36}
+client-step 30 wait_ticks {"ticks":25}
+client screenshot {"name":"railways-level-casing","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,155,13.5],"yaw":180,"pitch":36}
+client-step 30 wait_ticks {"ticks":25}
+cmd execute if data block 3 151 5 {RailwaysCasing:"minecraft:oak_slab"} if data block 6 151 9 {RailwaysAlternateCasing:1b}
+expect Test passed
+client screenshot {"name":"railways-level-casing-restart","hide_hud":true}
+client assert_no_render_errors
+stop

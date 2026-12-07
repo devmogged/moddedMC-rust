@@ -1,0 +1,31 @@
+# Downward preference, upward chain reaction, and an ascending entity saved midflight.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 142 149 138 minecraft:stone
+cmd fill 128 150 128 142 161 138 minecraft:air
+cmd setblock 132 153 132 quark:gravisand
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 132 153 132 quark:gravisand
+cmd setblock 131 153 132 minecraft:redstone_block
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:gravisand if block 132 153 132 minecraft:air
+cmd setblock 135 150 132 minecraft:stone
+cmd setblock 136 150 132 minecraft:stone
+cmd setblock 135 158 132 minecraft:stone
+cmd setblock 136 158 132 minecraft:stone
+cmd setblock 135 151 132 quark:gravisand
+cmd setblock 136 151 132 quark:gravisand
+cmd tick freeze
+cmd setblock 134 151 132 minecraft:redstone_block
+cmd tick step 6
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:falling_block,nbt={fallDirection:1.0f}]
+cmd setblock 134 151 132 minecraft:air
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 135 151 132
+await-cmd 15 ^Test passed$ && execute if block 135 157 132 quark:gravisand if block 136 157 132 quark:gravisand
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:falling_block,nbt={fallDirection:1.0f}]
+stop

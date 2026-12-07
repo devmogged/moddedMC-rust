@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    hash::{BuildHasher, RandomState},
     sync::{LazyLock, Mutex},
 };
 
@@ -7,10 +8,18 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     block_displays::{self, BlockDisplay},
+    block_output,
     content::{self, Content, ContentEvent, World},
-    interaction::{BlockUseResult, UseBlock},
+    effects::{self, ParticleOption},
+    entities::Entity,
+    interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     player_transactions::{self, BlockEntityEdit, SlotEdit},
+    stacks,
 };
+
+mod material;
+
+use material::Material;
 
 pub(super) const ID: &str = "railways:copycat_headstock";
 const MATERIAL: &str = "Material";
@@ -43,42 +52,56 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let Value::String(item) = held.get("id")? else {
         return None;
     };
+    let wrench = item == "create:wrench";
+    if wrench && !context.sneaking && context.face < 2 {
+        return rotate(context, content);
+    }
     let saved = world.entity_snapshot(position)?;
     let mut data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
+    let mut particle = None;
+    let mut cycled = false;
     let success = if let Some(color) = dye(item) {
-        let color = Value::Int(color as i32);
-        if data.get(COLOR) == Some(&color) {
+        let value = Value::Int(color as i32);
+        if data.get(COLOR) == Some(&value) {
             return None;
         }
-        data.insert(COLOR.into(), color);
+        data.insert(COLOR.into(), value);
+        let (color, _) = super::caps::COLORS[color];
+        particle = content.state(&format!("minecraft:{color}_wool"));
         world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
-    } else if item == "create:wrench" {
+    } else if wrench {
         data.remove(MATERIAL)?;
         let consumed = data.remove(CONSUMED);
         let replacement = fastnbt::to_bytes(&data).ok()?;
+        particle = Some(saved.state);
         if let Some(Value::Compound(stack)) = consumed
             && !context.creative
         {
-            let slot = (0..36).find(|&slot| player.player_inventory_stack(slot).is_none())?;
-            player_transactions::require().ok()?.compare(
+            refund(
                 world,
                 player,
-                &[SlotEdit {
-                    slot,
-                    expected: &[],
-                    replacement: &fastnbt::to_bytes(&stack).ok()?,
-                }],
-                Some(BlockEntityEdit {
+                stack,
+                BlockEntityEdit {
                     position,
                     expected: &saved,
                     replacement: &replacement,
-                }),
+                },
             )
+            .unwrap_or(false)
         } else {
             world.compare_entity(position, &saved, &replacement)
         }
+    } else if let Some(previous) = data.get(MATERIAL) {
+        let mut material = Material::read(previous)?;
+        if context.sneaking || &material.name != item {
+            return None;
+        }
+        material.cycle(content)?;
+        data.insert(MATERIAL.into(), material.save());
+        cycled = true;
+        world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
     } else {
-        if context.sneaking || data.contains_key(MATERIAL) || item == ID {
+        if context.sneaking || item == ID {
             return None;
         }
         let material = content.state(item)?;
@@ -97,13 +120,9 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         if count < 1 {
             return Some(BlockUseResult::Fail);
         }
-        data.insert(
-            MATERIAL.into(),
-            Value::Compound(Compound::from([(
-                "Name".into(),
-                Value::String(item.clone()),
-            )])),
-        );
+        let mut material = Material::from_state(content, material)?;
+        material.orient(content, context.face);
+        data.insert(MATERIAL.into(), material.save());
         if context.creative {
             world.compare_entity(position, &saved, &fastnbt::to_bytes(&data).ok()?)
         } else {
@@ -120,18 +139,173 @@ pub(super) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     };
     if success {
         refresh(world, content, position);
+        if cycled && let Ok(effects) = effects::require() {
+            effects.play_sound(
+                world,
+                center(position),
+                "minecraft:entity.item_frame.add_item",
+                moddedmc_api::abi::SOUND_BLOCKS,
+                0.75,
+                0.95,
+            );
+        }
+        if let (Some(state), Ok(effects)) = (particle, effects::require()) {
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                center(position),
+                [0.3; 3],
+                0.1,
+                64,
+                ParticleOption::Block(state),
+                None,
+            );
+        }
     }
     Some(if success {
         BlockUseResult::Success
+    } else if wrench {
+        BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     })
+}
+
+fn refund(
+    world: World<'_>,
+    player: Entity<'_>,
+    mut stack: Compound,
+    block: BlockEntityEdit<'_>,
+) -> Option<bool> {
+    let raw = fastnbt::to_bytes(&stack).ok()?;
+    let stacks = stacks::require().ok()?;
+    let item = stack.remove("id")?;
+    let count = stacks.info(&raw)?.count;
+    let mut empty = None;
+    let transactions = player_transactions::require().ok()?;
+    for slot in 0..36 {
+        let Some(current) = player.player_inventory_stack(slot) else {
+            empty.get_or_insert(slot);
+            continue;
+        };
+        let Ok(mut next) = fastnbt::from_bytes::<Compound>(&current) else {
+            continue;
+        };
+        let Some(info) = stacks.info(&current) else {
+            continue;
+        };
+        let total = info.count + count;
+        if total <= info.max_count
+            && next.get("id") == Some(&item)
+            && stacks.matches_components(&raw, &current, true, true) == Some(true)
+        {
+            next.insert("count".into(), Value::Int(total as i32));
+            return Some(transactions.compare(
+                world,
+                player,
+                &[SlotEdit {
+                    slot,
+                    expected: &current,
+                    replacement: &fastnbt::to_bytes(&next).ok()?,
+                }],
+                Some(block),
+            ));
+        }
+    }
+    if let Some(slot) = empty {
+        return Some(transactions.compare(
+            world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &[],
+                replacement: &raw,
+            }],
+            Some(block),
+        ));
+    }
+    let mut position = player.view()?.position;
+    position[1] += 0.5;
+    Some(
+        block_output::require_positioned()
+            .ok()?
+            .item(world, block, &raw, position, [0.0; 3]),
+    )
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5)
+}
+
+fn rotate(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {
+    let state = content.describe_state(context.state)?;
+    let facing = state.split_once("facing=")?.1.split(',').next()?;
+    let next = material::clockwise(facing)?;
+    let rotated = content.state(&state.replacen(
+        &format!("facing={facing}"),
+        &format!("facing={next}"),
+        1,
+    ))?;
+    if context.world.can_survive(context.position, rotated) != Some(true) {
+        return None;
+    }
+    if !context
+        .world
+        .compare_state(context.position, context.state, rotated)
+    {
+        return Some(BlockUseResult::Fail);
+    }
+    if let Ok(effects) = effects::require() {
+        let pitch = f32::from(RandomState::new().hash_one(context.position) as u16) / 65_536.0;
+        effects.play_sound(
+            context.world,
+            center(context.position),
+            "minecraft:block.wooden_trapdoor.close",
+            moddedmc_api::abi::SOUND_BLOCKS,
+            0.25,
+            1.25 * (0.5 + pitch),
+        );
+    }
+    Some(BlockUseResult::Success)
 }
 
 fn is_headstock(content: Content, state: u32) -> bool {
     content
         .describe_state(state)
         .is_some_and(|state| state.starts_with("railways:copycat_headstock["))
+}
+
+pub(super) fn player_will_destroy(context: &PlayerWillDestroy<'_>) {
+    if content::require().is_ok_and(|content| is_headstock(content, context.state)) {
+        if context.creative {
+            super::suppress_drop(context.world, context.position);
+        } else {
+            super::suppressed(context.world, context.position);
+        }
+    }
+}
+
+pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
+    let Ok(content) = content::require() else {
+        return;
+    };
+    if event.reason != content::STATE_CHANGED
+        || !is_headstock(content, event.previous)
+        || is_headstock(content, event.state)
+        || super::suppressed(world, event.position)
+    {
+        return;
+    }
+    let stored = || {
+        let data: Compound = fastnbt::from_bytes(&world.entity(event.position)?).ok()?;
+        let Value::Compound(stack) = data.get(CONSUMED)? else {
+            return None;
+        };
+        fastnbt::to_bytes(stack).ok()
+    };
+    if let (Some(stack), Ok(stacks)) = (stored(), stacks::require()) {
+        stacks.spawn(world, center(event.position), [0.0, 0.125, 0.0], &stack);
+    }
 }
 
 pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
@@ -206,14 +380,11 @@ fn refresh(world: World<'_>, content: Content, pos: Pos) {
                 },
             )
         };
-        let material = match data.get(MATERIAL) {
-            Some(Value::Compound(material)) => match material.get("Name") {
-                Some(Value::String(name)) => content.state(name),
-                _ => None,
-            },
-            _ => None,
-        }
-        .and_then(|state| project(state, [-0.001, 0.249, 0.8115], [1.001, 1.001, 1.001]));
+        let material = data
+            .get(MATERIAL)
+            .and_then(Material::read)
+            .and_then(|material| material.state(content))
+            .and_then(|state| project(state, [-0.001, 0.249, 0.8115], [1.001, 1.001, 1.001]));
         let accent = match data.get(COLOR) {
             Some(Value::Int(color)) => usize::try_from(*color)
                 .ok()

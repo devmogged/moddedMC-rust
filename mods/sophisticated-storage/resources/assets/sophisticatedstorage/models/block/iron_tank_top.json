@@ -1,0 +1,6 @@
+{
+  "parent": "sophisticatedstorage:block/tank_column_top",
+  "textures": {
+    "frame": "minecraft:block/iron_block"
+  }
+}

@@ -1,0 +1,35 @@
+# Seed 12345. Mine natural Radrock Uranium Ore and keep nearby seams through restart.
+mods target/mods/alexscaves.mmc
+start
+reject (?i)ordering cycle|skipping (?:configured|placed) feature alexscaves:
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 2512 2224 2543 2255
+cmd forceload add 10224 944 10255 975
+await-cmd 60 Test passed && execute if block 2519 -7 2224 alexscaves:radrock_uranium_ore if block 2528 -23 2224 alexscaves:radrock_uranium_ore if block 10224 -50 949 alexscaves:coprolith_coal_ore if block 10225 -12 951 alexscaves:guanostone_redstone_ore[lit=false]
+cmd fill 2518 -8 2225 2521 -8 2228 minecraft:stone
+cmd fill 2518 -7 2225 2521 -4 2228 minecraft:air
+botstart miner
+await 35 \[bot\] joined as miner
+bot physics manual
+cmd tp miner 2519.5 -7 2226.5
+await 15 \[bot\] teleported to .*2519\.5.*2226\.5
+cmd gamemode survival miner
+cmd item replace entity miner hotbar.0 with minecraft:iron_pickaxe
+bot hotbar 0
+wait 3
+bot physics-tick 3
+bot dig start 2519 -7 2224 south
+wait 6
+bot dig finish
+await-cmd 15 Test passed && execute if block 2519 -7 2224 minecraft:air
+cmd tp miner 2519.5 -7 2224.5
+await 15 \[bot\] teleported to .*2519\.5.*2224\.5
+await-cmd 15 Found 1 matching item && clear miner alexscaves:uranium 0
+bot quit
+stop
+
+start
+reject (?i)ordering cycle|skipping (?:configured|placed) feature alexscaves:
+await-cmd 60 Test passed && execute if block 2519 -7 2224 minecraft:air if block 2528 -23 2224 alexscaves:radrock_uranium_ore if block 10224 -50 949 alexscaves:coprolith_coal_ore if block 10225 -12 951 alexscaves:guanostone_redstone_ore[lit=false]
+stop

@@ -2419,6 +2419,8 @@ pub struct BlockWorldV1 {
     pub outline_with_fluids: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Native rain exposure at a loaded cell. -1 unavailable, 0 dry, 1 rain.
     pub raining_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
+    /// Turn an unsupported exact loaded block into a falling entity moving toward the ceiling.
+    pub fall_block_upward: unsafe extern "C" fn(WorldRef, Pos, u32) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2556,7 +2558,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, raining_at) + size_of::<usize>()
+            offset_of!(BlockWorldV1, fall_block_upward) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -3481,7 +3483,7 @@ pub struct InteractionV1 {
     /// Before a player places or destroys one of this mod's native blocks.
     pub on_player_block_permission:
         unsafe extern "C" fn(reg: Reg, callback: PlayerBlockPermissionFn) -> i32,
-    /// Before bone meal growth on a vanilla block. True handles growth and spends one item.
+    /// Before bone meal growth on vanilla blocks or the registering mod's blocks. True spends one item.
     pub on_bonemeal: unsafe extern "C" fn(reg: Reg, callback: BonemealFn) -> i32,
     /// Observe a player's start-dig action before the held tool is evaluated.
     pub on_pre_mine: unsafe extern "C" fn(reg: Reg, callback: PreMineFn) -> i32,
@@ -6474,6 +6476,8 @@ pub struct BlockTicksV1 {
     pub schedule: unsafe extern "C" fn(WorldRef, Pos, u32) -> bool,
     /// Install a synchronous neighbor-change callback for an already registered tick block.
     pub register_neighbor: unsafe extern "C" fn(Reg, Str, ScheduledBlockTick) -> i32,
+    /// Queue once at the specified native priority, from -3 (highest) to 3.
+    pub schedule_with_priority: unsafe extern "C" fn(WorldRef, Pos, u32, i32) -> bool,
 }
 
 /// An entity resting on a native block. The world and entity are borrowed for the call.
@@ -8317,6 +8321,14 @@ fn player_damage_v1_layout() {
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
+pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
+
+/// Bind a registered entity ID to a persistent native actor.
+#[repr(C)]
+pub struct NativeActorIdentityV1 {
+    pub size: usize,
+    pub bind: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
+}
 
 pub mod native_entity_phase {
     pub const LOADED: u8 = 0;

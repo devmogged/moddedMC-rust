@@ -1,0 +1,35 @@
+# Reapplying the same log turns the displayed grain and keeps the item.
+seed 20261126
+area 1 147 1 16 157 16
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd fill 1 151 1 15 156 15 minecraft:air
+cmd setblock 5 151 8 railways:copycat_headstock[facing=north,style=buffer,upside_down=false,waterlogged=false]
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:oak_log 2
+client hotbar_select {"slot":0}
+client camera {"pos":[5.5,151,6.5],"yaw":0,"pitch":26}
+client wait_chunks
+client look_at {"pos":[5.5,151.3,8.5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client look_at {"pos":[5.5,151.3,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,8]}
+client-step 10 use {"ticks":1}
+cmd execute if data block 5 151 8 {Material:{Name:"minecraft:oak_log",Properties:{axis:"y"}}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_log",count:1}]
+expect Test passed
+client-step 10 wait_ticks {"ticks":8}
+client screenshot {"name":"railways-log-vertical-grain","hide_hud":true}
+client-step 10 use {"ticks":1}
+cmd execute if data block 5 151 8 {Material:{Name:"minecraft:oak_log",Properties:{axis:"z"}}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_log",count:1}]
+expect Test passed
+client assert_sound {"id":"minecraft:entity.item_frame.add_item","since_tick":0}
+client-step 10 wait_ticks {"ticks":8}
+client screenshot {"name":"railways-log-end-grain","hide_hud":true}
+client assert_no_render_errors
+stop

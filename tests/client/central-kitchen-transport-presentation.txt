@@ -1,0 +1,68 @@
+# The Central Kitchen release keeps pies upright and equips knives with the handheld pose.
+seed 20261126
+area 1 147 1 14 157 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 14 157 14 minecraft:air
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd setblock 4 150 4 create:creative_motor[facing=east]
+cmd setblock 5 150 4 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 8 create:shaft[axis=x,waterlogged=false]
+cmd setblock 9 152 5 create:deployer[axis_along_first=true,facing=down]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with create:belt_connector
+tick 10
+client camera {"pos":[6.5,150,6.5],"yaw":153.435,"pitch":26.6}
+client-step 8 use {"ticks":3}
+tick 10
+client camera {"pos":[6.5,150,6.5],"yaw":26.565,"pitch":26.6}
+client-step 8 use {"ticks":3}
+tick 10
+cmd execute if block 5 150 6 create:belt[part=middle,slope=horizontal]
+expect ^Test passed
+cmd kinetics 4 150 4 0
+cmd summon minecraft:item 5.5 151.5 5.5 {Item:{id:"minecraft:pumpkin_pie",count:1},PickupDelay:32767s}
+cmd summon minecraft:item 5.5 151.5 7.5 {Item:{id:"minecraft:iron_ingot",count:1},PickupDelay:32767s}
+tick 30
+cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=5.5,distance=..1,nbt={billboard:"vertical",item:{id:"minecraft:pumpkin_pie"}}]
+expect ^Test passed\. Count: 1
+cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=7.5,distance=..1,nbt={billboard:"fixed",item:{id:"minecraft:iron_ingot"}}]
+expect ^Test passed\. Count: 1
+client camera {"pos":[7.5,150,7.5],"yaw":90,"pitch":20}
+client look_at {"pos":[5.5,151,6.5]}
+client screenshot {"name":"central-kitchen-upright-pie"}
+cmd item replace entity TestClient weapon.mainhand with farmersdelight:flint_knife
+client camera {"pos":[9.5,150,5.5],"yaw":0,"pitch":-90}
+client look_at {"pos":[9.5,152.25,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,5]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 9 152 5 Deployer.HeldItem.id
+expect data: "farmersdelight:flint_knife"$
+cmd execute if entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item_display:"thirdperson_righthand",item:{id:"farmersdelight:flint_knife"}}]
+expect ^Test passed\. Count: 1
+client camera {"pos":[11.5,150,4.5],"yaw":65,"pitch":0}
+client look_at {"pos":[9.5,151.75,5.65]}
+client screenshot {"name":"central-kitchen-deployer-knife"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 10
+cmd execute if entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item_display:"thirdperson_righthand",item:{id:"farmersdelight:flint_knife"}}]
+expect ^Test passed\. Count: 1
+cmd execute if entity @e[type=minecraft:item_display,x=5.5,y=151,z=5.5,distance=..1,nbt={billboard:"vertical",item:{id:"minecraft:pumpkin_pie"}}]
+expect ^Test passed\. Count: 1
+cmd setblock 9 152 5 minecraft:air
+tick 5
+cmd execute unless entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item:{id:"farmersdelight:flint_knife"}}]
+expect ^Test passed
+client assert_no_render_errors
+stop

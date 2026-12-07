@@ -55,14 +55,6 @@ impl Storage {
         }
     }
 
-    pub(crate) fn menu_upgrades(&self) -> usize {
-        if self.family == Family::Chest {
-            0
-        } else {
-            self.upgrade_slots
-        }
-    }
-
     pub(crate) fn is_limited(&self) -> bool {
         self.multiplier > 1
     }
@@ -440,7 +432,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 )?;
             }
         }
-        if storage.menu_upgrades() != 0 {
+        if storage.upgrade_slots != 0 {
             content.allow_sneak_use(reg, storage.id)?;
         }
         content.set_block_material(
