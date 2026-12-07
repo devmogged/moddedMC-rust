@@ -41,11 +41,32 @@ client open_screen {"screen":"chat"}
 client type_text {"text":"/chunky progress"}
 client-step 12 screen_key {"key":"enter"}
 client assert_chat {"text":"Processed:"}
+client-step 40 wait_ticks {"ticks":40}
 client screenshot {"name":"chunky-datapack-progress","wait_chunks":false}
+cmd deop TestClient
+client-step 60 wait_ticks {"ticks":60}
+client screenshot {"name":"chunky-nonoperator-progress","wait_chunks":false}
+cmd op TestClient
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"chunky-operator-restored","wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky silent"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Silent mode: true"}
+client-step 60 wait_ticks {"ticks":60}
+client screenshot {"name":"chunky-silent-progress","wait_chunks":false}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky silent"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Silent mode: false"}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"chunky-unsilenced-progress","wait_chunks":false}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/chunky pause"}
 client-step 12 screen_key {"key":"enter"}
 client assert_chat {"text":"Task paused for chunky_test:marker_world"}
+client-step 60 wait_ticks {"ticks":60}
+client screenshot {"name":"chunky-paused-progress","wait_chunks":false}
 client disconnect
 restart
 client reconnect
@@ -57,6 +78,8 @@ client open_screen {"screen":"chat"}
 client type_text {"text":"/chunky continue"}
 client-step 12 screen_key {"key":"enter"}
 client assert_chat {"text":"Task continuing for chunky_test:marker_world"}
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"chunky-continued-progress","wait_chunks":false}
 client open_screen {"screen":"chat"}
 client type_text {"text":"/chunky cancel"}
 client-step 12 screen_key {"key":"enter"}
@@ -65,4 +88,24 @@ client open_screen {"screen":"chat"}
 client type_text {"text":"/chunky confirm"}
 client-step 12 screen_key {"key":"enter"}
 client assert_chat {"text":"Cancelling the task for chunky_test:marker_world"}
+client-step 60 wait_ticks {"ticks":60}
+client screenshot {"name":"chunky-cancelled-progress","wait_chunks":false}
+# The release shows the selected dimension's progress bar to eligible players in any world.
+cmd chunky world minecraft:overworld
+expect Selected world minecraft:overworld
+cmd chunky limit 1
+expect Rate limit for minecraft:overworld: 1 chunks/s
+cmd chunky start minecraft:overworld square 20000 24000 128 128
+expect Task started for minecraft:overworld
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"chunky-overworld-progress","wait_chunks":false}
+cmd chunky limit 0
+expect Rate limit disabled for minecraft:overworld
+live 30000
+client wait_ticks {"ticks":160}
+freeze
+cmd chunky progress minecraft:overworld
+expect No task is running for minecraft:overworld
+client-step 60 wait_ticks {"ticks":60}
+client screenshot {"name":"chunky-completed-progress","wait_chunks":false}
 stop

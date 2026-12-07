@@ -1328,7 +1328,22 @@ fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEven
     if tasks.is_empty() {
         return;
     }
-    let players = entities.players(world);
+    let players: Vec<_> = entities
+        .players(world)
+        .into_iter()
+        .map(|id| {
+            // Chunky 1.5.66 uses the gamemaster default for its progress HUD.
+            let allowed = entities
+                .with_entity(world, id, |entity| {
+                    entity
+                        .as_player()
+                        .and_then(|player| player.permission_level())
+                        .is_some_and(|level| level >= 2)
+                })
+                .unwrap_or(false);
+            (id, allowed)
+        })
+        .collect();
     for task in tasks {
         let (_, percent, eta, _) = task.progress();
         let title =
@@ -1341,7 +1356,11 @@ fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEven
             "minecraft:the_end" => 5,
             _ => 1,
         };
-        for &player in &players {
+        for &(player, allowed) in &players {
+            if !allowed {
+                effects.remove_boss_bar(world, player, &id);
+                continue;
+            }
             effects.boss_bar(
                 world,
                 player,

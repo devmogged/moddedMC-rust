@@ -20,6 +20,8 @@ judging a subjective visual comparison that the real-client harness cannot decid
 - Create and every Create add-on, Steam 'n' Rails included (`mods/create*`, `mods/createaddition`):
   Noel-Alex. Saints Dragons (`mods/saints-dragons`): sting-raider. Waystones, Farmer's Delight,
   Corpse and Simple Storage Network: KaustuvMohapatra.
+- Optimisation is claimed by area on the pinned board issue #2505 (label `perf`). Ask on an area's
+  issue before editing its paths.
 - Everything else goes to whoever claims it first through an issue.
 - Never edit a crate someone else owns. If you need something from it, open an issue and say
   what you need and why.

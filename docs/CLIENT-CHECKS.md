@@ -354,12 +354,19 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   With two viewers of a Postbox, check the open model persists until the last
   closes, and listen for barrel open/close sounds. Restart with a menu open:
   the Postbox should close and retain its exact packages. The block-state,
-  inventory and sound-packet assertions passed; visual/audio checks remain.
+  inventory and sound-packet assertions passed. The single-viewer
+  [real-client fixture](../tests/client/create-logistics-postbox-manual.txt)
+  verifies ordinary shift-click, stone rejection, exact package recovery,
+  and one barrel sound per transition. Multiple-viewer client checks remain.
   On the Postbox, observe the flag raise and wiggle when a package is inserted,
   lower when emptied, and recover from restart without duplicate displays.
   Listen for the assemble/disassemble sounds and check that loaded train mail
   exchanges emit green particles. Server-side flag positions and cleanup pass
-  the restart scenario; the graphical client and audio checks are outstanding.
+  the restart scenario. The exterior-lighting fixture passed 111/111:
+  raised/lowered flag, exact package contents, restart, cleanup, sound counts,
+  and extracted skylight 15 outdoors, zero enclosed, 15 reopened. Six
+  screenshots inspected. Exact wiggle animation and train-mail particles
+  remain open.
 - **[review]** Hold a Postbox and select a registered Train Station, then place the box
   within five blocks. Repeat for a second station. Give each an address and
   dock a train with a mounted chest. Check that only outbound packages load,
@@ -499,9 +506,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   empty cage has none. Remove one ticker, then the last, and restart with a
   keeper present. Server display counts and restart reconstruction pass
   [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
-  Verify model orientation, placement, occlusion and texture on a real client;
-  released head bob, heat-render override, dynamic tracking and lighting
-  remain incomplete.
+  [Real-client scenario](../tests/client/create-logistics-keeper-hat.txt)
+  passes 50/50 after correcting the floating-hat offset. Four inspected
+  captures show centered hats, opposite facings, restart and removal, with
+  extracted skylight 15 and no renderer errors. Released head bob,
+  heat-render override, dynamic tracking and fullbright lighting remain open.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
   remove filters, and break the ticker. Exact item refunds, stale actions and
@@ -933,7 +942,8 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - [ ] **[review]** Place all motor and extension tiers, apply power, reverse direction, redstone-disable and drain storage; wrench on all legal and illegal faces. Expect matching models, signed speed, tier/extension stress and FE limits, no power/no rotation, release sounds and correct reattachment. Seed the #558 configuration fixture; expect 32 RPM clamp, 22,000 FE capacity, 1,536 SU and 48 FE/t consumption in its configured rig, persistent through restart.
 - [ ] **[review]** Use the empty-hand fallback on left/right eligible faces and sneak for larger steps; then try release wrench-gated scroll boxes, clipboard copy/paste and Engineer's Goggles on motor, extension, street light and thermal/energy machines. Expect exact value limits, orientations, labels, units, current value, saved state and no unintended mining; shared scroll/clipboard and goggles are pending #71/#332/#563/#576.
 - [ ] **[review]** Test each energiser tier on a depot and moving belt at positive, zero and negative speed. Feed a two-item iron or gold stack with insufficient then sufficient FE; expect starvation hold, exact conversion/FE debit, one completion sound and six glow particles, release head/shaft animation, no duplicate displays. Restart while held, then finish; expect the same reserved energy/input and cleanup. Compare all six standalone recipes, four sequenced assemblies and optional chargeable items; expect correct outputs and persistence.
-- [ ] **[review]** Sneak-wrench every kinetic tier and thermal block in survival and creative, including a powered or loaded machine, then reconnect. Expect correct pickup/contents, no duplication, no creative item drop, same-axis or illegal-face no-op and release wrench sound. Check active rod refusal and hand fallback (#309).
+- [ ] **[review]** Sneak-wrench every kinetic tier and thermal block in survival and creative, including a powered or loaded machine, then reconnect. Expect correct pickup/contents, no duplication, no creative item drop, same-axis or illegal-face no-op and release wrench sound.
+- [x] **[auto]** `tests/client/create-new-age-reactor-wrench-pickup.txt` (#309): PASS 88/88, real 26.3 client run `run-000001a251ad9340-ff28a8e71fe441dab852ab595b5f16da` with the Create 6.0.10 and New Age 1.2.0 release asset jars. Active rod remains intact and accepts ordinary offhand placement, inactive survival pickup yields one rod, inactive creative pickup yields no extra rod, and adventure cannot pick it up. Inspected textured rod and recovered item, adjacent dirt and removal screenshots; exact artifacts recorded on #309.
 
 ### Heat and nuclear
 - [ ] **[review]** Place pipes (plain, encased, reactor-encased), heater, Stirling and pumps in all supported orientations, including each of six pump arms and combinations of neighbors. Expect exact center/arm/casing meshes for all 384 pump states, correct normal/sneak facing, no visual/collision divergence, pipe heating/cooling and aligned pump transfer; opposed pumps reject transfer. Wrench same-axis and other-axis, expect release no-op/rotation and saved heat. Cross chunk borders and restart.
@@ -1503,8 +1513,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Chunky 1.5.66 (#160)
 
-- **[auto]** [Chunky client progress](../tests/client/chunky-progress.txt) drives the 26.3 command input and checks the non-operator denial, chat progress, pause, restart, continue and cancellation in a datapack dimension. Review the running-task screenshot for the progress bar.
-- **[review]** During pregeneration in the Overworld and a datapack dimension, inspect the progress bar's text, color, percentage and disappearance on pause, silence and completion.
+- **[auto]** [Chunky client progress](../tests/client/chunky-progress.txt) drives the 26.3 command input and checks non-operator denial, chat progress, silence, pause, restart, continue, cancellation and completion. Ten screenshots capture the datapack and Overworld progress bars, removal and restoration on permission changes and silence, and removal on pause, cancellation and completion. Inspect the captured HUD for text, color and progress; the scenario does not have a structured boss-bar assertion.
 
 ## Polymorph 1.1.0+1.21.1 (#63)
 

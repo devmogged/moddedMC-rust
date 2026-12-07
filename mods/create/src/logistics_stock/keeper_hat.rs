@@ -28,9 +28,11 @@ fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
     // head, then translates its origin to the block center. Item displays
     // center JSON geometry on (8,8,8); compensate that model-space offset.
     let rotation = crate::motor_orientation(facing ^ 1);
-    // Item displays flip the centered add-on models on both horizontal axes.
-    let center = if chef { [-0.5, 0.5, -0.5] } else { [0.5; 3] };
-    let offset = rotate_vector(rotation, center);
+    // ItemDisplayRenderer adds Y(180) after the supplied rotation. The
+    // centered model's origin becomes (+0.5,-0.5,+0.5) before our rotation,
+    // so translate by its negative. Keep the opposite-to-head rotation:
+    // the released hat's brim is on +Z, whereas the head's face is on -Z.
+    let offset = rotate_vector(rotation, [-0.5, 0.5, -0.5]);
     let height = if chef { 14.0 / 16.0 } else { 12.0 / 16.0 };
     ItemDisplay {
         position: [
@@ -128,10 +130,23 @@ mod tests {
         let pos = Pos { x: 2, y: 3, z: 4 };
         for facing in 2..6 {
             let pose = transform(pos, facing, false);
-            let offset = rotate_vector(pose.rotation, [-0.5; 3]);
+            // Include the renderer's implicit Y(180), which turns the
+            // model-space origin into (+0.5,-0.5,+0.5).
+            let offset = rotate_vector(pose.rotation, [0.5, -0.5, 0.5]);
             let expected = [2.5, 3.75, 4.5];
             for i in 0..3 {
                 assert!((pose.position[i] + f64::from(offset[i]) - expected[i]).abs() < 1e-6);
+            }
+            let forward = rotate_vector(pose.rotation, [0., 0., -1.]);
+            let expected_forward = match facing {
+                2 => [0., 0., -1.],
+                3 => [0., 0., 1.],
+                4 => [-1., 0., 0.],
+                5 => [1., 0., 0.],
+                _ => unreachable!(),
+            };
+            for i in 0..3 {
+                assert!((forward[i] - expected_forward[i]).abs() < 1e-6);
             }
         }
     }

@@ -1,0 +1,95 @@
+# New Age 1.2.0: active rod declines sneak-wrench, inactive rod is picked up.
+# The offhand block proves ordinary use is still possible after the main-hand pass.
+seed 309
+area -6 145 -6 6 157 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 151 0 create_new_age:reactor_rod[axis=z,lit=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:wrench
+cmd item replace entity TestClient weapon.offhand with minecraft:dirt 2
+client hotbar_select {"slot":0}
+# Fuel only after the client has joined and loaded its resources.
+cmd data merge block 0 151 0 {fuel:1000,heat:0.0f}
+tick 20
+cmd execute if block 0 151 0 create_new_age:reactor_rod[lit=true]
+expect Test passed
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,151.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client screenshot {"name":"active-rod-crouched-target","hide_hud":false}
+cmd execute if block 0 151 0 create_new_age:reactor_rod[lit=true]
+expect Test passed
+client-step 8 use {"ticks":1}
+client-step 8 sneak {"phase":"release"}
+cmd execute if block 0 151 0 create_new_age:reactor_rod[lit=true]
+expect Test passed
+cmd execute if block 0 151 -1 minecraft:dirt
+expect Test passed
+cmd data get entity TestClient equipment.offhand.count
+expect following entity data: 1$
+cmd clear TestClient create_new_age:reactor_rod 0
+expect No items were found
+client screenshot {"name":"active-rod-offhand-placement","hide_hud":false}
+cmd setblock 0 151 -1 minecraft:air
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd data merge block 0 151 0 {fuel:0}
+tick 20
+cmd execute if block 0 151 0 create_new_age:reactor_rod[lit=false]
+expect Test passed
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,151.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+client-step 8 sneak {"phase":"release"}
+cmd execute if block 0 151 0 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:reactor_rod 0
+expect Found 1 matching item
+client screenshot {"name":"inactive-rod-picked-up","hide_hud":false}
+cmd gamemode creative TestClient
+cmd setblock 0 151 0 create_new_age:reactor_rod[axis=z,lit=false]
+cmd data merge block 0 151 0 {fuel:1000}
+tick 20
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,151.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+client-step 8 sneak {"phase":"release"}
+cmd execute if block 0 151 0 create_new_age:reactor_rod[lit=true]
+expect Test passed
+cmd data merge block 0 151 0 {fuel:0}
+tick 20
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,151.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+client-step 8 sneak {"phase":"release"}
+cmd execute if block 0 151 0 minecraft:air
+expect Test passed
+cmd clear TestClient create_new_age:reactor_rod 0
+expect Found 1 matching item
+cmd setblock 0 151 0 create_new_age:reactor_rod[axis=z,lit=false]
+cmd gamemode adventure TestClient
+tick 20
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,151.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 8 use {"ticks":1}
+client-step 8 sneak {"phase":"release"}
+cmd execute if block 0 151 0 create_new_age:reactor_rod[lit=false]
+expect Test passed
+cmd clear TestClient create_new_age:reactor_rod 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
