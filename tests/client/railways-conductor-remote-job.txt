@@ -1,0 +1,56 @@
+# Real-client equipment exchange and reload. The released remote-control head
+# model and wireless input are separate acceptance items.
+seed 20261207
+area -5 146 -5 5 157 5
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd setblock 0 149 0 create:andesite_casing
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with railways:blue_conductor_cap
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.6,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 149 0 minecraft:air
+expect Test passed
+client-step 12 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.0 with create:redstone_link 2
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:redstone_link 0
+expect Found 1 matching item
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:redstone_link 0
+expect Found 1 matching item
+cmd item replace entity TestClient hotbar.0 with create:goggles
+client-step 8 wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:goggles 0
+expect Found 1 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.8,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 8 wait_ticks {"ticks":5}
+client-step 12 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:redstone_link 0
+expect Found 1 matching item
+client screenshot {"name":"conductor-redstone-link-returned"}
+client assert_no_render_errors
+stop
