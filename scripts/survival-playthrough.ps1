@@ -5,14 +5,14 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('fresh-spawn', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-victory',
+    [ValidateSet('fresh-spawn', 'spawn-radius', 'natural-crafting', 'nether-advancement', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-victory',
         'redstone', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey')]
-    [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
+    [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-radius', 'natural-crafting', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
         'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-victory',
-        'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry',
+        'redstone', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry', 'nether-advancement',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey'),
     [switch]$Client,
@@ -38,6 +38,15 @@ if ($Mods) {
     $modArgs = @('--subject-mods', $modsPath)
 }
 
+# The natural route follows the generated BUJA forest, including mod-added trees.
+# Keep the unmodded baseline independent of that terrain.
+if (!$packages.Count -and 'natural-crafting' -in $Stage) {
+    if ($PSBoundParameters.ContainsKey('Stage')) {
+        throw 'natural-crafting requires the BUJA mod directory (-Mods)'
+    }
+    $Stage = @($Stage | Where-Object { $_ -ne 'natural-crafting' })
+}
+
 $root = Split-Path $PSScriptRoot -Parent
 $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $runRelative = "run/survival-playthrough/$runId"
@@ -49,6 +58,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $artifacts |
     Set-Content -LiteralPath (Join-Path $runRoot 'artifacts.json') -Encoding UTF8
 
 $scenarios = @{
+    'spawn-radius' = 'survival-spawn-radius.txt'
     'spawn-protection' = 'survival-spawn-protection.txt'
     'mining' = 'bot-mining.txt'
     'first-night' = 'survival-first-night.txt'
@@ -72,12 +82,17 @@ $scenarios = @{
     'shulker-combat' = 'survival-shulker-combat.txt'
 }
 $clientScenarios = @{
+    'spawn-radius' = 'survival-spawn-radius.txt'
+    'natural-crafting' = 'survival-inventory-crafting.txt'
+    'nether-advancement' = 'survival-nether-travel-advancement.txt'
     'first-night' = 'survival-crafting.txt'
     'end-arena' = 'survival-end-entry.txt'
     'dragon-victory' = 'survival-dragon-victory.txt'
     'enchanting' = 'survival-enchanting.txt'
 }
 $restartScenarios = @{
+    'natural-crafting' = 'survival-natural-crafting.txt'
+    'nether-advancement' = 'survival-nether-travel-advancement.txt'
     'pack-smoke' = 'survival-pack-smoke.txt'
     'fresh-spawn' = 'survival-fresh-spawn.txt'
     'generated-village' = 'survival-generated-village.txt'
@@ -116,7 +131,7 @@ try {
             $steps = foreach ($line in Get-Content -LiteralPath $scenario) {
                 if ($line -match '^mods\s') { continue }
                 $line
-                if (($name -in 'pack-smoke', 'fresh-spawn', 'generated-village', 'journey', 'raid-active-wave', 'raid-victory') -and $packages.Count -and $line -eq 'start') {
+                if (($name -in 'pack-smoke', 'fresh-spawn', 'natural-crafting', 'nether-advancement', 'generated-village', 'journey', 'raid-active-wave', 'raid-victory') -and $packages.Count -and $line -eq 'start') {
                     "await 10 moddedmc: loaded $($packages.Count) mods in"
                 }
             }

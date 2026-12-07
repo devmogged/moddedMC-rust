@@ -1,0 +1,224 @@
+# Seed -Seed 12345. With the staged BUJA pack, harvest a naturally generated
+# oak and craft a wooden pickaxe. No supplied tools or position teleports.
+start
+cmd gamerule minecraft:respawn_radius 0
+botstart survivor
+await 90 \[bot\] joined as survivor
+bot physics manual
+wait 5
+bot physics-tick 16
+await 15 \[bot\] did: physics-tick 16
+
+# Drop through the leaves to the forest floor.
+bot look 0 90
+bot dig start 103 144 -28 up
+await 15 \[bot\] did: dig start 103 144 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 144 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 143 -28 up
+await 15 \[bot\] did: dig start 103 143 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 143 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 142 -28 up
+await 15 \[bot\] did: dig start 103 142 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 142 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 141 -28 up
+await 15 \[bot\] did: dig start 103 141 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 141 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 140 -28 up
+await 15 \[bot\] did: dig start 103 140 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 140 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 139 -28 up
+await 15 \[bot\] did: dig start 103 139 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 139 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 138 -28 up
+await 15 \[bot\] did: dig start 103 138 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 138 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 137 -28 up
+await 15 \[bot\] did: dig start 103 137 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 137 -28 minecraft:air
+bot physics-tick 12
+bot dig start 103 136 -28 up
+await 15 \[bot\] did: dig start 103 136 -28 up
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 103 136 -28 minecraft:air
+bot physics-tick 12
+bot expect pos 103.5 136 -27.5 within 0.25
+
+# Follow the ridge around the birch trunk generated in the BUJA forest.
+bot look 90 0
+bot dig start 102 137 -28 east
+await 15 \[bot\] did: dig start 102 137 -28 east
+wait 1
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 102 137 -28 minecraft:air
+bot input forward
+bot physics-tick 28
+bot input none
+bot physics-tick 12
+await 15 \[bot\] did: physics-tick 12
+bot expect block 97 136 -28 minecraft:birch_log
+bot expect pos 98.3 136 -27.5 within 0.5
+bot look 0 0
+bot input forward
+bot physics-tick 9
+bot input none
+bot physics-tick 12
+await 15 \[bot\] did: physics-tick 12
+bot expect pos 98.3 135 -26.3 within 0.5
+
+# Break the trunk and walk into the fallen logs.
+bot look 0 0
+bot dig start 97 139 -24 north
+await 15 \[bot\] did: dig start 97 139 -24 north
+wait 5
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 97 139 -24 minecraft:air
+bot dig start 97 138 -24 north
+await 15 \[bot\] did: dig start 97 138 -24 north
+wait 5
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 97 138 -24 minecraft:air
+bot dig start 97 137 -24 north
+await 15 \[bot\] did: dig start 97 137 -24 north
+wait 5
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 97 137 -24 minecraft:air
+bot dig start 97 136 -24 north
+await 15 \[bot\] did: dig start 97 136 -24 north
+wait 5
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 97 136 -24 minecraft:air
+bot dig start 97 135 -24 north
+await 15 \[bot\] did: dig start 97 135 -24 north
+wait 5
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 97 135 -24 minecraft:air
+bot dig start 97 134 -24 north
+await 15 \[bot\] did: dig start 97 134 -24 north
+wait 5
+bot dig finish
+await-cmd 15 ^Test passed$ && execute if block 97 134 -24 minecraft:air
+bot look 0 0
+bot input forward
+bot physics-tick 10
+bot input none
+bot physics-tick 13
+await 15 \[bot\] did: physics-tick 13
+bot expect pos 98.3 135 -24.15 within 0.5
+await-cmd 60 Found [3-6] matching item && clear survivor minecraft:oak_log 0
+
+# Make planks, a crafting table, and sticks in the player inventory.
+bot expect inventory-within 60 item minecraft:oak_log
+bot expect inventory-within 60 slot 10 minecraft:air 0
+bot expect inventory-within 60 slot 11 minecraft:air 0
+bot inventory-click minecraft:oak_log left
+bot inventory-click 1 left
+bot expect inventory-within 60 slot 0 minecraft:oak_planks 4
+bot inventory-click 0 shift-left
+await-cmd 60 Found (?:12|16|20|24) matching item && clear survivor minecraft:oak_planks 0
+# A console count can arrive before the bot has received the inventory packet.
+bot expect inventory-within 60 item minecraft:oak_planks
+bot inventory-click minecraft:oak_planks left
+bot inventory-click 1 right
+bot expect inventory-within 60 slot 1 minecraft:oak_planks 1
+bot inventory-click 2 right
+bot expect inventory-within 60 slot 2 minecraft:oak_planks 1
+bot inventory-click 3 right
+bot expect inventory-within 60 slot 3 minecraft:oak_planks 1
+bot inventory-click 4 right
+bot expect inventory-within 60 slot 4 minecraft:oak_planks 1
+bot expect inventory-within 60 slot 0 minecraft:crafting_table 1
+bot inventory-click 10 left
+bot expect inventory-within 60 item minecraft:oak_planks
+bot inventory-click 0 left
+bot expect inventory-within 60 cursor minecraft:crafting_table 1
+bot inventory-click 44 left
+bot expect inventory-within 60 slot 44 minecraft:crafting_table 1
+bot inventory-click 10 left
+bot inventory-click 1 right
+bot expect inventory-within 60 slot 1 minecraft:oak_planks 1
+bot inventory-click 3 right
+bot expect inventory-within 60 slot 3 minecraft:oak_planks 1
+bot expect inventory-within 60 slot 0 minecraft:stick 4
+bot inventory-click 10 left
+bot expect inventory-within 60 item minecraft:oak_planks
+bot inventory-click 0 left
+bot expect inventory-within 60 cursor minecraft:stick 4
+bot inventory-click 11 left
+bot expect inventory-within 60 slot 11 minecraft:stick 4
+await 90 \[bot\] did: expect inventory-within 60 slot 11 minecraft:stick 4
+await-cmd 60 Found 1 matching item && clear survivor minecraft:crafting_table 0
+await-cmd 60 Found 4 matching item && clear survivor minecraft:stick 0
+bot hotbar 8
+bot look -62 45
+bot expect block 99 134 -24 minecraft:grass_block
+bot place 99 134 -24 up
+await-cmd 60 ^Test passed$ && execute if block 99 135 -24 minecraft:crafting_table
+bot use 99 135 -24 west
+bot expect inventory-within 60 slot 12 minecraft:stick 4
+
+# Use the table to make a pickaxe from the harvested wood.
+bot inventory-click minecraft:oak_planks left
+bot inventory-click 1 right
+bot expect inventory-within 60 slot 1 minecraft:oak_planks 1
+bot inventory-click 2 right
+bot expect inventory-within 60 slot 2 minecraft:oak_planks 1
+bot inventory-click 3 right
+bot expect inventory-within 60 slot 3 minecraft:oak_planks 1
+bot inventory-click 11 left
+bot expect inventory-within 60 item minecraft:oak_planks
+bot inventory-click minecraft:stick left
+bot inventory-click 5 right
+bot expect inventory-within 60 slot 5 minecraft:stick 1
+bot inventory-click 8 right
+bot expect inventory-within 60 slot 8 minecraft:stick 1
+bot expect inventory-within 60 slot 0 minecraft:wooden_pickaxe 1
+bot inventory-click 12 left
+bot expect inventory-within 60 slot 12 minecraft:stick 2
+bot inventory-click 0 left
+bot expect inventory-within 60 cursor minecraft:wooden_pickaxe 1
+bot inventory-click 45 left
+bot expect inventory-within 60 slot 45 minecraft:wooden_pickaxe 1
+bot inventory-close
+await 90 \[bot\] did: inventory-close
+await-cmd 60 Found 1 matching item && clear survivor minecraft:wooden_pickaxe 0
+await-cmd 60 Found 2 matching item && clear survivor minecraft:stick 0
+await-cmd 60 Found (?:3|7|11|15) matching item && clear survivor minecraft:oak_planks 0
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+bot expect inventory-within 60 slot 44 minecraft:wooden_pickaxe 1
+await 90 \[bot\] did: expect inventory-within 60 slot 44 minecraft:wooden_pickaxe 1
+await-cmd 30 ^Test passed$ && execute if block 99 135 -24 minecraft:crafting_table
+await-cmd 60 Found 2 matching item && clear survivor minecraft:stick 0
+await-cmd 60 Found (?:3|7|11|15) matching item && clear survivor minecraft:oak_planks 0
+bot quit
+stop
