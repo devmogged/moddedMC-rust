@@ -327,8 +327,17 @@ fn drop_chest(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
+    change_animal_carpet(world, mob, CARPET, item)
+}
+
+pub(super) fn change_animal_carpet(
+    world: World<'_>,
+    mob: Entity<'_>,
+    key: &str,
+    item: &str,
+) -> bool {
     let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let previous = mob.opaque_data(CARPET).unwrap_or_default();
+    let previous = mob.opaque_data(key).unwrap_or_default();
     if previous == item.as_bytes() {
         return false;
     }
@@ -350,7 +359,7 @@ fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
         };
         Some((stacks, view.position, stack))
     };
-    if !mob.set_opaque_data(CARPET, item.as_bytes()) {
+    if !mob.set_opaque_data(key, item.as_bytes()) {
         return false;
     }
     if let Some((stacks, position, stack)) = old_drop
@@ -358,7 +367,7 @@ fn change_carpet(world: World<'_>, mob: Entity<'_>, item: &str) -> bool {
             .spawn(world, position, [0., 0.1, 0.], &stack)
             .is_none()
     {
-        mob.set_opaque_data(CARPET, &previous);
+        mob.set_opaque_data(key, &previous);
         return false;
     }
     true

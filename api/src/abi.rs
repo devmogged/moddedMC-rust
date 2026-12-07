@@ -7322,7 +7322,7 @@ pub struct MobsV1 {
     pub spawn_pool_weight: unsafe extern "C" fn(WorldRef, Pos, Str, Str) -> i64,
     /// Native persistent anger for a neutral mob. Returns -1 for other entities.
     pub native_angry: unsafe extern "C" fn(EntityRef) -> i32,
-    /// Synchronize a registered tamable carrier with the mod's saved owner and sit command.
+    /// Synchronize a registered mob with the mod's saved owner and sit command.
     pub update_native_pet: unsafe extern "C" fn(EntityRef, *const [u8; 16], bool) -> bool,
 }
 

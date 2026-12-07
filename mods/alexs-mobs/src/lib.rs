@@ -385,6 +385,9 @@ fn hurt(
     if kind == pack2::CROCODILE {
         crocodile::wake(mob);
     }
+    if kind == pack2::RACCOON {
+        raccoon::wake(mob);
+    }
     if kind == pack6a::SUNBIRD {
         pack6a::sunbird_hurt(world);
         return;

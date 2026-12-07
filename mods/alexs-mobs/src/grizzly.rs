@@ -111,6 +111,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     if !mob.set_opaque_data(COMMAND, &[next]) {
         return UseResult::Fail;
     }
+    mobs.update_native_pet(mob, owner, next == 2);
     if let Some(player) = player.as_player() {
         player.action_bar(["Wandering", "Following", "Sitting"][usize::from(next)]);
     }
@@ -416,6 +417,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     if s.save(mob) {
+        if let Some(owner) = s.owner {
+            mobs.update_native_pet(mob, owner, command == 2);
+        }
         if previous_owner.is_none()
             && let Some(owner) = s.owner
         {

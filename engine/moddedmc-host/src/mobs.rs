@@ -1259,16 +1259,17 @@ unsafe extern "C" fn update_native_pet(
     ) else {
         return false;
     };
-    let Some(pet) = base
-        .get_mob()
-        .and_then(pumpkin_core::entity::mob::Mob::as_tamable)
-    else {
+    let Some(mob) = base.get_mob() else {
         return false;
     };
     let owner = uuid::Uuid::from_bytes(*owner);
     if owner.is_nil() {
         return false;
     }
+    let Some(pet) = mob.as_tamable() else {
+        mob.get_mob_entity().set_logical_pet(owner, sitting);
+        return true;
+    };
     if pet.get_owner() != Some(owner) {
         pet.set_owner(Some(owner));
     }

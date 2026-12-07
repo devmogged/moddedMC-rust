@@ -1049,6 +1049,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `last_hurt_by_mob(EntityRef, *mut i64) -> i32` | Appended at byte 232. Remembered living attacker (subject to the vanilla attacker timeout); writes the overworld game time of the hit, or returns -1 without writing if absent or not living. Require `MobsExtension::CombatHistory` for both calls; SDK returns `Option<(i32, i64)>`. |
 | | `on_merchant_close(reg, kind, callback)` | Appended at byte 240. Require `MobsExtension::MerchantClose`. Stage one callback per registered mob kind: `fn(world, player, merchant)` when the player's screen opened by `open_trades` closes and the merchant is still loaded. All handles are borrowed for the call. |
 | | `pet_owner(entity, out_uuid)` | Byte 248. Native mob owner UUID (16 bytes), if present. |
+| | | Registered logical pets on non-tamable carriers may also expose a saved native owner through `update_native_pet`. The existing callback signature and table layout are unchanged; logical sit state and owner alliance queries work without carrier-specific metadata. |
 | | `team(entity, sink)` | Byte 256. Native scoreboard team name, copied to the sink if present. |
 | | `allied(entity, other)` | Byte 264. Native entity alliance query. |
 | | `set_seat_offset(entity, index, offset)` | Byte 272. Override a registered mod mob's passenger attachment, relative to its yaw. Indices 0–15; finite offsets within 64 blocks per axis. |
