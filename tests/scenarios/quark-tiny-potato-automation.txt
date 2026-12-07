@@ -45,9 +45,20 @@ await-cmd 10 "minecraft:diamond" && data get block 132 150 132 Items[{Slot:5b}].
 cmd setblock 132 149 132 minecraft:hopper[facing=down]
 await-cmd 15 ^132, 149, 132 has the following block data: 6$ && data get block 132 149 132 Items[0].count
 await-cmd 10 block data: \[\]$ && data get block 132 150 132 Items
+await-cmd 10 ^132, 151, 132 has the following block data: 1$ && data get block 132 151 132 Items[0].count
 cmd setblock 131 151 132 minecraft:air
 await-cmd 15 ^132, 149, 132 has the following block data: 7$ && data get block 132 149 132 Items[0].count
+await-cmd 10 "minecraft:diamond" && data get block 132 149 132 Items[0].id
 await-cmd 10 block data: \[\]$ && data get block 132 150 132 Items
+await-cmd 10 block data: \[\]$ && data get block 132 151 132 Items
+# A component-bearing stack must transfer unchanged, without merging into the seven plain diamonds.
+cmd item replace block 132 151 132 container.0 with minecraft:diamond[minecraft:custom_data={Marker:42}] 2
+await-cmd 15 ^132, 149, 132 has the following block data: 2$ && data get block 132 149 132 Items[{Slot:1b}].count
+await-cmd 10 "minecraft:diamond" && data get block 132 149 132 Items[{Slot:1b}].id
+await-cmd 10 ^132, 149, 132 has the following block data: 42$ && data get block 132 149 132 Items[{Slot:1b}].components."minecraft:custom_data".Marker
+await-cmd 10 ^132, 149, 132 has the following block data: 7$ && data get block 132 149 132 Items[{Slot:0b}].count
+await-cmd 10 block data: \[\]$ && data get block 132 150 132 Items
+await-cmd 10 block data: \[\]$ && data get block 132 151 132 Items
 reject (?i)panic|panicked|carrier slots exhausted
 bot quit
 stop
