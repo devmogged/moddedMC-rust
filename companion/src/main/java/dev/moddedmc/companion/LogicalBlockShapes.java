@@ -34,9 +34,13 @@ import org.slf4j.LoggerFactory;
 public final class LogicalBlockShapes {
     static final String ENTRY = "assets/moddedmc/moddedmc/logical_block_shapes.json";
     private static final int MAX_BYTES = 32 * 1024 * 1024;
-    private static final int MAX_PACKET = 16 + 4096 * 6;
     private static final int HEADER = 16;
-    private static final int VERSION = 1;
+    private static final int SECTION_VOLUME = 4096;
+    private static final int ENTRY_VERSION = 1;
+    private static final int RUN_VERSION = 2;
+    private static final int ENTRY_BYTES = 6;
+    private static final int RUN_BYTES = 8;
+    private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision) {}
     record ShapePair(VoxelShape outline, VoxelShape collision) {}
@@ -86,17 +90,23 @@ public final class LogicalBlockShapes {
     static Update decode(byte[] bytes) {
         if (bytes.length < HEADER || bytes.length > MAX_PACKET) return null;
         var buf = ByteBuffer.wrap(bytes);
-        if (buf.get() != VERSION) return null;
+        int version = Byte.toUnsignedInt(buf.get());
         int mode = Byte.toUnsignedInt(buf.get());
-        if (mode > 1) return null;
+        boolean runs = version == RUN_VERSION;
+        if ((version != ENTRY_VERSION && !runs) || mode > 1 || (runs && mode != 0)) return null;
         var section = new Section(buf.getInt(), buf.getInt(), buf.getInt());
         int count = Short.toUnsignedInt(buf.getShort());
-        if (count > 4096 || buf.remaining() != count * 6) return null;
+        int recordBytes = runs ? RUN_BYTES : ENTRY_BYTES;
+        if (count > SECTION_VOLUME || buf.remaining() != count * recordBytes) return null;
         var states = new HashMap<Integer, Integer>();
         for (int i = 0; i < count; i++) {
             int index = Short.toUnsignedInt(buf.getShort());
+            int length = runs ? Short.toUnsignedInt(buf.getShort()) : 1;
             int state = buf.getInt();
-            if (index >= 4096 || state < 0 || states.putIfAbsent(index, state) != null) return null;
+            if (length == 0 || index + length > SECTION_VOLUME || state < 0 || (runs && state == 0)) return null;
+            for (int position = index; position < index + length; position++) {
+                if (states.putIfAbsent(position, state) != null) return null;
+            }
         }
         return new Update(section, mode == 0, Map.copyOf(states));
     }

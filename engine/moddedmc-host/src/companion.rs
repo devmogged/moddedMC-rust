@@ -12,6 +12,7 @@ const ZIP_ASSETS: u32 = 8;
 const PRE_USE_RAY: u32 = 16;
 const LOGICAL_SHAPES: u32 = 32;
 const CUSTOM_EFFECTS: u32 = 64;
+const LOGICAL_SHAPE_RUNS: u32 = 128;
 
 const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
@@ -58,6 +59,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         if catalog.manifest.is_some() || supported & ZIP_ASSETS != 0 {
             supported |= requested & BLOCK_DISPLAY_USE;
             supported |= requested & LOGICAL_SHAPES;
+            if supported & LOGICAL_SHAPES != 0 {
+                supported |= requested & LOGICAL_SHAPE_RUNS;
+            }
         }
     }
     reply.extend_from_slice(&supported.to_be_bytes());
@@ -98,7 +102,7 @@ mod tests {
         assert_eq!(answer(&[0, 1, 0, 0, 0, 0], Some(&catalog)), baseline);
         assert_eq!(answer(&[0, 2, 255, 255, 255, 255], Some(&catalog)), None);
         assert_eq!(answer(&[0, 1], Some(&catalog)), None);
-        let mut expected = vec![0, 1, 0, 0, 0, 103];
+        let mut expected = vec![0, 1, 0, 0, 0, 231];
         expected.extend_from_slice(&[11; 32]);
         expected.extend_from_slice(&[22; 20]);
         assert_eq!(
@@ -121,5 +125,15 @@ mod tests {
         let mut expected = vec![0, 1, 0, 0, 0, 14];
         expected.extend_from_slice(&[22; 20]);
         assert_eq!(answer(&[0, 1, 0, 0, 0, 15], Some(&catalog)), Some(expected));
+        let mut legacy_shapes = vec![0, 1, 0, 0, 0, 40];
+        legacy_shapes.extend_from_slice(&[22; 20]);
+        assert_eq!(
+            answer(&[0, 1, 0, 0, 0, 40], Some(&catalog)),
+            Some(legacy_shapes)
+        );
+        assert_eq!(
+            answer(&[0, 1, 0, 0, 0, 128], Some(&catalog)),
+            Some(vec![0, 1, 0, 0, 0, 0])
+        );
     }
 }

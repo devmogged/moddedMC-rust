@@ -774,6 +774,13 @@ even when two states project to the same carrier. Chunk load/unload and
 dimension/connection changes invalidate mappings. Shape queries also check
 the actual carrier before applying a logical shape.
 
+Capability bit 128, negotiated with bit 32, allows version 2 replacements.
+Version 2 uses the same header and carries count records of u16 start
+index, u16 run length and u32 logical state ID. Runs cover consecutive
+positions in the same local index order. A replacement clears positions not
+covered by a run. The server can still use version 1 for sparse replacements,
+and all deltas use version 1. Clients negotiating only bit 32 receive version 1.
+
 The selection and collision overrides are deliberately separate. This
 protocol carries registered static shape data; entity-dependent collision
 policies remain authoritative on the server.
