@@ -1363,7 +1363,7 @@ public final class Testkit implements FabricClientGameTest {
                 String key = Wire.string(a, "key");
                 if (key.startsWith("key.keyboard.")) {
                     var binding = InputConstants.getKey(key);
-                    if (binding.getType() != InputConstants.Type.KEYSYM || binding.getValue() < 0)
+                    if (binding.getType() != InputConstants.Type.KEYBOARD || binding.getValue() < 0)
                         throw new IllegalArgumentException("Unsupported keyboard key");
                     if (a.has("slot")) {
                         targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
