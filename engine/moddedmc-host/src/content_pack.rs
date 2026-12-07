@@ -3,13 +3,13 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry},
     fmt::Write as _,
     fs::{self, File},
-    io::{self, Cursor, Read, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
     net::{SocketAddr, TcpListener},
-    path::PathBuf,
+    path::{Path as FilePath, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-use axum::{Router, extract::Path, http::StatusCode, routing::get};
+use axum::{Router, body::Body, extract::Path, http::StatusCode, routing::get};
 use bytes::Bytes;
 use pumpkin_config::resource_pack::JavaResourcePackConfig;
 use pumpkin_data::{
@@ -21,6 +21,7 @@ use pumpkin_protocol::{
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use sha2::Sha256;
+use tokio_util::io::ReaderStream;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::content_walls::{self, WallSelector};
@@ -566,7 +567,7 @@ mod mesh_tests {
         let mut pack = Pack::default();
         pack.mesh_bytes(descriptor.to_owned(), bytes.to_vec());
         assert!(!pack.missing);
-        let mut archive = ZipArchive::new(Cursor::new(pack.zip()?))?;
+        let mut archive = ZipArchive::new(pack.write_zip(io::Cursor::new(Vec::new()))?)?;
         let mut encoded = Vec::new();
         archive.by_name(descriptor)?.read_to_end(&mut encoded)?;
         assert_eq!(encoded.as_slice(), bytes);
@@ -598,12 +599,35 @@ pub fn configure(
         return Ok(HashMap::new());
     }
     let (pack, display_models) = build_pack(pack, blocks, items)?;
-    let bytes = pack.zip()?;
-    let zip_sha1: [u8; 20] = Sha1::digest(&bytes).into();
-    let pack_version = hex(&Sha256::digest(&bytes));
+    let cache = FilePath::new("cache/moddedmc");
+    fs::create_dir_all(cache)?;
+    let mut archive = tempfile::NamedTempFile::new_in(cache)?;
+    {
+        let mut writer = BufWriter::new(archive.as_file_mut());
+        pack.write_zip(&mut writer)?;
+        writer.flush()?;
+    }
+    let zip_size = archive.as_file().metadata()?.len();
+    let file = archive.as_file_mut();
+    file.rewind()?;
+    let mut reader = BufReader::new(file);
+    let mut sha1 = Sha1::new();
+    let mut sha256 = Sha256::new();
+    loop {
+        let bytes = reader.fill_buf()?;
+        if bytes.is_empty() {
+            break;
+        }
+        sha1.update(bytes);
+        sha256.update(bytes);
+        let len = bytes.len();
+        reader.consume(len);
+    }
+    let zip_sha1: [u8; 20] = sha1.finalize().into();
+    let pack_version = hex(&sha256.finalize());
     let hash = hex(&zip_sha1);
-    fs::create_dir_all("cache/moddedmc")?;
-    fs::write(format!("cache/moddedmc/resource-pack-{hash}.zip"), &bytes)?;
+    let zip_path = cache.join(format!("resource-pack-{hash}.zip"));
+    archive.persist(&zip_path).map_err(|error| error.error)?;
 
     let default_bind = SocketAddr::new(
         address.ip(),
@@ -619,10 +643,21 @@ pub fn configure(
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let path = format!("/resource-pack-{hash}.zip");
-    let zip = Bytes::from(bytes);
     let mut app = Router::new().route(
         &path,
-        get(move || async move { ([("content-type", "application/zip")], zip) }),
+        get(move || async move {
+            let file = tokio::fs::File::open(zip_path).await.map_err(|error| {
+                tracing::warn!("moddedmc: cannot open the resource pack: {error}");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
+            Ok::<_, StatusCode>((
+                [
+                    ("content-type", "application/zip".to_owned()),
+                    ("content-length", zip_size.to_string()),
+                ],
+                Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024)),
+            ))
+        }),
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
@@ -3752,8 +3787,8 @@ impl Pack {
         (bytes.len() as u64 <= MAX_ASSET).then_some(bytes)
     }
 
-    fn zip(&self) -> io::Result<Vec<u8>> {
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    fn write_zip<W: Write + Seek>(&self, writer: W) -> io::Result<W> {
+        let mut zip = ZipWriter::new(writer);
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (name, bytes) in &self.files {
@@ -3768,7 +3803,7 @@ impl Pack {
             zip.start_file(name, options)?;
             zip.write_all(bytes)?;
         }
-        Ok(zip.finish()?.into_inner())
+        Ok(zip.finish()?)
     }
 
     fn catalog(self, version: &str) -> io::Result<Option<CatalogFiles>> {
@@ -4700,7 +4735,7 @@ mod sound_volume_tests {
         )?;
         fs::create_dir_all(root.join(format!("{prefix}/moddedmc")))?;
         let archive = root.join("release.jar");
-        fs::write(&archive, release.zip()?)?;
+        release.write_zip(fs::File::create(&archive)?)?;
         fs::write(
             root.join(format!("{prefix}/moddedmc/local_client_assets.json")),
             serde_json::to_vec(&super::json!({
