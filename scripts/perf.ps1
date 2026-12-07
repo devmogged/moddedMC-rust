@@ -86,7 +86,9 @@ function Get-TickWindows($lines, [bool]$vanilla) {
         if (-not $active) { continue }
         if ((-not $vanilla) -and $line -match 'tick-stats ticks=(\d+) mean_ms=([\d.]+) p50_ms=([\d.]+) p95_ms=([\d.]+) p99_ms=([\d.]+) max_ms=([\d.]+)') {
             if ($firstRustWindow) { $firstRustWindow = $false; continue }
-            @{ window = $window; ticks = [int]$Matches[1]; mean_ms = [double]$Matches[2]; p50_ms = [double]$Matches[3]; p95_ms = [double]$Matches[4]; p99_ms = [double]$Matches[5]; max_ms = [double]$Matches[6] }
+            $timing = @{ window = $window; ticks = [int]$Matches[1]; mean_ms = [double]$Matches[2]; p50_ms = [double]$Matches[3]; p95_ms = [double]$Matches[4]; p99_ms = [double]$Matches[5]; max_ms = [double]$Matches[6] }
+            if ($line -match ' content=(\{.*\})$') { $timing.content = $Matches[1] | ConvertFrom-Json }
+            $timing
         } elseif ($vanilla -and $line -match 'Percentiles: P50: ([\d.]+)ms P95: ([\d.]+)ms P99: ([\d.]+)ms\. Sample: (\d+)') {
             $p99 = [double]$Matches[3]
             $ticks = [int]$Matches[4]

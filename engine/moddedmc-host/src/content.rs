@@ -9223,14 +9223,14 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             let raw = ptr::from_ref(world.as_ref()).cast();
             TICK_WORLD.with(|current| current.set(raw));
             TICK_OWNER.with(|current| current.set(Some(*owner)));
-            // SAFETY: the world and event array are live for this synchronous callback.
-            unsafe {
-                callback(raw, time, events.as_ptr(), events.len());
-            };
+            crate::stats::mod_tick(*owner, || {
+                // SAFETY: the world and event array are live for this synchronous callback.
+                unsafe { callback(raw, time, events.as_ptr(), events.len()) };
+            });
             TICK_WORLD.with(|current| current.set(ptr::null()));
             TICK_OWNER.with(|current| current.set(None));
         }
-        render(world, runtime, time);
+        crate::stats::overlay_tick(|| render(world, runtime, time));
     }
 }
 

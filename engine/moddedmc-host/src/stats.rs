@@ -4,7 +4,7 @@
 
 use std::{
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Instant,
@@ -34,6 +34,30 @@ pub static TIMING: Timing = Timing {
     entries: AtomicU64::new(0),
 };
 
+static MOD_TICKS: OnceLock<Vec<(&'static str, AtomicU64)>> = OnceLock::new();
+static OVERLAY_NS: AtomicU64 = AtomicU64::new(0);
+
+fn measure(counter: Option<&AtomicU64>, run: impl FnOnce()) {
+    let Some(counter) = counter else { return run() };
+    let start = Instant::now();
+    run();
+    counter.fetch_add(elapsed_ns(start), Relaxed);
+}
+
+pub fn mod_tick(owner: usize, run: impl FnOnce()) {
+    measure(
+        MOD_TICKS
+            .get()
+            .and_then(|mods| mods.get(owner))
+            .map(|(_, ns)| ns),
+        run,
+    );
+}
+
+pub fn overlay_tick(run: impl FnOnce()) {
+    measure(MOD_TICKS.get().map(|_| &OVERLAY_NS), run);
+}
+
 fn elapsed_ns(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
@@ -56,6 +80,7 @@ impl Timing {
 
 struct StatsHandler {
     window: usize,
+    mods: &'static [(&'static str, AtomicU64)],
     samples: Mutex<Vec<i64>>,
 }
 
@@ -66,8 +91,15 @@ pub fn attach(server: &Arc<Server>) {
     else {
         return;
     };
+    let mods = MOD_TICKS.get_or_init(|| {
+        crate::lock(&crate::HOST.mods)
+            .iter()
+            .map(|entry| (entry.module.id, AtomicU64::new(0)))
+            .collect()
+    });
     let handler = StatsHandler {
         window,
+        mods,
         samples: Mutex::new(Vec::with_capacity(window)),
     };
     server
@@ -93,15 +125,25 @@ impl EventRwHandler<ServerTickEndEvent> for StatsHandler {
                 samples[i] as f64 / 1e6
             };
             let mean = samples.iter().sum::<i64>() as f64 / samples.len() as f64 / 1e6;
+            let per_tick = |ns: &AtomicU64| ns.swap(0, Relaxed) as f64 / samples.len() as f64 / 1e6;
+            let callbacks: std::collections::BTreeMap<_, _> = self
+                .mods
+                .iter()
+                .map(|(name, ns)| (*name, per_tick(ns)))
+                .filter(|(_, ms)| *ms > 0.0)
+                .collect();
+            let content = serde_json::json!({
+                "callbacks_ms_per_tick": callbacks,
+                "overlays_ms_per_tick": per_tick(&OVERLAY_NS),
+            });
             tracing::info!(
-                "tick-stats ticks={} mean_ms={mean:.3} p50_ms={:.3} p95_ms={:.3} p99_ms={:.3} max_ms={:.3}",
+                "tick-stats ticks={} mean_ms={mean:.3} p50_ms={:.3} p95_ms={:.3} p99_ms={:.3} max_ms={:.3} content={content}",
                 samples.len(),
                 ms(50),
                 ms(95),
                 ms(99),
                 ms(100)
             );
-            let per_tick = |ns: &AtomicU64| ns.swap(0, Relaxed) as f64 / samples.len() as f64 / 1e6;
             let loaded_chunks: usize = server
                 .worlds
                 .load()
