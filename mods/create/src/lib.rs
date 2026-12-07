@@ -348,6 +348,7 @@ impl Mod for Create {
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         interaction.require_extension(InteractionExtension::PreUseRay)?;
+        interaction.require_extension(InteractionExtension::PreLivingUse)?;
         interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
         interaction.require_extension(InteractionExtension::Exhaustion)?;
         interaction.require_extension(InteractionExtension::Redstone)?;
@@ -668,6 +669,7 @@ impl Mod for Create {
             .ok_or(RegistrationError::InvalidDefinition)?;
         interaction.on_use_on_block(registry, use_on_block)?;
         interaction.on_pre_use_on_block(registry, pre_use_on_block)?;
+        interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
             logistics_chain::pre_use_ray(context) || trains::portable::pre_use_ray(context)

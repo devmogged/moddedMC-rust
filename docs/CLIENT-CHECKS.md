@@ -495,7 +495,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) remains pending.
+  scenarios. [Seated-keeper real-client fixture](../tests/client/create-logistics-seated-keeper.txt)
+  passes 109/109: natural seating, unique adjacent ticker, ambiguous ticker
+  fallback to vanilla trading, exact payment and package, restart, raised
+  ticker and ordinary trading after removing the seat. Four screenshots
+  inspected, including merchant UI and checkout feedback. Released ticker
+  GUI and keeper visuals remain open.
 - **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
   Expect exactly one released logistics hat, facing with the burner, while an
   empty cage has none. Remove one ticker, then the last, and restart with a

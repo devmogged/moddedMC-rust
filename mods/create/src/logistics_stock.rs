@@ -18,7 +18,10 @@ use moddedmc_api::{
         self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement,
         ShapeBox, State, World,
     },
-    interaction::{BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock},
+    entities::{ENTITY_LIVING, Entity},
+    interaction::{
+        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock, UseMob, UseResult,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -960,22 +963,71 @@ pub(crate) fn use_blaze_keeper(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
         let (before, fields) = ticker_snapshot(ctx.world, pos)?;
         Some((pos, before, fields))
     })?;
-    let freq = frequency(&fields)?;
-    if !network::may_interact(ctx.world, freq, player) {
-        ctx.action_bar("Stock network locked");
-        return Some(BlockUseResult::Success);
+    interact_keeper(ctx.world, pos, player, &before, &fields)?;
+    Some(BlockUseResult::Success)
+}
+
+/// StockTickerInteractionHandler.getStockTickerPosition: a seated living
+/// target is a keeper only when exactly one horizontal neighbor, at its feet
+/// or one block above, is a Stock Ticker. The pre-use hook leaves all other
+/// entity interactions to their ordinary owners.
+pub(crate) fn use_seated_keeper(ctx: &mut UseMob<'_>) -> UseResult {
+    let (Some(player), Some(mob)) = (ctx.player, ctx.mob) else {
+        return UseResult::Pass;
+    };
+    let Some(view) = mob.view().filter(|view| view.kind & ENTITY_LIVING != 0) else {
+        return UseResult::Pass;
+    };
+    if !crate::seat::has_seat_root(ctx.world, mob) {
+        return UseResult::Pass;
+    }
+    let [x, y, z] = view.position.map(|value| value.floor() as i32);
+    let feet = Pos { x, y, z };
+    let mut tickers = (2..6)
+        .flat_map(|side| {
+            let adjacent = shift(feet, side);
+            [adjacent, shift(adjacent, 1)]
+        })
+        .filter(|&pos| is_ticker(read(ctx.world, pos)));
+    let Some(pos) = tickers.next() else {
+        return UseResult::Pass;
+    };
+    if tickers.next().is_some() {
+        return UseResult::Pass;
+    }
+    let Some((before, fields)) = ticker_snapshot(ctx.world, pos) else {
+        return UseResult::Pass;
+    };
+    if interact_keeper(ctx.world, pos, player, &before, &fields).is_some() {
+        UseResult::Success
+    } else {
+        UseResult::Pass
+    }
+}
+
+fn interact_keeper(
+    world: World<'_>,
+    pos: Pos,
+    player: Entity<'_>,
+    before: &EntitySnapshot,
+    fields: &Compound,
+) -> Option<()> {
+    let freq = frequency(fields)?;
+    let menu_player = player.as_player()?;
+    if !network::may_interact(world, freq, player) {
+        menu_player.action_bar("Stock network locked");
+        return Some(());
     }
     let held = player
         .player_selected_slot()
         .and_then(|slot| player.player_inventory_stack(slot))
         .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
     if let Some(item) = held.filter(|item| item_id(item) == Some(crate::logistics_shop::LIST)) {
-        let _ =
-            crate::logistics_checkout::enqueue_keeper(ctx.world, pos, player, &before, freq, item);
-    } else if let Some(player) = player.as_player() {
-        open(&player, ctx.world, pos, &before, &fields, None);
+        let _ = crate::logistics_checkout::enqueue_keeper(world, pos, player, before, freq, item);
+    } else {
+        open(&menu_player, world, pos, before, fields, None);
     }
-    Some(BlockUseResult::Success)
+    Some(())
 }
 pub(crate) fn shop_ticker(world: World<'_>, pos: Pos) -> Option<Frequency> {
     let (_, state, fields) = snapshot(world, pos)?;
