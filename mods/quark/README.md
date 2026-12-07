@@ -1261,3 +1261,19 @@ error assertion passed. Player saving is explicitly enabled in the fixture.
 Extended and strong potion naming/tooltip parity, actual splash/cloud
 application, effect advancement modifications and crab entity acquisition
 remain follow-ups.
+
+## Optional Oddities hide catalogue (pending validation)
+
+The Java release gates Oddities behind the separate `quarkoddities` add-on.
+The native port recognizes that packaged mod ID, or an explicit opt-in via
+`config/quark/oddities.json` containing `{"enabled":true}`. Without either,
+the optional hide content and its data are excluded. The backpack module's
+`config/quark/backpack.json` accepts `enabled` and `enableRavagerHide`, both
+defaulting to true within enabled Oddities.
+
+The source registers rare ravager hide and bonded ravager hide, with the
+release's nine-to-one compression and reverse recipes, block loot, material
+and fire properties. Natural ravager drops (including the release's Fortune
+calculation), backpacks and other Oddities mechanics remain unfinished.
+The catalogue, disabled-module and real-client restart fixtures are staged
+but have not been run during the disk build hold.

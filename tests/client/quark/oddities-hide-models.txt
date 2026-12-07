@@ -1,0 +1,30 @@
+# Run with config/quark/oddities.json {"enabled":true} and release assets.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+start
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+cmd setblock 0 100 0 quark:bonded_ravager_hide
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"quark:block/bonded_ravager_hide"}
+cmd item replace entity TestClient hotbar.0 with quark:ravager_hide
+client screenshot {"name":"bonded-hide"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[0,100,0],"expected":"quark:block/bonded_ravager_hide"}
+cmd clear TestClient quark:ravager_hide 0
+expect Found 1 matching item
+client screenshot {"name":"bonded-hide-restart"}
+client assert_no_render_errors
+client disconnect
+stop

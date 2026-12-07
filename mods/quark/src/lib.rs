@@ -40,6 +40,7 @@ mod ladders;
 mod leaf_carpets;
 mod map_washing;
 mod mob_catalogue;
+mod oddities;
 mod paper_decor;
 mod pistons_move_tile_entities;
 mod potted_plants;
@@ -433,6 +434,7 @@ impl Mod for Quark {
         gravisand::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
+        oddities::require()?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -483,6 +485,7 @@ impl Mod for Quark {
         variant_chests::register(content, physics, registry)?;
         variant_furnaces::register(content, physics, registry)?;
         catalog_items::register(registry)?;
+        oddities::register(content, physics, registry)?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;

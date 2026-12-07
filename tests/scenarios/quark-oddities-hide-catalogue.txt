@@ -1,0 +1,90 @@
+# Quark Oddities 4.1-489: run with config/quark/oddities.json {"enabled":true}.
+# Catalogue and compression only; natural ravager drops need their own acceptance.
+mods target/mods/quark.mmc
+start
+expect-all registered content block quark:bonded_ravager_hide \(1 states\)
+botstart tester
+await 10 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await 10 \[bot\] teleported to .*2710\.5.*2705\.5
+wait 2
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:ravager_hide 9
+await 5 Replaced a slot on tester with .*Ravager Hide
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 7 right
+wait 0.25
+bot inventory-click 8 right
+wait 0.25
+bot inventory-click 9 right
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:bonded_ravager_hide 0
+await 5 Found 1 matching item
+cmd clear tester quark:ravager_hide 0
+await 5 No items were found
+cmd clear tester quark:bonded_ravager_hide
+cmd item replace entity tester hotbar.0 with quark:bonded_ravager_hide
+bot place 2709 104 2707 up
+wait 0.75
+cmd execute if block 2709 105 2707 quark:bonded_ravager_hide
+await 5 Test passed
+cmd clear tester quark:bonded_ravager_hide 0
+await 5 No items were found
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 10 \[bot\] joined as tester
+wait 2
+cmd execute if block 2709 105 2707 quark:bonded_ravager_hide
+await 5 Test passed
+cmd loot give tester mine 2709 105 2707 minecraft:shears
+wait 0.5
+cmd clear tester quark:bonded_ravager_hide 0
+await 5 Found 1 matching item
+cmd clear tester quark:bonded_ravager_hide
+cmd item replace entity tester hotbar.0 with quark:bonded_ravager_hide
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:ravager_hide 0
+await 5 Found 9 matching item
+cmd clear tester quark:bonded_ravager_hide 0
+await 5 No items were found
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
