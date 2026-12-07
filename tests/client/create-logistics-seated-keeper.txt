@@ -1,0 +1,115 @@
+# The original StockTickerInteractionHandler intercepts a seated living target
+# only with exactly one neighboring ticker at feet level or one block above.
+seed 12345
+area -8 145 -8 8 155 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd setblock 0 150 -4 minecraft:chest
+cmd setblock 0 150 -3 create:packager[facing=south,powered=false]
+cmd setblock 0 151 -3 create:stock_link[face=floor,facing=south,powered=false,waterlogged=false]
+cmd setblock -4 150 0 create:stock_ticker[facing=south]
+cmd setblock -3 150 0 create:red_seat
+cmd setblock 0 150 0 create:red_table_cloth[entity=true]
+cmd item replace block 0 150 -4 container.0 with minecraft:diamond 8
+tick 4
+cmd data merge block 0 151 -3 {Freq:[I;10,20,30,40]}
+cmd data merge block -4 150 0 {Freq:[I;10,20,30,40],PreviousAddress:"Depot"}
+cmd data merge block 0 150 0 {Facing:0,OwnerUUID:[I;-1461471029,-141479830,-1916076228,-1353281887],Filter:{id:"minecraft:emerald",count:1},FilterAmount:2,RequestData:{encoded_request:{ordered_crafts:[],ordered_stacks:{entries:[{count:2,item_stack:{components:{},count:1,id:"minecraft:diamond"}}]}},encoded_target_address:"Depot",is_valid:1b,target_dim:"minecraft:overworld",target_offset:[I;-4,0,0]}}
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[-2.5,150,3.5],"yaw":180,"pitch":12}
+client wait_chunks
+cmd summon minecraft:villager -2.5 152.5 0.5 {VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1},NoAI:1b,Tags:["seated_keeper"]}
+tick 40
+cmd execute as @e[type=minecraft:villager,tag=seated_keeper,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed$
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock Ticker"}
+client screenshot {"name":"seated-keeper-cart"}
+client close_screen
+# A second ticker makes the association ambiguous; ordinary villager trading survives.
+cmd setblock -2 151 0 create:stock_ticker[facing=south]
+tick 4
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client screenshot {"name":"seated-keeper-ambiguous-trade"}
+client close_screen
+cmd setblock -2 151 0 minecraft:air
+tick 4
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald 2
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":40}
+client wait_chunks
+client look_at {"pos":[0.5,150.0625,1.0]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":1}
+tick 4
+client-step 16 use {"ticks":1}
+cmd data get entity TestClient Inventory
+expect following entity data:.*Slot: 1b.*purchases:.*count: 1.*create:shopping_list
+client camera {"pos":[-2.5,150,3.5],"yaw":180,"pitch":12}
+client wait_chunks
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 30 use {"ticks":1}
+cmd data get block 0 150 -4 Items[0].count
+expect following block data: 6$
+cmd data get block 0 150 -3 HeldBox
+expect following block data:.*Depot.*count: 2, id: "minecraft:diamond"
+cmd data get block -4 150 0 ReceivedPayments
+expect following block data:.*count: 2, id: "minecraft:emerald"
+cmd clear TestClient create:shopping_list 0
+expect No items were found
+client screenshot {"name":"seated-keeper-purchased"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[-2.5,150,3.5],"yaw":180,"pitch":12}
+client wait_chunks
+cmd execute as @e[type=minecraft:villager,tag=seated_keeper,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed$
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock Ticker"}
+client close_screen
+cmd data get block -4 150 0 ReceivedPayments
+expect following block data:.*count: 2, id: "minecraft:emerald"
+# Moving the only ticker up one block preserves the keeper association.
+cmd setblock -4 150 0 minecraft:air
+cmd setblock -4 151 0 create:stock_ticker[facing=south]
+tick 4
+cmd data merge block -4 151 0 {Freq:[I;10,20,30,40]}
+tick 4
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stock Ticker"}
+client screenshot {"name":"seated-keeper-raised-ticker"}
+client close_screen
+# Without a seat root, even a neighboring ticker cannot consume the click.
+cmd setblock -3 150 0 minecraft:air
+tick 20
+client look_at {"pos":[-2.5,151.1,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+client close_screen
+client assert_no_render_errors
+stop

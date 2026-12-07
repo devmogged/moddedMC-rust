@@ -182,6 +182,33 @@ pub(crate) fn occupied(world: World<'_>, pos: Pos) -> bool {
         .is_some_and(|carrier| passenger(world, position, carrier).is_some())
 }
 
+/// The released stock keeper test checks the root vehicle, not merely a
+/// nearby seat block. Follow mounted entities without accepting other carriers.
+pub(crate) fn has_seat_root(world: World<'_>, rider: Entity<'_>) -> bool {
+    let Some(entities) = ENTITIES.get() else {
+        return false;
+    };
+    let mut vehicle = rider.vehicle();
+    for _ in 0..32 {
+        let Some(id) = vehicle else {
+            return false;
+        };
+        let Some((parent, seat)) = entities.with_entity(world, id, |entity| {
+            (
+                entity.vehicle(),
+                entity.type_id() == "item_display" && entity.data(KEY).is_some(),
+            )
+        }) else {
+            return false;
+        };
+        if parent.is_none() {
+            return seat;
+        }
+        vehicle = parent;
+    }
+    false
+}
+
 pub(crate) fn passenger_name(world: World<'_>, pos: Pos) -> Option<String> {
     let position = position(pos);
     let carrier = carrier_at(world, position, 0.1)?;
