@@ -1963,6 +1963,30 @@ unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::ItemDispl
     true
 }
 
+unsafe extern "C" fn update_item_interpolated(
+    raw: WorldRef,
+    id: i32,
+    shown: *const abi::ItemDisplay,
+    duration: i32,
+) -> bool {
+    // SAFETY: the world and transform are borrowed for this call.
+    let (Some(world), Some(entity), Some((position, shown))) =
+        (unsafe { world(raw) }, live(id), display(shown))
+    else {
+        return false;
+    };
+    if !(0..=1200).contains(&duration)
+        || !std::ptr::eq(world, entity.display.entity.world.load().as_ref())
+    {
+        return false;
+    }
+    apply(&entity, &shown);
+    entity.display.set_interpolation_duration(duration);
+    entity.display.restart_interpolation();
+    entity.display.entity.set_pos(position);
+    true
+}
+
 unsafe extern "C" fn set_item(raw: WorldRef, id: i32, stack: Str) -> bool {
     // SAFETY: the world is borrowed for this call.
     let (Some(_), Some(entity), Some(stack)) = (unsafe { world(raw) }, live(id), read_stack(stack))
@@ -2162,21 +2186,24 @@ unsafe extern "C" fn set_item_billboard(raw: WorldRef, id: i32, mode: u8) -> boo
     true
 }
 
-pub static DISPLAYS_TABLE: abi::DisplaysV1ItemBillboard = abi::DisplaysV1ItemBillboard {
-    base: abi::DisplaysV1Text {
-        base: abi::DisplaysV1 {
-            size: size_of::<abi::DisplaysV1ItemBillboard>(),
-            spawn_item,
-            update,
-            set_item,
-            remove,
+pub static DISPLAYS_TABLE: abi::DisplaysV1ItemInterpolation = abi::DisplaysV1ItemInterpolation {
+    base: abi::DisplaysV1ItemBillboard {
+        base: abi::DisplaysV1Text {
+            base: abi::DisplaysV1 {
+                size: size_of::<abi::DisplaysV1ItemInterpolation>(),
+                spawn_item,
+                update,
+                set_item,
+                remove,
+            },
+            spawn_text,
+            update_text,
+            set_text,
+            remove_text,
         },
-        spawn_text,
-        update_text,
-        set_text,
-        remove_text,
+        set_item_billboard,
     },
-    set_item_billboard,
+    update_item_interpolated,
 };
 
 #[cfg(test)]
