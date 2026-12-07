@@ -96,18 +96,28 @@ function Get-TickWindows($lines, [bool]$vanilla) {
     }
 }
 
+function Get-MedianBytes($values) {
+    $sorted = @($values | Where-Object { $null -ne $_ } | Sort-Object)
+    if ($sorted.Count) {
+        ($sorted[[math]::Floor(($sorted.Count - 1) / 2)] + $sorted[[math]::Floor($sorted.Count / 2)]) / 2
+    }
+}
+
 function Get-WindowSummaries($samples, $clock) {
     $windowEnds = @($samples | Where-Object event -eq 'window_end').Count
     $window = 0
-    $rss = [Collections.Generic.List[long]]::new()
+    $memory = [Collections.Generic.List[object]]::new()
     foreach ($sample in $samples) {
-        if ($sample.event -eq 'memory') { $rss.Add($sample.rss_bytes) }
+        if ($sample.event -eq 'memory') { $memory.Add($sample) }
         if ($sample.event -ne 'window_end') { continue }
         $tps = if ($clock.Count -eq 2 * $windowEnds) { ($clock[2 * $window + 1] - $clock[2 * $window]) / $sample.seconds }
-        $steady = @($rss | Select-Object -Last 60 | Sort-Object)
-        $median = if ($steady) { ($steady[[math]::Floor(($steady.Count - 1) / 2)] + $steady[[math]::Floor($steady.Count / 2)]) / 2 }
-        @{ window = ++$window; seconds = $sample.seconds; cpu_seconds = $sample.cpu_seconds; tps = $tps; steady_rss_bytes = $median; end_rss_bytes = $rss[$rss.Count - 1] }
-        $rss.Clear()
+        $steady = @($memory | Select-Object -Last 60)
+        @{
+            window = ++$window; seconds = $sample.seconds; cpu_seconds = $sample.cpu_seconds; tps = $tps
+            steady_rss_bytes = Get-MedianBytes $steady.rss_bytes; end_rss_bytes = $steady[-1].rss_bytes
+            steady_private_bytes = Get-MedianBytes $steady.private_bytes; end_private_bytes = $steady[-1].private_bytes
+        }
+        $memory.Clear()
     }
 }
 
