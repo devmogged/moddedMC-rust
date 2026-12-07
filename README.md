@@ -29,7 +29,7 @@ Every named interface the server offers mods today, with the calls in each. [doc
 <summary>Show all interfaces</summary>
 
 <!-- interface-index:start -->
-141 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+142 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -66,6 +66,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
+| `moddedmc:container_item_plans` | v1 | `insert`, `extract` |
 | `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
@@ -92,7 +93,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](docs/MOD-ABI.md#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](docs/MOD-ABI.md#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
-| [moddedmc:item_custody_audit](docs/MOD-ABI.md#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1 | `clear` |
+| [moddedmc:item_custody_audit](docs/MOD-ABI.md#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](docs/MOD-ABI.md#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output`, `add_stack_access` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
@@ -133,7 +134,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen](docs/MOD-ABI.md#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](docs/MOD-ABI.md#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placement_presentation](docs/MOD-ABI.md#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
-| [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
+| [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](docs/MOD-ABI.md#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |

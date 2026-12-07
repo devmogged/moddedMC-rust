@@ -93,9 +93,11 @@ fn recover(world: World<'_>, target: Entity<'_>, old: u64) -> Option<u64> {
         .keys()
         .any(|&id| store.canonical(id) == canonical)
         || !no_foreign_carrier(world, None, old)
-        || !player_transactions::require_item_custody_audit()
+        || !player_transactions::require_external_item_custody_audit()
             .ok()?
-            .clear(world, |raw| stack_bag(raw).is_some_and(|(id, _)| id == old))
+            .clear(world, key, |raw| {
+                stack_bag(raw).is_some_and(|(id, _)| id == old)
+            })
     {
         return None;
     }

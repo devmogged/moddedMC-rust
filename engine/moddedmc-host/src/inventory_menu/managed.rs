@@ -50,6 +50,39 @@ pub(super) fn is_open_view(
         .is_some_and(|view| screen.is_view_of(&view))
 }
 
+pub(super) fn hover_slot(
+    handler: &dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    player: &Player,
+    slot: u16,
+) -> Option<(u64, u64, u32, Vec<u8>)> {
+    let screen = handler.as_any().downcast_ref::<ManagedScreen>()?;
+    let world = player.world().uuid;
+    let (_, kind, inventory) = lock(&VIEWS).iter().find_map(|(id, weak)| {
+        (id.0 == world && weak.upgrade().is_some_and(|view| screen.is_view_of(&view)))
+            .then_some(*id)
+    })?;
+    if slot == u16::MAX {
+        return Some((kind, inventory, u32::MAX, Vec::new()));
+    }
+    let index = usize::from(slot);
+    let target = handler.get_behaviour().slots.get(index)?;
+    let (kind, inventory, index, stack) = if index < handler.get_behaviour().container_slots {
+        (kind, inventory, index, target.get_stack())
+    } else {
+        let index = target.get_index();
+        if index > 35 {
+            return None;
+        }
+        (0, 0, index, player.inventory().get_slot(index))
+    };
+    let bytes = if stack.is_empty() {
+        Vec::new()
+    } else {
+        Nbt::from(stack.to_nbt()?).write_canonical().to_vec()
+    };
+    (bytes.len() <= abi::MAX_STACK_BYTES).then_some((kind, inventory, index as u32, bytes))
+}
+
 pub(super) fn accept_cursor_clicks(
     handler: &mut dyn pumpkin_inventory::screen_handler::ScreenHandler,
     id: InventoryId,

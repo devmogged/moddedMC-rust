@@ -1572,6 +1572,24 @@ unsafe extern "C" fn match_components(a: Str, b: Str, components: bool, damage: 
     )
 }
 
+unsafe extern "C" fn components_empty(raw: Str) -> i32 {
+    let Some(stack) = read_stack(raw) else {
+        return -1;
+    };
+    if stack.is_empty() {
+        return -1;
+    }
+    i32::from(
+        stack
+            .item
+            .components
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(stack.patch.iter().map(|(id, _)| *id))
+            .all(|id| stack.get_data_component_by_id(id).is_none()),
+    )
+}
+
 unsafe extern "C" fn in_tag(stack: Str, tag: Str) -> i32 {
     use pumpkin_data::tag::Taggable;
     let Some(stack) = read_stack(stack) else {
@@ -1639,6 +1657,7 @@ pub static ITEM_STACKS: abi::ItemStacksV1Match = abi::ItemStacksV1Match {
     registry_id,
     registry_name,
     crafting_remainder,
+    components_empty,
 };
 
 pub static ITEM_INSPECTION: abi::ItemInspectionV1Mining = abi::ItemInspectionV1Mining {

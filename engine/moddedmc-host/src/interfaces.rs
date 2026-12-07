@@ -288,6 +288,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_transactions::TRANSFER_HOOKS).cast()
         }
         (abi::ITEM_CUSTODY_AUDIT, 1) => ptr::from_ref(&crate::item_custody::TABLE).cast(),
+        (abi::ITEM_CUSTODY_AUDIT, 2) => ptr::from_ref(&crate::item_custody::TABLE_V2).cast(),
         (abi::ARCHIVE_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER).cast()
         }
@@ -402,6 +403,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
         }
+        (abi::PLAYER_ACTIONS, 2) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS_V2).cast()
+        }
         (abi::CONTAINER_TRANSFER, 1) => ptr::from_ref(&crate::containers::TRANSFER).cast(),
         (abi::CONTAINER_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::JOURNALED_TRANSFER).cast()
@@ -448,6 +453,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS_V3).cast()
         }
         (abi::CONTAINERS, 1) => ptr::from_ref(&crate::containers::CONTAINERS).cast(),
+        (abi::CONTAINER_ITEM_PLANS, 1) => ptr::from_ref(&crate::containers::ITEM_PLANS).cast(),
         (abi::JOURNALED_CONTAINER_EXTRACT, 1) => {
             ptr::from_ref(&crate::containers::JOURNALED_EXTRACT).cast()
         }

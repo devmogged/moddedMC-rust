@@ -947,6 +947,7 @@ impl ItemStacks {
             StacksExtension::RegistryId => offset_of!(Table, registry_id),
             StacksExtension::RegistryName => offset_of!(Table, registry_name),
             StacksExtension::CraftingRemainder => offset_of!(Table, crafting_remainder),
+            StacksExtension::ComponentsEmpty => offset_of!(Table, components_empty),
         };
         if self.0.upto(field).is_some() {
             Ok(())
@@ -959,6 +960,7 @@ impl ItemStacks {
                     StacksExtension::RegistryId => "moddedmc:item_stacks.registry_id",
                     StacksExtension::RegistryName => "moddedmc:item_stacks.registry_name",
                     StacksExtension::CraftingRemainder => "moddedmc:item_stacks.crafting_remainder",
+                    StacksExtension::ComponentsEmpty => "moddedmc:item_stacks.components_empty",
                 },
                 version: 1,
             })
@@ -1091,6 +1093,17 @@ impl ItemStacks {
         unsafe { ((&raw const (*table).crafting_remainder).read())(abi::Str::new(stack), sink) }
             .then_some(data)
     }
+
+    /// Test the effective component map, including item defaults and removals.
+    pub fn components_empty(self, stack: &[u8]) -> Option<bool> {
+        let table = self.0.upto(offset_of!(Table, components_empty))?;
+        // SAFETY: the appended field is size-checked and the stack is borrowed.
+        match unsafe { ((&raw const (*table).components_empty).read())(abi::Str::new(stack)) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
 }
 
 /// Item stack functions added after the first ABI 1 release.
@@ -1102,6 +1115,7 @@ pub enum StacksExtension {
     RegistryId,
     RegistryName,
     CraftingRemainder,
+    ComponentsEmpty,
 }
 
 #[cfg(test)]

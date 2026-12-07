@@ -1,0 +1,61 @@
+# Same-cell facing transition retains the exact placed wrapper across restart.
+mods target\mods\sophisticated-backpacks.mmc
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:backpack
+cmd item replace entity tester hotbar.1 with minecraft:diamond 7
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 82 shift-left
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+wait 1
+bot input sneak
+wait 0.5
+bot place 1024 100 1024 up
+wait 0.5
+bot input none
+await-cmd 10 ^Test passed && execute if block 1024 101 1024 sophisticatedbackpacks:backpack_block
+cmd setblock 1024 101 1024 sophisticatedbackpacks:backpack_block[facing=east,waterlogged=false] strict
+await-cmd 10 ^Test passed && execute if block 1024 101 1024 sophisticatedbackpacks:backpack_block[facing=east,waterlogged=false]
+await-cmd 8 carrier && data get block 1024 101 1024
+wait 2
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute if block 1024 101 1024 sophisticatedbackpacks:backpack_block[facing=east,waterlogged=false]
+bot hotbar 0
+bot use 1024 101 1024 south
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+wait 1
+bot input sneak
+wait 0.5
+bot use 1024 101 1024 south
+bot input none
+await-cmd 8 ^Test passed && execute if block 1024 101 1024 minecraft:air
+await-cmd 8 ^Test passed && execute if items entity tester weapon.mainhand sophisticatedbackpacks:backpack
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-close
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

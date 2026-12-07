@@ -120,7 +120,7 @@ Versioning:
 ### Interface index
 
 <!-- interface-index:start -->
-141 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
+142 interfaces. Generated from `api/src/abi.rs` by `python scripts/abi-index.py`; do not edit by hand.
 Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
@@ -157,6 +157,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
+| `moddedmc:container_item_plans` | v1 | `insert`, `extract` |
 | `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
@@ -183,7 +184,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
-| [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1 | `clear` |
+| [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | `moddedmc:item_input` | v1 | `add`, `add_output`, `add_output_candidates`, `add_output_view`, `add_hopper_transfer`, `add_hopper_entity_output`, `add_stack_access` |
 | `moddedmc:item_inspection` | v1 | `food`, `hunger`, `tool`, `potion_effects` |
@@ -224,7 +225,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
-| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
+| [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
@@ -989,6 +990,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | `moddedmc:journaled_container_insert` v1 | `register(reg, block, plan)` | Opt in after registering the block's legacy item input. The pure plan receives the state, receiving face, complete current block entity NBT and one saved item. Return false to reject, or true and emit exactly one complete replacement entity NBT at sink key zero. No world writes, effects, or other owner mutations are permitted in this callback. The host checks the full receiver identity, state and image again before the durable decision. |
 | | `insert(world, position, face, slot, source_key, expected)` | During another mod's serial world tick, insert one item into the registered virtual ingress slot (`u32::MAX` selects stacked insertion). The registered saved-data source key must contain the exact nonempty saved-stack NBT supplied as `expected`; durably commit the source before offering it. The host computes the one-item debit, stores the remainder (empty bytes when exhausted), and journals it with the complete receiver image. False means no decision committed; once committed, a failed apply requires restart recovery. Do not debit the source again or overwrite the committed remainder. The planner owns accounting in its opaque receiver NBT. Require `containers::require_journaled_insert()` at startup. Legacy `containers` insertion and `item_input` callbacks retain their existing live-only behavior. |
 | `moddedmc:journaled_container_extract` v1 | `register(reg, block, plan)` | Opt in after registering the block's legacy item output. The pure plan receives state, face, logical output slot and complete current block entity NBT. Return false to reject, or true and emit exactly one complete replacement entity NBT at sink key zero and one saved item at key one. No world writes, effects, or other owner mutations are permitted; the planner owns accounting in its opaque source NBT. |
+| `moddedmc:container_item_plans` v1 | `insert`, `extract` | Run registered pure item planners against an exact loaded content cell image. Insertion proposes a complete native-sized stack or rejects; extraction proposes at most the requested native-sized count from one logical slot and emits the exact moved stack. The host aggregates single-item plans in memory. Both return a complete proposed cell image without mutation. Callers must settle that image with the exact cell incarnation, archive and any carrier custody in a separate durable compare. SDK: `containers::require_item_plans`. |
 | `moddedmc:container_mob_extract` v1 | `extract(mob, position, face, slot, expected_stack, amount, expected_state, replacement_state)` | Journal an exact native inventory slot debit and registered mob state replacement together. The caller must account for the complete removed stack and authorize the transfer, including access to both halves of double chests. Supports loaded native chests (double chests resolve the logical slot to one physical half), barrels, shulkers, dispensers and droppers without unresolved loot or custom data in the debited block; stale preimages, mounted mobs and unavailable checkpoints reject without mutation. |
 | | `insert(mob, position, face, slot, expected_stack, offered, expected_state, replacement_state)` | Optional append to v1. Insert the whole offered stack into the exact native slot and replace registered mob state under the same durable journal. Empty expected bytes mean an empty slot. Requires the same native inventories and checkpoint admission as extract. |
 | | `planned_receiver(mob, position, face)`, `insert_planned(mob, position, face, offered, expected_state, replacement_state)` | Appended after the native insert. Discover another mod's loaded pure journaled receiver without running a legacy callback; then atomically journal one exact offered item and the caller's replacement mob state with the receiver's replacement block-entity image. Same-owner receivers, invalid faces, stale images and unavailable checkpoints reject. Pure planning does not access live world state. Require `containers::require_mob_planned_insert()`. |
@@ -1011,6 +1013,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `registry_id(item)` | Appended: resolve a canonical namespaced saved item identifier to its numeric ID in the live registry (vanilla or native custom item, never its carrier). Returns -1 for unknown or unavailable identifiers; zero is valid. The SDK returns `Option<u32>`; require `StacksExtension::RegistryId` at startup. Query after content registration; IDs are for the active registry, not portable across worlds. |
 | | `registry_name(id, out)` | Appended: reverse the live numeric item registry ID to its canonical namespaced saved item identifier, including custom items. Emits UTF-8 at sink key zero; returns false for unknown IDs. The SDK returns `Option<String>`; require `StacksExtension::RegistryName` at startup to distinguish unavailable hosts from unknown IDs. |
 | | `crafting_remainder(stack, out)` | Appended native crafting remainder query, independent of furnace fuel eligibility. Returns the saved remainder stack at sink key zero, or false if none or invalid. SDK: `StacksExtension::CraftingRemainder`, `ItemStacks::crafting_remainder()`. |
+| | `components_empty(stack)` | Appended: tests whether the native effective component map is empty after applying defaults and additions/removals. Returns -1 for an invalid or empty stack. SDK: `ItemStacks::components_empty`, `StacksExtension::ComponentsEmpty`. |
 | `moddedmc:ground_item_outputs` v1 | `replace(entity, expected, replacement, drops, count)` | Compare the full canonical stack image of a live root item entity. Replace its saved stack while preserving the entity's UUID and other state, or retire it when the replacement is empty. The same journal decision queues up to 64 additional native item entities at the source position using supplied velocities and native pickup defaults. The caller owns recipe accounting. Stale sources, unavailable checkpoints and cancellable spawn handlers reject before any debit. True means committed, and an interrupted decision recovers on restart. Require `stacks::require_ground_item_outputs()`. |
 | `moddedmc:item_inspection` v1 | `food`, `hunger`, `tool`, `potion_effects`; appended `mending_repair`, `mining_progress` | Read-only native predicates for automation. Food uses the effective food component, hunger reads a live player's food points and saturation, tool reports raw destroy speed and correct-for-drops against a validated runtime block state, and potion effects enumerate effective base and custom effects in native order (unscaled duration and amplifier). Invalid inputs or absent components return false; a valid potion with no effects yields an empty list. The size-gated Mending proposal accepts 1–1024 durability units and returns the actual durability restored plus a canonical saved replacement for a damageable item with native Mending, or zero on failure. The caller must commit the repair cost and exact original item together. The appended `mining_progress` compares the loaded block and exact held stack before measuring native player progress. Neutral mode evaluates the supplied candidate with default player conditions and its native Efficiency enchantment. Inspection performs no live stack debit, effect application, player Mending event, or transaction. |
 | | `fuel(stack, remainder)` | Regular furnace burn time from the stack's effective cooking fuel component. Returns zero for a non-fuel or invalid stack. The sink gets the crafting remainder as saved stack NBT when present. Require the appended entry with `StacksExtension::Fuel`. |
@@ -3445,6 +3448,16 @@ recent `Effects::mounted_view` lease for the action. The mod must still
 enforce seat authority. Older hosts and companion builds retain ordinary
 action and camera events. SDK `PlayerActions::add_mounted_pointer`.
 See the [companion wire format](COMPANION.md#held-mounted-view-version-1).
+
+`PlayerActionsV2::add_hover` registers an ordinary key action plus a
+screen-slot callback. Negotiated companions send the current screen sync ID
+and hovered protocol slot. The host resolves it to a player inventory slot
+(kind and inventory zero), or a registered managed menu's kind, inventory
+and slot, supplying the current saved stack bytes. A missing hover in a
+managed view uses `u32::MAX`. Stale screen IDs, foreign container slots,
+unregistered actions and unnegotiated packets are rejected. Mods must still
+authorize the selected item and recheck custody before opening or moving it.
+Older companions receive the ordinary key action without the hover flag.
 
 ### Small Ships dockyard factories
 
@@ -7572,6 +7585,13 @@ The call returns false on a match or unreadable storage. This scan is intended
 for operator recovery and may conservatively find a previously saved copy
 until the region is flushed. The owning mod still compares its archive and
 player delivery when it retires the old identity.
+
+Version 2 adds `clear_external(world, own_key, ctx, conflicts)`, inspecting
+foreign save-global NBT and JSON archives, including embedded canonical stack
+byte arrays and live custom block data. Unknown top-level archive encodings
+fail closed; historical snapshots may cause conservative conflicts. The
+caller audits the excluded registered archive. SDK:
+`require_external_item_custody_audit`.
 
 ### Managed inventory experience (`moddedmc:inventory_menu_experience` v1)
 

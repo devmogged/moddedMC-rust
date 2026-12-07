@@ -1076,6 +1076,10 @@ mod layout {
             offset_of!(ItemStacksV1Match, crafting_remainder),
             offset_of!(ItemStacksV1Match, registry_name) + size_of::<usize>()
         );
+        assert_eq!(
+            offset_of!(ItemStacksV1Match, components_empty),
+            offset_of!(ItemStacksV1Match, crafting_remainder) + size_of::<usize>()
+        );
         assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
         assert_eq!(
             offset_of!(GroundEntitiesV1, pickup_delay),
@@ -4799,6 +4803,9 @@ pub struct ItemStacksV1Match {
     pub registry_name: unsafe extern "C" fn(u32, Sink) -> bool,
     /// Native crafting remainder of a stack, including non-fuel ingredients.
     pub crafting_remainder: unsafe extern "C" fn(Str, Sink) -> bool,
+    /// Whether the effective component map is empty, not just its serialized patch.
+    /// Returns -1 for an invalid stack.
+    pub components_empty: unsafe extern "C" fn(Str) -> i32,
 }
 
 pub const GROUND_ARCHIVE_SPAWN: &str = "moddedmc:ground_archive_spawn";
@@ -5162,6 +5169,18 @@ pub struct JournaledContainerExtractV1 {
     pub register: unsafe extern "C" fn(Reg, Str, ContainerExtractPlanFn) -> i32,
     /// Credit one item to the registered destination key and update the source.
     pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str) -> bool,
+}
+
+pub const CONTAINER_ITEM_PLANS: &str = "moddedmc:container_item_plans";
+
+/// Plan an exact native-sized stack against an opted-in content container's saved image.
+/// A caller must journal the returned entity replacement with its own debit
+/// or credit; this interface never mutates a provider.
+#[repr(C)]
+pub struct ContainerItemPlansV1 {
+    pub size: usize,
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u8, u32, Str, Str, Sink) -> bool,
+    pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, u8, Str, Sink) -> bool,
 }
 
 const _: () = {
@@ -5535,6 +5554,15 @@ pub struct ItemCustodyAuditV1 {
     /// Scan live and saved non-player storage across the save's worlds, and player Ender chests.
     /// False indicates a matching stack or an unavailable storage image. This may read region files.
     pub clear: unsafe extern "C" fn(WorldRef, *mut c_void, ItemCustodyConflictFn) -> bool,
+}
+
+/// Includes foreign save-global archives in the physical custody audit.
+#[repr(C)]
+pub struct ItemCustodyAuditV2 {
+    pub base: ItemCustodyAuditV1,
+    /// Exclude the caller's own archive key, whose references it audits itself.
+    pub clear_external:
+        unsafe extern "C" fn(WorldRef, u64, *mut c_void, ItemCustodyConflictFn) -> bool,
 }
 
 pub const ARCHIVE_ITEM_TRANSFER: &str = "moddedmc:archive_item_transfer";
@@ -10477,6 +10505,10 @@ pub const ACTION_RELEASED: u8 = 4;
 pub type PlayerActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, u8);
 pub type TargetActionCallback = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str, u8);
 pub type MountedPointerCallback = unsafe extern "C" fn(WorldRef, EntityRef, Str, f32, f32, i8);
+/// kind/inventory are zero for a player inventory slot; otherwise they identify
+/// the current registered managed view. u32::MAX means no hovered slot.
+pub type InventoryHoverCallback =
+    unsafe extern "C" fn(WorldRef, EntityRef, Str, u64, u64, u32, Str);
 
 #[repr(C)]
 pub struct PlayerActionsV1 {
@@ -10495,6 +10527,21 @@ pub struct PlayerActionsV1 {
         u8,
         PlayerActionCallback,
         MountedPointerCallback,
+    ) -> i32,
+}
+
+#[repr(C)]
+pub struct PlayerActionsV2 {
+    pub base: PlayerActionsV1,
+    /// A normal binding that also receives authenticated inventory hover input.
+    pub add_hover: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u8,
+        PlayerActionCallback,
+        InventoryHoverCallback,
     ) -> i32,
 }
 
