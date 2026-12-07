@@ -10,6 +10,9 @@ cmd time set noon
 cmd fill -6 151 -3 19 159 7 minecraft:air
 cmd fill -6 150 -3 19 150 7 minecraft:smooth_stone
 cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 21 block
+# Deterministic client scenarios advance deferred track propagation explicitly.
+tick 20
 cmd railway 6 151 1
 expect Create railway: Graphs=1
 client join
@@ -66,6 +69,7 @@ client look_at {"pos":[0.5,151.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
 client-step 8 use {"ticks":1}
 cmd fill 3 151 1 5 151 1 railways:track_oak_narrow[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 3 block
 tick 20
 cmd railway 4 151 1
 expect Create railway: Graphs=1
@@ -79,6 +83,7 @@ cmd station 11 151 2
 expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 client screenshot {"name":"narrow-route-rejected"}
 cmd fill 3 151 1 5 151 1 railways:track_oak_wide[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 3 block
 tick 20
 cmd railway 4 151 1
 expect Create railway: Graphs=1
@@ -89,6 +94,7 @@ cmd station 11 151 2
 expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
 client screenshot {"name":"wide-route-rejected"}
 cmd fill 3 151 1 5 151 1 railways:track_phantom[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 3 block
 tick 20
 cmd railway 4 151 1
 expect Create railway: Graphs=1
