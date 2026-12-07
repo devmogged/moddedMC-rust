@@ -867,8 +867,12 @@ The focused bed and arrow scenarios passed on the server built from
   Paged chat export/import preserves coordinates, waits and order in chunks of
   three points; each import must match the destination's next index, so a replay
   is rejected. The archive rejects malformed JSON instead of overwriting it.
-  The companion editor is described below. Upstream local NBT route files
-  and item-based routes remain unavailable.
+  The companion editor is described below. A local migration tool reads the
+  upstream uncompressed NBT route files and produces indexed import commands;
+  it can also write legacy NBT from exported waypoint segments. It never sends
+  local file paths to the server or overwrites an existing file. See the route
+  migration instructions below. Waypoint display names and source UUIDs are
+  not represented in the native route archive; item-based routes remain open.
 - `MessagePatrolLeaderSetRoute` and `AbstractLeaderEntity` route movement:
   assigning a snapshot to a nearby owned land patrol leader selects the
   nearest horizontal point, resolves loaded surface heights, cycles points
@@ -1047,3 +1051,17 @@ and transfer to another player in the same world. The server accepts changes
 against the opened route revision and checks ownership on every action.
 The source's continuously explored map and exact terrain palette still need
 client presentation.
+
+### Legacy route files
+
+From this repository, run `cargo run -p recruits --example route_file -- import
+<path-to-route.nbt>`. Copy the generated commands into chat in order, stopping
+if route creation fails (for example, a route with that name already exists).
+The route name, ordered coordinates and WAIT seconds are preserved. To export
+back to the Java release, save the command output from
+`/recruits route export <name> 1`, then indices 4, 7, etc., in a text file and
+run `cargo run -p recruits --example route_file -- export "<name>"
+<segments.txt> <new-route.nbt>`. Bare copied segments also work in order.
+The release assigns a UUID on load; generated waypoint names are numbered.
+Malformed files, out-of-range coordinates/waits and more than 512 points are
+rejected before output.
