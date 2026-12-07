@@ -9,11 +9,14 @@ use pumpkin_core::{
 use pumpkin_data::{
     data_component::DataComponent,
     data_component_impl::{
-        AttributeModifiersImpl, BundleContentsImpl, ContainerImpl, CustomDataImpl, DamageImpl,
-        EnchantmentsImpl, FireworkExplosionImpl, FireworksImpl, JukeboxPlayableImpl, LockImpl,
-        Operation, PotionContentsImpl, StatusEffectInstance, StoredEnchantmentsImpl, TrimImpl,
-        VillagerVariantImpl, WritableBookContentImpl, WrittenBookContentImpl, slot_from_name,
+        self, AttributeModifiersImpl, BundleContentsImpl, ContainerImpl, CustomDataImpl,
+        DamageImpl, DataComponentImpl, EnchantmentsImpl, FireworkExplosionImpl, FireworksImpl,
+        JukeboxPlayableImpl, LockImpl, Operation, PotDecorationsImpl, PotionContentsImpl,
+        StatusEffectInstance, StoredEnchantmentsImpl, SulfurCubeContentImpl, TrimImpl,
+        UseRemainderImpl, VillagerVariantImpl, WritableBookContentImpl, WrittenBookContentImpl,
+        slot_from_name,
     },
+    item::Item,
     item_stack::ItemStack,
     potion::Potion,
     tag::Taggable,
@@ -183,40 +186,191 @@ impl Matcher<'_> {
         } else {
             i32::from(held.item_count)
         };
-        let mut exact = LockImpl {
-            predicate: pumpkin_nbt::compound::NbtCompound::new(),
-        };
         lock.predicate
             .child_tags
             .iter()
             .all(|(name, value)| match name.as_ref() {
                 "items" => {
-                    !held.is_empty()
-                        && self.holders("item", held.item.registry_key(), value, |tag| {
-                            held.item.is_tagged_with(tag) == Some(true)
-                        })
+                    let item = if held.is_empty() {
+                        &Item::AIR
+                    } else {
+                        held.item
+                    };
+                    self.holders("item", item.registry_key(), value, |tag| {
+                        item.is_tagged_with(tag) == Some(true)
+                    })
                 }
                 "count" => bounds(count, value, integer),
-                "components" => {
-                    exact.predicate.put(name, value.clone());
-                    value.extract_compound().is_some()
-                }
+                "components" => fields(value, |name, value| {
+                    self.exact_component(name, value, held, depth)
+                }),
                 "predicates" => fields(value, |name, value| {
                     self.component(name, value, held, depth)
                 }),
                 _ => false,
             })
-            && exact.unlocks_with(held)
+    }
+
+    fn exact_component(
+        &self,
+        name: &str,
+        requirement: &NbtTag,
+        held: &ItemStack,
+        depth: u8,
+    ) -> bool {
+        let Some(id) = DataComponent::try_from_name(name) else {
+            return false;
+        };
+        if held.is_empty() {
+            return false;
+        }
+        let Some(actual) = held.get_data_component_by_id(id) else {
+            return false;
+        };
+        // Container and bundle decoders currently skip malformed entries.
+        // Reject those inputs before comparing, rather than opening a lock
+        // whose requested contents were silently discarded.
+        if matches!(id, DataComponent::Container | DataComponent::BundleContents) {
+            let Some(entries) = requirement.extract_list() else {
+                return false;
+            };
+            let mut slots = std::collections::HashSet::new();
+            if !entries.iter().all(|entry| {
+                let Some(entry) = entry.extract_compound() else {
+                    return false;
+                };
+                let stack = if id == DataComponent::Container {
+                    let Some(slot) = entry
+                        .get_int("slot")
+                        .and_then(|slot| u8::try_from(slot).ok())
+                    else {
+                        return false;
+                    };
+                    if !slots.insert(slot) {
+                        return false;
+                    }
+                    let Some(stack) = entry.get_compound("item") else {
+                        return false;
+                    };
+                    stack
+                } else {
+                    entry
+                };
+                ItemStack::read_item_stack(stack).is_some()
+            }) {
+                return false;
+            }
+        }
+        data_component_impl::read_data(id, requirement)
+            .is_some_and(|expected| self.component_equal(actual, expected.as_ref(), depth))
+    }
+
+    fn stack_equal(&self, a: &ItemStack, b: &ItemStack, depth: u8) -> bool {
+        self.budget.set(self.budget.get().saturating_sub(1));
+        if depth >= 32 || self.budget.get() == 0 {
+            self.budget.set(0);
+            return false;
+        }
+        if a.is_empty() || b.is_empty() {
+            return a.is_empty() && b.is_empty();
+        }
+        if a.item != b.item || a.item_count != b.item_count {
+            return false;
+        }
+        // Compare the effective component map, not the patch representation:
+        // explicitly setting a prototype value does not change the item.
+        a.item
+            .components
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(a.patch.iter().map(|(id, _)| *id))
+            .chain(b.patch.iter().map(|(id, _)| *id))
+            .all(|id| {
+                match (
+                    a.get_data_component_by_id(id),
+                    b.get_data_component_by_id(id),
+                ) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => self.component_equal(a, b, depth),
+                    _ => false,
+                }
+            })
+    }
+
+    fn component_equal(
+        &self,
+        a: &dyn DataComponentImpl,
+        b: &dyn DataComponentImpl,
+        depth: u8,
+    ) -> bool {
+        if a.get_self_enum() != b.get_self_enum() {
+            return false;
+        }
+        let equal_stack = |a: &ItemStack, b: &ItemStack| self.stack_equal(a, b, depth + 1);
+        let optional = |a: &Option<ItemStack>, b: &Option<ItemStack>| match (a, b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => equal_stack(a, b),
+            _ => false,
+        };
+        match a.get_self_enum() {
+            DataComponent::Container => {
+                let a = &data_component_impl::get::<ContainerImpl>(a).items;
+                let b = &data_component_impl::get::<ContainerImpl>(b).items;
+                a.len() == b.len()
+                    && a.iter().all(|(slot, stack)| {
+                        b.iter()
+                            .find(|(other, _)| slot == other)
+                            .is_some_and(|(_, other)| equal_stack(stack, other))
+                    })
+            }
+            DataComponent::BundleContents => {
+                let a = &data_component_impl::get::<BundleContentsImpl>(a).items;
+                let b = &data_component_impl::get::<BundleContentsImpl>(b).items;
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equal_stack(a, b))
+            }
+            DataComponent::UseRemainder => optional(
+                &data_component_impl::get::<UseRemainderImpl>(a).remainder,
+                &data_component_impl::get::<UseRemainderImpl>(b).remainder,
+            ),
+            DataComponent::SulfurCubeContent => equal_stack(
+                &data_component_impl::get::<SulfurCubeContentImpl>(a).item,
+                &data_component_impl::get::<SulfurCubeContentImpl>(b).item,
+            ),
+            DataComponent::PotDecorations => {
+                let a = data_component_impl::get::<PotDecorationsImpl>(a);
+                let b = data_component_impl::get::<PotDecorationsImpl>(b);
+                optional(&a.back, &b.back)
+                    && optional(&a.left, &b.left)
+                    && optional(&a.right, &b.right)
+                    && optional(&a.front, &b.front)
+            }
+            _ => a.equal(b),
+        }
     }
 
     fn component(&self, name: &str, requirement: &NbtTag, held: &ItemStack, depth: u8) -> bool {
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        if name == "custom_data" {
+            let parsed = requirement.extract_string().and_then(parse_snbt);
+            let Some(requirement) = parsed.as_ref().unwrap_or(requirement).extract_compound()
+            else {
+                return false;
+            };
+            // NbtPredicate uses CustomData.EMPTY when the component is missing,
+            // unlike SingleComponentItemPredicate which requires presence.
+            return (!held.is_empty())
+                .then(|| held.get_data_component::<CustomDataImpl>())
+                .flatten()
+                .map_or(requirement.child_tags.is_empty(), |data| {
+                    pumpkin_core::world::loot::matches_nbt_compound(requirement, &data.data)
+                });
+        }
         if held.is_empty() {
             return false;
         }
         let nested = |item: &ItemStack, predicate: &NbtTag| {
             LockImpl::read_data(predicate).is_some_and(|lock| self.item(&lock, item, depth + 1))
         };
-        let name = name.strip_prefix("minecraft:").unwrap_or(name);
         match name {
             "enchantments" => held
                 .get_data_component::<EnchantmentsImpl>()
@@ -224,18 +378,6 @@ impl Matcher<'_> {
             "stored_enchantments" => held
                 .get_data_component::<StoredEnchantmentsImpl>()
                 .is_some_and(|actual| self.enchantments(requirement, &actual.enchantment)),
-            "custom_data" => held
-                .get_data_component::<CustomDataImpl>()
-                .is_some_and(|data| {
-                    let parse = requirement.extract_string().and_then(parse_snbt);
-                    parse
-                        .as_ref()
-                        .unwrap_or(requirement)
-                        .extract_compound()
-                        .is_some_and(|requirement| {
-                            pumpkin_core::world::loot::matches_nbt_compound(requirement, &data.data)
-                        })
-                }),
             "damage" => held
                 .get_data_component::<DamageImpl>()
                 .is_some_and(|value| {
@@ -414,7 +556,6 @@ impl Matcher<'_> {
         };
         match requirement {
             NbtTag::List(requirements) => requirements.iter().all(matches),
-            NbtTag::Compound(_) => matches(requirement),
             _ => false,
         }
     }
@@ -483,7 +624,6 @@ fn firework(actual: &FireworkExplosionImpl, requirement: &NbtTag) -> bool {
 )]
 mod tests {
     use super::*;
-    use pumpkin_data::item::Item;
 
     fn matches(stack: &ItemStack, predicate: &str) -> bool {
         let Some(lock) = LockImpl::read_data(&parse_snbt(predicate).unwrap()) else {
@@ -597,6 +737,51 @@ mod tests {
         assert!(matches(
             &stick,
             "{predicates:{damage:{damage:2,durability:-2}}}"
+        ));
+    }
+
+    #[test]
+    fn empty_hand_and_missing_custom_data_follow_vanilla_defaults() {
+        let stick = ItemStack::new(1, &Item::STICK);
+        assert!(matches(
+            ItemStack::EMPTY,
+            "{items:'minecraft:air',count:0,predicates:{custom_data:{}}}"
+        ));
+        assert!(!matches(ItemStack::EMPTY, "{items:'minecraft:stick'}"));
+        assert!(matches(&stick, "{predicates:{custom_data:{}}}"));
+        assert!(!matches(&stick, "{predicates:{custom_data:{key:1}}}"));
+        assert!(!matches(&stick, "{components:{custom_data:{}}}"));
+    }
+
+    #[test]
+    fn exact_container_components_compare_slots_and_effective_nested_components() {
+        let mut box_stack = ItemStack::new(1, &Item::SHULKER_BOX);
+        let mut stick = ItemStack::new(2, &Item::STICK);
+        stick.set_data_component(pumpkin_data::data_component_impl::MaxStackSizeImpl { size: 64 });
+        box_stack.set_data_component(ContainerImpl {
+            items: vec![(4, stick), (1, ItemStack::new(1, &Item::DIAMOND))],
+        });
+        assert!(matches(
+            &box_stack,
+            r#"{components:{container:[
+            {slot:1,item:{id:"minecraft:diamond"}},
+            {slot:4,item:{id:"minecraft:stick",count:2}}
+        ]}}"#
+        ));
+        assert!(!matches(
+            &box_stack,
+            r#"{components:{container:[
+            {slot:1,item:{id:"minecraft:diamond"}},
+            {slot:4,item:{id:"minecraft:stick",count:1}}
+        ]}}"#
+        ));
+        assert!(!matches(
+            &box_stack,
+            r#"{components:{container:[
+            {slot:1,item:{id:"minecraft:diamond"}},
+            {slot:4,item:{id:"minecraft:stick",count:2}},
+            {slot:5,item:{id:"invalid:unknown"}}
+        ]}}"#
         ));
     }
 }
