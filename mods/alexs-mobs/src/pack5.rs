@@ -948,7 +948,7 @@ fn set_counter(mob: Entity<'_>, key: &str, count: u32) -> bool {
     write_bytes(mob, key, &count.to_le_bytes())
 }
 
-fn fed_baby_age(age: i32) -> i32 {
+pub(super) fn fed_baby_age(age: i32) -> i32 {
     // Animal.mobInteract converts the remaining age to whole seconds, takes
     // ten percent, then converts that integer back to ticks.
     age.saturating_add((age.saturating_neg() / 20 / 10) * 20)
@@ -1025,7 +1025,7 @@ pub(crate) fn is_tamed(mob: Entity<'_>) -> bool {
     pet(mob).is_some()
 }
 
-fn drop_komodo_saddle(world: World<'_>, mob: Entity<'_>) -> bool {
+pub(super) fn drop_komodo_saddle(world: World<'_>, mob: Entity<'_>) -> bool {
     let stack = super::MobNbt::from([
         (
             "id".into(),
@@ -1045,7 +1045,11 @@ fn drop_komodo_saddle(world: World<'_>, mob: Entity<'_>) -> bool {
         .is_some()
 }
 
-fn komodo_death(world: World<'_>, mob: Entity<'_>) {
+pub(super) fn komodo_death(world: World<'_>, mob: Entity<'_>) {
+    if mobs::require().is_ok_and(|mobs| mobs.kind(mob) == Some(super::pack6a::ENDERGRADE)) {
+        super::pack6a::endergrade_death(world, mob);
+        return;
+    }
     if let Some(mut state) = pet(mob).filter(|state| state.saddled) {
         state.saddled = false;
         if state.save(mob) && !drop_komodo_saddle(world, mob) {
@@ -1324,6 +1328,9 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
         })
         .unwrap_or("");
     match mobs.kind(mob) {
+        Some(super::pack6a::ENDERGRADE) => {
+            return super::pack6a::use_endergrade(click, mob, player, item);
+        }
         Some(ANACONDA) => return use_anaconda(click, mob, item),
         Some(kind @ (TOAD | HAWK)) => {
             return use_toad_or_hawk(click, mob, player, uuid, item, kind);
@@ -1417,7 +1424,7 @@ pub(super) fn use_pet(click: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -> bool {
+pub(super) fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities), Some(view), Some(now)) = (
         mobs::require(),
         mob_ai::require(),
@@ -1505,7 +1512,11 @@ fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -> bool {
                     return false;
                 };
                 ai.look_at(mob, other.position);
-                ai.walk_to(mob, other.position, if kind == TOAD { 0.8 } else { 1. });
+                if kind == super::pack6a::ENDERGRADE {
+                    super::pack6a::endergrade_fly_toward(mob, view, other.position, true);
+                } else {
+                    ai.walk_to(mob, other.position, if kind == TOAD { 0.8 } else { 1. });
+                }
                 let near = view
                     .position
                     .into_iter()

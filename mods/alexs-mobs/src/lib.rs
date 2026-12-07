@@ -862,6 +862,9 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if pack6a_combat::owns(key) {
         return pack6a_combat::goal(phase, key, world, mob);
     }
+    if pack6a::owns_endergrade_goal(key) {
+        return pack6a::endergrade_goal(phase, key, world, mob);
+    }
     if key == food::TEMPT {
         return food::goal(phase, world, mob);
     }

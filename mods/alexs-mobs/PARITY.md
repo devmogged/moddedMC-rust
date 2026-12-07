@@ -630,3 +630,6 @@ after the bot disconnected. Repeating the same seed on engine `a3863b08f` with
 the earlier integrated package completed. The guarded engine still needs a live
 retest. A separate recipe scenario reported one missed check despite reaching
 the expected slot, damage, enchantment and lore outcomes.
+
+### Native geometry and Endergrade follow-up
+The crocodile, mimic octopus, grizzly bear, raccoon, crow, orca, sunbird, Endergrade, hammerhead shark and lobster use their released registered adult width and height rather than carrier geometry. The Endergrade saves its saddle, consumes saddles and breeding items, cures Ender Flu with its breeding food, drops its saddle on death, and accepts steering only from a passenger holding the released follows tag. Native goal priorities arbitrate item pickup, flower breaking, breeding, temptation and random flight; food pickup and flower breaking publish a five-tick bite pose. Exact eye/age and animated dimensions, rider bob and movement fidelity, and live companion validation remain open.

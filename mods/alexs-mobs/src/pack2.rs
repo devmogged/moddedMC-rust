@@ -24,6 +24,7 @@ const DUST: &str = "alexsmobs:bear_dust";
 struct Species {
     id: &'static str,
     carrier: &'static str,
+    dimensions: [f32; 3],
     health: f64,
     attack: f64,
     speed: f64,
@@ -138,6 +139,7 @@ const SPECIES: &[Species] = &[
     Species {
         id: CROCODILE,
         carrier: "minecraft:wolf",
+        dimensions: [2.15, 0.75, 0.6375],
         health: 30.,
         attack: 10.,
         speed: 0.25,
@@ -161,6 +163,7 @@ const SPECIES: &[Species] = &[
     Species {
         id: OCTOPUS,
         carrier: "minecraft:cod",
+        dimensions: [0.9, 0.6, 0.51],
         health: 16.,
         attack: 2.,
         speed: 0.2_f32 as f64,
@@ -172,6 +175,7 @@ const SPECIES: &[Species] = &[
     Species {
         id: BEAR,
         carrier: "minecraft:polar_bear",
+        dimensions: [1.6, 1.8, 1.53],
         health: 55.,
         attack: 8.,
         speed: 0.25,
@@ -183,6 +187,7 @@ const SPECIES: &[Species] = &[
     Species {
         id: RACCOON,
         carrier: "minecraft:fox",
+        dimensions: [0.8, 0.9, 0.765],
         health: 9.,
         attack: 2.,
         speed: 0.25,
@@ -194,6 +199,7 @@ const SPECIES: &[Species] = &[
     Species {
         id: CROW,
         carrier: "minecraft:parrot",
+        dimensions: [0.45, 0.45, 0.3825],
         health: 8.,
         attack: 1.,
         speed: 0.2_f32 as f64,
@@ -628,6 +634,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes: &attributes,
             },
         )?;
+        entities::require()
+            .map_err(missing)?
+            .mob_geometry(reg, s.id, s.dimensions, false, "")?;
         for biome in s.biomes {
             let aquatic = s.id == OCTOPUS;
             mobs.add_spawn(
