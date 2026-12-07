@@ -217,7 +217,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   recovery passed for a waterlogged open trapdoor in
   `create-logistics-package-waterlogged.txt` on artifact
   `225A9587F68066941094B3ED9BDE58AE79D195FC9D554EAD39308EF42CC1E82A`.
-  Spawn-egg destruction still needs separate acceptance; spill is not crash-atomic.
+  Water destruction now emits the released pop sound and one full-stack item
+  particle. It attempts one creature spawn per original egg slot, retaining
+  the remainder or the full rejected stack in the persistent spill queue.
+  Candidate `18ae139738` passed the fresh/restart destruction-with-eggs
+  scenario (one pig, no zombie, three persisted drops, exactly one pig egg,
+  two zombie eggs and 17 diamonds recovered). Actual 26.3 client water
+  destruction passed 59/59 and egg destruction passed 72/72 on archive
+  `FFE60F72B2682D6EBF7DF665D154D1289C2A2D6E6C5B2D347F6E31B6F54991F5`,
+  server `1B140467A09DFFDF768731423EC4A4481CC257FC8F396E231A118199E0078829`.
+  Five screenshots inspected across both tests. Reports:
+  `cache/70-current-package-water-client-v1/5afa9074be175fa68ce7074b1481a6d9/run-000001a25096a9e0-42bcb1d235084c39874f40caf1152614/report.json`
+  and `cache/70-current-package-destroy-eggs-client-v1/d9bb5672e9387922948cc3d6a454e705/run-000001a2509789bf-4e3584008bf74fab88ab46a9e4f71f34/report.json`.
+  Isolated current-base validation remains; spill is not crash-atomic.
   Sneak-opening a package attempts one spawn per contained spawn-egg stack
   at the release horizontal-look position, returns one fewer egg on success,
   and preserves the full rejected stack. The corrected fresh/restart
