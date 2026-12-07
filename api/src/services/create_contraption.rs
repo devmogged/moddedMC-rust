@@ -55,6 +55,8 @@ pub struct Table {
     pub declare: unsafe extern "C" fn(abi::Str, TransformCallback, SettledCallback) -> bool,
     pub declare_movement: unsafe extern "C" fn(abi::Str, MovementCallback) -> bool,
     pub declare_rotor: unsafe extern "C" fn(abi::Str, abi::Str, RotorCallback) -> bool,
+    pub declare_cased_rotor:
+        unsafe extern "C" fn(abi::Str, abi::Str, abi::Str, RotorCallback) -> bool,
 }
 
 pub struct Offer<'a> {
@@ -109,6 +111,28 @@ impl Hooks {
         }
         // SAFETY: the provider copies the strings and the trampoline lives until unloading.
         unsafe { ((&raw const (*table).declare_rotor).read())(block.into(), model.into(), rotor) }
+    }
+
+    /// Replace the carried block display with a casing and rotor in the same local orientation.
+    pub fn declare_cased_rotor(self, block: &str, model: &str, casing: &str, pose: Rotor) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_cased_rotor))
+        else {
+            return false;
+        };
+        if !std::ptr::fn_addr_eq(*ROTOR.get_or_init(|| pose), pose) {
+            return false;
+        }
+        // SAFETY: the provider copies the strings and the trampoline lives until unloading.
+        unsafe {
+            ((&raw const (*table).declare_cased_rotor).read())(
+                block.into(),
+                model.into(),
+                casing.into(),
+                rotor,
+            )
+        }
     }
 
     /// Declare a native block-entity ID before worlds load. One dispatcher pair
