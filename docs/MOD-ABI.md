@@ -231,6 +231,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
+| [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
@@ -1329,6 +1330,10 @@ The still and flow sprite IDs reference texture resources without file extension
 renders translucent flat surfaces by level, with animated textures when the assets supply
 animation metadata. The companion uses an empty collision and outline shape for the carrier.
 The liquid block can use the existing block-fire registration interface.
+
+## Paired player slots (`moddedmc:player_pair_slots` v1)
+
+`compare(world, first, first_edit, second, second_edit)` compares and replaces one main-inventory or offhand slot for each of two distinct players in the same world. Each edit supplies the exact saved stack before and after the change. Both replacements share one journal decision. The SDK entry point is `player_transactions::require_player_pair_slots`.
 
 ## Player item transactions during block use
 

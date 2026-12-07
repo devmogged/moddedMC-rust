@@ -5499,6 +5499,21 @@ const _: () = {
     assert!(size_of::<VillagerReputationV1>() == 2 * size_of::<usize>());
 };
 
+/// Compare and replace one saved inventory slot for each of two players.
+pub const PLAYER_PAIR_SLOTS: &str = "moddedmc:player_pair_slots";
+
+#[repr(C)]
+pub struct PlayerPairSlotsV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        EntityRef,
+        *const PlayerSlotEdit,
+    ) -> bool,
+}
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;

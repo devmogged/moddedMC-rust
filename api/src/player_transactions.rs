@@ -5,6 +5,42 @@ use crate::{
     entities::Entity,
 };
 
+#[derive(Clone, Copy)]
+pub struct PlayerPairSlots(&'static abi::PlayerPairSlotsV1);
+
+pub fn require_player_pair_slots() -> Result<PlayerPairSlots, InterfaceUnavailable> {
+    // SAFETY: this is the published table for the named interface.
+    unsafe { crate::require_interface(abi::PLAYER_PAIR_SLOTS, 1) }.map(PlayerPairSlots)
+}
+
+impl PlayerPairSlots {
+    /// Commit one exact saved-slot replacement for each of two players in the same world.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        first: Entity<'_>,
+        first_edit: SlotEdit<'_>,
+        second: Entity<'_>,
+        second_edit: SlotEdit<'_>,
+    ) -> bool {
+        let raw = |edit: SlotEdit<'_>| abi::PlayerSlotEdit {
+            slot: edit.slot,
+            expected: abi::Str::new(edit.expected),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: the exact slots and entity handles are borrowed through this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                first.raw(),
+                &raw(first_edit),
+                second.raw(),
+                &raw(second_edit),
+            )
+        }
+    }
+}
+
 pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
 pub type JournaledPickup = fn(World<'_>, Entity<'_>, &[u8]) -> Option<crate::saved_data::Key>;
 pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
