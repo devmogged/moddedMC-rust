@@ -363,7 +363,9 @@ recipes or additional equipment.
 3. Crafting and heraldry. Run `w1-epic-knights-smithing`. Use a custom pattern
    in the loom, place the banner and apply it to compatible gear. Attach and
    remove decorations on native and vanilla armor, then open the recovery bag
-   with a full inventory. Compare dyed armor and barding with the release.
+   with a full inventory (`epic-knights-recovery-bag` exercises the released
+   insertion order, overflow, damage preservation and offhand use).
+   Compare dyed armor and barding with the release.
 4. Trades, loot and spawns. With the full local pack loaded, collect matching
    vanilla chest loot, check the new shepherd and wandering trader offers,
    then sample custom mob equipment on Hard. Restart and check that saved
