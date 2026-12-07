@@ -42,7 +42,7 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,149,5]}
 client-step 12 use
 client read_screen {"expected_menu_identity":"siegeweapons:siege_table_container"}
 client screenshot {"name":"release-workshop-first"}
-client-step 12 slot_click {"slot":17,"button":0}
+client-step 12 screen_click {"dx":-35,"dy":-50}
 client read_screen {"expected_menu_identity":"siegeweapons:siege_table_container"}
 client screenshot {"name":"release-workshop-next"}
 client-step 30 wait_ticks {"ticks":30}
