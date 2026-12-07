@@ -118,6 +118,9 @@ pub(crate) fn pre_use_ray(ctx: &PreUseRay<'_>) -> bool {
     if !ctx.may_build {
         return false;
     }
+    if targeting::pre_use_riding(ctx) {
+        return true;
+    }
     crate::with_world(ctx.world, |kinetics| {
         let Some(target) = pick(kinetics, ctx.eye, ctx.end) else {
             return false;

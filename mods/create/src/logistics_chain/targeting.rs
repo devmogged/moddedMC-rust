@@ -5,8 +5,8 @@ use super::*;
 use crate::collider::Collider;
 use moddedmc_api::{
     content::CollisionBox,
-    entities::ENTITY_SNEAKING,
-    interaction::{ItemUse, ItemUsePhase, ItemUseResult},
+    entities::{ENTITY_ALIVE, ENTITY_SNEAKING},
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult, PreUseRay},
 };
 
 #[derive(Clone, Copy)]
@@ -212,26 +212,7 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
     let mut eye = player.view()?.position;
     eye[1] += player.eye_height()?;
     if rideable && player.flags() & ENTITY_SNEAKING == 0 {
-        crate::with_world(ctx.world, |kinetics| {
-            let strand = pick(kinetics, eye, ctx.hit);
-            let loop_target = pick_loop(kinetics, eye, ctx.hit);
-            if let Some((from, angle, reversed, hit)) = loop_target
-                && strand.is_none_or(|target| hit <= target.hit)
-            {
-                riding::embark(kinetics, player.id(), from, None, angle, reversed);
-            } else {
-                let target = strand?;
-                riding::embark(
-                    kinetics,
-                    player.id(),
-                    target.from,
-                    Some(target.step),
-                    target.position,
-                    target.reversed,
-                );
-            }
-            Some(())
-        })?;
+        mount(ctx.world, player, eye, ctx.hit)?;
         ctx.action_bar("Riding chain conveyor; sneak to dismount");
         return Some(ItemUseResult::Handled);
     }
@@ -288,26 +269,7 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
         );
         ctx.action_bar("Straight chain point selected; place Frogport within reach");
     } else if rideable {
-        let states = crate::states()?;
-        let dropped = crate::with_world(ctx.world, |kinetics| {
-            let mut level = WorldLevel {
-                world: ctx.world,
-                states,
-            };
-            let dropped = kinetics.disconnect_conveyors(&mut level, target.from, to)?;
-            crate::flush(ctx.world, kinetics);
-            Some(dropped)
-        })?;
-        for (pos, package) in dropped {
-            drop_packages(ctx.world, pos, [package]);
-        }
-        if !ctx.creative
-            && let Ok(bytes) = fastnbt::to_bytes(
-                &fastnbt::nbt!({"id":CHAIN,"count":chain_cost(target.step) as i32}),
-            )
-        {
-            let _ = ctx.give(&bytes);
-        }
+        disconnect(ctx.world, target, ctx.creative, |bytes| ctx.give(bytes))?;
         ctx.action_bar("Chain Conveyors disconnected");
     } else {
         let item = ctx
@@ -349,6 +311,111 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_>) -> Option<ItemUseResult> {
         }
     }
     Some(ItemUseResult::Handled)
+}
+
+fn mount(world: World<'_>, player: Entity<'_>, eye: [f64; 3], end: [f64; 3]) -> Option<()> {
+    crate::with_world(world, |kinetics| {
+        let strand = pick(kinetics, eye, end);
+        let loop_target = pick_loop(kinetics, eye, end);
+        if let Some((from, angle, reversed, hit)) = loop_target
+            && strand.is_none_or(|target| hit <= target.hit)
+        {
+            riding::embark(kinetics, player, from, None, angle, reversed);
+        } else {
+            let target = strand?;
+            riding::embark(
+                kinetics,
+                player,
+                target.from,
+                Some(target.step),
+                target.position,
+                target.reversed,
+            );
+        }
+        Some(())
+    })
+}
+
+fn disconnect(
+    world: World<'_>,
+    target: Target,
+    creative: bool,
+    give: impl FnOnce(&[u8]) -> bool,
+) -> Option<()> {
+    let states = crate::states()?;
+    let refund = fastnbt::to_bytes(
+        &fastnbt::nbt!({"id":CHAIN,"count":chain_cost(target.step) as i32}),
+    )
+    .ok()?;
+    let dropped = crate::with_world(world, |kinetics| {
+        let mut level = WorldLevel { world, states };
+        let dropped = kinetics.disconnect_conveyors(
+            &mut level,
+            target.from,
+            offset(target.from, target.step),
+        )?;
+        crate::flush(world, kinetics);
+        Some(dropped)
+    })?;
+    for (pos, package) in dropped {
+        drop_packages(world, pos, [package]);
+    }
+    if !creative {
+        let _ = give(&refund);
+    }
+    Some(())
+}
+
+/// The release checks both hands independently of which item's use callback
+/// fires. The global, clipped ray also reaches vanilla and third-party items.
+pub(super) fn pre_use_riding(ctx: &PreUseRay<'_>) -> bool {
+    if !ctx.may_build || ctx.player.flags() & ENTITY_ALIVE == 0 {
+        return false;
+    }
+    if !riding::holding_rideable(ctx.player) {
+        return false;
+    }
+    if ctx.sneaking {
+        // Preserve the endpoint's sneak-wrench pickup. Only an exposed
+        // straight strand can be disconnected by this gesture.
+        if ctx.block.is_some_and(|(pos, _)| {
+            crate::states()
+                .is_some_and(|s| s.kind(read(ctx.world, pos)) == Some(Kind::ChainConveyor))
+        }) {
+            return false;
+        }
+        let Some(mode @ (0 | 1)) = moddedmc_api::mobs::require()
+            .ok()
+            .and_then(|mobs| mobs.game_mode(ctx.player))
+        else {
+            return false;
+        };
+        let Some(interaction) = crate::INTERACTION.get() else {
+            return false;
+        };
+        let Some(target) = crate::with_world(ctx.world, |kinetics| pick(kinetics, ctx.eye, ctx.end))
+        else {
+            return false;
+        };
+        if disconnect(ctx.world, target, mode == 1, |bytes| {
+            interaction.give(ctx.player, bytes)
+        })
+        .is_none()
+        {
+            return false;
+        }
+        if let Some(player) = ctx.player.as_player() {
+            player.action_bar("Chain Conveyors disconnected");
+        }
+        return true;
+    }
+    if mount(ctx.world, ctx.player, ctx.eye, ctx.end).is_none() {
+        return false;
+    }
+    if let Some(player) = ctx.player.as_player() {
+        player.action_bar("Riding chain conveyor; sneak to dismount");
+    }
+    true
 }
 
 #[cfg(test)]
