@@ -400,19 +400,94 @@ impl MonsterCategory {
 }
 
 #[derive(Clone, Copy)]
-pub struct MobPresentation(&'static abi::MobPresentationV1);
+pub struct MobPresentation(InterfacePrefix<abi::MobPresentationV1>);
+
+/// A model-part sample relative to the authored/keyframed pose.
+#[derive(Clone, Copy, Debug)]
+pub struct MobPart<'a> {
+    pub name: &'a str,
+    pub translation: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+    pub uv_scale: [f32; 2],
+    pub visible: bool,
+}
+
+impl<'a> MobPart<'a> {
+    pub const fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            translation: [0.0; 3],
+            rotation: [0.0; 3],
+            scale: [1.0; 3],
+            uv_scale: [1.0; 2],
+            visible: true,
+        }
+    }
+}
 
 pub fn require_presentation() -> Result<MobPresentation, InterfaceUnavailable> {
-    // SAFETY: this is the complete published mob_presentation v1 table.
-    unsafe { crate::require_interface(abi::MOB_PRESENTATION, 1) }.map(MobPresentation)
+    // SAFETY: the original table ends immediately before set_parts.
+    unsafe {
+        InterfacePrefix::require(
+            abi::MOB_PRESENTATION,
+            1,
+            std::mem::offset_of!(abi::MobPresentationV1, set_parts),
+        )
+    }
+    .map(MobPresentation)
 }
 
 impl MobPresentation {
     /// Publish the mod's named visual pose and variant, at most 64 ASCII bytes each.
     /// Repeating the same pair does not restart its animation. Empty names mean default.
     pub fn set(self, world: World<'_>, mob: Entity<'_>, pose: &str, variant: &str) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobPresentationV1, set))
+        else {
+            return false;
+        };
         // SAFETY: all handles and names are borrowed for the call.
-        unsafe { (self.0.set)(world.raw(), mob.raw(), s(pose), s(variant)) }
+        unsafe { ((&raw const (*api).set).read())(world.raw(), mob.raw(), s(pose), s(variant)) }
+    }
+
+    pub fn require_parts(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobPresentationV1, set_parts))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_presentation.set_parts",
+                version: 1,
+            })
+    }
+
+    /// Publish bounded named part transforms; missing parts use the authored pose.
+    pub fn set_parts(self, world: World<'_>, mob: Entity<'_>, parts: &[MobPart<'_>]) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobPresentationV1, set_parts))
+        else {
+            return false;
+        };
+        if parts.len() > abi::MAX_MOB_PART_TRANSFORMS {
+            return false;
+        }
+        let raw: Vec<_> = parts
+            .iter()
+            .map(|part| abi::MobPartTransform {
+                name: s(part.name),
+                translation: part.translation,
+                rotation: part.rotation,
+                scale: part.scale,
+                uv_scale: part.uv_scale,
+                visible: part.visible,
+            })
+            .collect();
+        // SAFETY: the slice, names and live handles are borrowed for this call.
+        unsafe {
+            ((&raw const (*api).set_parts).read())(world.raw(), mob.raw(), raw.as_ptr(), raw.len())
+        }
     }
 }
 

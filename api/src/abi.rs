@@ -8026,7 +8026,24 @@ pub struct MobPresentationV1 {
     /// Publish a transient visual pose and variant for a registered mod mob.
     /// The host sends these to tracking companion clients; gameplay data stays private.
     pub set: unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool,
+    /// Replace the complete transient model-part sample. An empty slice clears it.
+    pub set_parts:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MobPartTransform, usize) -> bool,
 }
+
+/// A borrowed, named model-part transform in Citadel pixels and radians.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct MobPartTransform {
+    pub name: Str,
+    pub translation: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+    pub uv_scale: [f32; 2],
+    pub visible: bool,
+}
+
+pub const MAX_MOB_PART_TRANSFORMS: usize = 64;
 
 #[repr(C)]
 pub struct MobHealthV1 {
@@ -8218,7 +8235,8 @@ mod mobs_layout {
     #[test]
     fn mob_presentation_v1() {
         assert_eq!(offset_of!(MobPresentationV1, set), 8);
-        assert_eq!(size_of::<MobPresentationV1>(), 16);
+        assert_eq!(offset_of!(MobPresentationV1, set_parts), 16);
+        assert_eq!(size_of::<MobPresentationV1>(), 24);
     }
 
     #[test]
@@ -10879,7 +10897,15 @@ pub struct EquipmentV1 {
     pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
     /// Treat feet equipment with this true custom-data byte as powder-snow boots.
     pub powder_snow_boot_marker: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Add a pure player-profile admission rule for an owned item's armor slots.
+    /// Ordinary native equipment checks still apply. No profile means no player.
+    pub on_player_equipment_admission:
+        unsafe extern "C" fn(Reg, Str, PlayerEquipmentAdmissionFn) -> i32,
 }
+
+/// Borrowed profile name, UUID, exact stack NBT and stable equipment slot index.
+/// A missing player is represented by an empty name and null UUID pointer.
+pub type PlayerEquipmentAdmissionFn = unsafe extern "C" fn(Str, *const [u8; 16], Str, i32) -> bool;
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
 pub type EquipmentDropFn = unsafe extern "C" fn(Str, i32, bool, u32, SpawnRandom) -> i32;
@@ -11008,7 +11034,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 272);
         assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 280);
         assert_eq!(offset_of!(EquipmentV1, powder_snow_boot_marker), 288);
-        assert_eq!(size_of::<EquipmentV1>(), 296);
+        assert_eq!(offset_of!(EquipmentV1, on_player_equipment_admission), 296);
+        assert_eq!(size_of::<EquipmentV1>(), 304);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

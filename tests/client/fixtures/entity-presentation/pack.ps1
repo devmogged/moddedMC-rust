@@ -1,4 +1,4 @@
-# Package the test DLL and only the two exact release assets needed by the probe.
+# Package the test DLL, the exact release assets, and an original layered model.
 param([Parameter(Mandatory)][string] $Library, [Parameter(Mandatory)][string] $AssetPack)
 $ErrorActionPreference = 'Stop'
 $library = (Resolve-Path -LiteralPath $Library).Path
@@ -28,6 +28,26 @@ try {
         $inputStream = $entry.Open()
         $outputStream = $zip.CreateEntry($name).Open()
         try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose(); $inputStream.Dispose() }
+    }
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $PSScriptRoot 'colony.json'), 'assets/entity_presentation_probe/moddedmc/mob_models/colony.json') | Out-Null
+    Add-Type -AssemblyName System.Drawing
+    foreach ($texture in @(
+        @{ name = 'base'; color = [Drawing.Color]::FromArgb(255, 61, 72, 95) },
+        @{ name = 'eyes'; color = [Drawing.Color]::FromArgb(255, 255, 226, 35) },
+        @{ name = 'gel'; color = [Drawing.Color]::FromArgb(100, 30, 186, 220) }
+    )) {
+        $bitmap = New-Object Drawing.Bitmap(32, 32)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        $buffer = New-Object IO.MemoryStream
+        $stream = $zip.CreateEntry("assets/entity_presentation_probe/textures/entity/$($texture.name).png").Open()
+        try {
+            $graphics.Clear($texture.color)
+            $bitmap.Save($buffer, [Drawing.Imaging.ImageFormat]::Png)
+            $buffer.Position = 0
+            $buffer.CopyTo($stream)
+        } finally {
+            $stream.Dispose(); $buffer.Dispose(); $graphics.Dispose(); $bitmap.Dispose()
+        }
     }
 } finally { $zip.Dispose(); $source.Dispose() }
 Write-Output $out

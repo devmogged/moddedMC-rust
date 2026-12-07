@@ -4288,6 +4288,7 @@ fn prepare<'a>(inventory: &'a PlayerInventory, edits: &[Edit]) -> Option<Prepare
                 && !edit.replacement.is_empty()
                 && !same(&edit.expected, &edit.replacement)
                 && (edit.replacement.item_count != 1
+                    || !inventory.equipment_admitted(&edit.replacement, slot)
                     || !edit
                         .replacement
                         .get_data_component::<EquippableImpl>()

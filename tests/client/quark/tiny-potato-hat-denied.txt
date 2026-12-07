@@ -1,0 +1,34 @@
+# No contributor profile: predicted air-use and armor clicks must be corrected.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+seed 12345
+area -5 148 -6 8 157 5
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd fill -5 150 -6 8 156 5 minecraft:air
+cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":-85}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:tiny_potato 2
+tick 5
+client-step 16 use {"ticks":1}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 8 slot_click {"slot":5,"button":0,"mode":"swap"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/36/count","equals":2}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+cmd clear TestClient quark:tiny_potato 0
+expect Found 2 matching item\(s\)
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

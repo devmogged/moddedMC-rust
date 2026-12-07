@@ -1,5 +1,5 @@
 # Ferrouslime geometry and persistence on a real Java 26.3 client.
-# This deliberately tests the current carrier, not the pending dynamic renderer (#2148).
+# Bounds remain independently testable with or without the optional layered model.
 seed 1516
 area -8 145 -8 8 158 8
 properties gamemode=creative
