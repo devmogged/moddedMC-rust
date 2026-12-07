@@ -1,0 +1,100 @@
+# Real pack recipes only. One copper ingot has two nugget results. Nine carrots have two crate results.
+mods target/mods/polymorph.mmc target/mods/quark.mmc target/mods/farmersdelight.mmc target/mods/create.mmc
+start
+expect moddedmc: loaded create
+expect moddedmc: loaded farmersdelight
+expect moddedmc: loaded polymorph
+expect moddedmc: loaded quark
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 130.5
+await-cmd 40 ^Test passed$ && execute if loaded 132 149 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+cmd setblock 132 150 132 minecraft:crafting_table
+await-cmd 20 ^Test passed$ && execute if block 132 150 132 minecraft:crafting_table
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot
+await 15 Replaced a slot on tester with \[Copper Ingot\]
+wait 0.5
+bot expect slot 36 minecraft:copper_ingot 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+wait 0.5
+bot cmd polymorph recipes
+await 8 \[bot\] dialog: .*create:crafting/materials/copper_nugget
+bot click-label create:copper_nugget (create:crafting/materials/copper_nugget)
+wait 0.5
+bot inventory-click 0 shift-left
+await-cmd 8 Found 9 matching item && clear tester create:copper_nugget 0
+await-cmd 8 No items were found && clear tester minecraft:copper_nugget 0
+bot quit
+stop
+
+# The choice restores in a different crafting menu after a server restart.
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 132.5 150 130.5
+cmd item replace entity tester hotbar.0 with minecraft:copper_ingot
+await 15 Replaced a slot on tester with \[Copper Ingot\]
+wait 0.5
+bot use 132 150 132 north
+wait 1
+bot expect slot 37 minecraft:copper_ingot 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 0 shift-left
+await-cmd 8 Found 18 matching item && clear tester create:copper_nugget 0
+await-cmd 8 No items were found && clear tester minecraft:copper_nugget 0
+
+cmd item replace entity tester hotbar.1 with minecraft:carrot 9
+await 15 Replaced a slot on tester with \[Carrot\]
+wait 0.5
+bot expect slot 38 minecraft:carrot 9
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+wait 0.5
+bot cmd polymorph recipes
+await 8 \[bot\] dialog: .*quark:building/crafting/compressed/carrot_crate
+bot click-label quark:carrot_crate (quark:building/crafting/compressed/carrot_crate)
+wait 0.5
+bot inventory-click 0 shift-left
+await-cmd 8 Found 1 matching item && clear tester quark:carrot_crate 0
+
+cmd item replace entity tester hotbar.1 with minecraft:carrot 9
+await 15 Replaced a slot on tester with \[Carrot\]
+wait 0.5
+bot expect slot 38 minecraft:carrot 9
+bot inventory-click 38 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 5 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 9 right
+wait 0.5
+bot cmd polymorph recipes
+await 8 \[bot\] dialog: .*farmersdelight:carrot_crate
+bot click-label farmersdelight:carrot_crate (farmersdelight:carrot_crate)
+wait 0.5
+bot inventory-click 0 shift-left
+await-cmd 8 Found 1 matching item && clear tester farmersdelight:carrot_crate 0
+bot inventory-close
+await-cmd 8 No items were found && clear tester minecraft:carrot 0
+await-cmd 8 No items were found && clear tester minecraft:copper_ingot 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

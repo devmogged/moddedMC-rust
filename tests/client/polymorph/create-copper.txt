@@ -1,0 +1,33 @@
+# Load the current Polymorph and Create .mmc packages.
+seed 42
+area -6 148 -6 7 155 7
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd fill -6 150 -6 7 154 7 minecraft:air
+cmd fill -6 149 -6 7 149 7 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot
+client open_screen {"screen":"inventory"}
+client-step 6 slot_click {"slot":36,"button":0}
+client-step 6 slot_click {"slot":1,"button":0}
+client-step 8 screen_click {"dx":74,"dy":-65}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Polymorph recipe choices"}
+client screenshot {"name":"polymorph-copper-nugget-choices"}
+client-step 10 screen_click {"dx":76,"dy":-71}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd clear TestClient create:copper_nugget 0
+expect Found 9 matching item
+cmd clear TestClient minecraft:copper_nugget 0
+expect No items were found
+client assert_no_render_errors
+client disconnect
+stop

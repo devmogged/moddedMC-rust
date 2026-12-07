@@ -3,7 +3,7 @@ use moddedmc_api::{
     block_physics::BlockPhysics,
     content::{CollisionBox, Content},
     items::{Item, Items},
-    services::create_tracks::{StandardTrack, Tracks},
+    services::create_tracks::{Gauge, StandardTrack, Tracks},
 };
 
 const MONORAIL: &str = "railways:track_monorail";
@@ -68,7 +68,7 @@ pub(super) fn register(
             item_model,
         };
         if id == MONORAIL {
-            tracks.register(registry, &track)?;
+            tracks.register_gauged(registry, &track, Gauge::Monorail, true)?;
             register_monorail_shapes(content, registry)?;
         } else {
             tracks.register_without_collision(registry, &track)?;

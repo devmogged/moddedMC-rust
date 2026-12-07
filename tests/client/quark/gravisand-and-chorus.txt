@@ -1,0 +1,31 @@
+# Stock client sees the restored Gravisand surface and live chorus teleport effects.
+seed 42
+area -8 148 -8 9 165 9
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd fill -8 150 -8 9 161 9 minecraft:air
+cmd fill -8 149 -8 9 149 9 minecraft:end_stone
+cmd setblock -2 150 2 minecraft:stone
+cmd setblock -2 157 2 minecraft:stone
+cmd setblock -2 151 2 quark:gravisand
+cmd setblock 3 150 3 quark:chorus_weeds
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[-2,151,2],"expected":"quark:block/gravisand"}
+client assert_model {"pos":[3,150,3],"expected":"quark:block/chorus_weed0"}
+cmd setblock -3 151 2 minecraft:redstone_block
+tick 28
+client assert_model {"pos":[-2,156,2],"expected":"quark:block/gravisand"}
+cmd setblock 3 151 3 minecraft:water
+tick 2
+client assert_particle {"id":"minecraft:portal","since_tick":0}
+client assert_particle {"id":"minecraft:reverse_portal","since_tick":0}
+client assert_sound {"id":"minecraft:entity.enderman.teleport","since_tick":0}
+client screenshot {"name":"quark-gravisand-and-chorus","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

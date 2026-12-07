@@ -59,23 +59,34 @@ pub(super) struct Variant {
 }
 
 impl Variant {
+    fn rotation_x(&self, block: &BlockDef) -> i16 {
+        if block.kind == Kind::Bogey && property(self.properties, "upside_down") == Some("true") {
+            (self.x + 180).rem_euclid(360)
+        } else {
+            self.x
+        }
+    }
+
     fn shapes(&self, block: &BlockDef) -> (Vec<CollisionBox>, Vec<CollisionBox>) {
         let boxes = self
             .shape
             .iter()
-            .map(|&shape| rotate(shape, self.x, self.y))
+            .map(|&shape| rotate(shape, self.rotation_x(block), self.y))
             .collect::<Vec<_>>();
         match block.kind {
             Kind::TrackBuffer | Kind::WhistleFlag => (Vec::new(), boxes),
             Kind::CasingCollision => (vec![BOTTOM_SLAB], Vec::new()),
-            Kind::Bogey => (vec![BOGEY], vec![BOGEY]),
+            Kind::Bogey => {
+                let bounds = rotate(BOGEY, self.rotation_x(block), self.y);
+                (vec![bounds], vec![bounds])
+            }
             Kind::FullTank | Kind::Vent => (vec![BLOCK], vec![BLOCK]),
             Kind::Decoration | Kind::Handcar => (boxes.clone(), boxes),
         }
     }
 
-    fn physical(&self) -> &'static str {
-        if self.properties.contains("waterlogged=true") {
+    fn physical(properties: &str) -> &'static str {
+        if properties.contains("waterlogged=true") {
             "minecraft:cut_copper_slab[type=bottom,waterlogged=true]"
         } else {
             "minecraft:cut_copper_slab[type=bottom,waterlogged=false]"
@@ -132,15 +143,41 @@ pub(super) fn register(
             .id
             .strip_prefix("railways:")
             .ok_or(RegistrationError::InvalidDefinition)?;
-        let states = block
-            .states
+        let flag_models: Vec<_> = if block.kind == Kind::WhistleFlag {
+            super::caps::COLORS
+                .iter()
+                .filter(|&&(color, _)| color != "red")
+                .map(|&(color, _)| {
+                    (
+                        format!("color={color}"),
+                        format!("railways:block/hardware/conductor_whistle_{color}"),
+                    )
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let variants =
+            block
+                .states
+                .iter()
+                .flat_map(|variant| {
+                    super::smokestacks::properties(block.id, variant.properties)
+                        .into_iter()
+                        .map(move |properties| (properties, variant, variant.model))
+                })
+                .chain(flag_models.iter().map(|(properties, model)| {
+                    (properties.clone(), &block.states[0], model.as_str())
+                }))
+                .collect::<Vec<_>>();
+        let states = variants
             .iter()
-            .map(|variant| State {
-                properties: variant.properties,
-                physical: variant.physical(),
-                model: variant.model,
+            .map(|(properties, variant, model)| State {
+                properties,
+                physical: Variant::physical(properties),
+                model,
                 rotating_model: "",
-                x: variant.x,
+                x: variant.rotation_x(block),
                 y: variant.y,
                 orientation: [0.0, 0.0, 0.0, 1.0],
                 shape: &[],
@@ -159,10 +196,14 @@ pub(super) fn register(
                 &Block {
                     id: block.id,
                     display_name: block.name,
-                    entity: if block.id == super::copycat::ID || block.kind == Kind::Bogey {
+                    entity: if matches!(
+                        block.id,
+                        super::copycat::ID | super::fuel::TANK | super::fuel::PORT
+                    ) || block.kind == Kind::Bogey
+                    {
                         block.id
                     } else {
-                        ""
+                        super::smokestacks::entity_type(block.id)
                     },
                     item_model: &item_model,
                     states: &states,
@@ -189,9 +230,11 @@ pub(super) fn register(
             Kind::TrackBuffer if !tracks.add_buffer(block.id) => {
                 return Err(RegistrationError::InvalidDefinition);
             }
-            Kind::Bogey if !block.id.contains("mono_bogey") => {
+            Kind::Bogey => {
                 use moddedmc_api::services::create_tracks::Gauge;
-                let gauge = if block.id.contains("narrow") {
+                let gauge = if block.id.contains("mono_bogey") {
+                    Gauge::Monorail
+                } else if block.id.contains("narrow") {
                     Gauge::Narrow
                 } else if block.id.contains("wide") {
                     Gauge::Wide
@@ -213,8 +256,22 @@ pub(super) fn register(
             Kind::Handcar => (2.0, 3.0, false, "minecraft:oak_planks"),
         };
         physics.set(registry, block.id, hardness, resistance, needs_tool, sound)?;
-        for variant in block.states {
-            let name = selector(block.id, variant.properties);
+        if super::smokestacks::is_stack(block.id) {
+            content.allow_sneak_use(registry, block.id)?;
+        }
+        for (properties, variant, _) in &variants {
+            let name = selector(block.id, properties);
+            if block.id == super::fuel::PORT {
+                content.set_comparator_output(
+                    registry,
+                    &name,
+                    if property(properties, "connected").is_some() {
+                        15
+                    } else {
+                        0
+                    },
+                )?;
+            }
             let (collision, outline) = variant.shapes(block);
             content
                 .set_state_shapes(registry, &name, &collision, &outline, None)
@@ -249,6 +306,7 @@ pub(super) fn register(
             "railways:wide_doubleaxle_bogey",
             "railways:wide_scotch_bogey",
         ),
+        (Gauge::Monorail, "railways:mono_bogey", ""),
     ] {
         if !tracks.add_bogey_sizes(gauge, small, large) {
             return Err(RegistrationError::InvalidDefinition);
@@ -265,7 +323,7 @@ fn selector(id: &str, properties: &str) -> String {
     }
 }
 
-fn property<'a>(properties: &'a str, key: &str) -> Option<&'a str> {
+pub(super) fn property<'a>(properties: &'a str, key: &str) -> Option<&'a str> {
     properties.split(',').find_map(|pair| {
         let (name, value) = pair.split_once('=')?;
         (name == key).then_some(value)
@@ -353,11 +411,20 @@ fn block_definition(id: &str) -> Option<&'static BlockDef> {
 }
 
 pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<u32> {
+    if id == super::semaphores::ID {
+        return super::semaphores::place(args, content);
+    }
     let block = block_definition(id)?;
-    let face = if matches!(
-        id,
-        "railways:portable_fuel_interface" | "railways:smokestack_diesel"
-    ) {
+    let face = if id == super::fuel::PORT {
+        let (sin_yaw, cos_yaw) = args.yaw.to_radians().sin_cos();
+        let (sin_pitch, cos_pitch) = args.pitch.to_radians().sin_cos();
+        let look = [-sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch];
+        let axis = [0usize, 2, 1]
+            .into_iter()
+            .reduce(|a, b| if look[a].abs() >= look[b].abs() { a } else { b })?;
+        let face = [[4, 5], [0, 1], [2, 3]][axis][usize::from(look[axis] > 0.0)];
+        FACES[if args.sneak { face } else { face ^ 1 }]
+    } else if id == "railways:smokestack_diesel" {
         FACES.get(usize::from(args.face ^ 1)).copied()?
     } else {
         facing(args.face ^ 1, args.yaw)?
@@ -375,7 +442,26 @@ pub(super) fn place(args: &Placement<'_>, content: Content, id: &str) -> Option<
             && property(props, "waterlogged").is_none_or(|value| value == wet)
             && property(props, "conductor_visible").is_none_or(|value| value == "true")
     })?;
-    content.state(&selector(block.id, state.properties))
+    placement_state(
+        content,
+        args.world,
+        args.position,
+        block.id,
+        state.properties,
+    )
+}
+
+fn placement_state(
+    content: Content,
+    world: World<'_>,
+    position: Pos,
+    id: &str,
+    properties: &str,
+) -> Option<u32> {
+    content.state(&selector(
+        id,
+        &super::smokestacks::placement_properties(world, position, id, properties),
+    ))
 }
 
 fn waterlogged(world: World<'_>, position: Pos) -> &'static str {
@@ -386,7 +472,7 @@ fn waterlogged(world: World<'_>, position: Pos) -> &'static str {
     }
 }
 
-fn state_at(world: World<'_>, position: Pos) -> Option<u32> {
+pub(super) fn state_at(world: World<'_>, position: Pos) -> Option<u32> {
     let mut states = [0];
     world.read(&[position], &mut states).then_some(states[0])
 }
@@ -471,7 +557,13 @@ fn install(
     previous: u32,
 ) -> Option<UseResult> {
     let player = context.player?;
-    let state = content.state(&selector(block.id, variant.properties))?;
+    let state = placement_state(
+        content,
+        context.world,
+        position,
+        block.id,
+        variant.properties,
+    )?;
     let (collision, _) = variant.shapes(block);
     let anchor = [position.x, position.y, position.z].map(f64::from);
     if collision

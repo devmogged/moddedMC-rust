@@ -1,0 +1,61 @@
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 142 149 142 minecraft:stone
+cmd fill 128 150 128 142 154 142 minecraft:air
+botstart tester
+await 10 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd effect give tester minecraft:resistance 60 4 true
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:crab_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:crab" && data get entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] 134.5 150 134.5
+cmd item replace entity tester hotbar.0 with quark:stoneling_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:stoneling" && data get entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] 135.5 150 134.5
+cmd item replace entity tester hotbar.0 with quark:wraith_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:wraith" && data get entity @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1] 136.5 150 134.5
+cmd item replace entity tester hotbar.0 with quark:foxhound_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:foxhound" && data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1] 134.5 150 135.5
+cmd item replace entity tester hotbar.0 with quark:shiba_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:shiba" && data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:shiba"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:shiba"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:shiba"}}},limit=1] 135.5 150 135.5
+cmd item replace entity tester hotbar.0 with quark:toretoise_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:toretoise" && data get entity @e[type=minecraft:turtle,nbt={data:{moddedmc:{mob:"quark:toretoise"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:turtle,nbt={data:{moddedmc:{mob:"quark:toretoise"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:turtle,nbt={data:{moddedmc:{mob:"quark:toretoise"}}},limit=1] 136.5 150 135.5
+cmd item replace entity tester hotbar.0 with quark:forgotten_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:forgotten" && data get entity @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}},limit=1] 134.5 150 136.5
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 8 "quark:crab" && data get entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] data.moddedmc.mob
+await-cmd 8 "quark:stoneling" && data get entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] data.moddedmc.mob
+await-cmd 8 "quark:wraith" && data get entity @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1] data.moddedmc.mob
+await-cmd 8 "quark:foxhound" && data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:foxhound"}}},limit=1] data.moddedmc.mob
+await-cmd 8 "quark:shiba" && data get entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:shiba"}}},limit=1] data.moddedmc.mob
+await-cmd 8 "quark:toretoise" && data get entity @e[type=minecraft:turtle,nbt={data:{moddedmc:{mob:"quark:toretoise"}}},limit=1] data.moddedmc.mob
+await-cmd 8 "quark:forgotten" && data get entity @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}},limit=1] data.moddedmc.mob
+stop

@@ -273,28 +273,45 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
                     if !remote_allowed(entity) {
                         return None;
                     }
-                    let orb = api.effects.experience_orb_snapshot(entity)?;
-                    let Some((expected, replacement, points)) =
-                        tanks::xp_insertion(world, position, orb.total)
-                    else {
-                        return Some(false);
-                    };
                     let key = *JOURNAL.get()?;
-                    let before = journal(world, api, key)?;
-                    Some(api.ground_transfer.compare_experience(
-                        world,
-                        entity,
-                        BlockEntityEdit {
-                            position,
-                            expected: &expected,
-                            replacement: &replacement,
-                        },
-                        key,
-                        orb,
-                        points,
-                        &before.to_le_bytes(),
-                        &before.checked_add(points)?.to_le_bytes(),
-                    ))
+                    let mut before = journal(world, api, key)?;
+                    let mut applied = false;
+                    // One orb can span the available cells and then overflow.
+                    for _ in 0..=tanks::MAX_COLUMN_HEIGHT {
+                        let Some(orb) = api.effects.experience_orb_snapshot(entity) else {
+                            break;
+                        };
+                        let Some(((target, expected, replacement), points)) =
+                            tanks::xp_insertion(world, position, orb)
+                        else {
+                            break;
+                        };
+                        let Some(after) = before.checked_add(points) else {
+                            break;
+                        };
+                        if !api.ground_transfer.compare_experience(
+                            world,
+                            entity,
+                            BlockEntityEdit {
+                                position: target,
+                                expected: &expected,
+                                replacement: &replacement,
+                            },
+                            key,
+                            orb,
+                            points,
+                            &before.to_le_bytes(),
+                            &after.to_le_bytes(),
+                        ) {
+                            break;
+                        }
+                        applied = true;
+                        before = after;
+                        if points == orb.total {
+                            break;
+                        }
+                    }
+                    Some(applied)
                 };
                 transfer()
             })
@@ -302,13 +319,13 @@ fn collect_xp(world: World<'_>, position: Pos, radius: f64) -> Option<bool> {
         moved |= collected == Some(true);
         if collected == Some(false) {
             if moved {
-                tanks::refresh_contents(world, position);
+                tanks::refresh_magnet(world, position);
             }
             return Some(false);
         }
     }
     if moved {
-        tanks::refresh_contents(world, position);
+        tanks::refresh_magnet(world, position);
     }
     Some(true)
 }

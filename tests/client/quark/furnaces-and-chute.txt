@@ -23,6 +23,9 @@ tick 5
 client assert_model {"pos":[0,150,0],"expected":"quark:block/deepslate_furnace_on"}
 client assert_model {"pos":[2,150,0],"expected":"quark:block/blackstone_furnace_on_soul"}
 client assert_model {"pos":[5,150,0],"expected":"quark:block/chute"}
+client-step 30 assert_particle {"id":"minecraft:flame","timeout_ms":20000}
+client-step 30 assert_particle {"id":"minecraft:soul_fire_flame","timeout_ms":20000}
+client assert_particle {"id":"minecraft:smoke","since_tick":0}
 client screenshot {"name":"quark-furnaces-and-chute","hide_hud":true}
 client look_at {"pos":[2.5,150.5,0.01]}
 client-step 16 use {"ticks":4}

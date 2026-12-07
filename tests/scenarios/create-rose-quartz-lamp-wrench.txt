@@ -1,0 +1,31 @@
+# Wrenching a Rose Quartz Lamp updates a comparator beyond the clicked block.
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0
+await-cmd 20 Test passed && execute if loaded 8 150 4
+cmd fill 2 149 3 8 149 6 minecraft:stone
+cmd fill 2 150 3 8 153 6 minecraft:air
+cmd fill 3 150 4 5 150 4 create:rose_quartz_lamp[activate=false,powered=false,powering=false]
+cmd setblock 6 150 4 minecraft:comparator[facing=west]
+await-cmd 5 Test passed && execute if block 6 150 4 minecraft:comparator[powered=false]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 3.5 150 5.5
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:wrench
+wait 0.25
+bot use 3 150 4 south
+await-cmd 5 Test passed && execute if block 3 150 4 create:rose_quartz_lamp[powering=true]
+await-cmd 5 block data: 13$ && data get block 6 150 4 OutputSignal
+cmd save-all flush
+bot quit
+stop
+start
+await-cmd 20 Test passed && execute if block 3 150 4 create:rose_quartz_lamp[powering=true]
+await-cmd 5 block data: 13$ && data get block 6 150 4 OutputSignal
+botstart tester
+await 15 \[bot\] joined as tester
+bot use 3 150 4 south
+await-cmd 5 Test passed && execute if block 3 150 4 create:rose_quartz_lamp[powering=false] if block 6 150 4 minecraft:comparator[powered=false]
+bot quit
+stop

@@ -60,9 +60,22 @@ pub(super) struct Stations {
     last_train_id: i32,
     #[serde(rename = "Mail", default, skip_serializing_if = "Vec::is_empty")]
     mail: Vec<crate::logistics_port::OfflineMail>,
+    #[serde(
+        rename = "OperatorSchedules",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(super) operator_schedules: Vec<super::operator_schedules::HeldSchedule>,
 }
 
 impl Stations {
+    pub(super) fn append_train(&mut self, mut train: Train) -> Option<()> {
+        self.last_train_id = self.last_train_id.checked_add(1)?;
+        train.id = self.last_train_id;
+        self.trains.push(train);
+        Some(())
+    }
+
     pub(super) fn station_names(
         &self,
         dimension: &str,
@@ -377,7 +390,11 @@ fn transfer_offline_mail(world: World<'_>, train: &mut Train, station: Pos) {
     }
 }
 
-fn write(world: World<'_>, stations: &Stations) -> bool {
+pub(super) fn schedule_save() -> Option<(SavedData, Key)> {
+    SAVE.get().copied()
+}
+
+pub(super) fn write(world: World<'_>, stations: &Stations) -> bool {
     let (Some(&(save, key)), Ok(bytes)) = (SAVE.get(), fastnbt::to_bytes(stations)) else {
         return false;
     };
@@ -656,17 +673,22 @@ pub(super) fn dispatch_train(
                 && train.operator == Some(request.operator.map(u8::cast_signed))
                 && train.station.dimension == dimension
         })?;
-        if train
+        let held = match train
             .schedule
             .as_ref()
-            .is_some_and(|schedule| !schedule.automatic)
+            .filter(|schedule| !schedule.automatic)
         {
-            return None;
-        }
+            Some(schedule) => Some(super::operator_schedules::HeldSchedule::new(
+                request.operator,
+                schedule.item_stack()?,
+            )),
+            None => None,
+        };
         let origin = train.dock().unwrap_or(&train.station).clone();
         let flag = flag_site.map(|(position, _)| schedule::WhistleFlag {
             position: coords(position),
             state: request.flag_state,
+            selector: content.describe_state(request.flag_state),
         });
         let next =
             schedule::Schedule::new(world, content, train, origin, destination)?.one_shot(flag);
@@ -674,7 +696,13 @@ pub(super) fn dispatch_train(
             schedule::replace_flag(world, position, air, request.flag_state).then_some(())?;
         }
         let mut previous = train.schedule.replace(next);
-        if !write(world, &data) {
+        let saved = if let Some(held) = held {
+            data.operator_schedules.push(held);
+            super::operator_schedules::save_dispatch(world, &data)
+        } else {
+            write(world, &data)
+        };
+        if !saved {
             if let Some((position, air)) = flag_site {
                 schedule::replace_flag(world, position, request.flag_state, air);
             }
@@ -683,8 +711,24 @@ pub(super) fn dispatch_train(
         if let Some(previous) = &mut previous {
             previous.remove_flag(world, content);
         }
+        kinetics.train_runtime.reset_schedule_runner(request.train);
         kinetics.train_runtime.refresh(world);
         Some(())
+    })
+}
+
+pub(super) fn return_operator_schedules(
+    world: World<'_>,
+    operator: moddedmc_api::entities::Entity<'_>,
+    recipient: Option<[u8; 16]>,
+) -> bool {
+    crate::with_world(world, |kinetics| {
+        super::operator_schedules::return_held(
+            world,
+            operator,
+            recipient,
+            &mut kinetics.train_runtime.schedule_claims,
+        )
     })
 }
 
@@ -822,16 +866,9 @@ fn use_assembly(
         if let Some(schedule) = data.trains[index].schedule.take()
             && !schedule.automatic
         {
-            let bytes = schedule
-                .item_data()
+            let stack = schedule
+                .item_stack()
                 .ok_or("Could not encode the Train Schedule")?;
-            let stack = fastnbt::nbt!({
-                "id": schedule::ID,
-                "count": 1i32,
-                "components": { "minecraft:custom_data": { "moddedmc:data": fastnbt::ByteArray::new(bytes.into_iter().map(|byte| byte as i8).collect()) } }
-            });
-            let stack =
-                fastnbt::to_bytes(&stack).map_err(|_| "Could not encode the Train Schedule")?;
             if !write(world, &data) {
                 return Err("Could not save the train");
             }
@@ -981,6 +1018,7 @@ fn bogey(
     position: Pos,
     has_casing: bool,
     addon_style: bool,
+    looking_up: bool,
 ) -> BogeyPlacement {
     let (Some(dimension), Some(data)) = (world.dimension_id(), read(world)) else {
         return BogeyPlacement::None;
@@ -999,7 +1037,14 @@ fn bogey(
         let Some(track) = assembly_track(world, content, station) else {
             continue;
         };
-        let placement = track.place(world, content, position, has_casing, addon_style);
+        let placement = track.place(
+            world,
+            content,
+            position,
+            has_casing,
+            addon_style,
+            looking_up,
+        );
         if !matches!(placement, BogeyPlacement::None) {
             return placement;
         }
@@ -1015,7 +1060,18 @@ pub(crate) fn use_casing(context: &mut UseOnBlock<'_>, content: Content) -> UseR
         return UseResult::Pass;
     }
     crate::with_world(world, |_| {
-        match bogey(world, content, context.position, true, context.sneaking) {
+        let looking_up = context
+            .player
+            .and_then(|player| player.view())
+            .is_some_and(|view| view.pitch < 0.0);
+        match bogey(
+            world,
+            content,
+            context.position,
+            true,
+            context.sneaking,
+            looking_up,
+        ) {
             BogeyPlacement::None => UseResult::Pass,
             BogeyPlacement::Rejected => UseResult::Fail,
             BogeyPlacement::Resized => UseResult::Success,
@@ -1049,7 +1105,18 @@ pub(crate) fn use_assembly_track(
             context.action_bar("Drive with W/S, steer with A/D, hold Space to stop at a station");
             return Some(BlockUseResult::Success);
         }
-        match bogey(world, content, context.position, context.creative, false) {
+        let looking_up = context
+            .player
+            .and_then(|player| player.view())
+            .is_some_and(|view| view.pitch < 0.0);
+        match bogey(
+            world,
+            content,
+            context.position,
+            context.creative,
+            false,
+            looking_up,
+        ) {
             BogeyPlacement::Place | BogeyPlacement::Resized => Some(BlockUseResult::Success),
             BogeyPlacement::None | BogeyPlacement::Rejected => None,
         }
@@ -1063,6 +1130,7 @@ pub(crate) fn tick(
     time: u64,
     trains: &mut TrainRuntime,
 ) -> bool {
+    super::operator_schedules::tick(world, &mut trains.schedule_claims);
     sync_mail(world, events, time);
     let moved = trains.tick(world, content, time, events);
     let pending = &mut trains.pending_station_removals;

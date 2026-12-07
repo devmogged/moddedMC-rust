@@ -360,7 +360,7 @@ pub(crate) fn persist_inventory(
 ) -> Option<bool> {
     let page = Page::containing(
         container.slots(),
-        container.storage.menu_upgrades(),
+        container.storage.upgrade_slots,
         !container.storage.is_limited(),
         slot,
     )?;
@@ -387,7 +387,7 @@ pub(crate) fn persist_with(
     let storage = storage(snapshot.state)?;
     let page = Page::containing(
         storage.slots,
-        storage.menu_upgrades(),
+        storage.upgrade_slots,
         !storage.is_limited(),
         slot,
     )?;
@@ -398,7 +398,7 @@ pub(crate) fn persist_with(
         page: page.index,
         reject_shulkers: storage.family == Family::Shulker,
         upgrade_start: page.item_count() as u8,
-        upgrade_slots: storage.menu_upgrades() as u8,
+        upgrade_slots: storage.upgrade_slots as u8,
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;

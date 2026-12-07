@@ -1,7 +1,7 @@
 # Build Tieless track, place it in Survival and check collision before and after a restart.
 mods target/mods/create.mmc target/mods/railways.mmc
 start
-expect registered content block railways:track_tieless \(76 states\)
+expect registered content block railways:track_tieless \(128 states\)
 botstart tester
 await 20 \[bot\] joined as tester
 cmd difficulty peaceful

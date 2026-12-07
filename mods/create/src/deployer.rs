@@ -11,7 +11,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DIRECTIONS, ITEMS, Kinetics, STACKS, StateIds, WRENCH,
+    DIRECTIONS, ITEMS, Kinetics, STACKS, StateIds, TAGS, WRENCH,
     belt_inventory::{TransportedItemStack, count, with_count},
     display_model::ModelDisplay,
     kinetics::{FACES, Kind, directional_shaft_axis, face_axis, positive},
@@ -27,6 +27,8 @@ const MAX_REACH: f32 = 1.25;
 const MAX_HAND_OFFSET: f32 = 21.0 / 16.0;
 const POLE_MODEL: &str = "create:moddedmc/parts/deployer/pole";
 const POINTING_MODEL: &str = "create:moddedmc/parts/deployer/pointing";
+const THIRD_PERSON_RIGHT_HAND: u8 = 2;
+const FIXED_ITEM: u8 = 8;
 const HOLDING_MODEL: &str = "create:moddedmc/parts/deployer/holding";
 
 fn variants() -> impl Iterator<Item = (u8, bool, String)> {
@@ -260,13 +262,16 @@ impl Deployer {
 pub(crate) struct HandDisplays {
     hand: ModelDisplay,
     pole: ModelDisplay,
+    item: ModelDisplay,
+    held: Option<Value>,
     pose: Option<HandPose>,
 }
 
 impl HandDisplays {
-    fn show(&mut self, world: World<'_>, pos: Pos, time: u64, pose: HandPose) {
-        if self.pose == Some(pose) && !time.is_multiple_of(20) {
-            return;
+    fn show(&mut self, world: World<'_>, pos: Pos, pose: HandPose, held: Option<Value>) {
+        if self.held != held {
+            self.item.clear(world);
+            self.held = held;
         }
         let facing = usize::from(pose.facing);
         let [x, y] = [
@@ -306,12 +311,80 @@ impl HandDisplays {
             ];
         }
         self.pole.show(world, POLE_MODEL, &display);
+        self.show_item(world, position, pose);
         self.pose = Some(pose);
+    }
+
+    fn show_item(&mut self, world: World<'_>, center: [f64; 3], pose: HandPose) {
+        let Some(held) = &self.held else { return };
+        let (Some(id), Ok(stack)) = (item_id(held), fastnbt::to_bytes(held)) else {
+            return;
+        };
+        let handheld = TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("item", "create:handheld_in_deployer_use", id));
+        let block = STACKS
+            .get()
+            .and_then(|stacks| stacks.info(&stack))
+            .is_some_and(|info| info.block);
+        self.item.show_stack(
+            world,
+            id,
+            &stack,
+            &held_item_pose(center, pose, handheld, block),
+        );
     }
 
     pub(crate) fn clear(&mut self, world: World<'_>) {
         self.hand.clear(world);
         self.pole.clear(world);
+        self.item.clear(world);
+    }
+}
+
+fn held_item_pose(origin: [f64; 3], pose: HandPose, handheld: bool, block: bool) -> ItemDisplay {
+    let facing = usize::from(pose.facing);
+    let [pitch, yaw] = [
+        [-90.0_f32, 0.0],
+        [90.0, 0.0],
+        [0.0, 0.0],
+        [0.0, 180.0],
+        [0.0, 90.0],
+        [0.0, 270.0],
+    ][facing];
+    let mut position = std::array::from_fn(|i| {
+        origin[i] + 0.5 + f64::from(FACES[facing][i]) * f64::from(pose.distance + 11. / 16.)
+    });
+    if handheld {
+        // Central Kitchen translates downward in the hand's local frame before tilting.
+        let down = match pose.facing {
+            0 => [0.0, 0.0, 1.0],
+            1 => [0.0, 0.0, -1.0],
+            _ => [0.0, -1.0, 0.0],
+        };
+        for (coordinate, direction) in position.iter_mut().zip(down) {
+            *coordinate += direction / 8.0;
+        }
+    }
+    let pitch = if handheld { pitch - 22.5 } else { pitch };
+    let (sx, cx) = (pitch.to_radians() * 0.5).sin_cos();
+    let (sy, cy) = (yaw.to_radians() * 0.5).sin_cos();
+    ItemDisplay {
+        position,
+        rotation: [sx * cy, cx * sy, -sx * sy, cx * cy],
+        scale: if handheld {
+            0.75
+        } else if block {
+            0.734_375
+        } else {
+            0.5
+        },
+        context: if handheld {
+            THIRD_PERSON_RIGHT_HAND
+        } else {
+            FIXED_ITEM
+        },
+        interpolation: 1,
     }
 }
 
@@ -395,14 +468,24 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
             else {
                 return None;
             };
-            Some(be.deployer.as_ref()?.hand_pose(facing, along_first))
+            let deployer = be.deployer.as_ref()?;
+            let pose = deployer.hand_pose(facing, along_first);
+            let previously_shown = kinetics.deployer_displays.get(&pos);
+            if !time.is_multiple_of(20)
+                && previously_shown.is_some_and(|visual| {
+                    visual.pose == Some(pose) && visual.held == deployer.held_item
+                })
+            {
+                return None;
+            }
+            Some((pose, deployer.held_item.clone()))
         });
-        if let Some(pose) = pose {
+        if let Some((pose, held)) = pose {
             kinetics
                 .deployer_displays
                 .entry(pos)
                 .or_default()
-                .show(world, pos, time, pose);
+                .show(world, pos, pose, held);
         }
     }
 }

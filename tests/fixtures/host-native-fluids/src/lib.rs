@@ -30,7 +30,9 @@ impl Mod for Fixture {
         fluid_world::require_registration()?;
         fluid_world::require_geometry()?;
         fluid_world::require()?;
-        content::require()?.require_glass_render()?;
+        let content = content::require()?;
+        content.require_glass_render()?;
+        content.require_extension(content::WorldExtension::FluidId)?;
         content::loaded_worlds::require()?;
         fluid_handlers::require()?;
         Ok(())
@@ -183,6 +185,11 @@ fn cells(world: content::World<'_>) -> Option<bool> {
     let flowing = fluid.inspect(world, flow)?;
     let height = geometry.heights(world, flow)?;
     let content = content::require().ok()?;
+    let source_type = world.fluid_id(source)?;
+    let flowing_type = world.fluid_id(flow)?;
+    moddedmc_api::info(&format!(
+        "native_fluid source_type={source_type} flowing_type={flowing_type}"
+    ));
     Some(
         source_state.source
             && source_state.liquid_block
@@ -190,6 +197,8 @@ fn cells(world: content::World<'_>) -> Option<bool> {
             && source_state.fluid.as_deref() == Some(SOURCE)
             && !flowing.source
             && flowing.fluid.as_deref() == Some(SOURCE)
+            && source_type == SOURCE
+            && flowing_type == FLOWING
             && Some(flowing.state) == content.state("native_fluid_fixture:oil_block[level=2]")
             && (height.own - 6.0 / 9.0).abs() < f32::EPSILON
             && tank.len() == 1

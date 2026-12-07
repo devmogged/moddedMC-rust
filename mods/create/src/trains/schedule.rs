@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     carriage::Train,
     driving::{ACCELERATION, SIGNAL_CLEARANCE, TOP_SPEED, TURN_SPEED},
+    fuel,
     graph::{TrackEdge, TrackGraph, TrackNodeLocation},
     math::Vec3,
     railway,
@@ -65,10 +66,20 @@ pub(super) struct Schedule {
     pub(super) automatic: bool,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(super) struct WhistleFlag {
     pub(super) position: [i32; 3],
     pub(super) state: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) selector: Option<String>,
+}
+
+impl WhistleFlag {
+    fn state(&self, content: Content) -> Option<u32> {
+        self.selector
+            .as_deref()
+            .map_or(Some(self.state), |name| content.state(name))
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -273,9 +284,10 @@ impl Schedule {
     }
 
     pub(super) fn remove_flag(&mut self, world: World<'_>, content: Content) {
-        if let Some(flag) = self.flag
+        if let Some(flag) = &self.flag
+            && let Some(state) = flag.state(content)
             && let Some(air) = content.state("minecraft:air")
-            && replace_flag(world, pos(flag.position), flag.state, air)
+            && replace_flag(world, pos(flag.position), state, air)
         {
             self.flag = None;
         }
@@ -296,7 +308,18 @@ impl Schedule {
             .flatten()
     }
 
-    pub(super) fn item_data(&self) -> Option<Vec<u8>> {
+    pub(super) fn item_stack(&self) -> Option<Vec<u8>> {
+        let data =
+            fastnbt::ByteArray::new(self.item_data()?.into_iter().map(u8::cast_signed).collect());
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": ID,
+            "count": 1i32,
+            "components": { "minecraft:custom_data": { "moddedmc:data": data } }
+        }))
+        .ok()
+    }
+
+    fn item_data(&self) -> Option<Vec<u8>> {
         if let Some(condition) = &self.condition {
             return ItemData::for_condition(
                 self.mail.as_ref().map(|mail| mail.program.clone()),
@@ -773,10 +796,14 @@ impl ScheduleRunner {
                 return (false, false);
             }
             self.retry_at = time + RETRY_TICKS;
-            let has_destination = match train.schedule.as_ref().and_then(|schedule| schedule.flag) {
-                Some(flag) => {
-                    state_at(world, pos(flag.position)).is_none_or(|current| current == flag.state)
-                }
+            let has_destination = match train
+                .schedule
+                .as_ref()
+                .and_then(|schedule| schedule.flag.as_ref())
+            {
+                Some(flag) => flag.state(content).is_some_and(|state| {
+                    state_at(world, pos(flag.position)).is_none_or(|current| current == state)
+                }),
                 None => station::can_schedule(world, content, &destination),
             };
             if !has_destination {
@@ -845,20 +872,25 @@ impl ScheduleRunner {
             (left - SIGNAL_CLEARANCE).max(0.0)
         }
         .min(red);
-        let mut target =
-            if turn <= braking - TURN_SPEED.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
-                TURN_SPEED
+        let fuel_before = train.fuel_ticks;
+        let target = if stop <= braking {
+            0.0
+        } else {
+            fuel::burn(train, false);
+            let turning = fuel::speed_limit(train, true, TURN_SPEED);
+            if turn <= braking - turning.powi(2) / (2.0 * ACCELERATION) || turn == 0.0 {
+                turning
             } else {
-                TOP_SPEED
-            };
-        if stop <= braking {
-            target = 0.0;
-        }
-        self.speed += (target - self.speed).clamp(-ACCELERATION, ACCELERATION);
+                fuel::speed_limit(train, false, TOP_SPEED)
+            }
+        };
+        let acceleration = fuel::acceleration(train, target > self.speed, ACCELERATION);
+        self.speed += (target - self.speed).clamp(-acceleration, acceleration);
+        let fuel_changed = train.fuel_ticks != fuel_before;
         let step = self.speed.min(stop);
         if step == 0.0 {
             self.speed = 0.0;
-            return (false, false);
+            return (fuel_changed, false);
         }
         // Keep the timetable running even with no player loading the carriage's chunk.
         let moved = train.advance(world, false, graph, step, 0.0, |edge, _| {
@@ -868,6 +900,6 @@ impl ScheduleRunner {
             self.speed = 0.0;
         }
         let changed = moved.is_some_and(|distance| distance > 0.0);
-        (changed, changed)
+        (changed || fuel_changed, changed)
     }
 }

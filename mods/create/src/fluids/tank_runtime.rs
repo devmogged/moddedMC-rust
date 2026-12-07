@@ -15,7 +15,7 @@ pub(crate) const ID: &str = "create:fluid_tank";
 pub(crate) const CREATIVE_ID: &str = "create:creative_fluid_tank";
 
 pub(crate) fn is_tank_id(id: &str) -> bool {
-    matches!(id, ID | CREATIVE_ID)
+    matches!(id, ID | CREATIVE_ID) || super::addon_tanks::multiblocks().contains_key(id)
 }
 pub(super) const CAPACITY_PER_BLOCK: u32 = 8_000;
 pub(super) const MAX_HEIGHT: u16 = 32;
@@ -62,6 +62,7 @@ fn variants(creative: bool) -> impl Iterator<Item = (String, String)> {
 pub fn state_ids(content: Content) -> HashSet<u32> {
     [ID, CREATIVE_ID]
         .into_iter()
+        .chain(super::addon_tanks::multiblocks().keys().map(String::as_str))
         .flat_map(|id| variants(id == CREATIVE_ID).map(move |(properties, _)| (id, properties)))
         .filter_map(|(id, properties)| content.state(&format!("{id}[{properties}]")))
         .collect()
@@ -129,9 +130,22 @@ pub(super) fn new_tank(creative: bool) -> Option<TankInventory> {
     )
 }
 
+pub(super) fn new_family(id: &str) -> Option<TankInventory> {
+    let tank = new_tank(id == CREATIVE_ID)?;
+    if matches!(id, ID | CREATIVE_ID) {
+        return Some(tank);
+    }
+    let (name, &filter) = super::addon_tanks::multiblocks().get_key_value(id)?;
+    Some(tank.addon(name, filter))
+}
+
 pub(super) fn from_tag(data: &TankTag) -> Option<TankInventory> {
-    let creative = matches!(data.get("id"), Some(Value::String(id)) if id == CREATIVE_ID);
-    let mut tank = new_tank(creative)?;
+    let id = match data.get("id") {
+        Some(Value::String(id)) => id.as_str(),
+        None => ID,
+        _ => return None,
+    };
+    let mut tank = new_family(id)?;
     if data.contains_key("TankContent") {
         tank.read_controller_nbt(data).ok()?;
     }
@@ -213,7 +227,7 @@ pub(super) fn part_states(
 ) -> Option<Vec<BlockUpdate>> {
     let width = tank.width();
     let height = tank.height();
-    let id = if tank.is_creative() { CREATIVE_ID } else { ID };
+    let id = tank.family();
     parts(origin, width, height)
         .map(|position| {
             let (x, z) = (position.x - origin.x, position.z - origin.z);
@@ -250,7 +264,9 @@ pub(super) fn update_groups(world: World<'_>, groups: &[(Pos, TankInventory)]) -
         };
         for state in &states {
             let pos = state.position;
-            let Some(old) = live_tag(world, pos) else {
+            let Some(old) = live_tag(world, pos).filter(
+                |tag| matches!(tag.get("id"), Some(Value::String(id)) if id == tank.family()),
+            ) else {
                 return false;
             };
             let new = if pos == *owner {
@@ -290,8 +306,9 @@ pub fn canonical(world: World<'_>, pos: Pos) -> Option<(Pos, TankInventory)> {
     } else {
         load(world, owner)?
     };
-    let creative = matches!(data.get("id"), Some(Value::String(id)) if id == CREATIVE_ID);
-    (tank.is_creative() == creative && contains(owner, &tank, pos)).then_some((owner, tank))
+    (matches!(data.get("id"), Some(Value::String(id)) if id == tank.family())
+        && contains(owner, &tank, pos))
+    .then_some((owner, tank))
 }
 
 pub fn describe(tank: &TankInventory) -> String {
@@ -337,7 +354,9 @@ fn multi_place(
     let mut positions = Vec::new();
     for (position, state) in layer.into_iter().zip(current) {
         if super::runtime::is_tank(state) {
-            if position == destination {
+            if position == destination
+                || !matches!(live_tag(world, position).and_then(|mut tag| tag.remove("id")), Some(Value::String(id)) if id == tank.family())
+            {
                 return None;
             }
             continue;
@@ -457,9 +476,18 @@ pub fn use_item_on(
         return BlockUseResult::TryEmptyHand;
     };
     let fluid = match id {
-        "minecraft:water_bucket" => "minecraft:water",
-        "minecraft:lava_bucket" => "minecraft:lava",
-        "minecraft:bucket" => "",
+        "minecraft:water_bucket" => "minecraft:water".into(),
+        "minecraft:lava_bucket" => "minecraft:lava".into(),
+        "minecraft:bucket" => String::new(),
+        _ if tank.family() != ID => {
+            let Some(fluid) = moddedmc_api::fluid_world::require_registration()
+                .ok()
+                .and_then(|fluids| fluids.by_bucket(id))
+            else {
+                return BlockUseResult::TryEmptyHand;
+            };
+            fluid.source
+        }
         _ => return BlockUseResult::TryEmptyHand,
     };
     if boilers.active(pos) {
@@ -472,7 +500,7 @@ pub fn use_item_on(
         tank.amount() >= BUCKET && tank.drain_any(BUCKET, false).is_some()
     } else {
         let offered = FluidStack {
-            id: fluid.to_owned(),
+            id: fluid,
             amount: BUCKET,
             components: None,
         };

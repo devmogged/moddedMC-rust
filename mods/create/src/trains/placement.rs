@@ -127,7 +127,7 @@ pub(super) fn curve_placement(
         }
         let ninety = (angle + 0.25) % 90.0 < 1.0;
         let radius_scale = match gauge {
-            Gauge::Standard => 1.0,
+            Gauge::Standard | Gauge::Monorail => 1.0,
             Gauge::Narrow => 0.5,
             Gauge::Wide => 2.0,
         };

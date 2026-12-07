@@ -1,0 +1,31 @@
+# Find crops and a compost heap in generated villages in seed 12345.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 176 880 191 895
+cmd forceload add 96 1984 111 1999
+await-cmd 60 Test passed && execute if block 181 110 887 farmersdelight:onions[age=0] if block 182 110 887 farmersdelight:cabbages[age=0] if block 185 110 888 farmersdelight:tomatoes[age=0,ropelogged=false]
+await-cmd 60 Test passed && execute if block 105 67 1989 farmersdelight:organic_compost[composting=0] if block 106 68 1985 farmersdelight:rich_soil
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 104.5 68 1989.5
+await 30 \[bot\] teleported to .*104\.5.*68\.0.*1989\.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_shovel
+bot dig start 105 67 1989 up
+wait 1
+bot dig finish
+await-cmd 12 Test passed && execute if block 105 67 1989 minecraft:air
+cmd execute as @e[type=minecraft:item,x=105.5,y=67.5,z=1989.5,distance=..3] run tp @s tester
+await-cmd 12 Found 1 matching item && clear tester farmersdelight:organic_compost 0
+bot quit
+stop
+
+start
+cmd forceload add 176 880 191 895
+cmd forceload add 96 1984 111 1999
+await-cmd 30 Test passed && execute if block 181 110 887 farmersdelight:onions[age=0] if block 182 110 887 farmersdelight:cabbages[age=0] if block 185 110 888 farmersdelight:tomatoes[age=0,ropelogged=false]
+await-cmd 30 Test passed && execute if block 105 67 1989 minecraft:air if block 106 68 1985 farmersdelight:rich_soil if block 107 67 1990 farmersdelight:organic_compost[composting=0]
+stop

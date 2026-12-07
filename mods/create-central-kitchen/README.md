@@ -22,3 +22,21 @@ cargo clippy -p create-central-kitchen --all-targets -- -D warnings
 ```
 
 Build the native package with `scripts/pack-mod.ps1 -Crate create-central-kitchen` and install it alongside the Create and Farmer's Delight packages. Mechanical arms can deposit recipe-eligible stacks onto cutting boards. The board retains exact stack components and rejects deposits while it displays a carved tool. Create's burners supply heat to cooking pots and skillets, including through tagged conductors. The unpacking planner has nine tests. Live packager, deployer, saw, and the other arm integrations are tracked in [#2102](https://github.com/devmogged/moddedMC-rust/issues/2102).
+
+## Recipe switches
+
+The server reads these Farmer's Delight integration options from
+`config/create-central-kitchen/common.json` at startup. Each defaults to `true`.
+
+```json
+{
+  "recipes": {
+    "addTreeBarkToSawingRecipes": true,
+    "convertCuttingBoardRecipesToSawingRecipes": true,
+    "convertCuttingBoardRecipesToDeployingRecipes": true
+  }
+}
+```
+
+Set `addTreeBarkToSawingRecipes` to `false` to keep stripping wood and bamboo
+without returning bark or straw.

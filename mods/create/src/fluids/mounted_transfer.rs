@@ -7,7 +7,7 @@ use moddedmc_api::{Pos, content::World};
 use crate::{
     contraption::Blocks,
     kinetics::Be,
-    portable_interface::{Connection, Controller, actuator_bodies},
+    portable_interface::{Connection, Controller, FluidPort, actuator_bodies},
     trains::TrainRuntime,
 };
 
@@ -28,7 +28,7 @@ struct Body<'a> {
 pub(super) struct DockedFluids<'a> {
     bodies: Vec<Body<'a>>,
     ports: HashMap<Pos, Pos>,
-    owners: HashMap<Pos, usize>,
+    owners: HashMap<Pos, (usize, FluidPort)>,
     pub(super) extensions: HashMap<Pos, Connection>,
     pub(super) changed: HashSet<Controller>,
 }
@@ -53,14 +53,14 @@ impl<'a> DockedFluids<'a> {
         for (controller, body) in actuator_bodies.chain(train_bodies) {
             let index = result.bodies.len();
             let mut found = false;
-            for (pos, extension) in body
-                .docks
-                .values()
-                .filter_map(|dock| dock.native_target(world, now))
-            {
+            for dock in body.docks.values() {
+                let Some((pos, extension)) = dock.native_target(world, now) else {
+                    continue;
+                };
+                let family = dock.fluid_port();
                 match ports.entry(pos) {
                     Entry::Vacant(entry) => {
-                        entry.insert(Some(index));
+                        entry.insert(Some((index, family)));
                         result.extensions.insert(
                             pos,
                             Connection {
@@ -69,7 +69,7 @@ impl<'a> DockedFluids<'a> {
                             },
                         );
                     }
-                    Entry::Occupied(mut entry) if *entry.get() != Some(index) => {
+                    Entry::Occupied(mut entry) if *entry.get() != Some((index, family)) => {
                         entry.insert(None);
                         result.extensions.remove(&pos);
                     }
@@ -86,8 +86,8 @@ impl<'a> DockedFluids<'a> {
         }
         let mut canonical = HashMap::new();
         for (&pos, &index) in &ports {
-            if let Some(index) = index {
-                let owner = canonical.entry(index).or_insert(pos);
+            if let Some((index, Some(family))) = index {
+                let owner = canonical.entry((index, family)).or_insert(pos);
                 if (pos.x, pos.y, pos.z) < (owner.x, owner.y, owner.z) {
                     *owner = pos;
                 }
@@ -95,7 +95,10 @@ impl<'a> DockedFluids<'a> {
         }
         result.ports = ports
             .into_iter()
-            .filter_map(|(pos, index)| Some((pos, canonical[&index?])))
+            .filter_map(|(pos, index)| {
+                let (index, family) = index?;
+                Some((pos, canonical[&(index, family?)]))
+            })
             .collect();
         result.owners = canonical.into_iter().map(|(i, pos)| (pos, i)).collect();
         result
@@ -115,7 +118,8 @@ impl<'a> DockedFluids<'a> {
         owner: Pos,
         accepts: impl Fn(&FluidStack) -> bool,
     ) -> Option<FluidStack> {
-        mounted_tank::find_fluid(self.bodies[*self.owners.get(&owner)?].blocks, accepts)
+        let &(body, port) = self.owners.get(&owner)?;
+        mounted_tank::find_fluid(self.bodies[body].blocks, port, accepts)
     }
 
     pub(super) fn prepare(
@@ -125,7 +129,7 @@ impl<'a> DockedFluids<'a> {
         fluid: &FluidStack,
         drain: bool,
     ) -> Option<(Transfer, TankInventory)> {
-        let body = *self.owners.get(&owner)?;
+        let &(body, family) = self.owners.get(&owner)?;
         let blocks = &self.bodies[body].blocks;
         let tanks = blocks
             .block_list
@@ -134,8 +138,10 @@ impl<'a> DockedFluids<'a> {
             .filter_map(|(index, block)| {
                 let entry = blocks.palette.get(block.palette_index())?;
                 let tag = block.nbt.as_ref()?;
-                (is_tank_id(&entry.name) && !tag.contains_key("Controller"))
-                    .then(|| Some((index, from_tag(tag)?)))?
+                (is_tank_id(&entry.name)
+                    && family.accepts(&entry.name)
+                    && !tag.contains_key("Controller"))
+                .then(|| Some((index, from_tag(tag)?)))?
             })
             .collect::<Vec<_>>();
         let mut request = fluid.clone();
@@ -271,7 +277,7 @@ mod tests {
                 blocks: &mut blocks,
                 controller: Controller::Actuator(origin),
             }],
-            owners: HashMap::from([(origin, 0)]),
+            owners: HashMap::from([(origin, (0, FluidPort::Standard))]),
             ..DockedFluids::default()
         };
         let (fill, mut tank) = docked.prepare(origin, origin, &potion, false).unwrap();
