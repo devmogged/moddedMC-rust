@@ -3,15 +3,17 @@
 use crate::{API, Interfaces, KIND, SHIP_ACTION_LOCK, ammo::Ammo, audio, cargo, supplies};
 use moddedmc_api::{
     abi::{
-        BlockDisplay, ENTITY_LIVING, EntityChange, MENU_ROUTE_PLAYER_FALLBACK, MountedView,
-        PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT,
-        PLAYER_INPUT_SNEAK, SET_YAW, SOUND_NEUTRAL,
+        BlockDisplay, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PUSH_IGNORED, EntityChange,
+        MENU_ROUTE_PLAYER_FALLBACK, MountedView, PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD,
+        PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, SET_YAW, SOUND_NEUTRAL,
     },
     content::World,
     entities::Entity,
     interaction::{UseMob, UseOnBlock, UseResult},
     inventory_menu::{Access, ManagedChange, Validity},
-    native_entity::{DamageEvent, DataEdit, Event, PayloadEdit, Phase, Spawn},
+    native_entity::{
+        DamageEvent, DataEdit, Event, PayloadEdit, Phase, SeatPolicy, Spawn, seat_rider,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,7 +22,7 @@ use std::{
 };
 
 pub const ITEM: &str = "smallships:cannon";
-const INVENTORY: &str = "smallships:ground_inventory";
+pub(crate) const INVENTORY: &str = "smallships:ground_inventory";
 const POWDER: &str = "smallships:fine_grain_powder";
 const DRIVER_SEAT: [f64; 3] = [0., 0., -1.];
 const TRUNNION: f64 = 0.53625;
@@ -61,6 +63,8 @@ struct Cannon {
     dye: Option<u8>,
     next_fire: i64,
     charge: Option<Round>,
+    #[serde(default)]
+    creative_discard: bool,
 }
 
 impl Cannon {
@@ -73,6 +77,7 @@ impl Cannon {
             dye: None,
             next_fire: 0,
             charge: None,
+            creative_discard: false,
         }
     }
 
@@ -92,6 +97,10 @@ impl Cannon {
                     && charge.projectile.valid()
             }))
         .then_some(value)
+    }
+
+    fn active(&self) -> bool {
+        self.health > 0. && !self.creative_discard
     }
 }
 
@@ -235,6 +244,14 @@ pub fn event(api: &Interfaces, event: Event<'_>) -> bool {
         return true;
     }
     if event.phase == Phase::Used {
+        if !actor
+            .data()
+            .as_deref()
+            .and_then(Cannon::read)
+            .is_some_and(|cannon| cannon.active())
+        {
+            return false;
+        }
         let Some(player) = event.player else {
             return false;
         };
@@ -267,8 +284,8 @@ pub fn event(api: &Interfaces, event: Event<'_>) -> bool {
     if event.phase == Phase::Tick {
         let _guard = SHIP_ACTION_LOCK.lock().unwrap();
         if let Some(mut cannon) = actor.data().and_then(|bytes| Cannon::read(&bytes)) {
-            if cannon.health <= 0. {
-                return actor.entity.discard();
+            if !cannon.active() {
+                return remove(api, event.world, actor.entity, &cannon);
             }
             let previous_pitch = GROUND
                 .lock()
@@ -316,6 +333,9 @@ pub fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
     let Some(mut state) = Cannon::read(&before) else {
         return UseResult::Fail;
     };
+    if !state.active() {
+        return UseResult::Fail;
+    }
     let Some(hand) = ctx.stack.read() else {
         return UseResult::Fail;
     };
@@ -380,6 +400,9 @@ pub fn hit(api: &Interfaces, event: DamageEvent<'_>) -> bool {
     let Some(mut cannon) = api.actors.data(actor).as_deref().and_then(Cannon::read) else {
         return false;
     };
+    if !cannon.active() {
+        return false;
+    }
     let creative_discard = event.cause.or(event.source).is_some_and(|source| {
         api.mobs.game_mode(source) == Some(1)
             && api
@@ -387,13 +410,9 @@ pub fn hit(api: &Interfaces, event: DamageEvent<'_>) -> bool {
                 .player_input(source)
                 .is_some_and(|input| input & PLAYER_INPUT_SNEAK != 0)
     });
-    if creative_discard {
-        if let Some(live) = GROUND.lock().unwrap().get_mut(&actor.id()) {
-            live.suppress_drop = true;
-        }
-        return actor.discard();
-    }
     cannon.health = (cannon.health - event.amount).max(0.);
+    // The release kills a lethal hit before handling a creative discard.
+    cannon.creative_discard = creative_discard && cannon.health > 0.;
     if !serde_json::to_vec(&cannon).is_ok_and(|bytes| api.actors.set_data(actor, &bytes)) {
         return false;
     }
@@ -405,10 +424,38 @@ pub fn hit(api: &Interfaces, event: DamageEvent<'_>) -> bool {
             event.cause.or(event.source).map(Entity::id),
         );
     }
-    if cannon.health == 0. {
-        actor.discard();
+    if !cannon.active() {
+        remove(api, event.world, actor, &cannon);
     }
     true
+}
+
+fn remove(api: &Interfaces, world: World<'_>, actor: Entity<'_>, cannon: &Cannon) -> bool {
+    let Some(payload) = api.actors.data(actor) else {
+        return false;
+    };
+    for id in api.mobs.passengers(actor) {
+        let released = api.entities.with_entity(world, id, |rider| {
+            if rider.as_player().is_some() {
+                rider.stop_riding()
+            } else {
+                api.actors.dismount_persistent(world, actor, id, &payload)
+            }
+        });
+        if released != Some(true) {
+            return false;
+        }
+    }
+    if let Some(live) = GROUND.lock().unwrap().get_mut(&actor.id()) {
+        live.suppress_drop = true;
+    }
+    let removed =
+        crate::dockyard::discard_ground_cannon(world, actor, &payload, !cannon.creative_discard)
+            .unwrap_or(false);
+    if !removed && let Some(live) = GROUND.lock().unwrap().get_mut(&actor.id()) {
+        live.suppress_drop = false;
+    }
+    removed
 }
 
 fn set_yaw(actor: Entity<'_>, yaw: f32) {
@@ -422,7 +469,23 @@ fn set_yaw(actor: Entity<'_>, yaw: f32) {
 fn configure_seats(actor: moddedmc_api::native_entity::Actor<'_>, pitch: f32) -> bool {
     let (up, flat) = f64::from(-pitch).to_radians().sin_cos();
     let muzzle = [0., TRUNNION + up * MUZZLE, PIVOT_FORWARD + flat * MUZZLE];
-    actor.configure_seats(&[DRIVER_SEAT, muzzle], &[DRIVER_SEAT, [1., 0., 0.]])
+    let dismounts = [DRIVER_SEAT, [1., 0., 0.]];
+    actor.configure_seats(&[DRIVER_SEAT, muzzle], &dismounts)
+        && actor.set_seat_dismounts(&dismounts)
+        && actor.set_seat_policies(&[
+            SeatPolicy {
+                allowed: seat_rider::PLAYER | seat_rider::LIVING,
+                rotate: 0,
+                floor_search: true,
+                yaw_limit: 180.,
+            },
+            SeatPolicy {
+                allowed: seat_rider::ALL,
+                rotate: 0,
+                floor_search: false,
+                yaw_limit: 180.,
+            },
+        ])
 }
 
 fn passenger(api: &Interfaces, actor: Entity<'_>, seat: usize) -> Option<i32> {
@@ -442,17 +505,20 @@ fn auto_load_rider(
     };
     let min = [body.min[0] - 0.2, body.min[1], body.min[2] - 0.2];
     let max = [body.max[0] + 0.2, body.max[1], body.max[2] + 0.2];
-    for id in api
-        .entities
-        .entities_matching(world, min, max, actor.entity.id(), 0)
+    for id in
+        api.entities
+            .entities_matching(world, min, max, actor.entity.id(), ENTITY_PUSH_IGNORED)
     {
         if api.entities.with_entity(world, id, |entity| {
             entity.vehicle().is_none()
+                && entity.flags() & ENTITY_ALIVE != 0
                 && entity
                     .view()
                     .is_some_and(|view| view.kind & ENTITY_LIVING != 0)
                 && entity.as_player().is_none()
                 && !matches!(entity.type_id(), "minecraft:iron_golem" | "iron_golem")
+                && !api.mobs.passengers(entity).contains(&actor.entity.id())
+                && api.effects.teams_allow_collision(actor.entity, entity) != Some(false)
                 && actor.mount_seat(entity, 1, false)
         }) == Some(true)
         {
@@ -549,7 +615,7 @@ pub(crate) fn enter_barrel(api: &Interfaces, world: World<'_>, rider: Entity<'_>
                 .data(actor)
                 .as_deref()
                 .and_then(Cannon::read)
-                .is_some_and(|cannon| cannon.health > 0. && cannon.charge.is_none())
+                .is_some_and(|cannon| cannon.active() && cannon.charge.is_none())
         {
             api.actors.switch_seat(actor, rider.id(), 1);
         }
@@ -594,7 +660,7 @@ pub fn action(
         let before = api.actors.data(actor)?;
         let mut cannon = Cannon::read(&before)?;
         let now = world.game_time()?;
-        if cannon.health <= 0. {
+        if !cannon.active() {
             return None;
         }
         if aim {
@@ -989,6 +1055,12 @@ pub fn inventory(actor: Entity<'_>) -> Option<Vec<u8>> {
 fn same_target(api: &Interfaces, actor: Entity<'_>, uuid: [u8; 16], rider: Entity<'_>) -> bool {
     self::uuid(actor.id()) == Some(uuid)
         && api.mobs.uuid(actor) == Some(uuid)
+        && api
+            .actors
+            .data(actor)
+            .as_deref()
+            .and_then(Cannon::read)
+            .is_some_and(|cannon| cannon.active())
         && rider
             .view()
             .zip(actor.view())

@@ -193,6 +193,11 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   normal shot speed. Players use the native 40-tick spin pose. Configured NPC
   helmsmen can aim with their look and fire via a submitted jump bit, paying
   from the hold.
+  Ground cannon destruction now persists removal intent, releases riders
+  safely, and journals the exact single-slot inventory to the durable drop
+  archive with actor removal. Creative crouch discard suppresses drops unless
+  the hit was lethal, as in the release. The driver uses native floor-search
+  dismounts, and automatic barrel loading respects native push/team exclusions.
   Shells dispatch native block impacts and projectile-land game events. The
   Ground cannon operators can take the empty barrel seat with the released F
   action, and a double aim press starts the 6-degree-per-tick return toward
@@ -218,6 +223,8 @@ This checklist follows the repository's pinned release artifact EVC4lV4p.
   Paid repairs and shield returns are implemented above. Native multipart
   regions are published and ordinary attacks with a struck region route
   mast damage to canvas. Controlled cannon sweeps retain their exact region.
+  Native projectile hit cues consult the merged damage-type projectile tag,
+  including datapack additions and replacements.
   Native attack and wreck interaction scenarios remain to be verified.
 - [x] Audit `ShipItems`, Fabric item registration and release recipe data.
   All 77 ship kits, eight materials/weapons/ammo items, dockyard and nine
