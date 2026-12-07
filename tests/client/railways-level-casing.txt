@@ -16,11 +16,12 @@ cmd data merge block 3 151 5 {RailwaysCasing:"minecraft:oak_slab"}
 cmd data merge block 4 151 5 {RailwaysCasing:"minecraft:oak_slab"}
 cmd data merge block 5 151 5 {RailwaysCasing:"minecraft:oak_slab"}
 cmd data merge block 6 151 5 {RailwaysCasing:"minecraft:oak_slab"}
-cmd fill 3 151 5 6 151 5 create:track[shape=xo,turn=false,waterlogged=false,cased=true]
 cmd data merge block 3 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 4 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 5 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
 cmd data merge block 6 151 9 {RailwaysCasing:"minecraft:stone_brick_slab",RailwaysAlternateCasing:1b}
+# Load the saved Create-owned casings through the normal fixture load callback.
+restart
 client join
 client wait_resource_pack
 client wait_chunks
