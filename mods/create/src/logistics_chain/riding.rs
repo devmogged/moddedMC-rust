@@ -203,9 +203,11 @@ fn tick_rider(kinetics: &Kinetics, rider: &mut Rider, player: Entity<'_>) -> boo
         return false;
     }
     player.reset_fall_distance();
+    // Like the release's riding refresh packet, reset the floating counters only
+    // while the server validates the rider and applies the controlled motion.
     player.change(&EntityChange {
         mask: SET_MOTION,
         motion: std::array::from_fn(|i| motion[i] * 0.75 + diff[i] * 0.25),
         ..Default::default()
-    })
+    }) && player.reset_player_floating_ticks()
 }

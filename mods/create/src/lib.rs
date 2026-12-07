@@ -340,6 +340,7 @@ impl Mod for Create {
         entities.require_extension(EntitiesExtension::MayBuild)?;
         entities.require_extension(EntitiesExtension::Carriers)?;
         entities.require_extension(EntitiesExtension::Damage)?;
+        entities.require_extension(EntitiesExtension::PlayerFloatingTicks)?;
         let _ = ENTITIES.set(entities);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
