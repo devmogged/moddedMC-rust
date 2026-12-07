@@ -44,6 +44,12 @@ Mods can declare PNG paths and localization keys in
 `<kind>.<namespace>.<name>` form. Shipped resources take precedence over the
 matching local release JAR.
 
+Cache discovery accepts both underscore and hyphen spellings of the asset
+namespace. Set `MODDEDMC_ASSET_JARS` to a platform path-list of authorized local
+release JARs when the server's ancestors do not contain the repository cache
+or the release filename otherwise differs from its asset namespace. Managed inventory
+screens fall back to their generic drawing if their chosen texture is absent.
+
 Native equipment can use vanilla layered definitions. List same-namespace
 equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
 The host publishes each `equipment/<path>.json` with its referenced

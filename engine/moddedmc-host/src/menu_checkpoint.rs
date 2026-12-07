@@ -524,6 +524,7 @@ impl DropPlan {
         }
         if self.is_experience()
             || pumpkin_core::world::is_durable_controlled_projectile(&self.record)
+            || pumpkin_core::world::is_durable_native_projectile(&self.record)
         {
             return expected.is_none();
         }

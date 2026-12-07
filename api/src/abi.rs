@@ -6650,6 +6650,31 @@ pub struct JournaledProjectileLaunchV1 {
     ) -> bool,
 }
 
+/// A vanilla projectile with its ordinary native physics and optional custom NBT.
+#[repr(C)]
+pub struct VanillaProjectileSpawn {
+    pub kind: Str,
+    pub position: Vec3,
+    pub velocity: Vec3,
+    pub data_key: Str,
+    pub data: Str,
+}
+
+/// Extends journaled launches to ordinary vanilla projectiles.
+#[repr(C)]
+pub struct JournaledProjectileLaunchV2 {
+    pub v1: JournaledProjectileLaunchV1,
+    /// Compare the staged hand and debit the requested count outside creative mode.
+    pub consume_hand: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        StackRef,
+        Str,
+        u8,
+        *const VanillaProjectileSpawn,
+    ) -> bool,
+}
+
 pub const PROJECTILE_STATE: &str = "moddedmc:projectile_state";
 pub const MAX_PROJECTILE_STATE: usize = 4096;
 pub const MAX_PROJECTILE_BATCH: usize = 255;
@@ -10878,6 +10903,49 @@ const _: () = {
     assert!(std::mem::offset_of!(NativeScreenV1, available) == 24);
     assert!(std::mem::offset_of!(NativeScreenV1, context) == 32);
     assert!(size_of::<NativeScreenV1>() == 40);
+};
+
+/// Unscaled destination and atlas rectangles for a managed screen background.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ScreenTextureRegion {
+    pub x: u16,
+    pub y: u16,
+    pub u: u16,
+    pub v: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+#[repr(C)]
+pub struct NativeScreenTexture {
+    pub resource: Str,
+    pub width: u16,
+    pub height: u16,
+    pub status_y: u16,
+    pub regions: *const ScreenTextureRegion,
+    pub count: usize,
+}
+
+#[repr(C)]
+pub struct NativeScreenV2 {
+    pub v1: NativeScreenV1,
+    pub show_textured: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        *const NativeScreenLayout,
+        *const NativeScreenState,
+        *const NativeScreenTexture,
+    ) -> u64,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+const _: () = {
+    assert!(size_of::<ScreenTextureRegion>() == 12);
+    assert!(size_of::<NativeScreenTexture>() == 40);
+    assert!(std::mem::offset_of!(NativeScreenV2, show_textured) == 40);
+    assert!(size_of::<NativeScreenV2>() == 48);
 };
 
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";

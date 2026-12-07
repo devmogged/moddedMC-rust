@@ -1,0 +1,6 @@
+{
+  "textures": [
+    "textures/gui/ship_inventory.png",
+    "textures/gui/cannon_inventory.png"
+  ]
+}

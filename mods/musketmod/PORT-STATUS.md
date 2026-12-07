@@ -70,4 +70,4 @@ The takeover integrated `origin/main` at `77465b068` in server commit `d21a705dc
 
 ### Scoped camera
 
-Hold Use with a loaded scoped musket in first person and press Attack to fire. The companion applies zoom, scope sounds, slower movement and recoil. The optional rebindable Aim through scope key (default Z) also provides first-person zoom with a loaded gun in the main hand. Releasing that key clears its zoom lease.
+Hold Use with a loaded scoped musket in first person and press Attack to fire. The companion applies zoom, scope sounds, slower movement and recoil. The optional rebindable Aim through scope key (default Z) also provides first-person zoom with a loaded gun in the main hand. Releasing that key clears its zoom lease. Check the lease by switching weapons, opening a screen and changing perspectives; review remaining item poses and visual acceptance against the release.

@@ -1,7 +1,7 @@
 //! Managed views of the machine input and output banks.
 use fastnbt::Value;
 use moddedmc_api::inventory_menu::{
-    Access, Action, Control, ManagedChange, ManagedSlots, Validity,
+    Access, Action, Control, ManagedChange, ManagedSlots, Validity, layout_title,
 };
 
 use super::{
@@ -90,20 +90,19 @@ impl StationKind {
         })
     }
 
-    fn title(self) -> &'static str {
+    fn title(self) -> String {
         match self {
-            Self::AutoTrader if cfg!(feature = "original-screen-art") => {
-                "moddedmc:screen/easy_villagers:auto_trader"
+            Self::AutoTrader => layout_title("easy_villagers:auto_trader", "Auto Trader"),
+            Self::Utility(kind) => {
+                let layout = match kind {
+                    Kind::Breeder => "easy_villagers:breeder",
+                    Kind::Converter => "easy_villagers:converter",
+                    Kind::Incubator => "easy_villagers:incubator",
+                    Kind::Farmer | Kind::IronFarm => "easy_villagers:output",
+                    _ => return kind.title().to_owned(),
+                };
+                layout_title(layout, kind.title())
             }
-            Self::AutoTrader => "Auto Trader",
-            Self::Utility(kind) if cfg!(feature = "original-screen-art") => match kind {
-                Kind::Breeder => "moddedmc:screen/easy_villagers:breeder",
-                Kind::Converter => "moddedmc:screen/easy_villagers:converter",
-                Kind::Incubator => "moddedmc:screen/easy_villagers:incubator",
-                Kind::Farmer | Kind::IronFarm => "moddedmc:screen/easy_villagers:output",
-                _ => kind.title(),
-            },
-            Self::Utility(kind) => kind.title(),
         }
     }
 
@@ -155,7 +154,7 @@ impl Station {
                 trading::automatic_preview(&station.machine.villager, station.machine.selected)
             {
                 slots[QUOTE].clone_from_slice(&quote);
-                if cfg!(feature = "original-screen-art") && exhausted {
+                if exhausted {
                     slots[SCREEN_STATE] = screen_state("exhausted");
                 }
             }
@@ -307,7 +306,7 @@ pub(super) fn open(ctx: &UseBlock<'_>, snapshot: &EntitySnapshot) -> Option<Bloc
         &player,
         menu,
         inventory,
-        kind.title(),
+        &kind.title(),
         ManagedSlots {
             world: ctx.world,
             access: &access,

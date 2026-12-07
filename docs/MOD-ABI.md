@@ -193,7 +193,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
-| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1 | `compare_hand` |
+| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
@@ -221,7 +221,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1 | `withdraw` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
-| [moddedmc:native_screen](#managed-inventory-screens-moddedmcnative_screen-v1) | v1 | `show`, `update`, `available`, `context` |
+| [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1 | `add`, `subscribe`, `add_target`, `add_mounted_pointer` |
@@ -5079,6 +5079,16 @@ the normal drop path remains available. No interface layout changes are needed.
 `tests/scenarios/abi-player-death.txt` exercises accepted and declined
 claims, a failed write, keepInventory and saved data after a restart.
 
+### Textured managed screens (`moddedmc:native_screen` v2)
+
+`native_screen::Screens::show_textured` accepts a namespaced resource-pack PNG
+and up to eight unscaled atlas regions. Each region must fit both the atlas
+and the managed layout. The descriptor also sets the vertical position of
+the status line. The companion uses the same inventory slots, control
+policy and session token with plain rendering when the PNG is unavailable.
+`local_client_assets.json` can name PNGs from an authorized release jar so
+the server can offer the art without storing it in the source repository.
+
 ## Companion presentation (`moddedmc:client_presentation` v1)
 
 Require `client_presentation::require()` for the 32-byte table on 64-bit
@@ -5887,6 +5897,19 @@ The interface is available through
 `projectile_world::require_journaled_launch()`. Its original `compare_hand`
 takes caller-assigned projectile UUIDs and standard native flight data. The
 caller resolves the published UUIDs and renews their controlled leases.
+
+Version 2 retains the v1 prefix and adds `consume_hand` at byte 16.
+`projectile_world::require_journaled_vanilla_launch()` compares an exact
+staged hand image and consumes the requested number of items on survival
+players. Creative players keep the compared stack. The decision queues a
+fresh player-owned vanilla projectile with ordinary native gravity and hit
+behavior. A bounded named-root entity data value may be installed before
+publication. The destination must be loaded and the kind must support
+publication from its default native factory. Position, motion, and ownership
+must be saveable. The host refuses the decision if a spawn plugin could veto
+the result. The appearance of the projectile is asynchronous, after the
+source checkpoint is durable.
+
 
 ### `moddedmc:managed_mob_transactions`
 
