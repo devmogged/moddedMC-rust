@@ -11,6 +11,8 @@ use moddedmc_api::{
 
 use crate::{BlockSpec, register_solid};
 
+pub(crate) mod tiny_potato;
+
 const HIDE: &str = "quark:ravager_hide";
 const BONDED: &str = "quark:bonded_ravager_hide";
 
@@ -110,6 +112,14 @@ fn config(file: &str) -> Option<serde_json::Value> {
             None
         }
     }
+}
+
+pub(crate) fn enabled(resources: resources::Resources) -> bool {
+    flag(
+        config("oddities.json").as_ref(),
+        "enabled",
+        resources.packaged_mod_present("quarkoddities") == Some(true),
+    )
 }
 
 fn hide_enabled(

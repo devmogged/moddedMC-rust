@@ -1280,3 +1280,24 @@ The native pool limit bounds the total at 4096 items. Backpacks and the other
 Oddities mechanics remain unfinished. Catalogue, acquisition, disabled-module
 and real-client restart fixtures are staged but have not been run during the
 disk build hold.
+
+## Tiny Potato (source candidate, pending validation)
+
+Oddities opt-in and the release Botania overlap rule gate this block.
+`config/quark/tiny-potato.json` supports `enabled` and
+`neverUseHeartOfDiamond`; the Stonelings module selects the heart recipe
+unless the latter option is true. The candidate stores six independent
+single-item face slots, uses the player/block transaction interface for
+exchanges and inventory overflow, and preserves item components across
+placement, replacement and restart. Comparator output follows the
+release's six-slot container. Petting emits hearts and awards the pat
+advancement via the native manual-award interface; named sounds and
+child messages follow the reference.
+
+The current item displays and static body are provisional. Named body
+models, rune glint, jump animation, targeted name rendering, automated
+container access and item-specific inventory behavior still require
+implementation and real-client comparison. No runtime result is claimed.
+The server and client fixtures are `quark-tiny-potato.txt` and
+`quark/tiny-potato.txt`; run with the Oddities opt-in and release asset
+jar after BUILD-HOLD is cleared.

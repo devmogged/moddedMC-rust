@@ -435,6 +435,7 @@ impl Mod for Quark {
         chute::require(content)?;
         mob_catalogue::require()?;
         oddities::require()?;
+        oddities::tiny_potato::require(content)?;
         variant_furnaces::require()?;
         Ok(())
     }
@@ -486,6 +487,7 @@ impl Mod for Quark {
         variant_furnaces::register(content, physics, registry)?;
         catalog_items::register(registry)?;
         oddities::register(content, physics, registry)?;
+        oddities::tiny_potato::register(content, physics, registry)?;
         wooden_posts::register(content, physics, registry)?;
         wood_fences::register(content, physics, registry)?;
         wood_controls::register(content, physics, registry)?;
@@ -530,6 +532,7 @@ impl Mod for Quark {
         content.on_tick(registry, |world, tick, events| {
             bamboo_mats::check_support(world, tick, events);
             wood_signs::tick(world, events);
+            oddities::tiny_potato::tick(world, events);
         })?;
         framed_glass::register(content, physics, registry)?;
         gold_bars::register(content, physics, registry)?;
@@ -779,6 +782,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         .or_else(|| iron_rod::place(&placement))
         .or_else(|| redstone_randomizer::place(&placement))
         .or_else(|| variant_furnaces::place(&placement))
+        .or_else(|| oddities::tiny_potato::place(&placement))
     {
         return Some(state);
     }

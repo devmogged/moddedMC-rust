@@ -1,0 +1,41 @@
+# Enable Oddities via config/quark/oddities.json {"enabled":true}; supply release assets.
+seed 12345
+area -5 148 -6 8 157 5
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd fill -5 150 -6 8 156 5 minecraft:air
+cmd fill -5 149 -6 8 149 5 minecraft:smooth_stone
+cmd setblock 0 150 0 quark:tiny_potato[facing=north,waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"quark:block/tiny_potato"}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 3
+client look_at {"pos":[0.5,150.18,0.39]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+client assert_particle {"id":"minecraft:heart","since_tick":0}
+cmd clear TestClient minecraft:diamond 0
+expect Found 2 matching items
+client screenshot {"name":"tiny-potato-with-diamond"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":30}
+client wait_chunks
+client assert_model {"pos":[0,150,0],"expected":"quark:block/tiny_potato"}
+client screenshot {"name":"tiny-potato-with-diamond-restart"}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[0.5,150.18,0.39]}
+client-step 16 use {"ticks":1}
+cmd clear TestClient minecraft:diamond 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop
