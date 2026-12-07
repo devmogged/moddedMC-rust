@@ -14,8 +14,9 @@ final class Protocol {
     static final int LOGICAL_SHAPES = 32;
     static final int CUSTOM_EFFECTS = 64;
     static final int LOGICAL_SHAPE_RUNS = 128;
+    static final int DISPLAY_VISIBILITY_TAGS = 256;
     static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
-            | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS;
+            | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS | DISPLAY_VISIBILITY_TAGS;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {

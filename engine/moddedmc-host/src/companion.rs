@@ -12,6 +12,7 @@ const ZIP_ASSETS: u32 = 8;
 const PRE_USE_RAY: u32 = 16;
 const LOGICAL_SHAPES: u32 = 32;
 const CUSTOM_EFFECTS: u32 = 64;
+const DISPLAY_VISIBILITY_TAGS: u32 = 256;
 
 const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
@@ -46,6 +47,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     let mut reply = VERSION.to_be_bytes().to_vec();
     let requested = u32::from_be_bytes([a, b, c, d]);
     let mut supported = requested & (PLAYER_ACTIONS | CUSTOM_EFFECTS);
+    if crate::visibility_tags::enabled() {
+        supported |= requested & DISPLAY_VISIBILITY_TAGS;
+    }
     if crate::interaction::use_gestures_enabled() {
         supported |= requested & PRE_USE_RAY;
     }

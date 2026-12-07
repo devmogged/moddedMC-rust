@@ -69,6 +69,8 @@ cmd setblock 0 101 -3 farmersdelight:cabbages[age=0]
 client wait_chunks
 client assert_model {"pos":[0,101,-3],"expected":"farmersdelight:block/cabbages_stage0","lighting":true}
 client assert_result {"pointer":"/sky_light","equals":0}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_result {"pointer":"/solid_render","equals":false}
 cmd execute if block 0 101 -3 farmersdelight:cabbages[age=0]
 expect Test passed
 cmd gamerule minecraft:random_tick_speed 1024
@@ -77,7 +79,10 @@ cmd gamerule minecraft:random_tick_speed 0
 cmd execute if block 0 101 -3 farmersdelight:cabbages[age=7]
 expect Test passed
 client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
-client assert_model {"pos":[0,101,-3],"expected":"farmersdelight:block/cabbages_stage7"}
+client assert_model {"pos":[0,101,-3],"expected":"farmersdelight:block/cabbages_stage7","lighting":true}
+client assert_result {"pointer":"/sky_light","equals":0}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_result {"pointer":"/solid_render","equals":false}
 cmd setblock -2 102 -3 minecraft:torch
 client look_at {"pos":[0.5,101.2,-2.5]}
 client-step 15 wait_ticks {"ticks":12}

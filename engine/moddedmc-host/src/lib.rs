@@ -82,6 +82,7 @@ mod stats;
 mod tags;
 mod text_localization;
 mod trade_compost;
+mod visibility_tags;
 mod world_lifecycle;
 mod world_points;
 mod worldgen_biomes;
@@ -212,6 +213,8 @@ pub struct Staging<'a> {
     content: Vec<content::Registration>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
+    /// Vanilla physical states by selector text; mods repeat the same few across thousands of states.
+    physical_states: HashMap<String, &'static pumpkin_data::BlockState>,
     mobs: Vec<mobs::Registration>,
     villager_work: Option<abi::VillagerWorkFn>,
     world_lifecycle: Option<abi::WorldLifecycleCallbacks>,
@@ -390,6 +393,7 @@ pub fn attach(server: &Arc<Server>) {
         _,
     >(Arc::new(remote_view::InputHandler), EventPriority::Normal, None);
     custom_effects::attach(server);
+    visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
@@ -706,6 +710,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             effects::tick_display(event.tick as u64);
             remote_view::tick();
             custom_effects::project(server, event.tick as u64);
+            visibility_tags::project(server);
             mob_presentation::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
         })
@@ -821,6 +826,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             content: Vec::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
+            physical_states: HashMap::new(),
             mobs: Vec::new(),
             villager_work: None,
             world_lifecycle: None,

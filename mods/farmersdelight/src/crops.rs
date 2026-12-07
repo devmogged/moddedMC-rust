@@ -217,17 +217,23 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
-        if matches!(kind, BUDDING | TOMATO | HANGING) {
+        if matches!(kind, CABBAGE | BUDDING | TOMATO | HANGING) {
             // The original crops have no collision but do have selection geometry.
             // Explicit empty collision also keeps their client carriers transparent
             // when a live block update causes skylight to be recalculated.
             for properties in data.variants.keys() {
-                let outline = if kind == BUDDING {
+                let outline = if matches!(kind, CABBAGE | BUDDING) {
                     let age = properties
                         .strip_prefix("age=")
                         .and_then(|age| age.parse::<usize>().ok())
                         .ok_or(RegistrationError::InvalidDefinition)?;
-                    let height = *[2., 6., 10., 14., 14.]
+                    // CabbageBlock and BuddingTomatoBlock override CropBlock's outline by age.
+                    let heights: &[f64] = if kind == CABBAGE {
+                        &[2., 3., 5., 7., 8., 9., 9., 10.]
+                    } else {
+                        &[2., 6., 10., 14., 14.]
+                    };
+                    let height = *heights
                         .get(age)
                         .ok_or(RegistrationError::InvalidDefinition)?;
                     CollisionBox {
