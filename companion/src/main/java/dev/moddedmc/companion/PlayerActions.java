@@ -30,7 +30,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -73,6 +72,7 @@ public final class PlayerActions {
     private static final String INVENTORY_BUTTON = "moddedmc:inventory_button/";
     private static final String ATTACK_CLICK = "moddedmc:attack_click/";
     private static final Map<Identifier, Definition> attackClicks = new HashMap<>();
+    private static final String ITEM_ATTACK = "moddedmc:item_attack/";
     private static final String ITEM_SCROLL = "moddedmc:shift_scroll/";
     private static final String MERCHANT_KEY = "moddedmc:merchant/";
     private static final String CYCLE_TRADES = "easy_villagers:cycle_trades";
@@ -298,10 +298,10 @@ public final class PlayerActions {
         return true;
     }
 
-    private record ItemAttack(Identifier model, Identifier passenger) {
-        static ItemAttack parse(Definition action) {
-            if (action.targeted || action.phases != PRESSED) return null;
-            String binding = action.key.substring(ITEM_ATTACK.length());
+    record ItemAttack(Identifier model, Identifier passenger) {
+        static ItemAttack parse(String key, boolean targeted, int phases) {
+            if (!key.startsWith(ITEM_ATTACK) || targeted || phases != PRESSED) return null;
+            String binding = key.substring(ITEM_ATTACK.length());
             int slash = binding.lastIndexOf('/');
             if (slash <= 0 || slash == binding.length() - 1) return null;
             var model = Identifier.tryParse(binding.substring(0, slash));
@@ -369,7 +369,7 @@ public final class PlayerActions {
                 continue;
             }
             if (action.key.startsWith(ITEM_ATTACK)) {
-                var binding = ItemAttack.parse(action);
+                var binding = ItemAttack.parse(action.key, action.targeted, action.phases);
                 if (binding != null) passengerAttack.putIfAbsent(binding, action);
                 continue;
             }

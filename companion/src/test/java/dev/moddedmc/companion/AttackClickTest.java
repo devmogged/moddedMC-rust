@@ -16,4 +16,15 @@ class AttackClickTest {
         assertNull(PlayerActions.AttackClick.parse("moddedmc:attack_click/minecraft:stick", true, 1));
         assertNull(PlayerActions.AttackClick.parse("moddedmc:attack_click/", true, 1));
     }
+
+    @Test
+    void passengerAttackUsesItsOwnUntargetedPressedBinding() {
+        String key = "moddedmc:item_attack/alexsmobs:falconry_glove/minecraft:cat";
+        assertEquals(new PlayerActions.ItemAttack(Identifier.parse("alexsmobs:falconry_glove"),
+                Identifier.parse("minecraft:cat")), PlayerActions.ItemAttack.parse(key, false, 1));
+        assertNull(PlayerActions.ItemAttack.parse(key, true, 1));
+        assertNull(PlayerActions.ItemAttack.parse(key, false, 2));
+        assertNull(PlayerActions.ItemAttack.parse("moddedmc:attack_click/example:spear", false, 1));
+        assertNull(PlayerActions.AttackClick.parse(key, true, 1));
+    }
 }
