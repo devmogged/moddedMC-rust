@@ -70,8 +70,11 @@ impl State {
             .unwrap_or_default()
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
+        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self))
+            && m.set_state(e, &b)
+            && let Some(owner) = self.owner
+        {
+            m.update_native_pet(e, owner, self.sitting);
         }
     }
     fn leave(&self, land_target: bool) -> bool {
@@ -124,7 +127,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 fn wet(e: Entity<'_>) -> bool {
-    e.flags() & abi::ENTITY_IN_WATER != 0
+    e.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn water(w: World<'_>, p: Pos) -> bool {
     matches!(
@@ -151,47 +154,6 @@ fn air(w: World<'_>, p: Pos) -> bool {
 }
 fn offset(radius: u64) -> i32 {
     super::random(radius * 2 + 1) as i32 - radius as i32
-}
-fn water_destination(w: World<'_>, p: Pos, leaving: bool) -> Option<[f64; 3]> {
-    if leaving {
-        // The host supplies block checks, rather than Java's LandRandomPos sampler.
-        return (0..8).find_map(|_| {
-            let q = Pos {
-                x: p.x + offset(23),
-                y: p.y + offset(7),
-                z: p.z + offset(23),
-            };
-            (air(w, q)
-                && !air(w, Pos { y: q.y - 1, ..q })
-                && !water(w, Pos { y: q.y - 1, ..q })
-                && (-2..=2).all(|dx| {
-                    (-2..=2).all(|dz| {
-                        (-1..=0).all(|dy| {
-                            !water(
-                                w,
-                                Pos {
-                                    x: q.x + dx,
-                                    y: q.y + dy,
-                                    z: q.z + dz,
-                                },
-                            )
-                        })
-                    })
-                }))
-            .then_some(center(q))
-        });
-    }
-    (0..15).fold(None, |last, _| {
-        let mut q = Pos {
-            x: p.x + super::random(12) as i32 - 6,
-            y: p.y + 3,
-            z: p.z + super::random(12) as i32 - 6,
-        };
-        while q.y > 1 && air(w, q) {
-            q.y -= 1;
-        }
-        if water(w, q) { Some(center(q)) } else { last }
-    })
 }
 fn swim_destination(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
     if super::random(10) < 3 {
@@ -306,6 +268,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
         g.add(e, native_goal_kind::WANDER, 10, 1., "");
     }
     let in_water = wet(e);
+    super::semi_aquatic::switch(e, in_water, 1.1, false);
     s.swim = if in_water {
         s.swim.saturating_add(1)
     } else {
@@ -412,6 +375,10 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
 }
 pub fn travel(e: Entity<'_>) -> Option<[f64; 3]> {
     State::load(e).sitting.then_some([0.; 3])
+}
+pub(super) fn water_travel(e: Entity<'_>, input: [f64; 3]) -> bool {
+    let state = State::load(e);
+    super::semi_aquatic::travel(e, input, state.sitting, false, false)
 }
 pub fn owns(key: u64) -> bool {
     matches!(
@@ -566,8 +533,10 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
             let p = pos(v.position);
             let candidate = if key == SWIM {
                 swim_destination(w, p)
+            } else if in_water {
+                super::semi_aquatic::shore(w, e, hatch_home(w, e)).map(center)
             } else {
-                water_destination(w, p, in_water)
+                super::semi_aquatic::find_water(w, p, 12, hatch_home(w, e)).map(center)
             };
             let home = hatch_home(w, e);
             let candidate = candidate.filter(|at| inside_home(home, pos(*at)));

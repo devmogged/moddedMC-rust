@@ -110,6 +110,32 @@ class StageAssetsTest(unittest.TestCase):
             self.assertEqual(out.read_bytes(), b"previous")
             self.assertEqual(list(directory.glob("stage.zip.*")), [])
 
+    def test_full_release_preserves_assets_and_bridges_static_item_models(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            jar = self.fixture(directory)
+            prefix = assets.PREFIX
+            static = b'{"parent":"minecraft:item/generated","textures":{"layer0":"alexsmobs:item/gazelle_horn"}}'
+            dynamic = b'{"parent":"minecraft:item/generated","overrides":[]}'
+            with ZipFile(jar, "a") as source:
+                source.writestr(prefix + "models/item/gazelle_horn.json", static)
+                source.writestr(prefix + "models/item/dynamic.json", dynamic)
+                source.writestr(prefix + "textures/item/gazelle_horn.png", b"texture")
+                source.writestr(prefix + "book/animal_dictionary/pl_pl/devil's_hole_pupfish.txt", b"entry")
+                source.writestr("assets/other/private.png", b"unrelated namespace")
+            out = directory / "stage.zip"
+            assets.stage(jar, out, all_assets=True)
+            with ZipFile(out) as staged, ZipFile(jar) as source:
+                self.assertEqual(staged.read(prefix + "sounds.json"), source.read(prefix + "sounds.json"))
+                self.assertEqual(staged.read(prefix + "lang/en_us.json"), source.read(prefix + "lang/en_us.json"))
+                self.assertEqual(staged.read(prefix + "models/item/gazelle_horn.json"), static)
+                self.assertEqual(staged.read(prefix + "textures/item/gazelle_horn.png"), b"texture")
+                self.assertEqual(staged.read(prefix + "book/animal_dictionary/pl_pl/devils_hole_pupfish.txt"), b"entry")
+                self.assertEqual(json.loads(staged.read(prefix + "moddedmc/item_definitions/gazelle_horn.json")),
+                                 {"model": {"type": "minecraft:model", "model": "alexsmobs:item/gazelle_horn"}})
+                self.assertNotIn(prefix + "moddedmc/item_definitions/dynamic.json", staged.namelist())
+                self.assertNotIn("assets/other/private.png", staged.namelist())
+
     def test_reject_traversal_and_wrong_release_name(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

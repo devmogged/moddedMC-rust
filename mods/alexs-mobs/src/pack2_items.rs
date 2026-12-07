@@ -50,7 +50,10 @@ fn int(nbt: &MobNbt, key: &str) -> i32 {
 impl Held {
     pub fn load(mob: Entity<'_>) -> Self {
         if let Ok(mobs) = mobs::require()
-            && mobs.kind(mob) == Some(super::pack2::CROW)
+            && matches!(
+                mobs.kind(mob),
+                Some(super::pack2::CROW | super::pack2::RACCOON)
+            )
             && let Some(saved) = mobs.state(mob).filter(|saved| !saved.is_empty())
         {
             return Self::decode(&saved);
@@ -83,7 +86,10 @@ impl Held {
     pub fn save(&self, mob: Entity<'_>) -> bool {
         self.encode().is_some_and(|bytes| {
             if let Ok(mobs) = mobs::require()
-                && mobs.kind(mob) == Some(super::pack2::CROW)
+                && matches!(
+                    mobs.kind(mob),
+                    Some(super::pack2::CROW | super::pack2::RACCOON)
+                )
             {
                 mobs.set_state(mob, &bytes)
             } else {

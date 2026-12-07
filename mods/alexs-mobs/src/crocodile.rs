@@ -10,6 +10,9 @@ use moddedmc_api::{
     tags,
 };
 
+const SHORE: &str = "alexsmobs:crocodile_shore";
+const OWNER_DEFENSE: &str = "alexsmobs:crocodile_owner_defense";
+
 #[derive(Clone, Copy, Default)]
 struct State {
     bask: i32,
@@ -151,7 +154,7 @@ fn center(p: Pos) -> [f64; 3] {
     [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
 }
 fn wet(mob: Entity<'_>) -> bool {
-    mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+    mob.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn water(world: World<'_>, p: Pos) -> bool {
     matches!(
@@ -206,15 +209,7 @@ fn valid(mobs: Mobs, mob: Entity<'_>, other: Entity<'_>) -> bool {
         && !mobs.allied(mob, other)
 }
 fn seek_water(world: World<'_>, origin: Pos, range: i32, home: Option<Pos>) -> Option<Pos> {
-    (0..15).fold(None, |last, _| {
-        let x = origin.x + random(range as u64) as i32 - range / 2;
-        let z = origin.z + random(range as u64) as i32 - range / 2;
-        (origin.y - 4..=origin.y + 3)
-            .rev()
-            .map(|y| Pos { x, y, z })
-            .find(|&p| super::caiman::inside_home(home, p) && water(world, p))
-            .or(last)
-    })
+    super::semi_aquatic::find_water(world, origin, range as u64, home)
 }
 fn seek_egg_site(world: World<'_>, origin: Pos, home: Option<Pos>) -> Option<Pos> {
     for radius in 0_i32..=16 {
@@ -257,11 +252,28 @@ pub(super) fn wake(mob: Entity<'_>) {
         state.sitting = false;
         state.bask = -2000;
         state.save(mobs, mob);
+        if let Some(owner) = state.owner {
+            mobs.update_native_pet(mob, owner, false);
+        }
     }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let state = State::read(mobs::require().ok()?, mob);
     (state.sitting || state.roll != 0 || state.stun != 0).then_some([0.; 3])
+}
+
+pub(super) fn water_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let Ok(mobs) = mobs::require() else {
+        return false;
+    };
+    let state = State::read(mobs, mob);
+    super::semi_aquatic::travel(
+        mob,
+        input,
+        state.sitting,
+        state.roll != 0 || state.stun != 0,
+        false,
+    )
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs), Ok(tags), Ok(_stacks)) = (
@@ -273,14 +285,30 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     ) else {
         return UseResult::Pass;
     };
-    let item = click
-        .stack
-        .read()
-        .and_then(|b| super::pack2_items::item(&b))
-        .unwrap_or_default();
+    let raw = click.stack.read().unwrap_or_default();
+    let item = super::pack2_items::item(&raw).unwrap_or_default();
     let mut state = State::read(mobs, mob);
     if item == "minecraft:name_tag" {
         return UseResult::Pass;
+    }
+    if state.owner.is_some()
+        && (tags.contains("item", "minecraft:meat", &item)
+            || tags.contains("item", "c:foods/meat", &item))
+        && moddedmc_api::stacks::require_inspection()
+            .is_ok_and(|inspection| inspection.food(&raw).is_some())
+        && mobs.health(mob).is_some_and(|(health, max)| health < max)
+    {
+        mobs.heal(mob, 10.);
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        if let Some(view) = mob.view() {
+            click
+                .world
+                .emit_game_event("minecraft:eat", view.position, Some(mob.id()));
+        }
+        super::desert::mob_sound(click.world, mob, "minecraft:entity.generic.eat", 1.);
+        return UseResult::Success;
     }
     if tags.contains("item", "alexsmobs:crocodile_breedables", &item) {
         if state.egg {
@@ -295,6 +323,9 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     if state.owner.is_some() && state.owner == mobs.uuid(player) {
         state.sitting = !state.sitting;
         state.save(mobs, mob);
+        if let Some(owner) = state.owner {
+            mobs.update_native_pet(mob, owner, state.sitting);
+        }
         return UseResult::Success;
     }
     if mobs.is_breeding_food(mob, &item) || item == "minecraft:bone" {
@@ -315,10 +346,18 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::read(mobs, mob);
     let now = world.game_time().unwrap_or(0);
     let in_water = wet(mob);
+    super::semi_aquatic::switch(mob, in_water, 1., false);
+    if in_water {
+        mob.set_air_supply(300);
+    }
     let at = pos(view.position);
     let adult = mobs.age(mob).is_some_and(|a| a >= 0);
     let difficulty = world.difficulty();
     let owner = s.owner.or_else(|| mobs.pet_owner(mob));
+    if let Some(owner) = owner {
+        s.owner = Some(owner);
+        mobs.update_native_pet(mob, owner, s.sitting);
+    }
     let home = super::caiman::hatch_home(world, mob);
     let eligible = |entity: Entity<'_>| {
         (owner.is_none() || mobs.uuid(entity) != owner)
@@ -336,6 +375,38 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             .filter(|&(_, t)| mob.age().is_some_and(|age| age.saturating_sub(t) < 100))
             .map(|(id, _)| id)
             .filter(|&id| api.with_entity(world, id, eligible).unwrap_or(false));
+        if target.is_none()
+            && let Some(owner) = owner
+            && let Some(events) = mobs.by_uuid(world, &owner).and_then(|id| {
+                api.with_entity(world, id, |player| {
+                    [mobs.last_hurt_by_mob(player), mobs.last_hurt_mob(player)]
+                })
+            })
+        {
+            let mut seen = mob
+                .opaque_data(OWNER_DEFENSE)
+                .and_then(|bytes| serde_json::from_slice::<[i64; 2]>(&bytes).ok())
+                .unwrap_or([-1; 2]);
+            for (index, event) in events.into_iter().enumerate() {
+                if let Some((id, timestamp)) = event
+                    && timestamp != seen[index]
+                    && api.with_entity(world, id, eligible) == Some(true)
+                {
+                    seen[index] = timestamp;
+                    if let Ok(bytes) = serde_json::to_vec(&seen) {
+                        mob.set_opaque_data(OWNER_DEFENSE, &bytes);
+                    }
+                    target = Some(id);
+                    break;
+                }
+            }
+        }
+        if target.is_none() && owner.is_some() && random(180) == 0 {
+            target = nearest(world, mob, 15., |e| {
+                eligible(e) && e.is_enemy() == Some(true) && e.registry_id() != "minecraft:creeper"
+            })
+            .map(|p| p.0);
+        }
         if target.is_none()
             && difficulty_allows_target(difficulty, true)
             && random(80) == 0
@@ -365,6 +436,16 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if target != ai.target(mob) {
         ai.set_target(world, mob, target);
     }
+    let speed = if target.is_some() {
+        f64::from(0.28_f32)
+    } else {
+        0.25
+    };
+    if let (Ok(lifecycle), Ok(health)) = (mobs::require_lifecycle(), mobs::require_health())
+        && lifecycle.attribute_base(mob, "minecraft:movement_speed") != Some(speed)
+    {
+        health.set_attribute(mob, "minecraft:movement_speed", speed);
+    }
     let passengers = mobs.passengers(mob);
     s.bask_tick(
         in_water,
@@ -372,6 +453,34 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         target.is_some(),
         !ai.navigating(mob),
     );
+    let should_leave = in_water
+        && passengers.is_empty()
+        && !s.sitting
+        && !s.egg
+        && mobs.is_in_love(mob) != Some(true)
+        && s.stun == 0
+        && (s.swim > 600
+            || target
+                .is_some_and(|id| api.with_entity(world, id, |prey| !wet(prey)) == Some(true)));
+    let mut shore = mob
+        .opaque_data(SHORE)
+        .and_then(|bytes| serde_json::from_slice::<[f64; 3]>(&bytes).ok());
+    if (!should_leave || !ai.navigating(mob)) && shore.take().is_some() {
+        mob.set_opaque_data(SHORE, &[]);
+    }
+    if should_leave
+        && shore.is_none()
+        && (target.is_some() || random(30) == 0)
+        && let Some(p) = super::semi_aquatic::shore(world, mob, home)
+    {
+        let destination = [p.x, p.y, p.z].map(f64::from);
+        if ai.walk_to(mob, destination, 1.) {
+            if let Ok(bytes) = serde_json::to_vec(&destination) {
+                mob.set_opaque_data(SHORE, &bytes);
+            }
+            shore = Some(destination);
+        }
+    }
     if s.stun != 0 {
         ai.stop(mob);
         s.stun -= 1;
@@ -408,7 +517,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     } else {
         s.roll = 0;
         s.held_ticks = 0;
-        if let Some(id) = target {
+        if shore.is_some() {
+            s.lunge = 0;
+            if mob.horizontal_collision() == Some(true) {
+                let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
+                mob.change(&EntityChange {
+                    mask: entities::SET_MOTION,
+                    motion: [
+                        view.motion[0] - sin * 0.2,
+                        view.motion[1] + 0.1,
+                        view.motion[2] + cos * 0.2,
+                    ],
+                    ..Default::default()
+                });
+            }
+        } else if let Some(id) = target {
             api.with_entity(world, id, |other| {
                 let Some(v) = other.view() else { return };
                 let d = distance(view.position, v.position);
@@ -533,21 +656,13 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             if let Some(p) = seek_water(world, at, 15, home) {
                 ai.walk_to(mob, center(p), 1.);
             }
-        } else if in_water && s.swim > 600 && random(30) == 0 {
-            for _ in 0..8 {
-                let p = Pos {
-                    x: at.x + random(23) as i32 - 11,
-                    y: at.y,
-                    z: at.z + random(23) as i32 - 11,
-                };
-                if super::caiman::inside_home(home, p)
-                    && !water(world, p)
-                    && world.block_solid(Pos { y: p.y - 1, ..p }) == Some(true)
-                    && ai.walk_to(mob, center(p), 1.)
-                {
-                    break;
-                }
-            }
+        } else if in_water
+            && !ai.navigating(mob)
+            && random(7) == 0
+            && let Some(destination) = ai.random_ground_position(mob, 7, 3, false)
+            && water(world, pos(destination))
+        {
+            ai.walk_to(mob, destination, 1.);
         }
     }
     if let Ok(presentation) = mobs::require_presentation() {
