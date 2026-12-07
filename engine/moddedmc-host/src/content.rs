@@ -1177,14 +1177,14 @@ unsafe extern "C" fn replace_for_entity(
     allow_same_block: bool,
 ) -> bool {
     // SAFETY: the world and source are borrowed only for this call.
-    let (Some(world), Some(source)) = (unsafe { (world(raw).and_then(shared), entity(source)) })
-    else {
+    let (Some(borrowed), Some(source)) = (unsafe { (world(raw), entity(source)) }) else {
         return false;
     };
     let source_entity = source.get_entity();
+    let world = source_entity.world.load_full();
     if source.get_player().is_some()
         || source_entity.is_removed()
-        || !ptr::eq(world.as_ref(), source_entity.world.load().as_ref())
+        || !ptr::eq(borrowed, world.as_ref())
     {
         return false;
     }
@@ -12743,6 +12743,10 @@ mod tests {
         };
         assert!(!place(8, stone, BlockStateId::AIR));
         assert!(place(10, BlockStateId::AIR, stone));
+        assert_eq!(
+            world.get_block_state_id_if_loaded(&super::block_pos(Pos { x: 10, y: 64, z: 8 })),
+            Some(stone)
+        );
         assert!(!place(10, BlockStateId::AIR, Block::GLASS.default_state.id));
         assert!(!place(30, BlockStateId::AIR, stone));
 
