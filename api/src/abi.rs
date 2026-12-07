@@ -2480,6 +2480,8 @@ pub struct BlockWorldV1 {
     pub noise_column_top: unsafe extern "C" fn(WorldRef, i32, i32, Str, *mut i32) -> bool,
     /// Current world's native generation seed.
     pub generation_seed: unsafe extern "C" fn(WorldRef, *mut u64) -> bool,
+    /// Native snow exposure at a loaded cell. -1 unavailable, 0 dry/rain, 1 snow.
+    pub snowing_at: unsafe extern "C" fn(WorldRef, Pos) -> i32,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2617,7 +2619,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, generation_seed) + size_of::<usize>()
+            offset_of!(BlockWorldV1, snowing_at) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2671,6 +2673,7 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 792);
         assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 800);
         assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
+        assert_eq!(offset_of!(BlockWorldV1, snowing_at), 816);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);

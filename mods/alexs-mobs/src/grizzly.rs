@@ -5,7 +5,7 @@ use super::{
     random,
 };
 use moddedmc_api::{
-    abi,
+    Pos, abi,
     content::World,
     entities::{self, Entity, EntityChange, EntityView},
     equipment::{self, Slot},
@@ -19,6 +19,148 @@ const FOOD: &str = "alexsmobs:grizzly_foodstuffs";
 const FUR_TIMER: &str = "alexsmobs:grizzly_fur_timer";
 const COMMAND: &str = "alexsmobs:grizzly_command";
 const FLEEING_BEE: &str = "alexsmobs:grizzly_fleeing_bee";
+const SNOW: &str = "alexsmobs:grizzly_snow";
+const OWNER_DEFENSE: &str = "alexsmobs:grizzly_owner_defense";
+const BREED: &str = "alexsmobs:grizzly_breedables";
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Snow {
+    snowy: bool,
+    permanent: bool,
+    next_check: i64,
+}
+
+impl Snow {
+    fn load(mob: Entity<'_>) -> Self {
+        mob.opaque_data(SNOW)
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, mob: Entity<'_>) -> bool {
+        serde_json::to_vec(self).is_ok_and(|bytes| mob.set_opaque_data(SNOW, &bytes))
+    }
+
+    fn check(&mut self, snowing: bool) {
+        // The release's server-side branch clears a nonpermanent coating on
+        // the next check, even while it is still snowing.
+        if self.snowy {
+            if !self.permanent {
+                self.snowy = false;
+            }
+        } else {
+            self.snowy = snowing;
+        }
+    }
+}
+
+fn tick_snow(world: World<'_>, mob: Entity<'_>, view: EntityView) -> bool {
+    let mut snow = Snow::load(mob);
+    if let Some(now) = world.game_time()
+        && (now >= snow.next_check || mob.age() == Some(1))
+    {
+        let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+        snow.check(world.snowing_at(Pos { x, y, z }) == Some(true));
+        snow.next_check = now.saturating_add(200 + random(400) as i64);
+        snow.save(mob);
+    }
+    snow.snowy
+}
+
+fn snow_interact(
+    click: &mut UseMob<'_>,
+    mob: Entity<'_>,
+    raw: &[u8],
+    item: &str,
+) -> Option<UseResult> {
+    let mut snow = Snow::load(mob);
+    let sound = if item == "minecraft:snow" && !snow.snowy {
+        snow.snowy = true;
+        snow.permanent = true;
+        if !snow.save(mob) {
+            return Some(UseResult::Fail);
+        }
+        if !click.creative {
+            click.stack.shrink(1);
+        }
+        "minecraft:block.snow.place"
+    } else if items::tagged("minecraft:shovels", item) && snow.snowy {
+        let worn = if click.creative {
+            None
+        } else {
+            Some(stacks::require().ok()?.damage(raw, 1)?)
+        };
+        snow.snowy = false;
+        snow.permanent = false;
+        if !snow.save(mob) {
+            return Some(UseResult::Fail);
+        }
+        if let Some(worn) = worn {
+            if worn.is_empty() {
+                click.stack.shrink(1);
+            } else {
+                click.stack.write(&worn);
+            }
+        }
+        "minecraft:block.snow.break"
+    } else {
+        return None;
+    };
+    if let Some(view) = mob.view() {
+        click
+            .world
+            .emit_game_event("minecraft:entity_interact", view.position, Some(mob.id()));
+    }
+    super::desert::mob_sound(click.world, mob, sound, 1.);
+    Some(UseResult::Success)
+}
+
+fn valid_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    id: i32,
+    mobs: mobs::Mobs,
+    entities: entities::Entities,
+) -> bool {
+    entities.with_entity(world, id, |other| can_target(mob, other, mobs)) == Some(true)
+}
+
+fn can_target(mob: Entity<'_>, other: Entity<'_>, mobs: mobs::Mobs) -> bool {
+    other.is_attackable() == Some(true)
+        && other.flags() & entities::ENTITY_ALIVE != 0
+        && !mobs.allied(mob, other)
+        && !matches!(mobs.game_mode(other), Some(1 | 3))
+}
+
+fn owner_defense(
+    world: World<'_>,
+    mob: Entity<'_>,
+    owner: [u8; 16],
+    mobs: mobs::Mobs,
+    entities: entities::Entities,
+) -> Option<i32> {
+    let events = entities.with_entity(world, mobs.by_uuid(world, &owner)?, |player| {
+        [mobs.last_hurt_by_mob(player), mobs.last_hurt_mob(player)]
+    })?;
+    let mut seen = mob
+        .opaque_data(OWNER_DEFENSE)
+        .and_then(|bytes| serde_json::from_slice::<[i64; 2]>(&bytes).ok())
+        .unwrap_or([-1; 2]);
+    for (index, event) in events.into_iter().enumerate() {
+        if let Some((id, timestamp)) = event
+            && timestamp != seen[index]
+            && valid_target(world, mob, id, mobs, entities)
+        {
+            seen[index] = timestamp;
+            if let Ok(bytes) = serde_json::to_vec(&seen) {
+                mob.set_opaque_data(OWNER_DEFENSE, &bytes);
+            }
+            return Some(id);
+        }
+    }
+    None
+}
 
 fn flee_bees(world: World<'_>, bear: Entity<'_>, view: EntityView) -> bool {
     let (Ok(mobs), Ok(entities), Ok(ai)) =
@@ -83,6 +225,7 @@ fn flee_bees(world: World<'_>, bear: Entity<'_>, view: EntityView) -> bool {
 fn command(mob: Entity<'_>) -> u8 {
     mob.opaque_data(COMMAND)
         .and_then(|bytes| bytes.first().copied())
+        .filter(|command| *command < 3)
         .unwrap_or_default()
 }
 
@@ -90,15 +233,22 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(mobs)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
     };
+    let raw = click.stack.read().unwrap_or_default();
+    let item = items::item(&raw).unwrap_or_default();
+    if let Some(result) = snow_interact(click, mob, &raw, &item) {
+        return result;
+    }
     let Some(owner) = Held::load(mob).owner else {
         return UseResult::Pass;
     };
-    if mobs.uuid(player) != Some(owner)
-        || click
-            .stack
-            .read()
-            .is_some_and(|stack| items::item(&stack).is_some_and(|id| items::tagged(FOOD, &id)))
-    {
+    if items::tagged(BREED, &item) {
+        return if mobs.feed_breeding(mob, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        };
+    }
+    if mobs.uuid(player) != Some(owner) || item == "minecraft:name_tag" {
         return UseResult::Pass;
     }
     if !click.sneaking && mobs.age(mob).is_some_and(|age| age >= 0) {
@@ -245,8 +395,12 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let mut s = Held::load(mob);
     let previous_owner = s.owner;
+    if let Some(owner) = s.owner {
+        mobs.update_native_pet(mob, owner, command(mob) == 2);
+    }
     let previous_hand = s.stack.clone();
     let command = command(mob);
+    let snowy = tick_snow(world, mob, view);
     let rider = mobs.passengers(mob).into_iter().find(|&id| {
         entities.with_entity(world, id, |rider| {
             rider.as_player().is_some() && mobs.uuid(rider) == s.owner
@@ -262,28 +416,36 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     );
     let honeyed_at_pickup = s.timer > 0;
     s.timer = (s.timer - 1).max(0);
-    let mut target = ai.target(mob).filter(|&id| {
-        entities
-            .with_entity(world, id, |e| {
-                e.is_attackable() == Some(true)
-                    && e.flags() & entities::ENTITY_ALIVE != 0
-                    && s.owner != mobs.uuid(e)
-                    && !matches!(mobs.game_mode(e), Some(1 | 3))
-            })
-            .unwrap_or(false)
-    });
+    let mut target = ai
+        .target(mob)
+        .filter(|&id| valid_target(world, mob, id, mobs, entities));
     if mobs.age(mob).is_some_and(|age| age < 0) {
         target = None
     } else if target.is_none() {
-        target = ai
-            .last_hurt_by(mob)
-            .filter(|&(_, hit)| mob.age().is_some_and(|age| age.saturating_sub(hit) < 100))
-            .map(|p| p.0);
+        target = s
+            .owner
+            .and_then(|owner| owner_defense(world, mob, owner, mobs, entities))
+            .or_else(|| {
+                ai.last_hurt_by(mob)
+                    .filter(|&(id, hit)| {
+                        mob.age().is_some_and(|age| age.saturating_sub(hit) < 100)
+                            && valid_target(world, mob, id, mobs, entities)
+                    })
+                    .map(|p| p.0)
+            });
         if target.is_none() && s.owner.is_none() && s.timer == 0 && random(3) == 0 {
             target = items::nearest(world, mob, 5., |e| {
                 e.registry_id() == "minecraft:player"
                     && !matches!(mobs.game_mode(e), Some(1 | 3))
                     && e.is_attackable() == Some(true)
+            })
+            .map(|p| p.0);
+        }
+        if target.is_none() && s.owner.is_none() && random(10) == 0 {
+            target = items::nearest(world, mob, 16., |other| {
+                matches!(other.registry_id(), "minecraft:fox" | "minecraft:wolf")
+                    && can_target(mob, other, mobs)
+                    && ai.can_see(mob, other)
             })
             .map(|p| p.0);
         }
@@ -307,6 +469,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if target != ai.target(mob) {
         ai.set_target(world, mob, target);
     }
+    let mut raiding = false;
     if !s.stack.is_empty() {
         ai.stop(mob);
         s.ticks += 1;
@@ -373,6 +536,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         s.animation = 0;
         if rider.is_some() || command == 2 {
             ai.stop(mob);
+        } else if command == 1 && items::follow(world, mob, s.owner, 5.) {
+            s.rest = 0;
         } else if s.rest > 0 {
             if s.owner.is_none() && flee_bees(world, mob, view) {
                 s.rest = 0;
@@ -388,10 +553,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 remember_salmon_thrower(&mut s, honeyed_at_pickup, tameable);
             }
         } else if let Some(standing) = super::grizzly_hive::tick(world, mob, view) {
+            raiding = true;
             s.animation = i32::from(standing);
         } else if s.owner.is_none() && flee_bees(world, mob, view) {
             s.rest = 0;
-        } else if (command != 1 || !items::follow(world, mob, s.owner, 5.)) && random(120) == 0 {
+        } else if random(120) == 0 {
             let p = [
                 view.position[0] + random(15) as f64 - 7.,
                 view.position[1],
@@ -399,6 +565,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             ];
             ai.walk_to(mob, p, 0.75);
         }
+    }
+    if !raiding {
+        super::grizzly_hive::stop(mob);
     }
     if let Ok(p) = mobs::require_presentation() {
         p.set(
@@ -413,12 +582,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             } else {
                 ""
             },
-            if s.timer > 0 { "honeyed" } else { "" },
+            match (snowy, s.timer > 0) {
+                (true, true) => "snowy_honeyed",
+                (true, false) => "snowy",
+                (false, true) => "honeyed",
+                _ => "",
+            },
         );
     }
     if s.save(mob) {
         if let Some(owner) = s.owner {
-            mobs.update_native_pet(mob, owner, command == 2);
+            mobs.update_native_pet(mob, owner, command == 2 && rider.is_none());
         }
         if previous_owner.is_none()
             && let Some(owner) = s.owner
@@ -445,7 +619,10 @@ pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
 pub(super) fn register(
     reg: &mut moddedmc_api::Registry<'_>,
 ) -> Result<(), moddedmc_api::RegistrationError> {
-    items::register_lifecycle(reg, BEAR)
+    items::register_lifecycle(reg, BEAR)?;
+    mobs::require()
+        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?
+        .add_breeding_goal(reg, BEAR, 6, 1.)
 }
 #[cfg(test)]
 mod tests {
@@ -484,5 +661,18 @@ mod tests {
             [7]
         );
         assert_eq!(duration(3), 15);
+    }
+
+    #[test]
+    fn permanent_snow_survives_periodic_server_checks() {
+        let mut snow = Snow::default();
+        snow.check(true);
+        assert!(snow.snowy);
+        snow.check(true);
+        assert!(!snow.snowy);
+        snow.snowy = true;
+        snow.permanent = true;
+        snow.check(false);
+        assert!(snow.snowy);
     }
 }

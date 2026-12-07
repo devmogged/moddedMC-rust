@@ -212,6 +212,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::equipment::require()?.require_living_hands()?;
     content::require()?.require_block_material()?;
     content::require()?.require_extension(content::WorldExtension::LocalRain)?;
+    content::require()?.require_extension(content::WorldExtension::LocalSnow)?;
     moddedmc_api::mob_ai::require()?.require_land_teleport_clear()?;
     mobs::require()?.require_native_pet_state()?;
     content::require()?.require_extension(content::WorldExtension::BeehiveHarvest)?;
@@ -667,7 +668,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     super::crow::register(reg)?;
     super::mimic_octopus::register(reg)?;
     let interaction = interaction::require().map_err(missing)?;
-    for kind in [CROCODILE, CROW, OCTOPUS, RACCOON] {
+    for kind in [CROCODILE, CROW, OCTOPUS, RACCOON, BEAR] {
         interaction.on_use_mob(reg, kind, use_mob)?;
     }
     Ok(())
