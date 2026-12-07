@@ -2,11 +2,12 @@
 use super::{ANGRY, Compound, ID, Stack, component_text};
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, RegistrationError, Registry,
     content::World,
     entities::{self, Entities, EntitiesExtension},
     lifecycle::{self, Lifecycle},
     player_transactions::{SlotEdit, Transactions},
+    stacks::{self, GroundEntities, GroundItemTick, ItemStacks},
 };
 use std::sync::OnceLock;
 
@@ -23,6 +24,8 @@ struct Host {
     entities: Entities,
     transactions: Transactions,
     chat: Lifecycle,
+    stacks: ItemStacks,
+    ground: GroundEntities,
 }
 static HOST: OnceLock<Host> = OnceLock::new();
 
@@ -41,8 +44,36 @@ pub(super) fn require(transactions: Transactions) -> Result<(), InterfaceUnavail
         entities,
         transactions,
         chat: lifecycle::require()?.require_components()?,
+        stacks: stacks::require()?,
+        ground: stacks::require_ground_entities()?.require_item_tick()?,
     });
     Ok(())
+}
+
+pub(super) fn register_ground_tick(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
+    host.ground
+        .on_item_tick(reg, ID, f64::INFINITY, tick_ground)
+}
+
+fn tick_ground(event: GroundItemTick<'_>) {
+    let Some(host) = HOST.get() else { return };
+    let Some(before) = host.stacks.entity_stack(event.item) else {
+        return;
+    };
+    let Some(mut stack) = Stack::read(&before) else {
+        return;
+    };
+    if stack.id() != ID {
+        return;
+    }
+    let original = stack.clone();
+    normalize(&mut stack);
+    if stack != original
+        && let Some(after) = stack.bytes()
+    {
+        host.stacks.set_entity_stack(event.item, &after);
+    }
 }
 
 pub(super) fn child_message(player: moddedmc_api::Player<'_>, relation: &str) {

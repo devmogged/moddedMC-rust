@@ -171,6 +171,7 @@ pub(crate) fn register(
         },
         Some(crate::place_block),
     )?;
+    item::register_ground_tick(reg)?;
     for properties in &properties {
         content.set_state_shapes(
             reg,

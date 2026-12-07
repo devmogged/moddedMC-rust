@@ -1316,9 +1316,10 @@ separate colors for simultaneous held and placed potatoes. The item
 candidate migrates legacy anger markers without losing unrelated data,
 selects the released angry item translation and persists the 17-step
 name easter egg in player inventory slots using exact slot comparison.
-The inventory scenario is `quark-tiny-potato-item.txt`. Dropped-item
-normalization awaits native block-item tick support (#2472); the
-contributor-only hat and full visual comparison remain open. No runtime
+The inventory scenario is `quark-tiny-potato-item.txt`. The same normalization
+now has a native block-item ground-tick candidate (#2472), with assertions for
+angry and calm stacks, count, unrelated data and an unrelated item. The
+contributor-only hat (#2474) and full visual comparison remain open. No runtime
 result is claimed for these candidates.
 The server and client fixtures are `quark-tiny-potato.txt` and
 `quark/tiny-potato.txt`; run with the Oddities opt-in and release asset

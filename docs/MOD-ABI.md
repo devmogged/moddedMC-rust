@@ -5516,7 +5516,8 @@ are synchronous live operations.
 
 `GroundEntities::require_item_tick` checks the appended `on_item_tick` field
 (byte 48 on 64-bit hosts). Register once for an item already declared in the
-same mod registration. The observer receives the live world, the item entity,
+same mod registration, including a native block's own item (not a block with
+an item alias or no item). The observer receives the live world, the item entity,
 its position and its optional thrower UUID before native movement, aging or
 void removal. It runs once per native tick while the item is below the
 exclusive Y limit. Pass `f64::INFINITY` for every height. The callback may

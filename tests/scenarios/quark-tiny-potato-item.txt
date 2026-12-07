@@ -7,6 +7,16 @@ cmd forceload add 128 128
 await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
 cmd fill 128 149 128 137 149 137 minecraft:stone
 cmd fill 128 150 128 137 155 137 minecraft:air
+cmd summon minecraft:item 129.5 150.1 131.5 {Tags:["angry_ground"],Item:{id:"quark:tiny_potato",count:3,components:{"minecraft:custom_data":{"quark:is_angry":1b,Marker:20}}},PickupDelay:32767s}
+cmd summon minecraft:item 132.5 150.1 131.5 {Tags:["calm_ground"],Item:{id:"quark:tiny_potato",count:2,components:{"minecraft:custom_data":{"quark:is_angry":0b,Marker:21}}},PickupDelay:32767s}
+cmd summon minecraft:item 135.5 150.1 131.5 {Tags:["unrelated_ground"],Item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{"quark:is_angry":0b,Marker:22}}},PickupDelay:32767s}
+await-cmd 10 block\.quark\.tiny_potato\.angry && data get entity @e[tag=angry_ground,limit=1] Item.components."minecraft:item_name"
+await-cmd 5 following entity data: 3$ && data get entity @e[tag=angry_ground,limit=1] Item.count
+await-cmd 5 following entity data: 20$ && data get entity @e[tag=angry_ground,limit=1] Item.components."minecraft:custom_data".Marker
+await-cmd 10 ^Test passed && execute unless data entity @e[tag=calm_ground,limit=1] Item.components."minecraft:custom_data"."quark:is_angry"
+await-cmd 5 following entity data: 2$ && data get entity @e[tag=calm_ground,limit=1] Item.count
+await-cmd 5 following entity data: 21$ && data get entity @e[tag=calm_ground,limit=1] Item.components."minecraft:custom_data".Marker
+await-cmd 5 ^Test passed && execute if data entity @e[tag=unrelated_ground,limit=1] Item.components."minecraft:custom_data"."quark:is_angry"
 botstart tester
 await 20 \[bot\] joined as tester
 cmd gamemode survival tester
