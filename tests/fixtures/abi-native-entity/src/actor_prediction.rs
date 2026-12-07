@@ -25,6 +25,15 @@ pub(super) fn use_actor(event: &mut UseMob<'_>, actors: Option<Actors>) -> Optio
     if event.stack.count() != 0 {
         return Some(UseResult::Pass);
     }
+    let marker = if event.main_hand {
+        "minecraft:diamond"
+    } else {
+        "minecraft:emerald"
+    };
+    let stack = fastnbt::to_bytes(&fastnbt::nbt!({"id": marker, "count": 1i32})).ok()?;
+    if !event.stack.write(&stack) {
+        return Some(UseResult::Pass);
+    }
     moddedmc_api::info(if event.main_hand {
         "abi_actor_prediction accepted main"
     } else {

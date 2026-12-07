@@ -25,13 +25,16 @@ client assert_result {"pointer":"/pass","equals":true}
 client predict_interaction {"hand":"off"}
 client assert_result {"pointer":"/pass","equals":true}
 client-step 8 use {"ticks":1}
-reject abi_actor_prediction accepted
+cmd clear TestClient minecraft:stick 0
+expect Found 2 matching item
 cmd item replace entity TestClient weapon.offhand with minecraft:air
 client-step 2 wait_ticks {"ticks":2}
 client predict_interaction {"hand":"off"}
 client assert_result {"pointer":"/consumes","equals":true}
 client-step 8 use {"ticks":1}
 expect abi_actor_prediction accepted off
+cmd data get entity TestClient equipment.offhand.id
+expect "minecraft:emerald"
 client look_at {"pos":[2.5,150.4,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client predict_interaction {"hand":"main"}
@@ -58,5 +61,7 @@ client predict_interaction {"hand":"main"}
 client assert_result {"pointer":"/consumes","equals":true}
 client-step 8 use {"ticks":1}
 expect abi_actor_prediction accepted main
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect "minecraft:diamond"
 client assert_no_render_errors
 stop
