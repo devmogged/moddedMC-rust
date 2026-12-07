@@ -205,6 +205,15 @@ impl Scoreboard {
         unsafe { ((&raw const (*api).remove_team).read())(crate::s(team)) }
     }
 
+    /// Synchronously checkpoint the native scoreboard. Older hosts return false.
+    pub fn flush(self) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(abi::ScoreboardV1, flush)) else {
+            return false;
+        };
+        // SAFETY: the appended slot is size checked.
+        unsafe { ((&raw const (*api).flush).read())() }
+    }
+
     pub fn require_friendly_fire(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ScoreboardV1, set_friendly_fire))

@@ -240,7 +240,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:resources` | v1 | `list`, `read`, `generation`, `disable_structure_set`, `read_stack`, `disable_pack_item`, `disable_pack_resource`, `packaged_mod_present` |
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
-| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire` |
+| [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
@@ -303,6 +303,11 @@ offline or fake score holders; they are not entity handles.
 * `set_friendly_fire` (80) extends the table to 88 bytes. Require
   `Scoreboard::require_friendly_fire()` before using it. An empty team name
   selects every existing native team; only the friendly-fire bit is changed.
+* `flush` (88) extends the table to 96 bytes. It writes the native scoreboard
+  using the server's normal checkpoint path while holding its mutation lock.
+  True acknowledges successful persistence; unavailable older hosts return
+  false through the SDK. Use it for infrequent cross-store reconciliation,
+  not per-tick score updates.
 * `online_statistics` reads an existing vanilla statistic by category and ID,
   for example `minecraft:custom` / `minecraft:deaths`, for each online player
   using their scoreboard name. Unknown IDs and unavailable servers fail; zero

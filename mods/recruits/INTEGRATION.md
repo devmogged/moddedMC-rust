@@ -349,7 +349,11 @@ The focused bed and arrow scenarios passed on the server built from
 3. Player incoming damage and recruit combat enforce saved treaties and team
    permissions. Significant allowed hits can declare war. Vanilla village
    trades check the player's embargo against the merchant's scoreboard team.
-   Faction archives and native scoreboard writes still use separate saves.
+   The faction archive is authoritative. Disband tombstones remain saved until
+   the native scoreboard deletion has been checkpointed; failed or unavailable
+   checkpoints retry without permitting faction ID reuse. Active faction teams
+   are reconciled from their saved members and settings after reload.
+   Forced-crash verification of this boundary is still required.
 4. The existing villager trade registration supplies the six profession
    worksite offers when `ShouldProfessionBlocksTrade` is enabled. The native
    equipment menu edits six gear slots and nine reserve slots. The vanilla

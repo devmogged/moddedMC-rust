@@ -340,6 +340,8 @@ pub struct ScoreboardV1 {
     pub remove_team: unsafe extern "C" fn(Str) -> bool,
     /// Set only the friendly-fire option; an empty team name selects every existing team.
     pub set_friendly_fire: unsafe extern "C" fn(Str, bool) -> bool,
+    /// Persist the native scoreboard before acknowledging a cross-store update.
+    pub flush: unsafe extern "C" fn() -> bool,
 }
 
 pub const CHUNKS: &str = "moddedmc:chunks";

@@ -116,8 +116,10 @@ impl Factions {
         if self.team_of(member.uuid).is_some() || self.teams.contains_key(id) {
             return Err("You already have a faction or that ID is taken");
         }
+        if self.retired_teams.contains(id) {
+            return Err("Previous faction deletion awaits a scoreboard checkpoint");
+        }
         let leader = member.uuid;
-        self.retired_teams.remove(id);
         self.teams.insert(
             id.to_owned(),
             Faction {
@@ -538,14 +540,21 @@ fn sync_native_teams(world: World<'_>, factions: &mut Factions) {
         return;
     };
     let rules = crate::config::faction_rules();
-    let old_count = factions.retired_teams.len();
-    factions
+    // Native removal only changes the in-memory board. Forgetting the
+    // deletion before its checkpoint can resurrect a disbanded team after a crash.
+    let removed: Vec<_> = factions
         .retired_teams
-        .retain(|team| !scoreboard.remove_team(team));
-    if old_count != factions.retired_teams.len()
-        && let Ok(bytes) = serde_json::to_vec(factions)
-    {
-        let _ = data.write(&world, *key, &bytes);
+        .iter()
+        .filter(|team| scoreboard.remove_team(team))
+        .cloned()
+        .collect();
+    if !removed.is_empty() && scoreboard.flush() {
+        for team in &removed {
+            factions.retired_teams.remove(team);
+        }
+        if !serde_json::to_vec(factions).is_ok_and(|bytes| data.write(&world, *key, &bytes)) {
+            factions.retired_teams.extend(removed);
+        }
     }
     for team in factions.teams.values() {
         let players: Vec<_> = team
@@ -2135,6 +2144,9 @@ mod tests {
             state
         );
         state.leave([1; 16]).unwrap();
+        assert!(state.create("red", member(3)).is_err());
+        // Simulate acknowledgement after the native deletion is checkpointed.
+        state.retired_teams.remove("red");
         state.create("red", member(3)).unwrap();
         assert!(!state.treaty_active("red", "blue", 100));
         assert!(!state.embargoed("red", [2; 16]));
