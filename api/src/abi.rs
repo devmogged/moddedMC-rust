@@ -2476,6 +2476,10 @@ pub struct BlockWorldV1 {
     pub clip_colliders: unsafe extern "C" fn(WorldRef, Vec3, Vec3, *mut OutlineHit) -> bool,
     /// Reset a matching native hive and release its bees, returning the honey level.
     pub harvest_beehive: unsafe extern "C" fn(WorldRef, Pos, u32, EntityRef, f64, i32, i32) -> i32,
+    /// First Y above the highest matching block in a noise column, without loading terrain.
+    pub noise_column_top: unsafe extern "C" fn(WorldRef, i32, i32, Str, *mut i32) -> bool,
+    /// Current world's native generation seed.
+    pub generation_seed: unsafe extern "C" fn(WorldRef, *mut u64) -> bool,
 }
 
 /// Maximum opaque metadata value, excluding its namespace and key.
@@ -2613,7 +2617,7 @@ mod block_world_layout {
         );
         assert_eq!(
             size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, harvest_beehive) + size_of::<usize>()
+            offset_of!(BlockWorldV1, generation_seed) + size_of::<usize>()
         );
         assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
         assert_eq!(
@@ -2662,6 +2666,11 @@ mod block_world_layout {
         assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 752);
         assert_eq!(offset_of!(BlockWorldV1, outline_with_fluids), 760);
         assert_eq!(offset_of!(BlockWorldV1, raining_at), 768);
+        assert_eq!(offset_of!(BlockWorldV1, fall_block_upward), 776);
+        assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 784);
+        assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 792);
+        assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 800);
+        assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
         assert_eq!(size_of::<StructureBounds>(), 24);
         assert_eq!(offset_of!(StructureBounds, min), 0);
         assert_eq!(offset_of!(StructureBounds, max), 12);
@@ -8384,6 +8393,8 @@ pub struct MobAiV1 {
     pub move_control_target: unsafe extern "C" fn(EntityRef, Vec3, f64) -> bool,
     /// Stage a native nearest-target goal on a vanilla mob type.
     pub add_vanilla_target: unsafe extern "C" fn(Reg, *const VanillaTargetDefinition) -> i32,
+    /// Native mob idle ticks used by random-stroll goals, or -1 for a non-mob.
+    pub idle_ticks: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(u8)]
@@ -8505,12 +8516,15 @@ mod mob_ai_layout {
         assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
         assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
         assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 336);
+        assert_eq!(size_of::<MobAiV1>(), 344);
         assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
         assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
         assert_eq!(size_of::<NavigationQuery>(), 32);
         assert_eq!(offset_of!(NavigationRoute, nodes), 24);
         assert_eq!(size_of::<NavigationRoute>(), 32);
+        assert_eq!(offset_of!(MobAiV1, idle_ticks), 336);
+        assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
+        assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
         assert_eq!(size_of::<NavigationScore>(), 8);
         assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
         assert_eq!(offset_of!(MobAiV1, attack_equipped), 264);
@@ -10541,6 +10555,8 @@ pub struct EquipmentV1 {
     pub disable_active_shield: unsafe extern "C" fn(EntityRef, u32) -> bool,
     /// Trigger the held item's consume criterion and optionally award its native use stat.
     pub record_held_item_use: unsafe extern "C" fn(EntityRef, Str, bool) -> bool,
+    /// Treat feet equipment with this true custom-data byte as powder-snow boots.
+    pub powder_snow_boot_marker: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
 /// Return -1 to use native drop rules, 0 to suppress and 1 to drop intact.
@@ -10669,7 +10685,8 @@ mod equipment_layout {
         assert_eq!(offset_of!(EquipmentV1, inherit_max_health), 264);
         assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 272);
         assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 280);
-        assert_eq!(size_of::<EquipmentV1>(), 288);
+        assert_eq!(offset_of!(EquipmentV1, powder_snow_boot_marker), 288);
+        assert_eq!(size_of::<EquipmentV1>(), 296);
         assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
         assert_eq!(size_of::<BlockingHit>(), 80);
         assert_eq!(size_of::<BlockingResolution>(), 8);

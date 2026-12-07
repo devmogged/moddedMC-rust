@@ -297,9 +297,6 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V4).cast()
         }
-        (abi::ARCHIVE_ITEM_TRANSFER, 6) => {
-            ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6).cast()
-        }
         (abi::ARCHIVE_ITEM_TRANSFER, 5) => {
             ptr::from_ref(&crate::player_transactions::ARCHIVE_TRANSFER_V6.base).cast()
         }

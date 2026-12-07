@@ -7,7 +7,7 @@ use super::{
 };
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
-    Pos, RegistrationError, Registry, containers,
+    Pos, RegistrationError, Registry, abi, containers,
     content::{self, World},
     entities::{self, Entity, EntityChange, EntityView},
     interaction::{UseMob, UseResult},
@@ -17,6 +17,9 @@ use serde::{Deserialize, Serialize};
 
 const FOLLOW: &str = "alexsmobs:crow_follow";
 const IDLE_FLIGHT: &str = "alexsmobs:crow_idle_flight";
+const CROP_RAID: &str = "alexsmobs:crow_crop_raid";
+const CROP_SEARCH: &str = "alexsmobs:crow_crop_search";
+const CROP_TAG: &str = "alexsmobs:crow_foodblocks";
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
 struct IdleFlight {
@@ -29,6 +32,178 @@ fn orbit_position(owner: [f64; 3], tick: u8, radius: f64, clockwise: bool) -> [f
     let offset = if clockwise { -8. } else { 8. } * f64::from(tick);
     let (sin, cos) = offset.to_radians().sin_cos();
     [owner[0] + radius * sin, owner[1], owner[2] + radius * cos]
+}
+
+#[derive(Deserialize, Serialize)]
+struct CropRaid {
+    position: [i32; 3],
+    angle_ticks: u8,
+    height: u8,
+    radius: u8,
+    clockwise: bool,
+    approach: u16,
+    pecks: u8,
+}
+
+fn previous_crop_age(desc: &str) -> Option<String> {
+    let (block, properties) = desc.split_once('[')?;
+    if !matches!(
+        block,
+        "minecraft:wheat"
+            | "minecraft:carrots"
+            | "minecraft:potatoes"
+            | "minecraft:beetroots"
+            | "minecraft:torchflower_crop"
+    ) {
+        return None;
+    }
+    let properties = properties.strip_suffix(']')?;
+    let age = properties
+        .split(',')
+        .find_map(|property| property.strip_prefix("age="))?
+        .parse::<u8>()
+        .ok()?;
+    let previous = age.checked_sub(1)?;
+    Some(desc.replacen(&format!("age={age}"), &format!("age={previous}"), 1))
+}
+
+fn peck_crop(world: World<'_>, mob: Entity<'_>, pos: Pos, view: EntityView) {
+    let (Ok(blocks), Ok(mobs), Ok(tags)) = (content::require(), mobs::require(), tags::require())
+    else {
+        return;
+    };
+    if mobs.boolean_gamerule(world, "minecraft:mob_griefing") != Some(true) {
+        return;
+    }
+    let mut eye = view.position;
+    eye[1] += mob.eye_height().unwrap_or(0.4);
+    let center = [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5);
+    if !world
+        .clip_colliders(eye, center)
+        .is_some_and(|ray| !ray.hit || ray.block == pos)
+    {
+        return;
+    }
+    let mut state = [content::UNLOADED_STATE];
+    if !world.read(&[pos], &mut state) {
+        return;
+    }
+    let Some(desc) = blocks.describe_state(state[0]) else {
+        return;
+    };
+    let id = desc.split('[').next().unwrap_or(&desc);
+    if !tags.contains("block", CROP_TAG, id) {
+        return;
+    }
+    if let Some(previous) = previous_crop_age(&desc).and_then(|state| blocks.state(&state)) {
+        world.compare_transition(
+            abi::BlockUpdate {
+                position: pos,
+                state: previous,
+                flags: abi::UPDATE_ALL,
+            },
+            state[0],
+            None,
+        );
+    } else {
+        world.break_block_as_entity(mob, pos, state[0], true);
+    }
+}
+
+fn crop_raid(world: World<'_>, mob: Entity<'_>, view: EntityView, s: &mut Held) -> Option<bool> {
+    let (Ok(mobs), Ok(ai), Some(now)) = (mobs::require(), mob_ai::require(), world.game_time())
+    else {
+        return None;
+    };
+    if s.owner.is_some()
+        || !s.stack.is_empty()
+        || mobs.age(mob).is_none_or(|age| age < 0)
+        || ai.target(mob).is_some()
+        || !super::config::crows_steal_crops()
+    {
+        return None;
+    }
+    let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+    let mut raid = if let Some(raid) = mob
+        .opaque_data(CROP_RAID)
+        .and_then(|raw| serde_json::from_slice::<CropRaid>(&raw).ok())
+    {
+        raid
+    } else {
+        let next = mob
+            .opaque_data(CROP_SEARCH)
+            .and_then(|data| data.try_into().ok())
+            .map(i64::from_le_bytes)
+            .unwrap_or_default();
+        if now < next {
+            return None;
+        }
+        mob.set_opaque_data(CROP_SEARCH, &(now + 200 + random(200) as i64).to_le_bytes());
+        let heights = [-1, 0, -2, 1, -3, 2, -4, 3, -5, 4, -6, 5, -7, 6, -8, 7, -9];
+        let target = super::pack3_forage::find_tagged(world, Pos { x, y, z }, CROP_TAG, &heights)?;
+        CropRaid {
+            position: [target.x, target.y, target.z],
+            angle_ticks: 0,
+            height: 1 + random(3) as u8,
+            radius: 1 + random(3) as u8,
+            clockwise: random(2) == 0,
+            approach: 0,
+            pecks: 0,
+        }
+    };
+    let [cx, cy, cz] = raid.position;
+    let pos = Pos {
+        x: cx,
+        y: cy,
+        z: cz,
+    };
+    let center = raid.position.map(|axis| f64::from(axis) + 0.5);
+    let circling = raid.angle_ticks <= 200;
+    if circling {
+        let origin = [
+            center[0],
+            center[1] + f64::from(raid.height) + 1.,
+            center[2],
+        ];
+        let target = orbit_position(
+            origin,
+            raid.angle_ticks,
+            f64::from(raid.radius),
+            raid.clockwise,
+        );
+        let [x, y, z] = target.map(|axis| axis.floor() as i32);
+        if super::pack5::block_at(world, Pos { x, y, z }).is_some_and(|name| {
+            matches!(
+                name.as_str(),
+                "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+            )
+        }) {
+            ai.stop(mob);
+            mobs.set_no_gravity(mob, true);
+            fly_toward(mob, view, target.map(|axis| axis.floor() + 0.5), 0.7);
+        }
+        raid.angle_ticks += 1;
+    } else {
+        if raid.approach >= 1200 || raid.pecks == 5 {
+            if raid.pecks == 5 {
+                peck_crop(world, mob, pos, view);
+            }
+            mob.set_opaque_data(CROP_RAID, &[]);
+            return None;
+        }
+        raid.approach += 1;
+        if x == cx && z == cz && (y - cy).abs() <= 2 {
+            ai.look_at(mob, center);
+            s.anim_tick = 5;
+            raid.pecks += 1;
+        } else if raid.approach % 12 == 1 {
+            ai.walk_to(mob, center, 1.);
+        }
+    }
+    if let Ok(bytes) = serde_json::to_vec(&raid) {
+        mob.set_opaque_data(CROP_RAID, &bytes);
+    }
+    Some(circling)
 }
 
 fn fly_toward(mob: Entity<'_>, view: EntityView, target: [f64; 3], speed: f64) {
@@ -584,6 +759,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         || (s.rest == 3 && deposit(world, mob, view, &mut s))
     {
         flying = true;
+    } else if let Some(crop_flying) = crop_raid(world, mob, view, &mut s) {
+        flying = crop_flying;
     } else if previous_flight.is_none()
         && s.rest == 0
         && let Some(p) = s.perch

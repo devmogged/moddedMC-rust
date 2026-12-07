@@ -185,7 +185,21 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     walk_target_value,
     move_control_target,
     add_vanilla_target,
+    idle_ticks,
 };
+
+unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for the duration of the call.
+    let Some(living) = (unsafe { entity(raw) })
+        .and_then(EntityBase::get_mob)
+        .map(|mob| &mob.get_mob_entity().living_entity)
+    else {
+        return -1;
+    };
+    living
+        .no_action_time
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
 
 unsafe extern "C" fn walk_target_value(raw: EntityRef, pos: abi::Pos) -> f32 {
     // SAFETY: the entity is borrowed for the duration of the call.

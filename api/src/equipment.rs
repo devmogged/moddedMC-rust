@@ -162,6 +162,39 @@ fn same<F: Copy>(slot: &OnceLock<F>, handler: F, eq: fn(F, F) -> bool) -> bool {
 }
 
 impl Equipment {
+    pub fn require_powder_snow_boot_marker(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                powder_snow_boot_marker
+            ))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:equipment.powder_snow_boot_marker",
+                version: 1,
+            })
+    }
+
+    /// Give any living wearer's boots native powder-snow footing when their
+    /// custom-data compound contains the given true byte.
+    pub fn powder_snow_boot_marker(
+        self,
+        registry: &mut Registry<'_>,
+        marker: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EquipmentV1,
+                powder_snow_boot_marker
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the field is present and the registry and marker are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).powder_snow_boot_marker).read())(registry.reg, s(marker))
+        })
+    }
+
     pub fn require_player_stack_cooldown(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(

@@ -45,7 +45,9 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         entities.require_extension(extension)?;
     }
-    moddedmc_api::equipment::require()?.require_living_armor()?;
+    let equipment = moddedmc_api::equipment::require()?;
+    equipment.require_living_armor()?;
+    equipment.require_powder_snow_boot_marker()?;
     Ok(())
 }
 
@@ -426,59 +428,6 @@ fn tick_frontier_cap(player: Entity<'_>, head: &str) {
     }
 }
 
-fn tick_bison_fur(world: World<'_>, player: Entity<'_>, snow: u32) {
-    let (Some(view), Some(body)) = (player.view(), player.body()) else {
-        return;
-    };
-    let [x, y, z] = view.position;
-    // The release uses Java's integer cast on the support block, not floor.
-    let below = Pos {
-        x: x as i32,
-        y: (body.min[1] - f64::from(0.1_f32)) as i32,
-        z: z as i32,
-    };
-    let feet = Pos {
-        x: x.floor() as i32,
-        y: body.min[1].floor() as i32,
-        z: z.floor() as i32,
-    };
-    let mut states = [0; 2];
-    if !world.read(&[below, feet], &mut states) || !states.contains(&snow) {
-        return;
-    }
-    const FEET_SLOT: u32 = 36;
-    if !player
-        .player_inventory_stack(FEET_SLOT)
-        .is_some_and(|stack| super::special_recipes::bison_fur_stack(&stack))
-    {
-        return;
-    }
-    let mut changes = EntityChange {
-        mask: entities::SET_ON_GROUND,
-        on_ground: true,
-        ..Default::default()
-    };
-    if states[0] == snow {
-        player.set_ticks_frozen(0);
-        let surface = f64::from(below.y) + 1.;
-        if y < surface
-            && let (Some(player), Some(dimension)) = (player.as_player(), world.dimension_id())
-        {
-            // The companion client must receive the lift so its next position agrees.
-            player.teleport(dimension, x, surface, z, None);
-        }
-    }
-    if states[1] == snow {
-        changes.mask |= entities::SET_MOTION;
-        changes.motion = [
-            view.motion[0],
-            view.motion[1] + f64::from(0.1_f32),
-            view.motion[2],
-        ];
-    }
-    player.change(&changes);
-}
-
 pub fn tick_shells(world: World<'_>, now: u64) {
     let (Ok(entities), Ok(equipment), Ok(effects)) = (
         moddedmc_api::entities::require(),
@@ -487,21 +436,12 @@ pub fn tick_shells(world: World<'_>, now: u64) {
     ) else {
         return;
     };
-    let powder_snow = content::require()
-        .ok()
-        .and_then(|blocks| blocks.state("minecraft:powder_snow"));
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
             let Some(armor) = equipment.living_armor(player) else {
                 return;
             };
             tick_boots(world, player, armor[3] == BOOTS, now);
-            if let Some(snow) = powder_snow
-                && !armor[3].is_empty()
-                && armor[3] != "minecraft:air"
-            {
-                tick_bison_fur(world, player, snow);
-            }
             tick_frontier_cap(player, &armor[0]);
             tick_rocky(world, player, armor[1] == ROCKY, now as i64);
             if armor[0] == SHELL
@@ -728,6 +668,9 @@ fn moose_headgear_components() -> Value {
 }
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    moddedmc_api::equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .powder_snow_boot_marker(reg, super::special_recipes::BISON_FUR_MARKER)?;
     let moose = fastnbt::to_bytes(&HashMap::from([
         ("id", string("minecraft:paper")),
         ("components", moose_headgear_components()),

@@ -1890,6 +1890,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         Some(ANACONDA) => {
             super::worm_parts::ensure_anaconda(world, mob);
             super::anaconda_digestion::tick(world, mob);
+            super::anaconda_water::tick(mob);
             let passive = counter(mob, PASSIVE);
             if passive > 0 {
                 set_counter(mob, PASSIVE, passive - 1);
@@ -2466,6 +2467,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
         (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
+        (
+            super::anaconda_water::FIND_WATER,
+            3,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
+        (
+            super::anaconda_water::LEAVE_WATER,
+            3,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (ANACONDA_PREY, 1, goal_control::TARGET),
         (ANACONDA_PLAYER, 2, goal_control::TARGET),
         (ANACONDA_RETALIATION, 3, goal_control::TARGET),

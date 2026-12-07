@@ -27,6 +27,8 @@ const MUSHROOMS: [&str; 4] = [
 #[derive(Debug, Serialize, Deserialize)]
 struct State {
     mushroom: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    custom_mushroom: Option<String>,
     count: u8,
     egg_time: u32,
     beam: i32,
@@ -41,6 +43,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             mushroom: Some(random(2) as u8),
+            custom_mushroom: None,
             count: random(2) as u8,
             egg_time: egg_time(),
             beam: 0,
@@ -63,14 +66,20 @@ impl State {
     fn save(&self, mob: Entity<'_>) -> bool {
         mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
     }
+    fn mushroom_name(&self) -> Option<&str> {
+        self.custom_mushroom
+            .as_deref()
+            .or_else(|| MUSHROOMS.get(usize::from(self.mushroom?)).copied())
+    }
     fn follows(&self, item: &str) -> bool {
-        mushroom(item).is_some_and(|id| self.count == 0 || self.mushroom == Some(id))
+        self.count == 0 || self.mushroom_name() == Some(item)
     }
     fn feed(&mut self, item: &str) -> bool {
         if self.count >= 5 || !self.follows(item) {
             return false;
         }
         self.mushroom = mushroom(item);
+        self.custom_mushroom = self.mushroom.is_none().then(|| item.to_owned());
         self.count += 1;
         true
     }
@@ -79,12 +88,13 @@ impl State {
         self.beam = self.beam.min(-1200);
     }
     fn shear(&mut self) -> bool {
-        if self.count == 0 || self.mushroom.is_none() {
+        if self.count == 0 || self.mushroom_name().is_none() {
             return false;
         }
         self.count -= 1;
         if self.count == 0 {
             self.mushroom = None;
+            self.custom_mushroom = None;
             self.interrupt();
         }
         true
@@ -111,21 +121,14 @@ fn egg_time() -> u32 {
 fn mushroom(item: &str) -> Option<u8> {
     MUSHROOMS.iter().position(|s| *s == item).map(|i| i as u8)
 }
-fn transform(id: u8) -> (&'static str, &'static str) {
-    match id {
-        2 => (
-            "minecraft:crimson_nylium",
-            "alexsmobs:mungus_replace_nether",
-        ),
-        3 => ("minecraft:warped_nylium", "alexsmobs:mungus_replace_nether"),
-        _ => ("minecraft:mycelium", "alexsmobs:mungus_replace_mushroom"),
-    }
+fn is_food(item: &str) -> bool {
+    super::config::mungus_terrain(item).is_some()
+        && content::require().is_ok_and(|blocks| blocks.state(item).is_some())
 }
-fn transformation_biome(mushroom: Option<u8>) -> &'static str {
-    match mushroom {
-        Some(2) => "minecraft:crimson_forest",
-        Some(3) => "minecraft:warped_forest",
-        _ => "minecraft:mushroom_fields",
+fn replacement_tag(ground: &str) -> &'static str {
+    match ground {
+        "minecraft:crimson_nylium" | "minecraft:warped_nylium" => "alexsmobs:mungus_replace_nether",
+        _ => "alexsmobs:mungus_replace_mushroom",
     }
 }
 
@@ -139,7 +142,7 @@ fn restoration_quarts(p: Pos) -> [Pos; 64] {
     })
 }
 
-fn transform_biome(world: World<'_>, p: Pos, s: &State, reverting: bool) {
+fn transform_biome(world: World<'_>, p: Pos, biome: &str, reverting: bool) {
     if reverting {
         let Some(ids) = moddedmc_api::worldgen_lookup::require()
             .ok()
@@ -152,7 +155,7 @@ fn transform_biome(world: World<'_>, p: Pos, s: &State, reverting: bool) {
             world.set_biome_section(p, &names);
         }
     } else {
-        world.set_biome_section(p, &[transformation_biome(s.mushroom); 64]);
+        world.set_biome_section(p, &[biome; 64]);
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
@@ -224,9 +227,7 @@ fn visible(world: World<'_>, mob: Entity<'_>, p: Pos) -> bool {
         .is_some_and(|(block, entity)| entity.is_none() && (block.is_none() || block == Some(p)))
 }
 fn mushroom_state(s: &State) -> Option<u32> {
-    content::require()
-        .ok()?
-        .state(MUSHROOMS.get(s.mushroom? as usize)?)
+    content::require().ok()?.state(s.mushroom_name()?)
 }
 fn grow(world: World<'_>, p: Pos, state: u32) -> bool {
     world.bonemeal(p, state);
@@ -276,19 +277,30 @@ fn spread(world: World<'_>, mob: Entity<'_>, s: &State, reverting: bool, mode: u
             5,
         );
     }
+    let target = s.mushroom_name().and_then(super::config::mungus_terrain);
+    let (biome, ground) = target.as_ref().map_or(
+        ("minecraft:mushroom_fields", "minecraft:mycelium"),
+        |(biome, ground)| (biome.as_str(), ground.as_str()),
+    );
     if mode == 2 {
         let mut p = pos(v.position);
         p.y = v.position[1] as i32;
-        transform_biome(world, p, s, reverting);
+        transform_biome(world, p, biome, reverting);
     }
     if reverting {
         return;
     }
-    let (Some(id), Some(shroom)) = (s.mushroom, mushroom_state(s)) else {
+    let Some(shroom) = mushroom_state(s) else {
         return;
     };
-    let (ground, tag) = transform(id);
-    let Some(ground) = c.state(ground) else {
+    let Some((ground, tag)) = c
+        .state(ground)
+        .map(|state| (state, replacement_tag(ground)))
+        .or_else(|| {
+            c.state("minecraft:mycelium")
+                .map(|state| (state, replacement_tag("minecraft:mycelium")))
+        })
+    else {
         return;
     };
     let p = pos(v.position);
@@ -484,7 +496,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         if s.reverting == 0 {
             s.reverting = 20;
         }
-    } else if s.feed(&item) {
+    } else if is_food(&item) && s.feed(&item) {
         s.reverting = 0;
         plant_sound(click.world, mob);
     } else {
@@ -548,8 +560,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             .into_iter()
                             .flatten()
                             .any(|slot| {
-                                p.player_inventory_item(slot)
-                                    .is_some_and(|item| item == SPORES || s.follows(&item))
+                                p.player_inventory_item(slot).is_some_and(|item| {
+                                    item == SPORES || (is_food(&item) && s.follows(&item))
+                                })
                             })
                     })
                     .unwrap_or(false)
@@ -582,7 +595,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 stacks
                     .entity_stack(e)
                     .and_then(|b| items::item(&b))
-                    .is_some_and(|i| s.follows(&i))
+                    .is_some_and(|i| is_food(&i) && s.follows(&i))
             });
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => near.is_some(),
@@ -598,7 +611,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                                 let Some(item) = items::item(&raw) else {
                                     return;
                                 };
-                                if s.feed(&item)
+                                if is_food(&item)
+                                    && s.feed(&item)
                                     && let Some(one) = stacks.take_one(e, &raw)
                                 {
                                     if s.save(mob) {
@@ -806,6 +820,21 @@ mod tests {
         assert!(s.feed(MUSHROOMS[0]));
     }
     #[test]
+    fn configured_food_survives_serialization_and_retains_its_kind_until_sheared() {
+        let mut state = State {
+            count: 0,
+            ..Default::default()
+        };
+        assert!(state.feed("example:giant_fungus"));
+        let bytes = serde_json::to_vec(&state).unwrap();
+        let mut saved: State = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(saved.mushroom_name(), Some("example:giant_fungus"));
+        assert!(!saved.feed(MUSHROOMS[0]));
+        assert!(saved.shear());
+        assert_eq!(saved.mushroom_name(), None);
+    }
+
+    #[test]
     fn timers_match_release_boundaries() {
         let mut s = State {
             count: 1,
@@ -846,15 +875,18 @@ mod tests {
     }
     #[test]
     fn fungus_mapping_matches_release() {
-        assert_eq!(transform(0).0, "minecraft:mycelium");
-        assert_eq!(transform(1), transform(0));
-        assert_eq!(transform(2).0, "minecraft:crimson_nylium");
-        assert_eq!(transform(3).0, "minecraft:warped_nylium");
-        assert_eq!(transformation_biome(Some(0)), "minecraft:mushroom_fields");
-        assert_eq!(transformation_biome(Some(1)), "minecraft:mushroom_fields");
-        assert_eq!(transformation_biome(Some(2)), "minecraft:crimson_forest");
-        assert_eq!(transformation_biome(Some(3)), "minecraft:warped_forest");
-        assert_eq!(transformation_biome(None), "minecraft:mushroom_fields");
+        assert_eq!(
+            replacement_tag("minecraft:mycelium"),
+            "alexsmobs:mungus_replace_mushroom"
+        );
+        assert_eq!(
+            replacement_tag("minecraft:crimson_nylium"),
+            "alexsmobs:mungus_replace_nether"
+        );
+        assert_eq!(
+            replacement_tag("minecraft:warped_nylium"),
+            "alexsmobs:mungus_replace_nether"
+        );
     }
     #[test]
     fn restoration_samples_source_quart_order_and_negative_chunks() {

@@ -75,7 +75,23 @@ pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     inherit_max_health,
     disable_active_shield,
     record_held_item_use,
+    powder_snow_boot_marker,
 };
+
+unsafe extern "C" fn powder_snow_boot_marker(reg: Reg, marker: Str) -> i32 {
+    if marker.len == 0 || marker.len > 128 || marker.ptr.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the caller borrows the staging registry and bounded marker for this call.
+    let (stage, marker) = unsafe { (native::staging(reg), marker.str()) };
+    if marker.contains(char::is_control) {
+        return code::INVALID_DEFINITION;
+    }
+    stage
+        .equipment
+        .push((marker.into(), Hook::PowderSnowBootMarker));
+    code::OK
+}
 
 unsafe extern "C" fn player_attack_aimed(raw: abi::EntityRef, bonus_reach: f32) -> bool {
     use pumpkin_util::math::vector3::Vector3;
@@ -368,6 +384,7 @@ pub enum Hook {
     EquipmentDrop(abi::EquipmentDropFn),
     EquipmentDropChance(abi::EquipmentDropChanceFn),
     EquipmentConversion(abi::EquipmentConversionFn),
+    PowderSnowBootMarker,
 }
 
 #[derive(Default)]
@@ -864,6 +881,9 @@ pub fn register(staged: Vec<(String, Hook)>) {
             tracing::error!("moddedmc: item blocking hook already installed");
         }
         match hook {
+            Hook::PowderSnowBootMarker => {
+                pumpkin_core::block::blocks::powder_snow::register_boot_marker(item);
+            }
             Hook::BlockingItem(callback) => {
                 hooks.blocking_item.insert(item, callback);
             }

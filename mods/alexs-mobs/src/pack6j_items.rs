@@ -1,7 +1,7 @@
 //! The sombrero and pupfish locator, Alex's Mobs 1.22.9.
 use fastnbt::Value;
 use moddedmc_api::{
-    RegistrationError, Registry,
+    Pos, RegistrationError, Registry,
     interaction::{UseItem, UseResult},
     items::{self, Item},
 };
@@ -93,12 +93,18 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 pub fn use_locator(ctx: &mut UseItem<'_>) -> UseResult {
-    // Java only emits and damages the locator when the world's selected pupfish
-    // chunk exists and the player is outside it. The pupfish spawn rule already
-    // fails closed: the ABI lacks the generator's unloaded water column lookup.
-    // shortcut: return the original no-chunk result until that search is available.
     ctx.cooldown(5);
-    UseResult::Success
+    let Some(view) = ctx.player.and_then(|player| player.view()) else {
+        return UseResult::Fail;
+    };
+    let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+    let Some(target) = super::pupfish_colony::locator_target(ctx.world, Pos { x, y, z }) else {
+        return UseResult::Success;
+    };
+    let Some(before) = ctx.stack.read() else {
+        return UseResult::Fail;
+    };
+    super::cachalot_echo::launch_locator_echo(ctx, target, &before)
 }
 
 #[cfg(test)]

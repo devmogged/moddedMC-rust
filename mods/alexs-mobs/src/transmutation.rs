@@ -61,7 +61,7 @@ struct Quote {
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     player_transactions::require_archive_transfers().map_err(missing)?;
-    player_transactions::require_level_transfers().map_err(missing)?;
+    player_transactions::require_archive_level_transfers().map_err(missing)?;
     container_loot::require().map_err(missing)?;
     let key = saved_data::require()
         .map_err(missing)?
@@ -370,9 +370,15 @@ fn settle(
         cursor: None,
         item: None,
     };
-    if !player_transactions::require_level_transfers()
+    if !player_transactions::require_archive_level_transfers()
         .ok()?
-        .compare(world, entity, edit, config::transmuting_experience_cost())
+        .compare(
+            world,
+            entity,
+            edit,
+            None,
+            i32::try_from(config::transmuting_experience_cost()).ok()?,
+        )
     {
         return None;
     }

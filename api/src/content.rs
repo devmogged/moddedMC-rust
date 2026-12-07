@@ -711,6 +711,8 @@ pub enum WorldExtension {
     ClipColliders,
     LocalRain,
     BeehiveHarvest,
+    NoiseColumnTop,
+    GenerationSeed,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -940,6 +942,14 @@ impl WorldExtension {
             Self::BeehiveHarvest => (
                 std::mem::offset_of!(abi::BlockWorldV1, harvest_beehive),
                 "moddedmc:block_world.harvest_beehive",
+            ),
+            Self::NoiseColumnTop => (
+                std::mem::offset_of!(abi::BlockWorldV1, noise_column_top),
+                "moddedmc:block_world.noise_column_top",
+            ),
+            Self::GenerationSeed => (
+                std::mem::offset_of!(abi::BlockWorldV1, generation_seed),
+                "moddedmc:block_world.generation_seed",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -3908,6 +3918,31 @@ impl World<'_> {
             )
         }
         .then_some(out)
+    }
+
+    /// First Y above the last matching block predicted by the noise generator.
+    /// Sampling uses the ungenerated column and never opens or generates a chunk.
+    pub fn noise_column_top(self, x: i32, z: i32, block: &str) -> Option<i32> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, noise_column_top))?;
+        let mut y = 0;
+        // SAFETY: the table entry is present and the world, block key and output are live.
+        unsafe {
+            ((&raw const (*table).noise_column_top).read())(self.raw, x, z, s(block), &raw mut y)
+        }
+        .then_some(y)
+    }
+
+    /// Read the generation seed without consulting world data or loading chunks.
+    pub fn generation_seed(self) -> Option<u64> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, generation_seed))?;
+        let mut seed = 0;
+        // SAFETY: the table entry is present and the world and output are live.
+        unsafe { ((&raw const (*table).generation_seed).read())(self.raw, &raw mut seed) }
+            .then_some(seed)
     }
 
     /// Harvest the honey of an exact native hive state, releasing the saved occupants.

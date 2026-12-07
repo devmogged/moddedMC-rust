@@ -53,17 +53,15 @@ fn compound_entry<'a>(fields: &'a mut Compound, key: &str) -> Option<&'a mut Com
     }
 }
 
+pub(super) const BISON_FUR_MARKER: &str = "BisonFur";
+
 fn has_bison_fur(stack: &Compound) -> bool {
     matches!(
         stack.get("components"),
         Some(Value::Compound(components))
             if matches!(components.get("minecraft:custom_data"),
-                Some(Value::Compound(data)) if matches!(data.get("BisonFur"), Some(Value::Byte(flag)) if *flag != 0))
+                Some(Value::Compound(data)) if matches!(data.get(BISON_FUR_MARKER), Some(Value::Byte(flag)) if *flag != 0))
     )
-}
-
-pub(super) fn bison_fur_stack(stack: &[u8]) -> bool {
-    fastnbt::from_bytes::<Compound>(stack).is_ok_and(|stack| has_bison_fur(&stack))
 }
 
 fn bison_slot(grid: &[Option<Compound>], is_feet: impl Fn(usize) -> bool) -> Option<usize> {
@@ -87,7 +85,8 @@ fn bison_slot(grid: &[Option<Compound>], is_feet: impl Fn(usize) -> bool) -> Opt
 fn bison_output(mut stack: Compound) -> Option<Vec<u8>> {
     stack.insert("count".into(), Value::Int(1));
     let components = compound_entry(&mut stack, "components")?;
-    compound_entry(components, "minecraft:custom_data")?.insert("BisonFur".into(), Value::Byte(1));
+    compound_entry(components, "minecraft:custom_data")?
+        .insert(BISON_FUR_MARKER.into(), Value::Byte(1));
     let entries = components
         .entry("minecraft:lore".into())
         .or_insert_with(|| Value::List(Vec::new()));

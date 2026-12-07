@@ -512,12 +512,8 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     result
 }
 
-pub fn spawn_rule(_: World<'_>, _: &SpawnCheck<'_>) -> bool {
-    // shortcut: Java selects exactly one chunk per world using the noise generator,
-    // world seed and persisted world data. The current ABI cannot query that
-    // generator's unloaded water columns. Fail closed rather than spawn this rare
-    // species in every cave. Spawn eggs and buckets remain available.
-    false
+pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
+    super::pupfish_colony::permits(world, check.position) && super::config::spawn_allowed(KIND)
 }
 fn death(_: World<'_>, e: Entity<'_>) {
     if let Ok(l) = mobs::require_loot() {
@@ -525,6 +521,7 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    super::pupfish_colony::require()?;
     mobs::require_loot()?;
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
@@ -539,6 +536,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    super::pupfish_colony::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     let m = mobs::require().map_err(missing)?;
     m.add_mob(

@@ -20,6 +20,8 @@ struct Settings {
     tusklin_shoes_bartering_chance: f64,
     limit_guster_spawns_to_weather: bool,
     raccoon_steal_from_chests: bool,
+    crows_steal_crops: bool,
+    toucan_fruit_matches: Vec<String>,
     acacia_blossoms_drop_from_leaves: bool,
     acacia_blossom_chance: u32,
     bananas_drop_from_leaves: bool,
@@ -44,6 +46,8 @@ struct Settings {
     restrict_underminer_spawns: bool,
     murmur_spawn_height: i32,
     blobfish_spawn_height: i32,
+    restrict_pupfish_spawns: bool,
+    pupfish_chunk_spawn_distance: i32,
     skreechers_summon_warden: bool,
     bunfungus_transformation: bool,
     warped_mosco_transformation: bool,
@@ -53,6 +57,7 @@ struct Settings {
     #[serde(deserialize_with = "probability")]
     emu_pants_dodge_chance: f64,
     mungus_biome_transformation_type: u8,
+    mungus_biome_matches: Vec<String>,
     fish_oil_meme: bool,
     lava_bottle_enabled: bool,
     #[serde(deserialize_with = "worm_damage_modifier")]
@@ -96,6 +101,15 @@ impl Default for Settings {
             tusklin_shoes_bartering_chance: f64::from(0.025_f32),
             limit_guster_spawns_to_weather: true,
             raccoon_steal_from_chests: true,
+            crows_steal_crops: true,
+            toucan_fruit_matches: [
+                "minecraft:apple|minecraft:oak_sapling",
+                "minecraft:golden_apple|minecraft:oak_sapling",
+                "minecraft:enchanted_golden_apple|minecraft:oak_sapling",
+                "alexsmobs:banana|minecraft:jungle_sapling",
+            ]
+            .map(str::to_owned)
+            .into(),
             acacia_blossoms_drop_from_leaves: true,
             acacia_blossom_chance: 130,
             bananas_drop_from_leaves: true,
@@ -119,6 +133,8 @@ impl Default for Settings {
             restrict_underminer_spawns: true,
             murmur_spawn_height: -30,
             blobfish_spawn_height: 25,
+            restrict_pupfish_spawns: true,
+            pupfish_chunk_spawn_distance: 2000,
             skreechers_summon_warden: true,
             bunfungus_transformation: true,
             warped_mosco_transformation: true,
@@ -126,6 +142,14 @@ impl Default for Settings {
             underminer_disappear_distance: 8.,
             emu_pants_dodge_chance: 0.45,
             mungus_biome_transformation_type: 2,
+            mungus_biome_matches: [
+                "minecraft:red_mushroom|minecraft:mushroom_fields|minecraft:mycelium",
+                "minecraft:brown_mushroom|minecraft:mushroom_fields|minecraft:mycelium",
+                "minecraft:crimson_fungus|minecraft:crimson_forest|minecraft:crimson_nylium",
+                "minecraft:warped_fungus|minecraft:warped_forest|minecraft:warped_nylium",
+            ]
+            .map(str::to_owned)
+            .into(),
             fish_oil_meme: true,
             lava_bottle_enabled: true,
             void_worm_damage_modifier: 1.,
@@ -158,6 +182,32 @@ impl Default for Settings {
 
 pub fn falconry_teleports_back() -> bool {
     with_settings(|settings| settings.falconry_teleports_back)
+}
+
+pub fn crows_steal_crops() -> bool {
+    with_settings(|settings| settings.crows_steal_crops)
+}
+
+pub fn pupfish_colony() -> (bool, i32) {
+    with_settings(|settings| {
+        (
+            settings.restrict_pupfish_spawns,
+            settings
+                .pupfish_chunk_spawn_distance
+                .clamp(2, 1_000_000_000),
+        )
+    })
+}
+
+pub fn toucan_sapling(item: &str) -> Option<String> {
+    with_settings(|settings| configured_toucan_sapling(settings, item).map(str::to_owned))
+}
+
+fn configured_toucan_sapling<'a>(settings: &'a Settings, item: &str) -> Option<&'a str> {
+    settings.toucan_fruit_matches.iter().rev().find_map(|line| {
+        let (fruit, sapling) = line.split_once('|')?;
+        (fruit == item && !sapling.is_empty()).then_some(sapling)
+    })
 }
 
 fn probability<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
@@ -454,6 +504,17 @@ pub fn mungus_biome_transformation_type() -> u8 {
     with_settings(|s| s.mungus_biome_transformation_type.min(2))
 }
 
+pub fn mungus_terrain(mushroom: &str) -> Option<(String, String)> {
+    with_settings(|settings| {
+        settings.mungus_biome_matches.iter().rev().find_map(|line| {
+            let (item, target) = line.split_once('|')?;
+            let (biome, ground) = target.split_once('|')?;
+            (item == mushroom && !biome.is_empty() && !ground.is_empty())
+                .then(|| (biome.to_owned(), ground.to_owned()))
+        })
+    })
+}
+
 pub fn mimicream_allowed(item: &str) -> bool {
     with_settings(|settings| {
         settings.mimicream_repair && !settings.mimicream_blacklist.iter().any(|id| id == item)
@@ -565,6 +626,28 @@ pub fn seasons() -> Seasons {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toucan_fruit_pairs_use_release_defaults_and_the_latest_configured_match() {
+        let defaults = Settings::default();
+        assert_eq!(
+            configured_toucan_sapling(&defaults, "minecraft:apple"),
+            Some("minecraft:oak_sapling")
+        );
+        assert_eq!(
+            configured_toucan_sapling(&defaults, "alexsmobs:banana"),
+            Some("minecraft:jungle_sapling")
+        );
+        assert_eq!(configured_toucan_sapling(&defaults, "minecraft:egg"), None);
+        let settings: Settings = serde_json::from_str(
+            r#"{"toucanFruitMatches":["minecraft:melon_slice|minecraft:oak_sapling","minecraft:melon_slice|minecraft:birch_sapling"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            configured_toucan_sapling(&settings, "minecraft:melon_slice"),
+            Some("minecraft:birch_sapling")
+        );
+    }
 
     #[test]
     fn guster_weather_limit_defaults_to_enabled_and_can_be_disabled() {
