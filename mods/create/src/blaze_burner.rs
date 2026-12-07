@@ -7,7 +7,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Pos, RegistrationError, Registry, block_light,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
     items::Item,
@@ -140,23 +140,23 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     register_lit(content, registry)
 }
 
-const FLAMES: [(&str, &str, &str); 2] = [
+const FLAMES: [(&str, u8, &str); 2] = [
     (
         "flame_type=regular",
-        "minecraft:light[level=12,waterlogged=false]",
+        12,
         "create:block/moddedmc/lit_burner_regular",
     ),
     (
         "flame_type=soul",
-        "minecraft:light[level=9,waterlogged=false]",
+        9,
         "create:block/moddedmc/lit_burner_soul",
     ),
 ];
 
 fn register_lit(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let states = FLAMES.map(|(properties, physical, model)| State {
+    let states = FLAMES.map(|(properties, _, model)| State {
         properties,
-        physical,
+        physical: "minecraft:glass",
         model,
         rotating_model: "",
         x: 0,
@@ -189,12 +189,11 @@ fn register_lit(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             map_color: Some("color_gray"),
         },
     )?;
-    for (index, (properties, _, _)) in FLAMES.into_iter().enumerate() {
-        content.set_comparator_output(
-            registry,
-            &format!("{LIT}[{properties}]"),
-            (index + 1) as u8,
-        )?;
+    let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for (index, (properties, emission, _)) in FLAMES.into_iter().enumerate() {
+        let selector = format!("{LIT}[{properties}]");
+        content.set_comparator_output(registry, &selector, (index + 1) as u8)?;
+        light.set_emission(registry, &selector, emission)?;
     }
     Ok(())
 }

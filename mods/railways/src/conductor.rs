@@ -15,6 +15,7 @@ pub(super) const KIND: &str = "railways:conductor";
 const CASING: &str = "create:andesite_casing";
 const BLUE: i8 = 11;
 const GOGGLES: &str = "create:goggles";
+const REDSTONE_LINK: &str = "create:redstone_link";
 pub(super) const LENS: &str = "railways:remote_lens";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -23,6 +24,17 @@ enum Job {
     #[default]
     RedstoneOperator,
     Spy,
+    RemoteControl,
+}
+
+impl Job {
+    fn equipment(self) -> Option<&'static str> {
+        match self {
+            Self::RedstoneOperator => None,
+            Self::Spy => Some(GOGGLES),
+            Self::RemoteControl => Some(REDSTONE_LINK),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -231,8 +243,9 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let Some(raw_item) = context.stack.read() else {
-        if context.sneaking && load(mob).job == Job::Spy {
-            return change_spy_job(context, mob, None);
+        let job = load(mob).job;
+        if context.sneaking && job.equipment().is_some() {
+            return change_job(context, mob, job, None);
         }
         return collect_schedules(context, mob);
     };
@@ -245,8 +258,15 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
     if item.id == LENS {
         return bind_lens(context, mob);
     }
-    if item.id == GOGGLES && load(mob).job == Job::RedstoneOperator {
-        return change_spy_job(context, mob, Some(&raw_item));
+    if load(mob).job == Job::RedstoneOperator {
+        let job = match item.id.as_str() {
+            GOGGLES => Some(Job::Spy),
+            REDSTONE_LINK => Some(Job::RemoteControl),
+            _ => None,
+        };
+        if let Some(job) = job {
+            return change_job(context, mob, job, Some(&raw_item));
+        }
     }
     let changed = if item.id == CASING {
         mobs::require()
@@ -272,11 +292,12 @@ fn use_mob(context: &mut UseMob<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn goggles_stack() -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&fastnbt::nbt!({"id": GOGGLES, "count": 1i32})).ok()
+fn job_stack(job: Job) -> Option<Vec<u8>> {
+    let item = job.equipment()?;
+    fastnbt::to_bytes(&fastnbt::nbt!({"id": item, "count": 1i32})).ok()
 }
 
-fn change_spy_job(context: &UseMob<'_>, mob: Entity<'_>, held: Option<&[u8]>) -> UseResult {
+fn change_job(context: &UseMob<'_>, mob: Entity<'_>, job: Job, held: Option<&[u8]>) -> UseResult {
     let Ok(mobs) = mobs::require() else {
         return UseResult::Fail;
     };
@@ -295,8 +316,11 @@ fn change_spy_job(context: &UseMob<'_>, mob: Entity<'_>, held: Option<&[u8]>) ->
         if state.job != Job::RedstoneOperator || context.stack.count() == 0 {
             return UseResult::Fail;
         }
-        state.job = Job::Spy;
-        // The released role assignment consumes one pair even in creative.
+        if job.equipment().is_none() {
+            return UseResult::Fail;
+        }
+        state.job = job;
+        // The released role assignment consumes one job item even in creative.
         if context.stack.count() == 1 {
             Vec::new()
         } else {
@@ -313,11 +337,11 @@ fn change_spy_job(context: &UseMob<'_>, mob: Entity<'_>, held: Option<&[u8]>) ->
             bytes
         }
     } else {
-        if state.job != Job::Spy || !context.sneaking || context.stack.count() != 0 {
+        if state.job != job || !context.sneaking || context.stack.count() != 0 {
             return UseResult::Fail;
         }
         state.job = Job::RedstoneOperator;
-        let Some(stack) = goggles_stack() else {
+        let Some(stack) = job_stack(job) else {
             return UseResult::Fail;
         };
         stack
@@ -421,13 +445,11 @@ fn drop_schedules(world: World<'_>, conductor: Entity<'_>) {
     if let Some(tracks) = super::TRACKS.get() {
         tracks.drop_operator_schedules(world, conductor);
     }
-    if load(conductor).job == Job::Spy
-        && let (Ok(stacks), Some(view), Some(stack)) = (
-            moddedmc_api::stacks::require(),
-            conductor.view(),
-            goggles_stack(),
-        )
-    {
+    if let (Ok(stacks), Some(view), Some(stack)) = (
+        moddedmc_api::stacks::require(),
+        conductor.view(),
+        job_stack(load(conductor).job),
+    ) {
         stacks.spawn(world, view.position, [0.0, 0.1, 0.0], &stack);
     }
 }
@@ -447,5 +469,22 @@ mod tests {
         let restored: State = fastnbt::from_bytes(&bytes).unwrap();
         assert_eq!(restored.job, Job::Spy);
         assert_eq!(restored.color, 14);
+    }
+
+    #[test]
+    fn remote_control_job_round_trips_and_returns_a_link() {
+        let state = State {
+            color: BLUE,
+            job: Job::RemoteControl,
+        };
+        let bytes = fastnbt::to_bytes(&state).unwrap();
+        let restored: State = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(restored.job, Job::RemoteControl);
+        let stack = job_stack(restored.job).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<ItemId>(&stack).unwrap().id,
+            REDSTONE_LINK
+        );
+        assert!(job_stack(Job::RedstoneOperator).is_none());
     }
 }

@@ -358,7 +358,8 @@ pub fn register(
         let physical: Vec<_> = variants
             .iter()
             .map(|k| match k {
-                Kind::Heater(l) => format!("minecraft:light[level={l},waterlogged=false]"),
+                // The released heater is nonreplaceable and nonoccluding.
+                Kind::Heater(_) => "minecraft:glass".into(),
                 // A vanilla light block is replaceable; a reactor rod is not.
                 Kind::Rod(axis, _) => format!(
                     "minecraft:iron_chain[axis={},waterlogged=false]",
@@ -437,6 +438,9 @@ pub fn register(
             Some(placement),
         )?;
         for variant in &variants {
+            if let Kind::Heater(level) = variant {
+                light.set_emission(registry, &variant.selector(), *level)?;
+            }
             if let Kind::Rod(axis, lit) = variant {
                 let exact = [rod_shape(*axis)];
                 let selector = variant.selector();
