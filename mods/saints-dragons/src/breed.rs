@@ -363,6 +363,9 @@ pub fn feed(click: &mut UseMob<'_>, item: &str) -> Option<UseResult> {
         click.stack.shrink(1);
     }
     crate::audio::eat(click.world, mob, item);
+    if breeder.name == "ignivorus" {
+        crate::multipart::trigger(click.world, mob, "eat");
+    }
     if breeder.name != "volitans" && breeder.feed_ticks() > 0 {
         with(|state| state.fed.insert(id, now + breeder.feed_ticks()));
     }

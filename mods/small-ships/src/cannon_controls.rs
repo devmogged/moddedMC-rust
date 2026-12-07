@@ -175,19 +175,6 @@ pub fn act(
                 }
             });
             let right = session.right;
-            let slots = ammo::firing_slots(right, control.manned, control.station, control.driver);
-            if let (Some(presentation), Some(viewer), Some(tick)) =
-                (PRESENTATION.get(), player.as_player(), world.game_time())
-            {
-                let ready = data.ready_mounts(slots, tick).count();
-                let side = if right { "Starboard" } else { "Port" };
-                presentation.set_mount_hint(
-                    &viewer,
-                    vehicle,
-                    8,
-                    &format!("{side} cannons   {ready} ready"),
-                );
-            }
             let stored = data.stored_aim(right, control.station);
             let angles = if let Some(pointer) = pointer {
                 existing?;
@@ -276,6 +263,7 @@ pub fn release(api: &Interfaces, player: Entity<'_>) {
     let _guard = SHIP_ACTION_LOCK.lock().unwrap();
     if let Some(live) = LIVE.lock().unwrap().get_mut(&vehicle) {
         live.cannon_aims.remove(&player_uuid);
+        ammo::clear_choices(player, vehicle);
     }
 }
 
@@ -325,6 +313,12 @@ fn preview(
         .filter(|slot| slots & (1 << slot) != 0)
         .collect();
     let rounds = ammo::plan_rounds(preferred, &hold, &shooter, mounts.len());
+    ammo::publish_choices(
+        player,
+        actor.id(),
+        rounds.first().map_or(preferred, |round| round.ammo),
+        ammo::stock_totals(hold.iter().chain(&shooter).flatten().copied()),
+    );
     let powder = plan_powder(hold_slots, shooter_slots, rounds.len());
     for (index, slot) in mounts.into_iter().enumerate() {
         let (yaw, pitch) = data.aim(slot, control.manned & (1 << slot) != 0);

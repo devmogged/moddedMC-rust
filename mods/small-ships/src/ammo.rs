@@ -86,6 +86,60 @@ impl AmmoStock {
     }
 }
 
+pub(crate) fn stock_totals(stocks: impl Iterator<Item = AmmoStock>) -> [u32; 3] {
+    let mut counts = [0u32; 3];
+    for stock in stocks {
+        let count = &mut counts[usize::from(stock.ammo.code())];
+        *count = count.saturating_add(stock.count);
+    }
+    counts
+}
+
+pub(crate) fn publish_choices(player: Entity<'_>, mount: i32, selected: Ammo, counts: [u32; 3]) {
+    let (Some(presentation), Some(viewer)) = (
+        crate::cannon_controls::PRESENTATION.get(),
+        player.as_player(),
+    ) else {
+        return;
+    };
+    presentation.set_mount_choices(&viewer, mount, 8, &choice_rows(counts, selected));
+}
+
+pub(crate) fn clear_choices(player: Entity<'_>, mount: i32) {
+    if let (Some(presentation), Some(viewer)) = (
+        crate::cannon_controls::PRESENTATION.get(),
+        player.as_player(),
+    ) {
+        presentation.set_mount_choices(&viewer, mount, 0, &[]);
+    }
+}
+
+fn choice_rows(
+    counts: [u32; 3],
+    selected: Ammo,
+) -> Vec<moddedmc_api::client_presentation::MountChoice<'static>> {
+    let mut rows = Vec::with_capacity(3);
+    let selected = if counts[usize::from(selected.code())] != 0 {
+        selected
+    } else {
+        (0..3)
+            .find(|&index| counts[usize::from(index)] != 0)
+            .and_then(Ammo::from_code)
+            .unwrap_or(Ammo::Ball)
+    };
+    for ammo in [Ammo::Ball, Ammo::Chain, Ammo::Grape] {
+        let count = counts[usize::from(ammo.code())];
+        if count != 0 || (ammo == Ammo::Ball && counts == [0; 3]) {
+            rows.push(moddedmc_api::client_presentation::MountChoice {
+                model: ammo.item_id(),
+                count: count.min(99999),
+                selected: ammo == selected,
+            });
+        }
+    }
+    rows
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum AmmoSource {
     Hold(usize),
@@ -137,6 +191,14 @@ pub(crate) fn plan_rounds(
 }
 
 impl Ammo {
+    fn item_id(self) -> &'static str {
+        match self {
+            Self::Ball => "smallships:cannon_ball",
+            Self::Chain => "smallships:chained_shot",
+            Self::Grape => "smallships:grape_shot",
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Ball => "ball",
@@ -601,6 +663,38 @@ pub(crate) fn firing_slots(right: bool, manned: u16, station: Option<u8>, driver
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ammo_picker_counts_and_selection_follow_available_stock() {
+        let counts = stock_totals(
+            [
+                AmmoStock {
+                    ammo: Ammo::Chain,
+                    count: 16,
+                },
+                AmmoStock {
+                    ammo: Ammo::Grape,
+                    count: 7,
+                },
+                AmmoStock {
+                    ammo: Ammo::Chain,
+                    count: 3,
+                },
+            ]
+            .into_iter(),
+        );
+        assert_eq!(counts, [0, 19, 7]);
+        let rows = choice_rows(counts, Ammo::Grape);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].model, "smallships:chained_shot");
+        assert_eq!(rows[0].count, 19);
+        assert!(!rows[0].selected && rows[1].selected);
+        assert!(choice_rows(counts, Ammo::Ball)[0].selected);
+        let empty = choice_rows([0; 3], Ammo::Grape);
+        assert_eq!(empty.len(), 1);
+        assert_eq!(empty[0].model, "smallships:cannon_ball");
+        assert_eq!(empty[0].count, 0);
+    }
 
     #[test]
     fn pointer_traverse_tracks_both_sides_and_clamps_elevation() {

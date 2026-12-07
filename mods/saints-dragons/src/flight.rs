@@ -201,6 +201,7 @@ fn cindervane_flight_save_round_trip_cancels_transient_phases() {
 }
 
 pub fn forget(id: i32) {
+    crate::taming::air_follow::forget(id);
     crate::landing::forget(id);
     crate::flight_route::forget(id);
     if let Some(states) = FLIGHTS
@@ -219,7 +220,9 @@ pub fn active(id: i32) -> bool {
 
 /// Whether autonomous flight is heading back to land, if a flight is active.
 pub fn landing(id: i32) -> Option<bool> {
-    autonomous_landing(id).or_else(|| crate::pack_flight::landing(id))
+    autonomous_landing(id)
+        .or_else(|| crate::taming::air_follow::landing(id))
+        .or_else(|| crate::pack_flight::landing(id))
 }
 
 pub fn autonomous_landing(id: i32) -> Option<bool> {
@@ -233,6 +236,9 @@ pub fn autonomous_landing(id: i32) -> Option<bool> {
 }
 
 pub(crate) fn autonomous_takeoff(id: i32) -> bool {
+    if crate::taming::air_follow::taking_off(id) {
+        return true;
+    }
     FLIGHTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

@@ -301,10 +301,13 @@ fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
     limit().unwrap_or(64)
 }
 
-static FLUIDS: fluid_handlers::Table = fluid_handlers::Table {
-    size: size_of::<fluid_handlers::Table>(),
-    query: query_fluid,
-    transfer: transfer_fluid,
+static FLUIDS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
+    base: fluid_handlers::Table {
+        size: size_of::<fluid_handlers::ResourceTable>(),
+        query: query_fluid,
+        transfer: transfer_fluid,
+    },
+    query_resources,
 };
 
 unsafe extern "C" fn query_fluid(
@@ -313,6 +316,51 @@ unsafe extern "C" fn query_fluid(
     face: u8,
     context: *mut c_void,
     visit: fluid_handlers::TankVisit,
+) -> bool {
+    query_fluid_tanks(raw, pos, face, |tank, capacity| {
+        if !tank.components.is_empty() {
+            return false;
+        }
+        // SAFETY: the host lends the visitor and context for this call.
+        unsafe {
+            visit(
+                context,
+                Str::from(tank.fluid.as_deref().unwrap_or_default()),
+                tank.amount,
+                capacity,
+            );
+        }
+        true
+    })
+}
+
+unsafe extern "C" fn query_resources(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    context: *mut c_void,
+    visit: moddedmc_api::services::item_fluid::Visit,
+) -> bool {
+    query_fluid_tanks(raw, pos, face, |tank, capacity| {
+        // SAFETY: the host lends the visitor and context for this call.
+        unsafe {
+            visit(
+                context,
+                Str::from(tank.fluid.as_deref().unwrap_or_default()),
+                Str::new(&tank.components),
+                tank.amount,
+                capacity,
+            );
+        }
+        true
+    })
+}
+
+fn query_fluid_tanks(
+    raw: WorldRef,
+    pos: Pos,
+    face: u8,
+    mut visit: impl FnMut(&tank::Tank, u32) -> bool,
 ) -> bool {
     let query = || {
         // SAFETY: the host lends the world and visitor for this synchronous callback.
@@ -330,14 +378,8 @@ unsafe extern "C" fn query_fluid(
                         .flatten()
                         .filter_map(|raw| tank::Tank::decode(raw))
                     {
-                        if cap > 0 && tank.amount <= cap && tank.components.is_empty() {
-                            visit(
-                                context,
-                                Str::from(tank.fluid.as_deref().unwrap_or_default()),
-                                tank.amount,
-                                cap,
-                            );
-                            present = true;
+                        if cap > 0 && tank.amount <= cap {
+                            present |= visit(&tank, cap);
                         }
                     }
                 }

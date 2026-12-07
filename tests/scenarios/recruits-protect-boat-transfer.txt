@@ -1,0 +1,64 @@
+# Protection transfers between boats, skips unlisted chest boats and respects deliberate dismount cooldown.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:spawn_patrols false
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+await 15 Successfully filled|No blocks were filled
+cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+await-cmd 45 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
+cmd setblock 1025 101 1025 recruits:recruit_block
+await 10 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 5 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1024.5 101 1024.5
+await-cmd 30 ^Test passed && execute if entity @a[name=alice,x=1024.5,y=101,z=1024.5,distance=..1]
+cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 2
+bot hotbar 0
+bot use 1025 101 1025
+await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add boat_guard
+await 15 Added tag 'boat_guard'
+cmd summon minecraft:oak_boat 1027.5 101 1025.5 {Tags:["protect_boat"]}
+cmd ride alice mount @e[tag=protect_boat,limit=1]
+await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=protect_boat]
+bot cmd recruits protect-entity alice
+await 15 Updated 1 owned recruits
+await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=protect_boat]
+cmd summon minecraft:oak_chest_boat 1029.5 101 1025.5 {Tags:["single_seat"]}
+cmd ride alice dismount
+cmd ride alice mount @e[tag=single_seat,limit=1]
+await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=single_seat]
+wait 3
+cmd data get entity @e[tag=single_seat,limit=1] Passengers
+await 10 Found no elements matching Passengers
+cmd ride alice dismount
+cmd summon minecraft:birch_boat 1030.5 101 1025.5 {Tags:["second_boat"]}
+cmd ride alice mount @e[tag=second_boat,limit=1]
+await-cmd 15 Test passed && execute as alice on vehicle if entity @s[tag=second_boat]
+await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=second_boat]
+bot cmd recruits dismount
+await 15 Updated 1 owned recruits
+wait 2
+cmd ride @e[tag=boat_guard,limit=1] dismount
+await 10 (?i)not riding anything|not riding
+cmd tick sprint 240t
+await 10 The game is sprinting
+await-cmd 240 ^Target tick rate: [0-9.]+ per second\.$ && tick query
+await-cmd 20 Test passed && execute as @e[tag=boat_guard,limit=1] on vehicle if entity @s[tag=second_boat]
+cmd ride alice dismount
+await-cmd 60 Found no elements matching Passengers && data get entity @e[tag=second_boat,limit=1] Passengers
+await-cmd 10 Test passed && execute if entity @e[tag=boat_guard,limit=1]
+bot quit
+reject (?i)panic|panicked|duplicate.*uuid
+stop

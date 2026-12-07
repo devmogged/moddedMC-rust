@@ -3190,6 +3190,33 @@ unsafe extern "C" fn give(player: abi::EntityRef, nbt: Str) -> bool {
         return false;
     };
     let inventory = player.inventory();
+    // Item.use and phased item callbacks borrow one or both hands as copies.
+    // Publish their staged contents before vanilla insertion (the used slot may
+    // just have been emptied), then refresh every copy to prevent stale writeback.
+    if let Some(hands) = ITEM_HANDS
+        .get()
+        .filter(|hands| ptr::eq(hands.player, player))
+    {
+        let borrowed = [Some(hands.held), hands.other];
+        if hands.held.committed()
+            || borrowed.into_iter().flatten().any(|hand| {
+                hand.hand == Hand::Right && usize::from(inventory.get_selected_slot()) != hand.slot
+            })
+        {
+            return false;
+        }
+        for hand in borrowed.into_iter().flatten() {
+            // SAFETY: these are disjoint live stack copies lent by with_item_hands
+            // for this synchronous callback; no reference escapes the iteration.
+            inventory.set_stack_in_hand(hand.hand, unsafe { (&*hand.stack).clone() });
+        }
+        pumpkin_inventory::screen_handler::offer_or_drop_stack(player, stack);
+        for hand in borrowed.into_iter().flatten() {
+            // SAFETY: the callback still owns the same live stack copies.
+            unsafe { *hand.stack = inventory.get_stack_in_hand(hand.hand) };
+        }
+        return true;
+    }
     match HAND_USE.get().filter(|used| ptr::eq(used.player, player)) {
         // Vanilla `Inventory.add` merges into the live held slot, so the copy has to be in the
         // slot while it runs and come back out with the result.

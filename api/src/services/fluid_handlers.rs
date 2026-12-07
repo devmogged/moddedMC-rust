@@ -18,6 +18,20 @@ pub struct Table {
     pub transfer: Transfer,
 }
 
+/// Optional appended query for providers that expose exact fluid resources.
+/// Legacy query/transfer offsets and their ID-only semantics are unchanged.
+#[repr(C)]
+pub struct ResourceTable {
+    pub base: Table,
+    pub query_resources:
+        unsafe extern "C" fn(abi::WorldRef, Pos, u8, *mut c_void, super::item_fluid::Visit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ResourceTable, base) == 0);
+    assert!(std::mem::offset_of!(ResourceTable, query_resources) == size_of::<Table>());
+};
+
 /// Pure saved-image planner for durable fluid exchange. Publish as
 /// `<package ID>:fluid_transfer_plan` v1. Return true and emit exactly
 /// one complete replacement entity NBT at key zero only if the requested
@@ -51,14 +65,36 @@ pub struct Tank {
 }
 
 #[derive(Clone, Copy)]
-pub struct FluidHandlers(&'static Table);
+pub struct FluidHandlers(&'static Table, Option<&'static ResourceTable>);
 
 pub fn require() -> Result<FluidHandlers, InterfaceUnavailable> {
     // SAFETY: the name and version identify the published C table.
-    unsafe { services::require(NAME, VERSION) }.map(FluidHandlers)
+    if let Ok(extended) = unsafe { services::require::<ResourceTable>(NAME, VERSION) } {
+        return Ok(FluidHandlers(&extended.base, Some(extended)));
+    }
+    // SAFETY: the base layout is required independently on legacy hosts.
+    unsafe { services::require(NAME, VERSION) }.map(|base| FluidHandlers(base, None))
 }
 
 impl FluidHandlers {
+    /// Exact component-bearing tanks, or None on an ID-only provider.
+    /// Use the pure provider planner to commit any component-bearing exchange.
+    pub fn resources(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        face: u8,
+    ) -> Option<Vec<super::item_fluid::Tank>> {
+        if face >= 6 {
+            return None;
+        }
+        let table = self.1?;
+        super::item_fluid::inspect_tanks(|context, visit| {
+            // SAFETY: all arguments are borrowed for this synchronous call.
+            unsafe { (table.query_resources)(world.raw(), pos, face, context, visit) }
+        })
+    }
+
     /// Empty fluid id denotes an empty tank. None means no accessible handler.
     pub fn tanks(self, world: World<'_>, pos: Pos, face: u8) -> Option<Vec<Tank>> {
         if face >= 6 {

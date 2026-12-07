@@ -341,6 +341,7 @@ pub(crate) struct TacticalFlight {
     landing_retry: u64,
     recovery_until: u64,
     maternal_anchor: Option<Point>,
+    water_landing: Option<f64>,
 }
 // An action owns movement before the maternal request; a maternal request
 // precedes ordinary combat pursuit, even when the target is not visible.
@@ -381,7 +382,13 @@ impl TacticalFlight {
         if let Some(anchor) = self.maternal_anchor {
             land_at(world, mob, view, anchor, 0.0, speed);
         } else {
-            land(world, mob, view, target, speed);
+            let point = if let Some(separation) = self.water_landing {
+                crate::landing::choose_water(world, mob, view, target, separation)
+            } else {
+                crate::landing::choose_tactical(world, mob, view, target)
+            };
+            let motion = crate::landing::motion_to(world, mob, view, point, speed);
+            apply_landing_motion(mob, view, motion);
         }
     }
 
@@ -428,6 +435,10 @@ impl TacticalFlight {
         }
         let anchor = crate::combat_volitans::water::anchor(world, id);
         let target = movement_view(world, id, target);
+        let target_wet = anchor.is_some_and(|a| a.wet) || water(world, target.position);
+        if !target_wet && self.water_landing.take().is_some() {
+            crate::landing::forget(mob.id());
+        }
         let separation = offset(target.position, view.position);
         let distance = length(separation);
         let separated = visible
@@ -557,16 +568,27 @@ impl TacticalFlight {
                     crate::landing::forget(mob.id());
                 }
             }
-            if !needs
+            let water_entry = target_wet
+                && crate::MOBS.get().and_then(|m| m.kind(mob)) == Some("saintsdragons:volitans");
+            if water_entry && now >= self.landing_retry {
+                let width = mob.body().map_or(0.0, |b| b.max[0] - b.min[0]);
+                let target_width = anchor.map_or(0.6, |a| a.width);
+                let separation = ((width + target_width) * 0.5 + 2.0).max(5.0);
+                self.water_landing = Some(separation);
+                if crate::landing::choose_water(world, mob, view, target.position, separation)
+                    .is_some()
+                {
+                    scores[2] = Some(140);
+                }
+            } else if !needs
                 && !surface
+                && !target_wet
                 && self.medium.settled(now)
                 && since >= profile.air_ticks
                 && now >= self.landing_retry
             {
-                let separation = mob
-                    .body()
-                    .map_or(5.0, |b| ((b.max[0] - b.min[0]) * 0.5 + 3.0).max(5.0));
-                if crate::landing::choose(world, mob, view, target.position, separation).is_some() {
+                self.water_landing = None;
+                if crate::landing::choose_tactical(world, mob, view, target.position).is_some() {
                     scores[2] = Some(
                         82 + profile.ground_bias - self.air_preference
                             + if ranged { 0 } else { 25 }
@@ -621,13 +643,17 @@ pub(crate) fn land_at(
     separation: f64,
     speed: f64,
 ) {
+    let motion = crate::landing::motion(world, mob, view, target, separation, speed);
+    apply_landing_motion(mob, view, motion);
+}
+
+fn apply_landing_motion(mob: Entity<'_>, view: EntityView, motion: Point) {
     if let Some(ai) = MOB_AI.get() {
         ai.stop(mob);
     }
     if let Some(mobs) = MOBS.get() {
         mobs.set_no_gravity(mob, true);
     }
-    let motion = crate::landing::motion(world, mob, view, target, separation, speed);
     update_pitch(mob, view, motion, false);
     mob.reset_fall_distance();
     mob.change(&EntityChange {

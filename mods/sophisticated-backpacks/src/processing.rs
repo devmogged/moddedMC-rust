@@ -2459,7 +2459,7 @@ pub(super) fn insert(
 }
 
 fn storage_allows(raw: &[u8]) -> bool {
-    item_id(raw).is_some_and(|id| storage_config::allows(&id))
+    item_id(raw).is_some_and(|id| storage_config::allows(&id, raw))
 }
 
 fn insert_matching(

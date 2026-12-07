@@ -122,7 +122,7 @@ pub(super) fn advance_transition(
             return false;
         }
         if !view.on_ground {
-            crate::combat::air::land(world, mob, view, view.position, 0.45);
+            crate::combat::air::land_at(world, mob, view, view.position, 0.0, 0.45);
             return true;
         }
         if s.attack.is_some() || now() < s.locked_until || now() < s.leap.recovery_until {
@@ -149,6 +149,7 @@ pub(super) fn advance_transition(
             s.phase_ready = 0;
             s.locked_until = now() + 17;
             s.phase_animation = Some(true);
+            crate::multipart::trigger(world, mob, "phase2_enter");
             tracked_sound(world, mob, view.position, "phase2_enter", 1.0, 1.0, 47);
         }
         return true;

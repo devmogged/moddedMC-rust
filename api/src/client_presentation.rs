@@ -4,6 +4,12 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Player, abi, content::World, 
 #[derive(Clone, Copy)]
 pub struct Presentation(InterfacePrefix<abi::ClientPresentationV1>);
 
+pub struct MountChoice<'a> {
+    pub model: &'a str,
+    pub count: u32,
+    pub selected: bool,
+}
+
 pub fn require() -> Result<Presentation, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:client_presentation v1.
     unsafe {
@@ -18,6 +24,44 @@ pub fn require() -> Result<Presentation, InterfaceUnavailable> {
 }
 
 impl Presentation {
+    /// Show up to eight item choices beside the crosshair while mounted.
+    /// Zero ticks or an empty list clears the display.
+    pub fn set_mount_choices(
+        self,
+        player: &Player<'_>,
+        mount: i32,
+        ticks: u16,
+        choices: &[MountChoice<'_>],
+    ) -> bool {
+        let Some(api) = self.0.upto(std::mem::offset_of!(
+            abi::ClientPresentationV1,
+            set_mount_choices
+        )) else {
+            return false;
+        };
+        if choices.len() > 8 {
+            return false;
+        }
+        let choices: Vec<_> = choices
+            .iter()
+            .map(|choice| abi::MountChoice {
+                model: choice.model.into(),
+                count: choice.count,
+                selected: choice.selected,
+            })
+            .collect();
+        // SAFETY: the size-checked extension borrows all strings and the slice.
+        unsafe {
+            ((&raw const (*api).set_mount_choices).read())(
+                player.raw,
+                mount,
+                ticks,
+                choices.as_ptr(),
+                choices.len(),
+            )
+        }
+    }
+
     /// Show plain text while the player remains mounted. Zero ticks clears the hint.
     pub fn set_mount_hint(self, player: &Player<'_>, mount: i32, ticks: u16, text: &str) -> bool {
         let Some(api) = self.0.upto(std::mem::offset_of!(

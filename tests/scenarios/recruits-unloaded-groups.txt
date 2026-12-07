@@ -3,16 +3,22 @@ mods target\mods\recruits.mmc
 start
 expect moddedmc: loaded recruits
 cmd forceload add 1020 1020 1036 1036
-wait 2
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
 cmd difficulty peaceful
 cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+await 20 Successfully filled|No blocks were filled
 cmd fill 1020 100 1020 1036 100 1036 minecraft:stone
+await-cmd 60 ^Test passed$ && execute if block 1025 100 1025 minecraft:stone
 cmd setblock 1025 101 1025 recruits:recruit_block
+await 20 Changed the block
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
 cmd op alice
 cmd gamemode survival alice
 cmd tp alice 1023.5 101 1023.5
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1023.5,y=101,z=1023.5,distance=..1]
 cmd summon minecraft:villager 1026.5 101 1025.5 {NoAI:1b,Age:0,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:0}
 cmd item replace entity alice hotbar.0 with minecraft:emerald 4
 wait 2
@@ -34,8 +40,20 @@ await 15 Order hold: updated 2/2
 cmd save-all flush
 await 60 Saved the game
 cmd tp alice 1536.5 160 1536.5
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..1]
 cmd forceload remove 1020 1020 1036 1036
-await-cmd 45 Recruits are outside loaded chunks && execute unless entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] run say Recruits are outside loaded chunks
+await 20 Unmarked 4 chunks
+# Restart far away to guarantee the previous world's loaded entities and
+# tickets have been retired before submitting the offline group commands.
+bot quit
+stop
+start
+botstart alice
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1536.5,y=160,z=1536.5,distance=..2]
+await-cmd 60 ^Test passed$ && execute unless loaded 1025 101 1025 unless loaded 1023 101 1023 unless loaded 1030 101 1025
 bot cmd recruits groups split scouts reserve
 await 15 Groups saved
 bot cmd recruits group scouts formation-follow line
@@ -46,9 +64,14 @@ bot quit
 stop
 start
 botstart alice
-wait 3
+await 30 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
 cmd forceload add 1020 1020 1036 1036
+await-cmd 60 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
 cmd tp alice 1023.5 101 1023.5
+await-cmd 60 ^Test passed && execute if entity @a[name=alice,x=1023.5,y=101,z=1023.5,distance=..1]
+await-cmd 60 ^Test passed && execute at alice if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},distance=..32]
 wait 6
 bot cmd recruits group scouts status
 await 15 Your 1 loaded recruits
