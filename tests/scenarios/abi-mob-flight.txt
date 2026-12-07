@@ -1,0 +1,39 @@
+# Native flight on an ordinary chicken carrier, with SDK movement and collision.
+# Build with tests/fixtures/abi-mob-lifecycle/pack.ps1.
+mods target\mods\abi-mob-lifecycle.mmc
+start
+await 15 abi_mob_lifecycle ready
+botstart tester
+await 15 \[bot\] joined
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1024 104 1024
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 15 Successfully filled|No blocks were filled && fill 1024 104 1024 1039 104 1039 minecraft:stone
+await-cmd 15 Successfully filled|No blocks were filled && fill 1024 105 1024 1039 119 1039 minecraft:air
+# A floor-to-height wall separates the start and the elevated destination.
+await-cmd 15 Successfully filled|No blocks were filled && fill 1029 105 1024 1029 109 1039 minecraft:stone
+await-cmd 15 Successfully filled|No blocks were filled && fill 1035 109 1024 1037 113 1027 minecraft:stone
+cmd gamemode creative tester
+cmd tp tester 1025.5 105 1027.5
+await 15 Teleported tester to 1025.5
+bot cmd abi_flight_spawn
+await 10 abi_flight spawned
+await 45 abi_flight crossed above the wall
+await 45 abi_flight reached elevated destination
+await 10 abi_flight pending route cancelled
+await 10 abi_flight controller idle after pending stop
+await 10 abi_flight active route cancelled by goal stop
+await 10 abi_flight controller idle after active stop
+await 10 abi_flight enclosed destination unreachable
+await 30 abi_flight blocked route ended outside destination
+cmd tag @e[nbt={data:{moddedmc:{mob:"abi_mob_lifecycle:flight"}}},limit=1] add flight_probe
+await-cmd 10 Test passed && execute if entity @e[tag=flight_probe,x=1030,y=105,z=1024,dx=5,dy=14,dz=15]
+reject abi_flight invalid waypoint or speed
+bot quit
+stop
+start
+await 30 abi_flight restored evaluator after reload
+await 45 abi_flight returned after reload
+await-cmd 10 Test passed && execute positioned 1025.5 107 1025.5 if entity @e[tag=flight_probe,distance=..2]
+reject abi_flight invalid waypoint or speed
+stop

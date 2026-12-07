@@ -538,9 +538,19 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   cages, cleanup on removal and reconstruction after restart.
   Fresh/restart `create-logistics-keeper-hat.txt` passes (baseline fails all five
   presence assertions); the generated resource pack contains the hat model,
-  parent and textures. The head follows the stationary burner facing; released
-  head bob, heat-render override, dynamic tracking and lighting are not yet
-  matched. Actual client appearance remains unverified.
+  parent and textures. The real-client baseline passed display counts but
+  screenshots exposed a floating hat beside the burner. Corrected the model
+  origin for the implicit item-renderer Y(180) and retained the brim facing.
+  At `9b6048e87d` the Create unit suite passed 434/434, strict Clippy and
+  packaging passed, and the revised real-client fixture passed 50/50.
+  Four screenshots show centered hats with opposite facings, restart
+  reconstruction and removal; each live display samples skylight 15.
+  Archive SHA-256 `88C9D06460FBC1D60C30253B1C61485C8C02EBC4659B3B8B4D1F34F226B68587`,
+  compatible server `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Report: `cache/70-keeper-hat-landing-client-v1/31c245cf65ff97bc44fbfea7b7d06399/run-000001a251a68523-cbb6a0a02db5458a8ece21cab1dc8199/report.json`.
+  Fresh/restart headless regression also passed (`run/70-keeper-hat-landing-v1/scenario.log`).
+  Released head bob, heat-render override, dynamic tracking and fullbright
+  hat lighting remain open; this verifies stationary alignment and lifecycle.
   The Redstone Requester exposes its saved success flag to native comparators
   (#349), invalidating neighbors when the flag changes. The stock scenario checks
   zero on strict shortage, 15 on success, persistence and normal comparator

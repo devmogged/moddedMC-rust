@@ -4,6 +4,7 @@ use std::{collections::HashMap, sync::OnceLock};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::CollisionBox,
     content::{Block, BlockUpdate, Content, ContentEvent, State, World, WorldExtension},
     effects::{self, Effects},
     fluid_world::{self, FluidWorld},
@@ -31,6 +32,10 @@ const BUDDING: usize = 4;
 const TOMATO: usize = 5;
 const HANGING: usize = 6;
 const MAX_AGE: [u8; 7] = [7, 7, 3, 3, 3, 3, 3];
+const TOMATO_OUTLINE: CollisionBox = CollisionBox {
+    min: [2. / 16., 0., 2. / 16.],
+    max: [14. / 16., 1., 14. / 16.],
+};
 
 const NAMES: [&str; 7] = [
     "farmersdelight:onions",
@@ -142,6 +147,7 @@ fn states() -> Option<&'static States> {
 }
 
 pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
+    content.require_state_shapes()?;
     content.require_random_tick()?;
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::DescribeState)?;
@@ -211,6 +217,35 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
+        if matches!(kind, BUDDING | TOMATO | HANGING) {
+            // The original crops have no collision but do have selection geometry.
+            // Explicit empty collision also keeps their client carriers transparent
+            // when a live block update causes skylight to be recalculated.
+            for properties in data.variants.keys() {
+                let outline = if kind == BUDDING {
+                    let age = properties
+                        .strip_prefix("age=")
+                        .and_then(|age| age.parse::<usize>().ok())
+                        .ok_or(RegistrationError::InvalidDefinition)?;
+                    let height = *[2., 6., 10., 14., 14.]
+                        .get(age)
+                        .ok_or(RegistrationError::InvalidDefinition)?;
+                    CollisionBox {
+                        min: [0., 0., 0.],
+                        max: [1., height / 16., 1.],
+                    }
+                } else {
+                    TOMATO_OUTLINE
+                };
+                content.set_state_shapes(
+                    registry,
+                    &format!("{}[{properties}]", NAMES[kind]),
+                    &[],
+                    &[outline],
+                    None,
+                )?;
+            }
+        }
     }
     let ticking: Vec<_> = NAMES.into_iter().chain(crate::soil::TICKING).collect();
     content.on_random_tick(registry, &ticking, random_tick)?;

@@ -1,0 +1,59 @@
+# Build tests/fixtures/abi-mob-lifecycle/pack.ps1 and stage only its MMC.
+# The ordinary chicken carrier is deliberately retained while using flight AI.
+seed 2111
+area 1024 104 1024 1039 119 1039
+properties gamemode=creative
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+# The seed has a mountain above this arena. Light the floor without changing
+# collision geometry, so the carrier remains visible in the actual framebuffer.
+cmd fill 1024 104 1024 1039 104 1039 minecraft:glowstone
+cmd fill 1024 105 1024 1039 119 1039 minecraft:air
+cmd fill 1029 105 1024 1029 109 1039 minecraft:stone
+cmd fill 1035 109 1024 1037 113 1027 minecraft:stone
+client join
+client wait_resource_pack {"required":false}
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[1025.5,105,1028.5],"yaw":180,"pitch":-7}
+client wait_chunks
+cmd summon minecraft:chicken 1025.5 107 1025.5 {NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2111],data:{moddedmc:{mob:"abi_mob_lifecycle:flight"}}}
+client-step 1 wait_ticks {"ticks":1}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000083f","expected":{"pickable":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000083f","expected":{"visible":true,"custom":false}}
+client screenshot {"name":"flight-before-wall","hide_hud":true}
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":20000}
+expect abi_flight crossed above the wall
+expect abi_flight reached elevated destination
+expect abi_flight pending route cancelled
+expect abi_flight controller idle after pending stop
+expect abi_flight active route cancelled by goal stop
+expect abi_flight controller idle after active stop
+expect abi_flight enclosed destination unreachable
+expect abi_flight blocked route ended outside destination
+cmd execute if entity @e[nbt={data:{moddedmc:{mob:"abi_mob_lifecycle:flight"}}},x=1030,y=105,z=1024,dx=5,dy=14,dz=15]
+expect Test passed\. Count: 1
+client camera {"pos":[1033.5,105,1031.5],"yaw":180,"pitch":-37}
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000083f","expected":{"pickable":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000083f","expected":{"visible":true,"custom":false}}
+client screenshot {"name":"flight-after-wall","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[1025.5,105,1028.5],"yaw":180,"pitch":-7}
+client wait_chunks
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":20000}
+expect abi_flight restored evaluator after reload
+expect abi_flight returned after reload
+cmd execute positioned 1025.5 107 1025.5 if entity 00000000-0000-0000-0000-00000000083f
+expect Test passed
+cmd execute positioned 1025.5 107 1025.5 if entity @e[nbt={data:{moddedmc:{mob:"abi_mob_lifecycle:flight"}}},distance=..2]
+expect Test passed\. Count: 1
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000083f","expected":{"pickable":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-00000000083f","expected":{"visible":true,"custom":false}}
+client screenshot {"name":"flight-return-after-reload","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

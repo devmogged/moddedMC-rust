@@ -1,10 +1,10 @@
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $manifest = Join-Path $PSScriptRoot 'Cargo.toml'
-$env:CARGO_TARGET_DIR = Join-Path $root 'target'
+if (!$env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $root 'target' }
 cargo build --locked --release --manifest-path $manifest
 if ($LASTEXITCODE) { throw "fixture build failed ($LASTEXITCODE)" }
-$library = Join-Path $root 'target\release\abi_mob_lifecycle.dll'
+$library = Join-Path $env:CARGO_TARGET_DIR 'release\abi_mob_lifecycle.dll'
 $outDir = Join-Path $root 'target\mods'
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $out = Join-Path $outDir 'abi-mob-lifecycle.mmc'

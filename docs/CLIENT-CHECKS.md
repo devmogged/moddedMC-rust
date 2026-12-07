@@ -501,9 +501,11 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   empty cage has none. Remove one ticker, then the last, and restart with a
   keeper present. Server display counts and restart reconstruction pass
   [the scenario](../tests/scenarios/create-logistics-keeper-hat.txt).
-  Verify model orientation, placement, occlusion and texture on a real client;
-  released head bob, heat-render override, dynamic tracking and lighting
-  remain incomplete.
+  [Real-client scenario](../tests/client/create-logistics-keeper-hat.txt)
+  passes 50/50 after correcting the floating-hat offset. Four inspected
+  captures show centered hats, opposite facings, restart and removal, with
+  extracted skylight 15 and no renderer errors. Released head bob,
+  heat-render override, dynamic tracking and fullbright lighting remain open.
 - **[review]** Install two held filters in the ticker categories dialog, verify first-match
   order, hide a category for one player but not another, reorder, replace and
   remove filters, and break the ticker. Exact item refunds, stale actions and
@@ -935,7 +937,8 @@ All checks below are **pending owner real-client verification**. Native runtime 
 - [ ] **[review]** Place all motor and extension tiers, apply power, reverse direction, redstone-disable and drain storage; wrench on all legal and illegal faces. Expect matching models, signed speed, tier/extension stress and FE limits, no power/no rotation, release sounds and correct reattachment. Seed the #558 configuration fixture; expect 32 RPM clamp, 22,000 FE capacity, 1,536 SU and 48 FE/t consumption in its configured rig, persistent through restart.
 - [ ] **[review]** Use the empty-hand fallback on left/right eligible faces and sneak for larger steps; then try release wrench-gated scroll boxes, clipboard copy/paste and Engineer's Goggles on motor, extension, street light and thermal/energy machines. Expect exact value limits, orientations, labels, units, current value, saved state and no unintended mining; shared scroll/clipboard and goggles are pending #71/#332/#563/#576.
 - [ ] **[review]** Test each energiser tier on a depot and moving belt at positive, zero and negative speed. Feed a two-item iron or gold stack with insufficient then sufficient FE; expect starvation hold, exact conversion/FE debit, one completion sound and six glow particles, release head/shaft animation, no duplicate displays. Restart while held, then finish; expect the same reserved energy/input and cleanup. Compare all six standalone recipes, four sequenced assemblies and optional chargeable items; expect correct outputs and persistence.
-- [ ] **[review]** Sneak-wrench every kinetic tier and thermal block in survival and creative, including a powered or loaded machine, then reconnect. Expect correct pickup/contents, no duplication, no creative item drop, same-axis or illegal-face no-op and release wrench sound. Check active rod refusal and hand fallback (#309).
+- [ ] **[review]** Sneak-wrench every kinetic tier and thermal block in survival and creative, including a powered or loaded machine, then reconnect. Expect correct pickup/contents, no duplication, no creative item drop, same-axis or illegal-face no-op and release wrench sound.
+- [x] **[auto]** `tests/client/create-new-age-reactor-wrench-pickup.txt` (#309): PASS 88/88, real 26.3 client run `run-000001a251ad9340-ff28a8e71fe441dab852ab595b5f16da` with the Create 6.0.10 and New Age 1.2.0 release asset jars. Active rod remains intact and accepts ordinary offhand placement, inactive survival pickup yields one rod, inactive creative pickup yields no extra rod, and adventure cannot pick it up. Inspected textured rod and recovered item, adjacent dirt and removal screenshots; exact artifacts recorded on #309.
 
 ### Heat and nuclear
 - [ ] **[review]** Place pipes (plain, encased, reactor-encased), heater, Stirling and pumps in all supported orientations, including each of six pump arms and combinations of neighbors. Expect exact center/arm/casing meshes for all 384 pump states, correct normal/sneak facing, no visual/collision divergence, pipe heating/cooling and aligned pump transfer; opposed pumps reject transfer. Wrench same-axis and other-axis, expect release no-op/rotation and saved heat. Cross chunk borders and restart.

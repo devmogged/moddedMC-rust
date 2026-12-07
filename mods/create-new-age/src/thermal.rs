@@ -6,6 +6,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
+    block_light::{self, BlockLight},
     block_physics::{self, BlockPhysics},
     content::{
         self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, Place, Placement,
@@ -36,6 +37,7 @@ static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static WRENCH: OnceLock<Wrench> = OnceLock::new();
+static LIGHT: OnceLock<BlockLight> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 const PIPE: &str = "create_new_age:heat_pipe";
@@ -229,6 +231,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = KINETICS.set(create_kinetics::require()?);
     let _ = HEAT_SOURCES.set(create_heat::require()?);
     let _ = BOILER_HEAT.set(create_heat::require_boiler_heat()?);
+    let _ = LIGHT.set(block_light::require()?);
     let _ = PHYSICS.set(block_physics::require()?);
     let _ = TAGS.set(tags::require()?);
     let automation = item_input::require()?;
@@ -295,6 +298,7 @@ pub fn register(
     registry: &mut Registry<'_>,
     placement: Place,
 ) -> Result<(), RegistrationError> {
+    let light = LIGHT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let full = [ShapeBox {
         min: [0, 0, 0],
         max: [16, 16, 16],
@@ -355,9 +359,10 @@ pub fn register(
             .iter()
             .map(|k| match k {
                 Kind::Heater(l) => format!("minecraft:light[level={l},waterlogged=false]"),
-                Kind::Rod(_, lit) => format!(
-                    "minecraft:light[level={},waterlogged=false]",
-                    if *lit { 12 } else { 0 }
+                // A vanilla light block is replaceable; a reactor rod is not.
+                Kind::Rod(axis, _) => format!(
+                    "minecraft:iron_chain[axis={},waterlogged=false]",
+                    AXES[usize::from(*axis)]
                 ),
                 _ => "minecraft:iron_block".into(),
             })
@@ -432,9 +437,11 @@ pub fn register(
             Some(placement),
         )?;
         for variant in &variants {
-            if let Kind::Rod(axis, _) = variant {
+            if let Kind::Rod(axis, lit) = variant {
                 let exact = [rod_shape(*axis)];
-                content.set_state_shapes(registry, &variant.selector(), &exact, &exact, None)?;
+                let selector = variant.selector();
+                content.set_state_shapes(registry, &selector, &exact, &exact, None)?;
+                light.set_emission(registry, &selector, if *lit { 12 } else { 0 })?;
             }
         }
         content.set_block_material(
