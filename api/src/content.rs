@@ -714,6 +714,7 @@ pub enum WorldExtension {
     BeehiveHarvest,
     NoiseColumnTop,
     GenerationSeed,
+    LocalSnow,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -955,6 +956,10 @@ impl WorldExtension {
             Self::GenerationSeed => (
                 std::mem::offset_of!(abi::BlockWorldV1, generation_seed),
                 "moddedmc:block_world.generation_seed",
+            ),
+            Self::LocalSnow => (
+                std::mem::offset_of!(abi::BlockWorldV1, snowing_at),
+                "moddedmc:block_world.snowing_at",
             ),
             Self::LoadedSafeLandingNear => (
                 std::mem::offset_of!(abi::BlockWorldV1, safe_landing_near_loaded),
@@ -4039,6 +4044,19 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, raining_at))?;
         // SAFETY: the field is size-checked and the world is borrowed for the call.
         match unsafe { ((&raw const (*table).raining_at).read())(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Native snow exposure, including sky, shelter and temperature at the cell.
+    pub fn snowing_at(self, pos: Pos) -> Option<bool> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, snowing_at))?;
+        // SAFETY: the field is size-checked and the world is borrowed.
+        match unsafe { ((&raw const (*table).snowing_at).read())(self.raw, pos) } {
             0 => Some(false),
             1 => Some(true),
             _ => None,

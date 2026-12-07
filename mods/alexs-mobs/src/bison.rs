@@ -540,11 +540,7 @@ fn snow_layer(state: &str) -> bool {
     matches!(state, "minecraft:snow" | "minecraft:snow[layers=1]")
 }
 fn snowing_at(world: World<'_>, p: Pos) -> bool {
-    // Biome tags approximate the release's position-dependent precipitation.
-    world.weather_state().is_some_and(|w| w.raining)
-        && world.can_see_sky(p)
-        && world.surface_height(p.x, p.z, abi::heightmap::MOTION_BLOCKING).is_some_and(|y| y <= p.y)
-        && world.in_biome(p, "#forge:is_snowy|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|minecraft:grove|minecraft:snowy_slopes|minecraft:frozen_peaks|minecraft:jagged_peaks") == Some(true)
+    world.snowing_at(p) == Some(true)
 }
 fn clear_snow(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if s.snow_break > 0 {

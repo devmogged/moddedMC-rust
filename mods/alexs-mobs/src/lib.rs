@@ -108,6 +108,7 @@ mod sculk_boomer;
 mod sea_bear;
 mod seagull;
 mod seal;
+mod semi_aquatic;
 mod shoebill;
 mod skelewag;
 mod skreecher;
@@ -384,6 +385,9 @@ fn hurt(
     pack2::hurt_sound(world, mob, kind);
     if kind == pack2::CROCODILE {
         crocodile::wake(mob);
+    }
+    if kind == pack2::RACCOON {
+        raccoon::wake(mob);
     }
     if kind == pack6a::SUNBIRD {
         pack6a::sunbird_hurt(world);
@@ -781,6 +785,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     if key == pack3_emu::MELEE {
         return pack3_emu::goal(phase, world, mob);
     }
+    if matches!(key, pack3_emu::PANIC | pack3_emu::WANDER) {
+        return pack3_emu::movement_goal(phase, key, world, mob);
+    }
+    if key == pack3_emu::RETALIATE {
+        return pack3_emu::retaliation_goal(phase, world, mob);
+    }
     if key == pack3_forage::FORAGE {
         return pack3_forage::goal(phase, world, mob);
     }
@@ -902,7 +912,12 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 {
                     return false;
                 }
-                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0;
+                let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0
+                    || mob.view().is_some_and(|view| {
+                        let [x, y, z] = view.position.map(|axis| axis.floor() as i32);
+                        pack5::block_at(world, Pos { x, y, z })
+                            .is_some_and(|block| block == "minecraft:bubble_column")
+                    });
                 let default = || ai.random_ground_position(mob, 10, 7, false);
                 let target = if wet {
                     ai.sample_land_pos(mob, 25, 7, None).or_else(default)
@@ -1312,6 +1327,8 @@ impl Mod for AlexsMobs {
         ai.require_extension(MobAiExtension::NavigationQueries)?;
         ai.require_idle_ticks()?;
         ai.require_extension(MobAiExtension::NavigatorSelection)?;
+        ai.require_extension(MobAiExtension::RuntimeNavigator)?;
+        ai.require_extension(MobAiExtension::AquaticControl)?;
         ai.require_native_panic_state()?;
         let entities = entities::require()?;
         entities.require_extension(EntitiesExtension::Carriers)?;
@@ -1504,6 +1521,9 @@ impl Mod for AlexsMobs {
             pack6a::SHARK,
             alligator_snapping_turtle::KIND,
             pack5::SERPENT,
+            pack2::CROCODILE,
+            caiman::KIND,
+            pack5::TOAD,
         ] {
             physics.configure(reg, kind, travel_override)?;
         }
@@ -1577,6 +1597,7 @@ impl Mod for AlexsMobs {
             ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
         }
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
+        ai.configure_navigator(reg, pack5::SERPENT, MobNavigator::LiquidBreachingSwimmer)?;
         ai.configure_navigator(reg, "alexsmobs:hummingbird", MobNavigator::Flying)?;
         void_worm::register(reg)?;
         worm_parts::register(reg)?;
@@ -1787,6 +1808,9 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack6a::SHARK) => pack6a_combat::shark_travel(mob, input),
         Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
         Some(pack5::SERPENT) => bone_serpent::travel(mob),
+        Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),
+        Some(caiman::KIND) => caiman::water_travel(mob, input),
+        Some(pack5::TOAD) => pack5::toad_water_travel(mob, input),
         _ => false,
     }
 }
@@ -1853,6 +1877,9 @@ mod tests {
             pack3::RIDE_PARENT,
             pack3::KANGAROO_FOLLOW,
             pack3_emu::MELEE,
+            pack3_emu::PANIC,
+            pack3_emu::WANDER,
+            pack3_emu::RETALIATE,
             pack3_forage::FORAGE,
             pack3_caravan::FOLLOW,
             pack3_looker::CHARGE,

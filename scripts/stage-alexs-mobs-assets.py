@@ -1,4 +1,4 @@
-"""Stage permitted audio and optional model data from Alex's Mobs 1.22.9.
+"""Stage release assets and optional model data from Alex's Mobs 1.22.9.
 
 The resulting ZIP is local input to pack-mod.ps1 -AssetPack; do not publish it
 unless the original asset license permits that distribution.
@@ -198,7 +198,49 @@ def model_data(source: str, class_name: str, textures: tuple[str, ...]) -> dict:
     }
 
 
-def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None:
+def stage_release_assets(source: ZipFile, output: ZipFile) -> None:
+    """Copy the original namespaced resources and bridge ordinary 1.20 item models."""
+    for entry in sorted(source.infolist(), key=lambda entry: entry.filename):
+        path = entry.filename
+        if entry.is_dir() or not path.startswith(PREFIX):
+            continue
+        relative = path[len(PREFIX):]
+        if relative == "book/animal_dictionary/pl_pl/devil's_hole_pupfish.txt":
+            # The original locale has an apostrophe in this one filename.
+            relative = "book/animal_dictionary/pl_pl/devils_hole_pupfish.txt"
+        if (not RESOURCE_PATH.fullmatch(relative)
+                or any(part in (".", "..") for part in relative.split("/"))):
+            raise ValueError(f"Invalid release asset path: {path}")
+        destination = PREFIX + relative
+        if destination in output.namelist():
+            raise ValueError(f"Duplicate staged asset: {destination}")
+        data = read_asset(source, path)
+        if relative.startswith("lang/") and relative.endswith(".json"):
+            try:
+                json.loads(data)
+            except (UnicodeError, json.JSONDecodeError) as error:
+                print(f"Skipping invalid optional translation {path}: {error}", file=sys.stderr)
+                continue
+        output.writestr(destination, data)
+        if not relative.startswith("models/item/") or not relative.endswith(".json"):
+            continue
+        model = json.loads(data)
+        # Modern clients require an item definition in addition to the old
+        # model. The generic host accepts these explicit descriptor overrides.
+        # Animated predicates and builtin entity renderers need separate ports.
+        if model.get("parent") not in {
+            "minecraft:item/generated", "minecraft:item/handheld",
+            "minecraft:item/handheld_rod", "item/handheld_rod",
+        } or "overrides" in model:
+            continue
+        name = relative.removeprefix("models/item/").removesuffix(".json")
+        definition = {"model": {"type": "minecraft:model", "model": f"{NAMESPACE}:item/{name}"}}
+        output.writestr(PREFIX + f"moddedmc/item_definitions/{name}.json",
+                        json.dumps(definition, separators=(",", ":")))
+
+
+def stage(jar: Path, destination: Path, source_root: Path | None = None,
+          *, all_assets: bool = False) -> None:
     if jar.name != RELEASE:
         raise ValueError(f"Expected the original {RELEASE}")
     if jar.resolve() == destination.resolve():
@@ -209,7 +251,7 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
         if len(names) != len(set(names)):
             raise ValueError("Duplicate paths in the source JAR")
         all_events = json.loads(read_asset(source, PREFIX + "sounds.json"))
-        events = {name: all_events[name] for name in SOUND_EVENTS}
+        events = all_events if all_assets else {name: all_events[name] for name in SOUND_EVENTS}
         paths = set()
         subtitles = set()
         for event in events.values():
@@ -230,14 +272,21 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
             scratch = Path(temp.name)
         try:
             with ZipFile(scratch, "w", compression=ZIP_DEFLATED) as output:
-                output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))
-                for path in sorted(paths):
-                    output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
-                for asset in PORTAL_PARTICLE:
-                    output.writestr(PREFIX + asset, read_asset(source, PREFIX + asset))
-                for asset in BANNER_TEXTURES:
-                    path = PREFIX + asset
-                    output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                if all_assets:
+                    # Check every referenced audio file even when the original
+                    # sound definitions are retained byte-for-byte.
+                    for path in paths:
+                        read_asset(source, path)
+                    stage_release_assets(source, output)
+                else:
+                    output.writestr(PREFIX + "sounds.json", json.dumps(events, separators=(",", ":")))
+                    for path in sorted(paths):
+                        output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                    for asset in PORTAL_PARTICLE:
+                        output.writestr(PREFIX + asset, read_asset(source, PREFIX + asset))
+                    for asset in BANNER_TEXTURES:
+                        path = PREFIX + asset
+                        output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
                 if source_root is not None:
                     for kind, (class_name, textures) in DESERT_MODELS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
@@ -251,11 +300,11 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None) -> None
                             data["hidden"] = ["tongue"]
                         output.writestr(PREFIX + f"moddedmc/mob_models/{kind}.json",
                                         json.dumps(data, separators=(",", ":")))
-                        for texture in textures:
+                        for texture in (() if all_assets else textures):
                             path = PREFIX + f"textures/entity/{texture}.png"
                             output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
                 # Keep only the subtitle translations referenced by these events.
-                for path in sorted(names):
+                for path in ([] if all_assets else sorted(names)):
                     if not re.fullmatch(PREFIX + r"lang/[a-z0-9_]+\.json", path):
                         continue
                     try:
@@ -276,5 +325,6 @@ if __name__ == "__main__":
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
+    parser.add_argument("--all-assets", action="store_true", help="stage all release resources and ordinary item definitions")
     args = parser.parse_args()
-    stage(args.jar, args.out, args.source)
+    stage(args.jar, args.out, args.source, all_assets=args.all_assets)

@@ -19,6 +19,8 @@ struct State {
     attack: u8,
     destination: Option<[f64; 3]>,
     melee: bool,
+    jumping: bool,
+    land_navigation: Option<bool>,
     board_check: u16,
     boast_board: Option<[u8; 16]>,
 }
@@ -181,6 +183,26 @@ fn swimming(mob: Entity<'_>) -> bool {
         .is_some_and(|(water, _, lava)| water || lava)
 }
 
+// The jump cooldown and an executing jump goal are separate in the release.
+// A water landing can stop the goal long before its cooldown expires.
+fn jump_continues(
+    cooldown: u16,
+    on_ground: bool,
+    in_water: bool,
+    vertical_motion: f64,
+    pitch: f32,
+    melee: bool,
+    has_target: bool,
+) -> bool {
+    cooldown > 0
+        && !on_ground
+        && (!melee || has_target)
+        && (vertical_motion * vertical_motion >= f64::from(0.03_f32)
+            || pitch == 0.
+            || pitch.abs() >= 10.
+            || !in_water)
+}
+
 fn motion_after_swim(motion: [f64; 3], pursuing: bool) -> [f64; 3] {
     let mut motion = motion.map(|component| component * 0.9);
     if !pursuing {
@@ -189,10 +211,45 @@ fn motion_after_swim(motion: [f64; 3], pursuing: bool) -> [f64; 3] {
     motion
 }
 
+fn turn_toward(current: f32, target: f32, limit: f32) -> f32 {
+    let delta = (target - current + 180.).rem_euclid(360.) - 180.;
+    current + delta.clamp(-limit, limit)
+}
+
+// EntityBoneSerpent.BoneSerpentMoveController steers to the current path
+// waypoint, not the final destination. Its forward and vertical inputs are
+// scaled by the movement attribute and the path's speed modifier.
+fn swim_steering(
+    view: entities::EntityView,
+    at: [f64; 3],
+    speed: f64,
+) -> Option<(f32, f32, [f64; 3], f64)> {
+    let [dx, dy, dz] = std::array::from_fn(|i| at[i] - view.position[i]);
+    if dx * dx + dy * dy + dz * dz < f64::from(2.5000003e-7_f32) {
+        return None;
+    }
+    let yaw = turn_toward(view.yaw, dz.atan2(dx).to_degrees() as f32 - 90., 10.);
+    let pitch = turn_toward(
+        view.pitch,
+        (-dy.atan2(dx.hypot(dz)).to_degrees() as f32).clamp(-85., 85.),
+        1.,
+    );
+    let (sin, cos) = f64::from(pitch).to_radians().sin_cos();
+    Some((
+        yaw,
+        pitch,
+        [0., -sin * speed, cos * speed],
+        speed * 0.02 * dy * 0.6,
+    ))
+}
+
 pub(super) fn travel(mob: Entity<'_>) -> bool {
-    let (Ok(ai), Ok(lifecycle), Some(view)) =
-        (mob_ai::require(), mobs::require_lifecycle(), mob.view())
-    else {
+    let (Ok(ai), Ok(lifecycle), Ok(physics), Some(view)) = (
+        mob_ai::require(),
+        mobs::require_lifecycle(),
+        mobs::require_physics(),
+        mob.view(),
+    ) else {
         return false;
     };
     if !swimming(mob) || lifecycle.no_ai(mob) != Some(false) {
@@ -200,6 +257,28 @@ pub(super) fn travel(mob: Entity<'_>) -> bool {
     }
     let mut motion = view.motion;
     motion[1] += 0.005;
+    let steering = ai.navigation_waypoint(mob).and_then(|(at, modifier)| {
+        let speed = modifier * mob.attribute_value("minecraft:movement_speed")?;
+        swim_steering(view, at, speed).map(|steering| (steering, speed))
+    });
+    if let Some(((yaw, pitch, input, lift), speed)) = steering {
+        motion[1] += lift;
+        mob.change(&EntityChange {
+            mask: entities::SET_YAW | entities::SET_HEAD_YAW | entities::SET_BODY_YAW,
+            yaw,
+            head_yaw: yaw,
+            body_yaw: yaw,
+            ..Default::default()
+        });
+        mob.set_pitch(pitch);
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion,
+            ..Default::default()
+        });
+        physics.move_relative(mob, input, speed * 0.02);
+        motion = mob.view().map_or(motion, |view| view.motion);
+    }
     mob.change(&EntityChange {
         mask: entities::SET_MOTION,
         motion,
@@ -245,6 +324,21 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.attack = s.attack.saturating_sub(1);
     let p = pos(v.position);
     let wet = swimming(mob);
+    let ground = !wet && v.on_ground;
+    if s.land_navigation != Some(ground) || mob.age() == Some(1) {
+        use moddedmc_api::abi::MobNavigator;
+        if ai.set_navigator(
+            mob,
+            if ground {
+                MobNavigator::LiquidGround
+            } else {
+                MobNavigator::LiquidBreachingSwimmer
+            },
+        ) {
+            s.land_navigation = Some(ground);
+            s.destination = None;
+        }
+    }
     let target = ai.target(mob).and_then(|id| {
         es.with_entity(world, id, |e| {
             (e.flags() & entities::ENTITY_ALIVE != 0)
@@ -254,6 +348,22 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         })
         .flatten()
     });
+    if s.jumping
+        && !jump_continues(
+            s.jump,
+            v.on_ground,
+            mob.water_contact().is_some_and(|(water, _, _)| water),
+            v.motion[1],
+            v.pitch,
+            s.melee,
+            target.is_some(),
+        )
+    {
+        s.jumping = false;
+        s.melee = false;
+        s.attack = 0;
+        mob.set_pitch(0.);
+    }
     if s.board_check == 0 {
         s.board_check = 100 + random(150) as u16;
         s.boast_board = find_boast_board(world, mob, v.position);
@@ -280,6 +390,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 impulse = Some(melee_impulse(dx, dz, unit()));
                 s.jump = 64 + random(32) as u16;
                 s.melee = true;
+                s.jumping = true;
             } else {
                 s.destination = Some(at);
             }
@@ -293,12 +404,14 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             ]);
             s.jump = 100 + random(300) as u16;
             s.melee = false;
+            s.jumping = false;
         } else if random(10) == 0 {
             let (dx, dz) = jump_direction(v.yaw);
             if jump_clear(world, p, dx, dz) {
                 impulse = Some([f64::from(dx) * 0.6, 0.7 + unit() * 0.8, f64::from(dz) * 0.6]);
                 s.jump = 32 + random(32) as u16;
                 s.melee = false;
+                s.jumping = true;
             }
         }
     }
@@ -321,7 +434,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 1.,
             );
         }
-    } else if s.jump > 0 && !v.on_ground {
+    } else if s.jumping {
         if s.melee
             && s.attack == 0
             && let Some((id, at)) = target
@@ -341,7 +454,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 s.attack = 20;
             }
         }
-        let pitch = if v.motion[1].powi(2) < 0.1 {
+        let pitch = if v.motion[1].powi(2) < f64::from(0.1_f32) && v.pitch != 0. {
             v.pitch * 0.8
         } else {
             -v.motion[1]
@@ -351,42 +464,31 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         mob.set_pitch(pitch);
     } else if wet {
         s.melee = false;
-        if let Some((_, at)) = target {
+        let previous = s.destination;
+        let speed = if let Some((_, at)) = target {
             s.destination = Some(at);
+            1.
         } else if let Some((at, distance)) = board {
             s.destination = (distance > 25.).then_some(at);
-        } else if s.destination.is_none_or(|at| {
-            at.into_iter()
-                .zip(v.position)
-                .map(|(a, b)| (a - b).powi(2))
-                .sum::<f64>()
-                < 1.
-        }) && random(8) == 0
-        {
-            s.destination = swim_destination(world, p);
-        }
-        let mut motion = v.motion;
-        if let Some(at) = s.destination {
-            let delta: [f64; 3] = std::array::from_fn(|i| at[i] - v.position[i]);
-            let len = delta.iter().map(|x| x * x).sum::<f64>().sqrt();
-            if len > 0.1 {
-                for i in 0..3 {
-                    motion[i] += delta[i] / len * 0.05;
-                }
+            1.5
+        } else {
+            if !ai.navigating(mob) {
+                s.destination = if random(8) == 0 {
+                    swim_destination(world, p)
+                } else {
+                    None
+                };
             }
+            1.
+        };
+        if let Some(at) = s.destination {
+            if !ai.navigating(mob) || previous.is_none_or(|previous| distance_sq(previous, at) > 1.)
+            {
+                ai.walk_to(mob, at, speed);
+            }
+        } else if previous.is_some() {
+            ai.stop(mob);
         }
-        let yaw = -motion[0].atan2(motion[2]).to_degrees() as f32;
-        mob.change(&EntityChange {
-            mask: entities::SET_MOTION
-                | entities::SET_YAW
-                | entities::SET_BODY_YAW
-                | entities::SET_ON_GROUND,
-            motion,
-            yaw,
-            body_yaw: yaw,
-            on_ground: false,
-            ..Default::default()
-        });
     } else if s.jump == 0 || v.on_ground {
         s.melee = false;
         if let Some((at, distance)) = board {
@@ -436,5 +538,31 @@ mod tests {
     fn water_and_lava_apply_linear_drag_with_sinking_only_without_prey() {
         assert_eq!(motion_after_swim([1., 0., -1.], true), [0.9, 0., -0.9]);
         assert_eq!(motion_after_swim([1., 0., -1.], false), [0.9, -0.005, -0.9]);
+    }
+
+    #[test]
+    fn swimming_steering_limits_rotation_and_uses_path_speed() {
+        let view = entities::EntityView {
+            yaw: 179.,
+            pitch: 0.,
+            ..Default::default()
+        };
+        assert_eq!(turn_toward(179., -179., 10.), 181.);
+        let (yaw, pitch, input, lift) = swim_steering(view, [1., 2., 0.], 1.5).unwrap();
+        assert_eq!((yaw, pitch), (189., -1.));
+        assert!(input[1] > 0. && input[2] < 1.5);
+        assert!((lift - 0.036).abs() < 1e-9);
+        assert!(swim_steering(view, [0.; 3], 1.5).is_none());
+    }
+
+    #[test]
+    fn jump_goal_releases_swimming_before_cooldown_expires() {
+        assert!(!jump_continues(40, false, true, -0.1, 5., false, false));
+        assert!(jump_continues(40, false, false, -0.1, 5., false, false));
+        assert!(jump_continues(40, false, true, -0.4, 5., false, false));
+        assert!(jump_continues(40, false, true, -0.1, 0., false, false));
+        assert!(!jump_continues(40, false, true, -0.4, 5., true, false));
+        assert!(!jump_continues(40, true, true, -0.4, 5., false, false));
+        assert!(!jump_continues(0, false, true, -0.4, 5., false, false));
     }
 }

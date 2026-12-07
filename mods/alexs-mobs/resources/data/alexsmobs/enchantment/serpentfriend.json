@@ -3,7 +3,7 @@
     "translate": "enchantment.alexsmobs.serpentfriend",
     "fallback": "Serpentfriend"
   },
-  "supported_items": "alexsmobs:straddleboard",
+  "supported_items": "#alexsmobs:straddleboards",
   "weight": 2,
   "max_level": 1,
   "min_cost": {

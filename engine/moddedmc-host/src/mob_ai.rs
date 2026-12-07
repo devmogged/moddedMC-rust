@@ -186,6 +186,9 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     move_control_target,
     add_vanilla_target,
     idle_ticks,
+    set_navigator,
+    navigation_waypoint,
+    set_aquatic_control,
 };
 
 unsafe extern "C" fn idle_ticks(raw: EntityRef) -> i32 {
@@ -2847,25 +2850,41 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
 }
 
 fn native_navigator(profile: abi::MobNavigator) -> Navigator {
-    use abi::MobNavigator::{Amphibious, BreachingSwimmer, Flying, Ground, Swimming};
+    use abi::MobNavigator::{
+        Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
+        Swimming,
+    };
     match profile {
         Ground => Navigator::ground(),
         Flying => Navigator::flying(),
         Swimming => Navigator::water_bound(false),
         BreachingSwimmer => Navigator::water_bound(true),
         Amphibious => Navigator::amphibious(true),
+        LiquidBreachingSwimmer => Navigator::liquid_breaching(),
+        LiquidGround => Navigator::liquid_ground(),
     }
 }
 
-unsafe extern "C" fn configure_navigator(reg: Reg, kind: Str, profile: u8) -> i32 {
-    use abi::MobNavigator::{Amphibious, BreachingSwimmer, Flying, Ground, Swimming};
-    let navigator = match profile {
+fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
+    use abi::MobNavigator::{
+        Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
+        Swimming,
+    };
+    Some(match profile {
         0 => Ground,
         1 => Flying,
         2 => Swimming,
         3 => Amphibious,
         4 => BreachingSwimmer,
-        _ => return code::INVALID_DEFINITION,
+        5 => LiquidBreachingSwimmer,
+        6 => LiquidGround,
+        _ => return None,
+    })
+}
+
+unsafe extern "C" fn configure_navigator(reg: Reg, kind: Str, profile: u8) -> i32 {
+    let Some(navigator) = decode_navigator(profile) else {
+        return code::INVALID_DEFINITION;
     };
     // SAFETY: the registration and kind string are live for the call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
@@ -2876,6 +2895,86 @@ unsafe extern "C" fn configure_navigator(reg: Reg, kind: Str, profile: u8) -> i3
     }
     ai.navigator = Some(navigator);
     code::OK
+}
+
+unsafe extern "C" fn set_navigator(raw: EntityRef, profile: u8) -> bool {
+    // SAFETY: the entity handle is borrowed synchronously.
+    let (Some(base), Some(profile)) = (unsafe { entity(raw) }, decode_navigator(profile)) else {
+        return false;
+    };
+    if crate::mobs::registered_kind(base).is_none() {
+        return false;
+    }
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    *mob.get_mob_entity()
+        .navigator
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = native_navigator(profile);
+    true
+}
+
+unsafe extern "C" fn navigation_waypoint(raw: EntityRef, out: *mut Vec3, speed: *mut f64) -> bool {
+    // SAFETY: the entity and both outputs are borrowed for this call.
+    let (Some(mob), Some(out), Some(speed)) =
+        (unsafe { mob(raw) }, unsafe { out.as_mut() }, unsafe {
+            speed.as_mut()
+        })
+    else {
+        return false;
+    };
+    let steered = mob.get_mob_entity().steered();
+    let nav = steered.navigator();
+    let Some(position) = nav
+        .get_path()
+        .filter(|path| !path.is_done())
+        .and_then(|path| {
+            path.get_next_entity_pos(steered.mob_entity().living_entity.entity.width())
+        })
+    else {
+        return false;
+    };
+    *out = Vec3([position.x, position.y, position.z]);
+    *speed = nav.get_speed_modifier();
+    true
+}
+
+unsafe extern "C" fn set_aquatic_control(
+    raw: EntityRef,
+    multiplier: f32,
+    yaw_limit: f32,
+    lava: bool,
+) -> bool {
+    use pumpkin_core::entity::ai::control::{
+        aquatic_move_control::AquaticMoveControl, move_control::MoveControl,
+    };
+    if !multiplier.is_finite()
+        || !(0. ..=8.).contains(&multiplier)
+        || !yaw_limit.is_finite()
+        || !(0. ..=180.).contains(&yaw_limit)
+    {
+        return false;
+    }
+    // SAFETY: the entity handle is borrowed for this synchronous callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    if crate::mobs::registered_kind(base).is_none() {
+        return false;
+    }
+    let Some(mob) = base.get_mob() else {
+        return false;
+    };
+    *mob.get_mob_entity()
+        .move_control
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = if multiplier == 0. {
+        Box::new(MoveControl::default())
+    } else {
+        Box::new(AquaticMoveControl::new(multiplier, yaw_limit, lava))
+    };
+    true
 }
 
 fn bounded_route(

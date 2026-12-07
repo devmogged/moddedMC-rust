@@ -1260,16 +1260,17 @@ unsafe extern "C" fn update_native_pet(
     ) else {
         return false;
     };
-    let Some(pet) = base
-        .get_mob()
-        .and_then(pumpkin_core::entity::mob::Mob::as_tamable)
-    else {
+    let Some(mob) = base.get_mob() else {
         return false;
     };
     let owner = uuid::Uuid::from_bytes(*owner);
     if owner.is_nil() {
         return false;
     }
+    let Some(pet) = mob.as_tamable() else {
+        mob.get_mob_entity().set_logical_pet(owner, sitting);
+        return true;
+    };
     if pet.get_owner() != Some(owner) {
         pet.set_owner(Some(owner));
     }
@@ -4170,13 +4171,17 @@ unsafe extern "C" fn compare_state_archive(
     .is_some()
 }
 
-pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1Insert =
-    abi::ContainerMobExtractV1Insert {
-        base: abi::ContainerMobExtractV1 {
-            size: size_of::<abi::ContainerMobExtractV1Insert>(),
-            extract: compare_state_container,
+pub static CONTAINER_MOB_EXTRACT: abi::ContainerMobExtractV1Planned =
+    abi::ContainerMobExtractV1Planned {
+        base: abi::ContainerMobExtractV1Insert {
+            base: abi::ContainerMobExtractV1 {
+                size: size_of::<abi::ContainerMobExtractV1Planned>(),
+                extract: compare_state_container,
+            },
+            insert: compare_state_container_insert,
         },
-        insert: compare_state_container_insert,
+        planned_receiver: mob_planned_receiver,
+        insert_planned: compare_state_planned_insert,
     };
 
 mod entity_container;
@@ -4200,6 +4205,12 @@ enum StateDebit<'a> {
         face: u8,
         slot: u32,
         expected: pumpkin_data::item_stack::ItemStack,
+        offered: pumpkin_data::item_stack::ItemStack,
+    },
+    PlannedInsert {
+        position: abi::Pos,
+        face: u8,
+        owner: &'static str,
         offered: pumpkin_data::item_stack::ItemStack,
     },
     Entity {
@@ -4320,6 +4331,74 @@ unsafe extern "C" fn compare_state_container_insert(
                 face,
                 slot,
                 expected: expected_stack,
+                offered,
+            },
+        )
+        .is_some()
+}
+
+fn receiver_owner(base: &dyn EntityBase) -> Option<&'static str> {
+    let kind = registered_kind(base)?;
+    types().get(kind).map(|registration| registration.owner)
+}
+
+unsafe extern "C" fn mob_planned_receiver(raw: EntityRef, position: abi::Pos, face: u8) -> bool {
+    // SAFETY: the entity is borrowed for this synchronous query.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    receiver_owner(base).is_some_and(|owner| {
+        crate::containers::planned_receiver(&base.get_entity().world.load(), position, face, owner)
+            .is_some()
+    })
+}
+
+unsafe extern "C" fn compare_state_planned_insert(
+    raw: EntityRef,
+    position: abi::Pos,
+    face: u8,
+    offered: Str,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: the entity and all bounded buffers are borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let Some(owner) = receiver_owner(base) else {
+        return false;
+    };
+    if offered.ptr.is_null()
+        || offered.len == 0
+        || offered.len > abi::MAX_STACK_BYTES
+        || expected.len > MAX_STATE_BYTES
+        || replacement.len > MAX_STATE_BYTES
+        || replacement.ptr.is_null()
+        || (expected.len != 0 && expected.ptr.is_null())
+    {
+        return false;
+    }
+    let Some(offered) = crate::stacks::read_stack(offered)
+        .filter(|stack| !stack.is_empty() && stack.item_count == 1)
+    else {
+        return false;
+    };
+    let expected = if expected.len == 0 {
+        &[]
+    } else {
+        unsafe { expected.bytes() }
+    };
+    // SAFETY: the replacement buffer was checked above.
+    let replacement = unsafe { replacement.bytes() };
+    expected != replacement
+        && journal_state(
+            base.get_entity(),
+            expected,
+            replacement,
+            StateDebit::PlannedInsert {
+                position,
+                face,
+                owner,
                 offered,
             },
         )
@@ -4448,6 +4527,7 @@ fn journal_state(
         id,
         dimension,
     };
+    let mut block_change = None;
     match debit {
         StateDebit::Entity {
             source,
@@ -4502,6 +4582,24 @@ fn journal_state(
                 return None;
             }
         }
+        StateDebit::PlannedInsert {
+            position,
+            face,
+            owner,
+            offered,
+        } => {
+            block_change = crate::containers::insert_planned_from_mob(
+                &world,
+                &server,
+                &gate,
+                position,
+                face,
+                owner,
+                &offered,
+                edit,
+                &mut storage,
+            )?;
+        }
         StateDebit::Archive {
             owner,
             before,
@@ -4524,6 +4622,12 @@ fn journal_state(
         },
     }
     *saved = next;
+    drop(saved);
+    drop(_mutation);
+    drop(gate);
+    if let Some(change) = block_change {
+        change.publish(&world);
+    }
     Some(())
 }
 

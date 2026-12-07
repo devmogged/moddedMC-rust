@@ -12,10 +12,18 @@ use moddedmc_api::{
 
 pub const KIND: &str = "alexsmobs:emu";
 pub const MELEE: u64 = 3004;
+pub const PANIC: u64 = 3015;
+pub const RETALIATE: u64 = 3016;
+pub const WANDER: u64 = 3017;
 const SCRATCH: &str = "alexsmobs:emu_scratch";
 const DODGE: &str = "alexsmobs:emu_dodge";
 const REVENGE: &str = "alexsmobs:emu_revenge";
 const EGG_TIMER: &str = "alexsmobs:emu_egg_timer";
+const IDLE: &str = "alexsmobs:emu_idle";
+const PANIC_DESTINATION: &str = "alexsmobs:emu_panic_destination";
+const WANDER_DESTINATION: &str = "alexsmobs:emu_wander_destination";
+const RETALIATION_SEEN: &str = "alexsmobs:emu_retaliation_seen";
+const RETALIATION_ACTIVE: &str = "alexsmobs:emu_retaliation_active";
 pub(super) const ANIMAL_EGG: &str = "alexsmobs:animal_egg";
 
 fn state(mob: Entity<'_>, key: &str) -> MobNbt {
@@ -38,6 +46,16 @@ fn time(state: &MobNbt, key: &str) -> Option<i64> {
 fn active(now: i64, start: Option<i64>, duration: i64) -> Option<i64> {
     now.checked_sub(start?)
         .filter(|t| (0..duration).contains(t))
+}
+
+fn idle_pose(now: i64, idle: &MobNbt) -> Option<&'static str> {
+    let puzzled = idle.get("Puzzled") == Some(&Value::Byte(1));
+    active(now, time(idle, "Start"), if puzzled { 30 } else { 25 })
+        .map(|_| if puzzled { "puzzled" } else { "peck_ground" })
+}
+
+fn speed_factor(idle: bool, lava: bool) -> f64 {
+    (if idle { f64::from(0.15_f32) } else { 1. }) * if lava { f64::from(0.2_f32) } else { 1. }
 }
 
 fn dodge_cancel(elapsed: i64) -> bool {
@@ -165,6 +183,7 @@ fn projectile_impact(hit: ProjectileImpact<'_>) -> bool {
         });
     }
     mob.set_data(SCRATCH, &[]);
+    mob.set_data(IDLE, &[]);
     let step = [vector[0] * 0.25, 0.1, vector[2] * 0.25];
     if mobs.movement_collided(mob) == Some(false) {
         mob.move_by(step);
@@ -246,15 +265,26 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let mobs = mobs::require().map_err(missing)?;
     mobs.register_criterion_trigger(reg, DODGE)?;
     mobs.on_projectile_impact(reg, projectile_impact)?;
-    mob_ai::require().map_err(missing)?.add_goal(
-        reg,
-        &Goal {
-            kind: KIND,
-            key: MELEE,
-            priority: 1,
-            controls: goal_control::MOVE | goal_control::LOOK,
-        },
-    )
+    let ai = mob_ai::require().map_err(missing)?;
+    ai.require_native_panic_state().map_err(missing)?;
+    mobs::require_attribute_modifiers().map_err(missing)?;
+    for (key, priority, controls) in [
+        (MELEE, 1, goal_control::MOVE | goal_control::LOOK),
+        (PANIC, 2, goal_control::MOVE),
+        (WANDER, 5, goal_control::MOVE),
+        (RETALIATE, 1, goal_control::TARGET),
+    ] {
+        ai.add_goal(
+            reg,
+            &Goal {
+                kind: KIND,
+                key,
+                priority,
+                controls,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -270,7 +300,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         goals.remove(mob, native::MELEE_ATTACK, None);
         goals.remove(mob, native::REVENGE, None);
         goals.remove(mob, native::ACTIVE_TARGET, None);
-        goals.add(mob, native::REVENGE, 1, 1., "");
+        goals.remove(mob, native::WANDER, None);
         if super::config::emu_target_skeletons() {
             for kind in [
                 "minecraft:skeleton",
@@ -281,6 +311,52 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 goals.add(mob, native::ACTIVE_TARGET, 2, 1., kind);
             }
             goals.add(mob, native::ACTIVE_TARGET, 3, 1., "minecraft:pillager");
+        }
+    }
+    if let Some(now) = world.game_time() {
+        let revenge = state(mob, REVENGE);
+        if time(&revenge, "Until").is_none_or(|until| now >= until)
+            && revenge.get("Direct") != Some(&Value::Byte(1))
+            && ai.last_hurt_by(mob).is_some()
+        {
+            ai.remember_attacker(mob, None);
+        }
+        let mut idle = state(mob, IDLE);
+        if idle_pose(now, &idle).is_none()
+            && ai.last_hurt_by(mob).is_none()
+            && ai.target(mob).is_none()
+            && active(now, time(&state(mob, DODGE), "Start"), 10).is_none()
+            && active(now, time(&state(mob, SCRATCH), "Start"), 20).is_none()
+            && let Some(view) = mob.view()
+            && view.motion.into_iter().map(|v| v * v).sum::<f64>() < 0.03
+            && super::random(190) == 0
+        {
+            let puzzled = super::random(3) == 0;
+            if puzzled || view.on_ground {
+                idle = MobNbt::from([
+                    ("Start".into(), Value::Long(now)),
+                    ("Puzzled".into(), Value::Byte(i8::from(puzzled))),
+                ]);
+                save(mob, IDLE, &idle);
+            }
+        }
+        if let Ok(modifiers) = mobs::require_attribute_modifiers() {
+            let factor = speed_factor(
+                idle_pose(now, &idle).is_some(),
+                mob.water_contact().is_some_and(|(_, _, lava)| lava),
+            );
+            if factor == 1. {
+                modifiers.remove(mob, "minecraft:movement_speed", IDLE);
+            } else {
+                modifiers.set(
+                    mob,
+                    "minecraft:movement_speed",
+                    IDLE,
+                    factor - 1.,
+                    mobs::AttributeOperation::AddMultipliedTotal,
+                    false,
+                );
+            }
         }
     }
     if lifecycle.age(mob).is_some_and(|age| age < 0) && ai.target(mob).is_some() {
@@ -305,12 +381,13 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
     };
     let flee = 100 + super::random(5) as i64;
     let direct = mobs.last_hurt_by_mob(mob).is_some();
-    let cooldown = |animal: Entity<'_>, duration| {
-        save(
-            animal,
-            REVENGE,
-            &MobNbt::from([("Until".into(), Value::Long(now.saturating_add(duration)))]),
-        );
+    let cooldown = |animal: Entity<'_>, duration, attacked: Option<bool>| {
+        let mut revenge = state(animal, REVENGE);
+        revenge.insert("Until".into(), Value::Long(now.saturating_add(duration)));
+        if let Some(attacked) = attacked {
+            revenge.insert("Direct".into(), Value::Byte(i8::from(attacked)));
+        }
+        save(animal, REVENGE, &revenge);
     };
     for id in entities.entities_in(
         world,
@@ -320,15 +397,14 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
     ) {
         entities.with_entity(world, id, |other| {
             if mobs.kind(other) == Some(KIND) {
-                let duration = if direct
-                    && lifecycle.age(other).is_some_and(|age| age < 0)
-                    && super::random(2) == 0
-                {
+                let baby_roll =
+                    lifecycle.age(other).is_some_and(|age| age < 0) && super::random(2) == 0;
+                let duration = if direct && baby_roll {
                     10 + super::random(30) as i64
                 } else {
                     flee
                 };
-                cooldown(other, duration);
+                cooldown(other, duration, baby_roll.then_some(direct));
             }
         });
     }
@@ -339,6 +415,7 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>) {
         } else {
             flee
         },
+        Some(direct),
     );
 }
 
@@ -357,7 +434,165 @@ pub fn pose(world: World<'_>, mob: Entity<'_>) -> &'static str {
     if active(now, time(&state(mob, SCRATCH), "Start"), 20).is_some() {
         "scratch"
     } else {
-        ""
+        idle_pose(now, &state(mob, IDLE)).unwrap_or("")
+    }
+}
+
+fn herd(world: World<'_>, mob: Entity<'_>, mut visit: impl FnMut(Entity<'_>)) {
+    let (Ok(entities), Ok(mobs), Some(view)) = (entities::require(), mobs::require(), mob.view())
+    else {
+        return;
+    };
+    let [x, y, z] = view.position;
+    for id in entities.entities_in(
+        world,
+        [x - 14.5, y - 14.5, z - 14.5],
+        [x + 15.5, y + 15.5, z + 15.5],
+        mob.id(),
+    ) {
+        entities.with_entity(world, id, |other| {
+            if mobs.kind(other) == Some(KIND) && other.flags() & entities::ENTITY_ALIVE != 0 {
+                visit(other);
+            }
+        });
+    }
+}
+
+pub fn movement_goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(entities)) = (mob_ai::require(), entities::require()) else {
+        return false;
+    };
+    let destination = if key == PANIC {
+        PANIC_DESTINATION
+    } else {
+        WANDER_DESTINATION
+    };
+    match phase {
+        goal_phase::CAN_START => {
+            let target = if key == PANIC {
+                let Some((attacker, _)) = ai.last_hurt_by(mob) else {
+                    return false;
+                };
+                let Some(threat) = entities
+                    .with_entity(world, attacker, |other| {
+                        (other.flags() & entities::ENTITY_ALIVE != 0)
+                            .then(|| other.view().map(|v| v.position))
+                            .flatten()
+                    })
+                    .flatten()
+                else {
+                    return false;
+                };
+                let water = if super::burning(mob) {
+                    mob.view().and_then(|v| {
+                        let [x, y, z] = v.position.map(|v| v.floor() as i32);
+                        super::closest_water(moddedmc_api::Pos { x, y, z }, |at| {
+                            world.fluid_id(at).is_some_and(|id| {
+                                matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water")
+                            })
+                        })
+                        .map(|p| [f64::from(p.x), f64::from(p.y), f64::from(p.z)])
+                    })
+                } else {
+                    None
+                };
+                water.or_else(|| {
+                    herd(world, mob, |other| {
+                        ai.remember_attacker(other, Some(attacker));
+                    });
+                    ai.sample_land_pos(mob, 16, 7, Some(threat))
+                })
+            } else {
+                if ai.idle_ticks(mob).is_none_or(|t| t >= 100) || super::random(110) != 0 {
+                    return false;
+                }
+                ai.sample_land_pos(mob, 10, 7, None)
+            };
+            super::save_gazelle_destination(mob, destination, target)
+        }
+        goal_phase::START => {
+            if let Some(target) = super::take_gazelle_destination(mob, destination) {
+                ai.walk_to(mob, target, if key == PANIC { 1.5 } else { 1. });
+            }
+            false
+        }
+        goal_phase::CONTINUE => ai.navigating(mob),
+        goal_phase::STOP => {
+            if key == WANDER {
+                ai.stop(mob);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+pub fn retaliation_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(mobs), Ok(entities), Some(now)) = (
+        mob_ai::require(),
+        mobs::require(),
+        entities::require(),
+        world.game_time(),
+    ) else {
+        return false;
+    };
+    let adult = |e| mobs.age(e).is_some_and(|age| age >= 0);
+    let valid = |id| {
+        entities
+            .with_entity(world, id, |other| {
+                other.flags() & entities::ENTITY_ALIVE != 0
+                    && other.is_attackable() == Some(true)
+                    && !mobs.allied(mob, other)
+            })
+            .unwrap_or(false)
+    };
+    let direct = state(mob, REVENGE).get("Direct") == Some(&Value::Byte(1));
+    match phase {
+        goal_phase::CAN_START => ai.last_hurt_by(mob).is_some_and(|(id, hit)| {
+            mob.opaque_data(RETALIATION_SEEN).as_deref() != Some(&hit.to_le_bytes()) && valid(id)
+        }),
+        goal_phase::START => {
+            if let Some((id, hit)) = ai.last_hurt_by(mob).filter(|(id, _)| valid(*id)) {
+                mob.set_opaque_data(RETALIATION_SEEN, &hit.to_le_bytes());
+                if adult(mob) && direct {
+                    if ai.set_target(world, mob, Some(id)) {
+                        mob.set_opaque_data(RETALIATION_ACTIVE, &id.to_le_bytes());
+                    }
+                } else if !direct {
+                    herd(world, mob, |other| {
+                        if mobs.age(other).is_some_and(|age| age >= 0)
+                            && ai.target(other).is_none()
+                            && time(&state(other, REVENGE), "Until")
+                                .is_none_or(|until| now >= until)
+                        {
+                            ai.set_target(world, other, Some(id));
+                        }
+                    });
+                }
+            }
+            false
+        }
+        goal_phase::CONTINUE => {
+            adult(mob)
+                && mob
+                    .opaque_data(RETALIATION_ACTIVE)
+                    .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                    .map(i32::from_le_bytes)
+                    .is_some_and(|id| ai.target(mob) == Some(id) && valid(id))
+        }
+        goal_phase::STOP => {
+            if let Some(id) = mob
+                .opaque_data(RETALIATION_ACTIVE)
+                .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                .map(i32::from_le_bytes)
+                && ai.target(mob) == Some(id)
+            {
+                ai.set_target(world, mob, None);
+            }
+            mob.set_opaque_data(RETALIATION_ACTIVE, &[]);
+            false
+        }
+        _ => false,
     }
 }
 
@@ -489,7 +724,8 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 );
             }
         }
-    } else if distance <= reach
+    } else if idle_pose(now, &state(mob, IDLE)).is_none()
+        && distance <= reach
         && goals.target_predicates(mob, target) & mob_ai::native_target_predicate::LINE_OF_SIGHT
             != 0
     {
@@ -565,5 +801,15 @@ mod tests {
         assert_eq!(next_egg_time(5999), 11999);
         assert_eq!(egg_tick(1, false), 1);
         assert_eq!(egg_tick(1, true), 0);
+    }
+    #[test]
+    fn idle_animation_and_lava_speed_match_release() {
+        let mut idle = MobNbt::from([("Start".into(), Value::Long(10))]);
+        assert_eq!(idle_pose(34, &idle), Some("peck_ground"));
+        assert_eq!(idle_pose(35, &idle), None);
+        idle.insert("Puzzled".into(), Value::Byte(1));
+        assert_eq!(idle_pose(39, &idle), Some("puzzled"));
+        assert_eq!(idle_pose(40, &idle), None);
+        assert!((speed_factor(true, true) - 0.03).abs() < 1e-8);
     }
 }
