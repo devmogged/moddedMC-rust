@@ -1,0 +1,101 @@
+# Requires Create and Refined Storage archives; the latter contributes its
+# wrench through the released c:tools/wrench tag. A main-hand vanilla item
+# must not take precedence over an offhand chain-rideable tool.
+seed 1795489417605656088
+area -5 145 -5 11 158 10
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -5 11 149 10 minecraft:smooth_stone
+cmd fill -5 150 -5 11 158 10 minecraft:air
+cmd setblock 0 153 0 create:creative_motor[facing=up]
+cmd setblock 0 154 0 create:chain_conveyor
+cmd setblock 6 154 0 create:chain_conveyor
+cmd setblock 0 153 2 minecraft:smooth_stone
+cmd setblock 6 153 2 minecraft:smooth_stone
+cmd setblock 3 151 2 minecraft:smooth_stone
+tick 20
+cmd kinetics 0 153 0 16
+tick 20
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_chain 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,154,2.5],"yaw":180,"pitch":30}
+client wait_chunks
+client look_at {"pos":[0.5,154.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,154,0]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[6.5,154,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[6.5,154.375,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,154,0]}
+client-step 8 use {"ticks":1}
+client-step 20 wait_ticks {"ticks":20}
+cmd kinetics 6 154 0
+expect create:chain_conveyor.*Speed=16
+cmd kinetics 0 153 0 0
+tick 20
+cmd kinetics 6 154 0
+expect create:chain_conveyor.*Speed=0
+cmd item replace entity TestClient hotbar.0 with refinedstorage:wrench
+client camera {"pos":[3.5,152,2.7],"yaw":180,"pitch":-24}
+client look_at {"pos":[3.5,154.375,1.217]}
+client assert_result {"pointer":"/target","equals":null}
+client-step 4 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client-step 4 sneak {"ticks":1}
+client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+cmd item replace entity TestClient hotbar.0 with minecraft:snowball 2
+cmd item replace entity TestClient weapon.offhand with refinedstorage:wrench
+client camera {"pos":[3.5,152,2.7],"yaw":180,"pitch":-24}
+client look_at {"pos":[3.5,154.375,1.217]}
+client assert_result {"pointer":"/target","equals":null}
+client-step 4 use {"ticks":1}
+client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
+client assert_result {"pointer":"/count","equals":3}
+client-step 4 sneak {"ticks":1}
+client assert_sound {"id":"minecraft:block.chain.hit","since_tick":0}
+client assert_result {"pointer":"/count","equals":4}
+client camera {"pos":[3.5,152,2.7],"yaw":180,"pitch":-24}
+client look_at {"pos":[3.5,154.375,1.217]}
+client assert_result {"pointer":"/target","equals":null}
+client sneak {"phase":"hold","ticks":1}
+client-step 8 use {"ticks":1}
+client sneak {"phase":"release"}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 154 0 Connections
+expect block data: \[\]
+cmd data get block 6 154 0 Connections
+expect block data: \[\]
+cmd clear TestClient minecraft:snowball 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:iron_chain 0
+expect Found 2 matching item
+cmd data get entity TestClient equipment.offhand.id
+expect following entity data: "refinedstorage:wrench"
+cmd execute if entity @e[type=minecraft:snowball]
+expect ^Test passed\. Count: 0$
+client screenshot {"name":"chain-rideable-offhand-disconnect"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get block 0 154 0 Connections
+expect block data: \[\]
+cmd data get block 6 154 0 Connections
+expect block data: \[\]
+cmd clear TestClient minecraft:snowball 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:iron_chain 0
+expect Found 2 matching item
+cmd data get entity TestClient equipment.offhand.id
+expect following entity data: "refinedstorage:wrench"
+client assert_no_render_errors
+stop
