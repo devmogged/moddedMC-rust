@@ -633,9 +633,17 @@ Release scope, from `AllBlocks`, `AllItems`, `AllBlockEntityTypes`, `AllEntityTy
   lit after success and restart, and off when input is removed. Both packages
   are visible after success and restart. Extended model-presence checks remain
   pending; this does not establish full release rendering parity.
-  Remaining work: released GUI visuals, seated entity interaction verification
-  (host hook #647 now landed), generic shared inventory identity and extended
-  requester model-presence checks.
+  Seated keeper routing through #647 matches the released root-vehicle and
+  unique adjacent ticker check. The real-client fixture passed 109/109 on
+  `0a9a3da1ad`, archive SHA-256
+  `9184D70065F1E5971CC57156BD59261B61DCB8E57A6D7947EB38B69C5B247D79`,
+  server SHA-256 `AF5F6B6468D1A336AC8D1EFEFCB7A83BEAD5AED7A627A6C33B0A63DAB66E7D15`.
+  Natural seating, cart, ambiguous fallback to vanilla trading, exact
+  two-emerald checkout and two-diamond package, restart, raised ticker and
+  ordinary trading after seat removal pass. Four captures inspected. Report:
+  `cache/70-seated-keeper-client-v5/f111c2456193b016cae95b936d1e18e0/run-000001a25125474b-fbce9c583a0d4ae7b773c32bd365ff00/report.json`.
+  Remaining work: released GUI and keeper visuals, generic shared inventory
+  identity and extended requester model-presence checks.
   The shopping-list hotbar fixture passed 67/67 with persisted player data on
   candidate `18ae139738` (same archive/server hashes as the requester fixture
   above). Report: `cache/70-current-shop-hotbar-client-v1/a31a3b1f4cd2c8db5b273d7b801b1d43/run-000001a250f64858-3bba5791cea14becb940e3d6424ac183/report.json`.

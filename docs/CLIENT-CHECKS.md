@@ -540,8 +540,12 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
   shopping list; verify exact payment and stock dispatch. Clicking the burner
   without a shopping list must leave the cash register untouched; collect
   payments at the ticker. These pass the fresh/restart stock editor and shop
-  scenarios. Seated-keeper interaction (#647) has its host hook and is being
-  verified separately with the real-client seated keeper scenario.
+  scenarios. The [seated keeper fixture](../tests/client/create-logistics-seated-keeper.txt)
+  passes 109/109: a seated villager opens the stock cart, two candidate
+  tickers restore ordinary merchant interaction, checkout debits two emeralds
+  and dispatches two diamonds, restart retains the till and seat, a raised
+  ticker still works, and removal of the seat restores ordinary trading.
+  Four captures inspected; released stock GUI and keeper appearance remain open.
 - **[review]** Place a populated Blaze Burner next to a ticker, then add a second ticker.
   Expect exactly one released logistics hat, facing with the burner, while an
   empty cage has none. Remove one ticker, then the last, and restart with a

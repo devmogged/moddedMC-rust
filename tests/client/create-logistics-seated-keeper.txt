@@ -30,7 +30,7 @@ cmd summon minecraft:villager -2.5 152.5 0.5 {VillagerData:{type:"minecraft:plai
 tick 40
 cmd execute as @e[type=minecraft:villager,tag=seated_keeper,limit=1] on vehicle if entity @s[type=minecraft:item_display]
 expect ^Test passed(?:\. Count: 1)?$
-cmd data merge entity @e[type=minecraft:villager,tag=seated_keeper,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=minecraft:villager,tag=seated_keeper,limit=1] {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:2},Xp:10,Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:book",count:1},uses:0,maxUses:12,xp:5}]}}
 client look_at {"pos":[-2.5,151.1,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 16 use {"ticks":1}
@@ -40,10 +40,12 @@ client screenshot {"name":"seated-keeper-cart"}
 client close_screen
 # A second ticker makes the association ambiguous; ordinary villager trading survives.
 cmd setblock -2 151 0 create:stock_ticker[facing=south]
-tick 4
+tick 10
+cmd data get entity @e[type=minecraft:villager,tag=seated_keeper,limit=1] Offers.Recipes[0]
+expect following entity data:.*minecraft:book
 client look_at {"pos":[-2.5,151.1,0.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
-client-step 16 use {"ticks":1}
+client-step 16 use {"ticks":5}
 client read_screen
 client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
 client screenshot {"name":"seated-keeper-ambiguous-trade"}
