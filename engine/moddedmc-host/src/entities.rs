@@ -1899,7 +1899,9 @@ pub unsafe extern "C" fn set_mob_collision_disabled(raw: abi::EntityRef, disable
     let Some(base) = (unsafe { entity(raw) }).filter(|base| base.get_mob().is_some()) else {
         return false;
     };
-    base.get_entity().no_physics.store(disabled, Ordering::Relaxed);
+    base.get_entity()
+        .no_physics
+        .store(disabled, Ordering::Relaxed);
     true
 }
 

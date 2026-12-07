@@ -422,7 +422,13 @@ fn visit_item_definition<'a>(
                 visit_item_definition(entry.get("model")?, namespace, depth + 1, nodes, models)?;
             }
             if !compass {
-                visit_item_definition(object.get("fallback")?, namespace, depth + 1, nodes, models)?;
+                visit_item_definition(
+                    object.get("fallback")?,
+                    namespace,
+                    depth + 1,
+                    nodes,
+                    models,
+                )?;
             }
         }
         "minecraft:select" if object.len() == 4 => {
