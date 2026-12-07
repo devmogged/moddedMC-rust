@@ -108,6 +108,7 @@ mod redstone_memory;
 mod release_armor;
 mod release_catalog;
 mod sequenced_gearshift;
+mod signal_displays;
 mod toolbox;
 mod value_settings;
 mod valve_handle;
@@ -383,6 +384,7 @@ impl Mod for Create {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         display_link::publish(registry)?;
+        signal_displays::publish(registry)?;
         threshold_observables::publish(registry)?;
         value_settings::publish(registry)?;
         addon_kinetics::publish(registry)?;

@@ -106,6 +106,7 @@ impl Mod for Railways {
         tracks.require_gauges()?;
         tracks.require_bogey_sizes()?;
         tracks.require_signal_aspect()?;
+        moddedmc_api::services::create_signal_displays::require()?;
         moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);
         let _ = ladders::SERVICE.set(create_ladders::require()?);
@@ -144,6 +145,7 @@ impl Mod for Railways {
         let physics = block_physics::require().map_err(unavailable)?;
         special_tracks::register(registry, content, physics, items, *tracks)?;
         track_hardware::register(registry, content, physics)?;
+        semaphores::register_signal_display(registry)?;
         palettes::register(content, physics, registry)?;
         flywheels::register(content, physics, registry)?;
         hardware::register(content, physics, items, registry)?;

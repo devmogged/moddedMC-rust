@@ -1,0 +1,87 @@
+# Real client: configure a distant semaphore with a Display Link, follow a
+# remote train signal through restart, and return to local behavior on expiry.
+seed 20261207
+area -6 145 -5 10 160 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 151 -5 10 160 9 minecraft:air
+cmd fill -6 150 -5 10 150 9 minecraft:smooth_stone
+cmd fill -4 151 1 7 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+expect Successfully filled 12 block
+tick 20
+cmd railway 0 151 1
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_signal
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd trainsignal 0 151 2
+expect Train Signal targets -1 151 1 Entry Green Powered=false
+cmd setblock 4 151 3 create:metal_girder
+cmd setblock 4 152 3 railways:semaphore[facing=north,flipped=false,full=false,upside_down=false]
+cmd item replace entity TestClient hotbar.0 with create:display_link
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":0}
+client look_at {"pos":[4.5,152.5,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,152,3]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,151.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,2]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 152 2 create:display_link[facing=up]
+expect Test passed
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,152.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,152,2]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Display Link"}
+client screenshot {"name":"remote-semaphore-menu"}
+client-step 8 screen_click {"label":"Train Signal - Distant"}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd data get block 0 152 2 Source.Id
+expect following block data: "railways:track_signal_source"$
+cmd data get block 0 152 2 TargetLine
+expect following block data: 1$
+cmd gamemode spectator TestClient
+client camera {"pos":[7.5,153,7.5],"yaw":135,"pitch":10}
+client-step 85 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[4,152,3],"model":"railways:moddedmc/parts/semaphore/yellow_arm","count":1}
+client assert_item_displays {"pos":[4,152,3],"model":"railways:moddedmc/parts/semaphore/white_lamp","count":1}
+client screenshot {"name":"remote-semaphore-clear","hide_hud":true}
+cmd setblock 0 151 3 minecraft:redstone_block
+client-step 45 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[4,152,3],"model":"railways:moddedmc/parts/semaphore/yellow_lamp","count":1}
+client screenshot {"name":"remote-semaphore-blocked","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd gamemode spectator TestClient
+client camera {"pos":[7.5,153,7.5],"yaw":135,"pitch":10}
+client-step 85 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[4,152,3],"model":"railways:moddedmc/parts/semaphore/yellow_lamp","count":1}
+cmd setblock 0 151 3 minecraft:air
+client-step 45 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[4,152,3],"model":"railways:moddedmc/parts/semaphore/white_lamp","count":1}
+cmd setblock 0 152 2 minecraft:air
+client-step 85 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[4,152,3],"model":"railways:moddedmc/parts/semaphore/red_arm","count":1}
+client screenshot {"name":"remote-semaphore-expired","hide_hud":true}
+client assert_no_render_errors
+stop
