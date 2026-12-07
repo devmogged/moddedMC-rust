@@ -1,0 +1,39 @@
+# Capture the original refresh toast and a fully claimed archaeology block.
+# Run with MODDEDMC_TESTKIT_SHOW_TOASTS=1 to disable testkit toast suppression.
+seed 20261207
+area -6 145 -6 6 158 6
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/lootr-release-art-lifecycle.txt lootr/lifecycle.txt
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 lootr:chest[facing=north]
+cmd data merge block 0 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+cmd setblock 3 149 0 lootr:suspicious_sand[dusted=0]
+cmd data merge block 3 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:51L}
+tick 10
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wooden_sword"}
+client close_screen
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"refresh-notification","hide_hud":false}
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+cmd item replace entity TestClient weapon.mainhand with minecraft:brush
+client screenshot {"name":"brush-before-claim","hide_hud":false}
+client-step 115 use {"phase":"hold","ticks":110}
+client-step 3 use {"phase":"release"}
+client-step 12 wait_ticks {"ticks":12}
+client assert_item_displays {"pos":[3,149,-1],"model":"minecraft:wooden_sword","count":0}
+client screenshot {"name":"brush-after-claim","hide_hud":false}
+client assert_no_render_errors
+stop

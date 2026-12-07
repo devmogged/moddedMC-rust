@@ -3,7 +3,9 @@
 Reference: Lootr 1.25.42.124 for Minecraft 26.3, [Fabric release](https://modrinth.com/mod/lootr/version/gVwn7m2v),
 source commit `2a9c8307` on `mdg-26.3`. The released jar's SHA-1 is
 `34451e642ef673386359a584c4b83d381c69d252`.
-The source license is MIT; original visual/audio assets are not included.
+The source license is MIT; original visual/audio assets are not committed.
+The optional authorized pack stages selected release artwork and localization
+at packaging time from the cached JAR (see below).
 The separate 26.2 build is not the engine target.
 
 ## Implemented slice
@@ -94,8 +96,10 @@ The collision/outline shape is a 14-by-14 column of height 14 model units.
 The chest refuses opening when blocked above, whereas the barrel does not.
 The vanilla 26.3 `ChestBlock.isChestBlockedAt` checks redstone conduction
 above and a sitting cat intersecting the block above. The port now uses
-the generic host chest-obstruction query; its exact behavior is awaiting
-host-gated verification.
+the same generic host chest-obstruction query as vanilla chests. The live
+chest-states scenario verifies solid-block denial and a subsequent allowed
+open. A dedicated sitting-cat and non-full conduction-block comparison
+against the Java release is not recorded.
 The exact registry identifiers are `lootr:chest`, `lootr:trapped_chest`,
 `lootr:barrel`, `lootr:copper_chest`, `lootr:exposed_copper_chest`,
 `lootr:weathered_copper_chest`, and `lootr:oxidized_copper_chest`.
@@ -357,7 +361,8 @@ not automatic vanilla-container conversion.
   changed NBT with the same incarnation, and accepts a fresh snapshot.
   Build the small fixture with
   `tests/fixtures/abi-content-replacement/pack.ps1` before running.
-  Not yet compiled or run.
+  Passed the stale-incarnation, changed-NBT, replacement and no-drop
+  assertions; see the retained evidence below.
 - `lootr-migration-fixture-setup.txt` and `tests/fixtures/lootr-legacy.py`:
   a schema-derived legacy save fixture for the same migration-after scenario.
   Its provenance and exact commands are in [PERSISTENCE-DESIGN.md](PERSISTENCE-DESIGN.md).
@@ -564,7 +569,8 @@ port 25720. Alice's two claims were cleared, three gold ingots held on the
 cursor returned to her inventory, a repeated clear reported no inventories,
 and Bob's four emeralds remained in his own claim after restart. Both cleared
 chests reopened empty. Log: `run/w9-lootr-cclear-v1/scenario.log`.
-Graphical menu-close and cursor correction remain manual client checks.
+The round-four real-client cursor-clear scenario also verifies automatic
+screen closure and exact correction of the held cursor stack.
 
 ### Scoreboard team inventories
 
@@ -585,8 +591,11 @@ empty to select by priority. The default scoreboard resolver has priority
 -1000. A missing pin logs a warning and uses priority selection. A
 resolver that declines a player denies access rather than changing
 the claim owner. Resolver selection freezes on first use. The selection
-logic has a unit regression; an independent add-on integration run is
-tracked separately.
+logic has a unit regression. The independently built native add-on in
+`tests/fixtures/lootr-team-resolver` passed the team-provider scenario:
+Alice withdrew seven diamonds, Bob reopened the same exhausted inventory
+after restart and deposited a stick. Log:
+`run/lootr-r4/team-provider-retry/scenario.log`.
 
 ### Comparator configuration (2026-12-02)
 
@@ -837,7 +846,7 @@ table prefixes.
    The Java client opened a chest with its gold custom title.
 7. **Break options.** Live scenarios verified both private block drop
    modes and preserved the dropped stack's custom component. The
-   simulated-player override still needs a server-owned player fixture.
+   simulated-player override is covered by the round-four native host fixture.
 8. **Team screens and saving.** The simultaneous viewer and forced-crash
    trophy scenarios passed. The migration reader preserved two owners and
    both fixture sections across another restart. This exercised the
@@ -877,6 +886,64 @@ The real-client statistics run used the same pack with the advancement
 catalog added to the package, SHA-256
 `dff661a619ca975901e65a05ee55b09f58609388d486d37f38703146c5215904`.
 The Lootr and SDK tests and the companion suite passed.
+
+### Round four verification (2026-12-07)
+
+- The native lock tests cover presence and absence, exact component maps,
+  item counts, nested collections, holder predicates, and malformed
+  predicates (including an invalid nested test inside a zero-count
+  requirement). Eight focused host tests passed. Exact matching compares
+  effective stack components, unordered enchantment maps, and nested
+  charged projectiles. Unknown and unsupported values fail closed.
+  Pumpkin's current map-decoration component codec discards the payload;
+  exact map-decoration locks therefore deny rather than claim a match.
+  Complete Java registry/codec equivalence for unsupported components
+  and dynamic holders is not established.
+- The 99 Lootr unit tests passed with the original-assets feature, and the
+  168 SDK unit tests passed. The
+  live lock, concurrent team-viewer, independent team-provider, and
+  custom-trapped chest/barrel scenarios passed. Pot projectile settlement
+  and unknown-table repair passed; the original two-sherd stack survives
+  normalization and restart without permitting repeat drops for one owner.
+  Logs are in `run/lootr-r4/`. The rebuilt host and package also passed
+  the live lock scenario in `run/lootr-r5-lock/`.
+- `scripts/test-lootr-simulated-break.ps1 -Package <lootr.mmc>` runs the
+  actual native package in two isolated host test processes. With
+  `break_mode=never`, a protected chest is preserved when
+  `enable_fake_player_break=false` and removed when it is true. An
+  ordinary empty chest breaks in both cases. Both tests passed.
+- The authorized asset pack and companion passed
+  `tests/client/lootr-presentation.txt` on the real Java 26.3 client.
+  Captures show the original unclaimed and claimed chest/barrel skins,
+  sideways shulker and broken-pot appearance, with the menu title, pot
+  sound, changed target outline and barrel sound assertions passing.
+  Report and images are under `target/client-runs-lootr-art-2/`.
+  This verifies one graphical client, not simultaneous graphical
+  presentation for two clients. The two-owner protocol tests cover
+  ownership isolation separately.
+- `tests/client/lootr-cursor-clear.txt` passed on the real client: after
+  five gold ingots were deposited, picking up three and administratively
+  clearing the claim closed its screen and returned exactly three ingots
+  to the hotbar. Reopening showed an empty claim and cursor. The server
+  item-count check and client inventory assertions both passed. Report
+  and captures are under `target/client-runs-lootr-cursor/`.
+- `tests/client/lootr-release-art-extras.txt` passed with
+  `MODDEDMC_TESTKIT_SHOW_TOASTS=1`. The inspected captures show the
+  release refresh toast with its 15-second countdown, the claimed
+  archaeology texture, and the dropped wooden sword after brushing.
+  The test also checks that the item preview disappears and that no
+  rendering errors occur. Report and captures are under
+  `target/client-runs-lootr-art-extras-2/`.
+
+Remaining evidence limits: the historical v1 producer did not write a
+saved-data archive and its original package is not present in this
+worktree; the migration fixture is explicitly synthetic. The host's
+global saved-data limits still constrain large-world persistence.
+The release JAR lacks the trophy model's two referenced textures.
+Native minecart and item-frame claim behavior is tested, but the original
+entity-specific claim renderers and inventory-wide vanilla-texture setting
+are not verified as release-identical. The decay-specific toast has not
+been captured separately.
 
 #### Authorized release-art packaging
 

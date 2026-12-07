@@ -783,7 +783,13 @@ impl Pet {
         bytes[..16].copy_from_slice(&self.owner);
         bytes[16] = self.command;
         bytes[17] = u8::from(self.saddled);
-        write_bytes(mob, PET, &bytes)
+        if !write_bytes(mob, PET, &bytes) {
+            return false;
+        }
+        if let Ok(mobs) = mobs::require() {
+            mobs.update_native_pet(mob, self.owner, self.command == 2);
+        }
+        true
     }
 }
 
@@ -1539,6 +1545,7 @@ fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
         if state.victim.is_some() {
             ai.stop(mob);
+            mob.set_pitch(0.);
             let angle = f64::from(target_view.body_yaw - 45.).to_radians();
             let radius = -0.5 * width;
             motion(
@@ -1999,10 +2006,24 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
             spit_tick(world, mob);
             komodo_rider(world, mob);
         }
-        Some(TOAD) => mob.set_step_height(1.),
+        Some(TOAD) => {
+            mob.set_step_height(1.);
+            let wet = mob
+                .water_contact()
+                .is_some_and(|(water, _, lava)| water || lava);
+            super::semi_aquatic::switch(mob, wet, 1.2, true);
+            if let Some(state) = pet(mob) {
+                mobs.update_native_pet(mob, state.owner, state.command == 2);
+            }
+        }
         Some(HAWK) => hawk_tick(world, mob),
         _ => super::pack3::lifecycle_tick(world, mob),
     }
+}
+
+pub(super) fn toad_water_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
+    let sitting = pet(mob).is_some_and(|state| state.command == 2);
+    super::semi_aquatic::travel(mob, input, sitting, false, true)
 }
 
 pub(super) fn lifecycle_travel(
@@ -2048,6 +2069,9 @@ pub(super) fn lifecycle_travel(
                 .state(mob)
                 .is_some_and(|bytes| AttackState::decode(&bytes).victim.is_some()) =>
         {
+            if let Ok(ai) = mob_ai::require() {
+                ai.stop(mob);
+            }
             Some([0.; 3])
         }
         KOMODO if !mobs.passengers(mob).is_empty() => Some([0.; 3]),
@@ -2470,7 +2494,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     for (key, priority, controls) in [
-        (ANACONDA_MELEE, 2, goal_control::MOVE | goal_control::LOOK),
+        // The release's AIMelee has no control flags, so it cannot suppress
+        // the independent shore goal when the target is on dry land.
+        (ANACONDA_MELEE, 2, 0),
         (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
         (
             super::anaconda_water::FIND_WATER,

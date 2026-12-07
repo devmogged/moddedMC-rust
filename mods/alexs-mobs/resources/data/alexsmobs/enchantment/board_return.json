@@ -3,7 +3,7 @@
     "translate": "enchantment.alexsmobs.board_return",
     "fallback": "Board Return"
   },
-  "supported_items": "alexsmobs:straddleboard",
+  "supported_items": "#alexsmobs:straddleboards",
   "weight": 5,
   "max_level": 1,
   "min_cost": {

@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ToastSuppressionMixin {
     @Inject(method = "addToast", at = @At("HEAD"), cancellable = true)
     private void testkitSuppressToast(CallbackInfo ci) {
-        if (Observations.ENABLED) ci.cancel();
+        // Keep ordinary captures deterministic; opt in when notifications
+        // themselves are the subject of the graphical scenario.
+        if (Observations.ENABLED && !"1".equals(System.getenv("MODDEDMC_TESTKIT_SHOW_TOASTS"))) ci.cancel();
     }
 }

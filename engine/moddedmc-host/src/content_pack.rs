@@ -2273,9 +2273,7 @@ impl Pack {
                     .insert(format!("assets/{namespace}/{target}"), bytes);
             }
         }
-        for (atlas, sprites) in atlas_sprites {
-            self.register_local_atlas_sprites(namespace, &atlas, sprites);
-        }
+        self.local_atlas_sprites(namespace, atlas_sprites);
         if equipment_overlays {
             let descriptor = format!("assets/{namespace}/moddedmc/equipment_overlays.json");
             if let Some(bytes) =
@@ -2290,6 +2288,16 @@ impl Pack {
             &translations.iter().map(String::as_str).collect(),
             true,
         );
+    }
+
+    fn local_atlas_sprites(
+        &mut self,
+        namespace: &str,
+        atlas_sprites: BTreeMap<String, BTreeSet<String>>,
+    ) {
+        for (atlas, sprites) in atlas_sprites {
+            self.register_local_atlas_sprites(namespace, &atlas, sprites);
+        }
     }
 
     fn register_local_atlas_sprites(

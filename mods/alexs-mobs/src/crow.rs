@@ -597,22 +597,23 @@ fn deposit(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &mut Held
     if state.anim_tick > 0 || state.stack.is_empty() {
         return false;
     }
-    let scan = state.animation == 1
-        || world.game_time().is_some_and(|now| now % 10 == 0)
-        || random(8) == 0;
-    if !scan {
-        return false;
-    }
-    let (Ok(entities), Ok(mobs), Ok(ai), Ok(containers), Ok(insertion), Some(item)) = (
+    let (Ok(entities), Ok(mobs), Ok(ai), Ok(containers), Ok(insertion), Ok(planned), Some(item)) = (
         entities::require(),
         mobs::require(),
         mob_ai::require(),
         containers::require(),
         containers::require_mob_insert(),
+        containers::require_mob_planned_insert(),
         state.item(),
     ) else {
         return false;
     };
+    let scan = state.animation == 1
+        || world.game_time().is_some_and(|now| now % 10 == 0)
+        || (ai.idle_ticks(mob).is_some_and(|ticks| ticks < 100) && random(8) == 0);
+    if !scan {
+        return false;
+    }
     let mut nearest = None;
     for id in entities.entities_in(
         world,
@@ -625,7 +626,8 @@ fn deposit(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &mut Held
                 let (support, face, display) = frame.item_frame()?;
                 let position = frame.view()?.position;
                 (items::item(&display).as_deref() == Some(item.as_str())
-                    && containers.at(world, support, face ^ 1).is_some())
+                    && (containers.at(world, support, face ^ 1).is_some()
+                        || planned.receiver(mob, support, face ^ 1)))
                 .then(|| {
                     (
                         support,
@@ -662,15 +664,25 @@ fn deposit(world: World<'_>, mob: Entity<'_>, view: EntityView, state: &mut Held
         return true;
     }
     state.animation = 0;
-    let Some(container) = containers.at(world, support, face) else {
-        return false;
-    };
     let mut after = state.clone();
     after.clear();
     after.anim_tick = 15;
-    let (Some(bytes), Some(before), Some(slots)) =
-        (after.encode(), mobs.state(mob), container.slots())
-    else {
+    let (Some(bytes), Some(before)) = (after.encode(), mobs.state(mob)) else {
+        return false;
+    };
+    if planned.receiver(mob, support, face)
+        && planned.insert(mob, support, face, &state.stack, &before, &bytes)
+    {
+        *state = after;
+        sync_hand(mob, &[]);
+        ai.stop(mob);
+        return false;
+    }
+    let Some(container) = containers.at(world, support, face) else {
+        state.anim_tick = 20;
+        return false;
+    };
+    let Some(slots) = container.slots() else {
         return false;
     };
     for slot in 0..slots {
@@ -894,6 +906,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     containers::require_mob_insert().map_err(|_| RegistrationError::InvalidDefinition)?;
+    containers::require_mob_planned_insert().map_err(|_| RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, CROW)
 }
 #[cfg(test)]

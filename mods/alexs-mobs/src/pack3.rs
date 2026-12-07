@@ -36,8 +36,8 @@ const KANGAROO_STAND: &str = "alexsmobs:kangaroo_stand";
 const PARENT_TARGET: &str = "alexsmobs:pack3_parent";
 const KANGAROO_ATTACK: &str = "alexsmobs:kangaroo_attack";
 const KANGAROO_WATER: &str = "alexsmobs:kangaroo_water";
-const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
-const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
+pub(super) const ELEPHANT_ATTACK: &str = "alexsmobs:elephant_attack";
+pub(super) const ELEPHANT_CHARGE: &str = "alexsmobs:elephant_charge";
 
 // EntityKangaroo's kick lasts 15 ticks; both punches last 13.
 fn kangaroo_attack_window(attack: i32) -> (i64, i64, f64, f32) {
@@ -356,7 +356,7 @@ fn launch_motion(
     ]
 }
 
-fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lift: f64) {
+pub(super) fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lift: f64) {
     let (Ok(entities), Some(origin)) = (entities::require(), mob.view()) else {
         return;
     };
@@ -371,12 +371,12 @@ fn launch_target(world: World<'_>, mob: Entity<'_>, target: i32, force: f64, lif
     });
 }
 
-fn charge_hit(distance: f64) -> bool {
+pub(super) fn charge_hit(distance: f64) -> bool {
     distance < 2.1
 }
 
 // EntityElephant becomes mobile at frame 10 and begins charging at frame 20.
-fn elephant_charge_speed(elapsed: i64) -> f64 {
+pub(super) fn elephant_charge_speed(elapsed: i64) -> f64 {
     if elapsed < 10 {
         0.
     } else if elapsed < 20 {
@@ -410,9 +410,6 @@ fn elephant_charge(
     let start = timestamp("Prepare");
     let cooldown = timestamp("Cooldown");
     if !mobs.passengers(mob).is_empty() || variant(mob, "Tusked") == 0 {
-        if start != i64::MIN {
-            mob.set_data(ELEPHANT_CHARGE, &[]);
-        }
         return false;
     }
     if start != i64::MIN {
@@ -478,11 +475,16 @@ fn elephant_melee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     };
     if phase == goal_phase::STOP {
         mob.set_data(ELEPHANT_ATTACK, &[]);
-        if let Some(mut charge) = read_state(mob, ELEPHANT_CHARGE) {
+        if mobs.passengers(mob).is_empty()
+            && let Some(mut charge) = read_state(mob, ELEPHANT_CHARGE)
+        {
             charge.remove("Prepare");
             write_state(mob, ELEPHANT_CHARGE, &charge);
         }
         ai.stop(mob);
+        return false;
+    }
+    if !mobs.passengers(mob).is_empty() {
         return false;
     }
     let Some(target) = ai.target(mob) else {
@@ -1056,7 +1058,13 @@ impl Taming {
                 Value::ByteArray(fastnbt::ByteArray::new(uuid.map(|b| b as i8).to_vec())),
             );
         }
-        fastnbt::to_bytes(&data).is_ok_and(|bytes| mob.set_data(TAME_STATE, &bytes))
+        if !fastnbt::to_bytes(&data).is_ok_and(|bytes| mob.set_data(TAME_STATE, &bytes)) {
+            return false;
+        }
+        if let (Some(owner), Ok(mobs)) = (self.owner, mobs::require()) {
+            mobs.update_native_pet(mob, owner, ordered_sit(mob));
+        }
+        true
     }
 }
 
@@ -1140,11 +1148,11 @@ fn stack_id(bytes: &[u8]) -> Option<String> {
     }
 }
 
-fn read_state(mob: Entity<'_>, key: &str) -> Option<super::MobNbt> {
+pub(super) fn read_state(mob: Entity<'_>, key: &str) -> Option<super::MobNbt> {
     fastnbt::from_bytes(&mob.data(key)?).ok()
 }
 
-fn write_state(mob: Entity<'_>, key: &str, state: &super::MobNbt) -> bool {
+pub(super) fn write_state(mob: Entity<'_>, key: &str, state: &super::MobNbt) -> bool {
     fastnbt::to_bytes(state).is_ok_and(|bytes| mob.set_data(key, &bytes))
 }
 
@@ -1303,6 +1311,34 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     let baby = lifecycle.age(mob).is_some_and(|age| age < 0);
+    if let Some(owner) = owner(mob) {
+        mobs.update_native_pet(mob, owner, ordered_sit(mob));
+    }
+    if matches!(kind, ELEPHANT | GORILLA) {
+        let large = !baby
+            && if kind == ELEPHANT {
+                tusked(mob)
+            } else {
+                silverback(mob)
+            };
+        let dimension_mode = u8::from(large);
+        if mob.age() == Some(1)
+            || mob.opaque_data("alexsmobs:pack3_geometry").as_deref() != Some(&[dimension_mode])
+        {
+            let dimensions = match (kind, large) {
+                (ELEPHANT, true) => [3.7, 3.75, 3.75 * 0.85],
+                (ELEPHANT, false) => [3.1, 3.5, 3.5 * 0.85],
+                (GORILLA, true) => [1.35, 1.95, 1.95 * 0.85],
+                _ => [1.15, 1.35, 1.35 * 0.85],
+            };
+            if mob.set_mob_dimensions(dimensions) {
+                mob.set_opaque_data("alexsmobs:pack3_geometry", &[dimension_mode]);
+            }
+        }
+    }
+    if kind == ELEPHANT {
+        super::pack3_elephant::tick(world, mob);
+    }
     if matches!(kind, GORILLA | KANGAROO) {
         parent_ride_tick(world, mob, kind, baby);
     }
@@ -2285,6 +2321,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 attributes,
             },
         )?;
+        let dimensions = match id {
+            ELEPHANT => [3.1, 3.5, 3.5 * 0.85],
+            GORILLA => [1.15, 1.35, 1.35 * 0.85],
+            KANGAROO => [1.65, 1.5, 1.5 * 0.85],
+            EMU => [1.1, 1.8, 1.8 * 0.85],
+            CAPUCHIN => [0.65, 0.75, 0.75 * 0.85],
+            _ => unreachable!(),
+        };
+        entities::require()
+            .map_err(missing)?
+            .mob_geometry(reg, id, dimensions, false, "")?;
     }
     // Pouch and chest death callbacks require their mob types to be staged.
     super::pack3_pouch::register(reg)?;
