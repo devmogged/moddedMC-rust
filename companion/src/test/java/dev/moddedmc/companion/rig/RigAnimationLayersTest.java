@@ -25,6 +25,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RigAnimationLayersTest {
+    @org.junit.jupiter.api.Test
+    void textureCycleUsesTwoTickFramesAndKeepsLegacyTexture() {
+        var playback = new DisplayRigs.Playback(0, java.util.List.of(), true,
+                java.util.List.of("frame0", "frame1"), 2);
+        org.junit.jupiter.api.Assertions.assertEquals("frame0", playback.textureFrame(1.99));
+        org.junit.jupiter.api.Assertions.assertEquals("frame1", playback.textureFrame(2));
+        org.junit.jupiter.api.Assertions.assertEquals("frame0", playback.textureFrame(4));
+        org.junit.jupiter.api.Assertions.assertEquals("", new DisplayRigs.Playback(0,
+                java.util.List.of()).textureFrame(20));
+    }
+
+    @Test
+    void chargedFlashUsesReleasedEnvelopeAndPause() {
+        var playback = DisplayRigs.Playback.CODEC.codec().parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"billboard_flash":{"texture":"star","half_size":7.5,"lifetime":4,"delay":1,
+                "alpha":0.85,"turns":0.3,"red":0.5764706,"green":0.43137255,"blue":1}}
+                """)).getOrThrow();
+        var style = playback.billboardFlash().orElseThrow();
+        long seed = 17;
+        float phase = net.minecraft.util.RandomSource.create(seed).nextFloat() * 5;
+        float middle = 7 - phase;
+        var sample = BillboardFlash.sample(style, middle, seed);
+        assertNotNull(sample);
+        assertEquals(3.75f, sample.halfSize(), 0.0001f);
+        assertEquals(.425f, sample.alpha(), 0.0001f);
+        assertEquals(sample, BillboardFlash.sample(style, middle, seed));
+        assertNull(BillboardFlash.sample(style, 9.5f - phase, seed));
+        assertTrue(new DisplayRigs.Playback(3, List.of()).billboardFlash().isEmpty());
+    }
     @Test
     void legacyAndNamedControllerDescriptorsDecode() {
         var codec = DisplayRigs.Playback.CODEC.codec();

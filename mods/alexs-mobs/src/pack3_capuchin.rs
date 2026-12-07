@@ -303,6 +303,9 @@ pub fn owner_use(click: &mut UseMob<'_>, item: &str) -> UseResult {
                 mob.set_opaque_data(RIDE, &[]);
                 return UseResult::Fail;
             }
+            if let Some(body) = player.body() {
+                mobs.set_rider_offset(mob, player.id(), [0., body.max[1] - body.min[1] + 0.1, 0.]);
+            }
             return UseResult::Success;
         }
         state.command = state.next_command();
@@ -366,6 +369,9 @@ pub fn ride_tick(world: World<'_>, mob: Entity<'_>) {
             return;
         }
         super::pack3_capuchin_combat::set_ranged_decision(mob, true);
+        if let Some(body) = player.body() {
+            mobs.set_rider_offset(mob, player.id(), [0., body.max[1] - body.min[1] + 0.1, 0.]);
+        }
         if let Some(view) = player.view() {
             mob.change(&entities::EntityChange {
                 mask: entities::SET_YAW

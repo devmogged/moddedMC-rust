@@ -1,0 +1,31 @@
+# Pack the exact local Sophisticated Backpacks release art and tool registry.
+param(
+    [string] $ReleaseJar,
+    [string] $OutDir,
+    [switch] $Release
+)
+$ErrorActionPreference = 'Stop'
+if (!$ReleaseJar) {
+    $gitDir = git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir
+    if ($LASTEXITCODE) { throw "Could not resolve the repository's shared cache" }
+    $ReleaseJar = Join-Path (Split-Path $gitDir -Parent) 'cache/sophisticatedbackpacks-26.3-3.26.23.2266.jar'
+}
+$root = Split-Path $PSScriptRoot -Parent
+$assetPack = Join-Path $root "target\backpacks-release-$([Guid]::NewGuid()).zip"
+try {
+    python -B (Join-Path $PSScriptRoot 'stage-sophisticated-backpacks-assets.py') $ReleaseJar $assetPack
+    if ($LASTEXITCODE) { throw "Backpack release asset staging failed ($LASTEXITCODE)" }
+    $packArgs = @{
+        Crate = 'sophisticated-backpacks'
+        AssetPack = $assetPack
+        IncludeRegistryMappings = $true
+        IncludeStructureTemplates = $true
+        Release = $Release
+    }
+    if ($OutDir) { $packArgs.OutDir = $OutDir }
+    & (Join-Path $PSScriptRoot 'pack-mod.ps1') @packArgs
+} finally {
+    if (Test-Path -LiteralPath $assetPack) {
+        Remove-Item -LiteralPath $assetPack
+    }
+}

@@ -411,6 +411,21 @@ public final class Testkit implements FabricClientGameTest {
             if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
                 throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
             }
+            if (a.has("include_registry_identity") || a.has("expected_menu_identity")) {
+                String identity = null;
+                if (screen != null) {
+                    try {
+                        identity = screen.getClass().getMethod("registryIdentity").invoke(screen).toString();
+                    } catch (ReflectiveOperationException ignored) {
+                        // Stock screens do not carry a companion layout ID.
+                    }
+                }
+                info.add("menu_identity", Wire.GSON.toJsonTree(identity));
+                if (a.has("expected_menu_identity") && !a.get("expected_menu_identity").equals(info.get("menu_identity"))) {
+                    throw fail("ASSERTION", "Expected menu identity " + a.get("expected_menu_identity")
+                            + ", got " + info.get("menu_identity"));
+                }
+            }
             if (a.has("include_experience") && a.get("include_experience").getAsBoolean()) {
                 if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
                 info.add("experience", Wire.object("level", mc.player.experienceLevel,
@@ -1361,6 +1376,25 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "screen_key" -> {
                 String key = Wire.string(a, "key");
+                if (key.startsWith("key.keyboard.")) {
+                    var binding = InputConstants.getKey(key);
+                    if (binding.getType() != InputConstants.Type.KEYBOARD || binding.getValue() < 0)
+                        throw new IllegalArgumentException("Unsupported keyboard key");
+                    if (a.has("slot")) {
+                        targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
+                        waitTicks(r, 2);
+                    }
+                    var event = new KeyEvent(binding.getValue(), 0, 0);
+                    ctx.runOnClient(mc -> {
+                        if (mc.gui.screen() == null) throw fail("ASSERTION", "No active screen");
+                        // Exercise the real keyboard handler, including companion
+                        // screen-scoped bindings, rather than invoking the action.
+                        mc.keyboardHandler.keyPress(mc.getWindow().handle(), 1, event);
+                        mc.keyboardHandler.keyPress(mc.getWindow().handle(), 0, event);
+                    });
+                    waitTicks(r, 1);
+                    yield readScreen(a);
+                }
                 var event = switch (key) {
                     case "tab" -> new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEYCODE_TAB, 0);
                     case "enter" -> new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0);

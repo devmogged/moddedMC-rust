@@ -50,6 +50,9 @@ const TARGET_INPUT: u8 = 10;
 const PRE_USE_GESTURE: u8 = 11;
 const POINTER_HANDSHAKE: u8 = 12;
 const POINTER_INPUT: u8 = 13;
+const HOVER_CATALOG: u8 = 14;
+const HOVER_INPUT: u8 = 15;
+const HOVER_FLAG: u8 = 64;
 const POINTER_MAX_AGE: Duration = Duration::from_millis(500);
 const BUILTIN_KEY: &str = "moddedmc:mounted";
 const QUERY_RATE_KEY: &str = "\0mount";
@@ -298,6 +301,7 @@ enum Callback {
     Plain(abi::PlayerActionCallback),
     Target(abi::TargetActionCallback),
     Pointer(abi::PlayerActionCallback, abi::MountedPointerCallback),
+    Hover(abi::PlayerActionCallback, abi::InventoryHoverCallback),
 }
 
 static ACTIONS: LazyLock<Mutex<BTreeMap<String, Vec<Registration>>>> =
@@ -314,6 +318,7 @@ struct PointerLease {
 
 struct Client {
     targets: bool,
+    hover: bool,
     pointer: bool,
     pointer_lease: Option<PointerLease>,
     window: Instant,
@@ -325,6 +330,7 @@ impl Client {
     fn new() -> Self {
         Self {
             targets: false,
+            hover: false,
             pointer: false,
             pointer_lease: None,
             window: Instant::now(),
@@ -365,6 +371,39 @@ pub static PLAYER_ACTIONS: abi::PlayerActionsV1 = abi::PlayerActionsV1 {
     add_target,
     add_mounted_pointer,
 };
+
+pub static PLAYER_ACTIONS_V2: abi::PlayerActionsV2 = abi::PlayerActionsV2 {
+    base: abi::PlayerActionsV1 {
+        size: size_of::<abi::PlayerActionsV2>(),
+        add,
+        subscribe,
+        add_target,
+        add_mounted_pointer,
+    },
+    add_hover,
+};
+
+unsafe extern "C" fn add_hover(
+    reg: Reg,
+    id: Str,
+    translation: Str,
+    key: Str,
+    phases: u8,
+    action: abi::PlayerActionCallback,
+    hover: abi::InventoryHoverCallback,
+) -> i32 {
+    if phases & abi::ACTION_PRESSED == 0 {
+        return code::INVALID_DEFINITION;
+    }
+    register(
+        reg,
+        id,
+        translation,
+        key,
+        phases,
+        Callback::Hover(action, hover),
+    )
+}
 
 unsafe extern "C" fn add(
     reg: Reg,
@@ -529,12 +568,16 @@ pub fn inventory_button_ids() -> Vec<String> {
         .collect()
 }
 
-fn list(targets: bool) -> Vec<u8> {
+fn list(targets: bool, hover: bool) -> Vec<u8> {
     let actions = lock(&ACTIONS);
-    encode_catalog(&actions, targets)
+    encode_catalog(&actions, targets, hover)
 }
 
-fn encode_catalog(actions: &BTreeMap<String, Vec<Registration>>, targets: bool) -> Vec<u8> {
+fn encode_catalog(
+    actions: &BTreeMap<String, Vec<Registration>>,
+    targets: bool,
+    hover: bool,
+) -> Vec<u8> {
     let visible = actions
         .values()
         .filter(|entries| targets || !matches!(entries[0].callback, Callback::Target(_)));
@@ -548,6 +591,8 @@ fn encode_catalog(actions: &BTreeMap<String, Vec<Registration>>, targets: bool) 
         }
         let flag = if matches!(action.callback, Callback::Target(_)) {
             TARGET_FLAG
+        } else if hover && matches!(action.callback, Callback::Hover(_, _)) {
+            HOVER_FLAG
         } else {
             0
         };
@@ -843,7 +888,9 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
         entries
             .iter()
             .filter_map(|a| match a.callback {
-                Callback::Plain(callback) | Callback::Pointer(callback, _)
+                Callback::Plain(callback)
+                | Callback::Pointer(callback, _)
+                | Callback::Hover(callback, _)
                     if a.phases & phase != 0 =>
                 {
                     Some(callback)
@@ -873,6 +920,113 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
     }
 }
 
+fn parse_hover(data: &[u8]) -> Option<(&str, u8, u16)> {
+    let [VERSION, HOVER_INPUT, len, rest @ ..] = data else {
+        return None;
+    };
+    let len = usize::from(*len);
+    if rest.len() != len + 3 {
+        return None;
+    }
+    let (id, tail) = rest.split_at(len);
+    Some((
+        std::str::from_utf8(id).ok()?,
+        tail[0],
+        u16::from_be_bytes([tail[1], tail[2]]),
+    ))
+}
+
+fn dispatch_hover(player: &Player, data: &[u8]) {
+    let Some((id, sync, slot)) = parse_hover(data) else {
+        return;
+    };
+    let callbacks: Vec<_> = {
+        let actions = lock(&ACTIONS);
+        let Some(entries) = actions.get(id) else {
+            return;
+        };
+        entries
+            .iter()
+            .filter_map(|entry| match entry.callback {
+                Callback::Hover(_, hover) if entry.phases & abi::ACTION_PRESSED != 0 => Some(hover),
+                _ => None,
+            })
+            .collect()
+    };
+    if callbacks.is_empty()
+        || !lock(&CLIENTS)
+            .get_mut(&player.entity_id())
+            .is_some_and(|client| {
+                client.hover && client.permit(id, abi::ACTION_PRESSED, Instant::now())
+            })
+    {
+        return;
+    }
+    let Some((kind, inventory, slot, bytes)) =
+        crate::inventory_menu::hover_slot(player, sync, slot)
+    else {
+        return;
+    };
+    let world = player.world();
+    let entity: &dyn EntityBase = player;
+    for callback in callbacks {
+        // SAFETY: the slot was resolved from the current screen and all bytes
+        // are borrowed for this synchronous callback, outside screen locks.
+        unsafe {
+            callback(
+                Arc::as_ptr(&world).cast(),
+                (&raw const entity).cast(),
+                Str::from(id),
+                kind,
+                inventory,
+                slot,
+                Str::new(&bytes),
+            );
+        }
+    }
+}
+
+async fn catalog_handshake(player: &Player, data: &[u8]) -> bool {
+    if !matches!(data, [VERSION, 0 | TARGET_CATALOG | HOVER_CATALOG]) {
+        return false;
+    }
+    let id = player.entity_id();
+    let reply = {
+        let mut clients = lock(&CLIENTS);
+        match data {
+            [VERSION, 0] => {
+                if let std::collections::hash_map::Entry::Vacant(entry) = clients.entry(id) {
+                    entry.insert(Client::new());
+                    Some((false, false))
+                } else {
+                    None
+                }
+            }
+            [VERSION, TARGET_CATALOG] => clients.get_mut(&id).and_then(|client| {
+                if client.targets {
+                    return None;
+                }
+                client.targets = true;
+                Some((true, client.hover))
+            }),
+            [VERSION, HOVER_CATALOG] => clients.get_mut(&id).and_then(|client| {
+                if client.hover {
+                    return None;
+                }
+                client.hover = true;
+                Some((client.targets, true))
+            }),
+            _ => return false,
+        }
+    };
+    if let Some((targets, hover)) = reply {
+        JavaPlayer(player)
+            .send_custom_payload(CHANNEL, &list(targets, hover))
+            .await;
+    }
+    true
+}
+
 impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
     fn handle<'a>(
         &'a self,
@@ -893,38 +1047,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 }
                 return;
             }
-            if event.data.as_ref() == [VERSION, 0] {
-                let fresh = {
-                    let mut clients = lock(&CLIENTS);
-                    if let std::collections::hash_map::Entry::Vacant(entry) =
-                        clients.entry(player_id)
-                    {
-                        entry.insert(Client::new());
-                        true
-                    } else {
-                        false
-                    }
-                };
-                if fresh {
-                    JavaPlayer(player)
-                        .send_custom_payload(CHANNEL, &list(false))
-                        .await;
-                }
-                return;
-            }
-            if event.data.as_ref() == [VERSION, TARGET_CATALOG] {
-                let upgraded = lock(&CLIENTS).get_mut(&player_id).is_some_and(|client| {
-                    if client.targets {
-                        return false;
-                    }
-                    client.targets = true;
-                    true
-                });
-                if upgraded {
-                    JavaPlayer(player)
-                        .send_custom_payload(CHANNEL, &list(true))
-                        .await;
-                }
+            if catalog_handshake(player, &event.data).await {
                 return;
             }
             if event.data.as_ref() == [VERSION, POINTER_HANDSHAKE] {
@@ -934,6 +1057,10 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             if !player.living_entity.is_alive() {
+                return;
+            }
+            if event.data.get(1) == Some(&HOVER_INPUT) {
+                dispatch_hover(player, &event.data);
                 return;
             }
             if event.data.get(1) == Some(&POINTER_INPUT) {
@@ -1065,7 +1192,7 @@ mod tests {
             id.to_owned(),
             vec![entry(abi::ACTION_PRESSED), entry(abi::ACTION_RELEASED)],
         )]);
-        let data = encode_catalog(&actions, false);
+        let data = encode_catalog(&actions, false, false);
         let mut expected = vec![VERSION, 1, 0, 1];
         for field in [id, id, BUILTIN_KEY] {
             expected.push(field.len() as u8);

@@ -305,6 +305,7 @@ impl Mod for SaintsDragons {
         moddedmc_api::container_loot::require()?.require_pools()?;
         let stacks = stacks::require()?;
         stacks.require_extension(stacks::StacksExtension::Component)?;
+        stacks.require_extension(stacks::StacksExtension::CraftingRemainder)?;
         stacks.require_damage()?;
         let _ = STACKS.set(stacks);
         let _ = TAGS.set(tags::require()?);

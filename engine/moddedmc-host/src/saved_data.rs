@@ -1175,6 +1175,26 @@ pub fn world_save_path(world: &pumpkin_core::world::World) -> PathBuf {
         .join("saved_data.nbt")
 }
 
+/// Inspect current foreign archive images. The predicate is pure and must not
+/// call back into saved data while this lock is held.
+pub fn audit_foreign_archives(
+    world: &pumpkin_core::world::World,
+    own: u64,
+    clear: impl Fn(&[u8]) -> bool,
+) -> bool {
+    let Some(own) = transfer_key_name(own) else {
+        return false;
+    };
+    let mut all = saves();
+    match get_or_load(&mut all, &world_save_path(world)) {
+        Loaded::Ready(save) => save
+            .values
+            .iter()
+            .all(|(key, bytes)| key == &own || key.starts_with('@') || clear(bytes)),
+        Loaded::Failed => false,
+    }
+}
+
 /// Called during entity activation. An unreadable archive is never evidence
 /// that a publication was acknowledged.
 pub fn drop_pending(world: &pumpkin_core::world::World, id: Uuid) -> bool {

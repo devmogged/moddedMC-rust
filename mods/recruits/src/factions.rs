@@ -116,8 +116,10 @@ impl Factions {
         if self.team_of(member.uuid).is_some() || self.teams.contains_key(id) {
             return Err("You already have a faction or that ID is taken");
         }
+        if self.retired_teams.contains(id) {
+            return Err("Previous faction deletion awaits a scoreboard checkpoint");
+        }
         let leader = member.uuid;
-        self.retired_teams.remove(id);
         self.teams.insert(
             id.to_owned(),
             Faction {
@@ -525,7 +527,9 @@ pub(crate) fn tick_team_options(world: World<'_>, time: u64) {
         }
     }
     // Do not publish renamed membership until its authoritative save succeeds.
-    if changed && !serde_json::to_vec(&factions).is_ok_and(|bytes| data.write(&world, *key, &bytes))
+    if changed
+        && !serde_json::to_vec(&factions)
+            .is_ok_and(|bytes| data.commit(&world, *key, &bytes) == Some(true))
     {
         return;
     }
@@ -538,14 +542,23 @@ fn sync_native_teams(world: World<'_>, factions: &mut Factions) {
         return;
     };
     let rules = crate::config::faction_rules();
-    let old_count = factions.retired_teams.len();
-    factions
+    // Native removal only changes the in-memory board. Forgetting the
+    // deletion before its checkpoint can resurrect a disbanded team after a crash.
+    let removed: Vec<_> = factions
         .retired_teams
-        .retain(|team| !scoreboard.remove_team(team));
-    if old_count != factions.retired_teams.len()
-        && let Ok(bytes) = serde_json::to_vec(factions)
-    {
-        let _ = data.write(&world, *key, &bytes);
+        .iter()
+        .filter(|team| scoreboard.remove_team(team))
+        .cloned()
+        .collect();
+    if !removed.is_empty() && scoreboard.flush() {
+        for team in &removed {
+            factions.retired_teams.remove(team);
+        }
+        if !serde_json::to_vec(factions)
+            .is_ok_and(|bytes| data.commit(&world, *key, &bytes) == Some(true))
+        {
+            factions.retired_teams.extend(removed);
+        }
     }
     for team in factions.teams.values() {
         let players: Vec<_> = team
@@ -982,7 +995,7 @@ pub(crate) fn declare_war(
     if state.declare_war(&attacker, &target, now_seconds())
         && let Ok(bytes) = serde_json::to_vec(&state)
     {
-        let _ = data.write(&world, *key, &bytes);
+        let _ = data.commit(&world, *key, &bytes);
     }
 }
 
@@ -997,7 +1010,8 @@ fn pay_and_save(
     let key = *KEY.get().ok_or("Faction storage unavailable")?;
     if price == 0 || crate::MOBS.get().and_then(|m| m.game_mode(player)) == Some(1) {
         return data
-            .write(&world, key, new)
+            .commit(&world, key, new)
+            .unwrap_or(false)
             .then_some(())
             .ok_or("Could not save faction");
     }
@@ -2026,7 +2040,7 @@ pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i
             if changed {
                 let bytes =
                     serde_json::to_vec(&state).map_err(|_| "Could not encode faction data")?;
-                if !data.write(&world, key, &bytes) {
+                if data.commit(&world, key, &bytes) != Some(true) {
                     return Err("Could not save faction");
                 }
                 sync_native_teams(world, &mut state);
@@ -2135,6 +2149,9 @@ mod tests {
             state
         );
         state.leave([1; 16]).unwrap();
+        assert!(state.create("red", member(3)).is_err());
+        // Simulate acknowledgement after the native deletion is checkpointed.
+        state.retired_teams.remove("red");
         state.create("red", member(3)).unwrap();
         assert!(!state.treaty_active("red", "blue", 100));
         assert!(!state.embargoed("red", [2; 16]));

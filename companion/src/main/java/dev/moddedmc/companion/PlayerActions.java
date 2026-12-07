@@ -127,6 +127,7 @@ public final class PlayerActions {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 0})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 9})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 12})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[] {VERSION, 14})));
             }
         });
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> {
@@ -191,7 +192,7 @@ public final class PlayerActions {
         client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
     }
 
-    private record Definition(String id, String translation, String key, int phases, boolean targeted) {}
+    private record Definition(String id, String translation, String key, int phases, boolean targeted, boolean hover) {}
 
     private record InventoryButton(Definition action, int x, int y, int creativeX, int creativeY) {
         static InventoryButton parse(Definition action) {
@@ -342,11 +343,13 @@ public final class PlayerActions {
                 String id = field(data), translation = field(data), key = field(data);
                 int phases = Byte.toUnsignedInt(data.get());
                 boolean targeted = (phases & 128) != 0;
-                phases &= 127;
+                boolean hover = (phases & 64) != 0;
+                phases &= 63;
                 if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !ids.add(id)
                         || id.length() > 128 || translation.isEmpty() || translation.length() > 128
                         || key.isEmpty() || key.length() > 64 || phases == 0 || (phases & ~7) != 0) return null;
-                result.add(new Definition(id, translation, key, phases, targeted));
+                if (targeted && hover) return null;
+                result.add(new Definition(id, translation, key, phases, targeted, hover));
             }
             return data.hasRemaining() ? null : result;
         } catch (RuntimeException invalid) { return null; }
@@ -809,6 +812,30 @@ public final class PlayerActions {
                 send(client, binding.definition, PRESSED);
                 return true;
             }
+        }
+        return false;
+    }
+
+    public static boolean inventoryHoverKey(Screen screen, KeyEvent event) {
+        var client = Minecraft.getInstance();
+        if (!enabled || client.getConnection() == null || client.gui.screen() != screen
+                || client.player == null || !client.player.isAlive()
+                || !(screen instanceof AbstractContainerScreen<?> container)
+                || screen instanceof CreativeModeInventoryScreen) return false;
+        var slot = ((InventoryWidgetPosition) (Object) container).moddedmc$hoveredSlot();
+        int sync = container.getMenu().containerId;
+        int index = slot == null ? 65535 : slot.index;
+        if (sync < 0 || sync > 255 || index < 0 || index > 65535) return false;
+        for (var binding : active.values()) {
+            if (!binding.definition.hover || !binding.mapping.matches(event)
+                    || (binding.ctrl && !client.hasControlDown())
+                    || (binding.alt && !client.hasAltDown())) continue;
+            byte[] id = binding.definition.id.getBytes(StandardCharsets.UTF_8);
+            var data = ByteBuffer.allocate(6 + id.length);
+            data.put((byte) VERSION).put((byte) 15).put((byte) id.length).put(id)
+                    .put((byte) sync).putShort((short) index);
+            client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(data.array())));
+            return true;
         }
         return false;
     }

@@ -394,6 +394,7 @@ impl Mod for Quark {
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
         moddedmc_api::villager_trades::require()?;
+        crab_items::require()?;
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);

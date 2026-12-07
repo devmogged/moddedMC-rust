@@ -48,6 +48,57 @@ pub(crate) fn predict(at: Point, motion: Point, ticks: f64, cap: f64) -> Point {
     let lead = scale(motion, ticks);
     add(at, scale(unit(lead), length(lead).min(cap)))
 }
+
+/// DragonCombatAim.steerFlightPass: bounded, shot-directed six-tick course.
+pub(crate) fn ranged_pass_destination(
+    view: EntityView,
+    target_feet: Point,
+    shot: Point,
+    lateral: f64,
+    turn_degrees: f64,
+) -> Point {
+    let speed = view.motion[0].hypot(view.motion[2]);
+    let heading = if speed > 0.1 {
+        horizontal(view.motion, forward(view.body_yaw))
+    } else {
+        forward(view.body_yaw)
+    };
+    let ahead = (speed * 16.0).clamp(16.0, 32.0);
+    let delta = offset(target_feet, view.position);
+    let distance = delta[0].hypot(delta[2]);
+    let toward = horizontal(shot, heading);
+    let wanted = unit(add(
+        scale(toward, ahead.max(distance)),
+        scale(side(toward), lateral),
+    ));
+    let perpendicular = side(heading);
+    let angle = dot(wanted, perpendicular)
+        .atan2(dot(wanted, heading))
+        .clamp(-turn_degrees.to_radians(), turn_degrees.to_radians());
+    let course = add(
+        scale(heading, angle.cos()),
+        scale(perpendicular, angle.sin()),
+    );
+    let height = (delta[1] * (ahead / distance.max(1.0)).min(1.0)).clamp(-ahead * 0.5, ahead * 0.5);
+    add(add(view.position, scale(course, ahead)), [0.0, height, 0.0])
+}
+
+/// DragonCombatAim.flightPassSpeed, in blocks per tick (not a modifier).
+pub(crate) fn ranged_pass_speed(
+    view: EntityView,
+    target_feet: Point,
+    target_velocity: Point,
+    maximum_speed: f64,
+    firing_distance: f64,
+) -> f64 {
+    let delta = offset(target_feet, view.position);
+    let toward = horizontal(delta, forward(view.body_yaw));
+    let target_speed = dot(target_velocity, toward);
+    let closing = (dot(view.motion, toward) - target_speed).max(0.0);
+    let braking = closing * 6.0 + closing * closing / 0.24;
+    let gap = delta[0].hypot(delta[2]) - firing_distance - braking;
+    maximum_speed.min((target_speed + gap * 0.1).max(0.2))
+}
 pub(crate) fn dive(view: EntityView, target: Point) -> bool {
     view.position[1] - target[1] >= 7.0
         && (view.position[0] - target[0]).hypot(view.position[2] - target[2]) <= 42.0

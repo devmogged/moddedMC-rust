@@ -1978,6 +1978,8 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         }
         Some(SERPENT) => super::bone_serpent::tick(world, mob),
         Some(super::insects::FLY) => super::insects::fly_tick(world, mob),
+        Some(super::insects::BIRD) => super::insects::bird_tick(mob),
+        Some(super::insects::ROACH) => super::insects::roach_geometry(mob),
         Some(super::insects::ANT) => super::insects::ant_tick(world, mob),
         Some("alexsmobs:crimson_mosquito") => super::warped_mosco::mosquito_tick(world, mob),
         Some(super::guster::KIND) => super::guster::tick(world, mob),
@@ -2034,6 +2036,7 @@ pub(super) fn lifecycle_travel(
     let mobs = mobs::require().ok()?;
     match mobs.kind(mob)? {
         super::desert::RATTLESNAKE => super::desert::snake_travel(mob),
+        super::insects::ROACH => super::insects::roach_travel(mob),
         super::jerboa::JERBOA => super::jerboa::travel(mob),
         super::pack3_elephant::KIND => super::pack3_elephant::travel(world, mob),
         super::pack2::CROCODILE => super::crocodile::travel(mob),

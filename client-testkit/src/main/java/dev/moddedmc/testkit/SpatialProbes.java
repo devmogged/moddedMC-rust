@@ -3,6 +3,7 @@ package dev.moddedmc.testkit;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.*;
 import java.util.List;
@@ -32,7 +33,16 @@ public final class SpatialProbes {
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(!mc.level.tickRateManager().isEntityFrozen(entity));
         // Same position interpolation as EntityHitboxDebugRenderer.showHitboxes.
         AABB outline = b.move(entity.getPosition(partial).subtract(entity.position()));
+        String carrier = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+        String logical = carrier;
+        try {
+            var presentation = Class.forName("dev.moddedmc.companion.MobPresentation");
+            logical = presentation.getMethod("registryIdentity", Entity.class).invoke(null, entity).toString();
+        } catch (ReflectiveOperationException ignored) {
+            // The same testkit also runs on stock/reference clients.
+        }
         return Wire.object("entity", entity.getUUID().toString(), "runtime_id", entity.getId(),
+            "carrier_type", carrier, "logical_type", logical,
             "pos", vector(entity.position()), "bounds", box(b), "outline_bounds", box(outline),
             "width", b.getXsize(), "height", b.getYsize(), "depth", b.getZsize(),
             "eye_height", entity.getEyeHeight(), "pick_radius", entity.getPickRadius(),

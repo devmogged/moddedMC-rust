@@ -1,0 +1,89 @@
+# An opted-in Storage barrel and a carried backpack settle exact items together.
+mods target\mods\sophisticated-backpacks.mmc target\mods\sophisticated-storage.mmc
+start
+expect sophisticated_backpacks ready
+await 15 moddedmc: loaded sophisticated-storage
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1024.5 101 1026.5 180 25
+await-cmd 30 ^Test passed && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+cmd setblock 1024 101 1024 sophisticatedstorage:barrel[facing=south]
+await-cmd 8 ^Test passed && execute if block 1024 101 1024 sophisticatedstorage:barrel
+cmd tp tester 1024.5 101 1026.5 180 25
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:deposit_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={provider_probe:7}] 7
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 83 shift-left
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot inventory-close
+wait 1
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start-crash host_after_transfer_commit
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1024 101 1024 south
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed && execute if data block 1024 101 1024 {Items:[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{provider_probe:7}}}]}
+bot hotbar 0
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 49 left
+wait 1
+bot inventory-click 0 shift-left
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:restock_upgrade
+wait 0.5
+bot inventory-click 83 shift-left
+bot inventory-close
+wait 1
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start-crash host_after_transfer_commit
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 1024 101 1024 south
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 has the following block data: \[\]$ && data get block 1024 101 1024 Items
+bot hotbar 0
+bot use-item main
+wait 1
+bot expect slot 0 minecraft:diamond 7
+bot inventory-click 0 shift-left
+bot inventory-close
+await-cmd 10 Found 7 matching item && clear tester minecraft:diamond[minecraft:custom_data={provider_probe:7}] 0
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

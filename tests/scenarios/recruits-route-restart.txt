@@ -1,0 +1,25 @@
+# Route imports acknowledged before a crash survive with their order and waits.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+botstart alice
+await 20 \[bot\] joined as alice
+cmd op alice
+bot cmd recruits route create patrol
+await 15 Route saved
+bot cmd recruits route import patrol 1 "1025,101,1025,4;1027,101,1029,12"
+await 15 Route saved
+bot cmd recruits route import patrol 1 "1025,101,1025,4"
+await 15 Invalid route change
+bot cmd recruits route import patrol 3 "-9999,70,10000,30"
+await 15 Route saved
+crash
+start
+botstart alice
+await 20 \[bot\] joined as alice
+bot cmd recruits route show patrol
+await 15 patrol: 3 waypoints
+expect-all 1: 1025 101 1025, wait 4s && 2: 1027 101 1029, wait 12s && 3: -9999 70 10000, wait 30s
+bot quit
+reject (?i)panic|panicked|\[bot\] error
+stop

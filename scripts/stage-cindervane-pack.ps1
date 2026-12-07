@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.Drawing
 . "$PSScriptRoot/ivy-house-legacy.ps1"
 . "$PSScriptRoot/nucleus-rig.ps1"
 . "$PSScriptRoot/crucible-rig.ps1"
@@ -26,6 +27,7 @@ if ([IO.Path]::GetExtension($destination) -ne '.zip') { throw 'OutFile must end 
 $scratch = "$destination.$([Guid]::NewGuid()).tmp"
 $assets = 'assets/saintsdragons'
 $copies = [ordered]@{}
+$textureFrames = [ordered]@{}
 $files = [ordered]@{
     'pack.mcmeta' = '{"pack":{"description":"Saint''s Dragons by Leon Saint","min_format":[97,1],"max_format":[97,1]}}'
 }
@@ -33,6 +35,52 @@ $species = @('cindervane')
 if ($AllDragons) {
     foreach ($locale in @('en_us', 'zh_cn')) {
         $copies["$assets/lang/$locale.json"] = "$assets/lang/$locale.json"
+    }
+    # Ignivorus uses three distinct release geometries. Split the two vertical
+    # texture frames at pack time so the companion can select them without a
+    # custom vertex consumer; retain the source texture unchanged as well.
+    foreach ($stage in 1..3) {
+        $path = if ($stage -eq 3) { 'objects/ignivorus/ignivorus_fireball_stage_3' } else { "objects/shared/fireball/fireball_stage_$stage" }
+        $copies["$assets/geo/$path.geo.json"] = "$assets/geckolib/models/$path.geo.json"
+        $copies["$assets/animations/$path.animation.json"] = "$assets/geckolib/animations/$path.animation.json"
+        $copies["$assets/textures/$path.png"] = "$assets/textures/$path.png"
+        $textureFrames["$assets/textures/$path.png"] = "$assets/textures/$path"
+        $layers = @()
+        if ($stage -eq 3) {
+            $names = @('ignivorus_charged_fire_trail','ignivorus_charged_spec_trail','ignivorus_charged_more_spec_trail','ignivorus_charged_ember_trail','ignivorus_charged_emitter_trail','ignivorus_charged_star_trail','ignivorus_charged_fire_trail')
+            for ($i = 0; $i -lt $names.Count; $i++) {
+                $layers += [ordered]@{ particle = "saintsdragons:$($names[$i])"; samples = 6; radial_min = $(if ($i -ge 3 -and $i -le 5) { 0.8 } else { 0.25 }); radial_max_add = 1.3; drift = 0.06; motion = 0.04; rise = 0.025; every = $(if ($i -eq 5) { 2 } else { 1 }) }
+            }
+        } else {
+            $size = if ($stage -eq 2) { 1.5 } else { 1.0 }
+            $names = @('cindervane_dark_fire_trail','cindervane_fire_trail','ignivorus_fireball_bright_fire','ignivorus_fireball_orange_spec','cindervane_spec_trail')
+            for ($i = 0; $i -lt $names.Count; $i++) {
+                $layers += [ordered]@{ particle = "saintsdragons:$($names[$i])"; samples = 6; spread = $(if ($i -eq 0) { 1.8 * $size } elseif ($i -eq 2) { 0.9 * $size } else { 1.4 * $size }); drift = 0.12; motion = 0.08; rise = 0.025; size = $size }
+            }
+            $layers += [ordered]@{ particle = 'saintsdragons:cindervane_fire_body_smoke'; samples = 6; spread = 1.8 * $size; motion = 0.025; rise = 0.035; size = $size }
+            $layers += [ordered]@{ particle = 'saintsdragons:cindervane_mouth_emitter'; samples = 16; spread = 1.2 * $size; drift = 0.45 / (1.2 * $size); motion = 0.08; size = $size; head = $true }
+        }
+        $rig = [ordered]@{
+            geometry = "saintsdragons:$path"
+            animations = "saintsdragons:$path"
+            texture = "saintsdragons:textures/$path.png"
+            clip = ''
+            yaw_offset = 180
+            y_offset = $(if ($stage -ge 2) { -0.4375 } else { -0.25 })
+            transition_ticks = 0
+            translucent = $true
+            full_bright = $true
+            texture_cycle = @('frame0', 'frame1')
+            texture_cycle_ticks = 2
+            textures = @{ frame0 = "saintsdragons:textures/${path}_frame0.png"; frame1 = "saintsdragons:textures/${path}_frame1.png" }
+            projectile_trail = $layers
+            author = 'Leon Saint'
+        }
+        if ($stage -eq 3) {
+            $rig['textures']['star'] = "saintsdragons:textures/particle/shared/stars/star.png"
+            $rig['billboard_flash'] = @{ texture = 'star'; half_size = 7.5; lifetime = 4; delay = 1; alpha = 0.85; turns = 0.3; red = (147.0 / 255); green = (110.0 / 255); blue = 1 }
+        }
+        $files["$assets/moddedmc/rigs/ignivorus_fireball_${stage}_display.json"] = $rig | ConvertTo-Json -Depth 12 -Compress
     }
     $nucleusSource = Join-Path (Split-Path $source -Parent) 'saints-dragons-src/common/src/main/java/com/leon/saintsdragons/client/model/block/DraconianNucleusAnimations.java'
     Add-NucleusRig $files $assets $nucleusSource
@@ -64,7 +112,12 @@ if ($AllDragons) {
     $vfxTextures = [ordered]@{ layer0 = 'minecraft:item/paper' }
     foreach ($effect in @('cindervane_fire_trail', 'cindervane_spec_trail',
         'cindervane_better_fire_trail', 'cindervane_more_spec_trail', 'cindervane_dark_fire_trail',
-        'volitans_poison_orb_emitter', 'volitans_poison_orb_trail')) {
+        'volitans_poison_orb_emitter', 'volitans_poison_orb_trail',
+        'cindervane_fire_body_smoke', 'cindervane_mouth_emitter',
+        'ignivorus_fireball_bright_fire', 'ignivorus_fireball_orange_spec',
+        'ignivorus_charged_fire_trail', 'ignivorus_charged_spec_trail',
+        'ignivorus_charged_more_spec_trail', 'ignivorus_charged_ember_trail',
+        'ignivorus_charged_emitter_trail', 'ignivorus_charged_star_trail')) {
         $copies["$assets/particles/$effect.json"] = "$assets/particles/$effect.json"
     }
     foreach ($path in @(
@@ -143,6 +196,9 @@ if ($AllDragons) {
         @{ path = 'shared/stars/star'; frames = 1 },
         @{ path = 'shared/lightning/lightning_zap/lightning_zap'; frames = 16 },
         @{ path = 'shared/fire/fire/fire'; frames = 17 },
+        @{ path = 'shared/smoke/smoke/smoke'; frames = 14 },
+        @{ path = 'shared/emitters/ember'; frames = 1 },
+        @{ path = 'shared/emitters/glowing_emitter'; frames = 1 },
         @{ path = 'volitans/poison/volitans_poison/volitans_poison'; frames = 5 },
         @{ path = 'volitans/water/volitans_water/volitans_water'; frames = 5 },
         @{ path = 'shared/ice/ice_burst/ice_burst'; frames = 14 },
@@ -166,6 +222,8 @@ if ($AllDragons) {
         @{ path = 'shared/explosions/violet_splatter_small/violet_splatter_small'; frames = 10 },
         @{ path = 'shared/explosions/violet_toon_explosion/violet_toon_explosion'; frames = 8 },
         @{ path = 'volitans/poison/poison_explosion/poison_explosion'; frames = 17 },
+        @{ path = 'volitans/poison/poison_cloud/poison_cloud'; frames = 15 },
+        @{ path = 'volitans/poison/second_poison_explosion/second_poison_explosion'; frames = 12 },
         @{ path = 'volitans/poison/poison_flame/poison_flame'; frames = 20 }
     )) {
         for ($i = 0; $i -lt $series.frames; $i++) {
@@ -623,6 +681,33 @@ try {
             foreach ($path in $files.Keys) {
                 $writer = [IO.StreamWriter]::new($pack.CreateEntry($path).Open(), [Text.UTF8Encoding]::new($false))
                 try { $writer.Write($files[$path]) } finally { $writer.Dispose() }
+            }
+            foreach ($path in $textureFrames.Keys) {
+                $entry = $inputJar.GetEntry($path)
+                if (!$entry) { throw "Missing release flipbook $path" }
+                $reader = $entry.Open()
+                try {
+                    $bitmap = [Drawing.Bitmap]::new($reader)
+                    try {
+                        if ($bitmap.Height % 2 -ne 0) { throw "Odd flipbook height: $path" }
+                        $height = [int]($bitmap.Height / 2)
+                        foreach ($frame in 0..1) {
+                            $rect = [Drawing.Rectangle]::new(0, $height * $frame, $bitmap.Width, $height)
+                            $image = $bitmap.Clone($rect, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                            try {
+                                $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
+                                try {
+                                    $buffer = [IO.MemoryStream]::new()
+                                    try {
+                                        $image.Save($buffer, [Drawing.Imaging.ImageFormat]::Png)
+                                        $buffer.Position = 0
+                                        $buffer.CopyTo($writer)
+                                    } finally { $buffer.Dispose() }
+                                } finally { $writer.Dispose() }
+                            } finally { $image.Dispose() }
+                        }
+                    } finally { $bitmap.Dispose() }
+                } finally { $reader.Dispose() }
             }
         } finally { $pack.Dispose() }
     } finally { $inputJar.Dispose() }

@@ -266,6 +266,10 @@ fn position(state: &super::MobNbt, keys: [&str; 3]) -> Option<Pos> {
 }
 
 const MEMORY: [&str; 3] = ["HLPX", "HLPY", "HLPZ"];
+pub(super) fn remembered_feeder(mob: Entity<'_>) -> Option<Pos> {
+    let state = fastnbt::from_bytes::<super::MobNbt>(&mob.data(BIRD)?).ok()?;
+    position(&state, MEMORY)
+}
 const LOCAL: [&str; 3] = ["LocalX", "LocalY", "LocalZ"];
 const FLOWER: [&str; 3] = ["FlowerX", "FlowerY", "FlowerZ"];
 const SEARCH_ORIGIN: [&str; 3] = ["SearchX", "SearchY", "SearchZ"];
@@ -463,7 +467,7 @@ fn pollination(
                     } else {
                         1.
                     };
-                    ai.walk_to(mob, center, speed);
+                    ai.move_control_target(mob, [center[0], center[1] + 0.5, center[2]], speed);
                     state.insert(
                         "FlowerTravel".into(),
                         Value::Int(number(state, "FlowerTravel").saturating_add(1)),
@@ -556,7 +560,7 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             f64::from(pos.z) + super::random(4) as f64 - 2.,
                         ]
                     };
-                    ai.walk_to(mob, target, 1.);
+                    ai.move_control_target(mob, target, 1.);
                     if above && distance_squared(view.position, center) < 2.5 * 2.5 {
                         ai.look_at(mob, center);
                         remember(&mut state, MEMORY, pos);
