@@ -167,6 +167,27 @@ The identity, contact, named-table and power-66
 scenarios fence their conditions with distinct storage replies so a late
 generic reply cannot satisfy another assertion.
 
+## Round 5 server qualification
+
+The corrected hitched-horse checkpoint scenario passed on the same round-four
+host and mod artifact identified above. The placement yaw now directs the
+horse from entity region [2,2] to [1,2]. The observer keeps both chunks loaded
+during destruction without persisting a forced load; the recovery server
+freezes before loading the chunks to prevent the released horse from moving.
+All three intended crash injections occurred. The recovered horse's native
+Pos was [1023, 300, 1028.4999998688659], with its original UUID, saddle and
+component-bearing armor. Both neighboring pigs remained, the cart was gone,
+and exactly one component-bearing seven-diamond stack remained across the
+subsequent restart. The native position check replaces a distance-selector
+assertion that rejected the correct coordinates.
+
+Summoned ballista bolts now use the inherited factory's two base damage and
+independently retain the supplied critical, piercing and pickup flags, rather
+than assuming the ballista launch profile from ownership. Creative-only pickup
+removes the actor without crediting a stack. All 90 Siege Weapons unit tests
+and strict Clippy passed. A live test of the new summon attributes, other
+arbitrary NBT and player-specific collision context remain open.
+
 Client acceptance is tracked by
 [`siege-release-presentation.txt`](../../tests/client/siege-release-presentation.txt).
 With GeckoLib 5.5.7 and Fabric API 0.166.2+26.3, the isolated client loaded
