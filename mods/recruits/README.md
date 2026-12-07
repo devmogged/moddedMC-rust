@@ -329,6 +329,9 @@ the mount is still loaded and eligible. Normal movement orders replace the
 active entity-targeted order without forgetting the mount. A deliberate
 dismount prevents incidental riding for nine seconds, unless an explicit
 mount order is accepted first.
+Native horses, including skeleton and zombie horses, are eligible independently
+of the mount whitelist. Siege engineers and captains may also use their
+respective supported vehicles, subject to the native ownership and seat checks.
 
 `/recruits strategic-fire` orders nearby owned bowmen and nomads holding
 bows to hold and fire high-arcing volleys at the block you are looking at

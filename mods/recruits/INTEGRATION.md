@@ -218,6 +218,11 @@ cost is 64 and its initial equipment follows the shieldman table.
   mount UUID (record v25) survives mounting, movement orders and reload.
   `/recruits remount` and its group variant reuse the remembered UUID with the
   same ownership, range and mount whitelist checks as explicit mounting.
+  As in AbstractRecruitEntity.canMountEntity, native abstract horses are
+  eligible even outside the whitelist, as are an owner's siege machines for
+  siege engineers and supported ships for captains. Other ship crew still
+  require a whitelisted vessel with a staffed helm. Cavalry classification
+  uses the native horse predicate rather than the spelling of an entity ID.
   Dismounting an actual rider keeps its UUID; cancelling a pending mount while
   unmounted clears it (CommandEvents.java:669–684, AbstractRecruitEntity.java:
   2106–2115). Ownership changes clear the old mount selection.
@@ -230,6 +235,8 @@ cost is 64 and its initial equipment follows the shieldman table.
   cooldowns suppress automatic boarding. Collision-triggered jump requests use
   the native mob jump controller during protection. Custom vehicles use their
   native admitted seat and movement rules rather than a Java addon controller.
+  A protected rider entering a non-boat vehicle does not count as disembarking
+  on land and therefore does not cause automatic boat dismounting.
   The live protect-boat scenario verifies boarding the free seat in an occupied
   vanilla boat, automatic disembarking and reboarding, and resumed boarding
   after a server restart.

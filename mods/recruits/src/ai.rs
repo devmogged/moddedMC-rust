@@ -433,12 +433,7 @@ fn with_cavalry_mount<T>(
     ENTITIES
         .get()?
         .with_entity(world, mob.vehicle()?, |mount| {
-            if mount.flags() & ENTITY_ALIVE == 0
-                || !matches!(
-                    mount.type_id().trim_start_matches("minecraft:"),
-                    "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse" | "camel"
-                )
-            {
+            if mount.flags() & ENTITY_ALIVE == 0 || !mount.is_equine() {
                 return None;
             }
             use_mount(mount)
@@ -1527,7 +1522,7 @@ fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Re
     if state.class == Class::Captain && own_vehicle.is_some_and(boat_vehicle) {
         return None;
     }
-    let Some(vehicle) = vehicle.filter(|id| boat_vehicle(*id)) else {
+    let Some(vehicle) = vehicle else {
         if let Some(equine) = equine {
             let _ = entities.with_entity(world, equine, |mount| {
                 if mount.vehicle().is_some_and(boat_vehicle) {
@@ -1539,6 +1534,11 @@ fn protect_boat(world: World<'_>, mob: Entity<'_>, state: &Recruit) -> Option<Re
         }
         return None;
     };
+    // A protected rider changing to a horse (or another non-boat vehicle)
+    // is not the same as disembarking on land.
+    if !boat_vehicle(vehicle) {
+        return None;
+    }
     if own_vehicle == Some(vehicle) {
         return None;
     }
